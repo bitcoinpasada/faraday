@@ -111,6 +111,12 @@ pub enum Out {
     KeyFileUsed(Text),
     /// Make a new vault was left, by Back, Cancel or its chip.
     Left,
+    /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
+    /// it was marked with, saved into the one open vault.
+    SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),
+    /// Save under a wallet's row of Vaults' pane: the session wallet, by its handle, saved into
+    /// the one open vault.
+    SaveWallet(faraday_kernel::WalletId),
 }
 
 impl From<Ending> for Out {
@@ -131,6 +137,12 @@ pub enum Press {
     /// A press on the session pane or the one search beside the list: the frame's, which acts
     /// on it (`docs/SESSION-PANE.md` §1); the list does nothing.
     Session(faraday_present::SessionPress),
+    /// Save under a key's row "Not saved" of the pane: the key, by its handle and fingerprint,
+    /// into the one open vault (`docs/SESSION-PANE.md` §2).
+    SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),
+    /// Save under a wallet's row "Not saved" of the pane: the wallet, by its handle, into the one
+    /// open vault (`docs/SESSION-PANE.md` §2).
+    SaveWallet(faraday_kernel::WalletId),
 }
 
 /// What a press on Make a new vault's own controls sends.

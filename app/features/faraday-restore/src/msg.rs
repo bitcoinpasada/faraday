@@ -53,6 +53,16 @@ pub enum Own {
     Reopen(u8),
     /// Its xpub: the open slot of a multisig with no description takes a cosigner's key, scanned.
     ItsXpub,
+    /// The Custom path row's Change: the field opens, filled with the path the keys are at.
+    CustomPath,
+    /// The Custom path row's Clear: the kind's standard path and the account again.
+    ClearPath,
+    /// Its xpub, typed: the field opens for a cosigner's key.
+    TypeXpub,
+    /// The button under the field: what is typed is taken, as Enter takes it.
+    UseTyped,
+    /// A key or a press on Keys' field.
+    Field(faraday_text_field::Msg),
 }
 
 /// Where Done goes on to with the wallet restored.
@@ -145,6 +155,18 @@ pub enum Press {
     Reopen(u8),
     /// Its xpub, under the open slot of a multisig with no description.
     ItsXpub,
+    /// The Custom path row's Change.
+    CustomPath,
+    /// The Custom path row's Clear.
+    ClearPath,
+    /// Its xpub, typed.
+    TypeXpub,
+    /// The button under Keys' field.
+    UseTyped,
+    /// A key typed while Keys' field is focused, by the route from the root.
+    FieldKey(faraday_port::event::Typed),
+    /// A press on Keys' field.
+    FieldAt(faraday_text_field::Press),
 }
 
 impl core::convert::From<Press> for Own {
@@ -164,6 +186,12 @@ impl core::convert::From<Press> for Own {
             Press::NotHere => Own::NotHere,
             Press::Reopen(k) => Own::Reopen(k),
             Press::ItsXpub => Own::ItsXpub,
+            Press::CustomPath => Own::CustomPath,
+            Press::ClearPath => Own::ClearPath,
+            Press::TypeXpub => Own::TypeXpub,
+            Press::UseTyped => Own::UseTyped,
+            Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
+            Press::FieldAt(p) => Own::Field(faraday_text_field::Msg::Press(p)),
         }
     }
 }

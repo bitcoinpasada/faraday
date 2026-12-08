@@ -212,6 +212,8 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) flow_way: Option<crate::flow_way::FlowWay<A>>,
     /// What the mouse's forward button presses, where the screen drew one ([`Ui::forward`]).
     pub(crate) forward: Option<A>,
+    /// Guide's pane stands at the page area's right edge this frame ([`Ui::guide_stands`]).
+    pub(crate) guide: bool,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
@@ -324,6 +326,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             menu: false,
             flow_way: None,
             forward: None,
+            guide: false,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
@@ -525,8 +528,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
-    /// A child page draws here; its presses are lifted to this one's.
-    pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>)) {
+    /// A child page draws here; its presses are lifted to this one's. Returns what the child's
+    /// drawing returns (the height a child's card took).
+    pub fn within<B: Pressed, R>(
+        &mut self,
+        lift: fn(B) -> A,
+        f: impl FnOnce(&mut Ui<'_, B>) -> R,
+    ) -> R {
         let child_edit = self.edit_for_child();
         let parent_focus = &self.focus;
         let focus: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_focus(&lift(b.clone())));
@@ -601,12 +609,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
             menu: false,
             flow_way: None,
             forward: None,
+            guide: self.guide,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
             refusal: self.refusal.take(),
         };
-        f(&mut child);
+        let drawn = f(&mut child);
         let Ui {
             hits,
             tab,
@@ -708,6 +717,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         if let Some(press) = forward {
             self.forward = Some(lift(press));
         }
+        drawn
     }
 
     /// Records the close of the layer being drawn (04 §12.6.5, V29): the last drawn is the top
@@ -797,6 +807,19 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// The step flow's ways the page recorded, taken by the screen template for its bar.
     pub fn take_flow_way(&mut self) -> Option<crate::flow_way::FlowWay<A>> {
         self.flow_way.take()
+    }
+
+    /// Records that Guide's pane stands at the page area's right edge this frame: the screen
+    /// template sets it before the page is drawn, and the pane container and the step-flow
+    /// template place the page's panes left of its room.
+    pub fn stand_guide(&mut self, on: bool) {
+        self.guide = on;
+    }
+
+    /// Whether Guide's pane stands at the page area's right edge this frame.
+    #[must_use]
+    pub fn guide_stands(&self) -> bool {
+        self.guide
     }
 
     /// Records what the mouse's forward button presses on this screen.

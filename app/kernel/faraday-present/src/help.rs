@@ -355,6 +355,12 @@ pub fn compact_window(view: &View<'_>) -> bool {
     faraday_templates::screen::compact_window(d.width, d.height, d.dpi, window_by(view))
 }
 
+/// What the window holds of Guide: the pane, the strip at the foot, or the sheet.
+pub fn guide_fit(view: &View<'_>) -> faraday_templates::screen::GuideFit {
+    let d = &view.facts.display;
+    faraday_templates::screen::guide_fit(d.width, d.height, d.dpi, window_by(view))
+}
+
 /// Whether the display is the small panel, the Pi's: a compact window that is short, which gets
 /// the Pi's menu (`main`'s `Nav::Menu`, 04 V10), as the frame lays it out.
 pub fn small_panel(view: &View<'_>) -> bool {

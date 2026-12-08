@@ -1214,6 +1214,7 @@ dependencies = [
  "faraday-devices",
  "faraday-fixture-adapters",
  "faraday-gpg",
+ "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
  "faraday-keys-area",
@@ -1223,6 +1224,7 @@ dependencies = [
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-restore",
  "faraday-runtime",
  "faraday-samples",
  "faraday-session",
@@ -1236,6 +1238,7 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets-area",
 ]
 
 [[package]]
@@ -1314,6 +1317,7 @@ dependencies = [
  "faraday-fixture-adapters",
  "faraday-forms",
  "faraday-gpg",
+ "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
  "faraday-key-making",
@@ -2085,8 +2089,10 @@ name = "faraday-present"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-forms",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
@@ -2199,6 +2205,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
 ]
@@ -3027,6 +3034,7 @@ dependencies = [
  "faraday-plan",
  "faraday-port",
  "faraday-present",
+ "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

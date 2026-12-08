@@ -9,9 +9,6 @@ impl Drawn<Press> for Body<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Body::Files(m) => menu_page::draw(&m.page, ui),
-            Body::Visit(m) => ui.within(Press::StickVisit, |ui| {
-                <faraday_stick_visit::StickVisit as faraday_present::Page>::draw(m, ui)
-            }),
         }
     }
 }
@@ -23,6 +20,10 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 sheet::dialog(dialog, ui, (0.0, w, h));
             }
+            Over::Visit(dialog) => ui.within(Press::StickVisit, |ui| {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                sheet::dialog(dialog, ui, (0.0, w, h));
+            }),
             Over::Zeroing(model) => ui.within(Press::Zeroing, |ui| {
                 <faraday_zeroing::Zeroing as faraday_present::Page>::draw(model, ui)
             }),

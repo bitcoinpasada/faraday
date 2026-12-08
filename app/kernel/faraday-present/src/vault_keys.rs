@@ -1,0 +1,136 @@
+//! The open vaults' key rows (04 §12.6, K22; WALLETS §14, "An open vault's keys on the Keys
+//! card"): each key record of an open vault that the session does not hold, under the vault's
+//! name, the record's label (or "Seed") over its fingerprint. A flow that offers such a key for a
+//! slot draws them through `blocks`, so no screen builds a list of its own; what a press sends is
+//! the flow's.
+
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
+use faraday_keys::vault::VaultId;
+use faraday_organisms::content::Block;
+use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
+use faraday_strings::Strings;
+use faraday_text::Text;
+use faraday_vault::records::field;
+
+/// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
+pub struct VaultKeyRow {
+    /// The vault that keeps the record.
+    pub vault: VaultId,
+    /// The record's place in the vault.
+    pub record: usize,
+    /// The key's fingerprint.
+    pub fingerprint: Fingerprint,
+    /// The record's label, as the vault's own list names it; empty where it has none.
+    pub label: Text,
+    /// The name the vault shows: its label, else the file it was opened from.
+    pub vault_name: Text,
+}
+
+/// The key records of the open vaults that the session does not hold, in the vaults' order, as
+/// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
+/// the first vault that keeps it; a vault read at another version than the open one is left out
+/// until the vault owner reads it again. A lookup, private to the kernel: a screen reads one row by
+/// [`row_of`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
+#[must_use]
+pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
+    let open = view.vaults.open();
+    let mut out: Vec<VaultKeyRow> = Vec::new();
+    for read in view.vaults.vault_keys() {
+        if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
+            continue;
+        }
+        for key in &read.keys {
+            let fingerprint = key.fingerprint;
+            if view.session.keys().position(fingerprint).is_some()
+                || out.iter().any(|o| o.fingerprint == fingerprint)
+            {
+                continue;
+            }
+            let label = open
+                .records(read.vault)
+                .get(key.record)
+                .and_then(|r| r.public_text(field::KEY_LABEL))
+                .unwrap_or("")
+                .trim();
+            out.push(VaultKeyRow {
+                vault: read.vault,
+                record: key.record,
+                fingerprint,
+                label: Text::of(label),
+                vault_name: read.name.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// The open vaults' key record of `fingerprint`, where the session does not hold it, as
+/// [`rows`] lists it; `None` for a key no open vault offers. A lookup.
+#[must_use]
+pub fn row_of(view: &View<'_>, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
+    rows(view)
+        .into_iter()
+        .find(|r| r.fingerprint == fingerprint)
+}
+
+/// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the
+/// label (or "Seed") over the fingerprint. `offer(fingerprint)` is each row's press as the flow's
+/// gate offers it (its refusal, 03 A10): a vault's rows take a press only while every row of it is
+/// offered or refused drawn as usual (a press then reaches the flow, which answers its refusal);
+/// a row the gate refuses dimmed dims its vault's list. A row offered nothing is not listed.
+pub fn blocks<'s, A>(
+    view: &View<'_>,
+    s: &'static Strings,
+    offer: impl Fn(Fingerprint) -> Offered<A>,
+) -> Vec<Block<'s, A>> {
+    let mut blocks = Vec::new();
+    let mut list: Vec<OptionRow<'s, A>> = Vec::new();
+    let mut enabled = true;
+    let mut under: Option<Text> = None;
+    let close =
+        |blocks: &mut Vec<Block<'s, A>>, name: Text, list: Vec<OptionRow<'s, A>>, enabled| {
+            if list.is_empty() {
+                return;
+            }
+            blocks.push(Block::Heading(Shown::made(name)));
+            blocks.push(Block::Choose(ChoiceModel {
+                rows: list,
+                more: None,
+                enabled,
+            }));
+        };
+    for row in rows(view) {
+        if under.as_ref() != Some(&row.vault_name) {
+            if let Some(name) = under.take() {
+                close(&mut blocks, name, core::mem::take(&mut list), enabled);
+            }
+            under = Some(row.vault_name.clone());
+            enabled = true;
+        }
+        let press = match offer(row.fingerprint) {
+            Offered::Yes(p) | Offered::Refused(p, Drawn::AsUsual) => p,
+            Offered::Refused(p, Drawn::Dimmed) => {
+                enabled = false;
+                p
+            }
+            Offered::No => continue,
+        };
+        let name = if row.label.as_str().is_empty() {
+            Shown::plain(s.vaults_seed)
+        } else {
+            Shown::made(row.label)
+        };
+        list.push(OptionRow {
+            name,
+            line: Shown::made(faraday_organisms::fp_text(row.fingerprint.0)),
+            on: false,
+            press,
+            tip: None,
+        });
+    }
+    if let Some(name) = under {
+        close(&mut blocks, name, list, enabled);
+    }
+    blocks
+}

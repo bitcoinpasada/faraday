@@ -12,7 +12,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::{GuideSheet, Model, Msg, PaneModel, Press, Refusal, SCROLL, State, TARGET};
+use crate::{GuideSheet, Model, Msg, PaneModel, Press, Refusal, SCROLL, State, StripModel, TARGET};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -335,10 +335,12 @@ impl Present for GuideSheet {
             return Model {
                 guide: None,
                 pane: None,
+                strip: None,
             };
         }
         let s = show.strings();
         let pane = state.pane_shown() && !state.sheet();
+        let strip = pane || state.strip_shown();
         let room = state.room();
         let (look, head) = if pane {
             guide::pane_look()
@@ -402,6 +404,12 @@ impl Present for GuideSheet {
                 target: Some(TARGET),
             }),
             pane: pane.then(|| PaneModel {
+                close: Shown::plain(s.guide_close),
+            }),
+            strip: strip.then(|| StripModel {
+                title: shown_page.map_or(Shown::plain(s.guide_contents), |p| {
+                    Shown::plain(p.title.as_str())
+                }),
                 close: Shown::plain(s.guide_close),
             }),
         }

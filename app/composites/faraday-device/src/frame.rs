@@ -1,6 +1,7 @@
 //! What the device app and the online app share (09 §4.6).
 
 use faraday_kernel::{FrameSheet, Public, Show, View};
+use faraday_organisms::Shown;
 use faraday_port::values::Anchor;
 use faraday_present::Present;
 
@@ -76,6 +77,105 @@ pub fn sheets<'s>(
         }
     }
     out
+}
+
+/// Guide's model while it stands beside the page, as the pane or the strip: the frame's sheets
+/// never hold it, so the product frame asks for it here.
+pub struct Beside<'s> {
+    model: Box<faraday_guide_sheet::Model<'s>>,
+}
+
+impl<'s> Beside<'s> {
+    /// Which form the screen template is asked to stand: the pane, or the strip.
+    #[must_use]
+    pub fn kind(&self) -> faraday_templates::screen::GuideKind {
+        if self.model.is_pane() {
+            faraday_templates::screen::GuideKind::Pane
+        } else {
+            faraday_templates::screen::GuideKind::Strip
+        }
+    }
+
+    /// The model the screen template draws, its presses lifted into the product's by `lift`.
+    #[must_use]
+    pub fn drawn<R: faraday_organisms::Pressed + 's>(
+        self,
+        lift: fn(crate::Press) -> R,
+    ) -> Box<dyn faraday_present::GuideDrawn<R> + 's> {
+        Box::new(Lifted { beside: self, lift })
+    }
+}
+
+struct Lifted<'s, R> {
+    beside: Beside<'s>,
+    lift: fn(crate::Press) -> R,
+}
+
+impl<R: faraday_organisms::Pressed> faraday_present::GuideDrawn<R> for Lifted<'_, R> {
+    fn draw(
+        &self,
+        ui: &mut faraday_organisms::Ui<'_, R>,
+        kind: faraday_templates::screen::GuideKind,
+        at: (f32, f32, f32, f32),
+    ) {
+        let model = &self.beside.model;
+        ui.within(self.lift, |ui| {
+            ui.within(crate::Press::Guide, |ui| match kind {
+                faraday_templates::screen::GuideKind::Pane => {
+                    faraday_guide_sheet::GuideSheet::draw_pane(model, ui, at);
+                }
+                faraday_templates::screen::GuideKind::Strip => {
+                    faraday_guide_sheet::GuideSheet::draw_strip(model, ui, at);
+                }
+            });
+        });
+    }
+}
+
+/// The guide while it stands beside the page (the pane or the strip); none while it is closed or
+/// the sheet.
+#[must_use]
+pub fn guide_beside<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Option<Beside<'s>> {
+    let model = faraday_guide_sheet::GuideSheet::present(&state.guide, view, show);
+    model.is_beside().then(|| Beside {
+        model: Box::new(model),
+    })
+}
+
+/// The ? on the top app bar: opens the guide at `key`, or puts it away where it stands beside
+/// the page. The press names the window as it stands now, so the guide opens as the pane, the
+/// strip or the sheet that fits it; `place_free` is false on a page that keeps the supporting
+/// pane's place for its own.
+#[must_use]
+pub fn guide_tool<'s, R: faraday_organisms::Pressed>(
+    view: &View<'_>,
+    show: &Show<'s>,
+    key: &'static str,
+    place_free: bool,
+    lift: impl Fn(crate::Press) -> R,
+) -> Option<faraday_organisms::nav::BarTool<'s, R>> {
+    use faraday_templates::screen::GuideFit;
+    let fit = faraday_present::help::guide_fit(view);
+    let s = show.strings();
+    Some(faraday_organisms::nav::BarTool {
+        icon: faraday_organisms::Icon::Help.into(),
+        tip: Shown::plain(s.tip_guide),
+        row: Shown::plain(s.bar_menu_guide),
+        press: lift(crate::Press::Guide(faraday_guide_sheet::Press::Open(
+            faraday_guide_sheet::Opens {
+                key,
+                room: faraday_guide_sheet::Room {
+                    extra_large: fit == GuideFit::Pane,
+                    compact: fit == GuideFit::Sheet,
+                    held: false,
+                    place_free,
+                    narrow: fit == GuideFit::Strip,
+                },
+            },
+        ))),
+        lit: false,
+        goes: 0,
+    })
 }
 
 /// Every child that may hold a secret, for the leak crate's exhaustive match (07 TS18).
