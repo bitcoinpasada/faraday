@@ -1,11 +1,14 @@
 //! Check a signed message: the flow and the check itself (`main`'s `Session::check_message`,
 //! `screens/check_message.rs`).
 
+use faraday_kernel::session::{FileKind, ReadFile};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Onward, Public,
-    StepFlow, Steps, View, WalletId,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
+    Onward, Public, StepFlow, Steps, View, WalletId,
 };
+use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_psbt::bitcoin::Address;
 use faraday_psbt::message::{Error, Format as Standard, parse_signed, verify};
 
@@ -143,6 +146,16 @@ pub struct CheckFlow {
     /// What the check made of the text on show: public, and gone at a lock.
     #[lock(session)]
     outcome: Option<Outcome>,
+    /// The live read's ticket: taken anew at every read, Another and leaving, so only the
+    /// answer of the last file pressed is checked.
+    #[lock(public)]
+    ticket: u32,
+    /// The file of the Inbox being read, until the session answers.
+    #[lock(public)]
+    reading: Option<FileId>,
+    /// Why the last file pressed was not checked, shown on the pick.
+    #[lock(public)]
+    problem: Option<CheckRefusal>,
 }
 
 faraday_kernel::plain_at_lock!(Outcome);
@@ -155,6 +168,8 @@ pub enum Source {
     Named(Text),
     /// The message came from a scan.
     Scanned,
+    /// The Practice sample, which `present` names by its file's name.
+    Sample,
 }
 
 impl Source {
@@ -162,6 +177,7 @@ impl Source {
         match self {
             Source::Named(name) => Source::Named(name.duplicate()),
             Source::Scanned => Source::Scanned,
+            Source::Sample => Source::Sample,
         }
     }
 }
@@ -182,6 +198,15 @@ pub enum CheckOwn {
     /// once. Withheld from the log.
     #[withheld]
     Scanned(Text),
+    /// A signed message's file of the Inbox, by its handle: read, then checked under its name.
+    File(FileId),
+    /// The session's answer to a file's read, for the ticket that asked. Withheld from the log:
+    /// it carries the file's bytes.
+    #[withheld]
+    Read(u32, FileId, Result<Bytes, KeysRefusal>),
+    /// Practice's sample signed message, checked under its file's name (`main`'s
+    /// `check_use_sample`).
+    Sample,
     /// Another message: back to the pick.
     Another,
     /// Open the wallet the signing address matched.
@@ -190,11 +215,18 @@ pub enum CheckOwn {
     Scan,
 }
 
-/// Why a press is refused: nothing of Check a signed message's own is.
+/// Why a press is refused, or a file brought in was not checked.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum CheckRefusal {
     /// Open the wallet, with no wallet matched.
     NoWallet,
+    /// The file is no longer in the Inbox, or the session could not read it
+    /// (`decode_file_gone`).
+    FileGone,
+    /// The file is not text (`address_check_not_text`).
+    NotText,
+    /// The sample is Practice's alone.
+    NoSample,
 }
 
 impl CheckFlow {
@@ -203,7 +235,22 @@ impl CheckFlow {
             at: CheckStep::Pick,
             name: None,
             outcome: None,
+            ticket: 0,
+            reading: None,
+            problem: None,
         }
+    }
+
+    /// Why the last file pressed was not checked.
+    #[must_use]
+    pub fn problem(&self) -> Option<CheckRefusal> {
+        self.problem
+    }
+
+    /// Whether a file of the Inbox is being read.
+    #[must_use]
+    pub fn reading(&self) -> bool {
+        self.reading.is_some()
     }
 
     /// The name and the outcome on show.
@@ -250,7 +297,7 @@ impl StepFlow for CheckFlow {
     }
 
     fn running(&self) -> bool {
-        false
+        self.reading.is_some()
     }
 
     fn begun(&self) -> bool {
@@ -309,6 +356,12 @@ impl StepFlow for CheckFlow {
         match m {
             CheckOwn::Brought { name, text } => self.bring(cx, Source::Named(name), &text),
             CheckOwn::Scanned(text) => self.bring(cx, Source::Scanned, &text),
+            CheckOwn::File(id) => self.ask_file(id),
+            CheckOwn::Read(ticket, id, done) => self.read(cx, ticket, id, done),
+            CheckOwn::Sample => {
+                let text = Text::of(faraday_samples::SAMPLES.inputs.signed_message);
+                self.bring(cx, Source::Sample, &text)
+            }
             CheckOwn::Another => {
                 self.again();
                 FlowFx::<CheckFlow>::none()
@@ -328,13 +381,21 @@ impl StepFlow for CheckFlow {
     }
 
     /// The page is left: the flow holds no typed field (the name and outcome are public, the text
-    /// checked is the Files area's).
-    fn left(&mut self) {}
+    /// checked is the Files area's); a read still out is let go, so its answer is dropped.
+    fn left(&mut self) {
+        self.reading = None;
+        self.ticket = self.ticket.wrapping_add(1);
+    }
 
-    fn refuses(&self, m: &CheckOwn, _view: &View<'_>) -> Option<CheckRefusal> {
+    fn refuses(&self, m: &CheckOwn, view: &View<'_>) -> Option<CheckRefusal> {
         match m {
             CheckOwn::OpenWallet if self.matched().is_none() => Some(CheckRefusal::NoWallet),
+            CheckOwn::File(id) if !message_file(view, *id) => Some(CheckRefusal::FileGone),
+            CheckOwn::Sample if !view.mode.practice => Some(CheckRefusal::NoSample),
             CheckOwn::OpenWallet
+            | CheckOwn::File(_)
+            | CheckOwn::Read(..)
+            | CheckOwn::Sample
             | CheckOwn::Brought { .. }
             | CheckOwn::Scanned(_)
             | CheckOwn::Another
@@ -355,12 +416,67 @@ impl CheckFlow {
             None => Outcome::NotSigned,
         });
         self.name = Some(name);
+        self.problem = None;
         self.at = CheckStep::Result;
         FlowFx::<CheckFlow>::none()
     }
 
-    /// Back to the pick, with nothing on show.
+    /// Back to the pick, with nothing on show; the ticket moves on, so a read still out is
+    /// dropped.
     fn again(&mut self) {
+        let ticket = self.ticket;
         *self = CheckFlow::new();
+        self.ticket = ticket.wrapping_add(1);
     }
+
+    /// Asks the session for the file's bytes under a new ticket; the pick waits for the answer.
+    fn ask_file(&mut self, id: FileId) -> FlowFx<CheckFlow> {
+        self.ticket = self.ticket.wrapping_add(1);
+        self.reading = Some(id);
+        self.problem = None;
+        FlowFx::<CheckFlow>::none().change(ReadFile(id), (self.ticket, id), |(ticket, id), done| {
+            FlowMsg::Own(CheckOwn::Read(ticket, id, done))
+        })
+    }
+
+    /// The session's answer to the live read: a text file is checked under its name; a file
+    /// gone or not text is said on the pick.
+    fn read(
+        &mut self,
+        cx: &Ctx<'_>,
+        ticket: u32,
+        id: FileId,
+        done: Result<Bytes, KeysRefusal>,
+    ) -> FlowFx<CheckFlow> {
+        if ticket != self.ticket || self.reading != Some(id) {
+            return FlowFx::<CheckFlow>::none();
+        }
+        self.reading = None;
+        let name = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| f.name.duplicate());
+        let (Ok(bytes), Some(name)) = (done, name) else {
+            self.problem = Some(CheckRefusal::FileGone);
+            return FlowFx::<CheckFlow>::none();
+        };
+        match std::str::from_utf8(bytes.expose()) {
+            Ok(text) => self.bring(cx, Source::Named(name), &Text::of(text)),
+            Err(_) => {
+                self.problem = Some(CheckRefusal::NotText);
+                FlowFx::<CheckFlow>::none()
+            }
+        }
+    }
+}
+
+/// Whether the file is in the Inbox and was read as a signed message: the files the pick lists.
+pub(crate) fn message_file(view: &View<'_>, id: FileId) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| f.id == id && f.kind == FileKind::Message)
 }

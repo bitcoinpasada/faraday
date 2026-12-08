@@ -145,3 +145,28 @@ fn the_check_offers_the_wallet_the_address_was_found_in() {
         assert!(matches!(out.outs.as_slice(), [Out::Wallet(w)] if *w == wallet(SPENDING)));
     });
 }
+
+/// Invariant: Check a signed message's pick draws a row for each signed message's file of the Inbox and, in Practice, the sample; pressing a file's row asks the session to read that file.
+/// Regression: The files of the Inbox are not offered on the pick, so a signed message brought by stick can only be scanned, or the row reads another file.
+/// Owner: app
+#[test]
+fn the_check_pick_offers_the_inboxs_messages_and_the_sample() {
+    let mut s = session(&[OF_SPENDING], false);
+    let id = faraday_kernel::FileId::minted(3);
+    s.inbox.push(faraday_kernel::session::FileView {
+        id,
+        name: Text::of("signed.txt"),
+        kind: faraday_kernel::session::FileKind::Message,
+        secret: false,
+    });
+    with_cx(&s, |cx| {
+        let mut state = started(cx);
+        state.page = Page::CheckMessage;
+        let file = Press::Check(FlowPress::Own(CheckPress::File(id)));
+        let shown = drawn(&state, cx);
+        assert!(shown.contains(&file));
+        assert!(shown.contains(&Press::Check(FlowPress::Own(CheckPress::Sample))));
+        let asked = press(&mut state, cx, file);
+        assert_eq!(asked.changes.len(), 1);
+    });
+}

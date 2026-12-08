@@ -1,5 +1,6 @@
-use faraday_kernel::{CodeOf, Ending, FlowMsg, Message, ScanFor, WalletId};
+use faraday_kernel::{CodeOf, Ending, FileId, FlowMsg, Message, ScanFor, WalletId};
 use faraday_present::{FlowPress, Pressed};
+use faraday_text::secret::SecretText;
 
 use crate::{CheckOwn, CheckStep, Format, Page, SignOwn, SignStep};
 
@@ -12,6 +13,31 @@ pub enum Msg {
     Check(FlowMsg<CheckStep, CheckOwn>),
     /// Show a page of the feature: its flow stands as it was left.
     Show(Page),
+}
+
+impl Msg {
+    /// Sign a message begun at an address a check found in a single-key wallet: its chain and
+    /// index (a change address is signed at the key's full path).
+    #[must_use]
+    pub fn sign_at(wallet: WalletId, change: bool, index: u32) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::At {
+            wallet,
+            change,
+            index,
+        }))
+    }
+
+    /// The message to sign, as a scan read it: a secret text from the scan on.
+    #[must_use]
+    pub fn scanned_message(text: SecretText) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::Scanned(text)))
+    }
+
+    /// Check a signed message's file of the Inbox, by its handle.
+    #[must_use]
+    pub fn check_file(id: FileId) -> Msg {
+        Msg::Check(FlowMsg::Own(CheckOwn::File(id)))
+    }
 }
 
 impl From<Press> for Msg {
@@ -85,6 +111,10 @@ impl From<SignPress> for SignOwn {
 /// What a press on Check a signed message's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum CheckPress {
+    /// A signed message's file of the Inbox.
+    File(FileId),
+    /// Practice's sample signed message.
+    Sample,
     /// Scan a signed message.
     Scan,
     /// Start again with another message.
@@ -96,6 +126,8 @@ pub enum CheckPress {
 impl From<CheckPress> for CheckOwn {
     fn from(press: CheckPress) -> CheckOwn {
         match press {
+            CheckPress::File(id) => CheckOwn::File(id),
+            CheckPress::Sample => CheckOwn::Sample,
             CheckPress::Scan => CheckOwn::Scan,
             CheckPress::Another => CheckOwn::Another,
             CheckPress::OpenWallet => CheckOwn::OpenWallet,

@@ -50,6 +50,11 @@ impl Feature for Messages {
             .and(check.lift(Msg::Check, Route::Up))
     }
 
+    /// The signed files Sign a message noted, so a file held for its key's backup stays held.
+    fn carry(state: &mut State, into: &mut Carried) {
+        <SignFlow as Feature>::carry(&mut state.sign, into);
+    }
+
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
     }

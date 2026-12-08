@@ -14,12 +14,16 @@ use faraday_testkit::{kits, test_seeds};
 
 use crate::{CheckFlow, CheckOwn, Format, Outcome, SignFlow, SignOwn, SignRefusal, Verdict, Why};
 
+mod outbox;
+
 /// A session with keys, wallets and held keys, which the test view's own does not give.
 pub(crate) struct Session {
     pub(crate) keys: Keys,
     pub(crate) wallets: Vec<WalletView>,
-    held: Vec<(KeyId, Fingerprint, Text)>,
-    waiting: Vec<WaitingItem>,
+    pub(crate) held: Vec<(KeyId, Fingerprint, Text)>,
+    pub(crate) waiting: Vec<WaitingItem>,
+    pub(crate) inbox: Vec<FileView>,
+    pub(crate) outbox: Vec<FileView>,
 }
 
 impl session::Read for Session {
@@ -46,10 +50,10 @@ impl session::Read for Session {
         &self.waiting
     }
     fn inbox(&self) -> &[FileView] {
-        &[]
+        &self.inbox
     }
     fn outbox(&self) -> &[FileView] {
-        &[]
+        &self.outbox
     }
     fn seeded(&self) -> bool {
         true
@@ -107,6 +111,8 @@ pub(crate) fn session(loaded: &[usize], held: bool) -> Session {
         wallets,
         held: held_keys,
         waiting,
+        inbox: Vec::new(),
+        outbox: Vec::new(),
     }
 }
 

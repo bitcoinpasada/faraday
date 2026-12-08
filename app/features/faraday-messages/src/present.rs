@@ -81,9 +81,13 @@ impl Refused for SignRefusal {}
 
 impl Worded for CheckRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
-        match self {
-            CheckRefusal::NoWallet => Line::Fixed(show.strings().check_not_an_address),
-        }
+        let s = show.strings();
+        Line::Fixed(match self {
+            CheckRefusal::NoWallet => s.check_not_an_address,
+            CheckRefusal::FileGone => s.decode_file_gone,
+            CheckRefusal::NotText => s.address_check_not_text,
+            CheckRefusal::NoSample => s.messages_sample_practice,
+        })
     }
 }
 
@@ -183,7 +187,11 @@ impl SignFlow {
         {
             blocks.push(Block::Fact {
                 label: Shown::made(Text::fill(
-                    s.message_receive_address,
+                    if self.change() {
+                        s.message_change_address
+                    } else {
+                        s.message_receive_address
+                    },
                     &[&Text::num(u64::from(index))],
                 )),
                 value: if self.address().is_empty() {
@@ -358,7 +366,15 @@ impl ShowFlow for SignFlow {
         let waits = self
             .file()
             .is_some_and(|name| view.session.outbox().iter().any(|f| f.name == *name));
+        let held = self.file_held();
         let (file, state) = match (self.file(), waits) {
+            (Some(name), true) if held => (
+                Some((
+                    name,
+                    TakeState::Waiting(Shown::plain(s.messages_file_waits_backup)),
+                )),
+                WriteState::Off,
+            ),
             (Some(name), true) => {
                 let tag = match (stick, self.wrote()) {
                     (false, _) => Shown::made(Text::fill(s.files_waiting_medium, &[a])),
@@ -408,7 +424,14 @@ impl ShowFlow for SignFlow {
                 name: Shown::plain(s.message_signed_message),
                 line: Shown::plain(s.take_away_code),
                 tag: Shown::plain(s.show_as_qr),
-                offered: Offered::Yes(FlowPress::Own(SignPress::Qr)),
+                offered: if held {
+                    Offered::Refused(
+                        FlowPress::Own(SignPress::Qr),
+                        faraday_present::refused(&SignRefusal::WaitsBackup),
+                    )
+                } else {
+                    Offered::Yes(FlowPress::Own(SignPress::Qr))
+                },
             }],
             write,
         })
@@ -456,6 +479,59 @@ fn why_text(why: Why, s: &Strings) -> &'static str {
 }
 
 impl CheckFlow {
+    /// The Pick card (`main`'s `check_message` landing): a row for each signed message's file of
+    /// the Inbox, Practice's sample, why the last file pressed was not checked, and Scan.
+    fn pick_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
+        let s = show.strings();
+        let row = |headline: Shown<'s>, press: CheckPress| {
+            let own = crate::CheckOwn::from(press.clone());
+            let offered = match <CheckFlow as StepFlow>::refuses(self, &own, view) {
+                None => Offered::Yes(FlowPress::Own(press)),
+                Some(why) => {
+                    Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
+                }
+            };
+            RowModel {
+                headline,
+                supporting: Shown::plain(""),
+                trailing: None,
+                offered,
+                chosen: false,
+                whole: false,
+                chevron: true,
+            }
+        };
+        let mut rows: Vec<_> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| crate::check::message_file(view, f.id))
+            .map(|f| row(Shown::plain(&f.name), CheckPress::File(f.id)))
+            .collect();
+        if view.mode.practice {
+            rows.push(row(Shown::plain(s.use_a_sample), CheckPress::Sample));
+        }
+        let mut blocks = if rows.is_empty() {
+            vec![Block::Heading(Shown::plain(s.check_no_signed_message))]
+        } else {
+            vec![
+                Block::Heading(Shown::plain(s.decode_choose_message)),
+                Block::Rows(rows),
+            ]
+        };
+        if let Some(why) = self.problem() {
+            blocks.push(Block::Lost(caution::<CheckOf>(said(why.words(show)))));
+        }
+        blocks.push(Block::Buttons(vec![check_button(
+            self,
+            view,
+            s.message_scan,
+            Style::Tonal,
+            CheckPress::Scan,
+        )]));
+        blocks
+    }
+
     /// The Result card: what the check made of the message, and where the address was found.
     fn result_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
         let s = show.strings();
@@ -474,6 +550,7 @@ impl CheckFlow {
                     value: match name {
                         Source::Named(name) => Shown::plain(name),
                         Source::Scanned => Shown::plain(s.decode_scanned_source),
+                        Source::Sample => Shown::plain(s.sample_message_file),
                     },
                     mono: false,
                 });
@@ -568,22 +645,14 @@ impl ShowFlow for CheckFlow {
         ChoiceLine::plain(match a {
             Source::Named(name) => Line::Filled(name.duplicate()),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
+            Source::Sample => Line::Fixed(show.strings().sample_message_file),
         })
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {
         let s = show.strings();
         Content(match self.at() {
-            CheckStep::Pick => vec![
-                Block::Heading(Shown::plain(s.check_no_signed_message)),
-                Block::Buttons(vec![check_button(
-                    self,
-                    view,
-                    s.message_scan,
-                    Style::Tonal,
-                    CheckPress::Scan,
-                )]),
-            ],
+            CheckStep::Pick => self.pick_card(view, show),
             CheckStep::Result => self.result_card(view, show),
         })
     }

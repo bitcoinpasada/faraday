@@ -1,0 +1,297 @@
+//! The signed message's file held back for its key's backup and carried over a lock, the scanned
+//! message as a secret text, a change address signed at the key's full path, and the file and
+//! sample ways into Check a signed message.
+
+use faraday_app_test::{TestView, changed, seen};
+use faraday_kernel::session::{self, FileKind, FileView, MessageAt};
+use faraday_kernel::shared::{Changed, Done as Reply, HeldFiles};
+use faraday_kernel::{AnyChange, Carried, CarryValue, Ctx, FileId, FlowMsg, KeyId, StepFlow};
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_text::secret::SecretText;
+
+use crate::sign::{SignedFile, SignedFiles};
+use crate::tests::{OF_SPENDING, SPENDING, Session, session, wallet, with_cx};
+use crate::tests_sign::{at_the_signature, placed};
+use crate::{
+    CheckFlow, CheckOwn, CheckRefusal, CheckStep, Outcome, SignFlow, SignOwn, SignRefusal,
+};
+use crate::{Source, Verdict};
+
+/// The name the Outbox gives Spending's receive 0 signed message.
+const FILE: &str = "message-s2e3h5.txt";
+
+fn outbox_file(name: &str) -> FileView {
+    FileView {
+        id: FileId::minted(0),
+        name: Text::of(name),
+        kind: FileKind::Message,
+        secret: false,
+    }
+}
+
+/// The test session with the signed message's file in the Outbox, its key waiting for its backup
+/// where `waits`.
+fn with_file(waits: bool) -> Session {
+    let mut s = session(&[OF_SPENDING], waits);
+    s.outbox.push(outbox_file(FILE));
+    s
+}
+
+/// A key loaded or gone: the notice every signed file's hold follows.
+fn keys_changed(flow: &mut SignFlow, cx: &Ctx<'_>) {
+    let change = Changed::KeyCame(KeyId::minted(0));
+    let _ = flow.notice(&faraday_kernel::Notice::Shared(&change), cx);
+}
+
+fn held(flow: &SignFlow) -> HeldFiles {
+    let mut into = HeldFiles::none();
+    flow.held_in(&mut into);
+    into
+}
+
+/// A flow whose signed message stands in the Outbox as `FILE`, signed while its key was loaded
+/// and not waiting.
+fn signed_file(s: &Session) -> SignFlow {
+    with_cx(s, |cx| {
+        let (mut flow, mut put) = at_the_signature(cx);
+        placed(&mut flow, cx, &mut put, FILE);
+        flow
+    })
+}
+
+/// Invariant: A signed message's file is held back from the stick once its key is seen waiting for its backup: the file is in the flow's held files, and the take-away's Write and Show as QR are refused with the backup's reason; the hold stands while the key is not loaded, and goes once the key is seen loaded and not waiting.
+/// Regression: A signed message whose key has no backup yet is written to a stick or shown as a code, or a file stays held after its key's backup is done.
+/// Owner: app
+#[test]
+fn a_signed_file_is_held_while_its_key_waits_for_its_backup() {
+    let mut flow = signed_file(&with_file(false));
+    assert!(!flow.file_held());
+    assert!(!held(&flow).holds(FILE));
+    with_cx(&with_file(true), |cx| {
+        keys_changed(&mut flow, cx);
+        assert!(flow.file_held());
+        assert!(held(&flow).holds(FILE));
+        for press in [SignOwn::Write, SignOwn::Qr] {
+            assert_eq!(
+                flow.refuses(&press, &cx.view),
+                Some(SignRefusal::WaitsBackup)
+            );
+        }
+    });
+    let mut gone = session(&[], false);
+    gone.outbox.push(outbox_file(FILE));
+    with_cx(&gone, |cx| {
+        keys_changed(&mut flow, cx);
+        assert!(
+            flow.file_held(),
+            "a key not loaded does not say its backup is done"
+        );
+    });
+    with_cx(&with_file(false), |cx| {
+        keys_changed(&mut flow, cx);
+        assert!(!flow.file_held());
+        assert!(!held(&flow).holds(FILE));
+        assert_eq!(flow.refuses(&SignOwn::Write, &cx.view), None);
+    });
+}
+
+/// Invariant: A signed file no longer in the Outbox is forgotten, and a flow begun anew keeps the signed files noted.
+/// Regression: A file written and let go is still held under its name, so a later file of that name is held back; or Another drops a hold.
+/// Owner: app
+#[test]
+fn a_signed_file_outlives_the_flow_and_not_the_outbox() {
+    let mut flow = signed_file(&with_file(false));
+    with_cx(&with_file(true), |cx| {
+        keys_changed(&mut flow, cx);
+        let _ = flow.own(SignOwn::Another, cx);
+        assert!(held(&flow).holds(FILE));
+    });
+    with_cx(&session(&[OF_SPENDING], true), |cx| {
+        keys_changed(&mut flow, cx);
+        assert!(!held(&flow).holds(FILE));
+    });
+}
+
+/// Invariant: A lock carries the signed files and their holds under "messages.signed-files", and the next build's flow holds the same files back; the entry reads back as written.
+/// Regression: A lock releases a file held for its key's backup, so it is written to a stick after an unlock.
+/// Owner: app
+#[test]
+fn a_lock_carries_the_signed_files_and_their_holds() {
+    let mut flow = signed_file(&with_file(false));
+    with_cx(&with_file(true), |cx| keys_changed(&mut flow, cx));
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut flow, &mut carried);
+    let next = with_cx(&session(&[], false), |cx| {
+        <SignFlow as StepFlow>::start(&mut carried, cx).0
+    });
+    assert!(held(&next).holds(FILE));
+    let entry = SignedFiles(vec![SignedFile::noted(FILE, [1, 2, 3, 4], true)]);
+    assert_eq!(SignedFiles::decode(entry.encode().expose()), Some(entry));
+    assert_eq!(SignedFiles::decode(&[5, 0, b'a']), None);
+}
+
+/// Invariant: A message a scan read fills the message as a secret text, and drops a signature made before it.
+/// Regression: A scanned message is kept as a plain text the log or a copy can reach, or an earlier signature stays for a message that changed.
+/// Owner: app
+#[test]
+fn a_scanned_message_fills_the_field_as_a_secret() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let (mut flow, _) = at_the_signature(cx);
+        assert!(flow.signature().is_some());
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Scanned words")), cx);
+        assert_eq!(flow.message().secret().as_str(), "Scanned words");
+        assert!(flow.signature().is_none());
+    });
+}
+
+/// Invariant: Begun at a change address a check found, Sign a message shows that change address on the chosen wallet, opens on the message, and asks the session to sign at the key's full path (origin, 1, index) for that address.
+/// Regression: A change address is signed as a receive address, at the wrong path, or for another address than the one found.
+/// Owner: app
+#[test]
+fn a_change_address_is_signed_at_the_keys_full_path() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let policy = &s.wallets[SPENDING as usize].policy;
+        let address = policy
+            .address_at(cx.compute, s.keys.network(), true, 3)
+            .map(|a| a.to_string())
+            .unwrap_or_default();
+        let mut flow = SignFlow::new();
+        let _ = flow.own(
+            SignOwn::At {
+                wallet: wallet(SPENDING),
+                change: true,
+                index: 3,
+            },
+            cx,
+        );
+        assert!(flow.change());
+        assert_eq!(flow.at(), crate::SignStep::Text);
+        assert_eq!(flow.address().as_str(), address);
+        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        assert_eq!(flow.refuses(&SignOwn::Sign, &cx.view), None);
+        let mut asked = seen(flow.own(SignOwn::Sign, cx));
+        let (change, _) = changed(asked.changes.remove(0));
+        let AnyChange::Session(session::Change::SignMessage(ask)) = change else {
+            panic!("the session owner is asked to sign")
+        };
+        let key = policy.keys().first();
+        let MessageAt::Key {
+            fingerprint,
+            path,
+            address: at,
+            ..
+        } = ask.at
+        else {
+            panic!("a change address is signed at the key's path")
+        };
+        assert_eq!(Some(fingerprint), key.and_then(|k| k.fingerprint()));
+        assert_eq!(at.as_str(), address);
+        let child = |n| faraday_psbt::bitcoin::bip32::ChildNumber::from_normal_idx(n).ok();
+        let expected = key
+            .and_then(|k| k.path())
+            .zip(child(1).zip(child(3)))
+            .map(|(o, (c, i))| o.child(c).child(i));
+        assert_eq!(Some(path), expected);
+    });
+}
+
+/// The test session with a signed message's file of the Inbox under `name`.
+fn with_inbox(name: &str) -> Session {
+    let mut s = session(&[OF_SPENDING], false);
+    s.inbox.push(FileView {
+        id: FileId::minted(7),
+        name: Text::of(name),
+        kind: FileKind::Message,
+        secret: false,
+    });
+    s
+}
+
+/// Presses the Inbox file and answers its read with `bytes`.
+fn read_file(flow: &mut CheckFlow, cx: &Ctx<'_>, bytes: Vec<u8>) {
+    let mut asked = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
+    assert!(flow.reading());
+    let (_, reply) = changed(asked.changes.remove(0));
+    let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(Bytes::new(
+        bytes,
+    )))));
+    let FlowMsg::Own(own) = msg else {
+        panic!("the read's answer is the flow's own message")
+    };
+    let _ = flow.own(own, cx);
+}
+
+/// The sample signed message: Spending's receive 0 signing "Faraday sample message".
+fn sample_text() -> &'static str {
+    faraday_samples::SAMPLES.inputs.signed_message
+}
+
+/// Invariant: A signed message's file of the Inbox is read when pressed and checked under its name; a file that is not text, or that left the Inbox, is said on the pick and nothing is checked; an answer that comes after Another is dropped.
+/// Regression: A file's message is checked under another name, a binary file is checked as text, or a late read shows a result the person moved away from.
+/// Owner: app
+#[test]
+fn an_inbox_file_is_read_and_checked_under_its_name() {
+    let s = with_inbox("note.txt");
+    with_cx(&s, |cx| {
+        let mut flow = CheckFlow::new();
+        read_file(&mut flow, cx, sample_text().as_bytes().to_vec());
+        assert_eq!(flow.at(), CheckStep::Result);
+        let Some((Source::Named(name), Outcome::Checked(report))) = flow.shown() else {
+            panic!("the file's message is checked under its name")
+        };
+        assert_eq!(name.as_str(), "note.txt");
+        assert!(matches!(report.verdict, Verdict::Valid(_)));
+        let mut flow = CheckFlow::new();
+        read_file(&mut flow, cx, vec![0xff, 0xfe, 0x00]);
+        assert_eq!(flow.at(), CheckStep::Pick);
+        assert_eq!(flow.problem(), Some(CheckRefusal::NotText));
+        let mut flow = CheckFlow::new();
+        let mut asked = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
+        let _ = flow.own(CheckOwn::Another, cx);
+        let (_, reply) = changed(asked.changes.remove(0));
+        let bytes = Bytes::new(sample_text().as_bytes().to_vec());
+        let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(bytes))));
+        let FlowMsg::Own(own) = msg else {
+            panic!("the read's answer is the flow's own message")
+        };
+        let _ = flow.own(own, cx);
+        assert!(flow.shown().is_none());
+    });
+    let none = session(&[OF_SPENDING], false);
+    with_cx(&none, |cx| {
+        let flow = CheckFlow::new();
+        assert_eq!(
+            flow.refuses(&CheckOwn::File(FileId::minted(7)), &cx.view),
+            Some(CheckRefusal::FileGone)
+        );
+    });
+}
+
+/// Invariant: Practice's sample signed message is checked under its file's name and its address is found in the wallet it was signed for; outside Practice the sample is refused.
+/// Regression: Practice offers no signed message to check, or the sample is offered in a mode that is not Practice.
+/// Owner: app
+#[test]
+fn practices_sample_is_checked_and_refused_elsewhere() {
+    let s = session(&[OF_SPENDING], false);
+    let tv = TestView::demo();
+    let mut cx = tv.ctx();
+    cx.view.session = &s;
+    let flow = CheckFlow::new();
+    cx.view.mode.practice = false;
+    assert_eq!(
+        flow.refuses(&CheckOwn::Sample, &cx.view),
+        Some(CheckRefusal::NoSample)
+    );
+    cx.view.mode.practice = true;
+    let mut flow = CheckFlow::new();
+    assert_eq!(flow.refuses(&CheckOwn::Sample, &cx.view), None);
+    let _ = flow.own(CheckOwn::Sample, &cx);
+    let Some((Source::Sample, Outcome::Checked(report))) = flow.shown() else {
+        panic!("the sample is checked under its file's name")
+    };
+    assert!(matches!(report.verdict, Verdict::Valid(_)));
+    assert_eq!(report.found.map(|f| f.wallet), Some(wallet(SPENDING)));
+}
