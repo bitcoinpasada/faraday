@@ -15,7 +15,8 @@ macro_rules! words_krux {
     krux_show: "Show",
     /// The eye: hide them.
     krux_hide: "Hide",
-    /// The read ended because what the code held (a seed, a code a scanner reads) is not taken here.
+    /// The read ended because what the code held (a secret or a code a scanner reads) is not taken
+    /// here.
     krux_handed: "What the code held is not taken here.",
     /// The code made does not fit one picture.
     krux_too_big: "Too large for one code.",

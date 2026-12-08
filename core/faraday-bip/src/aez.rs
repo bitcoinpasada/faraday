@@ -579,6 +579,22 @@ pub fn decrypt(
 }
 
 #[cfg(test)]
+mod leak {
+    use super::State;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: AEZ's key schedule wipes its subkeys when it drops.
+    /// Regression: `State`'s `Drop` stopped zeroizing a subkey list, so an aezeed passphrase's key schedule stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_aez_state_wipes_its_subkeys() {
+        let key = b"a leak test's AEZ key, forty-eight bytes long!!!";
+        let form = State::new(key).l[3];
+        assert!(Leak::wiped(&form, || State::new(key)));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

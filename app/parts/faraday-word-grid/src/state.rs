@@ -7,6 +7,7 @@ use core::fmt;
 use faraday_bip::bip39::Language;
 use faraday_kernel::{AtLock, Holds, Public};
 use faraday_text::secret::SecretText;
+use zeroize::Zeroize;
 
 use crate::entry::{ENTRY_WORDS, WordEntry};
 use crate::words::{self, WordKey};
@@ -56,7 +57,7 @@ impl Indices {
 
 impl Drop for Indices {
     fn drop(&mut self) {
-        self.words.fill(0);
+        self.words.zeroize();
         self.n = 0;
     }
 }
@@ -382,5 +383,27 @@ impl State {
     #[must_use]
     pub fn on_keys(&self) -> bool {
         self.on_keys
+    }
+}
+
+#[cfg(test)]
+mod leak {
+    use super::Indices;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: an `Indices` wipes the words' list indices when it drops.
+    /// Regression: `Indices`' `Drop` stopped clearing its words, so a seed's word indices stayed in their block after Convert.
+    /// Owner: app
+    #[test]
+    fn dropped_indices_wipe_their_words() {
+        let words: Vec<u16> = (0..12u16).map(|i| 1000 + i * 131).collect();
+        let form: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        assert!(Leak::wiped(&form, || {
+            let mut out = Indices::new();
+            for w in &words {
+                out.push(*w);
+            }
+            out
+        }));
     }
 }

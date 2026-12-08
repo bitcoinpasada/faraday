@@ -350,3 +350,25 @@ pub fn word_scores_in(lp: &Logits, beam: f32, words: &[&str]) -> Result<Scores, 
         words: words.iter().map(|w| Text::of(w)).collect(),
     })
 }
+
+#[cfg(test)]
+mod leak {
+    use super::Candidate;
+    use faraday_leak_scan::Leak;
+    use faraday_text::Text;
+
+    /// Invariant: a handwriting candidate wipes the word it names and its score when it drops.
+    /// Regression: `Candidate`'s `Drop` stopped zeroizing, so a seed word read from a page and its score stayed in their blocks.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_candidate_wipes_its_word_and_score() {
+        let score = -4.276_195_f32;
+        let make = || Candidate {
+            index: 2047,
+            score,
+            word: Text::of("zoological"),
+        };
+        assert!(Leak::wiped(b"zoological", make));
+        assert!(Leak::wiped(&score.to_le_bytes(), make));
+    }
+}

@@ -61,14 +61,30 @@ impl Run {
         )
     }
 
+    /// The tall display with the fixture sticks of folder `kit` (a stick plugged in at the start
+    /// for each folder in it).
+    pub fn tall_with_sticks(kit: &Path) -> Run {
+        Run::start_kit(kit, 480, 2400, 286, None)
+    }
+
     fn start_with(
         width: u16,
         height: u16,
         dpi: u16,
         carry: Option<faraday_port::storage::Carry>,
     ) -> Run {
+        Run::start_kit(Path::new(""), width, height, dpi, carry)
+    }
+
+    fn start_kit(
+        kit: &Path,
+        width: u16,
+        height: u16,
+        dpi: u16,
+        carry: Option<faraday_port::storage::Carry>,
+    ) -> Run {
         Leak::arm();
-        let mut fixtures = Fixtures::device(Path::new(""));
+        let mut fixtures = Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
         if let Some(carry) = carry {
             fixtures.carrying(carry);
