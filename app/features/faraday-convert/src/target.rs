@@ -213,14 +213,16 @@ impl Target {
     /// Whether it is offered for `key`: what the key holds allows it, and the key is one its
     /// standard is defined on (SeedQR's English 12 or 24 words, the English list a Seed XOR
     /// part and the first letters are read with, SLIP-39's 16 or 32 bytes, a seed kept beside
-    /// the key for codex32 and SLIP-39).
+    /// the key for codex32 and SLIP-39, and no Electrum key for codex32).
     pub fn applies(self, key: &KeyInfo) -> bool {
         self.offered_for(makes(key))
             && match self {
                 Target::SeedQr | Target::CompactSeedQr => seedqr_words(key),
                 Target::Starts | Target::SeedXor => english_words(key),
                 Target::SlipOne | Target::SlipSet => matches!(key.seed_len, Some(16 | 32)),
-                Target::Codex32 => key.seed_len.is_some(),
+                // An Electrum key is offered its master seed hex and xprv alone, though its seed
+                // is kept beside it (`docs/SEED-CONVERSION.md` §4.5).
+                Target::Codex32 => key.seed_len.is_some() && key.electrum.is_none(),
                 Target::Words
                 | Target::HexEntropy
                 | Target::WordNumbers

@@ -31,10 +31,11 @@ fn add_a_key_lists_every_form_once() {
             Form::Xor,
             Form::Krux,
             Form::Xprv,
-            Form::HexSeed
+            Form::HexSeed,
+            Form::Electrum
         ]
     );
-    assert_eq!(others.len(), 5);
+    assert_eq!(others.len(), 6);
 }
 
 /// Invariant: Check's backup menu puts only the share and Krux forms under Other forms.

@@ -4,9 +4,9 @@ use faraday_kernel::{Ctx, Effects, Message, Never, Public};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
+use crate::LANGUAGES;
 use crate::state::State;
 use crate::words::{self, WordKey};
-use crate::LANGUAGES;
 
 /// What a press on this part sends; its owner's `Press` holds it.
 #[derive(Public, PartialEq)]

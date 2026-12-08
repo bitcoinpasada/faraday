@@ -1134,6 +1134,7 @@ mod aezeed {
             Form::HexSeed => seed(&faraday_keys::xprv::parse_hex_seed(parts.first()?).ok()?),
             Form::Xprv => fingerprint(c, Material::Xprv(parts.first()?), "", network),
             Form::Krux => None,
+            Form::Electrum => fingerprint(c, Material::Electrum(parts.first()?), "", network),
         }
     }
 

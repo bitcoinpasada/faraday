@@ -73,11 +73,9 @@ enum Shape {
 
 fn shape(form: KeyForm) -> Shape {
     match form {
-        KeyForm::Words
-        | KeyForm::Krux
-        | KeyForm::Xprv
-        | KeyForm::HexSeed
-        | KeyForm::Electrum => Shape::Whole,
+        KeyForm::Words | KeyForm::Krux | KeyForm::Xprv | KeyForm::HexSeed | KeyForm::Electrum => {
+            Shape::Whole
+        }
         KeyForm::Codex32 | KeyForm::Xor => Shape::Part,
         KeyForm::Slip39 => Shape::Member,
     }

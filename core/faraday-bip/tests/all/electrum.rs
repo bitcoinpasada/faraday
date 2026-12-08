@@ -49,11 +49,7 @@ fn each_text_gets_the_seed_type_electrum_gives_it() {
             "2fa_segwit" => "2fa",
             t => t,
         };
-        assert_eq!(
-            type_name(electrum::seed_type(words)),
-            want,
-            "{words:?}"
-        );
+        assert_eq!(type_name(electrum::seed_type(words)), want, "{words:?}");
     }
     for case in v["seeds"].as_array().unwrap() {
         let want = match text(case, "seed_version") {
@@ -133,7 +129,12 @@ fn an_electrum_seeds_wallet_is_electrums() {
                 SeedType::Standard => Address::p2pkh(pk, BtcNetwork::Bitcoin),
                 SeedType::Segwit => Address::p2wpkh(&pk, BtcNetwork::Bitcoin),
             };
-            assert_eq!(address.to_string(), text(case, key), "{}", text(case, "name"));
+            assert_eq!(
+                address.to_string(),
+                text(case, key),
+                "{}",
+                text(case, "name")
+            );
         }
     }
 }
@@ -144,7 +145,9 @@ fn an_electrum_seeds_wallet_is_electrums() {
 #[test]
 fn a_word_not_on_the_list_gives_no_sentence() {
     assert_eq!(
-        electrum::sentence("abandon  zoo\tability").unwrap().as_str(),
+        electrum::sentence("abandon  zoo\tability")
+            .unwrap()
+            .as_str(),
         "abandon zoo ability"
     );
     assert!(electrum::sentence("abandon zooo").is_none());

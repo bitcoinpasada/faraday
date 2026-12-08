@@ -121,7 +121,11 @@ fn lowercase(s: &str) -> Text {
                 .chars()
                 .find(|a| !is_case_ignorable(*a))
                 .is_some_and(is_cased);
-            out.push(if before && !after { '\u{3c2}' } else { '\u{3c3}' });
+            out.push(if before && !after {
+                '\u{3c2}'
+            } else {
+                '\u{3c3}'
+            });
             continue;
         }
         for l in ch.to_lowercase() {
@@ -170,7 +174,9 @@ fn is_old_hex(text: &str) -> bool {
     let mut bytes = 0usize;
     let mut chars = text.chars();
     loop {
-        let Some(hi) = chars.by_ref().find(|ch| !ch.is_ascii_whitespace() && *ch != '\u{b}')
+        let Some(hi) = chars
+            .by_ref()
+            .find(|ch| !ch.is_ascii_whitespace() && *ch != '\u{b}')
         else {
             break;
         };

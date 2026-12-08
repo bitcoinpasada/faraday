@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature. The passphrase field's `Electrum` kind and the load of Electrum seed words (`docs/KEY-FORMS.md` §8) are not built.
+**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,

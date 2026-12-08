@@ -59,9 +59,7 @@ fn an_electrum_seed_loads_as_electrums_wallet_key() {
             _ => SeedType::Segwit,
         };
         let mut keys = Keys::on(Network::Mainnet);
-        let fp = keys
-            .add_electrum(&c, words, extension, "")
-            .unwrap();
+        let fp = keys.add_electrum(&c, words, extension, "").unwrap();
         assert_eq!(
             fp,
             master_fingerprint(case["xpub"].as_str().unwrap(), seed_type)
@@ -119,8 +117,7 @@ fn a_copy_in_capitals_matches_and_another_extension_does_not() {
     let c = compute();
     let words = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
     let mut keys = Keys::on(Network::Mainnet);
-    keys.add_electrum(&c, words, "Électrum Pass", "")
-        .unwrap();
+    keys.add_electrum(&c, words, "Électrum Pass", "").unwrap();
     let upper = words.to_uppercase();
     assert_eq!(
         keys.electrum_copy_matches(0, &upper, "  electrum   pass "),

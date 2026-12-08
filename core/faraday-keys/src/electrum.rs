@@ -97,7 +97,8 @@ impl Keys {
     /// a key that is not an Electrum seed's.
     pub fn electrum_copy_matches(&self, i: usize, words: &str, extension: &str) -> Option<bool> {
         let kept = self.electrum_kept(i)?;
-        let same = |a: &str, b: &str| electrum::normalize(a).as_str() == electrum::normalize(b).as_str();
+        let same =
+            |a: &str, b: &str| electrum::normalize(a).as_str() == electrum::normalize(b).as_str();
         Some(same(kept.words.as_str(), words) && same(kept.extension.as_str(), extension))
     }
 }

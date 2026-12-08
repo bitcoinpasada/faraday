@@ -200,9 +200,7 @@ impl Form {
     /// One piece, or a set put together.
     pub fn collects(self) -> Collects {
         match self {
-            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => {
-                Collects::One
-            }
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Collects::One,
             Form::Slip39 | Form::Codex32 | Form::Xor => Collects::Set,
         }
     }
