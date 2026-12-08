@@ -114,6 +114,14 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
     }
 
+    /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
+    #[must_use]
+    pub fn explore_key(place: u8) -> Msg {
+        Msg::Addresses(faraday_addresses::Msg::Press(
+            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Key(place)),
+        ))
+    }
+
     /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
     /// start's Make a wallet from this key, asked from the session pane's compact box.
     #[must_use]

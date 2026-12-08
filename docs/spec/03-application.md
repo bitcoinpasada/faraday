@@ -802,6 +802,14 @@ pub mod session {
         /// What the Inbox's files give together, worked out by the session owner when files,
         /// wallets or keys change, never while drawing: public facts only, by file handle.
         fn found(&self) -> &Found;
+        /// The vault files of the Inbox and the Outbox as the way to a vault reads them (none, the
+        /// one by its name, several: `VaultFiles`), worked out with `found` and never while
+        /// drawing; none for a reader that holds no files.
+        fn vault_files(&self) -> &VaultFiles;
+        /// `name`, or the first of `stem-2.ext`, `stem-3.ext`, ... no file waiting in the Outbox
+        /// is called in letters of either case (`main`'s `outbox_free_name`): the name a file
+        /// takes to go beside one waiting rather than over it.
+        fn outbox_free_name(&self, name: &str) -> Text;
         /// The key the Published words caution waits on (`Keys::published_pending`), by handle:
         /// a published key, on Mainnet with no demo, not kept; `None` for a reader with no keys.
         fn published_pending(&self) -> Option<KeyId>;

@@ -1506,6 +1506,45 @@ fn vault_bytes() -> faraday_port::bytes::Bytes {
     )
 }
 
+/// Invariant: The session's read of its vault files follows the Inbox and the Outbox as they change: one vault file by its name, several, none once they are removed, and none after a lock.
+/// Regression: The way to a vault read a stale count and offered to unlock a vault file that was gone, or to make one beside one waiting.
+/// Owner: app
+#[test]
+fn the_vault_files_read_follows_the_files() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut carried = Carried::empty();
+    carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
+    let mut state = Session::start(&mut carried, &cx).0;
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("vault.kdbx"))
+    );
+    let _ = give(
+        &mut state,
+        &cx,
+        1,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of("other.kdbx"),
+            bytes: vault_bytes(),
+        }),
+    );
+    assert_eq!(*state.vault_files(), session::VaultFiles::Several);
+    let outbox = state.outbox()[0].id;
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::RemoveFile(session::RemoveFile(outbox)),
+    );
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("other.kdbx"))
+    );
+    state.at_lock();
+    assert_eq!(*state.vault_files(), session::VaultFiles::None);
+}
+
 /// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
 /// Regression: Two files of one name in the Outbox, one written over the other on a stick, or a file marked written for other bytes.
 /// Owner: app

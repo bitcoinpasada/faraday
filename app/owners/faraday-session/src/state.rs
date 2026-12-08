@@ -2,6 +2,7 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::{AtLock, Edits, KeyId, WalletId};
 use faraday_keys::Keys;
+use faraday_text::Text;
 
 use crate::files::Files;
 use crate::random::Random;
@@ -216,6 +217,14 @@ impl session::Read for State {
 
     fn found(&self) -> &session::Found {
         self.files.found()
+    }
+
+    fn vault_files(&self) -> &session::VaultFiles {
+        self.files.vault_files()
+    }
+
+    fn outbox_free_name(&self, name: &str) -> Text {
+        self.files.outbox_free_name(name)
     }
 
     fn seeded(&self) -> bool {
