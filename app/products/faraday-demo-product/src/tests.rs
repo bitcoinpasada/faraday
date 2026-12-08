@@ -954,3 +954,72 @@ fn restores_custom_path_is_typed_in_the_demo() {
     run.touch_where(&|p: &Press| *p == clear);
     assert!(!run.draws_where(&|p: &Press| *p == clear));
 }
+
+/// Invariant: In Faraday Demo a name typed in a stick file's Rename popup on Files goes into its field and Enter renames the file on the stick.
+/// Regression: The Demo's root sent Enter on Files to the focus ring, so Enter in the Rename popup did nothing in Faraday Demo while the device renamed.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+fn enter_in_a_stick_files_rename_popup_renames_it_in_the_demo() {
+    use faraday_port::event::{Input, Key};
+    use faraday_present::Pressed as _;
+    struct Kit(std::path::PathBuf);
+    impl Drop for Kit {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let kit = Kit(std::env::temp_dir().join(format!("demo-product-rename-{}", std::process::id())));
+    std::fs::create_dir_all(kit.0.join("stick")).expect("the kit folder");
+    std::fs::write(kit.0.join("stick").join("note.txt"), b"note").expect("the file");
+    let mut fixtures = Fixtures::demo(&kit.0);
+    fixtures.display_of(1024, 600, 170);
+    let demo = Demo::new(DemoOptions {
+        text: None,
+        transfer: false,
+    });
+    let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    let stick = faraday_port::storage::StickId(faraday_port::Text::of("stick"));
+    run.fixtures.input(&[Scripted::Stick(stick, true)]);
+    run.settle();
+    run.runtime.record_ink(true);
+    run.touch(&Press::App(faraday_online::Press::Open(
+        faraday_online::Page::Device(faraday_device::Page::FILES),
+    )));
+    run.touch_where(&|p| p.kind() == "faraday-stick-visit.Menu");
+    run.touch_where(&|p| p.kind() == "faraday-stick-visit.Rename");
+    for _ in 0..4 {
+        run.input(Input::Key(Key::Backspace));
+    }
+    for c in "memo".chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    assert!(
+        run.draws_where(&|p| p.kind() == "faraday-stick-visit.RenameGo"),
+        "the popup is up"
+    );
+    run.input(Input::Key(Key::Enter));
+    for _ in 0..5 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    assert!(
+        !run.draws_where(&|p| p.kind() == "faraday-stick-visit.RenameGo"),
+        "Enter closes the popup"
+    );
+    let said = faraday_port::Text::fill(faraday_strings::EN.rename_done, &["note.txt", "memo.txt"]);
+    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    assert!(
+        texts.iter().any(|t| t == said.as_str()),
+        "Enter renamed the file on the stick: {texts:?}"
+    );
+}

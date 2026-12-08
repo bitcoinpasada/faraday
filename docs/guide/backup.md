@@ -1,7 +1,6 @@
 # Back up
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Backup`
 **Key:** backup
 **Words:** plan, place, checklist, quorum, seed-xor, part, share, vault

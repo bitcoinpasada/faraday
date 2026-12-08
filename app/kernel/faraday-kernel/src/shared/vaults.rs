@@ -884,10 +884,12 @@ impl Nonces {
         self.on
     }
 
-    /// One open vault holding `entries`, for a feature's tests.
+    /// One open vault holding `entries`, for a feature's tests: each one made at a generation of
+    /// its own, as a vault read moves it, so a check made against another is compared again.
     #[cfg(any(test, feature = "testkit"))]
     #[must_use]
     pub fn of_entries(entries: &[NonceEntry]) -> Nonces {
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut index = Index::new();
         for e in entries {
             add(&mut index, e);
@@ -895,6 +897,7 @@ impl Nonces {
         let mut n = Nonces {
             on: true,
             held: vec![(None, Arc::new(index))],
+            generation: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             ..Nonces::default()
         };
         n.recount();

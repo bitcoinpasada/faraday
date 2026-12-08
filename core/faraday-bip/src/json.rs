@@ -40,7 +40,7 @@ pub enum Value {
     Number(Text),
     /// A string, its escapes undone, in wiping text: a wallet file may
     /// hold a private key where only public keys belong.
-    String(Text),
+    String(Text), // public text: the variant's name, its payload is wiping Text
     /// An array.
     Array(Vec<Value>),
     /// An object, its members in the order written.
@@ -73,7 +73,7 @@ impl Value {
     /// The string this value is.
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            Value::String(s) => Some(s.as_ref()),
+            Value::String(s) => Some(s.as_ref()), // public text: the variant's name, it borrows wiping Text
             _ => None,
         }
     }
@@ -126,7 +126,7 @@ impl Value {
 
     fn collect_all<'a>(&'a self, out: &mut Vec<&'a str>) {
         match self {
-            Value::String(s) => out.push(s),
+            Value::String(s) => out.push(s), // public text: the variant's name, it borrows wiping Text
             Value::Object(members) => members.iter().for_each(|(_, v)| v.collect_all(out)),
             Value::Array(items) => items.iter().for_each(|v| v.collect_all(out)),
             _ => {}
@@ -138,7 +138,7 @@ impl Value {
             Value::Object(members) => {
                 for (k, v) in members {
                     if k == key
-                        && let Value::String(s) = v
+                        && let Some(s) = v.as_str()
                     {
                         out.push(s);
                     }
@@ -243,7 +243,7 @@ impl<'de> Visitor<'de> for Seed<'_> {
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<Value, E> {
-        Ok(Value::String(Text::of(v)))
+        Ok(Value::String(Text::of(v))) // public text: the variant's name, its payload is wiping Text
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {

@@ -22,11 +22,7 @@ impl Why {
     /// The line under the field.
     pub(crate) fn words(&self) -> Text {
         match self {
-            Why::Name(NameRefusal::Empty) => Text::of(EN.rename_empty),
-            Why::Name(NameRefusal::Dot) => Text::of(EN.rename_dot),
-            Why::Name(NameRefusal::Character) => Text::of(EN.rename_character),
-            Why::Name(NameRefusal::Long) => Text::of(EN.rename_long),
-            Why::Name(NameRefusal::Device) => Text::of(EN.rename_device),
+            Why::Name(why) => Text::of(why.words(&EN)),
             Why::Taken(to) => Text::fill(
                 EN.rename_taken_outbox,
                 &[EN.medium_for_the_stick_inline, to.as_str()],

@@ -1,7 +1,6 @@
 # Home
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Home`
 **Key:** home
 **Words:** key, wallet

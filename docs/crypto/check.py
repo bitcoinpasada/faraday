@@ -282,6 +282,13 @@ class MainTree:
         self._dirs = {f.rsplit("/", n)[0] for f in files for n in range(1, f.count("/") + 1)}
         self._by_main = mig.index(rows)
 
+    def absent(self):
+        """The tag is not in this clone (a snapshot without history, such as a build machine's): what
+        reads `main` is then noted and skipped, and a full clone (GitHub's checkout) checks it."""
+        r = subprocess.run(["git", "-C", str(self.root), "rev-parse", "-q", "--verify", f"{TAG}^{{commit}}"],
+                           capture_output=True, text=True)
+        return r.returncode != 0
+
     def exists(self, path):
         """A file or a folder of `main` at the tag."""
         self._load()
@@ -306,6 +313,14 @@ class MainTree:
         if r.i not in self._done:
             self._done[r.i] = self._mig.row_state(self.root, r, self._files, self._by_main)[0]
         return r.main, r.fate, self._done[r.i]
+
+
+def main_absent(c):
+    """Whether `main`'s tag is missing from this clone (`MainTree.absent`); a self-test's tree never is."""
+    if not hasattr(c, "_main_absent"):
+        probe = getattr(c.main, "absent", None)
+        c._main_absent = bool(probe and probe())
+    return c._main_absent
 
 
 class Ctx:
@@ -883,6 +898,10 @@ def check_on_main(c):
     if not tables:
         return
     m = c.main
+    if main_absent(c):
+        c.notes.append(f"`main`'s tag {TAG} is not in this clone: the on_main tables are not checked here; "
+                       "a full clone checks them (MG10)")
+        return
     m.exists("")
     if m.problem:
         e.add("on_main", f"MG10: `main` cannot be read: {m.problem}")
@@ -984,7 +1003,7 @@ def check_truth(c):
         crate = a.get("implementation", {}).get("crate")
         if crate and not (c.root / crate).is_dir():
             # An action all of whose functions are still on `main` names its crate there (MG10).
-            if as_list(a.get("functions")) or not main_fns or not c.main.exists(crate):
+            if as_list(a.get("functions")) or not main_fns or not (main_absent(c) or c.main.exists(crate)):
                 e.add("untrue", f"implementation.crate {crate} does not exist", i)
         for lib in as_list(a.get("implementation", {}).get("libraries")):
             if lib not in c.cargo_lock():
@@ -1588,6 +1607,10 @@ def check_compute(c):
     """COMPUTE §2.3: each root of the listed kinds is a function some action covers."""
     e = c.errors
     roots = compute_roots(c)
+    if not roots and main_absent(c):
+        c.notes.append(f"docs/COMPUTE.md has no §2.3 and `main`'s tag {TAG} is not in this clone: "
+                       "the roots are not checked here; a full clone checks them")
+        return
     if not roots:
         e.add("compute", "docs/COMPUTE.md §2.3 has no table of roots")
         return
@@ -1978,7 +2001,7 @@ def report(errors, show_all=False, out=sys.stdout):
         cats.setdefault(cat, []).append((a, msg))
     for cat in ("deps", "schema", "construction", "untrue", "coverage", "uncovered", "unnamed",
                 "audit", "reveal", "compute", "tiles", "screens", "ratchet",
-                "learn-list"):
+                "learn-list", "on_main"):
         items = cats.get(cat, [])
         if not items:
             continue

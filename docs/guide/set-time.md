@@ -1,7 +1,6 @@
 # Set the time
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `SetTime`
 **Key:** set-time
 

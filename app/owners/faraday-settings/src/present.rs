@@ -160,7 +160,7 @@ fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content
         Part::Session => session(state, view, s, &mut blocks),
         Part::Time => time(state, view, s, &mut blocks),
         Part::Display => display(view, s, &mut blocks),
-        Part::Remembered => remembered(view.settings, s, &mut blocks),
+        Part::Remembered => remembered(view, s, &mut blocks),
         Part::About => about(state, view, s, &mut blocks),
     }
     Content(blocks)
@@ -518,7 +518,18 @@ fn display<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>)
     }
 }
 
-fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
+/// A count line under a choice: how many are remembered, with the noun in the right number.
+fn count_line<'s>(template: &str, n: usize, one: &str, many: &str) -> Block<'s, Press> {
+    let noun = if n == 1 { one } else { many };
+    Block::Fact {
+        label: Shown::plain(""),
+        value: made(fill_text(template, &[&n.to_string(), noun])),
+        mono: false,
+    }
+}
+
+fn remembered<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
+    let c = view.settings;
     blocks.push(row(
         s.settings_amounts_signed,
         vec![
@@ -535,6 +546,12 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
         false,
         false,
     ));
+    blocks.push(count_line(
+        s.settings_remembered,
+        view.vaults.amounts().remembered(),
+        s.settings_transaction,
+        s.settings_transactions,
+    ));
     blocks.push(row(
         s.settings_signatures_made,
         vec![
@@ -550,6 +567,12 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
         Some(usize::from(!c.nonce_history)),
         false,
         false,
+    ));
+    blocks.push(count_line(
+        s.settings_signatures_remembered,
+        view.vaults.nonces().remembered(),
+        s.settings_signature,
+        s.settings_signatures,
     ));
 }
 
@@ -726,4 +749,95 @@ fn zone_list<'s>(s: &Strings, zone: Option<i16>) -> Content<'s, Press> {
             },
         }),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use faraday_app_test::TestView;
+    use faraday_kernel::vaults::{Amounts, NonceEntry, Nonces, Read};
+    use faraday_kernel::{Edits, shared::Empty};
+
+    use super::*;
+
+    /// The vaults as the Remembered card reads them: none open, holding what is remembered.
+    struct Remembering {
+        open: Empty,
+        amounts: Amounts,
+        nonces: Nonces,
+    }
+
+    impl Read for Remembering {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            Read::open(&self.open)
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            None
+        }
+        fn edits(&self) -> Edits {
+            Edits::NONE
+        }
+        fn amounts(&self) -> Amounts {
+            self.amounts.clone()
+        }
+        fn nonces(&self) -> Nonces {
+            self.nonces.clone()
+        }
+    }
+
+    fn entry(n: u8) -> NonceEntry {
+        NonceEntry {
+            key: [n; 32],
+            r: [n; 32],
+            msg: [n; 32],
+        }
+    }
+
+    fn lines(view: TestView) -> Vec<String> {
+        view.showing(|v, show| {
+            let mut blocks = Vec::new();
+            remembered(v, show.strings(), &mut blocks);
+            blocks
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Fact { value, .. } => Some(value.as_str().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    /// Invariant: The What is remembered card says how many transactions' amounts and how many signatures the open vaults and the session remember, one noun for one and the plural otherwise.
+    /// Regression: The card drew only its two choices and never the counts, so the person could not tell what a lock would lose.
+    /// Owner: app
+    #[test]
+    fn the_remembered_card_counts_what_is_remembered() {
+        let none = lines(TestView::device());
+        assert_eq!(
+            none,
+            ["0 transactions remembered", "0 signatures remembered"]
+        );
+
+        let mut amounts = Amounts::default();
+        amounts.note([1; 32], &[5]);
+        let one = TestView::device().with_vaults(Box::new(Remembering {
+            open: Empty::new(),
+            amounts: amounts.clone(),
+            nonces: Nonces::of_entries(&[entry(1)]),
+        }));
+        assert_eq!(
+            lines(one),
+            ["1 transaction remembered", "1 signature remembered"]
+        );
+
+        amounts.note([2; 32], &[6]);
+        let two = TestView::device().with_vaults(Box::new(Remembering {
+            open: Empty::new(),
+            amounts,
+            nonces: Nonces::of_entries(&[entry(1), entry(2)]),
+        }));
+        assert_eq!(
+            lines(two),
+            ["2 transactions remembered", "2 signatures remembered"]
+        );
+    }
 }

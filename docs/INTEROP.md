@@ -11,7 +11,7 @@ those files and codes for the major desktop, mobile and hardware wallets.
 
 ## 1. How it is tested
 
-- **Bitcoin Core, end to end** (`tools/core-check.py`, not part of
+- **Bitcoin Core, end to end** (`faraday/tools/core-check.py` on `main`, not part of
   `just`; it starts `bitcoind` on regtest). For each of the ten test
   wallets (pkh, sh-wpkh, wpkh, tr, wsh, sh-wsh and sh multisig, Taproot
   `sortedmulti_a`, a wsh miniscript with a timelock, a Taproot tree):
@@ -39,7 +39,7 @@ the files and codes they write.
 
 Where another program does the same job, Faraday's output goes through
 it: Bitcoin Core 31.1 for wallets and PSBTs
-(`tools/core-check.py` and the cross-check's `addr`, `psbt`,
+(`faraday/tools/core-check.py` on `main` and the cross-check's `addr`, `psbt`,
 `sign` and `miniscript` areas), GnuPG 2.4 and paperkey 1.6 for GPG keys
 (`core/faraday-pgp/tests/gnupg.rs`,
 `core/faraday-pgp/tests/paperkey.rs`), OpenSSL and sbverify for
@@ -228,7 +228,7 @@ each from `Descriptor::into_single_descriptors()` with its own checksum,
 or silent payments. Written by `faraday_bip::core_import::import_descriptors_pair`
 (moved from `faraday-intake/src/core_before_29.rs` 2026-10-20). Tests: a fresh Public files list shows no row under
 More options until it is pressed; the file's two descriptors read back as
-the wallet; each checksum is Core's (shape of `faraday/faraday-core/tests/vectors/interop/core/listdescriptors.json`);
+the wallet; each checksum is Core's (shape of `tools/vectors/interop/core/listdescriptors.json`);
 the cross-check's `core_wallet` area (`tools/crosscheck/area_core_wallet.py`; sources: Bitcoin Core 28.2's own `bitcoind`, `tools/reference/core/legacy.pin`) imports the file into Core 28.2 and compares the first addresses.
 
 The rows read **Core 29 or later** and **Core before 29**, each "Bitcoin
@@ -334,7 +334,7 @@ silent payments. Tests: Sparrow's `specter-diy-export.txt` loads, named
 reassemble to it.
 
 Built in `core/faraday-intake/src/specter_diy.rs`, read in
-`core/faraday-intake/src/wallet.rs::read_wallet` before the other readers.
+`core/faraday-intake/src/wallet.rs`'s `read_wallet` before the other readers.
 Read as Specter DIY's own `Wallet.parse` reads it (its
 `src/apps/wallets/wallet.py`): the name is everything before the last
 `&`, so a name may hold one; keys none of which carries a derivation are
@@ -373,7 +373,7 @@ the scan key's public key in constant time, the private key wiped) and
 `core/faraday-bip/src/silent_wallet.rs` (`parse_descriptor`,
 `from_scan_key`), so the decoder is in core beside `decode_v0` rather
 than in `faraday-intake`, which reads the forms
-(`core/faraday-intake/src/wallet.rs::read_wallet`, the one line `sp(…)` or
+(`core/faraday-intake/src/wallet.rs`'s `read_wallet`, the one line `sp(…)` or
 `[origin]spscan1q…`) and words the refusals. The origin must be a
 fingerprint and BIP-352's path on the key's network to a hardened
 account; `sp(KEY,KEY)`, `spspend` (which carries the spend private

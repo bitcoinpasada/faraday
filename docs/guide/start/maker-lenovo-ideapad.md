@@ -1,7 +1,6 @@
 # Starting a Lenovo IdeaPad, Yoga or Legion from the stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Before you start
 

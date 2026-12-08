@@ -31,6 +31,6 @@ None of these keys guards anything.
 | `gpg-no-subkey.txt` | its secret key through `paperkey --secret-key` | `0b4bf204563c1c07417b6d14ae8171538ab8c8014b6d07045f9d6c85effc94a5` | test 5 |
 | `make.sh` | written here | `ab6832ea6e7cb171df421e5cd1834d053600977d2e6906e7cc1de618ea5b9a86` | people |
 
-The tests are in `faraday/faraday-pgp/tests/paperkey.rs`. Tests 3, 4,
+The tests are in `core/faraday-pgp/tests/paperkey.rs`. Tests 3, 4,
 11 and 13 to 15 run paperkey and GnuPG themselves, on what Faraday
 writes, and need no fixture.
