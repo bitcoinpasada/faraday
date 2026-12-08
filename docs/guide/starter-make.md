@@ -1,7 +1,6 @@
 # Starter: Make
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Make`
 **Key:** starter-make
 

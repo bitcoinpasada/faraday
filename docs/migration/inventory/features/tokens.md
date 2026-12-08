@@ -46,50 +46,50 @@ Read by one app module:
 - `faraday/faraday-core/src/flow`: `CHOICES_ROW`, `GUIDE_INDENT`, `GUIDE_BAR`, `FLOW_END_PAD`
 - `faraday/faraday-core/src/fresh`: `INPUT_ROLLS_COL`, `INPUT_ROLLS_LINE`, `INPUT_ROLLS_STRUCK`, `ROLLER_DIE`, `ROLLER_DIE_RADIUS`, `ROLLER_PIP`, `ROLLER_PIP_OFFSET`, `ROLLER_BOUNCE`, `ROLLER_SWAY`, `ROLLER_TUMBLE_MS`, `ROLLER_ONE_TUMBLE_MS`, `ROLLER_PAUSE_MS`, `ROLLER_FACE_MS`, `ROLLER_COUNT_MAX`, `ROLLER_COUNT_DIGITS`, `ROLLER_FIVE_BATCH`
 - `faraday/faraday-core/src/glance`: `CHART_NODE_PAD`, `CHART_NODE_MIN`, `CHART_NODE_MAX`, `CHART_NODE_GAP`, `CHART_BAND`, `CHART_LANE`, `CHART_STROKE`, `CHART_STROKE_BOLD`, `CHART_SHEET_ROW`, `CHART_BUTTON`, `CHART_DASHES`, `MOTION_SHORT1`, `EASE_EMPHASIZED_ACCELERATE`, `menu_row`
-- `faraday/faraday-core/src/glide`: `EASE_EMPHASIZED`
+- `faraday/faraday-core/src/glide.rs`: `EASE_EMPHASIZED`
 - `faraday/faraday-core/src/invoice`: `INVOICE_FIELD_H`, `INVOICE_LABEL_W`, `INVOICE_PAGE_W`, `INVOICE_TOP`, `INVOICE_FIELD_PAD_X`, `INVOICE_FIELD_PAD_Y`, `INVOICE_GAP`, `INVOICE_CLEAR_ROOM`, `INVOICE_CLEAR_TOP`, `INVOICE_CLEAR_W`, `INVOICE_BLOCK_GAP`, `INVOICE_NAME_H`, `INVOICE_RULE_DROP`, `INVOICE_ROW_STEP`, `INVOICE_WIDE_ROW_H`, `INVOICE_WIDE_RULE_GAP`, `INVOICE_WIDE_STEP`, `INVOICE_NAME_DROP`
 - `faraday/faraday-core/src/kef_form`: `KEF_HEAD_ADVANCE`, `KEF_CAPTION_ADVANCE`
 - `faraday/faraday-core/src/keygen`: `TAG_PAD`, `DICE_STRIP_SLOT`, `DICE_STRIP_BIT_W`, `DICE_STRIP_BIT_H`, `DICE_STRIP_DROP`, `CODEX32_ENTER_SCROLL`
-- `faraday/faraday-core/src/menu`: `BOARD_MENU_DOT`
+- `faraday/faraday-core/src/menu.rs`: `BOARD_MENU_DOT`
 - `faraday/faraday-core/src/modes`: `MODE_SHEET_WIDTH`
-- `faraday/faraday-core/src/motion`: `MOTION_SHORT3`, `MOTION_SHORT4`, `MOTION_MEDIUM3`, `EASE_STANDARD`, `EASE_EMPHASIZED_DECELERATE`
+- `faraday/faraday-core/src/motion.rs`: `MOTION_SHORT3`, `MOTION_SHORT4`, `MOTION_MEDIUM3`, `EASE_STANDARD`, `EASE_EMPHASIZED_DECELERATE`
 - `faraday/faraday-core/src/nav`: `LOADED_LINE`
-- `faraday/faraday-core/src/out`: `TOAST_SHOW_MS`, `EASE_STANDARD_DECELERATE`, `EASE_STANDARD_ACCELERATE`
-- `faraday/faraday-core/src/picture`: `BODY`
-- `faraday/faraday-core/src/scan_key`: `NOTE_FLASH_MS`, `POOR_PICTURE_MS`
+- `faraday/faraday-core/src/out.rs`: `TOAST_SHOW_MS`, `EASE_STANDARD_DECELERATE`, `EASE_STANDARD_ACCELERATE`
+- `faraday/faraday-core/src/picture.rs`: `BODY`
+- `faraday/faraday-core/src/scan_key.rs`: `NOTE_FLASH_MS`, `POOR_PICTURE_MS`
 - `faraday/faraday-core/src/screens/backup`: `END_TITLE_ICON`, `END_TITLE_INDENT`, `PART_NUMBER_INDENT`, `PART_MIN_H`, `TEXT_FIELD_TALL`, `ELEVATION_MENU`, `MENU_ITEM_H`, `MENU_ITEM_PAD`, `MENU_PAD_V`, `COPY_WRITE_GAP`
-- `faraday/faraday-core/src/screens/catalog`: `CATALOG_TILE_H_PLAIN`, `FACE_INSET`, `FACE_TOP`, `FACE_LINE_Y`, `FACE_TAGS_Y`, `FACE_LINE_GAP`, `FACE_ABOVE_ICON`, `FACE_ABOVE_GLYPH`, `FACE_ABOVE_GAP`, `HOME_TILE_ICON`, `HOME_TILE_INSET`, `HOME_TILE_TEXT_X`, `HOME_RESULTS_LINE`
-- `faraday/faraday-core/src/screens/create`: `CREATE_FIELD_LABEL`, `REFUSED_FILE_REASON_Y`, `REFUSED_FILE_NAME_Y`, `REFUSED_FILE_GAP`
-- `faraday/faraday-core/src/screens/entry`: `KEY_FACE_INSET_Y`, `KEY_BOTTOM_INSET`, `WORD_KEYS_WIDE_FROM`, `WORD_COUNT_BESIDE_MIN`, `WIDE_FINISH_GAP`, `PASS_LABEL_W`, `PASS_BESIDE_GAP`, `WIDE_STICK_W`, `WIDE_STICK_GAP`, `FINISH_CLEAR_X`, `FINISH_BUTTON_GAP`, `FINISH_HINT_GAP`, `KEY_AREA_SLACK`, `PART_INDENT`
-- `faraday/faraday-core/src/screens/files`: `SUMMARY_PAD`, `SUMMARY_HEAD_X`, `SUMMARY_HEAD_Y`, `SUMMARY_HEAD_H`, `VISIT_SUMMARY_FOLD_H`, `STATUS_CHIP_PAD`
-- `faraday/faraday-core/src/screens/guide_pane`: `GUIDE_PANE_PAD`, `GUIDE_PANE_CLOSE_TOP`, `GUIDE_PANE_TABS_TOP`, `GUIDE_PANE_PARA`
-- `faraday/faraday-core/src/screens/home`: `HOME_LEAD_H`, `HOME_LEAD_INSET`, `HOME_LEAD_ICON`, `HOME_LEAD_TEXT_X`, `HOME_LEAD_SUB_Y`, `HOME_RESULTS_ROWS`
+- `faraday/faraday-core/src/screens/catalog.rs`: `CATALOG_TILE_H_PLAIN`, `FACE_INSET`, `FACE_TOP`, `FACE_LINE_Y`, `FACE_TAGS_Y`, `FACE_LINE_GAP`, `FACE_ABOVE_ICON`, `FACE_ABOVE_GLYPH`, `FACE_ABOVE_GAP`, `HOME_TILE_ICON`, `HOME_TILE_INSET`, `HOME_TILE_TEXT_X`, `HOME_RESULTS_LINE`
+- `faraday/faraday-core/src/screens/create.rs`: `CREATE_FIELD_LABEL`, `REFUSED_FILE_REASON_Y`, `REFUSED_FILE_NAME_Y`, `REFUSED_FILE_GAP`
+- `faraday/faraday-core/src/screens/entry.rs`: `KEY_FACE_INSET_Y`, `KEY_BOTTOM_INSET`, `WORD_KEYS_WIDE_FROM`, `WORD_COUNT_BESIDE_MIN`, `WIDE_FINISH_GAP`, `PASS_LABEL_W`, `PASS_BESIDE_GAP`, `WIDE_STICK_W`, `WIDE_STICK_GAP`, `FINISH_CLEAR_X`, `FINISH_BUTTON_GAP`, `FINISH_HINT_GAP`, `KEY_AREA_SLACK`, `PART_INDENT`
+- `faraday/faraday-core/src/screens/files.rs`: `SUMMARY_PAD`, `SUMMARY_HEAD_X`, `SUMMARY_HEAD_Y`, `SUMMARY_HEAD_H`, `VISIT_SUMMARY_FOLD_H`, `STATUS_CHIP_PAD`
+- `faraday/faraday-core/src/screens/guide_pane.rs`: `GUIDE_PANE_PAD`, `GUIDE_PANE_CLOSE_TOP`, `GUIDE_PANE_TABS_TOP`, `GUIDE_PANE_PARA`
+- `faraday/faraday-core/src/screens/home.rs`: `HOME_LEAD_H`, `HOME_LEAD_INSET`, `HOME_LEAD_ICON`, `HOME_LEAD_TEXT_X`, `HOME_LEAD_SUB_Y`, `HOME_RESULTS_ROWS`
 - `faraday/faraday-core/src/screens/hub_layout`: `FLOW_CARD_MIN`, `CHOICES_PANE_MIN`, `CHOICES_PANE_MAX`, `CHOICES_PANE_SHARE`, `MENU_TILE_WIDE_MAX`, `SUPPORT_PANE`, `ELEVATION_FAB`
-- `faraday/faraday-core/src/screens/menu_page`: `CATALOG_TILE_MIN`, `MENU_ROW_DIVIDERS`, `MENU_CARD_COLUMNS`, `MENU_ROW_ICON`, `MENU_TAG_H`, `MENU_TAG_PAD`, `MENU_TAG_GAP`
-- `faraday/faraday-core/src/screens/message`: `MESSAGE_FIELD_PAD_X`, `MESSAGE_FIELD_PAD_Y`, `MESSAGE_FIELD_MIN_H`, `MESSAGE_SHOWN_GAP`
-- `faraday/faraday-core/src/screens/mod`: `READING_PAGE_W`, `READING_TIME_W`, `READING_RANDOM_W`, `READING_EXPLORE_W`, `READING_TOOLS_W`, `READING_TRANSFER_W`, `PAGE_AREA_UNTIL_W`, `KEYGEN_COLUMN_IN`, `KEYGEN_COLUMN_MAX`, `TOP_ROW_QUESTION`, `HOME_RESULTS_FOOT`
-- `faraday/faraday-core/src/screens/parts`: `PASS_CODE_INSET`, `PASS_CODE_TEXT`, `C32_GRID_LABEL`, `C32_GRID_MAX`, `C32_ZOOM_MAX`, `C32_ZOOM_MIN_CELL`
-- `faraday/faraday-core/src/screens/randomness`: `OWN_AREA`
-- `faraday/faraday-core/src/screens/scan_frame`: `VIEWFINDER_BRACKET_SHARE`, `VIEWFINDER_BRACKET_STROKE`, `VIEWFINDER_OUTLINE_STROKE`, `VIEWFINDER_OUTLINE_EDGE`, `VIEWFINDER_BRACKET_INSET`, `VIEWFINDER_BAND_PAD`, `VIEWFINDER_BAND_ALPHA`
+- `faraday/faraday-core/src/screens/menu_page.rs`: `CATALOG_TILE_MIN`, `MENU_ROW_DIVIDERS`, `MENU_CARD_COLUMNS`, `MENU_ROW_ICON`, `MENU_TAG_H`, `MENU_TAG_PAD`, `MENU_TAG_GAP`
+- `faraday/faraday-core/src/screens/message.rs`: `MESSAGE_FIELD_PAD_X`, `MESSAGE_FIELD_PAD_Y`, `MESSAGE_FIELD_MIN_H`, `MESSAGE_SHOWN_GAP`
+- `faraday/faraday-core/src/screens/mod.rs`: `READING_PAGE_W`, `READING_TIME_W`, `READING_RANDOM_W`, `READING_EXPLORE_W`, `READING_TOOLS_W`, `READING_TRANSFER_W`, `PAGE_AREA_UNTIL_W`, `KEYGEN_COLUMN_IN`, `KEYGEN_COLUMN_MAX`, `TOP_ROW_QUESTION`, `HOME_RESULTS_FOOT`
+- `faraday/faraday-core/src/screens/parts.rs`: `PASS_CODE_INSET`, `PASS_CODE_TEXT`, `C32_GRID_LABEL`, `C32_GRID_MAX`, `C32_ZOOM_MAX`, `C32_ZOOM_MIN_CELL`
+- `faraday/faraday-core/src/screens/randomness.rs`: `OWN_AREA`
+- `faraday/faraday-core/src/screens/scan_frame.rs`: `VIEWFINDER_BRACKET_SHARE`, `VIEWFINDER_BRACKET_STROKE`, `VIEWFINDER_OUTLINE_STROKE`, `VIEWFINDER_OUTLINE_EDGE`, `VIEWFINDER_BRACKET_INSET`, `VIEWFINDER_BAND_PAD`, `VIEWFINDER_BAND_ALPHA`
 - `faraday/faraday-core/src/screens/session_pane`: `SESSION_COL_MIN`, `SESSION_BAND_SHARE`, `SCAN_PANE_ASPECT`, `SCAN_PANE_MIN_H`, `SCAN_PANE_RADIUS`, `PICK_RADIO_DOT_INSET`, `HOME_BOX_KEYS`, `HOME_CARD_GAP`, `HOME_CARD_HEAD`, `HOME_BOX_MIN_ROWS`
 - `faraday/faraday-core/src/screens/settings`: `APPEARANCE_LABEL_GAP`, `percent`
-- `faraday/faraday-core/src/screens/sheets`: `CARD_FACT_LINE`, `QR_SHEET_MARGIN`, `GUIDE_SEARCH_TOP`, `GUIDE_SEARCH_AFTER`
-- `faraday/faraday-core/src/screens/spend`: `REVIEW_ADDR_TOP_S`, `REVIEW_ADDR_TOP`, `REVIEW_ADDR_INSET_S`, `REVIEW_ADDR_INSET`, `REVIEW_ADDR_UNDER`, `REVIEW_ADDR_LINE_S`, `REVIEW_SCROLL_KEEP`, `TABLE_LABEL_W`, `TABLE_AMOUNT_W`, `FACT_INDENT`, `FINISH_CARD_GAP`, `FINISH_CARD_INSET`
-- `faraday/faraday-core/src/screens/visit`: `VISIT_TICK_BOX_X`, `VISIT_NOTICE_H`, `VISIT_NOTICE_GAP`, `VISIT_NOTICE_BUTTON_PAD`, `VISIT_NAME_MIN`, `VISIT_ROW_BUTTON_H`, `VISIT_CARD_FOOT`, `VISIT_WRITE_FOOT`, `VISIT_BUTTON_PAD`, `VISIT_FOOT_ROW`, `VISIT_CHIP_PRESS_RISE`, `VISIT_SELECT_LABEL_X`, `VISIT_SELECT_END`, `VISIT_SELECT_MID`, `VISIT_GROUP_HEAD`, `VISIT_TEXT_X`, `VISIT_LOG_H`, `VISIT_COUNT_GAP`, `VISIT_CHIP_EXTRA`, `VISIT_CHIP_TOP`, `FAB_H`
-- `faraday/faraday-core/src/screens/visit_same`: `VISIT_SAME_W`, `VISIT_SAME_LAYER`, `VISIT_SAME_ICON`, `VISIT_SAME_ICON_BOX`, `VISIT_ROW_BOX_X`, `VISIT_ROW_BOX_H`, `VISIT_SAME_TOP`, `alpha_of`
+- `faraday/faraday-core/src/screens/sheets.rs`: `CARD_FACT_LINE`, `QR_SHEET_MARGIN`, `GUIDE_SEARCH_TOP`, `GUIDE_SEARCH_AFTER`
+- `faraday/faraday-core/src/screens/spend.rs`: `REVIEW_ADDR_TOP_S`, `REVIEW_ADDR_TOP`, `REVIEW_ADDR_INSET_S`, `REVIEW_ADDR_INSET`, `REVIEW_ADDR_UNDER`, `REVIEW_ADDR_LINE_S`, `REVIEW_SCROLL_KEEP`, `TABLE_LABEL_W`, `TABLE_AMOUNT_W`, `FACT_INDENT`, `FINISH_CARD_GAP`, `FINISH_CARD_INSET`
+- `faraday/faraday-core/src/screens/visit.rs`: `VISIT_TICK_BOX_X`, `VISIT_NOTICE_H`, `VISIT_NOTICE_GAP`, `VISIT_NOTICE_BUTTON_PAD`, `VISIT_NAME_MIN`, `VISIT_ROW_BUTTON_H`, `VISIT_CARD_FOOT`, `VISIT_WRITE_FOOT`, `VISIT_BUTTON_PAD`, `VISIT_FOOT_ROW`, `VISIT_CHIP_PRESS_RISE`, `VISIT_SELECT_LABEL_X`, `VISIT_SELECT_END`, `VISIT_SELECT_MID`, `VISIT_GROUP_HEAD`, `VISIT_TEXT_X`, `VISIT_LOG_H`, `VISIT_COUNT_GAP`, `VISIT_CHIP_EXTRA`, `VISIT_CHIP_TOP`, `FAB_H`
+- `faraday/faraday-core/src/screens/visit_same.rs`: `VISIT_SAME_W`, `VISIT_SAME_LAYER`, `VISIT_SAME_ICON`, `VISIT_SAME_ICON_BOX`, `VISIT_ROW_BOX_X`, `VISIT_ROW_BOX_H`, `VISIT_SAME_TOP`, `alpha_of`
 - `faraday/faraday-core/src/screens/wallets`: `WALLET_CARD_FOOT`
 - `faraday/faraday-core/src/seed_check`: `CARD_ENTRY_ROOM`
 - `faraday/faraday-core/src/seeds`: `SWEEP_QR`
-- `faraday/faraday-core/src/sh:stick/src`: `PREVIEW_MAX`
+- `faraday/shells/stick/src` and `faraday/faraday-scanner/src`: `PREVIEW_MAX`
 - `faraday/faraday-core/src/silent`: `SILENT_LINE_GAP`
-- `faraday/faraday-core/src/starter`: `IMAGE_LIST_GAP`, `STEP_SIDE`, `STEP_INDENT`, `CONTENT_MAX`, `CARD_MIN_W`, `KRUX_CELL_SMALL`, `KRUX_CELL_33`, `KRUX_CELL_37`, `KRUX_TITLE_SIZE`, `KRUX_TEXT_SIZE`, `KRUX_CAPTION_SIZE`, `KRUX_PASS_Y`, `KRUX_HAND_Y`, `KRUX_FIELDS_Y`, `KRUX_VERSION_END`, `KRUX_ROUNDS_X`, `KRUX_ROUNDS_END`, `KRUX_ID_X`, `KRUX_LABEL_W`, `KRUX_RULE_DROP`, `KRUX_RULE_GREY`, `KRUX_GRID_GAP`, `KRUX_CAPTION_GAP`, `TPL_OPTION_INDENT`, `TPL_OPTION_GAP`
+- `faraday/faraday-starter/src`: `IMAGE_LIST_GAP`, `STEP_SIDE`, `STEP_INDENT`, `CONTENT_MAX`, `CARD_MIN_W`, `KRUX_CELL_SMALL`, `KRUX_CELL_33`, `KRUX_CELL_37`, `KRUX_TITLE_SIZE`, `KRUX_TEXT_SIZE`, `KRUX_CAPTION_SIZE`, `KRUX_PASS_Y`, `KRUX_HAND_Y`, `KRUX_FIELDS_Y`, `KRUX_VERSION_END`, `KRUX_ROUNDS_X`, `KRUX_ROUNDS_END`, `KRUX_ID_X`, `KRUX_LABEL_W`, `KRUX_RULE_DROP`, `KRUX_RULE_GREY`, `KRUX_GRID_GAP`, `KRUX_CAPTION_GAP`, `TPL_OPTION_INDENT`, `TPL_OPTION_GAP`
 - `faraday/faraday-core/src/stick`: `APP_BAR_PILLS_TITLE_ROOM`, `MOTION_LONG4`
 - `faraday/faraday-core/src/tools`: `TOOLS_COLUMN_W`, `TOOLS_INSET`, `TAB_INDICATOR_PRIMARY`, `TAB_INDICATOR_MIN`
 - `faraday/faraday-core/src/transfer`: `TRANSFER_W`, `FIELD_PAD_V`
-- `faraday/faraday-core/src/ui`: `SLIDER_HALO`
+- `faraday/faraday-core/src/ui.rs`: `SLIDER_HALO`
 - `faraday/faraday-core/src/vault`: `CHART_PANE_KINDS`, `CHART_PANE_ITEMS`, `CHECK_LABEL_INDENT`, `FILTER_CHIP_H`, `VAULT_ITEM_H`, `VAULT_ITEM_GAP`, `VAULT_ITEM_PAD`, `VAULT_ITEM_TOP`, `VAULT_ITEM_LINE`, `COPY_SHEET_INSET`, `COPY_SHEET_PAD`, `COPY_SHEET_SIDES`, `COPY_SHEET_TOP`, `COPY_SHEET_WIDE_PAD`, `COPY_HEAD_H`, `COPY_HEAD_TEXT_X`, `COPY_HEAD_BLOCK`
 - `faraday/faraday-core/src/wallet_backup`: `KEF_DEFAULT_SIDE`
-- `faraday/faraday-core/src/word_entry`: `CANDIDATE_CELLS_HANZI`, `CANDIDATE_ROWS_HANZI`
+- `faraday/faraday-core/src/word_entry.rs`: `CANDIDATE_CELLS_HANZI`, `CANDIDATE_ROWS_HANZI`
 - `faraday/faraday-core/src/wordlist`: `SEARCH_FIELD_MAX`
 
 Read by several app modules (token and number of modules):

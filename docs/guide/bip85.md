@@ -1,7 +1,6 @@
 # Derive with BIP-85
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Bip85`
 **Key:** bip85
 **Words:** seed, words, fingerprint

@@ -869,8 +869,13 @@ P13).
   whatever the Speed. No copy is taken of a frame that showed a secret, so a change from one is
   shown at once; the copy is wiped at the turn's end, at another change, a lock, a hide, and
   under Off. The tour root runs a fade or a turn to its end before it takes a picture.
+  A change of theme, mode or contrast (`Painted::theme_fade`) cross-fades the whole frame from a
+  copy of the one before over `MOTION_MEDIUM3` (350 ms) on the standard curve, and a second change
+  mid-fade starts from the frame on screen; it is shown at once under Off, from a frame that showed
+  a secret, and where a change of page begins in the same frame (the turn's kept frame carries it).
+  The copy is wiped at the fade's end, at a lock and a hide.
   **Open:** the frame outside the card during a step's fade is drawn live, not cross-faded with
-  the card's; a change of theme is shown at once.
+  the card's.
 
 ## 9. Drawn text after the frame is painted
 
@@ -1478,8 +1483,7 @@ which the composite routes by and every feature draws by.
   pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
-  name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
-  signer opens its own page. `lint-layers` refuses a `Route::Drop` in an app crate's out routing unless its arm carries a
+  name, not Spend. Nonce check and Check a signer each open their own page. `lint-layers` refuses a `Route::Drop` in an app crate's out routing unless its arm carries a
   `// quiet: <reason>` comment (a stale press of a control not drawn, or an out no press makes); the
   presses of ways not built that remain are held by a ceiling per crate in
   `tools/lint-layers-v28.json`, counts only fall. **Open:** those remaining drops (Spend from a

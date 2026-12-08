@@ -295,4 +295,4 @@ Commands the shell carries out (`faraday/shells/starter/src/main.rs:~319-547`), 
 
 - Seven history rows were moved here from `starter-app`, because they are about the Start page, restart or BitLocker: 6cc0ab0f2, 14d8f76a0, 0ea78ac6f, 1927556c7, 70162b5b3, a687c8692 and 153b7b72c.
 - 76aaee791, a Secure Boot certificate time, was moved to `secure-boot`.
-- 63c1b7eea and 5d818fb5b name files under `faraday/shells/hub` and `faraday/faraday-hub`, the Starter's earlier names.
+- 63c1b7eea and 5d818fb5b name files under faraday/shells/hub and faraday/faraday-hub, the Starter's earlier names.

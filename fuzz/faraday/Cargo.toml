@@ -1,0 +1,290 @@
+# Faraday's fuzz targets: its own workspace, like upstream's fuzz/, so a
+# nightly `cargo fuzz` build with sanitizer flags never shares a target
+# directory or a lock file with the pinned workspace build. Run from
+# the repository root: `just fuzz fat`.
+[package]
+name = "faraday-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# The domain's readers, each fed directly.
+faraday-bip = { path = "../../core/faraday-bip" }
+faraday-codec = { path = "../../core/faraday-codec" }
+faraday-core-wallet = { path = "../../core/faraday-core-wallet" }
+faraday-fat = { path = "../../core/faraday-fat" }
+faraday-files = { path = "../../core/faraday-files" }
+# `handwriting_crop`: the handwritten-word networks and the crop clean-up;
+# `handwriting_page`: finding and reading the words of a page.
+faraday-handwriting = { path = "../../core/faraday-handwriting" }
+faraday-intake = { path = "../../core/faraday-intake" }
+faraday-kef = { path = "../../core/faraday-kef" }
+faraday-keys = { path = "../../core/faraday-keys" }
+faraday-ots = { path = "../../core/faraday-ots" }
+faraday-paper = { path = "../../core/faraday-paper" }
+faraday-payload = { path = "../../core/faraday-payload" }
+faraday-pgp = { path = "../../core/faraday-pgp" }
+faraday-plan = { path = "../../core/faraday-plan" }
+faraday-port = { path = "../../core/faraday-port" }
+faraday-psbt = { path = "../../core/faraday-psbt" }
+faraday-qr = { path = "../../core/faraday-qr" }
+# `pe_image` signs any image (`sign-any`); `release_sums` checks a
+# release's sums with faraday-pgp (F134).
+faraday-sb = { path = "../../core/faraday-sb", features = ["sign-any"] }
+faraday-sqlite = { path = "../../core/faraday-sqlite" }
+faraday-text = { path = "../../core/faraday-text" }
+faraday-vault = { path = "../../core/faraday-vault" }
+# The token that counts nothing, for the readers the targets call
+# (docs/COMPUTE.md §3): a fuzz target keeps no drawing guarantee.
+faraday-crypto = { path = "../../core/faraday-crypto", features = ["unchecked"] }
+# The application's readers that the domain does not hold: the scan part's
+# classifier (`classify_file`), the word grid's typed reading
+# (`bip39_words`), Explore's path and the settings' version reader
+# (`core_text`).
+faraday-scan-part = { path = "../../app/parts/faraday-scan-part" }
+faraday-word-grid = { path = "../../app/parts/faraday-word-grid" }
+faraday-addresses = { path = "../../app/features/faraday-addresses" }
+faraday-settings = { path = "../../app/owners/faraday-settings" }
+# The features driven whole on the test support's device (`app_scanned`,
+# `decode_tx`, `inbox_found`): the kernel, the scan and decode features,
+# the session owner and the test support that runs them. The shipped
+# binaries are built without the test support.
+faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
+faraday-scan = { path = "../../app/features/faraday-scan" }
+faraday-decode = { path = "../../app/features/faraday-decode" }
+faraday-session = { path = "../../app/owners/faraday-session" }
+faraday-app-test = { path = "../../tools/faraday-app-test" }
+
+[profile.release]
+debug = true
+
+[[bin]]
+name = "fat"
+path = "fuzz_targets/fat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "read_wallet"
+path = "fuzz_targets/read_wallet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "classify_file"
+path = "fuzz_targets/classify_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "inbox_found"
+path = "fuzz_targets/inbox_found.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr_assembler"
+path = "fuzz_targets/qr_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ur_registry"
+path = "fuzz_targets/ur_registry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "png_qr"
+path = "fuzz_targets/png_qr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app_scanned"
+path = "fuzz_targets/app_scanned.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "edid"
+path = "fuzz_targets/edid.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hid_ranges"
+path = "fuzz_targets/hid_ranges.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bip39_words"
+path = "fuzz_targets/bip39_words.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "contents"
+path = "fuzz_targets/contents.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ots"
+path = "fuzz_targets/ots.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kef"
+path = "fuzz_targets/kef.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sqlite"
+path = "fuzz_targets/sqlite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "keyfile"
+path = "fuzz_targets/keyfile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "keys_xprv"
+path = "fuzz_targets/keys_xprv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_header"
+path = "fuzz_targets/vault_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_entries"
+path = "fuzz_targets/vault_entries.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "files_proto"
+path = "fuzz_targets/files_proto.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_image"
+path = "fuzz_targets/pe_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handwriting_crop"
+path = "fuzz_targets/handwriting_crop.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handwriting_page"
+path = "fuzz_targets/handwriting_page.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_list"
+path = "fuzz_targets/image_list.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_transplant"
+path = "fuzz_targets/pe_transplant.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "release_sums"
+path = "fuzz_targets/release_sums.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_wallet_records"
+path = "fuzz_targets/core_wallet_records.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_text"
+path = "fuzz_targets/core_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_tx"
+path = "fuzz_targets/decode_tx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr_specter"
+path = "fuzz_targets/qr_specter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_parts"
+path = "fuzz_targets/vault_parts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plan_text"
+path = "fuzz_targets/plan_text.rs"
+test = false
+doc = false
+bench = false

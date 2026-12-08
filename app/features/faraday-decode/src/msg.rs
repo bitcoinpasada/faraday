@@ -3,7 +3,10 @@ use faraday_port::event::Key;
 use faraday_present::{PressOf, Pressed};
 use faraday_text::secret::SecretText;
 
-use crate::{DecodeFlow, DecodeOwn, DecodeStep, SignerFlow, SignerOwn, SignerStep};
+use crate::{
+    DecodeFlow, DecodeOwn, DecodeStep, NonceFlow, NonceOwn, NonceStep, SignerFlow, SignerOwn,
+    SignerStep,
+};
 
 /// What the feature is told: its flow's messages.
 #[derive(Message)]
@@ -15,6 +18,9 @@ pub enum Msg {
     /// A message of Check a signer's flow. Withheld whole: a file's bytes and a scan's text.
     #[withheld]
     Signer(FlowMsg<SignerStep, SignerOwn>),
+    /// A message of the Nonce check's flow. Withheld whole: a file's bytes.
+    #[withheld]
+    Nonce(FlowMsg<NonceStep, NonceOwn>),
 }
 
 impl Msg {
@@ -48,6 +54,12 @@ impl Msg {
     #[must_use]
     pub fn signer_file(id: FileId) -> Msg {
         Msg::Signer(FlowMsg::Own(SignerOwn::File(id)))
+    }
+
+    /// The Nonce check opens: a file on show as it was, else the files to check.
+    #[must_use]
+    pub fn nonce_open() -> Msg {
+        Msg::Nonce(FlowMsg::Own(NonceOwn::Open))
     }
 
     /// A scan's answer for Check a signer's card that asked.
@@ -101,6 +113,8 @@ pub enum Out {
         /// A key that signed: its seed, checked against the fingerprint.
         seed: bool,
     },
+    /// The Nonce check's **Decode it**: Decode opens on this file.
+    DecodeFile(FileId),
 }
 
 impl From<Ending> for Out {
@@ -114,6 +128,15 @@ pub type Press = PressOf<DecodeFlow>;
 
 /// What a press on Check a signer's page sends: its flow's.
 pub type SignerOf = PressOf<SignerFlow>;
+
+/// What a press on the Nonce check's page sends: its flow's.
+pub type NonceOf = PressOf<NonceFlow>;
+
+impl From<NonceOf> for Msg {
+    fn from(press: NonceOf) -> Msg {
+        Msg::Nonce(press.into())
+    }
+}
 
 impl From<SignerOf> for Msg {
     fn from(press: SignerOf) -> Msg {

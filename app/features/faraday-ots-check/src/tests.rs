@@ -133,6 +133,36 @@ fn a_header_is_80_bytes_or_hex_and_typed_text_is_always_hex() {
     assert!(f.header.as_ref().is_some_and(|h| h.name == Named::Typed));
 }
 
+/// Invariant: A SHA-256 the scanner reads is taken as the file's digest, named Scanned, only when the scan was opened for it and it is exactly 64 hex digits; a seed's words, text that is no hash, and a code nothing asked for are refused or ignored, and a refused scan leaves no older digest.
+/// Regression: The hash had no scanner, or a scanned seed was taken into the card as text.
+/// Owner: app
+#[test]
+fn a_scanned_hash_is_taken_only_when_it_is_one_and_asked_for() {
+    use faraday_text::secret::SecretText;
+    let v = view();
+    let cx = v.ctx();
+    let digest: String = HashOp::Sha256
+        .digest(FILE)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let scan = |f: &mut OtsCheck, text: &str| {
+        let _ = f.own(Own::ScanHash, &cx);
+        let _ = f.own(Own::Scanned(SecretText::of(text)), &cx);
+    };
+    let mut f = OtsCheck::new();
+    let _ = f.own(Own::Scanned(SecretText::of(&digest)), &cx);
+    assert!(f.file.is_none(), "nothing asked for a scan");
+    scan(&mut f, &format!("  {digest}\n"));
+    assert!(f.file.as_ref().is_some_and(|g| g.name == Named::Scanned));
+    let seed = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    for bad in [seed, &digest[1..], "not a hash"] {
+        scan(&mut f, bad);
+        assert_eq!(f.refused[1], Some(Why::NotAHash), "{bad}");
+        assert!(f.file.is_none());
+    }
+}
+
 /// Invariant: A typed SHA-256 is exactly 64 hex digits, with spaces only between pairs, and is taken as the file's digest.
 /// Regression: A digest with a space inside a pair, or one of 63 digits, was taken.
 /// Owner: app
@@ -450,7 +480,10 @@ fn a_scanned_header_keeps_the_ask_for_the_file() {
     give(&mut f, &cx, Which::Proof, PROOF_ID, PDF_PROOF);
     let _ = f.own(Own::Scan, &cx);
     let text = Text::of(std::str::from_utf8(HEADER).unwrap_or(""));
-    let fx = faraday_app_test::seen(f.own(Own::Scanned(text), &cx));
+    let fx = faraday_app_test::seen(f.own(
+        Own::Scanned(faraday_text::secret::SecretText::of(text.as_str())),
+        &cx,
+    ));
     assert_eq!(fx.changes.len(), 1);
     assert!(f.waiting.live());
 }

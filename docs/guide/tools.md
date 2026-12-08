@@ -1,7 +1,6 @@
 # Tools
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Tools`
 **Key:** tools
 **Words:** descriptor, fingerprint, xpub

@@ -1,7 +1,6 @@
 # Sign a message
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Message`
 **Key:** message
 

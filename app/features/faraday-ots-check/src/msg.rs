@@ -3,6 +3,7 @@ use faraday_kernel::{Ending, FileId, FlowMsg, Message, ScanFor, Ticket};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::Step;
 use crate::read::HashName;
@@ -26,9 +27,12 @@ pub enum Own {
     Use(Field),
     /// The scanner for the block header.
     Scan,
-    /// What the scanner read for the header. Withheld: scanned text.
+    /// The scanner for the file's SHA-256.
+    ScanHash,
+    /// What the scanner read, for the field it was opened for. Withheld: scanned text, which may
+    /// be a secret.
     #[withheld]
-    Scanned(Text),
+    Scanned(SecretText),
     /// The tool again, empty.
     Another,
     /// The session's answer to a file asked for: what it was for, and its bytes.
@@ -106,6 +110,8 @@ pub enum Press {
     Use(Field),
     /// Scan the block header.
     ScanHeader,
+    /// Scan the file's SHA-256.
+    ScanHash,
     /// Start again, empty.
     Another,
 }
@@ -118,6 +124,7 @@ impl core::convert::From<Press> for Own {
             Press::Field(p) => Own::Field(faraday_text_field::Msg::Press(p)),
             Press::Use(f) => Own::Use(f),
             Press::ScanHeader => Own::Scan,
+            Press::ScanHash => Own::ScanHash,
             Press::Another => Own::Another,
         }
     }

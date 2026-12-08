@@ -2,8 +2,9 @@
 """build/builds.toml, the list of what this repository builds, against
 the tree: every id unique, every field one the file's header names, a
 built or untried entry's recipe a `just` recipe and its board and panel
-directories that exist, a planned entry's document one that exists, and every directory under
-build/image/boards and build/image/panels named by a built or untried
+directories that exist, a planned entry's document one that exists (and
+the board and panel directories a planned image names), and every
+directory under build/image/boards and build/image/panels named by an
 entry; and the [[hardware]] entries the download page's tiles come from:
 every id unique, every field known, a built or planned image offered under
 one of them, no two images of one hardware alike, every
@@ -11,7 +12,7 @@ hardware with an image, and tested only where an image is built; and what
 a release publishes of each image (tools/stage-release.sh): a
 built image's release files are its .img.xz and at most a boot program,
 each named once in the file with {version} in it, and it names the boards
-it starts. Run by `just lint`; standard library only."""
+it starts (a planned image may name them already). Run by `just lint`; standard library only."""
 import subprocess
 import sys
 import tomllib
@@ -66,14 +67,21 @@ def main():
         elif b.get("status") == "planned":
             if not b.get("spec") or not (ROOT / b["spec"]).is_file():
                 say(f"a planned entry names the document that plans it (spec), got {b.get('spec')!r}")
+            if b.get("group") == "image":
+                # The directories a planned image's plan builds from are its, not orphans.
+                for k, dirs, named in (("board", boards, named_boards), ("panel", panels, named_panels)):
+                    if k in b:
+                        if b[k] not in dirs:
+                            say(f"{k} {b[k]!r} is not a directory under build/image/{k}s")
+                        named.add(b[k])
         else:
             say(f"status is {b.get('status')!r}, not built, untried or planned")
     errors += check_hardware(builds, hardware)
     errors += check_release(builds)
     for d in sorted(boards - named_boards):
-        errors.append(f"build/image/boards/{d}: no built or untried entry in build/builds.toml builds it")
+        errors.append(f"build/image/boards/{d}: no entry in build/builds.toml builds it or plans to")
     for d in sorted(panels - named_panels):
-        errors.append(f"build/image/panels/{d}: no built or untried entry in build/builds.toml builds it")
+        errors.append(f"build/image/panels/{d}: no entry in build/builds.toml builds it or plans to")
     for e in errors:
         print(f"lint-builds: {e}", file=sys.stderr)
     return 1 if errors else 0
@@ -132,8 +140,9 @@ def check_release(builds):
             named[name] = bid
         image = b.get("group") == "image" and b.get("status") == "built" and release
         if not image:
-            if "starts" in b:
-                errors.append(f"{bid}: starts is for a built image a release publishes")
+            planned = b.get("group") == "image" and b.get("status") == "planned" and release
+            if "starts" in b and not planned:
+                errors.append(f"{bid}: starts is for an image a release publishes, built or planned")
             continue
         if not release[0].endswith(".img.xz") or any(n.endswith(".img.xz") for n in release[1:]):
             errors.append(f"{bid}: an image's release files are its .img.xz first, and one only")

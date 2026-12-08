@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -82,6 +82,14 @@ pub struct Stick {
     last_tick: Instant,
     /// The last frame said `Pace::Moving`, or a finger is down.
     moving: Arc<AtomicBool>,
+    /// The step of the frame grid while something moves, microseconds: the pacer's sleep, from
+    /// what a pass costs (`pace.rs`).
+    step_us: Arc<AtomicU64>,
+    grid: crate::pace::Pace,
+    /// The CPU clock, raised while something moves (`clock.rs`).
+    boost: crate::clock::Boost,
+    /// When the tick the next frame answers was sent: a pass is timed from it.
+    pass_began: Option<Instant>,
     contact: bool,
     sent_start: bool,
     queue: VecDeque<Event>,
@@ -261,7 +269,8 @@ impl Stick {
         let (answer_tx, answers) = mpsc::channel();
         let moving = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        pacer(waker.clone(), moving.clone(), stop.clone());
+        let step_us = Arc::new(AtomicU64::new(FRAME.as_micros() as u64));
+        pacer(waker.clone(), moving.clone(), step_us.clone(), stop.clone());
         let now = Instant::now();
         Ok(Stick {
             rx,
@@ -284,6 +293,10 @@ impl Stick {
             epoch: now,
             last_tick: now,
             moving,
+            step_us,
+            grid: crate::pace::Pace::new(),
+            boost: crate::clock::Boost::new(o.timings),
+            pass_began: None,
             contact: false,
             sent_start: false,
             queue: VecDeque::new(),
@@ -366,10 +379,20 @@ impl Stick {
             // not shown: the stick shell's console, log and timing report; no screen shows it
             Err(e) => self.say(&format!("framebuffer write failed: {e}")),
         }
-        self.moving.store(
-            frame.pace == Pace::Moving || self.contact,
-            Ordering::Relaxed,
-        );
+        let moving = frame.pace == Pace::Moving || self.contact;
+        // A pass that drew while something moves sets the grid's step from what it cost, and the
+        // CPU clock is raised for as long as something moves (`docs/MOTION.md` §3.2).
+        if let Some(began) = self.pass_began.take()
+            && frame.pace == Pace::Moving
+        {
+            self.grid.drew(began.elapsed());
+            self.step_us
+                .store(self.grid.step().as_micros() as u64, Ordering::Relaxed);
+        }
+        if moving {
+            self.boost.moving(Instant::now());
+        }
+        self.moving.store(moving, Ordering::Relaxed);
         self.drawn += 1;
         if self.frame_limit.is_some_and(|n| self.drawn >= n) {
             self.end(0);
@@ -676,8 +699,17 @@ impl Stick {
         } else {
             TICK
         };
+        if !self.moving.load(Ordering::Relaxed) {
+            self.boost.still(Instant::now());
+        }
+        let step = if self.moving.load(Ordering::Relaxed) {
+            Duration::from_micros(self.step_us.load(Ordering::Relaxed))
+        } else {
+            step
+        };
         if self.last_tick.elapsed() >= step {
             self.last_tick = Instant::now();
+            self.pass_began = Some(self.last_tick);
             self.queue.push_back(Event::Time(self.time()));
             self.read_back();
             self.write_timings(false);
@@ -938,13 +970,18 @@ fn collapse_moves(batch: &mut Vec<Wake>) {
 
 /// The thread that wakes the root's loop every tick, so a tick is sent when nothing else woke it
 /// (every 50 ms at rest, about every frame while moving); it ends when `stop` is set.
-fn pacer(waker: Arc<dyn Waker>, moving: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
+fn pacer(
+    waker: Arc<dyn Waker>,
+    moving: Arc<AtomicBool>,
+    step_us: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+) {
     let spawned = std::thread::Builder::new()
         .name(String::from("pacer"))
         .spawn(move || {
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(if moving.load(Ordering::Relaxed) {
-                    FRAME
+                    Duration::from_micros(step_us.load(Ordering::Relaxed))
                 } else {
                     TICK
                 });

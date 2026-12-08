@@ -102,8 +102,8 @@ impl Feature for Device {
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
-            // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
-            // have no field.
+            // A key goes to the area that owns the shown page: on Files, to the field of its
+            // Rename popup, a file's own or a stick file's. Home and Checks have no field.
             Msg::Key(page, key) => match page {
                 Page::Keys(p) => {
                     Self::update(state, Msg::Keys(faraday_keys_area::Msg::Key(p, key)), cx)
@@ -121,7 +121,10 @@ impl Feature for Device {
                     Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
                     cx,
                 ),
-                Page::Home | Page::Checks(_) | Page::Files(_) => Effects::none(),
+                Page::Files(_) => {
+                    Self::update(state, Msg::Files(faraday_files_area::Msg::Key(key)), cx)
+                }
+                Page::Home | Page::Checks(_) => Effects::none(),
             },
             Msg::Keys(m) => {
                 if matches!(m, faraday_keys_area::Msg::Left) {
@@ -185,7 +188,8 @@ impl Feature for Device {
                         Msg::Tools(faraday_tools_area::Msg::Cleared(gate)),
                         cx,
                     ),
-                    // The files area takes no answer to its reveal yet: it has no message for one.
+                    // Nothing in the files area asks for a reveal (neither the boot import nor the
+                    // stick visit sends one), so no answer is its.
                     Some(Area::Files) => Effects::none(),
                     // The vault owner's reveal goes up by the gate; it asks for a scan only.
                     Some(Area::Vaults(_)) => Effects::none(),
@@ -216,7 +220,8 @@ impl Feature for Device {
                     Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
                     cx,
                 ),
-                // The files area takes no answer to its scan yet: it has no message for one.
+                // Nothing in the files area asks for a scan (neither the boot import nor the stick
+                // visit sends one), so no answer is its.
                 Some(Area::Files) => Effects::none(),
                 // What the camera read goes up to the vault owner, with the ticket it asked with.
                 Some(Area::Vaults(ticket)) => {
@@ -786,6 +791,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::SignerCheck,
             )));
         }
+        // The Nonce check is told it is shown: a file kept reappears, else the files to check.
+        T::NonceCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::NonceCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -810,8 +821,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
-        T::NonceCheck
-        | T::SeedQr
+        T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
         | T::Sweep

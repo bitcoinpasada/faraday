@@ -597,10 +597,46 @@ next = ["build"]
 changed = []
 
 [[module]]
+main = "faraday/build/linux/Containerfile"
+fate = "copy"
+next = ["build/linux/Containerfile"]
+changed = ["the header names Faraday Demo and the Starter, and `faraday.just` is `build/build.just`"]
+
+[[module]]
+main = "faraday/build/linux/build.sh"
+fate = "copy"
+next = ["build/linux/build.sh"]
+changed = ["`faraday/build/` and `faraday/image/` are `build/` and `build/image/`; the default binary is `faraday-demo`, the Demo root's binary; the FEATURES argument goes with the dev build, which waits for the root's handwriting feature (F326)"]
+
+[[module]]
+main = "faraday/build/README.md"
+fate = "copy"
+next = ["build/README.md"]
+changed = ["it describes `build/` as a whole: `device/`, `image/`, `linux/` and `windows/`, `build.just` and `builds.toml`; the Linux and Windows builds default to Faraday Demo until the Starter's root is built"]
+
+[[module]]
+main = "faraday/build/windows/Containerfile"
+fate = "copy"
+next = ["build/windows/Containerfile"]
+changed = ["the header names Faraday Demo and the Starter once its root is built, and `faraday.just` is `build/build.just`"]
+
+[[module]]
+main = "faraday/build/windows/build.sh"
+fate = "copy"
+next = ["build/windows/build.sh"]
+changed = ["`faraday/image/` and `faraday/shells/window/` are `build/image/` and `adapters/faraday-window/`; the default package and binary are `faraday-demo`, since the Starter's root has no body yet"]
+
+[[module]]
+main = "faraday/build/windows/resources.rs"
+fate = "copy"
+next = ["build/windows/resources.rs"]
+changed = ["its doc names the Windows roots' build scripts (`roots/faraday-demo/build.rs` includes it) instead of main's two shells"]
+
+[[module]]
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
-changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`"]
+changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's"]
 
 [[module]]
 main = "faraday/release-key.asc"
@@ -612,7 +648,7 @@ changed = []
 main = "faraday/faraday.just"
 fate = "copy"
 next = ["build/build.just"]
-changed = []
+changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default, since the Starter's root has no body yet, and mounts no Starter image list until the Starter's build reads one"]
 
 
 # ----------------------------------------------------------------------
@@ -622,13 +658,13 @@ changed = []
 main = "fuzz"
 fate = "copy"
 next = ["fuzz"]
-changed = []
+changed = ["Cargo.toml's paths to faraday-pgp and faraday-vault are `core/`'s", "the README names `fuzz/faraday`"]
 
 [[module]]
 main = "faraday/fuzz"
 fate = "copy"
 next = ["fuzz/faraday"]
-changed = []
+changed = ["the targets that fed `faraday-core` or a shell are re-pointed at next's crates: `classify_file` at faraday-scan-part's `classify`, `app_scanned`, `decode_tx` and `inbox_found` at the scan and decode features and the session owner on faraday-app-test's device, `bip39_words` and `core_text` at the word grid, Explore's paths and the settings' version reader, `hid_ranges` at the stick adapter's `hid.rs`, `plan_text` at faraday-plan", "`gpt`, `v4l2_luma`, `starter_udisks`, `starter_windows`, `recovery_key`, `storage_read_parts` and `memory_kept` are left out, with their corpora, until their code is on next (the README says so)", "Cargo.toml names next's crates; Cargo.lock is made again from the root lock"]
 
 [[module]]
 main = "third_party"
@@ -889,7 +925,7 @@ changed = []
 main = "tools/lint-builds.py"
 fate = "copy"
 next = ["tools/lint-builds.py"]
-changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`"]
+changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`", "a planned image's board and panel directories count as named, and it may name the boards it starts"]
 
 [[module]]
 main = "tools/lint-crosscheck.sh"
@@ -901,7 +937,7 @@ changed = []
 main = "tools/lint-docs.py"
 fate = "copy"
 next = ["tools/lint-docs.py"]
-changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has Status and Area; History has Kind History or a Record header; `docs/plan/` and `docs/migration/` need none), a path of a Spec, a Record, a Migration document or a section of `docs/spec/` that does not resolve in next's tree resolves in main's tree at `d89dde5de` or the rule says the commit is missing, a decision above F335 has a `**Held by:**` of 5.6's form; the path prefixes are next's; the recipes file is `build/build.just`; a missing `docs-index.py` or `decisions-index.py` is said; a trailing `:~12-34` is stripped from a cited path; `docs/DECISIONS.md` needs a Status and no Area"]
+changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has Status and Area; History has Kind History or a Record header; `docs/plan/` and `docs/migration/` need none), a path of a Spec, a Record, a Migration document or a section of `docs/spec/` that does not resolve in next's tree resolves in main's tree at `d89dde5de` or the rule says the commit is missing, a decision above F335 has a `**Held by:**` of 5.6's form; the path prefixes are next's; the recipes file is `build/build.just`; a missing `docs-index.py` or `decisions-index.py` is said; a trailing `:~12-34` is stripped from a cited path; `docs/DECISIONS.md` needs a Status and no Area", "rule 2 strips a cited path's trailing punctuation and line numbers in either order, comma lists of them included, and reads a Record's citation of a renamed section of `docs/spec/` at its new name (F343 to F345 cite the draft's `01-architecture.md`)", "rule 7 lets a Record, `docs/DECISIONS.md` or a Migration document name a recipe of `main`'s justfiles at `d89dde5de`, which they cite as what main ran (08 4.6)"]
 
 [[module]]
 main = "tools/lint-fuzz-parsers.py"
@@ -913,13 +949,13 @@ changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.t
 main = "tools/lint-guide.allow"
 fate = "copy"
 next = ["tools/lint-guide.allow"]
-changed = ["the strings path in its comment"]
+changed = ["the strings path in its comment", "`starter-page:` lines for the pages of main's Starter not on next yet"]
 
 [[module]]
 main = "tools/lint-guide.py"
 fate = "copy"
 next = ["tools/lint-guide.py"]
-changed = ["the strings, the starter page enum and the guide-key source are at their next paths (`core/faraday-strings/src/en`, `app/composites/faraday-starter/src/lib.rs`, `core/faraday-guide/src/guide.rs`)"]
+changed = ["the strings, the starter page enum and the guide-key source are at their next paths (`core/faraday-strings/src/en`, `app/composites/faraday-starter/src/lib.rs`, `core/faraday-guide/src/guide.rs`)", "the Starter's pages include the feature `Page`s its variants carry; Transfer and Demo have no starter page; a page of main's Starter is a `starter-page:` line of the allow list"]
 
 [[module]]
 main = "tools/lint-keys-tests.sh"
@@ -937,19 +973,19 @@ changed = ["the paths: `faraday-keys/src/session.rs` at `core/`, the leak flows 
 main = "tools/lint-secrets.sh"
 fate = "copy"
 next = ["tools/lint-secrets.sh"]
-changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
+changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths without `costly.rs` (a drop row), a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
 
 [[module]]
 main = "tools/lint-standards.py"
 fate = "copy"
 next = ["tools/lint-standards.py"]
-changed = ["`in_app` (the crates that were under `faraday/` on `main`, by `MAIN_CORE_CRATES`) replaces the `faraday/` prefix in check 2 and its `unnamed` scan; the guide's `how.rs` is at `core/faraday-guide/`"]
+changed = ["`in_app` (the crates that were under `faraday/` on `main`, by `MAIN_CORE_CRATES`) replaces the `faraday/` prefix in check 2 and its `unnamed` scan; the guide's `how.rs` is at `core/faraday-guide/`", "check 3 reads the app's holds from the hold blocks it draws (`blocks`, with `helpers`), as next has no `is_hold`"]
 
 [[module]]
 main = "tools/lint-standards.toml"
 fate = "copy"
 next = ["tools/lint-standards.toml"]
-changed = ["every `crate` and path of a crate at its next directory; `faraday/image/` is `build/image/`; the per-file entries of `faraday-core` are left at their `main` paths (the crate is split; they fail until re-pointed)"]
+changed = ["every `crate` and path of a crate at its next directory; `faraday/image/` is `build/image/`; the per-file entries of `faraday-core` give way to one entry for each next crate that depends on faraday-crypto; the app's holds are named by crate and press; the ways past are at their next files; the Starter's holds and its rescue-disk way past wait for its pages"]
 
 [[module]]
 main = "tools/lint-strings.sh"
