@@ -545,11 +545,7 @@ fn compare_blocks<'s>(
     if let Some(Compared::Refused(t) | Compared::Secret(t)) = &c.answer {
         blocks.push(Block::Refused(Shown::plain(t)));
     }
-    let fits = view
-        .session
-        .inbox()
-        .iter()
-        .any(|file| compare::fits(file.kind, file.secret));
+    let fits = compare::fits_any(view);
     let unless = |offered: bool, b: ButtonModel<'s, Pressing>| ButtonModel {
         offered: if offered { b.offered } else { Offered::No },
         ..b

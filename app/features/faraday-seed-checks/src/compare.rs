@@ -57,6 +57,15 @@ pub(crate) fn fits(kind: FileKind, secret: bool) -> bool {
     !secret && matches!(kind, FileKind::Wallet | FileKind::Key | FileKind::Text)
 }
 
+/// Whether any held file can be compared: From Files is offered only then. The files are
+/// listed by the fill, as the Result step's pick, never here.
+pub(crate) fn fits_any(view: &faraday_kernel::View<'_>) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|file| fits(file.kind, file.secret))
+}
+
 /// Costs what [`multisig_check::holds_secret`] costs, and a SLIP-132 read. The refusal of a
 /// value before anything is sent, in the session's own words: one over the bytes the session
 /// takes, and one that holds a secret (a seed's words, a private key, a secret file).
