@@ -110,4 +110,7 @@ pub enum Press {
     QrPng,
     /// Paste: the clipboard's text is read as a code (where the shell has a clipboard).
     Paste,
+    /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
+    /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
+    Sample(bool),
 }

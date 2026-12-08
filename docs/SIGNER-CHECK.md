@@ -1,7 +1,7 @@
 # Check a signer
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back. The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
 
 A Tools flow. The person picks the PSBT they sent to a signing device
 and the PSBT that came back, and Faraday states whether the device did
@@ -48,7 +48,7 @@ The verdict fails closed.
 
 ## 2. What is built today
 
-Every check is in `core/faraday-psbt`; faraday-core's flow (§8.1) calls
+Every check is in `core/faraday-psbt`; the flow (§8.1) calls
 `signer::check`.
 
 - `faraday_psbt::verify::compare` (`core/faraday-psbt/src/verify.rs`):
@@ -68,8 +68,7 @@ Every check is in `core/faraday-psbt`; faraday-core's flow (§8.1) calls
 - `verify_signatures`, `repeated_nonces`, `deterministic` in the same
   file; `deterministic` reaches a seed only through faraday-keys'
   `recompute_signatures` (`core/faraday-keys/src/session.rs`), the
-  Spend tab's nonce check's path (`Session::nonce_check`,
-  `faraday/faraday-core/src/wallet.rs`).
+  Nonce check's path (`app/parts/faraday-nonce-check/`).
 - The inspection (`core/faraday-psbt/src/inspect.rs`): change verified
   against the loaded wallets, and the signature cards
   (`core/faraday-psbt/src/inspect/sighash.rs`): invalid, unchecked, and
@@ -558,7 +557,7 @@ whole PSBT.
 - **`signer::nonce_view(sent, returned) -> Psbt`**: a copy of Sent
   carrying every signature of Returned as a partial or taproot
   signature, those read out of final fields included, with Sent's own
-  origins. faraday-core calls it, runs `verify::deterministic` over it
+  origins. The flow (`signer/run.rs`) calls it, runs `verify::deterministic` over it
   with the keys loaded (`verify::deterministic_all`, which also answers
   for a signature whose hash cannot be computed, so that which masters
   were given is known; `deterministic` leaves those out) (so a finalized input's signature reaches a key
@@ -568,27 +567,26 @@ whole PSBT.
   computed where only Returned holds them. `Determinism` carries the
   leaf and the signature's bytes, so two signatures under one key in two
   leaves, or in two fields, are each judged on their own bytes.
-- **The nonce lines**, in faraday-core's glue: `recompute_signatures_all`
-  (`core/faraday-keys/src/psbt.rs`, and `Keys::recompute_signatures_all`
-  in `session.rs`) through the session's keys, reached as
-  `Session::recompute_all` (`faraday/faraday-core/src/wallet.rs`) (no new
-  reveal, `docs/KEYS.md`), turned into S6 and the "Nonces recomputed"
-  fact in `faraday/faraday-core/src/decode/check_words.rs` (every
-  finding's, stated line's and field's text, in an exhaustive match). A
-  key loaded or dropped re-runs the check while a report is kept: the
-  press's `wallet_flow_sync` calls `signer_check_sync`, which compares
-  the keys the report was made with against the keys now loaded.
-- **The flow**, in the decode area: Decode and Check a signer both read
-  a transaction from Files or a scan to show what it is. The area is
-  the folder faraday/faraday-core/src/decode/: mod.rs (the area struct,
-  with a private `check` field, and the presses), check.rs (the flow's
-  state and logic), check_screen.rs (its cards), check_others.rs and
-  diff_words.rs (§11.7), and screen.rs (Decode's). No field of `Faraday`
-  holds the flow (`tools/lint-layout.counts`). `lib.rs`'s code map names
-  the files and `Screen::SignerCheck`.
+- **The nonce lines**: `Keys::recompute_signatures_all`
+  (`core/faraday-keys/src/psbt.rs` and `session.rs`) through the
+  session's keys (no new reveal, `docs/KEYS.md`), called from
+  `app/features/faraday-decode/src/signer/run.rs` and turned into S6 and
+  the "Nonces recomputed" fact in `signer/words.rs` (every finding's,
+  stated line's and field's text, in an exhaustive match). A key loaded
+  or dropped re-makes a kept result: the flow's `KeyCame` and `KeyGone`
+  notices.
+- **The flow**, `app/features/faraday-decode/src/signer/`, a second step
+  flow of the Decode feature (§11.7), drawn by the signing area on the
+  flow template. The seed step (§12) is Add a key begun for the
+  fingerprint (`faraday_add_key::Begin::for_signer_check`, reached
+  through the signing, device and keys areas as `Out::LoadKey`), which
+  checks the key against it (`check.rs`, `Problem::WrongKey`) and goes
+  back to the Result. Practice's sample pairs are the product's
+  (`faraday_kernel::SignerSamples`, given by Faraday Demo) and offered by
+  the scanner (`faraday-scan`, `Press::Sample`).
 - **Words**: every finding's and fact's wording in
-  `core/faraday-strings/src/en/`; faraday-core fills them from the
-  typed findings. The core crate returns no text for the check.
+  `core/faraday-strings/src/en/`; the flow fills them from the typed
+  findings. The core crate returns no text for the check.
 
 ### 8.2 Costs and drawing
 
@@ -601,7 +599,7 @@ whole PSBT.
   either PSBT changes (a pick, a scan, Swap) and whenever a key is
   loaded or dropped. Tested by loading a key after a check (§9.2).
 - Drawing reads the report and the Inbox items' `PsbtSeen`; it works
-  nothing out. A budget test holds it (`faraday/faraday-core/src/work/budget/`).
+  nothing out. A budget test holds it (§9.2).
 
 ## 9. Tests
 
@@ -674,16 +672,26 @@ with the other two (S7, no F1).
 - `core/faraday-psbt/tests/all/inspect.rs`: proprietary-added and
   unknown-added give one Info `UnknownFields` with count 1;
   `demo-regtest.psbt` gives none; the MuSig2 fixtures give none.
-- faraday-core, tests/all: the tile opens the flow; with two PSBTs of
-  one transaction in Files the cards open closed on the default and the
-  result reads "Only signatures were added"; Swap; Change; a scanned
-  PSBT reaches its card and not Files or Spend; a Returned with a P3
-  shows the line with its sizes; loading "abandon" after a check of
-  random-nonce turns its result to S6; Done returns where the flow was
-  opened.
-- Budget: drawing the Result card again, a pointer move and a scroll
-  do no costly work; the press that completes the second card counts
-  one check.
+- `app/products/faraday-device-product/src/tests/signer_check.rs`, by
+  drawn presses: the Check page's row opens the flow; with two PSBTs of
+  one transaction in Files (one of them For the stick) the cards open
+  closed on the default and the result reads "Only signatures were
+  added"; Swap; a changed output; Files' ⋮ takes its file as Returned;
+  Done returns where the flow was opened; **Change** on a card the
+  default closed opens it again and a pick checks again; a Returned with
+  a P3 shows its sizes; after a check of `signer-random-nonce.psbt`, the
+  seed step refuses words of another key and Escape goes back to the
+  Result, and the "abandon" words through **Load the seed** bring the
+  person back to the Result made again with its nonce counted.
+- `app/composites/faraday-signing-area/src/tests.rs`: a PSBT scanned for
+  a card goes to that card and not to Decode, Files or Spend.
+  `app/features/faraday-scan/src/tests.rs`: in Practice both scanners
+  offer the two sample pairs and hand over their side; the device
+  offers none.
+- Budget (`app/features/faraday-decode/src/tests.rs`): the answer that
+  completes the second card makes the result once (the comparison's and
+  the check's inspection of each side), and drawing the Result again
+  does no costly work.
 
 ## 11. The one flow for two PSBTs
 
@@ -787,14 +795,13 @@ with the token the glue mints. It always makes the comparison
 (`faraday_psbt::diff::list`) and, where COMPARE §3.1 applies, the fee bump
 (`faraday_psbt::bump::judge`), over each side's inspection, a finished
 transaction's amounts filled as COMPARE §2.2 says; where both sides are
-PSBTs, also the check and its nonce lines (§8.1). One sync,
-`Faraday::signer_check_sync`, makes the result again when the keys or
-wallets differ from those it was made with (`InspectInputs`), works out
-`differs` and the finished transactions' ids the lists read, and has one
-stale path. The invariant of §8.2 holds for the whole result: it is the
-result for the two sides kept, against the keys and wallets loaded.
-Drawing reads it; one budget test holds the flow
-(`faraday/faraday-core/src/work/budget/signer.rs`).
+PSBTs, also the check and its nonce lines (§8.1). The flow's notices
+(a key, a wallet or the network changed) make a kept result again
+(`SignerFlow::run`), and the files read for the lists keep their
+signature counts and transaction ids (`side::Seen`). The invariant of
+§8.2 holds for the whole result: it is the result for the two sides
+kept, against the keys and wallets loaded. Drawing reads it; one budget
+test holds the flow (§9.2).
 
 ### 11.5 The Result card
 
@@ -853,12 +860,12 @@ is in `core/faraday-strings/src/en/`.
 
 ### 11.7 Where it lives
 
-In the decode area, faraday/faraday-core/src/decode/: check.rs holds the
-one state, side, slot and press; check_screen.rs the cards and the one
-Result; check_words.rs the check's words; check_others.rs the files
-sharing an input; diff_words.rs the differences' and the fee bump's
-words. The presses are in the area's mod.rs. No field of `Faraday` holds
-the flow.
+In the Decode feature, `app/features/faraday-decode/src/signer/`:
+mod.rs holds the flow (`SignerFlow`), its messages and presses; side.rs
+the side, the slot, the files read and the default pair; run.rs the
+check made once into words (`Made`); words.rs every finding's,
+difference's and fee bump line's words; present.rs the cards and the one
+Result, on the flow template.
 
 ### 11.8 The manifest and the guide
 

@@ -40,6 +40,7 @@ faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
+faraday-decode = { path = "../../features/faraday-decode" }
 faraday-create = { path = "../../features/faraday-create" }
 faraday-backup = { path = "../../features/faraday-backup" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
