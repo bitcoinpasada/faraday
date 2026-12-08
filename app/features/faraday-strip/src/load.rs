@@ -4,9 +4,10 @@
 //! (`main`'s `samples_load` and `samples_loaded`).
 
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{AddKept, AddKey, WalletSource};
-use faraday_kernel::{Ctx, Effects, Job, Line, Public, Show, Worded};
+use faraday_kernel::session::{AddKept, AddKey, PutInbox, WalletSource};
+use faraday_kernel::{Ctx, Effects, Job, Line, Public, SampleAsk, Show, Worded};
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_samples::SAMPLES;
 use faraday_strings::EN;
 
@@ -180,4 +181,50 @@ fn finish(state: &mut State) -> Effects<Msg, Out> {
         Some(id) => fx.out(Out::Show(id)),
         None => fx,
     }
+}
+
+/// A published sample a page asked for (03 §4.4), answered as `main` answered Load sample PSBT on
+/// a step that is not What do you have?: the sample spend comes in as a file, so it stands in
+/// Files and in the step's own list of what Files holds (`main`'s `sample_psbt_use`). The
+/// codex32 worksheet's sample and a tool's sample text are answered by a message to the feature
+/// that asked, which no path from the strip reaches: nothing is loaded for them, and no page
+/// draws a button that asks for them.
+pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match ask {
+        SampleAsk::Spend => match sample_spend(cx) {
+            Some(bytes) => Effects::none().change(
+                PutInbox {
+                    name: Text::of(EN.sample_spend_file),
+                    bytes: Bytes::new(bytes.to_vec()),
+                },
+                (),
+                |(), _| Msg::Filed,
+            ),
+            None => Effects::none(),
+        },
+        SampleAsk::Codex32 | SampleAsk::ToolText(_) => Effects::none(),
+    }
+}
+
+/// Costs a wallet read for each sample wallet, once a wallet is loaded. The unsigned spend of
+/// the first sample wallet the session holds that has one, else of the first sample wallet that
+/// has one (`main`'s `sample_spend`; the strip cannot tell which wallet a step has in hand).
+fn sample_spend(cx: &Ctx<'_>) -> Option<&'static [u8]> {
+    let have: Vec<Text> = cx
+        .view
+        .session
+        .wallets()
+        .iter()
+        .map(|w| w.policy.same_text())
+        .collect();
+    let spends = || SAMPLES.wallets.iter().filter(|w| !w.spend.is_empty());
+    let loaded = (!have.is_empty())
+        .then(|| {
+            spends().find(|w| {
+                faraday_intake::wallet::read_wallet(cx.compute, w.text)
+                    .is_ok_and(|p| have.iter().any(|h| h.as_str() == p.same_text().as_str()))
+            })
+        })
+        .flatten();
+    loaded.or_else(|| spends().next()).map(|w| w.spend)
 }
