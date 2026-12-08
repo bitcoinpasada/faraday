@@ -729,6 +729,21 @@ name = "faraday-kernel-derive"
 version = "0.0.0"
 
 [[package]]
+name = "faraday-key-making"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-entropy",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-pass-field",
+ "faraday-port",
+ "faraday-text",
+ "faraday-word-grid",
+]
+
+[[package]]
 name = "faraday-keys"
 version = "0.2.0"
 dependencies = [
@@ -871,8 +886,10 @@ dependencies = [
 name = "faraday-present"
 version = "0.0.0"
 dependencies = [
+ "faraday-bip",
  "faraday-forms",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
@@ -1016,6 +1033,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-silent"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-organisms",
+ "faraday-port",
+ "faraday-present",
+ "faraday-psbt",
+ "faraday-strings",
+ "faraday-templates",
+ "faraday-text-field",
+ "faraday-vault",
+]
+
+[[package]]
 name = "faraday-sqlite"
 version = "0.2.0"
 dependencies = [
@@ -1054,6 +1089,7 @@ dependencies = [
  "faraday-files",
  "faraday-kef",
  "faraday-keys",
+ "faraday-pgp",
  "faraday-psbt",
  "faraday-qr",
  "faraday-strings",
@@ -1214,6 +1250,7 @@ dependencies = [
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
