@@ -78,6 +78,7 @@ const MONO_ANSWER: u16 = 256;
 const KEYS_UNDER_B: u16 = 512;
 const ONE_ROW_FOR_A_AND_B: u16 = 1024;
 const FOOTED: u16 = 2048;
+const NOTICE: u16 = 4096;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
@@ -286,6 +287,18 @@ impl ShowFlow for Two {
         } else {
             Vec::new()
         }
+    }
+    fn notice_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<crate::flow::NoticeLine<Press>> {
+        self.on(NOTICE).then(|| crate::flow::NoticeLine {
+            head: "A notice",
+            body: faraday_text::Text::of("What it says"),
+            action: "OK",
+            press: Press::Go,
+        })
     }
     fn foot<'s>(
         &'s self,
@@ -594,6 +607,68 @@ fn the_cancel_sheet_asks_the_flows_question() {
     assert_eq!(title, "Cancel the two steps?");
     assert!(line.starts_with("Cancelling loses "), "{line}");
     assert!(close == faraday_organisms::Close::Press(FlowPress::CancelNot));
+}
+
+/// Invariant: A notice the flow declares is placed by the template as the flow's dialog, its head, its text and its one action, the action and the dialog's close each sending the flow's own press; while Cancel asks, Cancel's question stands instead.
+/// Regression: The fill drops the declared notice, so a notice a flow must show (Make a new wallet's child seed notice, F166) never reaches the screen, or its close does nothing, or it hides Cancel's question.
+/// Owner: app
+#[test]
+fn a_declared_notice_is_the_flows_dialog() {
+    use faraday_organisms::content::Block;
+    use faraday_organisms::{Close, Offered};
+    let tv = TestView::device();
+    let sheet = |flow: &Flow<Two>| {
+        tv.showing(|view, show| {
+            let model = crate::fill(flow, view, show);
+            model.asking_sheet().map(|d| {
+                let words: Vec<String> = d
+                    .sheet
+                    .body
+                    .0
+                    .iter()
+                    .map(|b| match b {
+                        Block::Headline(s) => s.as_str().to_string(),
+                        Block::Para(p) => p.runs.iter().map(|(s, _)| s.as_str()).collect(),
+                        _ => String::new(),
+                    })
+                    .collect();
+                let actions: Vec<(String, bool)> = d
+                    .sheet
+                    .foot
+                    .items
+                    .iter()
+                    .map(|b| {
+                        (
+                            b.label.as_str().to_string(),
+                            b.offered == Offered::Yes(FlowPress::Own(Press::Go)),
+                        )
+                    })
+                    .collect();
+                (
+                    words,
+                    actions,
+                    d.sheet.close == Close::Press(FlowPress::Own(Press::Go)),
+                )
+            })
+        })
+    };
+    let quiet = started(0);
+    assert!(sheet(&quiet).is_none(), "no notice declared, no dialog");
+    let mut flow = started(NOTICE | CANCEL_ASKS);
+    assert_eq!(
+        sheet(&flow),
+        Some((
+            vec!["A notice".to_string(), "What it says".to_string()],
+            vec![("OK".to_string(), true)],
+            true
+        ))
+    );
+    sent(&mut flow, FlowMsg::Cancel);
+    let asking = sheet(&flow).expect("Cancel's question");
+    assert_eq!(
+        asking.0.first().map(String::as_str),
+        Some("Cancel the two steps?")
+    );
 }
 
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.

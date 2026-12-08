@@ -1261,7 +1261,8 @@ however it arrives, unless every one of its keys is a key loaded here at
 its path; so does a `tr()` wallet a key not of its own spends alone
 (F254, F132), and so does a file's wallet under that condition before
 Files' **Add to vault** keeps it, where the hold adds it to the vault
-and not to the session (`docs/WALLETS.md` §3.5). Its screen is `screens::sheets::wallet_confirm_sheet`,
+and not to the session (`docs/WALLETS.md` §3.5). Its screen is `faraday-present`'s `confirm`, which the
+step-flow fill places for a flow that declares the wallet (`ShowFlow::confirm_line`),
 the §4.13 Dialog: the head **Add this wallet** (with "{i} of {n}" while
 several wait, one sheet at a time), the wallet's name, the rows Check a
 multisig setup's Result shows (the shape; each cosigner's number,
