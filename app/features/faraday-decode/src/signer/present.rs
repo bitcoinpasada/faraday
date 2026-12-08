@@ -2,12 +2,11 @@
 //! lists of Sent and Returned, and the Result. Drawing reads what the flow kept and works
 //! nothing out; every block is the kit's.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Show, View};
 use faraday_organisms::content::{Block, Content};
-use faraday_bip::keys::Fingerprint;
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Role, RowModel, Shown,
-    Style,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Role, RowModel, Shown, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_psbt::Level;

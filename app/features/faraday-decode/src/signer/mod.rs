@@ -504,7 +504,9 @@ impl StepFlow for SignerFlow {
             // What is read goes to the card that asked, named "Scanned", and nowhere else.
             SignerOwn::Scanned(text) => self.scanned(cx, text.as_str().as_bytes()),
             SignerOwn::ScannedCode(code) => self.scanned(cx, code.expose()),
-            SignerOwn::Load(fingerprint, seed) => Fx::none().out(Out::LoadKey { fingerprint, seed }),
+            SignerOwn::Load(fingerprint, seed) => {
+                Fx::none().out(Out::LoadKey { fingerprint, seed })
+            }
             SignerOwn::Swap => {
                 core::mem::swap(&mut self.sent, &mut self.returned);
                 self.run(cx);

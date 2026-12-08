@@ -212,7 +212,11 @@ impl Present for AddKey {
         let mut blocks = Vec::new();
         // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12).
         blocks.push(Block::Heading(
-            match state.begun.wanted.filter(|_| state.begun.back == Back::SignerCheck) {
+            match state
+                .begun
+                .wanted
+                .filter(|_| state.begun.back == Back::SignerCheck)
+            {
                 Some(fp) => Shown::made(Text::fill(
                     s.signer_seed_of,
                     &[&Text::formatted(format_args!("{fp}"))],

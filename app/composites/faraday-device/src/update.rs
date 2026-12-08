@@ -615,9 +615,10 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
-        S::LoadKey { fingerprint, seed } => {
-            Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor { fingerprint, seed }))
-        }
+        S::LoadKey { fingerprint, seed } => Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor {
+            fingerprint,
+            seed,
+        })),
     }
 }
 

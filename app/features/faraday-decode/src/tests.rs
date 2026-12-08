@@ -898,10 +898,16 @@ fn check_a_signers_result_is_made_once_and_drawing_does_no_costly_work() {
     };
     signer(&mut state, SignerOwn::Open);
     signer(&mut state, SignerOwn::Scan(Slot::Sent));
-    signer(&mut state, SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())));
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())),
+    );
     signer(&mut state, SignerOwn::Scan(Slot::Returned));
     faraday_app_test::forget_counts();
-    signer(&mut state, SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())));
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())),
+    );
     // One result: the comparison's inspection of each side and the signer's check's own of each
     // (counted on this pair: four).
     assert_eq!(inspections(), 4, "the answer makes the result once");

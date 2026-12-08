@@ -206,7 +206,9 @@ const RANDOM_NONCE: &str =
 const ABANDON_FP: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
 
 fn filled(template: &str, values: &[&str]) -> String {
-    faraday_text::Text::fill(template, values).as_str().to_owned()
+    faraday_text::Text::fill(template, values)
+        .as_str()
+        .to_owned()
 }
 
 /// Turns the wheel over the page (down for a positive `dy`) until a line `is` takes is drawn, as
@@ -236,16 +238,17 @@ fn on_page(run: &Run, page: faraday_device::Page) -> bool {
 
 const SIGNER_PAGE: faraday_device::Page =
     faraday_device::Page::Signing(faraday_signing_area::Page::SignerCheck);
-const ENTRY_PAGE: faraday_device::Page =
-    faraday_device::Page::Keys(faraday_keys_area::Page::Entry);
+const ENTRY_PAGE: faraday_device::Page = faraday_device::Page::Keys(faraday_keys_area::Page::Entry);
 
 /// The Result of the pair signed elsewhere, then its key's row pressed: Add a key for that seed.
+/// The seed step of the pair signed elsewhere, on Testnet: the key that signed is the
+/// "abandon … about" sample, which Mainnet refuses whatever way it comes in.
 fn at_the_seed_step() -> Run {
-    let mut run = with_files(
+    let mut run = on_testnet(with_files(
         SMALL,
         &[("sent.psbt", DEMO_SENT), ("returned.psbt", RANDOM_NONCE)],
         &[],
-    );
+    ));
     open_from_check(&mut run);
     let none = filled(EN.signer_nonces_none, &["73c5da0a"]);
     assert!(
@@ -262,6 +265,49 @@ fn at_the_seed_step() -> Run {
         run.texts()
     );
     run
+}
+
+/// The product started again in Testnet with what `run` carries: Settings' Testnet asks the
+/// Lock sheet, its Lock keeps the carry and the mode, and the next process starts from them.
+fn on_testnet(mut run: Run) -> Run {
+    use faraday_port::storage::{Carry, Files};
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Settings),
+    ))));
+    run.touch(&Press::Settings(faraday_settings::Press::ModeAsk(
+        faraday_settings::ModeAsked::Testnet,
+    )));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    ))));
+    let kept = run.fixtures.kept().expect("the lock kept the carry");
+    let again = |files: &Files| -> Files {
+        files
+            .iter()
+            .map(|(name, bytes)| {
+                (
+                    name.clone(),
+                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
+                )
+            })
+            .collect()
+    };
+    let carry = Carry {
+        inbox: again(&kept.inbox),
+        outbox: again(&kept.outbox),
+        kept: again(&kept.kept),
+    };
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(SMALL.0, SMALL.1, SMALL.2);
+    fixtures.carrying(carry);
+    let mut next = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
+        fixtures,
+        last: Vec::new(),
+        size: (SMALL.0, SMALL.1),
+    };
+    next.settle();
+    next
 }
 
 /// Invariant: Words that make another fingerprint than the one Load the seed names are refused with "Fingerprint {x}: not {fp}" and load nothing; Escape goes back to the Result, which still offers the seed step.
@@ -457,12 +503,10 @@ fn the_seed_that_makes_the_fingerprint_loads_and_the_result_counts_its_nonce() {
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
     run.watch_text();
-    // BIP-39's first vector is published: its caution comes first, and the key is kept for testing.
-    if super::caution_up(&run) {
-        run.touch_where(super::published(faraday_device::PublishedPress::Keep));
-        run.watch_text();
-    }
-    assert!(on_page(&run, SIGNER_PAGE), "the key loaded goes back to the Result");
+    assert!(
+        on_page(&run, SIGNER_PAGE),
+        "the key loaded goes back to the Result"
+    );
     let counted = filled(EN.signer_nonces_of, &["0", "1"]);
     assert!(
         scrolled_to(&mut run, 40, |t| t == counted),

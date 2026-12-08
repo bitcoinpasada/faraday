@@ -517,7 +517,8 @@ fn check_a_signers_scanners_offer_practices_sample_pairs() {
     let _ = send(&mut s, &practice, Msg::Ask(ScanFor::CheckSent));
     let outs = send(&mut s, &practice, Msg::Press(Press::Sample(false)));
     assert!(
-        outs.iter().any(|o| matches!(o, Out::Code(faraday_scan_part::Kind::Psbt, b)
+        outs.iter()
+            .any(|o| matches!(o, Out::Code(faraday_scan_part::Kind::Psbt, b)
             if b.expose() == b"psbt\xff\x01")),
         "a binary sample goes up as a PSBT's code"
     );
