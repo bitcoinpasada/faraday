@@ -69,3 +69,10 @@ held = "device: the check and open-tools tours at 240x320, 480x640, 1024x600 and
 [[fix]]
 commit = "50b5534de"
 held = "device: the check tour at 240x320 and 480x640 pictures every card of the Check page at the narrowest windows, where a title or line that does not fit shows wrapped or cut"
+
+# Secrets: the plain-save keeper line no longer warns in a build without Faraday Demo. The
+# clippy recipe runs over faraday-stick alone (no demo features) with -D warnings, so the
+# never-read warning cannot come back without failing that run.
+[[fix]]
+commit = "d9cfc24f7"
+held = "lint: the clippy recipe's -D warnings run over faraday-stick alone, without Faraday Demo, fails on any warning, the never-read keeper warning included"
