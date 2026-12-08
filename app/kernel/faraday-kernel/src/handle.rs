@@ -103,6 +103,9 @@ pub enum ScanFor {
     CheckReturned,
     /// The scan was opened for a key.
     Key,
+    /// Add a key's own Scan: what a key scan takes, and Electrum's seed words, which open its
+    /// Electrum form (`docs/KEY-FORMS.md` §8.1).
+    AddKey,
     /// The scan was opened for a wallet.
     Wallet,
     /// The scan was opened for an address.

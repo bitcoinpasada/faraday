@@ -66,6 +66,96 @@ pub struct Restore {
     pub(crate) pieces: Pieces,
     /// The cosigners' keys a multisig's slots took as Its xpub, with no description.
     pub(crate) xpubs: Vec<Cosigner>,
+    /// The path typed on Keys' Custom path row, in place of the kind's standard path and account.
+    pub(crate) custom: Option<Custom>,
+    /// What Keys' typed field is open for, if it is.
+    pub(crate) typing: Option<Typing>,
+    /// Keys' typed field: a custom path, or a cosigner's xpub. What it holds is typed text, wiped
+    /// when it closes and at a lock.
+    pub(crate) field: faraday_text_field::State,
+    /// Why the xpub typed was not taken: under the field.
+    pub(crate) field_note: Option<crate::NotRead>,
+}
+
+/// What Keys' typed field takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Typing {
+    /// The Custom path row's Change: a derivation path.
+    Path,
+    /// Its xpub, typed: a cosigner's account key with its origin.
+    Xpub,
+}
+
+/// A custom path as typed: what the row shows, and the path it reads as, or `None` where it is
+/// not one Restore takes (Make the wallet says why).
+pub(crate) struct Custom {
+    /// The path as the row shows it: written `m/48'/0'/0'/2'` where it reads, as typed otherwise.
+    pub(crate) text: Text,
+    /// The path, where the text is one.
+    pub(crate) path: Option<faraday_bip::bitcoin::bip32::DerivationPath>,
+}
+
+/// The most characters Keys' field takes for an xpub: one with its origin and its derivation
+/// (`faraday-create`'s `XPUB_MOST`).
+pub(crate) const FIELD_MOST: usize = 400;
+
+/// The most steps a custom path has: the most a wallet policy's key origin takes, so a path
+/// Restore takes is one a wallet can be made at.
+const MOST_STEPS: usize = faraday_bip::keys::MAX_PATH_STEPS;
+
+/// The most characters Keys' field takes for a path: `m` and the most steps, each as long as one
+/// is written (`/2147483647'`), so the rule on steps, not the field, says no.
+pub(crate) const PATH_MOST: usize = 1 + MOST_STEPS * 12;
+
+impl Custom {
+    /// A custom path as typed: `m/48'/0'/0'/2'`, `48h/0h/0h/2h` or with spaces (`main`'s
+    /// `normal_path`), 1 to 16 steps (`MOST_STEPS`) each below 2^31; anything else, `m` alone included, is kept
+    /// as typed with no path.
+    pub(crate) fn read(typed: &str) -> Custom {
+        let t: Text = typed.chars().filter(|c| !c.is_whitespace()).collect();
+        let body = t.trim_start_matches(['m', 'M']).trim_start_matches('/');
+        let steps: Vec<&str> = body.split('/').filter(|s| !s.is_empty()).collect();
+        let mut out = Text::of("m");
+        let read = (1..=MOST_STEPS).contains(&steps.len())
+            && steps.iter().all(|step| {
+                let (num, hard) = match step.strip_suffix(['\'', 'h', 'H']) {
+                    Some(n) => (n, true),
+                    None => (*step, false),
+                };
+                let n = num
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+                    .then(|| num.parse::<u32>().ok())
+                    .flatten()
+                    .filter(|n| *n < 1 << 31);
+                if let Some(n) = n {
+                    out.push_str(&faraday_text::text!("/{n}"));
+                    if hard {
+                        out.push('\'');
+                    }
+                }
+                n.is_some()
+            });
+        let path = read.then(|| out.parse().ok()).flatten();
+        match path {
+            Some(path) => Custom {
+                text: out,
+                path: Some(path),
+            },
+            None => Custom {
+                text: Text::of(typed.trim()),
+                path: None,
+            },
+        }
+    }
+
+    /// The path's third step, BIP-44's and BIP-48's account, where it has one.
+    pub(crate) fn account(&self) -> Option<u32> {
+        use faraday_bip::bitcoin::bip32::ChildNumber;
+        self.path.as_ref()?.into_iter().nth(2).map(|c| match c {
+            ChildNumber::Hardened { index } | ChildNumber::Normal { index } => *index,
+        })
+    }
 }
 
 /// A cosigner's account key a slot took: its fingerprint and the key as a descriptor writes it,
@@ -188,6 +278,12 @@ impl Restore {
             described: None,
             pieces: Pieces::new(),
             xpubs: Vec::new(),
+            custom: None,
+            typing: None,
+            field: faraday_text_field::State::new(
+                faraday_text_field::Rules::any().capped(FIELD_MOST),
+            ),
+            field_note: None,
         }
     }
 
@@ -259,13 +355,18 @@ impl Step {
 impl AtLock for Restore {
     fn holds(&self) -> Holds {
         // Restore holds no secret: the fingerprints of the seeds taken are public and the seeds
-        // are Add a key's. A lock drops what is in hand.
-        Holds::NONE
+        // are Add a key's. Its field holds typed text. A lock drops what is in hand.
+        Holds {
+            typed: AtLock::holds(&self.field).typed,
+            ..Holds::NONE
+        }
     }
 
     fn hide(&mut self) {}
 
+    /// The typed field is wiped; the whole state goes with it.
     fn at_lock(&mut self) {
+        AtLock::at_lock(&mut self.field);
         *self = Restore::new();
     }
 }

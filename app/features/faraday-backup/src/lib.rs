@@ -12,6 +12,7 @@ mod board_layout_tests;
 mod board_tests;
 mod checklist;
 mod codex32;
+mod kef;
 mod model;
 mod msg;
 mod plan;
@@ -22,6 +23,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_codex32;
+#[cfg(test)]
+mod tests_kef;
 #[cfg(test)]
 mod tests_names;
 #[cfg(test)]
@@ -37,7 +40,7 @@ pub use codex32::rules::{
     stick_name_is, stick_names,
 };
 pub use model::Model;
-pub use msg::{From, Msg, Out, Own, Press};
+pub use msg::{From, KefMsg, Msg, Out, Own, Press};
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};

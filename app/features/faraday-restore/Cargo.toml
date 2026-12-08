@@ -14,6 +14,7 @@ faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-codec = { path = "../../../core/faraday-codec", default-features = false }
 faraday-crypto = { path = "../../../core/faraday-crypto" }

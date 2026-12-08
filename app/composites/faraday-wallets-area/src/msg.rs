@@ -129,6 +129,12 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
     }
 
+    /// Load the Electrum wallet of the key whose fingerprint is `fp` (`docs/INTEROP.md` §5).
+    #[must_use]
+    pub fn electrum_wallet(fp: [u8; 4]) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::electrum(fp).into())
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {

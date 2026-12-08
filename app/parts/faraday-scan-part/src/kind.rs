@@ -220,7 +220,7 @@ impl Kind {
 /// every kind that is no secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
 /// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
-/// what a seed form routes (`Kind::route`); a sweep scan a WIF and a PSBT; a message scan takes
+/// what a seed form routes (`Kind::route`), Add a key's Electrum's seed words too; a sweep scan a WIF and a PSBT; a message scan takes
 /// text.
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
@@ -240,6 +240,9 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A Krux scan answers a Krux encrypted code whole.
         ScanFor::Krux => kind == Kind::Kef,
         ScanFor::Key => kind.route() != Route::Other,
+        // Add a key's own Scan takes Electrum's seed words too, and opens its Electrum form with
+        // them in (`docs/KEY-FORMS.md` §8.1); every other key scan names them.
+        ScanFor::AddKey => kind.route() != Route::Other || kind == Kind::ElectrumSeed,
         // Sweep takes a WIF and then its PSBT (`main`'s `sweep_scanned`).
         ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),
         // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message
@@ -260,6 +263,8 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
     // The paperkey scan reads nothing while a stick is in, whatever the code is.
     ask == ScanFor::Paperkey
-        || matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux)
-            && kind.route() != Route::Other
+        || matches!(
+            ask,
+            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Krux
+        ) && kind.route() != Route::Other
 }

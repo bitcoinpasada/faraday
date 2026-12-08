@@ -531,3 +531,61 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
     let _ = seen(update(&mut state, Msg::Put(Err(PutRefusal::NoVault)), &cx));
     assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
 }
+
+/// Invariant: An Electrum key with an extension, saved into the open vault with Save with its passphrase, is written with its words and its extension; saved with Save, it is written as its seed alone, with neither, since its words without the extension make another seed.
+/// Regression: The person's choice to keep the extension is dropped, so the key read back from the vault is a hex seed's key, its words and extension lost; or Save writes the extension the person did not choose to keep (the two presses swapped); or the words are written without the extension, a record that loads another key.
+/// Owner: app
+#[test]
+fn an_electrum_extension_is_saved_only_by_its_choice() {
+    use faraday_kernel::shared::AnyChange;
+    use faraday_kernel::vaults::{self, Change as VaultChange};
+    use faraday_vault::records::field;
+    struct Shelf(
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    );
+    impl vaults::Read for Shelf {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            Some(self.1)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    const EXTENSION: &str = "Did you ever hear the tragedy of Darth Plagueis the Wise?";
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let view = TestView::device()
+        .with_electrum_key(SEGWIT, EXTENSION)
+        .with_vaults(Box::new(Shelf(store, id)));
+    let cx = view.ctx();
+    let key = faraday_kernel::KeyId::minted(0);
+    let fp = cx.view.session.key(key).expect("the key").fingerprint;
+    // The record the sheet's press puts into the open vault.
+    let saved = |press: Press| {
+        let mut state = State::new();
+        let mut out = secret();
+        out.keep = faraday_kernel::Keep::Key {
+            key,
+            fp,
+            left: Vec::new(),
+        };
+        let _ = seen(update(&mut state, Msg::Offer(out), &cx));
+        let mut fx = seen(update(&mut state, Msg::Press(press), &cx));
+        assert_eq!(fx.changes.len(), 1, "one record put");
+        match faraday_app_test::changed(fx.changes.remove(0)).0 {
+            AnyChange::Vaults(VaultChange::Put(put)) => put.record,
+            _ => panic!("a record put into the vault"),
+        }
+    };
+    let with = saved(Press::VaultWithPassphrase);
+    assert_eq!(with.text(field::KEY_ELECTRUM), Some(SEGWIT));
+    assert_eq!(with.text(field::KEY_EXTENSION), Some(EXTENSION));
+    let without = saved(Press::Vault);
+    assert_eq!(without.text(field::KEY_ELECTRUM), None);
+    assert_eq!(without.text(field::KEY_EXTENSION), None);
+}

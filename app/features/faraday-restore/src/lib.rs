@@ -14,6 +14,9 @@ mod present;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_path;
+mod typed;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
