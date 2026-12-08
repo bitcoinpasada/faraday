@@ -380,6 +380,13 @@ impl State {
         self.import.as_ref()?.unlocking.as_ref()?.first()
     }
 
+    /// Whether the passphrase step is the one drawn: a vault is offered and no picture's code
+    /// waits for Load or Leave. Keys typed on the page are its passphrase's then.
+    #[must_use]
+    pub fn passphrase_up(&self) -> bool {
+        self.asks.is_empty() && self.offered().is_some()
+    }
+
     /// Whether an import waits, in any step.
     #[must_use]
     pub fn open(&self) -> bool {

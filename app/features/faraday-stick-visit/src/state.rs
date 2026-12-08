@@ -376,6 +376,13 @@ pub struct State {
     /// The stick files the person ticked themselves, as opposed to the visit's defaults.
     #[lock(public)]
     pub(crate) inn_own: Vec<Text>,
+    /// The stick files the last Import and load copies, by name: those the Inbox keeps load at
+    /// the pull.
+    #[lock(public)]
+    pub(crate) load_names: Vec<Text>,
+    /// The Inbox files Import and load brought, loaded when the last stick goes.
+    #[lock(public)]
+    pub(crate) load_after: Vec<FileId>,
     /// Stick files asked for and not yet answered, by name.
     #[lock(public)]
     pub(crate) reading: Vec<Text>,
@@ -454,6 +461,13 @@ impl State {
         rename.or(self.menu.as_ref().map(|(s, n)| (s, n)))
     }
 
+    /// Whether the Rename popup of a stick's file is up: the keys typed are its name's, and
+    /// Enter renames.
+    #[must_use]
+    pub fn renaming(&self) -> bool {
+        self.sheet == Some(Sheet::Rename) && self.rename.is_some()
+    }
+
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
         let lock_to_write = None;
         State {
@@ -473,6 +487,8 @@ impl State {
             out: Vec::new(),
             inn: Vec::new(),
             inn_own: Vec::new(),
+            load_names: Vec::new(),
+            load_after: Vec::new(),
             reading: Vec::new(),
             from_inbox: Vec::new(),
             log: Vec::new(),

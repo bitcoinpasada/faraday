@@ -91,7 +91,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
-        V::Pulled => Route::To(Msg::VisitPulled),
+        V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
     }
 }
@@ -131,7 +131,9 @@ fn visit_refuses(
 ) -> Option<Refusal> {
     let copy = matches!(
         msg,
-        faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
+        faraday_stick_visit::Msg::Press(
+            faraday_stick_visit::Press::Copy | faraday_stick_visit::Press::CopyLoad
+        )
     );
     // `main` hid the tile while a key or secret was kept (`holds_secret()` reads `kept` alone): the
     // visit's own gate speaks then. The import's own read files are `typed` and never hide it.
@@ -143,10 +145,13 @@ fn visit_refuses(
     // at: its Rename, the popup's Rename (the button and Enter) and its Details (`main`'s
     // `file_rename_go`).
     use faraday_stick_visit::{Msg as V, Press as P};
-    let acts = matches!(
-        msg,
-        V::Press(P::Rename | P::RenameGo | P::Details) | V::Key(Key::Enter)
-    );
+    // A bare Enter renames only from the visit's Rename popup: with its file menu alone up it
+    // does nothing, and is not refused.
+    let acts = match msg {
+        V::Press(P::Rename | P::RenameGo | P::Details) => true,
+        V::Key(Key::Enter) => state.stick_visit.renaming(),
+        _ => false,
+    };
     if acts
         && let Some((stick, name)) = state.stick_visit.file_in_play()
         && state.boot_import.reads(stick, Some(name.as_str()))
@@ -253,7 +258,7 @@ impl Feature for Files {
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names),
-            Msg::VisitPulled => state.loader.pulled().out(Out::Pulled),
+            Msg::VisitPulled(load) => state.loader.visit_pulled(&load, &cx.view).out(Out::Pulled),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
@@ -367,6 +372,15 @@ impl Feature for Files {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
+            // A key for the boot import's passphrase is the import's to refuse.
+            Msg::Key(key) if state.boot_import.passphrase_up() => {
+                faraday_boot_import::BootImport::refuses(
+                    &state.boot_import,
+                    &faraday_boot_import::Msg::Key(*key),
+                    view,
+                )
+                .map(Refusal::BootImport)
+            }
             // A key with no popup of Files' own goes to the visit's: Enter renames there.
             Msg::Key(key) if state.menus.rename.is_none() => {
                 visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
@@ -393,7 +407,7 @@ impl Feature for Files {
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
-            | Msg::VisitPulled
+            | Msg::VisitPulled(_)
             | Msg::ImportListed
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)
@@ -542,9 +556,14 @@ fn read(
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With no popup of the page's own, a key goes to the stick visit, whose Rename popup of a
-/// stick's file takes it the same way.
+/// closes. With the boot import's passphrase sheet up, a key goes to its field; with no popup of
+/// the page's own, to the stick visit, whose Rename popup of a stick's file takes it the same way.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // The boot import's passphrase sheet stands over every popup of the page: its field takes
+    // the keys.
+    if state.boot_import.passphrase_up() {
+        return Effects::none().then(Msg::BootImport(faraday_boot_import::Msg::Key(key)));
+    }
     if state.menus.rename.is_none() {
         return Effects::none().then(Msg::StickVisit(faraday_stick_visit::Msg::Key(key)));
     }

@@ -453,15 +453,15 @@ fn stick_column(
         Press::Copy,
         n > 0,
     ));
-    // Import and load, Import and sign: the Inbox's owner takes a copied file in, so they have
-    // no press yet.
+    // Import and load: the ticked files come in, and the keys and wallets among them load once
+    // the stick is pulled. (Import and sign, for one PSBT, waits for the signing area's Spend.)
     buttons.push(control(
         state,
         view,
         Shown::plain(s.visit_import_and_load),
         Style::Filled,
-        Press::Copy,
-        false,
+        Press::CopyLoad,
+        n > 0,
     ));
     buttons.push(control(
         state,

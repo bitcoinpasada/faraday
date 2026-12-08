@@ -196,9 +196,9 @@ impl Feature for StickVisit {
     }
 }
 
-/// A file of `stick` is gone: when that is the stick shown, it is no longer chosen to copy or
-/// ticked by the person (`main` kept a tick of the same name on another stick). The visit keeps no
-/// notice of the secret files on a stick, so that part of `main`'s drop has nothing to drop here.
+/// A file of `stick` is gone: it leaves the notice of the secret files left on that stick, and,
+/// when that is the stick shown, it is no longer chosen to copy or ticked by the person (`main`
+/// kept a tick of the same name on another stick).
 fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
     for u in state.unprotected.iter_mut().filter(|u| u.stick == *stick) {
         u.names.retain(|n| n != name);
@@ -327,7 +327,16 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::RenameField => Effects::none(),
         Press::RenameGo => file_menu::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
-        Press::Copy => copy::copy(state, cx),
+        Press::Copy => {
+            state.load_names.clear();
+            copy::copy(state, cx)
+        }
+        Press::CopyLoad => {
+            let names = state.inn.clone();
+            let fx = copy::copy(state, cx);
+            state.load_names = names;
+            fx
+        }
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
         Press::KeepBoth => write::answer_taken(state, cx, false),
