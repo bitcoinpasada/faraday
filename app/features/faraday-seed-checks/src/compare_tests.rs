@@ -535,7 +535,11 @@ fn a_stick_arriving_takes_the_compares_value() {
     assert!(s.holds().kept, "the check is held again");
     assert_eq!(s.flow().map(|f| f.open), Some(step::RESULT));
     assert!(tap(&mut s, &stick, EN.seed_check_compare));
-    assert_eq!(field(&s, &stick).as_deref(), Some(""), "the compare opens again");
+    assert_eq!(
+        field(&s, &stick).as_deref(),
+        Some(""),
+        "the compare opens again"
+    );
 }
 
 /// Invariant: After an answer is drawn, Another account then a new account, or Back then the same account, opens a Result with no compare field and no answer line.
