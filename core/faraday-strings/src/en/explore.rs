@@ -10,7 +10,6 @@ macro_rules! words_explore {
     explore_load_a_key: "Load a key first",
     // ----- explore (faraday-core/src/explore/screen.rs) -----
     /// Text in `draw`.
-    explore_the_public: "The public side of a loaded key at any path: the extended public key, the public key and the address there. Compare them with what another wallet shows for the same path. The key's secret and its private keys show only behind their eyes.",
     /// Line in `draw`.
     explore_path: "Path",
     /// Text in `draw`.
