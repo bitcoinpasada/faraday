@@ -87,6 +87,20 @@ pub struct SubRow<'s, A> {
     pub offered: Offered<A>,
 }
 
+/// One of Practice's aids a step hands the frame (`docs/MODES.md` §6.3): the template carries it
+/// and never draws it; the frame stands it in Faraday Demo's host strip.
+#[derive(Clone)]
+pub struct Aid<'s, A> {
+    /// What it says ("Use a sample", "Use faraday").
+    pub label: Shown<'s>,
+    /// What it says where the strip is narrow ("Sample").
+    pub short: Shown<'s>,
+    /// Its press, and whether it is offered now.
+    pub offered: Offered<A>,
+    /// The step's main press (codex32's Next, Roll): the last aid to give up its place.
+    pub main: bool,
+}
+
 /// The chip at the head of the card: where the flow goes next.
 pub struct Chip<'s, A> {
     /// The text shown.
@@ -349,6 +363,8 @@ pub struct FlowModel<'s, A> {
     instead: Option<Instead<'s, A>>,
     foot: Option<Content<'s, A>>,
     sheet: Option<ChoicesSheet<A>>,
+    /// Practice's aids the step hands the frame, and its lines: carried, never drawn here.
+    aids: (Vec<Aid<'s, A>>, Vec<Shown<'s>>),
 }
 
 impl<'s, A> FlowModel<'s, A> {
@@ -394,7 +410,20 @@ impl<'s, A> FlowModel<'s, A> {
             instead: None,
             foot: None,
             sheet: None,
+            aids: (Vec::new(), Vec::new()),
         }
+    }
+
+    /// Practice's aids of the step on show and its lines, for the frame to stand in the host
+    /// strip; the template draws none of them.
+    pub fn with_aids(mut self, buttons: Vec<Aid<'s, A>>, lines: Vec<Shown<'s>>) -> Self {
+        self.aids = (buttons, lines);
+        self
+    }
+
+    /// The aids handed with [`FlowModel::with_aids`], for the frame.
+    pub fn aids(&self) -> (&[Aid<'s, A>], &[Shown<'s>]) {
+        (&self.aids.0, &self.aids.1)
     }
 
     /// Your choices: one row for each step answered or still to answer.

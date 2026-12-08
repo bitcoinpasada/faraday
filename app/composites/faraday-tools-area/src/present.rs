@@ -4,6 +4,7 @@ use faraday_lightning::Lightning;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -124,4 +125,33 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
 /// The sheets over the page, each with its anchor, the lowest first: none.
 pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     Vec::new()
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // The catalog is the area's own menu page, no feature's.
+            Body::Catalog(m) => Aids::of_no_page(&m.page),
+            Body::Tools(m) => {
+                <faraday_calculators::Calculators as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Calculators)
+            }
+            Body::Lightning(m) | Body::Invoice(m) => {
+                <faraday_lightning::Lightning as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Lightning)
+            }
+            Body::OtsCheck(m) => {
+                <faraday_ots_check::OtsCheck as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::OtsCheck)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::None(never, _) => match *never {},
+        }
+    }
 }

@@ -7313,6 +7313,7 @@ screens = [
   "faraday-session",
   "faraday-ots-check",
   "faraday-seed-checks",
+  "faraday-strip",
   "faraday-transfer",
 ]
 functions = [

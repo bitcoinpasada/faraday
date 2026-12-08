@@ -312,11 +312,7 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 s.adding = true;
                 s.problem = None;
-                let _ = pass::update(
-                    &mut s.pass,
-                    pass::Msg::Press(pass::Press::Box(pass::Which::First)),
-                    cx,
-                );
+                let _ = pass::update(&mut s.pass, pass::Msg::Focus(pass::Which::First), cx);
             }
             Effects::none()
         }

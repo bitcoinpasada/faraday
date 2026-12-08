@@ -1,8 +1,9 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_present::aids::{Aids, Hands};
 
-use crate::{Body, Over, Page, Refusal, State};
+use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -45,4 +46,39 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
 /// The sheets over the page, each with its anchor, the lowest first.
 pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     Vec::new()
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Decode(m) => {
+                <faraday_decode::Decode as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Decode)
+            }
+            Body::NonceCheck(m) => {
+                <faraday_decode::NonceFlow as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Nonce)
+            }
+            Body::SignerCheck(m) => {
+                <faraday_decode::SignerFlow as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Signer)
+            }
+            Body::Spend(m) => {
+                <faraday_spend::Spend as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Spend)
+            }
+            Body::Message(m) | Body::CheckMessage(m) => {
+                <faraday_messages::Messages as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Messages)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::None(never, _) => match *never {},
+        }
+    }
 }

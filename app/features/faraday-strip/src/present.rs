@@ -5,7 +5,7 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
 use faraday_organisms_online::PREVIEW_SIZES;
-use faraday_organisms_online::strip::{Fold, StripModel};
+use faraday_organisms_online::strip::{AidsModel, Fold, StripModel};
 use faraday_port::Text;
 use faraday_port::storage::StickId;
 use faraday_port::values::Medium;
@@ -84,7 +84,8 @@ fn button<'s>(
 }
 
 /// The strip: the mode's name, the stick pills (folded into "Sticks · N" where the window is
-/// narrow), Samples where it is on and Size, with the open menu's rows.
+/// narrow), Samples where it is on and Size, with the open menu's rows; and More, for the aids of
+/// the screen on show, which the frame hosts into the bar ([`Model::host`]).
 fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s, Press> {
     let names = size_names(s);
     let pills = pills(view, s);
@@ -192,19 +193,32 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
         menu,
         menu_at_fold: state.menu_drawn() == Some(Menu::Sticks),
         scroll: state.scroll(),
-        pan: Press::Scroll,
+        pan: Box::new(Press::Scroll),
         scroll_key: state.scrolled(),
         focus: state.focused(),
         drop: state.dragged(),
-        menu_open: matches!(state.menu(), Some(Menu::Size | Menu::Sticks)),
+        menu_open: matches!(state.menu(), Some(Menu::Size | Menu::Sticks | Menu::More)),
         menu_away: match state.menu() {
-            Some(menu @ (Menu::Size | Menu::Sticks)) => {
+            Some(menu @ (Menu::Size | Menu::Sticks | Menu::More)) => {
                 match gate(state, view, Press::Menu(menu)) {
                     Offered::Yes(p) => Some(p),
                     _ => None,
                 }
             }
             _ => None,
+        },
+        aids: AidsModel {
+            buttons: Vec::new(),
+            lines: Vec::new(),
+            more: Some(button(
+                state,
+                view,
+                Shown::plain(s.host_more),
+                Style::Tonal,
+                Press::Menu(Menu::More),
+                state.menu() == Some(Menu::More),
+            )),
+            more_drawn: state.menu_drawn() == Some(Menu::More),
         },
     }
 }

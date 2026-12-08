@@ -13,6 +13,21 @@ pub trait Present: Feature {
 
     /// Works out the model from the state, the view and what to show.
     fn present<'s>(state: &'s Self::State, view: &View<'s>, show: &Show<'s>) -> Self::Model<'s>;
+
+    /// Practice's aids of the page or sheet as `model` shows it (`docs/MODES.md` §6.3): worked
+    /// out here from the model `present` made, read by the frame while it is on show and never
+    /// drawn in it. A page that offers none keeps this default; a composite hands every page it
+    /// holds through this ([`crate::aids::Hands`]).
+    fn aids<'s>(
+        _model: &Self::Model<'s>,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> crate::aids::Aids<'s, <Self as Page>::Press>
+    where
+        Self: Page,
+    {
+        crate::aids::Aids::none()
+    }
 }
 
 /// The second stage. `Press` is what a press on this page sends (04 §2.1); `Msg` is `From<Press>`,
