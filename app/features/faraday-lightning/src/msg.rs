@@ -39,6 +39,8 @@ pub enum Out {
     Reveal(faraday_kernel::Gate),
     /// The node key out as a file: the secrets sheet asks first.
     Secret(Box<faraday_kernel::SecretOut>),
+    /// The node id as a code on the QR sheet: what it holds and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl From<Ending> for Out {
@@ -87,6 +89,8 @@ pub enum LightningPress {
     Pick(NodeSource),
     /// Show the node key, or hide it while it shows.
     Show,
+    /// The node id as a code.
+    Code,
     /// Start again with another key.
     Another,
     /// Read Core Lightning's `hsm_secret` file in Files.
@@ -110,6 +114,7 @@ impl From<LightningPress> for LightningOwn {
         match press {
             LightningPress::Pick(s) => LightningOwn::Pick(s),
             LightningPress::Show => LightningOwn::Show,
+            LightningPress::Code => LightningOwn::Code,
             LightningPress::Another => LightningOwn::Another,
             LightningPress::File(id) => LightningOwn::File(id),
             LightningPress::Save => LightningOwn::Save,

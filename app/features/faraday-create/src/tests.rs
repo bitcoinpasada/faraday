@@ -24,11 +24,15 @@ use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
 use faraday_forms::Form;
 
 mod card_making;
+mod in_place;
 
-/// The session a test reads: seeds added as keys, and wallets given.
+/// The session a test reads: seeds added as keys, wallets given, and the keys it holds until
+/// their backup is written (made here).
 struct Session {
     keys: Keys,
     wallets: Vec<WalletView>,
+    held: Vec<usize>,
+    waiting: Vec<session::WaitingItem>,
 }
 
 impl Session {
@@ -42,7 +46,19 @@ impl Session {
         Session {
             keys,
             wallets: Vec::new(),
+            held: Vec::new(),
+            waiting: Vec::new(),
         }
+    }
+
+    /// The keys at places `held` are held until their backup is written: keys made here.
+    fn kept_until_backup(mut self, held: &[usize]) -> Session {
+        self.waiting = held
+            .iter()
+            .map(|i| session::WaitingItem::Held(self.id(*i)))
+            .collect();
+        self.held = held.to_vec();
+        self
     }
 
     /// A wallet of `kind` over keys `seeds` (places in this session), `m` to sign, at `account`.
@@ -102,7 +118,7 @@ impl session::Read for Session {
         Some(KeyView {
             fingerprint: k.fingerprint,
             name: &k.label,
-            held: true,
+            held: self.held.contains(&at),
             sample: false,
             made_online: false,
         })
@@ -117,7 +133,7 @@ impl session::Read for Session {
     }
 
     fn waiting(&self) -> &[session::WaitingItem] {
-        &[]
+        &self.waiting
     }
 
     fn inbox(&self) -> &[session::FileView] {
@@ -428,7 +444,7 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
     assert!(matches!(now.outs.as_slice(), [Out::Checked { .. }]));
 }
 
-/// Invariant: A single key backed up as codex32 shares makes its key elsewhere: the Keys card refuses to make it on the card, and a words backup makes it there.
+/// Invariant: A single key backed up as codex32 shares makes its key elsewhere: the Keys card refuses to make it on the card, and a words backup makes it there, the making standing on the slot with no press.
 /// Regression: A Codex32 backup makes its key on the Keys card, so a key is made that the shares' cards never see.
 /// Owner: app
 #[test]
@@ -446,7 +462,11 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     let mut words = MakeWallet::new();
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut words, &c, Press::Backup(Form::Words.code()));
-    assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
+    assert!(words.card.as_ref().is_some_and(|k| k.slot == 0));
+    assert!(
+        refused(&words, &c, Press::KeyOnCard(0)).is_some(),
+        "New key is not offered over the making in place"
+    );
 }
 
 /// Invariant: The Backup card offers the registry's forms made here that Create makes a key in, words and codex32, each pressed by its form's code; a press naming SLIP-39, a form not made here or no form is refused.
@@ -639,7 +659,6 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     // A count, then a roll on the dice pad: an entry.
     let _ = press(
         &mut f,
@@ -675,7 +694,7 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     <Own as NotClone<_>>::probe();
 }
 
-/// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the card is gone.
+/// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the making in place stands again fresh, with no count and no entries.
 /// Regression: A flow that kept its key-on-card's entries and passphrase after its page was left would show them again on return; `left` is the one place that empties them, and the runner now calls it.
 /// Owner: app
 #[test]
@@ -685,7 +704,6 @@ fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     let _ = press(
         &mut f,
         &c,
@@ -704,7 +722,12 @@ fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
     assert!(AtLock::holds(&f).typed);
     StepFlow::left(&mut f);
-    assert!(f.card.is_none(), "the card and its entries are gone");
+    assert!(
+        f.card
+            .as_ref()
+            .is_some_and(|k| k.slot == 0 && !k.length && !k.making.entered_any()),
+        "a fresh making stands, its entries gone"
+    );
     assert!(!AtLock::holds(&f).typed, "no typed secret is held");
     assert!(f.draft.filled() >= 1, "the answers of the creation stay");
 }
@@ -1119,7 +1142,6 @@ fn every_way_and_the_typed_xpub_are_drawn_live_on_the_card() {
     let _ = press(&mut f, &c, Press::XpubOpen(0));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::XpubTake));
     let _ = press(&mut f, &c, Press::XpubOpen(0));
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     // The ways stand behind a count and Other ways.
     let way = Press::Making(P::Way(faraday_key_making::Way::Hex.index()));
     assert!(!drawn_presses(&f, &tv, &s).contains(&way));
@@ -1174,7 +1196,6 @@ fn card_with_words(c: &Ctx<'_>, byte: u8) -> MakeWallet {
     let mut f = MakeWallet::new();
     let _ = press(&mut f, c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, c, Press::Backup(Form::Words.code()));
-    let _ = press(&mut f, c, Press::KeyOnCard(0));
     make_words(&mut f, c, byte);
     f
 }
@@ -1241,7 +1262,6 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
         show_asked(&mut f, &c)
     };
     StepFlow::left(&mut f);
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     make_words(&mut f, &c, 7);
     cleared(&mut f, &c, gate);
     assert!(f.word(0).is_none(), "an answer after Left shows nothing");
@@ -1343,13 +1363,20 @@ fn a_lock_takes_the_focus_off_the_passphrase_pair() {
     AtLock::at_lock(&mut f);
     let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, &c, Press::Backup(Form::Words.code()));
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     make_words(&mut f, &c, 7);
     assert_eq!(focused(&f), 0, "no field is focused after the lock");
 }
 
 fn asks(f: &MakeWallet) -> bool {
     matches!(StepFlow::cancel(f), faraday_kernel::CancelOffer::Ask(_))
+}
+
+/// The name of the loss Cancel asks about, if it asks.
+fn asked(f: &MakeWallet) -> Option<&'static str> {
+    match StepFlow::cancel(f) {
+        faraday_kernel::CancelOffer::Ask(loss) => Some(loss.name()),
+        _ => None,
+    }
 }
 
 /// Invariant: Cancel asks first once there is something to lose (an answered card past Kind, entries made on the card, the wallet made, or the wallet handed to Back up) and not before; only a confirmed Cancel ends the creation, and then the next Lock does not ask; one not confirmed leaves everything.
@@ -1370,7 +1397,12 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     // A key chosen.
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    assert!(asks(&f));
+    assert!(f.card.is_some(), "the making stands on Key 1");
+    assert_eq!(
+        asked(&f),
+        Some("create.answers"),
+        "a blank making asks the answers' question"
+    );
     here(&mut f, &c, 0, s.fp(0));
     assert!(asks(&f));
     // Not confirmed: the question leaves everything as it was.
@@ -1386,7 +1418,6 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     // Entries made on the card.
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     let _ = press(
         &mut f,
         &c,
@@ -1398,7 +1429,11 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
         Press::Making(faraday_key_making::Press::Roll(3)),
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
-    assert!(asks(&f));
+    assert_eq!(
+        asked(&f),
+        Some("create.entries"),
+        "rolls in ask the entries' question"
+    );
     // The wallet made.
     let f = made_two(&tv, &s);
     assert!(asks(&f));
@@ -1470,7 +1505,6 @@ fn the_key_card_opens_on_the_dice_that_name_the_words() {
     let mut f = MakeWallet::new();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     assert_eq!(
         f.card.as_ref().map(|c| c.making.way()),
         Some(Way::DiceWords)
@@ -1865,7 +1899,6 @@ fn a_single_key_made_on_the_card_is_checked_as_it_is_made() {
     // A multisig whose Key 1 is made on the card: the wallet waits for It matches.
     let mut multi = MakeWallet::new();
     multi_keys(&mut multi, &c);
-    let _ = press(&mut multi, &c, Press::KeyOnCard(0));
     make_words(&mut multi, &c, 7);
     assert!(!lock_in(&mut multi), "a multisig waits for its other keys");
     here(&mut multi, &c, 1, ses.fp(1));
@@ -1946,7 +1979,7 @@ mod vault_key {
     const ABOUT: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
     /// The open vaults a test gives the view, and what the vault owner read of their keys.
-    struct Shelf(OpenVaults, Vec<faraday_kernel::vaults::VaultKeys>);
+    pub(super) struct Shelf(OpenVaults, Vec<faraday_kernel::vaults::VaultKeys>);
 
     impl faraday_kernel::vaults::Read for Shelf {
         fn open(&self) -> &OpenVaults {
@@ -1963,7 +1996,7 @@ mod vault_key {
         }
     }
 
-    fn about() -> Fingerprint {
+    pub(super) fn about() -> Fingerprint {
         let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
@@ -1974,7 +2007,7 @@ mod vault_key {
         reason = "A35: the vaults' owner opens a vault; the test opens one to keep a key record in it"
     )]
     /// A vault open with the key of `ABOUT` kept, read by the vault owner as "Vault A".
-    fn shelf() -> Shelf {
+    pub(super) fn shelf() -> Shelf {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
         use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -2153,7 +2186,7 @@ mod vault_key {
     }
 
     /// Make a new wallet begun and on Keys for a multisig, each press a drawn one.
-    fn on_keys(tv: &TestView, ses: &Session) -> super::run::Run {
+    pub(super) fn on_keys(tv: &TestView, ses: &Session) -> super::run::Run {
         use super::run::*;
         let mut f = begun(&cx(tv, ses));
         let _ = card(&mut f, tv, ses, Press::Kind(NewKind::Multi.index()));
@@ -2163,7 +2196,7 @@ mod vault_key {
     }
 
     /// The vault key pressed for Key 1: the answer the session will give its load.
-    fn vault_pressed(
+    pub(super) fn vault_pressed(
         f: &mut super::run::Run,
         tv: &TestView,
         ses: &Session,
@@ -2566,7 +2599,6 @@ fn on_the_card(tv: &TestView, s: &Session) -> MakeWallet {
     let mut f = MakeWallet::new();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
-    let _ = press(&mut f, &c, Press::KeyOnCard(0));
     let _ = press(
         &mut f,
         &c,

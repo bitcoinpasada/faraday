@@ -154,9 +154,30 @@ pub enum CodeOf {
     /// A wallet's descriptor with its checksum: the sheet is titled with the wallet's name, shows
     /// the text whole under the code and offers the formats a wallet reads it in.
     Descriptor(WalletId),
+    /// A Lightning node's id, as hex: one static code, given out more than once, so the sheet
+    /// offers its picture, which says what kind of node it names.
+    NodeId(NodeKind),
+    /// A silent payments address, as the page prints it, of the key with this fingerprint: one
+    /// static code, given out many times; its picture names the key.
+    SilentAddress([u8; 4]),
+    /// A finished transaction, as hex: the sheet offers the formats a wallet reads text in.
+    Transaction,
     /// A signed message as its file holds it (the address, the signature and the message): the
     /// sheet is titled "Signed message" and shows no text under the code.
     Message,
+}
+
+/// Where a Lightning node's key was read from, which its picture names (`docs/QR.md` §7.1).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum NodeKind {
+    /// A loaded key, read as ldk-node reads it: the key's fingerprint.
+    Ldk([u8; 4]),
+    /// A loaded key, read as Core Lightning reads it: the key's fingerprint.
+    CoreLightningKey([u8; 4]),
+    /// Core Lightning's words typed or its `hsm_secret` file.
+    CoreLightning,
+    /// LND's aezeed typed here.
+    Lnd,
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back

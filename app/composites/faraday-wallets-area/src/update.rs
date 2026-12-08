@@ -754,6 +754,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Silent, scan))),
         S::Open => Route::Up(Out::Open(Page::Silent)),
         S::Secret(secret) => Route::Up(Out::Secret(secret)),
+        S::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

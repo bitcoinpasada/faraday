@@ -60,7 +60,9 @@ impl QrShow {
         let (whole, one_code) = match of {
             CodeOf::Address => (Some(faraday_organisms::grouped(text.as_str())), true),
             CodeOf::Descriptor(_) => (Some(text.clone()), false),
-            CodeOf::PublicKey | CodeOf::ExtendedKey => (None, true),
+            CodeOf::Transaction => (None, false),
+            CodeOf::SilentAddress(_) => (Some(faraday_organisms::grouped(text.as_str())), true),
+            CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
             CodeOf::Message => (None, false),
         };
         QrShow {
@@ -223,11 +225,28 @@ impl QrView {
     }
 
     /// Whether the view's code is kept as a picture (`main`'s `offers_png`): one static code of
-    /// public content whose opener gives the picture's words; today the descriptor of a wallet
-    /// the session holds (not a silent payments wallet's, whose descriptor is its address). A
-    /// lookup.
+    /// public content whose opener gives the picture's words: the descriptor of a wallet the
+    /// session holds (not a silent payments wallet's, whose descriptor is its address) and a
+    /// Lightning node's id and a silent payments address. A lookup.
     pub fn offers_png(&self, view: &View<'_>) -> bool {
-        self.wallet(view).is_some()
+        self.wallet(view).is_some() || self.public_picture().is_some()
+    }
+
+    /// The picture of a node id or a silent payments address, the view's one public code.
+    fn public_picture(&self) -> Option<crate::words::Picture> {
+        if self.show.secret || self.frames.len() != 1 {
+            return None;
+        }
+        let Source::Text(text) = &self.show.source else {
+            return None;
+        };
+        match self.show.title {
+            Title::Of(CodeOf::NodeId(kind)) => {
+                Some(crate::words::node_picture(kind, text.as_str(), &EN))
+            }
+            Title::Of(CodeOf::SilentAddress(fp)) => Some(crate::words::silent_picture(fp, &EN)),
+            _ => None,
+        }
     }
 
     /// The wallet whose descriptor the view's one public code is, where it offers a picture.
@@ -241,7 +260,13 @@ impl QrView {
                 .wallet(id)
                 .filter(|w| w.policy.silent().is_none()),
             Title::Of(
-                CodeOf::Address | CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::Message,
+                CodeOf::Address
+                | CodeOf::PublicKey
+                | CodeOf::ExtendedKey
+                | CodeOf::NodeId(_)
+                | CodeOf::SilentAddress(_)
+                | CodeOf::Transaction
+                | CodeOf::Message,
             )
             | Title::Made(_) => None,
         }
@@ -250,7 +275,10 @@ impl QrView {
     /// Costs what `labelled_png` costs. The code on show as a labelled picture, its file's name
     /// and bytes, where the view offers one ([`QrView::offers_png`]).
     pub fn png(&self, cx: &Ctx<'_>) -> Option<(Text, Bytes)> {
-        let p = crate::words::descriptor_picture(self.wallet(&cx.view)?, &EN);
+        let p = match self.public_picture() {
+            Some(p) => p,
+            None => crate::words::descriptor_picture(self.wallet(&cx.view)?, &EN),
+        };
         let code = self.frames.first()?;
         let lines: Vec<&str> = p.lines.iter().map(Text::as_str).collect();
         let bytes = faraday_organisms::labelled_png(cx.compute, code, &p.title, &lines);

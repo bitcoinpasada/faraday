@@ -12,6 +12,7 @@ use crate::{Device, Msg, Out, State};
 mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
+mod vault_offers;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -1186,7 +1187,7 @@ fn a_press_with_no_sheet_open_does_nothing() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, the Found panel's Load of a seed several files make goes back to Files, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
 /// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
 /// Owner: app
 #[test]
@@ -1247,6 +1248,17 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
         assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
     }
+    // The Found panel's Load of a seed several files make goes back to Files, on its own page.
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::Offered(Offer::LoadTogether(id)),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Files(faraday_files_area::Msg::LoadTogether(f))] if *f == id
+    ));
     // The area draws exactly the offers the device routes.
     for offer in [
         Offer::Sign(id),
@@ -1269,8 +1281,16 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::ShowQr(id),
         Offer::BackUp(id),
         Offer::MakeWallet(id),
+        Offer::Unlock(id),
+        Offer::ViewContents(id),
+        Offer::LoadWithKeys(id, 2),
+        Offer::Lock(id),
+        Offer::LoadTogether(id),
     ] {
-        assert_eq!(offer.routed(), offer_route(offer).is_some());
+        // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
+        let up = crate::update::vault_ask(offer).is_some();
+        assert!(!(up && offer_route(offer).is_some()));
+        assert_eq!(offer.routed(), offer_route(offer).is_some() || up);
     }
 }
 

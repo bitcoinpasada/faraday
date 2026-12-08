@@ -316,7 +316,10 @@ impl Feature for Device {
                         None => fx,
                     }
                 }
-                None => Effects::none(),
+                None => match vault_top(offer, &cx.view) {
+                    Some(top) => Effects::none().out(Out::Top(top)),
+                    None => Effects::none(),
+                },
             },
             Msg::SecretCode(title, text) => Self::update(
                 state,
@@ -692,6 +695,7 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
+        S::Code(of, text) => code(of, text),
         // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
         S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
@@ -700,7 +704,6 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Write(name) => Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
             faraday_stick_visit::Msg::TakeWrite(vec![name]),
         ))),
-        S::Code(of, text) => code(of, text),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
@@ -770,6 +773,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
         T::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
+        T::Code(of, text) => code(of, text),
     }
 }
 
@@ -956,6 +960,18 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::Restore)),
             Msg::Wallets(faraday_wallets_area::Msg::restore_file(id)),
         )),
+        // An open vault's Lock is the app's Lock, which asks first on its Lock sheet and seals
+        // every open vault, as the vault card's Lock does.
+        O::Lock(_) => Some((
+            None,
+            Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+        )),
+        // The Found panel's Load of a seed several files make together: Files reads each file
+        // and asks the session for the key, on the page it is on.
+        O::LoadTogether(id) => Some((
+            None,
+            Msg::Files(faraday_files_area::Msg::LoadTogether(id)),
+        )),
         // Use the key and Make a wallet (a seed file) have no feature that takes their file
         // yet: their offers are not drawn.
         O::SpendFromBackup(_)
@@ -971,8 +987,41 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         | O::AddToVault(_)
         | O::ShowQr(_)
         | O::BackUp(_)
-        | O::MakeWallet(_) => None,
+        | O::MakeWallet(_)
+        // A vault file's lines go to the vault owner, a top state of the app (`vault_ask`).
+        | O::Unlock(_)
+        | O::ViewContents(_)
+        | O::LoadWithKeys(..) => None,
     }
+}
+
+/// The vault owner's ask that a vault file's line of Files makes, and the file it is for: the
+/// vault owner is a top state of the app, not a child of this composite, so these lines go up
+/// (`vault_top`). `None` for any other offer. One arm for each ask.
+pub(crate) fn vault_ask(
+    offer: faraday_files_area::Offer,
+) -> Option<(faraday_kernel::FileId, faraday_kernel::feature::VaultAsk)> {
+    use faraday_files_area::Offer as O;
+    use faraday_kernel::feature::VaultAsk;
+    match offer {
+        O::Unlock(id) => Some((id, VaultAsk::Unlock)),
+        O::ViewContents(id) => Some((id, VaultAsk::ViewContents)),
+        O::LoadWithKeys(id, _) => Some((id, VaultAsk::LoadWithKeys)),
+        _ => None,
+    }
+}
+
+/// A vault file's line as the ask that goes up to the vault owner (`Top::VaultFile`), with the
+/// name Files shows the file under. `None` for any other offer, and for a file no longer in Files.
+fn vault_top(offer: faraday_files_area::Offer, view: &faraday_kernel::View<'_>) -> Option<Top> {
+    let (file, ask) = vault_ask(offer)?;
+    let session = view.session;
+    let held = session
+        .inbox()
+        .iter()
+        .chain(session.outbox())
+        .find(|f| f.id == file)?;
+    Some(Top::VaultFile(file, held.name.clone(), ask))
 }
 
 /// The scan ended with no code: the area that asked is told, once; only the wallets area keeps a

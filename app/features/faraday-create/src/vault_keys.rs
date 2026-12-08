@@ -2,6 +2,7 @@
 //! key record of an open vault that the session does not hold, drawn by the shared part
 //! (`faraday_present::vault_keys`). A press loads that key with the passphrase its record stores
 //! and fills the slot; the vault stays open and nothing in it changes. The flow holds no words.
+//! A vault key pressed puts away the making on its slot.
 //!
 //! A load is a heavy job, so its answer can come late: it fills the slot only while that same load
 //! is still out (`VaultLoad`, matched by its ticket). Any other fill or clear of that slot, a card
@@ -71,6 +72,8 @@ impl MakeWallet {
         if self.draft.xpub_slot == Some(slot) {
             self.close_xpub();
         }
+        // And over the making on the slot, as a held key pressed puts it away.
+        self.close_card_of(slot);
         let ticket = self.flight.loads.begin();
         self.flight.load = Some(VaultLoad {
             ticket,

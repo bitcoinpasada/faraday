@@ -10,7 +10,7 @@ use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::MakeWallet;
+use crate::state::{MakeWallet, OnCard};
 use crate::steps::{Answer, Step};
 use faraday_forms::Form;
 
@@ -150,7 +150,9 @@ impl MakeWallet {
                     .then_some(Refusal::NotOffered)
             }),
             Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
-                if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding) {
+                // Not on the slot whose making already stands: New key is not drawn there.
+                if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding || c.slot == *k)
+                {
                     Some(Refusal::NotOffered)
                 } else if !multi {
                     match self.draft.backup {
@@ -162,28 +164,30 @@ impl MakeWallet {
                     None
                 }
             }),
-            Press::CardAway => match self.card.as_ref() {
-                Some(c) if !c.adding => None,
+            // The card's own presses are drawn only at Keys. A making in place has no Change:
+            // its own Clear and Make again drop what it holds.
+            Press::CardAway => self.card_on_keys().or_else(|| match self.card.as_ref() {
+                Some(c) if !c.adding && !c.in_place => None,
                 _ => Some(Refusal::NotOffered),
-            },
-            Press::Lock => match self.card.as_ref() {
+            }),
+            Press::Lock => self.card_on_keys().or_else(|| match self.card.as_ref() {
                 Some(c) => faraday_key_making::lock_refusal(&c.making, view).map(Refusal::Lock),
                 None => Some(Refusal::NotOffered),
-            },
+            }),
             // Make again and Add a passphrase stand under the words made, until the key is added;
             // Add a passphrase once.
-            Press::MakeAgain => match self.card.as_ref() {
+            Press::MakeAgain => self.card_on_keys().or_else(|| match self.card.as_ref() {
                 Some(c) if !c.adding && c.making.made() && !c.making.locked() => None,
                 _ => Some(Refusal::NotOffered),
-            },
-            Press::AddPassphrase => match self.card.as_ref() {
+            }),
+            Press::AddPassphrase => self.card_on_keys().or_else(|| match self.card.as_ref() {
                 Some(c) if !c.adding && c.making.made() && !c.making.locked() && !c.passphrase => {
                     None
                 }
                 _ => Some(Refusal::NotOffered),
-            },
+            }),
             // Other ways once a count is chosen, before the words are made.
-            Press::OtherWays => match self.card.as_ref() {
+            Press::OtherWays => self.card_on_keys().or_else(|| match self.card.as_ref() {
                 Some(c)
                     if !c.adding
                         && c.length
@@ -194,14 +198,16 @@ impl MakeWallet {
                     None
                 }
                 _ => Some(Refusal::NotOffered),
-            },
+            }),
             Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
             // The passphrase pair is on the card once Add a passphrase was pressed over the words
             // made, until Lock in.
-            Press::Pass(_) | Press::PassKey(_) => match self.card.as_ref() {
-                Some(c) if c.pair_open() => None,
-                _ => Some(Refusal::NotOffered),
-            },
+            Press::Pass(_) | Press::PassKey(_) => {
+                self.card_on_keys().or_else(|| match self.card.as_ref() {
+                    Some(c) if c.pair_open() => None,
+                    _ => Some(Refusal::NotOffered),
+                })
+            }
             Press::ExistingVault(on) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
@@ -253,6 +259,18 @@ impl MakeWallet {
         use faraday_key_making::{CARD_COUNTS, Msg as M, Press as P, Way};
         match self.card.as_ref() {
             Some(c) if !c.adding && MakeWallet::card_takes(msg) => match msg {
+                // The card is placed whatever the step but drawn only at Keys: what a person
+                // presses or types on it is taken there alone. The generator's answer is not a
+                // press and lands wherever the flow is.
+                M::Press(_) | M::Typed(_) | M::Pass(_) if self.at != Step::Keys => {
+                    Some(Refusal::NotOffered)
+                }
+                // Nor on a card whose slot is not the slot drawn.
+                M::Press(_) | M::Typed(_) | M::Pass(_)
+                    if self.pick_slot() != Some(usize::from(c.slot)) =>
+                {
+                    Some(Refusal::NotOffered)
+                }
                 // The card offers 12 and 24 words (F282); a count is chosen before anything else.
                 M::Press(P::Words(n)) if !CARD_COUNTS.contains(n) => Some(Refusal::NotOffered),
                 // The count stands once the words are made: Make again keeps it.
@@ -277,6 +295,11 @@ impl MakeWallet {
             },
             _ => Some(Refusal::NotOffered),
         }
+    }
+
+    /// The card's presses are refused off Keys, where it is not drawn.
+    fn card_on_keys(&self) -> Option<Refusal> {
+        (self.at != Step::Keys).then_some(Refusal::NotOffered)
     }
 
     /// A press of the flow's own.
@@ -326,7 +349,10 @@ impl MakeWallet {
                 self.close_xpub();
                 self.draft.pick = Some(k);
             }
-            Press::SlotLater(k) => self.draft.set_slot(k, Source::Later),
+            Press::SlotLater(k) => {
+                self.draft.set_slot(k, Source::Later);
+                self.close_card_of(k);
+            }
             Press::SlotClear(k) => {
                 self.draft.set_slot(k, Source::Empty);
                 if self.draft.xpub_slot == Some(k) {
@@ -340,6 +366,11 @@ impl MakeWallet {
                 } else {
                     self.close_xpub();
                     self.draft.xpub_slot = Some(k);
+                    // One field takes keys, the one pressed last: the making's passphrase pair
+                    // on this slot gives them up to the field.
+                    if let Some(card) = self.card.as_mut().filter(|c| c.slot == k) {
+                        card.pass_focus = false;
+                    }
                 }
             }
             Press::XpubTake => return self.take_typed(cx),
@@ -363,6 +394,12 @@ impl MakeWallet {
                     && let Some(card) = self.card.as_mut()
                 {
                     card.pass_focus = true;
+                    // The pair pressed takes keys from a typed-xpub field open on its slot,
+                    // which closes, forgetting what was typed, as Escape does.
+                    let slot = card.slot;
+                    if self.draft.xpub_slot == Some(slot) {
+                        self.close_xpub();
+                    }
                 }
                 return self.making_msg(
                     faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Press(p)),
@@ -430,6 +467,20 @@ impl MakeWallet {
             .card
             .as_ref()
             .is_some_and(|c| usize::from(c.slot) >= self.draft.slots.len())
+        {
+            self.close_card();
+        }
+    }
+
+    /// A card whose slot is no longer the slot being picked (another slot emptied before it, or
+    /// none is picked) is put away and wiped, so its making is never held, and never takes a key,
+    /// under a slot that is not drawn; the slot picked then stands its own making in place.
+    fn close_card_off_pick(&mut self) {
+        let picked = self.pick_slot();
+        if self
+            .card
+            .as_ref()
+            .is_some_and(|c| Some(usize::from(c.slot)) != picked)
         {
             self.close_card();
         }
@@ -557,6 +608,7 @@ impl StepFlow for MakeWallet {
         };
         flow.draft = offered.draft();
         flow.at = offered.at;
+        flow.place_card(&cx.view);
         let fx = FlowFx::<MakeWallet>::none().out(Out::Open);
         let again = flow.again(offered.slot, &offered.key, cx);
         (flow, fx.and(again))
@@ -639,24 +691,26 @@ impl StepFlow for MakeWallet {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         let fx = self.own_msg(m, cx);
-        self.settle();
+        self.settle(&cx.view);
         fx
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         let fx = self.notice_of(n, cx);
-        self.settle();
+        self.settle(&cx.view);
         fx
     }
     /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
     /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
-    /// away, unless the session's answer to a key is still awaited.
+    /// away, unless the session's answer to a key is still awaited. A making in place stands
+    /// again fresh, as the page is drawn on return with no message first.
     fn left(&mut self) {
         if let Some(card) = self.card.as_mut()
             && !card.adding
         {
             AtLock::at_lock(&mut card.making);
-            self.card = None;
+            let again = card.in_place.then_some(card.slot);
+            self.card = again.map(OnCard::placed);
         }
         // The words' ask is dropped, so an answer after the page was left opens nothing.
         self.reveal.forget();
@@ -817,9 +871,12 @@ impl MakeWallet {
 
     /// After every message and notice: a vault key's load whose slot changed since it was asked
     /// is void, and so is the wallet confirmation sheet once a slot no longer holds what the
-    /// sheet lists.
-    fn settle(&mut self) {
+    /// sheet lists; a making on a slot that is no longer the one drawn is put away, wiped; the
+    /// making stands in place on the slot that holds it (F282, Where).
+    fn settle(&mut self, view: &View<'_>) {
         self.void_stale_load();
+        self.close_card_off_pick();
+        self.place_card(view);
         if self
             .confirm
             .as_ref()
