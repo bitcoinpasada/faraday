@@ -784,6 +784,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::SignerCheck,
             )));
         }
+        // The Nonce check is told it is shown: a file kept reappears, else the files to check.
+        T::NonceCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::NonceCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -808,8 +814,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
-        T::NonceCheck
-        | T::SeedQr
+        T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
