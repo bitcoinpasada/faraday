@@ -1,5 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone,
@@ -248,12 +248,6 @@ fn delete_sheet<'s>(
     }));
     match d.what {
         What::Files => {
-            if files.is_empty() {
-                blocks.push(Block::Heading(Shown::made(Text::fill(
-                    s.stick_wipe_no_files,
-                    &[noun(s, view.facts.medium)],
-                ))));
-            }
             let rows = files
                 .iter()
                 .enumerate()
@@ -270,7 +264,16 @@ fn delete_sheet<'s>(
                     chevron: false,
                 })
                 .collect();
-            blocks.push(Block::Rows(rows));
+            blocks.push(Block::List {
+                rows,
+                empty: EmptyModel {
+                    line: Shown::made(Text::fill(
+                        s.stick_wipe_no_files,
+                        &[noun(s, view.facts.medium)],
+                    )),
+                    ways: Vec::new(),
+                },
+            });
         }
         What::Free => blocks.push(Block::Heading(Shown::made(amount(s, d, false)))),
         What::Whole => {

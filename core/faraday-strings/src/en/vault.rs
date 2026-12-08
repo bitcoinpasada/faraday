@@ -52,6 +52,8 @@ macro_rules! words_vault {
     vault_add_key_file: "Add a key file",
     /// Head of the dialog that lists the files a key file is chosen from.
     vault_choose_key_file: "Choose a key file",
+    /// The empty state of that list.
+    vault_no_key_file_in_files: "No key file in Files",
     /// Button of that dialog.
     vault_choose: "Choose",
     /// That dialog when Files holds no file that is not a vault.

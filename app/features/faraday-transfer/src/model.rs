@@ -1,4 +1,7 @@
-use core::marker::PhantomData;
+use faraday_organisms::content::Content;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the screen (04 §2): the page's blocks, which the menu-page
+/// template places and the kit's components draw.
+pub type Model<'s> = Content<'s, Press>;

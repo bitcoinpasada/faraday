@@ -334,7 +334,7 @@ fn the_proof_card_draws_a_row_for_each_held_file() {
             .0
             .into_iter()
             .map(|b| match b {
-                Block::Rows(r) => r.len(),
+                Block::Rows(r) | Block::List { rows: r, .. } => r.len(),
                 _ => 0,
             })
             .sum::<usize>()
@@ -415,7 +415,7 @@ fn a_secret_file_is_not_drawn_and_not_read() {
                 .0
                 .into_iter()
                 .map(|b| match b {
-                    Block::Rows(r) => r.len(),
+                    Block::Rows(r) | Block::List { rows: r, .. } => r.len(),
                     _ => 0,
                 })
                 .sum::<usize>()
@@ -507,7 +507,7 @@ fn digest_from_key_line(said: HeldDigest) -> OtsCheck {
             .0
             .into_iter()
             .map(|b| match b {
-                Block::Rows(r) => r.len(),
+                Block::Rows(r) | Block::List { rows: r, .. } => r.len(),
                 _ => 0,
             })
             .sum::<usize>()

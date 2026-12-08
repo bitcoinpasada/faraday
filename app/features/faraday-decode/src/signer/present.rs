@@ -4,7 +4,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Show, View};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Role, RowModel, Shown, Style,
 };
@@ -118,7 +118,7 @@ impl SignerFlow {
             Slot::Returned => Slot::Sent,
         });
         let files = self.files();
-        let ways = Block::Buttons(vec![
+        let ways = vec![
             button(
                 Shown::plain(s.signer_scan),
                 Style::Outlined,
@@ -129,9 +129,12 @@ impl SignerFlow {
                 Style::Outlined,
                 SignerPress::Files,
             ),
-        ]);
+        ];
         if files.is_empty() && !self.reading() {
-            return vec![Block::Heading(Shown::plain(s.compare_no_files)), ways];
+            return vec![Block::Empty(EmptyModel {
+                line: Shown::plain(s.compare_no_files),
+                ways,
+            })];
         }
         let (first, rest) = super::side::rows(files, other);
         let mut blocks = Vec::new();
@@ -149,7 +152,7 @@ impl SignerFlow {
                 rest.iter().map(|n| file_row(s, slot, &files[*n])).collect(),
             ));
         }
-        blocks.push(ways);
+        blocks.push(Block::Buttons(ways));
         blocks
     }
 

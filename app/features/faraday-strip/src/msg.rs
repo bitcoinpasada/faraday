@@ -1,5 +1,5 @@
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::{KeyId, Message, WalletId};
+use faraday_kernel::{KeyId, Message, SampleAsk, WalletId};
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 
@@ -21,6 +21,11 @@ pub enum Msg {
     WalletAdded(Option<WalletId>),
     /// The session's answer to a key sent: the key's handle where it was added.
     KeyAdded(Option<KeyId>),
+    /// A published sample a page of the app asked for (its Use a sample or Load sample PSBT),
+    /// routed here by the online composite: the strip loads what it can answer.
+    Ask(SampleAsk),
+    /// The session's answer to a sample put in the Inbox: nothing more is done.
+    Filed,
 }
 
 impl From<Press> for Msg {
