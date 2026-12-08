@@ -100,6 +100,15 @@ impl DecodeFlow {
         self.typed.as_ref()
     }
 
+    /// The shown transaction, serialized and in hex: the text of its code on the QR sheet.
+    fn transaction_hex(&self) -> Option<Text> {
+        self.shown().map(|on| {
+            Text::of(&faraday_crypto::hex::encode_string(
+                &faraday_bip::bitcoin::consensus::serialize(&on.decoded.tx),
+            ))
+        })
+    }
+
     pub(crate) fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref()
     }
@@ -418,13 +427,8 @@ impl StepFlow for DecodeFlow {
                 self.toggle_hex();
                 Fx::none()
             }
-            DecodeOwn::Code => match self.shown() {
-                Some(on) => Fx::none().out(Out::Code(
-                    faraday_kernel::CodeOf::Transaction,
-                    Text::of(&faraday_crypto::hex::encode_string(
-                        &faraday_bip::bitcoin::consensus::serialize(&on.decoded.tx),
-                    )),
-                )),
+            DecodeOwn::Code => match self.transaction_hex() {
+                Some(hex) => Fx::none().out(Out::Code(faraday_kernel::CodeOf::Transaction, hex)),
                 None => Fx::none(),
             },
             DecodeOwn::File(id) => Fx::none().change(TakeFile(id), id, |id, done| {
