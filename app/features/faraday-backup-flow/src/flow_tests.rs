@@ -567,3 +567,66 @@ fn a_way_in_resumes_the_flow_of_its_kind() {
     f.begin(Kind::SecureBoot);
     assert_eq!((f.kind, f.beside.len()), (Kind::SecureBoot, 0));
 }
+
+/// A flow of two places at Done, its first stick written to `a` and its second to `b`, each
+/// holding `copy.asc`.
+fn done_on(a: &str, b: &str) -> BackupFlow {
+    let mut f = places(2);
+    f.made = true;
+    f.slots[0].written = Some(written(a, &[("copy.asc", 1)]));
+    f.slots[1].written = Some(written(b, &[("copy.asc", 1)]));
+    f.step = Step::Done;
+    f
+}
+
+/// The flow's own message `m` taken, and how many notes it gave.
+fn gone(f: &mut BackupFlow, m: crate::Own) -> usize {
+    let v = TestView::device();
+    faraday_app_test::seen(f.own(m, &v.ctx())).notes.len()
+}
+
+fn deleted(stick: &str, label: &str, serial: Option<u32>, name: &str) -> crate::Own {
+    crate::Own::Deleted {
+        stick: faraday_port::storage::StickId(t(stick)),
+        label: t(label),
+        serial,
+        name: t(name),
+    }
+}
+
+/// Invariant: A file deleted from a stick undoes the written slots whose copy it was (the stick's label and serial, the file's name ignoring case), in the flow shown and in the flows beside, a flow at Done going back to its Write card with one note; another file, or a stick of another serial, undoes nothing; a stick emptied undoes every slot written to it; where the stick in the machine is the one written, only its slot goes.
+/// Regression: Zeroing's Deleted and Emptied had no taker, so a backup read Done after a file it wrote was deleted or its stick emptied.
+/// Owner: app
+#[test]
+fn a_copy_gone_from_its_stick_undoes_its_slot_here_and_beside() {
+    let mut f = done_on("A", "B");
+    f.beside = vec![done_on("A", "C")];
+    assert_eq!(gone(&mut f, deleted("id", "A", Some(7), "other.txt")), 0);
+    assert_eq!(gone(&mut f, deleted("id", "A", None, "copy.asc")), 0);
+    assert_eq!(f.step, Step::Done, "another file or stick leaves it");
+    assert_eq!(gone(&mut f, deleted("id", "A", Some(7), "COPY.ASC")), 1);
+    assert!(f.slots[0].written.is_none() && f.slots[1].written.is_some());
+    assert_eq!(f.step, Step::Write);
+    assert_eq!(f.shown(), Step::Write, "its Write card opens");
+    let beside = &f.beside[0];
+    assert!(beside.slots[0].written.is_none() && beside.slots[1].written.is_some());
+    assert_eq!(beside.step, Step::Write, "the flow beside goes back too");
+
+    // The whole partition emptied: every copy on it, whatever its name.
+    let emptied = crate::Own::Emptied {
+        stick: faraday_port::storage::StickId(t("gone")),
+        label: t("B"),
+        serial: Some(7),
+    };
+    assert_eq!(gone(&mut f, emptied), 1);
+    assert!(f.slots[1].written.is_none());
+    assert!(f.beside[0].slots[1].written.is_some(), "another stick's");
+
+    // Two sticks of one label: the one in the machine is the one undone.
+    let mut f = done_on("A", "A");
+    if let Some(w) = f.slots[1].written.as_mut() {
+        w.stick = t("other");
+    }
+    assert_eq!(gone(&mut f, deleted("other", "A", Some(7), "copy.asc")), 1);
+    assert!(f.slots[0].written.is_some() && f.slots[1].written.is_none());
+}
