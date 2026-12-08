@@ -70,8 +70,24 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
         | Press::Again
         | Press::Cancel
         | Press::WordsInstead
-        | Press::Paste => return None,
+        | Press::Paste
+        | Press::Sample(_) => return None,
     })
+}
+
+/// Load sample PSBT: the scan ends with the sample as what it read, which goes to the card that
+/// asked as a scan's answer does: a base64 PSBT as its text, a binary one as a PSBT's code.
+/// Nothing happens where no sample is offered.
+fn sample(state: &mut State, elsewhere: bool, view: &View<'_>) -> Effects<Msg, Out> {
+    let Some(bytes) = state.sample(elsewhere, view) else {
+        return Effects::none();
+    };
+    state.end();
+    let read = match core::str::from_utf8(bytes) {
+        Ok(text) => Out::Read(SecretText::of(text.trim())),
+        Err(_) => Out::Code(faraday_scan_part::Kind::Psbt, Bytes::new(bytes.to_vec())),
+    };
+    Effects::none().out(Out::Camera(false)).out(read)
 }
 
 /// One press on the sheet. The part decides the eye, a way over and Scan again; what the part
@@ -87,6 +103,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Cancel
         | Press::WordsInstead
         | Press::Paste
+        | Press::Sample(_)
         | Press::QrFormat(_)
         | Press::QrPart(_)
         | Press::QrSpeed(_)
@@ -95,6 +112,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     if press == Press::Paste {
         return paste(state, cx);
+    }
+    if let Press::Sample(elsewhere) = press {
+        return sample(state, elsewhere, &cx.view);
     }
     let Some(own) = own else {
         state.end();
@@ -246,6 +266,7 @@ impl Feature for Scan {
             | Press::Cancel
             | Press::WordsInstead
             | Press::Paste
+            | Press::Sample(_)
             | Press::QrFormat(_)
             | Press::QrPart(_)
             | Press::QrSpeed(_)

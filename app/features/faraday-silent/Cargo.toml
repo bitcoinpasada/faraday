@@ -16,6 +16,7 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 
 [dev-dependencies]

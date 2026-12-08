@@ -127,6 +127,22 @@ impl Root for Device {
                 faraday_power::Msg::Press(faraday_power::Press::Away),
             ))));
         }
+        // Over the New input sheet every key that reaches the root stays on it and goes to the
+        // device check, which lets a quiet Enter in (F202): the frame took a focused control's
+        // Enter, Escape (the sheet is held), a scroll and a pan first. Tab and Back-tab stay the
+        // frame's, which moves the focus only where the root takes nothing. The quiet is judged
+        // from the runtime's time of the key before (`Clock::prev_key_ms`), so every key restarts
+        // the wait, these included.
+        if app.frame().sheets().first() == Some(&FrameSheet::NewInput)
+            && let Input::Key(k) = input
+            && !matches!(k, Key::Tab | Key::BackTab)
+        {
+            return Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+                faraday_devices::Msg::SheetKey {
+                    enter: *k == Key::Enter,
+                },
+            ))));
+        }
         // Typing on Set the time goes to its fields (06 §4.3), and Back to Settings: while no
         // sheet is up, since Back goes first to the top sheet of the frame's stack.
         let set_time = app.frame().sheets().is_empty()

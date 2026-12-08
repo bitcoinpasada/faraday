@@ -26,6 +26,9 @@ use miniscript::{Miniscript, Segwitv0};
 const OR_B_PSBT: &str = include_str!("../../../../tools/vectors/psbt/finalize-or-b.psbt");
 const OR_B_FINAL: &str = include_str!("../../../../tools/vectors/psbt/finalize-or-b-final.psbt");
 
+/// Invariant: A finalized or_b input carries the smaller of its two signatures, as python-bip380 finalizes it byte for byte.
+/// Regression: Finalize picks the or_b branch by miniscript's estimated size, not by the real length of the signatures on hand (main 597729254)
+/// Owner: domain
 /// The cross-check's case: input 3 spends `or_b(pk(A),s:pk(B))` with a
 /// 72-byte signature from A and a 71-byte one from B. The finalized
 /// PSBT and its transaction are python-bip380's answer byte for byte:
@@ -74,6 +77,9 @@ const TAP_TIE_PSBT: &str =
 const TAP_TIE_FINAL: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-tap-leaf-tie-final.psbt");
 
+/// Invariant: A taproot script-path input is finalized with the leaf whose witness is smallest as written, each element's length byte counted.
+/// Regression: Finalize trusts miniscript's leaf size, which leaves out the length bytes, and writes a witness a byte heavier (main 580d68970)
+/// Owner: domain
 /// The cross-check's case: input 1 spends a taproot tree whose leaves
 /// tie by `miniscript`'s count, which leaves out each element's length
 /// byte, and differ by one byte as written. Faraday's witness is the
@@ -145,6 +151,9 @@ const TAP_ORDER_PSBT: &str =
 const TAP_ORDER_FINAL: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-tap-leaf-order-final.psbt");
 
+/// Invariant: Of two taproot leaves whose witnesses weigh the same, the finalizer keeps the leaf whose script sorts first by its bytes, as Bitcoin Core does.
+/// Regression: Ties between leaves are broken by the order of the PSBT's map, so the witness differs from Core's.
+/// Owner: domain
 /// The cross-check's case: input 0 spends a taproot tree by its script
 /// path, and two of its leaves, each a key and a relative timelock at
 /// the same depth, give witnesses of the same 235 bytes. Faraday keeps
@@ -172,6 +181,9 @@ const MULTI_PSBT: &str =
 const MULTI_FINAL: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-multi-smallest-final.psbt");
 
+/// Invariant: A multi inside an sh(wsh(or_d(...))) script with more signatures on hand than it needs carries its two smallest.
+/// Regression: The nested multi takes the first keys' signatures whatever their length, giving a heavier witness than Core's.
+/// Owner: domain
 /// The cross-check's case: input 0 spends
 /// `sh(wsh(or_d(multi(2,A,B,C),and_v(v:pkh(D),older(N)))))` with four
 /// signatures on hand, one 72 bytes and three 71, the timelock not met.
@@ -191,6 +203,9 @@ const MULTI_WSH_PSBT: &str =
 const MULTI_WSH_FINAL: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-multi-smallest-wsh-final.psbt");
 
+/// Invariant: A multi inside a wsh(or_d(...)) script carries the one shortest signature on hand and a next shortest, as Core's finalizepsbt does.
+/// Regression: Finalize keeps the signatures of the keys the multi names first, not the smallest, inside a miniscript multi (main 1d5219c69)
+/// Owner: domain
 /// The cross-check's case: input 0 spends
 /// `wsh(or_d(multi(2,A,B,C),and_v(v:pkh(D),older(N))))` with four
 /// signatures on hand, one 70 bytes and three 71. The `multi` carries
@@ -210,6 +225,9 @@ const THRESH_TIE_PSBT: &str =
 const THRESH_TIE_FINAL: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-thresh-tie-final.psbt");
 
+/// Invariant: A thresh whose two satisfactions with a met timelock weigh the same satisfies its later branches, with an empty push for the earlier key, as Core does.
+/// Regression: A tie in thresh is broken toward its first branches, so the witness differs from Core's.
+/// Owner: domain
 /// The cross-check's case: input 2 spends
 /// `sh(wsh(thresh(2,pk(A),s:pk(B),sln:older(N))))` with A and B signed,
 /// both at 71 bytes, and the timelock met. Satisfying A and the timelock,
@@ -292,6 +310,9 @@ fn key(n: u8) -> (SecretKey, PublicKey) {
     (secret, public)
 }
 
+/// Invariant: An or_b whose two signatures are the same length is satisfied by its first branch every time.
+/// Regression: A tie in or_b is broken by map order or toward the second branch, so the finalized witness changes from run to run or from Core's.
+/// Owner: domain
 /// Both of `or_b`'s satisfactions weigh the same when the signatures
 /// are the same length: the first branch, A's signature over B's empty
 /// push, every time.
@@ -309,6 +330,9 @@ fn or_b_with_equal_signatures_takes_its_first_branch() {
     assert_eq!(spend.finalize(&[(b, sig_b), (a, sig_a)]), want);
 }
 
+/// Invariant: An or_i takes its first branch when both satisfactions weigh the same and the smaller one otherwise, its selector push counted.
+/// Regression: The or_i selector push is left out of the size, so the branch taken differs from Core's.
+/// Owner: domain
 /// `or_i(pk(A),pk(B))` writes A's signature over a 1 and B's over an
 /// empty push, a byte less. With B's signature a byte longer than A's
 /// the two weigh the same, and the first branch, A's, is taken; with
@@ -342,6 +366,9 @@ fn or_i_takes_its_first_branch_on_a_tie_and_the_smaller_otherwise() {
     );
 }
 
+/// Invariant: A multi with more equal-length signatures on hand than it needs carries those of the keys it names first, in key order.
+/// Regression: Equal signatures are taken in the order the PSBT lists them rather than the script's key order.
+/// Owner: domain
 /// A `multi` with more signatures on hand than it needs, all the same
 /// length, carries the keys it names first, in key order.
 #[test]
@@ -365,6 +392,9 @@ fn multi_with_equal_signatures_takes_the_first_keys() {
     );
 }
 
+/// Invariant: A thresh of three keys with three signatures of one length satisfies its last two branches and dissatisfies the first.
+/// Regression: A thresh of equal choices satisfies its first branches, unlike Core.
+/// Owner: domain
 /// A `thresh` whose choices weigh the same satisfies its later branches
 /// and dissatisfies the earlier, as Core does: of
 /// `thresh(2,pk(A),s:pk(B),s:pk(C))` with three signatures of one
@@ -388,6 +418,9 @@ fn thresh_with_equal_signatures_satisfies_the_last_branches() {
     );
 }
 
+/// Invariant: A legacy sh(multi) input with every signature on hand carries the first two keys' signatures in its scriptSig, though a later one is shorter, as Core writes it.
+/// Regression: The smallest-signature choice made for a miniscript multi is applied to legacy multisig too, so the scriptSig differs from Core's.
+/// Owner: domain
 /// A legacy `sh(multi(2,A,B,C))` input with all three signatures on
 /// hand, A's 72 bytes and the other two shorter: the scriptSig carries
 /// A's and B's, the first two keys', as Bitcoin Core's `finalizepsbt`
