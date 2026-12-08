@@ -324,19 +324,12 @@ fn sealed_seed(check: &faraday_secrets::TextCheck, text: &str) -> Option<(Secret
     use faraday_secrets::{SecretKind, TextCheck};
     match check {
         TextCheck::Secret(SecretKind::SeedWords) => {
+            // The words the check judged: the text without the characters that show nothing, read
+            // as a word list is (a place number before a word and a comment line are not words).
+            let cleaned = faraday_secrets::without_invisible(text);
+            let listed = faraday_intake::file_words(cleaned.as_deref().unwrap_or(text));
             let mut words = SecretText::new();
-            // The words the check judged: the text without the characters that show nothing.
-            let hidden = |ch: char| {
-                matches!(
-                    ch,
-                    '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'
-                )
-            };
-            let mut clean = SecretText::new();
-            for ch in text.chars().filter(|&ch| !hidden(ch)) {
-                clean.push(ch);
-            }
-            for (n, word) in clean.as_str().split_whitespace().enumerate() {
+            for (n, word) in listed.as_str().split_whitespace().enumerate() {
                 if n > 0 {
                     words.push(' ');
                 }

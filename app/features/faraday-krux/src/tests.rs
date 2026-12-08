@@ -673,6 +673,31 @@ fn words_with_a_zero_width_space_land_as_the_words_the_check_judged() {
     assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
 }
 
+/// Invariant: A seed sealed as a numbered word list, one place number and word a line, lands as a seed holding only its words, in order.
+/// Regression: The list was split as it stood, so the seed sheet got the place numbers as words, could not read them, and the read ended with no line.
+/// Owner: app
+#[test]
+fn a_numbered_word_list_lands_as_its_words() {
+    let text: String = SEED
+        .split(' ')
+        .enumerate()
+        .map(|(n, w)| format!("{}. {w}\n", n + 1))
+        .collect();
+    let mut r = read(10_000);
+    let mut work = Waiting::default();
+    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
+        panic!("open asks")
+    };
+    let got = r.opened(
+        t,
+        Ok((Bytes::new(text.into_bytes()), false)),
+        &mut work,
+        test_compute(),
+    );
+    assert_eq!(got, Some(Some(Landing::Seed(crate::Sealed::Words))));
+    assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
+}
+
 /// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
 /// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown.
 /// Owner: app
