@@ -354,7 +354,7 @@ fn a_derivation_is_read_only_in_its_one_form() {
 }
 
 /// Invariant: A config of fifteen keys is read; a file with a sixteenth key line, a policy over fifteen keys, a quorum of none or of more keys than it has, or more key lines than its policy names is not; shares adding up to more keys than the policy names are refused.
-/// Regression: A long file is copied into every key, or a wallet of sixteen keys is rebuilt that no signer can sign.
+/// Regression: A long file is copied into every key, or a wallet of sixteen keys is rebuilt that no signer can sign (main 866f4847d)
 /// Owner: domain
 #[test]
 fn a_config_is_read_up_to_fifteen_keys_and_refused_past_them() {

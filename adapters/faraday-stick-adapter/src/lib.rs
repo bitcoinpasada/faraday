@@ -20,10 +20,13 @@
 )]
 
 mod attached;
+mod bootreport;
 mod clock;
 mod cursor;
 mod devices_watch;
 mod devnodes;
+#[cfg(test)]
+mod edid_density;
 mod evdev;
 mod fb;
 mod files;
@@ -36,9 +39,11 @@ mod pace;
 mod panel;
 mod pointer;
 mod present;
+mod radios;
 mod refresh;
 mod start_window;
 mod stick;
+mod system;
 mod timings;
 mod touch;
 mod usb;

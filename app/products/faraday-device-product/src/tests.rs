@@ -1,6 +1,8 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod address_field;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,7 +23,9 @@ mod device_own;
 mod held;
 mod lock_truth;
 mod new_vault;
+mod public_files;
 mod remove_keys;
+mod sweep_left;
 
 struct NoWake;
 

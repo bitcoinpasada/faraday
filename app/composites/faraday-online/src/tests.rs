@@ -108,3 +108,52 @@ fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
     assert_eq!(line(signing), None);
     assert_eq!(line(TestView::demo()), None);
 }
+
+/// A private key of the network Faraday Demo is on (testnet).
+const WIF: &str = "cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA";
+
+/// Sends `msg` and everything it sends itself in `cx`, as the runtime does.
+fn send_at(state: &mut OnlineApp, msg: Msg, cx: &faraday_kernel::Ctx<'_>) {
+    let mut waiting = vec![msg];
+    while let Some(msg) = waiting.pop() {
+        waiting.extend(seen(route::<Online>(state, msg, cx)).thens);
+    }
+}
+
+/// The Sweep sheet up over Home on a private key, as a carded key's Sweep way opens it.
+fn swept_over_home(cx: &faraday_kernel::Ctx<'_>) -> OnlineApp {
+    let mut state = <Online as Feature>::start(&mut Carried::empty(), cx).0;
+    let home = Page::Device(faraday_device::Page::Home);
+    send_at(&mut state, Press::Open(home).into(), cx);
+    let code = faraday_port::bytes::Bytes::new(WIF.as_bytes().to_vec());
+    let sweep = faraday_device::Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code));
+    send_at(&mut state, Msg::Device(sweep), cx);
+    assert!(state.device().sweep_open(), "the Sweep sheet is up");
+    assert!(faraday_kernel::AtLock::holds(state.device()).typed);
+    state
+}
+
+fn sweep_gone(state: &OnlineApp) -> bool {
+    !state.device().sweep_open() && !faraday_kernel::AtLock::holds(state.device()).typed
+}
+
+/// Invariant: In Faraday Demo, Back over the Sweep sheet a carded key opened closes it and erases the key, the page staying; leaving the page under it for another erases it too.
+/// Regression: Back left the page under the sheet and the sheet stayed up with the key; a page left told only its own area, so the wallets area kept the key.
+/// Owner: app
+#[test]
+fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    // Practice refuses a private key on the Sweep sheet; the Demo's Testnet mode takes one.
+    cx.view.mode.practice = false;
+    let home = Page::Device(faraday_device::Page::Home);
+    let mut state = swept_over_home(&cx);
+    send_at(&mut state, Press::Back.into(), &cx);
+    assert!(sweep_gone(&state));
+    assert_eq!(state.frame().nav().shown(), home, "the page stays");
+    let mut state = swept_over_home(&cx);
+    let wallets = Page::Device(faraday_device::Page::WALLETS);
+    send_at(&mut state, Press::Open(wallets).into(), &cx);
+    assert_eq!(state.frame().nav().shown(), wallets);
+    assert!(sweep_gone(&state));
+}

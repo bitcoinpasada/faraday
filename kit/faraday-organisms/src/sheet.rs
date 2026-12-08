@@ -544,7 +544,7 @@ mod tests {
     }
 
     /// Invariant: A dialog's action takes a press anywhere in its whole touch target, at any length of the dialog's body and however far the body is scrolled.
-    /// Regression: A control of the body cut at the edge of what scrolls takes part of the action's target.
+    /// Regression: A control of the body cut at the edge of what scrolls takes part of the action's target (main 046a47e7f)
     /// Owner: kit
     #[test]
     fn a_dialogs_action_keeps_its_whole_touch_target_however_its_body_is_scrolled() {

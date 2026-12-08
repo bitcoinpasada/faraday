@@ -169,7 +169,7 @@ fn an_hdmi_screen_wins_over_the_panel_also_attached() {
 }
 
 /// Invariant: A connected monitor that already has a framebuffer is left as it is.
-/// Regression: The connector is forced on over a working framebuffer.
+/// Regression: The connector is forced on over a working framebuffer (main 26e1b0b2b)
 /// Owner: adapter
 #[test]
 fn a_connected_monitor_with_a_framebuffer_is_left_alone() {
@@ -183,7 +183,7 @@ fn a_connected_monitor_with_a_framebuffer_is_left_alone() {
 }
 
 /// Invariant: A connected monitor with no framebuffer has its connector forced on.
-/// Regression: A monitor with no framebuffer stays dark.
+/// Regression: A monitor with no framebuffer stays dark (main 26e1b0b2b)
 /// Owner: adapter
 #[test]
 fn a_connected_monitor_with_no_framebuffer_is_forced_on() {
@@ -197,7 +197,7 @@ fn a_connected_monitor_with_no_framebuffer_is_forced_on() {
 }
 
 /// Invariant: A panel with HDMI unplugged leaves the connector alone.
-/// Regression: The HDMI connector is forced on when nothing is plugged in.
+/// Regression: The HDMI connector is forced on when nothing is plugged in (main 26e1b0b2b)
 /// Owner: adapter
 #[test]
 fn a_panel_with_hdmi_unplugged_does_not_force_the_connector() {
@@ -210,7 +210,7 @@ fn a_panel_with_hdmi_unplugged_does_not_force_the_connector() {
 }
 
 /// Invariant: An HDMI screen slow to read as connected still wins over the panel.
-/// Regression: A monitor that reads connected late loses to the panel.
+/// Regression: A monitor that reads connected late loses to the panel (main 26e1b0b2b)
 /// Owner: adapter
 #[test]
 fn an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached() {
@@ -324,7 +324,7 @@ fn nothing_found_is_hdmi_and_the_overlays_are_gone() {
 }
 
 /// Invariant: The GT911 at the overlay's other address is found too.
-/// Regression: Only one of the controller's two addresses is probed.
+/// Regression: Only one of the controller's two addresses is probed (main d841b0eeb)
 /// Owner: adapter
 #[test]
 fn the_gt911_at_the_overlays_other_address_is_found_too() {
@@ -336,7 +336,7 @@ fn the_gt911_at_the_overlays_other_address_is_found_too() {
 }
 
 /// Invariant: A configfs that stays mounted is logged.
-/// Regression: A failed unmount of configfs passes without a trace.
+/// Regression: A failed unmount of configfs passes without a trace (main d841b0eeb)
 /// Owner: adapter
 #[test]
 fn a_configfs_that_stays_mounted_is_logged() {

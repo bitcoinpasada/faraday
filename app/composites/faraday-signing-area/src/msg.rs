@@ -24,6 +24,10 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// The camera's answer to the scan in flight, a whole code that is no UTF-8 (a binary PSBT,
+    /// or a UR or BBQr PSBT assembled to its bytes): only Decode's scan takes one.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// A page of the area is opened: the opener sends this beside `Out::Open`'s page. Sign a
     /// message begins afresh on it; Check a signed message stands as it was left.
     Show(Page),
