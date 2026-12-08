@@ -1,3 +1,5 @@
+use faraday_codec::qr::QrMatrix;
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Gate, Holds};
 use faraday_keys::session::Part;
 use faraday_keys::vault::VaultId;
@@ -71,6 +73,8 @@ pub(crate) struct Found {
     /// The key records that are seeds of a wallet of the same vault: they load with the wallet and
     /// have no setting of their own (F62).
     pub(crate) with_wallet: Vec<usize>,
+    /// The key records whose words make a SeedQR: 12 or 24 words of the English list.
+    pub(crate) seedqr: Vec<usize>,
 }
 
 impl Found {
@@ -118,15 +122,37 @@ pub(crate) struct Shown {
 }
 
 /// The secrets on show, never more than the selected record's own.
-#[derive(Default)]
 pub struct Secrets {
     pub(crate) shown: Vec<Shown>,
+    /// Show SeedQR's reveal part, keyed by the vault and the key record it is for.
+    pub(crate) seedqr: Reveal<(VaultId, usize)>,
+    /// The SeedQR made from that record's words at the answer, held only while the part is open;
+    /// wiped as it drops.
+    pub(crate) code: Option<((VaultId, usize), QrMatrix)>,
+}
+
+impl Default for Secrets {
+    fn default() -> Secrets {
+        Secrets {
+            shown: Vec::new(),
+            seedqr: Reveal::new(0),
+            code: None,
+        }
+    }
 }
 
 impl Secrets {
     /// Whether any secret is on show.
     pub fn any(&self) -> bool {
-        !self.shown.is_empty()
+        !self.shown.is_empty() || self.code.is_some()
+    }
+
+    /// The SeedQR of record `record` of `vault`, while it is on show.
+    pub(crate) fn seedqr(&self, vault: VaultId, record: usize) -> Option<&QrMatrix> {
+        self.code
+            .as_ref()
+            .filter(|(at, _)| *at == (vault, record) && self.seedqr.is_open(*at))
+            .map(|(_, m)| m)
     }
 
     /// Whether this secret of this record is on show.
@@ -144,9 +170,18 @@ impl Secrets {
             .and_then(|s| s.made.as_ref())
     }
 
-    /// Every one hidden: each text is wiped as it drops.
+    /// Every one hidden: each text and the SeedQR are wiped as they drop. Show SeedQR's ask stays
+    /// out, for the device check's own sheet hides the page while it asks.
     pub(crate) fn drop_all(&mut self) {
         self.shown.clear();
+        self.seedqr.hide();
+        self.code = None;
+    }
+
+    /// Every one hidden and Show SeedQR's ask dropped: an answer that comes later opens nothing.
+    pub(crate) fn forget(&mut self) {
+        self.drop_all();
+        self.seedqr.forget();
     }
 }
 
@@ -166,7 +201,7 @@ impl AtLock for Secrets {
     }
 
     fn at_lock(&mut self) {
-        self.drop_all();
+        self.forget();
     }
 }
 
@@ -363,7 +398,7 @@ impl State {
 
     /// Every secret off the screen, and none asked for waits.
     pub(crate) fn hide_secrets(&mut self) {
-        self.secrets.drop_all();
+        self.secrets.forget();
         self.codes.clear();
         self.place.waiting = None;
         self.place.waiting_notes = None;

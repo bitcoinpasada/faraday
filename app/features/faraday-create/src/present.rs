@@ -640,7 +640,7 @@ impl MakeWallet {
             }
         } else {
             let gate = |p: Making| self.gate(view, Press::Making(p));
-            blocks.push(faraday_present::making::ways(making, s, |p| {
+            blocks.extend(faraday_present::making::ways(making, s, |p| {
                 FlowPress::Own(Press::Making(p))
             }));
             blocks.extend(faraday_present::making::pad(making, s, &gate));
