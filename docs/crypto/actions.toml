@@ -6583,6 +6583,7 @@ screens = [
   "faraday-public-files",
   "faraday-seed-checks",
   "faraday-seeds",
+  "faraday-print-templates",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -7315,6 +7316,7 @@ screens = [
   "faraday-scan",
   "faraday-session",
   "faraday-ots-check",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/codex32/mod.rs::note",
@@ -7332,6 +7334,7 @@ functions = [
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_with_typed_as",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::check_keep_codex32",
   "core/faraday-keys/src/seed_check.rs::Keys::check_codex32_typed",
+  "core/faraday-keys/src/seed_check.rs::Keys::check_read_codex32",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_seed_with_typed",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::gather_codex32",
 ]
@@ -7975,6 +7978,7 @@ functions = [
   "app/owners/faraday-session/src/compare.rs::refusal",
   "app/parts/faraday-scan-part/src/state.rs::pasted_secret",
   "app/parts/faraday-scan-part/src/files.rs::text_may_be_secret",
+  "app/features/faraday-seed-checks/src/multisig_check/mod.rs::check_text",
   "core/faraday-keys/src/identity.rs::is_wif",
   "core/faraday-intake/src/lib.rs::is_wif_key",
   "core/faraday-intake/src/lib.rs::secret_text",

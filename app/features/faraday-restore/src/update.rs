@@ -7,6 +7,7 @@ use faraday_text::Text;
 use faraday_ways_in::Opening;
 
 use crate::config::Unread;
+use crate::follow::{Kept, Read};
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
 use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark, Typing};
@@ -288,24 +289,29 @@ impl Restore {
     /// network is kept until the pieces say the whole wallet; the whole
     /// wallet fills Kind, Quorum and a slot for each of its keys, and Seeds opens. What is no
     /// description is refused with its reason, and what was in hand stays.
-    fn scanned(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+    pub(crate) fn scanned(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
         match self.read_description(text, cx) {
-            Ok(()) => FlowFx::<Restore>::none(),
+            Ok(Read::Taken) => FlowFx::<Restore>::none(),
+            Ok(Read::Elsewhere(net, kept)) => self.follow(net, kept),
             Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
         }
     }
 
-    fn read_description(&mut self, text: &str, cx: &Ctx<'_>) -> Result<(), Unread> {
+    /// A piece of another network is refused as it arrives, never kept and counted; a whole
+    /// description of another network, read alone with no piece in hand, is `Read::Elsewhere`
+    /// once it would be read whole on its own network.
+    pub(crate) fn read_description(&mut self, text: &str, cx: &Ctx<'_>) -> Result<Read, Unread> {
         let c = cx.compute;
         let network = cx.view.session.keys().network();
         let piece = crate::config::read(c, text)?;
-        // A piece of another network is refused as it arrives, never kept and counted.
-        if piece.keys().iter().any(|k| {
-            faraday_bip::slip132::decode(k.xpub()).is_ok_and(|d| {
-                faraday_intake::wallet::network_of_kind(d.xpub.network, network) != network
-            })
-        }) {
-            return Err(Unread::Network);
+        let elsewhere = piece.keys().iter().find_map(|k| {
+            faraday_bip::slip132::decode(k.xpub())
+                .ok()
+                .map(|d| faraday_intake::wallet::network_of_kind(d.xpub.network, network))
+                .filter(|net| *net != network)
+        });
+        if let Some(net) = elsewhere {
+            return self.whole_elsewhere(c, piece, net);
         }
         let mut pieces = self.pieces.clone();
         pieces.add(piece)?;
@@ -313,7 +319,7 @@ impl Restore {
             self.pieces = pieces;
             self.at = Step::Description;
             self.done[Step::Kind.index()] = true;
-            return Ok(());
+            return Ok(Read::Taken);
         };
         let policy = faraday_intake::wallet::read_wallet(c, &whole)
             .map_err(|why| Unread::NotAWallet(why.text()))?;
@@ -339,7 +345,37 @@ impl Restore {
         }
         self.done[Step::Seeds.index()] = false;
         self.at = Step::Seeds;
-        Ok(())
+        Ok(Read::Taken)
+    }
+
+    /// Costs a parse of the wallet. A piece of `net`, another network than the session's: a whole
+    /// description on its own, with no piece in hand, whose every key is of `net` and that
+    /// Restore would read whole there, is kept for `Follow`; anything else is refused.
+    fn whole_elsewhere(
+        &self,
+        c: &faraday_crypto::work::Compute,
+        piece: faraday_codec::pieces::Piece,
+        net: faraday_bip::keys::Network,
+    ) -> Result<Read, Unread> {
+        if !self.pieces.keys().is_empty() {
+            return Err(Unread::Network);
+        }
+        let mut alone = faraday_codec::pieces::Pieces::new();
+        alone.add(piece)?;
+        let whole = alone.whole().ok_or(Unread::Network)?;
+        let policy = faraday_intake::wallet::read_wallet(c, &whole)
+            .map_err(|why| Unread::NotAWallet(why.text()))?;
+        Kind::of(&policy).ok_or(Unread::Kind)?;
+        let descriptor = policy.to_descriptor_checksummed();
+        // Every key must be of `net`: `Described::of` refuses one of any other.
+        let described = Described::of(policy, alone.name(), net)?;
+        Ok(Read::Elsewhere(
+            net,
+            Kept {
+                descriptor,
+                name: described.name,
+            },
+        ))
     }
 
     /// Costs a key parse and a key derivation for each seed taken. Its xpub's scan: a cosigner's
@@ -692,7 +728,14 @@ impl Restore {
             }
             Own::NothingToCompare | Own::Descriptor => self.at != Step::Check,
             Own::Then(_) => self.at != Step::Done,
-            Own::Took(_) | Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_) => false,
+            // Files' Load the wallet begins the flow again wherever it stands.
+            Own::File(_) => false,
+            Own::Took(_)
+            | Own::WalletAdded(_)
+            | Own::Confirmed(_)
+            | Own::Marked(_)
+            | Own::FileRead { .. }
+            | Own::Followed(..) => false,
         }
     }
 
@@ -790,7 +833,7 @@ impl StepFlow for Restore {
     }
 
     fn running(&self) -> bool {
-        self.asking
+        self.asking || self.following
     }
 
     fn begun(&self) -> bool {
@@ -804,8 +847,19 @@ impl StepFlow for Restore {
         CancelOffer::Now
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Restore, FlowFx<Restore>) {
-        (Restore::new(), FlowFx::<Restore>::none())
+    /// Files' Load the wallet begins the flow afresh: its pane starts at the top.
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::File(_))
+    }
+
+    /// After a move, the description it carried (03 §7.4, A36); else a new flow.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Restore, FlowFx<Restore>) {
+        Restore::start_carried(carried, cx)
+    }
+
+    /// Only after `Moves`: the description, for the build in the mode moved to.
+    fn carry(&mut self, into: &mut Carried) {
+        self.carry_moved(into);
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
@@ -914,6 +968,11 @@ impl StepFlow for Restore {
                 return self.its_xpub(text.as_str(), cx);
             }
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
+            Own::File(id) => return self.file(id),
+            Own::FileRead { ticket, got } => return self.file_read(ticket, got, cx),
+            Own::Followed(descriptor, name, done) => {
+                return self.followed(descriptor, name, done, cx);
+            }
             Own::ItsXpub => {
                 let (here, _) = self.filled();
                 let slot = u8::try_from(here + 1).unwrap_or(u8::MAX);
@@ -957,9 +1016,16 @@ impl StepFlow for Restore {
     }
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        (self.asking && !matches!(m, Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_))
-            || self.not_drawn(m))
-        .then_some(Refusal::NotOffered)
+        let answer = matches!(
+            m,
+            Own::WalletAdded(_)
+                | Own::Confirmed(_)
+                | Own::Marked(_)
+                | Own::FileRead { .. }
+                | Own::Followed(..)
+        );
+        ((self.asking || self.following) && !answer || self.not_drawn(m))
+            .then_some(Refusal::NotOffered)
     }
 
     fn cancelled(&mut self) -> Ending {

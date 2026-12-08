@@ -185,20 +185,12 @@ macro_rules! words_starter {
     starter_card_pi: "Pi card",
     /// Make's Pi card, with no Pi image found.
     starter_card_pi_none: "No image found",
-    /// A card's line naming a version: `{}` the version.
-    starter_card_version: "Version {}",
     /// Home's card for Faraday Demo.
     starter_card_desktop: "Faraday Demo",
-    /// Home's update card's line: `{}` the installed version, then the running one.
-    starter_card_update_line: "Installed {} · this copy {}",
     /// Home's card for the firmware's Faraday stick entry.
     starter_card_entry: "Boot entry",
-    /// Tools' Transfer card's line.
-    starter_card_transfer_line: "Send files and text, Receive",
     /// Tools' Transfer card's button.
     starter_open_transfer: "Open Transfer",
-    /// Tools' Blank templates card's line.
-    starter_card_templates_line: "Words, SeedQR, codex32 and Krux code",
     /// Tools' Blank templates card's button.
     starter_open_templates: "Open blank templates",
     /// Title: which disk becomes the stick.
@@ -930,10 +922,36 @@ macro_rules! words_starter {
     starter_start_boot_entry: "About the boot entry",
     /// Home's row removing the firmware's Faraday stick entry (STARTER §3.1c).
     starter_remove_entry: "Remove the Faraday boot entry",
-    /// That row's second line.
-    starter_remove_entry_sub: "In this computer's boot list",
     /// That row while the removal runs.
     starter_removing_entry: "Removing",
+    /// Home's card button refused while an item of concern holds the restart (STARTER §3.1a).
+    starter_held_refused: "Something attached holds the restart: it is named on This computer.",
+    /// Home's restart refused while another encryption product is not confirmed (STARTER §6.4).
+    starter_rescue_first: "Say first that you have its rescue disk or password.",
+    /// The end of a checklist row that is done (STARTER §3.1).
+    starter_item_done: "Done",
+    /// An adapter's answer the Starter could not take as one (P9).
+    starter_why_adapter: "The app could not take the answer this computer gave.",
+    /// Install refused while another change to the computer runs (STARTER §3.5).
+    starter_install_busy: "Wait until what runs now on this computer ends.",
+    /// Installed while Uninstall runs (STARTER §5.4).
+    starter_uninstalling: "Uninstalling",
+    /// Print or Save refused while one runs (STARTER §3.8).
+    starter_tpl_busy: "Wait until the PDF is saved or printed.",
+    /// Fewer or More refused at its end (STARTER §3.8).
+    starter_tpl_bounds: "One place is the fewest and nine the most.",
+    /// A blank template's save or print that did not happen (STARTER §3.8).
+    starter_tpl_not_saved: "The PDF was not saved or printed.",
+    /// Start's hold while a wireless display shows the screen (STARTER §3.4).
+    starter_hold_wireless: "This screen is shown on a wireless display, which can record it. Stop showing it there first.",
+    /// Start's hold while the computer is used through a remote session (STARTER §3.4).
+    starter_hold_remote: "This computer is used through a remote session, which shows its screen elsewhere. Sit at the computer itself and end the session first.",
+    /// Start's line, and its Restart refused, with no Faraday stick attached (STARTER §3.4).
+    starter_start_no_stick: "Plug in the Faraday stick first.",
+    /// Continue anyway refused on a virtual machine (STARTER §3.1a).
+    starter_start_vm_never: "A virtual machine is never let through: start the stick on the real computer.",
+    /// Restart refused while one was asked and has not answered (STARTER §3.4).
+    starter_start_busy: "The restart was asked. Wait for the computer to answer.",
         }
     };
 }

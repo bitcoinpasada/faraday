@@ -226,7 +226,7 @@ impl Root for Demo {
         let Some(app) = tops.app() else {
             return Vec::new();
         };
-        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view));
+        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view), view);
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()
@@ -349,6 +349,26 @@ impl Root for Demo {
             Addr::Settings(faraday_settings::Msg::Press(
                 faraday_settings::Press::OpenSetTime,
             )),
+        ]
+    }
+
+    /// GPG's sign sheet asks for Set the time and its way back (F63): the app keeps the page
+    /// shown and shows Settings, which the owner then puts on Set the time.
+    fn set_time_and_back(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::SetTimeAndBack),
+            Addr::Settings(faraday_settings::Msg::Press(
+                faraday_settings::Press::OpenSetTime,
+            )),
+        ]
+    }
+
+    /// Set the time is done: the app shows again the page that asked with its way back, and GPG
+    /// asks again for the files whose read the trip dropped.
+    fn set_time_done(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::SetTimeDone),
+            Addr::Vaults(faraday_vaults::Msg::set_time_done()),
         ]
     }
 

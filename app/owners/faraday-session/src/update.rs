@@ -752,6 +752,9 @@ fn entropy(
 /// A tick: the draws that waited as long as they do are answered with no randomness, and the
 /// ones left ask again when nothing is on its way.
 fn waited(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.random.note_none(cx.view.clock.now_ms) {
+        state.changed();
+    }
     let mut fx = Effects::none();
     for id in state.random.expired(cx.view.clock.now_ms) {
         fx = fx.and(answer(id, session::Done::Draw(Err(NoRandomness::System))));

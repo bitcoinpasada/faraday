@@ -151,7 +151,9 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   dialog is otherwise the one the flow declares, placed by the fill where Cancel does not ask:
   the wallet confirmation sheet (`ShowFlow::confirm_line`, DESIGN §4, F254), whose Back and Escape are
   its Cancel; else a question the flow itself waits on (`ShowFlow::question`: Child keys' "Record
-  it as a child seed?"), a basic dialog over the step whose answers stand alike as text buttons, a
+  it as a child seed?", the backup flow's "Check {stick} later?"), a basic dialog over the step, its
+  head filled with what it asks about where it names it and its lines one paragraph each, whose
+  answers stand alike as text buttons, a
   press beside it sends the flow's own close, and Back and Escape reach the flow's `back`, which
   puts the question away and keeps the step; or else a notice with its one action
   (`ShowFlow::notice_line`), whose Back and Escape are that action.
@@ -362,7 +364,7 @@ words"), which the step's ? and the strip's info button open. *Not built on next
 backup flow are column steps with the board organism (`kit/faraday-organisms/src/board.rs`) not on
 them; New key's strip is not in `faraday-keygen`'s card, and Words so far stands below the pad on
 every display (masked behind the words' reveal, never the checksum word), with no button on the
-Pi's panel and none on Make a new wallet's card.
+Pi's panel; Make a new wallet's card draws them the same way, behind its own reveal.
 
 ## 6. Worksheets inside a flow (LAYOUT §14 on `main`)
 

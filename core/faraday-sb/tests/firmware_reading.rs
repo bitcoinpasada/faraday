@@ -61,6 +61,9 @@ fn sbverify_takes(name: &str, image: &[u8], cert: &[u8]) -> bool {
     ok
 }
 
+/// Invariant: A signed image with a byte after its certificate table is not called signed, as firmware and sbverify refuse it.
+/// Regression: The check read an EFI signature differently from firmware: a certificate table not ending the file, a signer id naming another certificate, other content types, two signers (main b66adefb2)
+/// Owner: domain
 #[test]
 fn an_image_with_a_byte_after_its_signature_is_not_called_signed() {
     // Firmware hashes the byte after the certificate table; Faraday did not.
@@ -80,6 +83,9 @@ fn an_image_with_a_byte_after_its_signature_is_not_called_signed() {
     assert_eq!(pe::check(&longer, &cert).unwrap(), Check::Unreadable);
 }
 
+/// Invariant: A signature whose SignerInfo names another certificate than the one that verifies is by another signer, never valid for that certificate.
+/// Regression: The signer is taken as whichever carried certificate verifies, not the one the SignerInfo names.
+/// Owner: domain
 #[test]
 fn a_signature_naming_another_certificate_is_by_another_signer() {
     let (mut image, cert) = signed();
@@ -91,6 +97,9 @@ fn a_signature_naming_another_certificate_is_by_another_signer() {
     assert_eq!(pe::signer(&image).unwrap(), pe::Signer::Broken);
 }
 
+/// Invariant: A signed image whose signed content type is not Authenticode's SPC_INDIRECT_DATA is unreadable.
+/// Regression: The content type is not checked, so a signature over other content is taken as the image's.
+/// Owner: domain
 #[test]
 fn content_that_is_not_authenticodes_is_unreadable() {
     let (mut image, cert) = signed();
@@ -104,6 +113,9 @@ fn content_that_is_not_authenticodes_is_unreadable() {
     assert_eq!(pe::check(&image, &cert).unwrap(), Check::Unreadable);
 }
 
+/// Invariant: A SignerInfo naming a digest or signature algorithm other than SHA-256 and RSA PKCS1 v1.5 is one this check does not read, while sha256WithRSAEncryption reads as the same signature.
+/// Regression: Another algorithm is read as SHA-256 and RSA, or as a changed file, or sha256WithRSAEncryption is refused.
+/// Owner: domain
 #[test]
 fn a_digest_or_signature_algorithm_firmware_may_read_is_not_read() {
     let (image, cert) = signed();
@@ -127,6 +139,9 @@ fn a_digest_or_signature_algorithm_firmware_may_read_is_not_read() {
     assert_eq!(pe::check(&same, &cert).unwrap(), Check::Valid);
 }
 
+/// Invariant: An image signed with SHA-384 or SHA-1 by sbsign or osslsigncode reads as signed in a way this check does not read, never as changed.
+/// Regression: An image signed with another hash is called changed, or read as SHA-256.
+/// Owner: domain
 #[test]
 fn an_image_signed_with_sha_384_or_sha_1_is_not_read_and_not_changed() {
     let cert = include_bytes!("vectors/cert.sha.der");
@@ -140,6 +155,9 @@ fn an_image_signed_with_sha_384_or_sha_1_is_not_read_and_not_changed() {
     }
 }
 
+/// Invariant: Images signed with SHA-256 by sbsign and osslsigncode check as valid and name their signer.
+/// Regression: A stricter reading refuses the SHA-256 signatures other tools write.
+/// Owner: domain
 #[test]
 fn images_signed_by_other_tools_with_sha_256_still_check() {
     let cert = include_bytes!("vectors/cert.der");
@@ -177,6 +195,9 @@ fn set_table(image: &mut [u8], at: usize, size: usize) {
     image[d + 4..d + 8].copy_from_slice(&(size as u32).to_le_bytes());
 }
 
+/// Invariant: An image whose bytes no longer hash to its signed digest is changed whatever its signer fields say, as firmware refuses it before reading the signer.
+/// Regression: The signer is judged before the image hash, so a changed image with a broken signer reads as unreadable or other.
+/// Owner: domain
 #[test]
 fn a_changed_image_is_changed_whatever_its_signer_says() {
     // Firmware hashes the image with the content's SHA-256 and refuses a
@@ -194,6 +215,9 @@ fn a_changed_image_is_changed_whatever_its_signer_says() {
     assert!(!sbverify_takes("changed", &changed, &cert));
 }
 
+/// Invariant: A certificate table that is not on an 8-byte boundary, or starts inside the last section, makes the image unreadable and its hash not taken.
+/// Regression: The table's place is not checked, so bytes firmware hashes are left out of the image hash.
+/// Owner: domain
 #[test]
 fn a_table_that_is_not_where_firmware_reads_it_is_unreadable() {
     let (image, cert) = signed();
@@ -215,6 +239,9 @@ fn a_table_that_is_not_where_firmware_reads_it_is_unreadable() {
     assert_eq!(pe::signer(&inside).unwrap(), pe::Signer::Broken);
 }
 
+/// Invariant: A SignerInfo whose issuer and serial name another serial number than the certificate's is by another signer, as sbverify refuses it.
+/// Regression: The signer id's serial is not compared with the certificate's.
+/// Owner: domain
 #[test]
 fn a_signer_id_naming_another_serial_is_by_another_signer() {
     let (mut image, cert) = signed();
@@ -231,6 +258,9 @@ fn a_signer_id_naming_another_serial_is_by_another_signer() {
     assert!(!sbverify_takes("serial", &image, &cert));
 }
 
+/// Invariant: A signature with two content-type attributes is unreadable, as sbverify refuses it.
+/// Regression: A second content type attribute is ignored, so the first is taken.
+/// Owner: domain
 #[test]
 fn two_content_type_attributes_are_unreadable() {
     let (mut image, cert) = signed();

@@ -120,6 +120,36 @@ impl BackupFlow {
         f
     }
 
+    /// A way in to a flow of `kind`: the flow shown if it is of that kind, else one beside of that
+    /// kind swapped in, else a new one (in place of a shown flow not begun, or with the shown one
+    /// moved beside). The flow shown is on screen.
+    pub(crate) fn begin(&mut self, kind: Kind) {
+        if self.kind != kind {
+            let fresh = match self.beside.iter().position(|f| f.kind == kind) {
+                Some(at) => self.beside.remove(at),
+                None => BackupFlow::new(kind),
+            };
+            let mut shown = core::mem::replace(self, fresh);
+            self.beside = core::mem::take(&mut shown.beside);
+            self.holds = core::mem::take(&mut shown.holds);
+            if faraday_kernel::StepFlow::begun(&shown) {
+                shown.on_screen = false;
+                self.beside.push(shown);
+            }
+        }
+        self.on_screen = true;
+    }
+
+    /// The flow shown is cancelled: a new one of its kind, not begun, takes its place, with the
+    /// flows beside it and the holds.
+    pub(crate) fn cancel_shown(&mut self) {
+        let mut fresh = BackupFlow::new(self.kind);
+        fresh.beside = core::mem::take(&mut self.beside);
+        fresh.holds = core::mem::take(&mut self.holds);
+        fresh.on_screen = self.on_screen;
+        *self = fresh;
+    }
+
     /// A flow that sets up `count` new vaults for a wallet whose keys are not made yet: it starts
     /// at Bring in the sticks with a stick for each vault and asks nothing about places.
     pub(crate) fn new_setup(count: usize) -> BackupFlow {

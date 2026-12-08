@@ -9,6 +9,7 @@
 
 mod model;
 mod msg;
+pub mod pick;
 mod present;
 mod state;
 mod update;

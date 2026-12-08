@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -1721,7 +1721,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::BackupStick"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The string, its payload and the seed are fixed arrays wiped on drop; a codex32 share record's string is a secret. A fresh set's share list is reserved at its full count before the first share is pushed, so no share is left in a block freed by a reallocation.")],
         limits: &[p("Seeds of 128, 160, 192, 224, 256 or 512 bits."), p("A threshold of 2 to 9, or 0 for the secret alone, and at most 31 strings."), p("A string that does not hold together, or whose checksum fails, is refused with the reason named."), p("A key of words is never split into codex32 strings.")],
         own_calls: &[p("Recovery is from exactly k shares only. Conservative, F90."), p("The set's identifier is the first 20 bits of the master fingerprint, which puts 20 bits of it on every share. Neutral."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-backups-list", "faraday-backup", "faraday-vault-contents", "faraday-spend-backup", "faraday-keygen", "faraday-addresses", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-ots-check"],
+        screens: &["faraday-add-key", "faraday-backups-list", "faraday-backup", "faraday-vault-contents", "faraday-spend-backup", "faraday-keygen", "faraday-addresses", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-ots-check", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {

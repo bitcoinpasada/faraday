@@ -135,11 +135,26 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::electrum(fp).into())
     }
 
+    /// Files' Load the wallet: Restore begins again on the description the file holds.
+    #[must_use]
+    pub fn restore_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {
         Msg::CoreImport(faraday_kernel::FlowMsg::Own(
             faraday_core_import::Press::File(id).into(),
+        ))
+    }
+
+    /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
+    /// progress resumes, and the flow opens its page (refused in Practice).
+    #[must_use]
+    pub fn back_up_secure_boot() -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Begin(faraday_backup_flow::Kind::SecureBoot),
         ))
     }
 }
@@ -187,6 +202,9 @@ pub enum Out {
     Slot(faraday_restore::Slot),
     /// A secret for the Secret out sheet: a silent payments wallet's scan key or `sp()` descriptor.
     Secret(Box<faraday_kernel::SecretOut>),
+    /// Lock now, with no Lock sheet: the backup flow's **Lock and write**, whose card is the
+    /// sheet's lists, resumes on the other side of the lock (BACKUP-FLOW §4.5).
+    Lock,
 }
 
 /// What a press on a child's page sends.

@@ -128,12 +128,17 @@ fn other_control<A: Pressed>(
 }
 
 /// Draws the forms shown first, then Other forms: its text button with its chevron, or, once
-/// opened, its rows. With no other form there is no Other forms. Returns the height.
+/// opened, its rows. With no other form there is no Other forms; with no form shown first the
+/// other forms are the list, drawn as rows with no Other forms above them (a sheet-only opener
+/// keeps its button). Returns the height.
 pub fn draw<A: Pressed>(
     m: &WaysInModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
+    if m.first.is_empty() && !m.sheet_only && !m.others.is_empty() {
+        return rows(ui, (x, y, w), &m.others);
+    }
     let cy = y + rows(ui, (x, y, w), &m.first);
     if m.others.is_empty() {
         return cy - y;
@@ -197,5 +202,29 @@ mod tests {
             draw(&model, ui, (0.0, 0.0, 320.0));
         });
         assert_eq!(out.hits.len(), 2);
+    }
+
+    /// Invariant: With no form shown first, the other forms are the list itself: their rows take a press at once, with no Other forms button to open first.
+    /// Regression: Check a backup, whose forms are all under Other forms, showing only Other forms and Cancel, with Krux code a press deeper.
+    /// Owner: kit
+    #[test]
+    fn no_first_forms_draws_the_others_as_the_list() {
+        let model = |sheet_only| WaysInModel::<P> {
+            first: Vec::new(),
+            others: vec![way("SeedQR", 2), way("Krux code", 3)],
+            other_label: Shown::plain("Other forms"),
+            other_open: false,
+            sheet_only,
+            open_others: P(9),
+        };
+        let mut hits = Vec::new();
+        for sheet_only in [false, true] {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(&model(sheet_only), ui, (0.0, 0.0, 320.0));
+            });
+            hits.push(out.hits.len());
+        }
+        assert_eq!(hits, [2, 1]);
     }
 }

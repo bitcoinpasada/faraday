@@ -515,6 +515,7 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     match out {
         R::Camera(on) => Route::Up(Out::Camera(on)),
         R::Left => Route::Up(Out::Leave(faraday_kernel::Ending::Left)),
+        // quiet: no press: the randomness feature's report of what it used.
         R::Used { .. } => Route::Drop,
     }
 }
@@ -661,6 +662,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
 /// does not show the sheet (`built::SECURE_BOOT`), so each ask is dropped until it does.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
+        // quiet: no press: the sheet is not shown while the feature is not built.
         faraday_secure_boot::Out::Made(..)
         | faraday_secure_boot::Out::BackUp
         | faraday_secure_boot::Out::SetTime => Route::Drop,

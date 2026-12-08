@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -223,22 +223,20 @@ always stands in the sheet. The enlarged viewfinder is not built.
 
 ### Where it stands, for the change of page
 
-The pane's place is a rectangle the motion store keeps, never an image: the pane container glides
-the session pane from its last place to its new one (`Parts::glide`, `MenuPageModel::glide`,
-`Ui::glide_rect` keeping a `Motion::Glide`, 04 §8.1), which stands for `main`'s `Ui::pane`, the
-rectangle each drawing of the pane reported. Where a flow's pair stands, the step-flow template's
-Your choices or, while the open step is a pick, the pick's rows, are the pane's place. A page
-without the pane, a flow with no pair and a measuring draw have none. A change into or out of a
-flow glides the pane between the two places, and a change of menu page does not: the pane stands
-at the same place on every menu page side by side (`docs/HUB-LAYOUT.md`; owner, 2026-11-26,
-after `main`'s frozen commit, where a change of page glided it between any two places,
-`docs/MOTION.md` §3.5). A place is only a rectangle, and a frame drawn while a secret was typed or
-shown keeps no image to glide from (04 V19).
-
-**Open:** every page gives `glide: None`, and a glide entry is keyed by the page's anchor and
-dropped by a frame that does not draw it (04 K11), so a glide cannot cross a change of page until
-the motion store keeps the pane's place across pages (a change to 04 §8.1); the step-flow template
-reports no place and does not glide; the page turn itself is open (04 §8.3).
+The pane's place is a rectangle, never an image: the pane container (a menu page's pane) and the
+step-flow template (a flow's Your choices) report it with `Ui::session_pane_at`, under one anchor
+that no page owns (`motion::PANE_MENU`, `PANE_FLOW`, 04 §8.1), and it stands for `main`'s `Ui::pane`.
+The runtime reads it from the last frame and the new one at a change of page
+(`motion::pane_glide`) and, with the two frames' pixels, draws the pane between the places
+(`Canvas::blend_shifted`, the eased lerp of the two places, `docs/HUB-LAYOUT.md` §3). Where a
+flow's pair stands, the step-flow template's Your choices is the pane's place. A page without the
+pane, a flow with no pair and a measuring draw have none. A change into or out of a flow glides
+the pane between the two places, and a change of menu page does not: the pane stands at the same
+place on every menu page side by side (`docs/HUB-LAYOUT.md`; owner, 2026-11-26, after `main`'s
+frozen commit, where a change of page glided it between any two places, `docs/MOTION.md` §3.5).
+A frame drawn while a secret was typed or shown keeps no image to glide from (04 V19): the change
+from it shows the new page at once. The glide within a page (the pair moving as Guide's pane comes
+or the window changes) is the container's `Ui::glide_rect`, keyed under the page.
 
 ## 3. The phone and the Pi
 

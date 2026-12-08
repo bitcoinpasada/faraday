@@ -75,6 +75,12 @@ pub struct Restore {
     pub(crate) field: faraday_text_field::State,
     /// Why the xpub typed was not taken: under the field.
     pub(crate) field_note: Option<crate::NotRead>,
+    /// Files' Load the wallet: the file's bytes asked of the session, a late answer dropped.
+    pub(crate) reading: faraday_kernel::Waiting,
+    /// A whole description of another network waits for the session's `Follow`.
+    pub(crate) following: bool,
+    /// After `Moves`: the description the next lock carries to the build in the new mode.
+    pub(crate) moved: Option<crate::follow::Kept>,
 }
 
 /// What Keys' typed field takes.
@@ -284,6 +290,9 @@ impl Restore {
                 faraday_text_field::Rules::any().capped(FIELD_MOST),
             ),
             field_note: None,
+            reading: faraday_kernel::Waiting::default(),
+            following: false,
+            moved: None,
         }
     }
 

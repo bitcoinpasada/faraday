@@ -24,10 +24,15 @@ impl Feature for App {
 
     fn update(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         let shown = state.frame().nav().shown();
-        let effects = step(state, msg, cx);
+        let mut effects = step(state, msg, cx);
         if state.frame().nav().shown() != shown {
             state.put_keyboard_away();
             state.forget_after_visit();
+            // Settings left for another page than the one that asked for Set the time: the sign
+            // sheet kept for the way back goes (F63).
+            if state.forget_after_set_time() {
+                effects = effects.out(Top::VaultsLeft);
+            }
         }
         tell_shown(state);
         effects.and(tell_on_top(state, cx))
@@ -139,6 +144,29 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
                 if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
             {
                 step(state, Msg::Open(page), cx)
+            }
+            _ => Effects::none(),
+        },
+        Msg::SetTimeAndBack => {
+            let shown = state.frame().nav().shown();
+            state.set_time_from(shown);
+            step(
+                state,
+                Msg::Open(Page::Settings(faraday_settings::Page::Settings)),
+                cx,
+            )
+        }
+        // Set the time done while Settings is still shown: the page that asked is shown again,
+        // by the way back it was left by (F63).
+        Msg::SetTimeDone => match state.take_after_set_time() {
+            Some(page) if matches!(state.frame().nav().shown(), Page::Settings(_)) => {
+                let left = state.parts().1.nav_mut().back();
+                let fx = left_settings(left, state);
+                if state.frame().nav().shown() == page {
+                    fx
+                } else {
+                    fx.and(step(state, Msg::Open(page), cx))
+                }
             }
             _ => Effects::none(),
         },
@@ -340,6 +368,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
+        // quiet: no press: the device app has no strip to load a sample.
         Out::Sample(_) => Route::Drop,
         // A flow that ends lands on the page it was first begun from.
         Out::Leave(_) => Route::To(Msg::Leave),
