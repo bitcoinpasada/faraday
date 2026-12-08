@@ -6500,6 +6500,7 @@ screens = [
   "faraday-transfer",
 ]
 functions = [
+  "app/features/faraday-decode/src/flow.rs::DecodeFlow::transaction_hex",
   "core/faraday-psbt/src/transaction.rs::read_raw",
   "core/faraday-psbt/src/transaction.rs::decode",
   "core/faraday-psbt/src/transaction.rs::wrap_raw",

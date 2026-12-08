@@ -57,6 +57,7 @@ mod multisig_setup;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod public_codes;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]
@@ -64,6 +65,7 @@ mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
 mod rotation_turns;
+mod seed_compare;
 mod signer_check;
 mod silent;
 mod spend_review;
@@ -75,6 +77,7 @@ mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vault_file_offers;
 mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
@@ -2522,10 +2525,11 @@ fn in_make_a_wallet(run: &mut Run) -> bool {
     has(run, &create_flow(faraday_present::FlowPress::Back))
 }
 
-/// Make a new wallet opened by Home's tile, with its kind and backup chosen and a key opened on
-/// the card for the first slot, a passphrase typed into the card's pair.
-fn a_key_on_the_card_with_a_passphrase_typed() -> Run {
+/// Make a new wallet opened by Home's tile, with its kind and backup chosen, the making standing
+/// on the first slot, 12 words chosen and four rolls typed on the keyboard.
+fn a_key_on_the_card_with_rolls_typed() -> Run {
     use faraday_create::{NewKind, Press as C};
+    use faraday_key_making::Press as M;
     let mut run = Run::start();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
@@ -2533,7 +2537,7 @@ fn a_key_on_the_card_with_a_passphrase_typed() -> Run {
     for press in [
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
-        C::KeyOnCard(0),
+        C::Making(M::Words(12)),
     ] {
         run.rest();
         let press = create_press(press);
@@ -2541,19 +2545,20 @@ fn a_key_on_the_card_with_a_passphrase_typed() -> Run {
         run.touch(&press);
     }
     run.rest();
-    run.typed("typed passphrase");
+    run.typed("1234");
     run
 }
 
-/// Invariant: Leaving Make a new wallet by Home empties the key being made on the card: coming back to the creation, the card is put away with what was typed in it, and the key is opened afresh.
-/// Regression: The key-on-card's card was not dropped when the page was left, so a card opened with a passphrase typed in it was still open, and drawn, when the person came back.
+/// Invariant: Leaving Make a new wallet by Home empties the key being made on the card: coming back to the creation, the making stands again fresh on the slot, with no count chosen and nothing of what was typed, and no New key over it.
+/// Regression: The key-on-card's making was not dropped when the page was left, so the rolls typed in it were still there, and drawn, when the person came back; or the slot came back with nothing to make its key.
 /// Owner: app
 #[test]
 fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
-    let mut run = a_key_on_the_card_with_a_passphrase_typed();
-    let away = create_press(faraday_create::Press::CardAway);
-    run.scroll_to(&away);
-    assert!(has(&run, &away), "the key's card is open");
+    use faraday_key_making::Press as M;
+    let mut run = a_key_on_the_card_with_rolls_typed();
+    let make = create_press(faraday_create::Press::Making(M::Finish));
+    run.scroll_to(&make);
+    assert!(has(&run, &make), "Make the words is drawn");
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -2562,10 +2567,17 @@ fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
     ))));
     run.rest();
     assert!(in_make_a_wallet(&mut run), "the creation is resumed");
-    assert!(!has(&run, &away), "the card is put away");
+    let twelve = create_press(faraday_create::Press::Making(M::Words(12)));
+    run.scroll_to(&twelve);
+    assert!(has(&run, &twelve), "the making stands again");
+    run.scroll_to(&make);
+    assert!(
+        !has(&run, &make),
+        "no count is chosen, so no Make the words"
+    );
     let open = create_press(faraday_create::Press::KeyOnCard(0));
     run.scroll_to(&open);
-    assert!(has(&run, &open), "the slot offers a key on the card again");
+    assert!(!has(&run, &open), "no New key over the making");
 }
 
 /// Invariant: The idle lock holds off while a new wallet's key is kept nowhere: the idle time passes with the flow still up, no warning sheet and the device on; once the creation is cancelled the idle warning comes before the lock.

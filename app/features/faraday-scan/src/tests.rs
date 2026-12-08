@@ -909,6 +909,48 @@ fn qr_foot(s: &State, view: &TestView) -> Vec<Press> {
     })
 }
 
+/// Invariant: A Lightning node id's sheet and a silent payments address's sheet each keep their one code as a picture named for what it holds, written to the Outbox with no hold, and offer no picture past the one code or for a secret.
+/// Regression: Only a wallet's descriptor had a picture; the node id and the silent payments address were codes with none.
+/// Owner: app
+#[test]
+fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
+    use faraday_kernel::session::Change;
+    use faraday_kernel::shared::AnyChange;
+    use faraday_kernel::{CodeOf, NodeKind};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let id = "02".to_owned() + &"ab".repeat(32);
+    for (of, text, name) in [
+        (
+            CodeOf::NodeId(NodeKind::Lnd),
+            id.as_str(),
+            "lightning-02ababab.png",
+        ),
+        (
+            CodeOf::SilentAddress([1, 2, 3, 4]),
+            "sp1qqexample",
+            "silent-01020304.png",
+        ),
+    ] {
+        let mut s = started(&view);
+        let show = crate::QrShow::public(of, faraday_text::Text::of(text));
+        let _ = <Scan as Feature>::update(&mut s, Msg::Show(show), &cx);
+        assert!(qr_foot(&s, &view) == vec![Press::QrPng, Press::QrDone]);
+        let mut fx = seen(<Scan as Feature>::update(
+            &mut s,
+            Msg::Press(Press::QrPng),
+            &cx,
+        ));
+        let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+        let AnyChange::Session(Change::PutOutbox(put)) = any else {
+            panic!("a write to the Outbox");
+        };
+        assert_eq!(put.name.as_str(), name);
+        assert!(put.secret.is_none());
+        assert!(put.bytes.expose().starts_with(b"\x89PNG"));
+    }
+}
+
 /// Invariant: A wallet's descriptor shown as one static code offers PNG: its press puts `{stem}-descriptor.png` in the Outbox as public, a PNG labelled with the wallet's shape, its keys, the checksum and that it is public, and the Outbox's answer is told; codes in turn, a secret and a value with no picture's words offer no PNG, and a press with none on offer writes nothing.
 /// Regression: PNG is offered on a secret or on codes in turn (where `main` offered it only for one code of public content), the picture goes out under a hold or a wrong name, or a press writes a file the sheet did not offer.
 /// Owner: app

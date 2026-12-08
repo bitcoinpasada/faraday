@@ -324,15 +324,24 @@ rule's reach is written down):
   `QrShow::public`: the address whole under the code, the keys' code
   alone, one plain code with no format choice; Back and Escape put the
   sheet away (`app/composites/faraday-device/src/update.rs`, `code`).
-  The receive address rows have no page on `next` yet. Create's Check
+  Silent payments' address row is pressable the same way
+  (`CodeOf::SilentAddress(fp)`: the address whole in groups of four
+  under the code, the sheet's picture `silent-{fp}.png` titled "Silent
+  payment address · {fp}"), and so is Decode's **Show as QR** under a
+  transaction taken apart (`CodeOf::Transaction`: the hex as text, the
+  formats a wallet reads text in, no picture). The receive address rows
+  have no page on `next` yet. Create's Check
   draws the made wallet's descriptor row (`Block::Summary`), and a
   press goes up as Create's `Out::Code`
   (`CodeOf::Descriptor(wallet)` and the descriptor with its checksum);
   the sheet is titled with the wallet's name, shows the descriptor
   whole under the code and offers the formats a wallet reads it in.
-- **Lightning node key** (row 4): **Show as QR** and **PNG**, a row of
-  their own under **Node id**, before **Made**; on a small panel under
-  the id, as a GPG key's rows put them.
+- **Lightning node key** (row 4): **Show as QR**, a row of their own
+  under **Node id**; on a small panel under the id, as a GPG key's rows
+  put them. On `next` the node id is `CodeOf::NodeId(kind)`, and the
+  sheet carries the **PNG** (`lightning-{first 8 hex}.png`, titled
+  "Lightning node id", with the node's kind and "Public: names the node,
+  spends nothing"), not the page.
 - **A recovery sheet's page** (row 5): **Show as QR** and **PNG** in the
   page's actions, under **Descriptor** and its note, as a GPG key's page
   puts its codes.

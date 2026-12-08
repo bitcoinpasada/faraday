@@ -706,6 +706,13 @@ impl LightningFlow {
                 value: Shown::made(hex(node.public())),
                 mono: true,
             });
+            blocks.push(Block::Buttons(vec![node_button(
+                self,
+                view,
+                Shown::plain(s.show_as_qr),
+                Style::Outlined,
+                LightningPress::Code,
+            )]));
             let show = node_button(
                 self,
                 view,

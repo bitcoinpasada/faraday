@@ -22,14 +22,20 @@ const BIP84_RECEIVE: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 
 /// What the screen draws that a person presses (label, what a press offers) or reads (label and
 /// value).
-struct Drawn {
-    controls: Vec<(String, Offered<PressOf<SeedChecks>>)>,
-    facts: Vec<(String, String)>,
+pub(crate) struct Drawn {
+    pub(crate) controls: Vec<(String, Offered<PressOf<SeedChecks>>)>,
+    pub(crate) facts: Vec<(String, String)>,
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
-    headings: Vec<String>,
+    pub(crate) headings: Vec<String>,
     /// The refusal lines, in the error role under what they refuse.
-    refused: Vec<String>,
+    pub(crate) refused: Vec<String>,
+    /// The fields drawn: the label and the text in view.
+    pub(crate) fields: Vec<(String, String)>,
+    /// The lines in the good tone, the error tone and the warning tone.
+    pub(crate) good: Vec<String>,
+    pub(crate) lost: Vec<String>,
+    pub(crate) cautions: Vec<String>,
     /// The words drawn in the wrong tone, and the cell the caret stands in.
     wrong: Vec<String>,
     caret: Option<usize>,
@@ -39,7 +45,7 @@ struct Drawn {
     exposed: Vec<String>,
 }
 
-fn drawn(state: &State, view: &TestView) -> Drawn {
+pub(crate) fn drawn(state: &State, view: &TestView) -> Drawn {
     view.showing(|view, show| {
         let card = ShowFlow::card(state.inner(), view, show);
         let mut d = Drawn {
@@ -52,6 +58,10 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             caret: None,
             codes: Vec::new(),
             exposed: Vec::new(),
+            fields: Vec::new(),
+            good: Vec::new(),
+            lost: Vec::new(),
+            cautions: Vec::new(),
         };
         for b in &card.0 {
             match b {
@@ -121,6 +131,15 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
                 Block::Refused(r) => d.refused.push(r.as_str().to_owned()),
+                Block::Field(m) => d.fields.push((
+                    m.label
+                        .as_ref()
+                        .map_or_else(String::new, |l| l.as_str().to_owned()),
+                    m.text.as_str().to_owned(),
+                )),
+                Block::Good(c) => d.good.push(c.text.as_str().to_owned()),
+                Block::Lost(c) => d.lost.push(c.text.as_str().to_owned()),
+                Block::Caution(c) => d.cautions.push(c.text.as_str().to_owned()),
                 _ => {}
             }
         }
@@ -190,7 +209,7 @@ fn begun(view: &TestView, for_check: bool) -> State {
     s
 }
 
-fn fact<'a>(d: &'a Drawn, label: &str) -> Option<&'a str> {
+pub(crate) fn fact<'a>(d: &'a Drawn, label: &str) -> Option<&'a str> {
     d.facts
         .iter()
         .find(|(l, _)| l == label)
