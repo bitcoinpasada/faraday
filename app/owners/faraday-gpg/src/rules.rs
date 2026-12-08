@@ -112,6 +112,30 @@ pub fn local_secs(unix: u64, zone_min: Option<i16>) -> u64 {
     u64::try_from(at).unwrap_or(0)
 }
 
+/// A Unix time as the sheet reads it: the person's date and time of day, then the zone as
+/// `UTC+02:00` (`main`'s `now_local_text` and `tz_offset_text`); with no zone chosen the clock
+/// reads in UTC and says `UTC`.
+pub fn clock_reading(unix: u64, zone_min: Option<i16>) -> Text {
+    let local = local_secs(unix, zone_min);
+    let (y, m, d) = faraday_crypto::date::civil_from_days((local / 86_400) as i64);
+    let rest = local % 86_400;
+    let (h, min, sec) = (rest / 3600, (rest / 60) % 60, rest % 60);
+    match zone_min {
+        Some(z) => {
+            let sign = if z < 0 { '-' } else { '+' };
+            let abs = z.unsigned_abs();
+            Text::formatted(format_args!(
+                "{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{sec:02} UTC{sign}{:02}:{:02}",
+                abs / 60,
+                abs % 60
+            ))
+        }
+        None => Text::formatted(format_args!(
+            "{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{sec:02} UTC"
+        )),
+    }
+}
+
 /// The name a key's public file is filed under, `{stem}.asc`: the user ID's name part, lower
 /// case with dashes, and the fingerprint's last eight digits (`main`'s `file_stem`).
 pub fn file_stem(user_id: &str, fp: &[u8; 20]) -> Text {

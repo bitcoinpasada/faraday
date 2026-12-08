@@ -180,32 +180,31 @@ fn more<'s, R: Pressed>(
     })
 }
 
-/// The guide's place of a destination: its page, or none where it has none written (the
-/// contents then).
-fn guide_key(dest: Option<Dest_>) -> &'static str {
-    match dest {
-        Some(Dest_::Home) => "home",
-        Some(Dest_::Check) => "check",
-        Some(Dest_::Wallets) => "wallets",
-        Some(Dest_::Files) => "files",
-        Some(Dest_::Vaults) => "vaults",
-        Some(Dest_::Tools) => "tools",
-        Some(Dest_::Settings) => "settings",
-        None => "",
+/// The guide key of a page: its lead section, or none where the page has no guide page (the
+/// contents open then). The Demo's own exhaustive match, over its own pages: the pages it shares
+/// with the device name their keys in `faraday_device::frame`, and the transfer is its own.
+fn guide_key(page: Page, view: &View<'_>) -> &'static str {
+    match page {
+        Page::Device(page) => faraday_device::frame::page_key(page, view),
+        Page::Transfer => "transfer",
+        Page::Vaults(page) => faraday_device::frame::vaults_key(page),
+        Page::Settings(page) => faraday_device::frame::settings_key(page),
+        Page::SelfTestFailed => "",
     }
 }
 
-/// Where the guide stands for the page on show: the step's own section where the page's flow has
-/// one, else the destination's page; and whether the page leaves the supporting pane's place
-/// free (`docs/LAYOUT.md` section 6). The ? and the root's follows both read it, so they never
-/// disagree.
+/// Where the guide stands for the page on show: the open step's own section where the page's flow
+/// has one, else the page's lead section, else the contents; and whether the page leaves the
+/// supporting pane's place free (`docs/LAYOUT.md` section 6). The ? and the root's follows both
+/// read it, so they never disagree.
 #[must_use]
-pub fn guide_spot(app: &OnlineApp, page: Page) -> (&'static str, bool) {
+pub fn guide_spot(app: &OnlineApp, page: Page, view: &View<'_>) -> (&'static str, bool) {
     let (part, keeps) = match page {
         Page::Device(p) => (app.device().guide_part(p), app.device().keeps_pane(p)),
         _ => (None, false),
     };
-    (part.unwrap_or_else(|| guide_key(under(page))), !keeps)
+    let key = part.unwrap_or_else(|| guide_key(page, view));
+    (faraday_device::frame::guide_resolve(key), !keeps)
 }
 
 /// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
@@ -242,6 +241,20 @@ pub fn frame_model<'s, R: Pressed>(
             bar: !matches!(dest, Dest_::Check | Dest_::Settings),
         }
     };
+    // Guide in the rail and the sidebar, under the divider, opens as the bar's ? does.
+    let spot = guide_spot(app, page, view);
+    let guide_dest = || {
+        let press = Press::Device(faraday_device::frame::guide_open(view, spot.0, spot.1));
+        Dest {
+            icon: Icon::Help.into(),
+            label: Shown::plain(s.compact_guide),
+            offered: offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view),
+            current: false,
+            badge: Badge::None,
+            flows: 0,
+            bar: false,
+        }
+    };
     let all = [
         (Dest_::Home, Icon::House, s.compact_home),
         (Dest_::Check, Icon::Verify, s.compact_check),
@@ -262,7 +275,9 @@ pub fn frame_model<'s, R: Pressed>(
                     dests: top.iter().copied().map(dest_of).collect(),
                     many: many(),
                 },
-                under: under.iter().copied().map(dest_of).collect(),
+                under: std::iter::once(guide_dest())
+                    .chain(under.iter().copied().map(dest_of))
+                    .collect(),
                 foot: Vec::new(),
                 button: None,
                 mark: true,
@@ -274,7 +289,12 @@ pub fn frame_model<'s, R: Pressed>(
                 w: SIDEBAR_W,
                 raised: true,
                 suffix: NameSuffix::Demo,
-                tabs: all.iter().copied().map(dest_of).collect(),
+                tabs: all
+                    .iter()
+                    .copied()
+                    .map(dest_of)
+                    .chain(std::iter::once(guide_dest()))
+                    .collect(),
                 many: many(),
                 // Scan has no press here yet: drawn dimmed, taking none.
                 scan: ButtonModel {
@@ -329,13 +349,9 @@ pub fn frame_model<'s, R: Pressed>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
-            tools: faraday_device::frame::guide_tool(
-                view,
-                show,
-                guide_spot(app, page).0,
-                guide_spot(app, page).1,
-                |p| lift(Press::Device(p)),
-            )
+            tools: faraday_device::frame::guide_tool(view, show, spot.0, spot.1, |p| {
+                lift(Press::Device(p))
+            })
             .into_iter()
             .collect(),
             more: more(app, view, s, small, lift),
