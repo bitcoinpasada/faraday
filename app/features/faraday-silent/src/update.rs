@@ -189,9 +189,12 @@ impl Silent {
         let record = if n.is_empty() || d.is_empty() {
             None
         } else {
-            dns_record(n, d, address.as_str())
-                .ok()
-                .map(|r| (Text::fill("\u{20bf}{}@{}", &[n, d]), Text::of(r.as_str())))
+            dns_record(n, d, address.as_str()).ok().map(|r| {
+                (
+                    Text::fill(faraday_strings::EN.silent_dns_reads_as, &[n, d]),
+                    Text::of(r.as_str()),
+                )
+            })
         };
         Dns {
             name_bad,
@@ -826,7 +829,17 @@ impl StepFlow for Silent {
                     (!usable).then_some(Refusal::NoAddress)
                 }
             }
-            Press::DescriptorOut => view.mode.practice.then_some(Refusal::Practice),
+            // A key waiting for its backup, or a record a loaded key contradicts, goes out by no
+            // tool; an unchecked record is left to the press, which names the key to load.
+            Press::DescriptorOut => {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else {
+                    shown
+                        .is_none_or(|s| s.held || s.check == Some(RecordCheck::Differs))
+                        .then_some(Refusal::NoAddress)
+                }
+            }
             Press::ScanVault => {
                 if view.mode.practice {
                     Some(Refusal::Practice)

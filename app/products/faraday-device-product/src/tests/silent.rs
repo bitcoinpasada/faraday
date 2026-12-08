@@ -5,7 +5,9 @@
 use faraday_present::{FlowPress, Pressed as _};
 use faraday_strings::EN;
 
-use super::{Run, go_to, has, open_keys_page, with_the_key_loaded, with_typed_at};
+use super::{
+    Run, go_to, has, new_key_locked_in, open_keys_page, with_the_key_loaded, with_typed_at,
+};
 use crate::{AppPress, Press};
 
 /// A press of the Silent payments page.
@@ -93,6 +95,43 @@ fn the_descriptor_out_opens_the_secret_sheet() {
             .iter()
             .any(|t| t == EN.silent_a_silent_payments_descriptor),
         "the sheet is titled by the descriptor: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: A key waiting for its backup gives no sp() descriptor: its press opens no Secret out sheet and the page says why, as Scan key out beside it does; a backed-up key's press opens the sheet.
+/// Regression: The descriptor, which makes the key's address, went out through the Secret out sheet before the key's backup, while the scan key and the record file were held back.
+/// Owner: app
+#[test]
+fn a_key_waiting_for_its_backup_gives_no_descriptor() {
+    // The typed key is backed up; the one New key makes waits for its backup.
+    let mut run = with_the_key_loaded();
+    new_key_locked_in(&mut run);
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::Silent);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Silent(FlowPress::Own(faraday_silent::Press::Key(fp)))
+            ))) if fp.to_hex() != *b"bf459b98"
+        )
+    });
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
+    run.rest();
+    run.touch_where(|p| *p == own(faraday_silent::Press::DescriptorOut));
+    run.rest();
+    assert!(
+        !run.texts()
+            .iter()
+            .any(|t| t == EN.silent_a_silent_payments_descriptor),
+        "no Secret out sheet opens for a key waiting for its backup: {:?}",
+        run.texts()
+    );
+    assert!(
+        run.texts().iter().any(|t| t == EN.silent_no_address),
+        "the page says why the descriptor is refused: {:?}",
         run.texts()
     );
 }

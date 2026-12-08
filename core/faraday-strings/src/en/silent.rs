@@ -106,6 +106,8 @@ macro_rules! words_silent {
     silent_dns_name: "Name",
     /// Field label in `dns_card`.
     silent_dns_domain: "Domain",
+    /// Text in `dns_card`: the name as it reads. `{}`: the name, the domain
+    silent_dns_reads_as: "\u{20bf}{}@{}",
     /// Error in `dns_card`.
     silent_dns_invalid: "Not a valid DNS name",
     /// Button in `dns_card`.

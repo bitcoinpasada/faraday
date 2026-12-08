@@ -19,9 +19,9 @@ mod core_wallet;
 #[cfg(test)]
 mod device_own;
 mod held;
-mod silent;
 mod lock_truth;
 mod remove_keys;
+mod silent;
 
 struct NoWake;
 
@@ -1918,11 +1918,17 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
 /// Owner: app
 #[test]
 fn new_key_is_walked_to_lock_in_by_presses_alone() {
+    let mut run = with_the_key_loaded();
+    new_key_locked_in(&mut run);
+}
+
+/// New key walked to its Lock in by presses alone, on twelve words of mixed coin flips: the key
+/// it makes is in the session, waiting for its backup.
+fn new_key_locked_in(run: &mut Run) {
     use faraday_key_making::{Press as M, Way};
     use faraday_keygen::Press as P;
     use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    open_keys_page(run, faraday_kernel::Tool::NewKey);
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
     }));
@@ -1944,10 +1950,11 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
             KeysPress::KeyGen(p),
         )))
     };
-    let tails = on_card(FlowPress::Own(P::Making(M::Flip(false))));
-    run.scroll_to(&tails);
-    for _ in 0..128 {
-        run.touch(&tails);
+    // Mixed flips: all tails make a published sample, which the Published words caution stops.
+    let flip = |heads: bool| on_card(FlowPress::Own(P::Making(M::Flip(heads))));
+    run.scroll_to(&flip(false));
+    for i in 0..128u32 {
+        run.touch(&flip(i.wrapping_mul(2_654_435_761) >> 31 == 1));
     }
     run.rest();
     let next = on_card(FlowPress::continue_hit());
@@ -1957,6 +1964,7 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
     let lock = on_card(FlowPress::Own(P::Lock));
     run.scroll_to(&lock);
     run.touch(&lock);
+    run.rest();
 }
 
 /// Vanity on the loaded key, its search on the account dial for `bc1q` and one character begun.

@@ -300,7 +300,7 @@ impl Silent {
 
     /// The address's DNS record: a name and a domain, and once both are filled and valid the name
     /// as it reads and the record line. A part that is not a valid DNS name has its line under
-    /// its box. While the key waits for its backup the address is held back, and so is its record.
+    /// its box. Drawn only beside an address, so never while the key waits for its backup.
     fn dns_blocks<'s>(
         &'s self,
         view: &View<'s>,
@@ -360,13 +360,7 @@ impl Silent {
                 }),
             }));
         }
-        if shown.held {
-            blocks.push(Block::Fact {
-                label: Said::plain(s.glance_back_up_before),
-                value: Said::plain(""),
-                mono: false,
-            });
-        } else if let Some((human, record)) = &shown.dns.record {
+        if let Some((human, record)) = &shown.dns.record {
             blocks.push(Block::Fact {
                 label: Said::made(human.clone()),
                 value: Said::plain(""),
