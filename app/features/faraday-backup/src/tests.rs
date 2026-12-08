@@ -256,7 +256,13 @@ fn on_past_an_item_needs_it_done_except_the_templates_and_the_envelopes() {
         flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
         Some(Refusal::NotDone)
     ));
-    assert!(matches!(flow.forward(&cx), Err(Refusal::NotDone)));
+    // Its Continue is Check my copy, which opens the check and leaves the item to do.
+    assert!(flow.forward(&cx).is_ok());
+    assert!(!flow.rows()[1].done);
+    assert!(matches!(
+        flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
+        Some(Refusal::NotDone)
+    ));
     let _ = flow.own(Own::Copied { seed: 0 }, &cx);
     assert!(flow.refuses(&Own::Next(Item::Copy(0)), &cx.view).is_none());
     assert!(flow.forward(&cx).is_ok());

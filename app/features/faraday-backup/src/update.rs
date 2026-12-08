@@ -209,6 +209,14 @@ impl StepFlow for BackUp {
                     }
                     return Ok(self.kef_forward(cx));
                 }
+                // Check my copy, and a passphrase's Compare, are a copy item's Continue (and
+                // Enter) until it is done.
+                if let Some(of) = self.open_copy()
+                    && !self.rows().get(n).is_some_and(|r| r.done)
+                {
+                    self.copy_forward(of, cx);
+                    return Ok(FlowFx::<BackUp>::none());
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -229,6 +237,11 @@ impl StepFlow for BackUp {
                 Some(Item::KefCode(_)) if self.kef().working() => Onward::Hidden,
                 Some(Item::KefCode(_)) if self.kef_onward() != Some(KefOnward::Item) => {
                     Onward::of(self.kef_refusal(view))
+                }
+                Some(item) if self.copy_onward(item) => Onward::Ready,
+                // The words are compared as the last is typed: the check has no Continue.
+                Some(Item::Copy(i)) if self.copy().check(crate::copy::Of::Words(i)).is_some() => {
+                    Onward::Hidden
                 }
                 Some(item) => Onward::of(self.next_refusal(item)),
                 None => Onward::Hidden,
@@ -390,7 +403,13 @@ impl StepFlow for BackUp {
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
             | Own::PartChecked { .. }
-            | Own::Kef(_) => None,
+            | Own::Kef(_)
+            | Own::CopyShow
+            | Own::CopyKey(_)
+            | Own::CopyPick(_)
+            | Own::CopyAt(_)
+            | Own::CopyPass(_)
+            | Own::CopyClear => None,
         }
     }
 
@@ -593,6 +612,41 @@ impl BackUp {
             }
             Own::Cleared(gate) => {
                 self.c32_cleared(gate);
+                let place = self
+                    .open_copy()
+                    .and_then(|of| self.copy_place(of, &cx.view));
+                self.copy_mut().cleared(gate, place, cx);
+                FlowFx::<BackUp>::none()
+            }
+            // The seed or passphrase shows only once the device check has cleared the press.
+            Own::CopyShow => match self.open_copy() {
+                Some(of) if self.copy_mut().press_show(of) => {
+                    FlowFx::<BackUp>::none().out(Out::Reveal(crate::copy::Copy::gate()))
+                }
+                _ => FlowFx::<BackUp>::none(),
+            },
+            Own::CopyKey(key) => {
+                self.copy_key(key, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyPick(n) => {
+                self.copy_grid(faraday_word_grid::Msg::Pick(n), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyAt(to) => {
+                self.copy_grid(faraday_word_grid::Msg::Place(to), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyPass(press) => {
+                if let Some(of) = self.open_copy()
+                    && let Some(check) = self.copy_mut().check_mut(of)
+                {
+                    check.pass_press(press, cx);
+                }
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyClear => {
+                self.copy_mut().clear(false);
                 FlowFx::<BackUp>::none()
             }
             Own::SetK(d) => self.set_action(SetAction::K(d)),

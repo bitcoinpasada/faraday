@@ -835,6 +835,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-copy-check",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
@@ -853,6 +854,7 @@ dependencies = [
  "faraday-text",
  "faraday-text-field",
  "faraday-vault",
+ "faraday-word-grid",
 ]
 
 [[package]]
@@ -1067,6 +1069,21 @@ dependencies = [
  "faraday-vault",
  "faraday-ways-in",
  "faraday-word-grid",
+]
+
+[[package]]
+name = "faraday-copy-check"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-pass-field",
+ "faraday-port",
+ "faraday-strings",
+ "faraday-text",
+ "faraday-word-grid",
+ "zeroize",
 ]
 
 [[package]]
@@ -1340,6 +1357,7 @@ dependencies = [
  "faraday-messages",
  "faraday-organisms",
  "faraday-pass-field",
+ "faraday-plan",
  "faraday-port",
  "faraday-power",
  "faraday-present",
@@ -2386,6 +2404,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-copy-check",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
@@ -2401,7 +2420,6 @@ dependencies = [
  "faraday-ways-in",
  "faraday-word-grid",
  "serde_json",
- "zeroize",
 ]
 
 [[package]]

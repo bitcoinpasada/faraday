@@ -729,6 +729,22 @@ composite is the one place the hand-over is written, and its test is one routing
   as **Drawn copy: Not scanned**; Practice's sample for the scanner; the Backups record of the code (its
   two file names and status) and reading it back after the lock, so a code made here is kept only until
   the lock.
+- **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
+  by hand and a passphrase on paper show the seed (or the passphrase) behind **Show the seed**, only
+  once `Out::Reveal(gate)` is answered with `Own::Cleared(gate)`, copied once out of `faraday-keys`
+  through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a wiping text and
+  dropped at Hide, at Check my copy, when the item closes, at the idle warning's hide and at a lock;
+  the item's Continue reads **Check my copy** until it is done and opens the typed check of the
+  copy-check part (`faraday-copy-check`): the words on the word grid, compared by
+  `Keys::words_match` once the last is taken (a space or Enter), a copy that differs naming the
+  first word that differs and keeping the words before it, a passphrase in the pass field compared
+  whole at **Compare** or Enter (`Keys::passphrase_matches`) and wiped either way; only a match marks
+  the item done, and Clear wipes what is typed.
+- **Open:** the copy items' SeedQR block (the ruled grid to copy by hand, Standard or Compact),
+  **Scan my copy** and **Keep the words only** after three scans without a match, and **Which copy
+  was this?** where the plan keeps the form at more than one place; the bodies of Templates (the
+  Faraday Starter line), One envelope per place, Show the descriptor, the vault item's **Save into**,
+  the sheets and the public files.
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
   `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
   read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a

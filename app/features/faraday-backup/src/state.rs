@@ -88,9 +88,9 @@ impl<T> AtLock for Lost<T> {
 
 /// The flow's own state.
 ///
-/// Its one secret is the codex32 items' strings (`codex`, `#[lock(typed)]`: wiping text, wiped at a
-/// lock); what a copy or a part shows or takes in comes with the cards that handle it, and each
-/// such card holds it in a wiping type of its own. A backup under
+/// Its secrets are the codex32 items' strings (`codex`), the Krux code items' passphrases (`kef`)
+/// and the copy items' seed or passphrase on show and typed back (`copy`), each `#[lock(typed)]`
+/// in a wiping type of its own and wiped at a lock. A backup under
 /// way is something a lock loses (A11): every field says so, and a lock ends the backup as it
 /// does on `main`, where nothing of the wallet, its plan or what was checked stays (the Backups
 /// record keeps what the person did, on its own).
@@ -183,6 +183,9 @@ pub struct BackUp {
     /// The Krux code items: the codes made and the open item's passphrases, wiped at a lock.
     #[lock(typed)]
     kef: crate::kef::Kef,
+    /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
+    #[lock(typed)]
+    copy: crate::copy::Copy,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -216,6 +219,7 @@ impl BackUp {
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();
+        self.copy.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -246,6 +250,7 @@ impl BackUp {
             paper: Lost::new(Vec::new),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
+            copy: crate::copy::Copy::default(),
         }
     }
 
@@ -526,6 +531,7 @@ impl BackUp {
         let item = n.and_then(|n| self.rows.get(n)).map(|r| r.item);
         if *self.open != item {
             self.codex.put_away();
+            self.copy.put_away();
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -741,6 +747,14 @@ impl BackUp {
 
     pub(crate) fn kef_mut(&mut self) -> &mut crate::kef::Kef {
         &mut self.kef
+    }
+
+    pub(crate) fn copy(&self) -> &crate::copy::Copy {
+        &self.copy
+    }
+
+    pub(crate) fn copy_mut(&mut self) -> &mut crate::copy::Copy {
+        &mut self.copy
     }
 
     /// The codex32 item whose card is open, by its seed.

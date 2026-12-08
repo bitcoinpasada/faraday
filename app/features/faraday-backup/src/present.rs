@@ -117,6 +117,10 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
+                Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
+                _ => s.item_action_check_my,
+            },
             Step::Item(_) => match self
                 .open_row()
                 .and_then(|n| self.rows().get(n).map(|r| (n, r)))
@@ -269,6 +273,7 @@ impl ShowFlow for BackUp {
                     }
                     Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
                     Item::KefCode(i) => blocks.extend(self.kef_blocks(i, view, _show.strings())),
+                    Item::Copy(_) | Item::Passphrase(_) => blocks.extend(self.copy_blocks(view)),
                     _ => {}
                 }
                 Content(blocks)
@@ -304,5 +309,123 @@ fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str 
         PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
         PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
         PlanRefusal::NoRoom => EN.vaults_slot_too_small,
+    }
+}
+
+impl crate::BackUp {
+    /// The open copy item's body (`docs/WALLETS.md` §13): the seed (or the passphrase) behind
+    /// Show, through the reveal's mask; once Check my copy is pressed, the typed check in its
+    /// place, with what the last comparison found and Clear. Draws only through the kit's reveal,
+    /// the word grid and the passphrase field.
+    fn copy_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use crate::copy::{Found, Of};
+        use faraday_organisms::{KeyFn, RevealForm, RevealModel};
+        let Some(of) = self.open_copy() else {
+            return Vec::new();
+        };
+        let mut blocks = Vec::new();
+        let words = matches!(of, Of::Words(_));
+        let (show, hide) = if words {
+            (EN.backup_show_the_seed, EN.backup_hide_the_seed)
+        } else {
+            (EN.backup_show_the_passphrase, EN.backup_hide_the_passphrase)
+        };
+        let show_form = RevealForm::Button {
+            offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
+            show: Shown::plain(show),
+            hide: Shown::plain(hide),
+        };
+        match self.copy().check(of) {
+            Some(check) => {
+                if let Some(grid) = check.grid() {
+                    blocks.push(Block::Heading(Shown::plain(EN.copy_check_your_copys_words)));
+                    let read = faraday_word_grid::Read::of(grid);
+                    blocks.extend(faraday_present::word_grid(
+                        &read,
+                        &faraday_present::Grid {
+                            count_label: EN.seed_check_words_n,
+                            heading: None,
+                            count: &|_| Offered::No,
+                            key: |t| FlowPress::Own(Press::CopyKey(t)),
+                            pick: |n| FlowPress::Own(Press::CopyPick(n)),
+                            place: |to| FlowPress::Own(Press::CopyAt(to)),
+                            field: Offered::No,
+                            focused: true,
+                        },
+                    ));
+                }
+                if let Some(pass) = check.pass() {
+                    blocks.push(Block::Heading(Shown::plain(
+                        EN.copy_check_your_copys_passphrase,
+                    )));
+                    blocks.push(Block::Pass(faraday_present::pass_model_keyed(
+                        pass.read(faraday_pass_field::Which::First, true, view),
+                        |p| FlowPress::Own(Press::CopyPass(p)),
+                        KeyFn::new(|t| FlowPress::Own(Press::CopyKey(t))),
+                    )));
+                }
+            }
+            None => {
+                let shown = self.copy().shown(of);
+                let rows = if words {
+                    let n = self.copy_words(of, view);
+                    let mut list = shown.map(|t| t.split(' ')).into_iter().flatten();
+                    (0..n)
+                        .map(|k| {
+                            let label = Shown::made(Text::of(Text::num(k as u64 + 1).as_str()));
+                            (label, list.next().map_or(Shown::plain(""), Shown::secret))
+                        })
+                        .collect()
+                } else {
+                    let label = Shown::made(Text::fill(
+                        EN.backup_passphrase_item,
+                        &[self.title_names(of).as_str()],
+                    ));
+                    vec![(label, shown.map_or(Shown::plain(""), Shown::secret))]
+                };
+                blocks.push(Block::Reveal(RevealModel::new(
+                    rows,
+                    shown.is_some(),
+                    true,
+                    show_form,
+                )));
+            }
+        }
+        match self.copy().found() {
+            Some(Found::Matches) => blocks.push(Block::Headline(Shown::plain(if words {
+                EN.copy_check_your_copy
+            } else {
+                EN.copy_check_passphrase_matches
+            }))),
+            Some(Found::Differs(line)) => blocks.push(Block::Refused(Shown::plain(line))),
+            None => {}
+        }
+        if self.copy().check(of).is_some() {
+            blocks.push(Block::Buttons(vec![
+                ButtonModel {
+                    label: Shown::plain(show),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
+                    chosen: false,
+                    icon: None,
+                },
+                ButtonModel {
+                    label: Shown::plain(EN.copy_check_clear),
+                    style: Style::Text,
+                    offered: Offered::Yes(FlowPress::Own(Press::CopyClear)),
+                    chosen: false,
+                    icon: None,
+                },
+            ]));
+        }
+        blocks
+    }
+
+    /// The seed's name, as the item's title fills it.
+    fn title_names(&self, of: crate::copy::Of) -> Text {
+        self.rows()
+            .iter()
+            .find(|r| crate::copy::Of::item(r.item) == Some(of))
+            .map_or_else(Text::new, |r| r.title.names.clone())
     }
 }

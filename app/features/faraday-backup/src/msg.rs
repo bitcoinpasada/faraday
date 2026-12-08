@@ -148,6 +148,22 @@ pub enum Own {
     /// in its passphrase is a secret.
     #[withheld]
     Kef(KefMsg),
+    /// Show (or Hide) the open copy item's seed or passphrase: shown only once the device check
+    /// clears it (`Cleared`).
+    CopyShow,
+    /// A key typed into the open copy item's check: a word's letter, so withheld.
+    #[withheld]
+    CopyKey(Key),
+    /// A candidate of the check's word grid picked: a word of the seed, so withheld.
+    #[withheld]
+    CopyPick(u8),
+    /// A press on a cell of the check's word grid, which places the caret: withheld.
+    #[withheld]
+    CopyAt(usize),
+    /// A press on the passphrase field of a passphrase's check.
+    CopyPass(PassPress),
+    /// Clear: what is typed into the check is wiped.
+    CopyClear,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -317,6 +333,18 @@ pub enum Press {
     KefNotOnPaper,
     /// **Make another**.
     KefAnother,
+    /// Show the seed (or the passphrase), and Hide.
+    CopyShow,
+    /// A key typed on the check's word grid or into its passphrase field.
+    CopyKey(Typed),
+    /// A candidate of the check's word grid.
+    CopyPick(u8),
+    /// A cell of the check's word grid.
+    CopyAt(usize),
+    /// A press on the check's passphrase field.
+    CopyPass(PassPress),
+    /// Clear.
+    CopyClear,
 }
 
 impl core::convert::From<Press> for Own {
@@ -361,6 +389,13 @@ impl core::convert::From<Press> for Own {
             Press::KefScan => Own::Kef(KefMsg::Scan),
             Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
             Press::KefAnother => Own::Kef(KefMsg::Another),
+            Press::CopyShow => Own::CopyShow,
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::CopyKey(t) => Own::CopyKey(t.key),
+            Press::CopyPick(n) => Own::CopyPick(n),
+            Press::CopyAt(n) => Own::CopyAt(n),
+            Press::CopyPass(p) => Own::CopyPass(p),
+            Press::CopyClear => Own::CopyClear,
         }
     }
 }
