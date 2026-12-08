@@ -759,7 +759,7 @@ pub enum Motion {
 pub enum Turn { Page, Step }
 ```
 
-Built: the store also keeps, per component anchor, a list of part heights under a key of the width,
+Built: the session pane's place is not kept under a page's anchor: the pane container and the step-flow template report it each frame under `motion::PANE_MENU` or `PANE_FLOW` (`Ui::session_pane_at`, an entry of `FrameOut::anchors`), the same on every page, so a change of page reads the old frame's place and the new one's (`motion::pane_glide`) and the runtime glides the pane between them (§8.3); a pane's glide within a page stays a `Motion::Glide` under the page. The store also keeps, per component anchor, a list of part heights under a key of the width,
 the text size, the scale and the parts (`Ui::keep_heights`, `Ui::kept_heights`); the How blocks
 write each part's measured height there while drawing and the next frame under the same key
 passes over a part out of view without measuring it (V15's channel, not feature state). A wheel or a finger over a region writes its offset and `bar_shown_ms` from the frame's
@@ -1350,7 +1350,7 @@ is built and finds none on a screen the walk does not reach.
 | A session row's details | the session pane organism, from the session's own state; the open row kept by the frame; the pane container places them in the tile's place | nothing | no page's model has a field for them; `RowDetailsModel` built only by the session owner | the organism; not their path (they still come through the page's `MenuPageModel`, §12.4) |
 | A page's drawing | the screen template: one template call for every page | its model, a template's | `Page` has no `draw` (§2); a `lint-layers` ratchet counts the pages that still define it | no |
 | Destination badges | the product frame, from the session and the flows' `begun()` | nothing | the navigation's model is the frame's alone | no |
-| The pane's glide on a change of page | the pane container | nothing | `Panes` has no glide field | yes |
+| The pane's glide on a change of page | the pane container and the step-flow template report the place; the runtime glides it | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` refuses `Route::Drop` of `Out::Camera` | no |

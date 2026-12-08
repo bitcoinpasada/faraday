@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: the panes of every page but Tools, Check, Home, Wallets, Files and Settings, the drawing of Files' own pane (declared only), a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
+**Open:** Not built: the panes of every page but Tools, Check, Home, Wallets, Files and Settings, the drawing of Files' own pane (declared only), a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page and a flow's pair as the container's one raised card. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -209,8 +209,9 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   contents fade through, never both layouts at once. The sidebar, rail or bottom bar, the top
   bar, the search and the pills never go through the surface.
 - **The glide.** Into a flow and out of it, and between pages that are not both menu pages, the
-  session pane glides from its place on the old page to its place on the new one in `STEP_MS`
-  (the container's own anchor, the motion store's `Glide`, spec 04 §8.1); with Motion Off it stands at once
+  session pane glides from its place on the old page to its place on the new one over the page
+  turn's time (the pane's pixels of both frames moved by the eased lerp, `Canvas::blend_shifted`;
+  the place is reported under an anchor no page owns, spec 04 §8.1); with Motion Off it stands at once
   where it would after the glide.
 
 ## 4. Where the code is

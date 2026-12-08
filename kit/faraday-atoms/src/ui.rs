@@ -744,6 +744,19 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.anchors.push((id, at));
     }
 
+    /// Reports where the session pane stands in this frame, the box `(x, y, w, h)` in units, so
+    /// that a change of page glides it between its two places (`motion::pane_glide`): a flow's
+    /// pair (`flow`) or a menu page's pane. Only the pane container and the flow template call it.
+    pub fn session_pane_at(&mut self, (x, y, w, h): (f32, f32, f32, f32), flow: bool) {
+        let at = self.rect(x, y, w, h);
+        let id = if flow {
+            crate::motion::PANE_FLOW
+        } else {
+            crate::motion::PANE_MENU
+        };
+        self.anchors.push((id, at));
+    }
+
     /// A layout fact an update reads.
     pub fn laid(&mut self, id: Anchor, fact: Laid, to: fn(Laid) -> A) {
         self.laid.push((id, fact, to(fact)));
