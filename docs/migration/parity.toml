@@ -12,3 +12,28 @@
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
 # in fixes.md, or a `held` of another kind, is a failure.
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "21755fca8"
+held = "gone: next refuses to sign a PSBT or a message with a key held for its backup (SignRefusal::BackupFirst, MessageRefusal::Held, the hold read again when a message job ends: app/owners/faraday-session/src/signing.rs) and holds a key made here as soon as it joins, so no signed file of a held key exists and there is no signed-file hold to outlast a lock"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "4bddaaca1"
+held = "gone: next keeps no signer beside a signed file to hold it by, since a key held for its backup is refused for signing PSBTs and messages (app/owners/faraday-session/src/signing.rs); no signed file of a held key is made to be held"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "9c881c4b2"
+held = "gone: next has no hold on a signed file for a key to release, by fingerprint or by id: a key held for its backup signs nothing (SignRefusal::BackupFirst, MessageRefusal::Held, app/owners/faraday-session/src/signing.rs)"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "b3c39b886"
+held = "gone: next refuses to sign a message with a key held for its backup, also when the key became held while the job ran (MessageRefusal::Held, app/owners/faraday-session/src/signing.rs), so no signed message file of a held key reaches Files to be kept from a stick or a code"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "e258c6ee9"
+held = "gone: next has no signed-file hold for a picture to share: a key held for its backup signs nothing, and a key made here is held as soon as its own AddKey is answered (the Hold change of faraday-keygen, faraday-create, faraday-codex-shares and faraday-vanity), so no code is signed before its key is held"

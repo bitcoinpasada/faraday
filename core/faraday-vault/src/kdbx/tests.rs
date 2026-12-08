@@ -22,6 +22,9 @@ fn member(data: &[u8], crc: [u8; 4], size: u32) -> Vec<u8> {
 /// The CRC-32 of "hello".
 const HELLO: [u8; 4] = [0x86, 0xA6, 0x10, 0x36];
 
+/// Invariant: A gzip member of a KDBX body is inflated only when its checksum, its stated size and its framing are whole, and a stated size past the limit is refused before it is inflated.
+/// Regression: The gzip reader trusted the member's stated size or skipped its checksum, so a damaged or oversized body was taken.
+/// Owner: domain
 #[test]
 fn a_gzip_member_is_inflated_and_checked() {
     let good = member(b"hello", HELLO, 5);
@@ -74,6 +77,9 @@ fn a_gzip_member_is_inflated_and_checked() {
     }
 }
 
+/// Invariant: A gzip member whose header carries a file name is inflated as one without it.
+/// Regression: The reader took the name field for compressed data and refused a body saved with a name.
+/// Owner: domain
 #[test]
 fn a_gzip_header_with_a_name_is_skipped() {
     let mut named = member(b"hello", HELLO, 5);
@@ -100,6 +106,9 @@ fn inner_header(fields: &[(u8, &[u8])]) -> Vec<u8> {
 
 const CHACHA20: [u8; 4] = [3, 0, 0, 0];
 
+/// Invariant: A KDBX inner header is read field by field to its end field, giving the stream key, each attachment with its protected flag, and the place where the document begins.
+/// Regression: The document was taken to begin at a fixed offset, or an attachment's flag byte was kept as its data.
+/// Owner: domain
 #[test]
 fn an_inner_header_is_read_to_where_the_document_begins() {
     let body = inner_header(&[(1, &CHACHA20), (2, &[5; 64]), (3, &[1, 9, 9]), (0, &[])]);
@@ -111,6 +120,9 @@ fn an_inner_header_is_read_to_where_the_document_begins() {
     assert_eq!(&read.binaries[0].data[..], &[9, 9]);
 }
 
+/// Invariant: A KDBX inner header is refused when its stream is not ChaCha20, naming Salsa20 or another stream, and when a field is unknown, the stream key is missing or empty, the end field is missing or the stream comes twice.
+/// Regression: An inner stream other than ChaCha20 was decrypted as ChaCha20, or a repeated or missing field was read past.
+/// Owner: domain
 #[test]
 fn an_inner_header_that_is_not_chacha20_is_refused_by_name() {
     let salsa = inner_header(&[(1, &[2, 0, 0, 0]), (2, &[5; 32]), (0, &[])]);
@@ -176,6 +188,9 @@ fn blocks_ending(tail: &[u8]) -> Vec<u8> {
     body
 }
 
+/// Invariant: The padding of an AES-CBC body is taken off only when every padding byte states the same count from 1 to 16, and a body that is empty or not whole blocks is damaged.
+/// Regression: The padding count was read from the last byte alone, so a damaged body was cut to a wrong length.
+/// Owner: domain
 #[test]
 fn aes_padding_is_taken_off_only_when_it_is_whole() {
     // One to sixteen bytes, each stating its own count.
@@ -204,6 +219,9 @@ fn aes_padding_is_taken_off_only_when_it_is_whole() {
     assert_eq!(super::strip_padding(&[1u8; 17]).err(), Some(Error::Damaged));
 }
 
+/// Invariant: The length worked out for a KDBX inner header before a seal is the length the seal writes, with no attachment, one or several.
+/// Regression: The worked-out length left out an attachment's flag byte, so the seal's size check and the file it wrote disagreed.
+/// Owner: domain
 #[test]
 fn the_inner_header_length_is_worked_out_as_it_is_written() {
     let binaries = [
@@ -224,6 +242,9 @@ fn the_inner_header_length_is_worked_out_as_it_is_written() {
     }
 }
 
+/// Invariant: A gzip member's stated length is asked of the memory budget before anything is allocated for it, and a length past the limit never reaches the budget.
+/// Regression: The output was allocated before the budget was asked, so a vault the budget refused still took its memory.
+/// Owner: domain
 #[test]
 fn a_gzip_member_states_its_length_to_the_budget_before_anything_is_allocated() {
     let good = member(b"hello", HELLO, 5);
@@ -240,6 +261,9 @@ fn a_gzip_member_states_its_length_to_the_budget_before_anything_is_allocated() 
     assert_eq!(got.err(), Some(Error::TooLarge));
 }
 
+/// Invariant: A KDBX body longer than the largest vault is refused by its stated length, and one exactly as long is taken.
+/// Regression: The size check was off by one, or ran only after the body was read whole.
+/// Owner: domain
 #[test]
 fn a_body_longer_than_the_largest_vault_is_refused_by_its_stated_length() {
     // The file itself would be about 151 MiB: the check takes the length.
@@ -250,6 +274,9 @@ fn a_body_longer_than_the_largest_vault_is_refused_by_its_stated_length() {
     assert_eq!(super::stored_fits(super::MAX_STORED), Ok(()));
 }
 
+/// Invariant: A KDBX inner header with more attachments than the limit is refused as too large, and one at the limit is read with every attachment.
+/// Regression: Attachments past the limit were read into memory, or the limit refused a file holding exactly as many.
+/// Owner: domain
 #[test]
 fn an_inner_header_with_more_attachments_than_the_limit_is_refused() {
     let mut fields = vec![(1u8, &CHACHA20[..]), (2, &[5; 64][..])];
@@ -273,6 +300,9 @@ fn an_inner_header_with_more_attachments_than_the_limit_is_refused() {
     );
 }
 
+/// Invariant: An opened vault's attachments keep alive only the inner header's bytes, never the decrypted document.
+/// Regression: An attachment borrowed the whole decrypted body, so the document stayed in memory as long as the attachment did.
+/// Owner: domain
 #[test]
 fn an_opened_file_keeps_no_copy_of_the_document_with_its_attachments() {
     let c = crate::tests::compute();
@@ -322,6 +352,9 @@ fn body_with_end_field(end: &[u8], document: &[u8]) -> Vec<u8> {
     body
 }
 
+/// Invariant: A KDBX inner header whose end field holds bytes opens to the same document and attachments as one whose end field is empty, and keeps none of those bytes.
+/// Regression: The reader refused bytes in the end field as damage, as it did for a vault KeeWeb saved (main 4678c4713)
+/// Owner: domain
 #[test]
 fn an_end_field_with_bytes_opens_the_same_and_costs_no_more_to_hold() {
     let document = b"<KeePassFile/>";
@@ -346,6 +379,9 @@ fn an_end_field_with_bytes_opens_the_same_and_costs_no_more_to_hold() {
     );
 }
 
+/// Invariant: A seal whose first key derivation differs from a second run is refused as a file that did not read back, and the next seal is whole.
+/// Regression: A fault in the key derivation made a vault no passphrase opens, and it was written.
+/// Owner: domain
 /// A seal whose first key run comes out wrong is refused as a file that
 /// did not read back, and a normal one opens.
 #[test]
