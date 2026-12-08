@@ -598,6 +598,10 @@ mod leak {
 mod tests {
     use super::*;
 
+    /// Invariant: AEZ deciphers what it enciphered at every length its two branches divide at, with and without a tag.
+    /// Regression: the short-message or long-message branch changed its block split, so a sealed aezeed of that length no longer opens.
+    /// Owner: domain
+    ///
     /// The AES round function AEZ uses is AES's own with the last
     /// round's MixColumns kept and no whitening key, so a ten-round run
     /// under an all-zero key schedule is a fixed permutation. What it
