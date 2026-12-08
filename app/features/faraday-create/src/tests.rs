@@ -1371,6 +1371,14 @@ fn asks(f: &MakeWallet) -> bool {
     matches!(StepFlow::cancel(f), faraday_kernel::CancelOffer::Ask(_))
 }
 
+/// The name of the loss Cancel asks about, if it asks.
+fn asked(f: &MakeWallet) -> Option<&'static str> {
+    match StepFlow::cancel(f) {
+        faraday_kernel::CancelOffer::Ask(loss) => Some(loss.name()),
+        _ => None,
+    }
+}
+
 /// Invariant: Cancel asks first once there is something to lose (an answered card past Kind, entries made on the card, the wallet made, or the wallet handed to Back up) and not before; only a confirmed Cancel ends the creation, and then the next Lock does not ask; one not confirmed leaves everything.
 /// Regression: Cancel ends a creation with no question, so keys made on the card and never written down are lost at once, or the creation is ended in the middle of Back up.
 /// Owner: app
@@ -1389,7 +1397,8 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     // A key chosen.
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    assert!(asks(&f));
+    assert!(f.card.is_some(), "the making stands on Key 1");
+    assert_eq!(asked(&f), Some("create.answers"), "a blank making asks the answers' question");
     here(&mut f, &c, 0, s.fp(0));
     assert!(asks(&f));
     // Not confirmed: the question leaves everything as it was.
@@ -1416,7 +1425,7 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
         Press::Making(faraday_key_making::Press::Roll(3)),
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
-    assert!(asks(&f));
+    assert_eq!(asked(&f), Some("create.entries"), "rolls in ask the entries' question");
     // The wallet made.
     let f = made_two(&tv, &s);
     assert!(asks(&f));

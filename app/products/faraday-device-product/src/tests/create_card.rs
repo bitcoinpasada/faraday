@@ -376,11 +376,14 @@ fn a_single_keys_making_stands_on_keys_with_no_press() {
     let mut run = Run::start_at(480, 640, 286);
     card_opened(&mut run);
     run.rest();
-    assert!(
-        !has(&run, &create_press(C::KeyOnCard(0))),
-        "no New key on the slot"
-    );
-    run.touch(&create_press(C::Making(M::Words(12))));
+    let open = create_press(C::KeyOnCard(0));
+    assert!(!has(&run, &open), "no New key on the slot");
+    run.scroll_to(&open);
+    assert!(!has(&run, &open), "no New key anywhere on the page");
+    let twelve = create_press(C::Making(M::Words(12)));
+    run.wheel_until(&|p| *p == twelve, -40);
+    run.wheel_until(&|p| *p == twelve, 40);
+    run.touch(&twelve);
     run.rest();
     let roll = create_press(C::Making(M::Roll(1)));
     run.scroll_to(&roll);

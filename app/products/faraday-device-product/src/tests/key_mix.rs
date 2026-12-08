@@ -5,6 +5,7 @@
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
 use faraday_keygen::Press as P;
+use faraday_port::event::Input;
 use faraday_present::FlowPress;
 
 use super::{KeysPress, Run, create_press, open_keys_page, understood};
@@ -104,6 +105,29 @@ fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
     run.draws_where(is)
 }
 
+/// Each frame's lines, joined and padded with spaces, as the wheel takes the page from its top
+/// to its foot in short steps.
+fn scrolled_through(run: &mut Run) -> Vec<String> {
+    run.wheel_until(&|_| false, -40);
+    let mut frames = Vec::new();
+    for _ in 0..120 {
+        frames.push(format!(" {} ", run.texts().join(" ")));
+        // On the wide display the steps' pane stands at the left: the wheel turns over both.
+        for x in [240, 900] {
+            run.input(Input::Wheel {
+                at: run.over_the_page(x, 320),
+                dx: 0,
+                dy: 8,
+            });
+        }
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    frames
+}
+
 /// The text lines the frame draws that are exactly `word`.
 fn shows(run: &Run, word: &str) -> bool {
     run.texts().iter().any(|t| t == word)
@@ -136,19 +160,18 @@ fn a_mix_of_dice_and_coins_makes_the_vectors_words() {
         run.rest();
         understood(&mut run);
         run.rest();
-        // The card's own rows push the first words above the top of the page: the words in view
-        // are the vector's, in order.
-        if w < 1280 {
-            run.wheel_until(&|_| false, -40);
-            run.rest();
-        }
-        let text = run.texts().join(" ");
-        let mut from = 0;
-        for word in &WORDS[5..11] {
-            let at = text[from..]
-                .find(word)
-                .unwrap_or_else(|| panic!("{word} after {from} in {text}"));
-            from += at + word.len();
+        // The words stand among the slot's ways and the card's own rows, taller than either
+        // window: read as the wheel takes the page from its top to its foot, each of the
+        // vector's words is drawn after its number. The small panel's page reaches up only to
+        // the sixth word, its number cut at the top: there the seventh word on is read.
+        let frames = scrolled_through(&mut run);
+        let first = if w < 1280 { 6 } else { 0 };
+        for (i, word) in WORDS.iter().enumerate().skip(first) {
+            let numbered = format!(" {} {word} ", i + 1);
+            assert!(
+                frames.iter().any(|f| f.contains(&numbered)),
+                "{numbered:?} at {w}x{h}: {frames:?}"
+            );
         }
     }
 }

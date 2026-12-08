@@ -253,7 +253,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     }
 }
 
-/// Invariant: The making placed before Keys takes no press off Keys: at Quorum a count, a roll and Other ways are refused; on Keys the count is offered; a card kept over Back to Quorum takes no roll or count there.
+/// Invariant: The making placed before Keys takes no press off Keys: at Quorum a count, a roll and Other ways are refused; on Keys the count is offered; a card kept over Back to Quorum takes no roll, count or Other ways there.
 /// Regression: A roll or a count sent at Quorum changes a making the person cannot see.
 /// Owner: app
 #[test]
@@ -279,11 +279,16 @@ fn the_card_takes_presses_only_at_keys() {
     assert!(refused(r.inner(), &c, Press::Making(P::Words(12))).is_none());
     let _ = card(&mut r, &tv, &s, Press::Making(P::Words(12)));
     let _ = card(&mut r, &tv, &s, Press::Making(P::Roll(1)));
+    assert!(refused(r.inner(), &c, Press::OtherWays).is_none(), "Other ways at Keys");
     let _ = super::run::send(&mut r, &c, FlowPress::Back);
     assert_eq!(r.inner().at, Step::Quorum);
     assert!(r.inner().card.as_ref().is_some_and(|k| k.making.entered_any()));
-    for (i, p) in [Press::Making(P::Roll(2)), Press::Making(P::Words(24))]
-        .into_iter()
+    for (i, p) in [
+        Press::Making(P::Roll(2)),
+        Press::Making(P::Words(24)),
+        Press::OtherWays,
+    ]
+    .into_iter()
         .enumerate()
     {
         assert!(refused(r.inner(), &c, p).is_some(), "press {i} is refused after Back");
