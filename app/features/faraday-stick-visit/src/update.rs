@@ -15,6 +15,11 @@ pub enum Refusal {
     NoStick,
     /// A visit from any page but Add a key, while a key or secret is held.
     SecretHeld,
+    /// The last stick went out: said as a note, not a refusal.
+    Removed {
+        /// Whether the medium is an SD card, which says "Card or stick".
+        card: bool,
+    },
 }
 
 impl Feature for StickVisit {
@@ -87,9 +92,11 @@ impl Feature for StickVisit {
         match notice {
             // Replace and Keep both act only with their sheet.
             Notice::Left => {
-                if state.sheet == Some(Sheet::Taken) {
+                if matches!(state.sheet, Some(Sheet::Taken | Sheet::WriteOut)) {
                     state.sheet = None;
                 }
+                // A page left with the Write out sheet up gives its kept write up.
+                write::drop_wait(state);
                 state.taken.clear();
                 state.scope = None;
                 state.expect.clear();

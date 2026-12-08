@@ -13,7 +13,7 @@ const NAME_MOST: usize = 40;
 
 /// Whether a vault is open: a place's name is typed only while one is, to be kept in it.
 pub(crate) fn vault_open(view: &View<'_>) -> bool {
-    view.vaults.open().ids().into_iter().next().is_some()
+    view.vaults.open().ids().next().is_some()
 }
 
 /// What a backup under way holds that a lock loses and that is no secret: it is "something a

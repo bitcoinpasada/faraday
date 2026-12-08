@@ -34,6 +34,7 @@ mod public_files;
 mod remove_keys;
 mod signer_check;
 mod silent;
+mod stick_pull;
 mod sweep_left;
 
 struct NoWake;

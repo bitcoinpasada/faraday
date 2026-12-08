@@ -60,6 +60,19 @@ impl Theme {
         }
     }
 
+    /// The host scheme (`docs/DESKTOP-HOST.md` §2): this theme at this contrast in the opposite
+    /// mode, what Faraday Demo's strip, menus and Samples' sheet stand in so that the host
+    /// reads in stark contrast to the app whatever the theme.
+    pub const fn host(self) -> Theme {
+        Theme {
+            mode: match self.mode {
+                Mode::Light => Mode::Dark,
+                Mode::Dark => Mode::Light,
+            },
+            ..self
+        }
+    }
+
     /// Every scheme: each theme in Light and Dark, each at every level.
     pub fn all() -> impl Iterator<Item = Theme> {
         ThemeName::ALL.into_iter().flat_map(|name| {
