@@ -1,12 +1,13 @@
 use crate::Press;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_present::aids::Aids;
 use faraday_present::{
-    ChoiceLine, FlowPress, Present, ShowFlow, Take, TakeCode, TakeFile, TakeState, TakeWrite,
-    WriteState,
+    ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, Take, TakeCode, TakeFile,
+    TakeState, TakeWrite, WriteState,
 };
 use faraday_strings::Strings;
 
@@ -75,6 +76,8 @@ impl Worded for SignRefusal {
             SignRefusal::NoneChosen => s.message_none_chosen,
             SignRefusal::NotWritten => s.message_not_written,
             SignRefusal::FormatNotAllowed => s.message_error_unsupported_format,
+            SignRefusal::FileGone => s.decode_file_gone,
+            SignRefusal::NotText => s.address_check_not_text,
         })
     }
 }
@@ -83,9 +86,12 @@ impl Refused for SignRefusal {}
 
 impl Worded for CheckRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
-        match self {
-            CheckRefusal::NoWallet => Line::Fixed(show.strings().check_not_an_address),
-        }
+        let s = show.strings();
+        Line::Fixed(match self {
+            CheckRefusal::NoWallet => s.check_not_an_address,
+            CheckRefusal::FileGone => s.decode_file_gone,
+            CheckRefusal::NotText => s.address_check_not_text,
+        })
     }
 }
 
@@ -193,7 +199,11 @@ impl SignFlow {
         {
             blocks.push(Block::Fact {
                 label: Shown::made(Text::fill(
-                    s.message_receive_address,
+                    if self.change() {
+                        s.message_change_address
+                    } else {
+                        s.message_receive_address
+                    },
                     &[&Text::num(u64::from(index))],
                 )),
                 value: if self.address().is_empty() {
@@ -368,7 +378,15 @@ impl ShowFlow for SignFlow {
         let waits = self
             .file()
             .is_some_and(|name| view.session.outbox().iter().any(|f| f.name == *name));
+        let held = self.file_held();
         let (file, state) = match (self.file(), waits) {
+            (Some(name), true) if held => (
+                Some((
+                    name,
+                    TakeState::Waiting(Shown::plain(s.messages_file_waits_backup)),
+                )),
+                WriteState::Off,
+            ),
             (Some(name), true) => {
                 let tag = match (stick, self.wrote()) {
                     (false, _) => Shown::made(Text::fill(s.files_waiting_medium, &[a])),
@@ -418,7 +436,14 @@ impl ShowFlow for SignFlow {
                 name: Shown::plain(s.message_signed_message),
                 line: Shown::plain(s.take_away_code),
                 tag: Shown::plain(s.show_as_qr),
-                offered: Offered::Yes(FlowPress::Own(SignPress::Qr)),
+                offered: if held {
+                    Offered::Refused(
+                        FlowPress::Own(SignPress::Qr),
+                        faraday_present::refused(&SignRefusal::WaitsBackup),
+                    )
+                } else {
+                    Offered::Yes(FlowPress::Own(SignPress::Qr))
+                },
             }],
             write,
         })
@@ -466,6 +491,27 @@ fn why_text(why: Why, s: &Strings) -> &'static str {
 }
 
 impl CheckFlow {
+    /// The Pick card (`main`'s `check_message` landing): what the step asks where the Inbox holds
+    /// no signed message's file (the files themselves are the step's pick, which the fill
+    /// lists), why the last file pressed was not checked, and Scan.
+    fn pick_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
+        let s = show.strings();
+        let scan = check_button(self, view, s.message_scan, Style::Tonal, CheckPress::Scan);
+        let mut blocks = Vec::new();
+        if crate::check::holds_message(view) {
+            blocks.push(Block::Buttons(vec![scan]));
+        } else {
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.check_no_signed_message),
+                ways: vec![scan],
+            }));
+        }
+        if let Some(why) = self.problem() {
+            blocks.push(Block::Lost(caution::<CheckOf>(said(why.words(show)))));
+        }
+        blocks
+    }
+
     /// The Result card: what the check made of the message, and where the address was found.
     fn result_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
         let s = show.strings();
@@ -584,19 +630,28 @@ impl ShowFlow for CheckFlow {
         })
     }
 
+    /// The Pick step takes a signed message's file of the Inbox (04 §12.6.10): the fill lists
+    /// each, a press reading it; none where the Inbox holds none, and the card says so.
+    fn pick<'s>(
+        &'s self,
+        at: CheckStep,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, CheckPress>> {
+        if at != CheckStep::Pick || !crate::check::holds_message(view) {
+            return None;
+        }
+        Some(
+            PickDecl::new(show.strings().decode_choose_message).files(|f| {
+                (f.kind == FileKind::Message)
+                    .then(|| PickTake::of(false, CheckPress::File(f.id)).opens())
+            }),
+        )
+    }
+
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {
-        let s = show.strings();
         Content(match self.at() {
-            CheckStep::Pick => vec![Block::Empty(EmptyModel {
-                line: Shown::plain(s.check_no_signed_message),
-                ways: vec![check_button(
-                    self,
-                    view,
-                    s.message_scan,
-                    Style::Tonal,
-                    CheckPress::Scan,
-                )],
-            })],
+            CheckStep::Pick => self.pick_card(view, show),
             CheckStep::Result => self.result_card(view, show),
         })
     }

@@ -16,6 +16,9 @@ macro_rules! words_messages {
     messages_previous_address: "Previous address",
     /// Button on the Address card: the address one after.
     messages_next_address: "Next address",
+    /// Line of a signed message's file held back from the stick: the key that signed it waits
+    /// for its backup.
+    messages_file_waits_backup: "Held back until its key's backup is written",
         }
     };
 }

@@ -947,6 +947,15 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
             Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
         )),
+        // A signed message's file is checked, a text file's words signed: each opens its page.
+        O::CheckMessage(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::CheckMessage)),
+            Msg::Signing(faraday_signing_area::Msg::check_message_file(id)),
+        )),
+        O::SignMessage(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Message)),
+            Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
+        )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
             Msg::Wallets(faraday_wallets_area::Msg::check_address_file(id)),
@@ -981,8 +990,6 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         | O::SpendFromWords(_)
         | O::CheckBackup(_)
         | O::RestoreShares
-        | O::CheckMessage(_)
-        | O::SignMessage(_)
         | O::OpenCode(_)
         | O::AddToVault(_)
         | O::ShowQr(_)
@@ -1007,6 +1014,7 @@ pub(crate) fn vault_ask(
         O::Unlock(id) => Some((id, VaultAsk::Unlock)),
         O::ViewContents(id) => Some((id, VaultAsk::ViewContents)),
         O::LoadWithKeys(id, _) => Some((id, VaultAsk::LoadWithKeys)),
+        O::AddToVault(id) => Some((id, VaultAsk::Add)),
         _ => None,
     }
 }

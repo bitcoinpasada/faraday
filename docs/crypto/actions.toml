@@ -952,6 +952,7 @@ screens = [
   "faraday-seed-checks",
   "faraday-session",
   "faraday-vault-contents",
+  "faraday-vaults",
   "faraday-ots-check",
 ]
 functions = [

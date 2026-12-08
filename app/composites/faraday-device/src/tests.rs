@@ -1187,7 +1187,7 @@ fn a_press_with_no_sheet_open_does_nothing() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, the Found panel's Load of a seed several files make goes back to Files, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode, Check a signer, a signed message's Check and a text file's Sign this message open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, the Found panel's Load of a seed several files make goes back to Files, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
 /// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
 /// Owner: app
 #[test]
@@ -1233,6 +1233,22 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         fx.thens.as_slice(),
         [Msg::Signing(faraday_signing_area::Msg::Spend(_))]
     ));
+    // A signed message's Check and a text file's Sign this message open their page and give
+    // Messages the file.
+    for (offer, page) in [
+        (
+            Offer::CheckMessage(id),
+            faraday_signing_area::Page::CheckMessage,
+        ),
+        (Offer::SignMessage(id), faraday_signing_area::Page::Message),
+    ] {
+        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
+        assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Signing(page)));
+        assert!(matches!(
+            fx.thens.as_slice(),
+            [Msg::Signing(faraday_signing_area::Msg::Messages(_))]
+        ));
+    }
     // Check an address and Read a wallet file open their page, then choose the file on it.
     for (offer, page) in [
         (
