@@ -210,6 +210,10 @@ mod tests {
     use super::*;
     use faraday_text::text;
 
+    /// Invariant: a text file of entries reads as one entry for each setup code and each block of named fields, a line no field takes kept in the entry's notes.
+    /// Regression: a block of fields after a setup code, or a line no field takes, was dropped or read into the wrong entry.
+    /// Owner: domain
+    ///
     /// The two forms §6.4 names, mixed, with a line no field takes.
     #[test]
     fn a_text_file_of_entries_reads() {
@@ -231,6 +235,10 @@ mod tests {
         assert!(e.iter().all(|r| r.check().is_ok()));
     }
 
+    /// Invariant: a setup code with more lines after it is read as entries and names no single code, so nothing after the code lands in its title.
+    /// Regression: the text after a setup code was taken as part of the code's name and written into its entry's title.
+    /// Owner: domain
+    ///
     /// Text that goes on past its first line is entries, not one code: no
     /// name is read from it, so nothing after the URI lands in a title.
     #[test]
@@ -245,6 +253,10 @@ mod tests {
         }
     }
 
+    /// Invariant: a setup code whose scheme is in upper case reads as the same entry, with its title, account and code, as in lower case.
+    /// Regression: the entries reader matched the scheme in lower case only, so a code the TOTP reader takes became a note.
+    /// Owner: domain
+    ///
     /// A scheme in upper case is the same code, as the TOTP reader takes it.
     #[test]
     fn an_upper_case_scheme_reads_as_the_same_entry() {
@@ -256,6 +268,10 @@ mod tests {
         assert_eq!(e[0].text(field::NOTES), None);
     }
 
+    /// Invariant: a block of entry fields whose title is empty or blank is left out of an entry list, unless its setup code names it.
+    /// Regression: a blank title was taken as a title, so a scanned list naming entries but holding none was read as entries (main 8b4db717e)
+    /// Owner: domain
+    ///
     /// A block whose title is empty is called by nothing and left out,
     /// unless its code names it.
     #[test]

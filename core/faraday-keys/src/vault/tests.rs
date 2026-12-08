@@ -199,6 +199,10 @@ fn records_of_every_kind(mnemonic: &faraday_bip::bip39::Mnemonic) -> Vec<Record>
     records
 }
 
+/// Invariant: a record of any kind, as large as its rules let it be, takes no more of a sealed vault's document than the bound counted for it before the seal.
+/// Regression: the bound under-counted a kind's escaped text, signatures or fields, so a change the room check let in did not fit the vault at its seal.
+/// Owner: domain
+///
 /// A record never takes more of the document than its bound says.
 #[test]
 fn a_seal_never_writes_a_record_past_its_bound() {
@@ -252,6 +256,9 @@ fn a_seal_never_writes_a_record_past_its_bound() {
     assert_eq!(written, records.len());
 }
 
+/// Invariant: a vault's last-sealed time is read only from a stamp of plain digits that names a real day and time, and any other stamp gives no time.
+/// Regression: the stamp's fields were read with a sign, a blank or an hour out of range, or a day past its month's end, giving a time that names no real moment (main 4ba41ba7d)
+/// Owner: domain
 #[test]
 fn a_vaults_sealed_time_is_read_only_when_it_names_a_real_moment() {
     assert_eq!(unix_of_rfc3339("2026-10-28T14:02:00Z"), Some(1_793_196_120));

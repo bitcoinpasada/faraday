@@ -1737,6 +1737,12 @@ impl<R: Root> Runtime<R> {
             return;
         }
         self.clock.last_input_ms = self.clock.now_ms;
+        // Every key, whoever takes it (the frame's focus, scroll or pan, the root): a wait for a
+        // quiet keyboard reads the one before the key it handles (06 §7, F202).
+        if matches!(input, Input::Key(_)) {
+            self.clock.prev_key_ms = self.last_key_ms;
+            self.last_key_ms = self.clock.now_ms;
+        }
         if matches!(
             input,
             Input::Key(_)

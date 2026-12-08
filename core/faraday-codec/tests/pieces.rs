@@ -256,7 +256,7 @@ fn merged(texts: &[String]) -> Result<Pieces, Refusal> {
 }
 
 /// Invariant: pieces that give one fingerprint two keys or two derivations, carry two names, state two quorums or two formats, bring more keys than the quorum, mix networks, hold a key of another script than the format, or name one fingerprint twice are refused, and a refused piece leaves what is in hand as it was; one key in two encodings (`xpub` and `Zpub`) is one key.
-/// Regression: sheets of two wallets are combined into one, a share's repeated fingerprint is taken for the wallet's, or a SLIP-132 spelling of a key in hand is refused as another key.
+/// Regression: sheets of two wallets are combined into one, a share's repeated fingerprint is taken for the wallet's, or a SLIP-132 spelling of a key in hand is refused as another key (main 09a60d6d0)
 /// Owner: domain
 #[test]
 fn pieces_of_two_wallets_are_refused() {
@@ -330,7 +330,7 @@ fn config(n: usize, lines: usize, derivation: &str) -> String {
 }
 
 /// Invariant: A derivation is read only as `m` and 1 to 255 steps of digits with no leading zero, each below 2^31, with one `'` or `h` at most; a config with any other is not read.
-/// Regression: A derivation with a leading zero, a step past 2^31, two hardening marks or 256 steps is written into the rebuilt wallet as read, and the wallet is another wallet's path.
+/// Regression: A derivation with a leading zero, a step past 2^31, two hardening marks or 256 steps is written into the rebuilt wallet as read, and the wallet is another wallet's path (main dbb38f02b)
 /// Owner: domain
 #[test]
 fn a_derivation_is_read_only_in_its_one_form() {

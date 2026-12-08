@@ -42,6 +42,8 @@ pub struct Runtime<R: Root> {
     pub(crate) readers: shared::Empty,
     /// The adapter's time, as the last `Event::Time` gave it.
     pub(crate) clock: Clock,
+    /// When the last key came, whoever took it: the next key moves it to `clock.prev_key_ms`.
+    pub(crate) last_key_ms: u64,
     /// The mode of the build the scope is in; `None` until the first build.
     pub(crate) mode: Option<Mode>,
     /// How the scope's build began (§7.5).
@@ -132,7 +134,9 @@ impl<R: Root> Runtime<R> {
                 offset_secs: 0,
                 set: false,
                 last_input_ms: 0,
+                prev_key_ms: 0,
             },
+            last_key_ms: 0,
             mode: None,
             started: Started::Power,
             moving: false,

@@ -6395,6 +6395,12 @@ functions = [
   "app/features/faraday-decode/src/tx.rs::prevouts_of",
   "app/features/faraday-decode/src/tx.rs::same_unsigned",
   "app/features/faraday-decode/src/tx.rs::script_kind",
+  "app/features/faraday-decode/src/signer/side.rs::spent",
+  "app/features/faraday-decode/src/signer/words.rs::script",
+  "app/features/faraday-decode/src/signer/words.rs::outpoint",
+  "app/features/faraday-decode/src/signer/words.rs::amount",
+  "app/features/faraday-decode/src/signer/words.rs::seq",
+  "app/features/faraday-decode/src/signer/words.rs::compare_facts",
   "core/faraday-qr/src/lib.rs::transaction_hex",
   "app/features/faraday-decode/src/state.rs::Shown::new",
 ]

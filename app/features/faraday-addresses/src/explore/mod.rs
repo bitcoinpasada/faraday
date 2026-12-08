@@ -14,11 +14,18 @@ pub(crate) mod state;
 pub(crate) mod update;
 
 use faraday_kernel::Public;
+use faraday_port::values::Anchor;
 
 pub use find::{Match, Step};
 pub use present::ExploreModel;
 pub use shown::Eye;
 pub use state::Explore;
+
+/// Where Explore's page scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "addresses.ExploreScroll",
+    n: 0,
+};
 
 /// The presets, by purpose: BIP-84, 86, 49 and 44 receive address 0, and BIP-48's multisig account.
 pub const PRESETS: [(&str, &str); 5] = [

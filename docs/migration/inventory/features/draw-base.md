@@ -112,6 +112,8 @@ Fonts and icons:
 - Each icon variant maps to one code point; `ChevronDown` reuses `ChevronUp`'s U+E90B drawn flipped (`core/faraday-draw/src/widgets/icon.rs:~253`, `core/faraday-draw/src/widgets/icon.rs:~257-329`); code points U+E9xx (SeedSigner) and U+F0xx-F7xx (Font Awesome) per the module doc (`core/faraday-draw/src/widgets/icon.rs:~3-6`).
 Easing:
 - Newton solve, 8 iterations, early stop when the slope is near zero (1e-6); output clamped to 0..1 (`core/faraday-draw/src/easing.rs:~21-27`, `core/faraday-draw/src/easing.rs:~34-35`, `core/faraday-draw/src/easing.rs:~41-42`); a path uses its first segment below `join[0]`, else the second (`core/faraday-draw/src/easing.rs:~42-46`).
+- Bound: one kept shape may today be larger than the 1 MiB budget; the display density the shells accept is not capped. A rewrite caps the density it takes or refuses a shape whose box is over the budget.
+- Bound: an easing path's join lies strictly between x = 0 and x = 1.
 
 ## Domain calls
 
@@ -131,7 +133,7 @@ None given to this feature.
 ## Doubts
 
 - `Scale::IDENTITY` is test-only in effect: its other uses (`core/faraday-draw/src/text.rs:290`, `core/faraday-draw/src/widgets/keyboard.rs:930`) sit after `#[cfg(test)]` lines.
-- One oversize shape can exceed the 1 MiB shape budget on its own (`core/faraday-draw/src/shapes.rs:129`).
-- `ease_path` divides by `1 - join[0]`; if `join[0]` could be 1 this divides by zero (`core/faraday-draw/src/easing.rs:~44-45`).
+- Settled against the code at `d89dde5de`: reachable. The 1 MiB budget (`core/faraday-draw/src/shapes.rs:43`, tested at `:129`) neither refuses nor cuts an oversize shape: it drops every other kept shape, then allocates and keeps the large one (`:167-175`) until the next miss or `release()`. A shape's size follows pixels per unit, dpi/160 times the display scale, and dpi is any `u16` the shell reports (the stick shell takes `--dpi` or `faraday.dpi=N` with any N over 0). With the compact mark one shape passes 1 MiB at about 8300 dpi at 100%; at 65535 dpi and 200% one allocation is about 260 MB. Whether tiny-skia's `Mask::new` caps it was not read.
+- Settled against the code at `d89dde5de`: not reachable. The division is in `segment` (`core/faraday-draw/src/easing.rs:20`), called from `ease_path` (`:43`, `:45`) with divisors `join[0]` and `1 - join[0]`. The only path is Material's emphasized curve, with its join at x = 0.166666 (`core/faraday-draw/src/tokens.rs:2306`), and its one caller is `glide.rs:13`. A join at x = 1 would give NaN, not a panic.
 - The source of the glyphs for Method, Pin, Pinned, Verified and Vault (U+E930-E933, U+E2C5) is not in the sets the icon module doc names.
 - `SPLIT_ROWS` is defined in the canvas module, not read by the inventory in the band code.

@@ -22,6 +22,7 @@ faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-paper = { path = "../../../core/faraday-paper" }
 faraday-plan = { path = "../../../core/faraday-plan" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 
 [dev-dependencies]

@@ -17,16 +17,21 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod convert_codex32;
 mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod explore_wheel;
 mod held;
 mod krux_reads;
 mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+mod signer_check;
 mod silent;
 mod sweep_left;
 
@@ -2207,6 +2212,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
             offset_secs: now.clock.offset_secs,
             set: now.clock.set,
             last_input_ms: now.clock.last_input_ms,
+            prev_key_ms: now.clock.prev_key_ms,
         },
         running: now.running,
         started: now.started,
