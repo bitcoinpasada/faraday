@@ -1182,6 +1182,9 @@ impl Keys {
             if item.slip39.is_some() {
                 self.set_slip39(at, item.slip39);
             }
+            if let Some((seed_type, kept)) = item.electrum {
+                self.set_electrum(at, seed_type, kept);
+            }
             if item.online {
                 self.note_made_online(fp);
             }
@@ -1613,8 +1616,10 @@ impl Keys {
     /// when given, its BIP-39 passphrase when `with_passphrase`, and its
     /// codex32 set's plain facts when it has a set (`docs/CODEX32.md`
     /// §9.4, no string) and its BIP-85 origin when it has one, except the
-    /// fields numbered in `without`, which the person left out. `None` for
-    /// a key with neither words nor a seed.
+    /// fields numbered in `without`, which the person left out; for a key
+    /// loaded from Electrum's words, those words, with its extension when
+    /// `with_passphrase` (the words only where the extension is empty or
+    /// kept). `None` for a key with neither words nor a seed.
     pub fn key_record(
         &self,
         c: &Compute,
@@ -1676,6 +1681,18 @@ impl Keys {
                 .and_then(faraday_vault::slip39::payload)
         {
             record.push(field::KEY_SLIP39, &set);
+        }
+        // Electrum's words go with the seed they make, and its extension
+        // only when the person keeps it: a seed an extension not kept
+        // makes is kept as the seed alone, since its words without it
+        // make another one (`docs/VAULT.md` §7).
+        if let Some(kept) = e.key.electrum.as_ref()
+            && (with_passphrase || kept.extension().is_empty())
+        {
+            record.push(field::KEY_ELECTRUM, kept.words().as_bytes());
+            if !kept.extension().is_empty() {
+                record.push(field::KEY_EXTENSION, kept.extension().as_bytes());
+            }
         }
         Some(Held(record))
     }

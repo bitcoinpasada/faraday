@@ -74,6 +74,7 @@ fn secret(kind: Kind, s: &'static Strings) -> &'static str {
         Kind::Wif | Kind::Xprv | Kind::SpendKey => s.secret_text_private_key,
         Kind::Nostr => s.secret_text_nostr,
         Kind::BadChecksum => s.secret_text_not_a_seed,
+        Kind::ElectrumSeed => s.secret_text_electrum,
         Kind::Aezeed => s.secret_text_aezeed,
         other => label(other, s),
     }
@@ -164,6 +165,7 @@ pub fn label(kind: Kind, s: &'static Strings) -> &'static str {
         Kind::Codex32Share => s.read_codex32_share,
         Kind::Slip39Share => s.read_slip39_share,
         Kind::BadChecksum => s.read_bad_checksum,
+        Kind::ElectrumSeed => s.read_electrum_seed,
         Kind::Aezeed => s.read_aezeed,
         Kind::Wif => s.read_private_key,
         Kind::Xprv => s.read_xprv,

@@ -1036,3 +1036,42 @@ fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
     let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
     assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
 }
+
+/// Electrum's `test_electrum_seed_segwit` words: English words whose BIP-39 checksum fails.
+const ELECTRUM_SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+/// Invariant: Home's Scan names English words whose BIP-39 checksum fails and that are a standard or segwit Electrum seed as Electrum's words, pointing to their form, and hands nothing up; words that are no seed of either kind keep the checksum line.
+/// Regression: An Electrum seed scanned is called mistyped BIP-39 words, so the person never learns that Add a key takes it as Electrum seed words.
+/// Owner: app
+#[test]
+fn home_scan_names_electrums_words_and_points_to_their_form() {
+    let line = |text: &str| {
+        let view = TestView::device().with_selftest_passed();
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ScanFor::Any));
+        let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+        let outs = send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(text),
+            },
+        );
+        assert!(outs.is_empty() && s.read().card().is_none(), "{text}");
+        view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+            Model::Scan(sheet) => sheet.state.as_str().to_owned(),
+            Model::Closed | Model::Qr(_) => String::new(),
+        })
+    };
+    let en = &faraday_strings::EN;
+    assert_eq!(line(ELECTRUM_SEGWIT), en.secret_text_electrum);
+    assert_eq!(
+        line(&ELECTRUM_SEGWIT.to_uppercase()),
+        en.secret_text_electrum
+    );
+    // The same words with one changed are no Electrum seed either.
+    let changed = ELECTRUM_SEGWIT.replace("silver", "zoo");
+    assert_eq!(line(&changed), en.secret_text_not_a_seed);
+}
