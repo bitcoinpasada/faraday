@@ -10,6 +10,7 @@
 
 use faraday_atoms::button::{ButtonModel, Style};
 use faraday_atoms::hits::Shape;
+use faraday_atoms::hold::HoldModel;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, FlowWay, Offered, Pressed, Shown, Ui};
 use faraday_molecules::address;
@@ -304,6 +305,33 @@ pub struct ChoicesSheet<A> {
     pub hide: A,
 }
 
+/// The forward action: a button, or a hold where the act is one.
+enum Forward<'s, A> {
+    Buttons(ButtonsModel<'s, A>),
+    Hold(HoldModel<'s, A>),
+}
+
+impl<A: Pressed> Forward<'_, A> {
+    /// Draws the action at (x, y) in `w`: at the end of the row on the wide layout (`end`), the
+    /// pin bar's whole row otherwise. Returns its height.
+    fn draw(&self, end: bool, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+        match self {
+            Forward::Buttons(b) => draw_items(&b.items, &b.rule, end, ui, (x, y, w)),
+            Forward::Hold(h) => {
+                let label = h.label.as_str();
+                let width = ui.hold_button_width(w, label);
+                let left = if end {
+                    x + w - width
+                } else {
+                    x + (w - width) / 2.0
+                };
+                faraday_atoms::hold::draw(h, ui, (left, y, w));
+                ui.hold_button_height(w, label)
+            }
+        }
+    }
+}
+
 /// What the step-flow template draws, filled once for every flow (04 §5, rule V12). Its fields
 /// are private and it is built only by `new` and the `with_*` methods, which
 /// `disallowed-methods` lets only the presentation kernel's fill call.
@@ -331,7 +359,7 @@ pub struct FlowModel<'s, A> {
     pane: u32,
     chip: Option<Chip<'s, A>>,
     note: Option<Shown<'s>>,
-    forward: Option<ButtonsModel<'s, A>>,
+    forward: Option<Forward<'s, A>>,
     instead: Option<Instead<'s, A>>,
     foot: Option<Content<'s, A>>,
     sheet: Option<ChoicesSheet<A>>,
@@ -438,7 +466,15 @@ impl<'s, A> FlowModel<'s, A> {
     /// The forward action: at the card's end on the wide layout, pinned at the small panel's
     /// foot in the pin bar.
     pub fn with_forward(mut self, forward: ButtonsModel<'s, A>) -> Self {
-        self.forward = Some(forward);
+        self.forward = Some(Forward::Buttons(forward));
+        self
+    }
+
+    /// The forward action where the act is a hold (DESIGN §2 principle 7): the same place as
+    /// [`FlowModel::with_forward`]'s button, drawn as the hold control, so its press is sent only
+    /// when the hold completes (V31).
+    pub fn with_forward_hold(mut self, hold: HoldModel<'s, A>) -> Self {
+        self.forward = Some(Forward::Hold(hold));
         self
     }
 
@@ -519,6 +555,11 @@ impl<'s, A> FlowModel<'s, A> {
     /// Whether the model carries a foot, for a test of the fill to read.
     pub fn has_foot(&self) -> bool {
         self.foot.is_some()
+    }
+
+    /// Whether the forward action is drawn as a hold, for a test of the fill to read.
+    pub fn forward_is_hold(&self) -> bool {
+        matches!(self.forward, Some(Forward::Hold(_)))
     }
 
     /// The sheet of Your choices the model carries, for a test of the fill to read.
@@ -704,7 +745,7 @@ pub(crate) fn column<A: Pressed>(
     }
     cy += content::draw(&m.card, ui, (x, cy, w)) + GAP;
     if let (false, Some(forward)) = (pinned, &m.forward) {
-        cy += draw_items(&forward.items, &forward.rule, !ui.compact, ui, (x, cy, w)) + GAP;
+        cy += forward.draw(!ui.compact, ui, (x, cy, w)) + GAP;
     }
     if let (true, Some(Instead::Take(head, body))) = (under, &m.instead) {
         ui.showing(head, |ui| {
@@ -1191,6 +1232,40 @@ mod tests {
         });
         let next = out.hits.iter().find(|h| h.press == P(1)).expect("Next");
         assert!(next.rect.y > 480 - 64, "Next at {}", next.rect.y);
+    }
+
+    /// Invariant: A step whose onward act is a hold draws its forward action as the hold control, on the wide layout and in the small panel's pin bar alike, so its press is a hold the runtime sends only when the hold completes; a step whose act is not a hold draws a plain button.
+    /// Regression: The forward action drawn as a button for a held act, so a tap or Enter signed or deleted.
+    /// Owner: kit
+    #[test]
+    fn a_held_forward_is_drawn_as_a_hold() {
+        use faraday_atoms::hold::{HoldModel, HoldTone};
+        let held = || {
+            flow(2).with_forward_hold(HoldModel {
+                label: Shown::plain("Sign"),
+                tone: HoldTone::Primary,
+                id: Anchor {
+                    scope: "test",
+                    n: 0,
+                },
+                offered: Offered::Yes(P(1)),
+            })
+        };
+        for compact in [false, true] {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = compact;
+                draw(&held(), ui);
+            });
+            assert!(out.holds.contains(&P(1)), "compact {compact}");
+            assert!(out.hits.iter().any(|h| h.press == P(1)));
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = compact;
+                draw(&flow(2), ui);
+            });
+            assert!(out.holds.is_empty(), "compact {compact}");
+        }
     }
 
     /// Invariant: With the cancel dialog open only the dialog's presses are taken; the card, Your choices, Back and Cancel under it take none.
