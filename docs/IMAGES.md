@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Specified (F185, F186); on `main`, the PC's one build, the Pi's one build, the one Pi image for an HDMI screen and the 2.8-inch (its screen directories, overlays, boot script and kernel options) and the release's files and image list built
-**Open:** on next, the Pi's build and image recipes (`faraday-pi-bin`, `faraday-pi-image`) and the desktop and Starter builds that `build/builds.toml` marks built; each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** on next, the Pi's build and image recipes (`faraday-pi-bin`, `faraday-pi-image`) and the Windows and Starter builds, which `build/builds.toml` marks planned; each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A person picks their hardware, and gets the one signed image built for
 it: one for the PC stick, and one for the Pi that finds its screen at

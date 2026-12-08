@@ -48,6 +48,14 @@ lint:
     python3 -I -B tools/op-cost.py
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
+    # The user guide against the app: its bold names are en/ strings, its links resolve, its keys and the Starter's
+    # pages are the code's, and its pages keep their lengths (docs/GUIDE-IN-APP.md).
+    python3 -I -B tools/lint-guide.py
+    # STANDARDS §0 against the tree and the crypto inventory: coverage, what stays out of the app, the holds, cautions
+    # and ways past, each listed with its decision (tools/lint-standards.toml).
+    python3 -I -B tools/lint-standards.py
+    # build/builds.toml against the recipes, the board and panel directories and what a release publishes.
+    python3 -I -B tools/lint-builds.py
     just lint-tests
 
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
@@ -67,13 +75,10 @@ lint-migration:
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
     bash tools/lint-secrets.sh
-    python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
-    python3 -I -B tools/lint-guide.py
     python3 -I -B tools/lint-docs.py
     cargo run -q --locked -p costs-lint
     python3 -I -B tools/lint-upstream.py
-    python3 -I -B tools/lint-builds.py
     python3 -I -B tools/crosscheck/judges.py harness
 
 # Before a release, after the cross-check's fresh run (F197): the crypto has not changed since it ran.

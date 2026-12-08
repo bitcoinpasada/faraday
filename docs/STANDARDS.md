@@ -1,7 +1,7 @@
 # Standards: what Faraday follows, how fully, and where it decides
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature; §10 and AUDIT §3 follow the crypto manifest once it names faraday-boot's table (`gen.py write`).
 
 For each wallet kind, key and backup method, signing and transfer
 format and tool: the standard it follows and that standard's status, how
@@ -104,8 +104,9 @@ that reaches work kept out of the app (§0.1), and on a hold that names no
 decision, and on a warning kind made at Caution or Info in faraday-psbt's inspect and signer code that names none (the forms of making one that the lint lists stop it; a
 warning pushed or changed from outside faraday-psbt, under a `#[cfg(test)]`
 item, or by a route the lint does not list, is not seen), or a
-named way past (the dev image, the Starter's rescue-disk answer, a skip, the
-memory's seal setting) whose code has gone; a new way past of that kind (a
+named way past (the dev image, a skip, the device's own generator, the
+memory's seal setting; the Starter's rescue-disk answer once its pages are
+on next) whose code has gone; a new way past of that kind (a
 flag, an answer, a setting) cannot be found by a pattern, and review rule
 `standards.no-way-past` covers it; `docs/crypto/verified.py` fails on a row of §2 to §5 that names
 no check, and on a cross-check area or vectors folder no row names.
