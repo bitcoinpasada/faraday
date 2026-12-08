@@ -8,6 +8,8 @@
 
 Type in a key you have already written down, as BIP-39 words or in another form. It is added to the keys loaded, under its fingerprint.
 
+A key of Electrum seed words is saved into a vault with its words and extension only by **Save with its passphrase**; otherwise it is saved as its master seed alone, and read back it is that seed's key, with no Electrum wallet.
+
 ## BIP-39 words
 
 **Key:** entry.words
