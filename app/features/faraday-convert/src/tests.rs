@@ -716,6 +716,7 @@ fn the_codex32_steppers_keep_to_bip93_and_say_why() {
     }
     assert_eq!((c.k, c.n), (9, 31));
     assert!(!step(&mut c, &v, Press::K(1)));
+    assert_eq!(refused(&c, &v, Press::K(1)), Some(Refusal::Needed));
     assert_eq!((c.k, c.n), (9, 31));
     // Down again: 2, then the secret alone, whose one string is made.
     for _ in 0..7 {
