@@ -10390,6 +10390,10 @@ by = "GnuPG 2.4.9, run by the folder's `make.sh`; `faraday-0.1.7/` holds Faraday
 [vector.roller]
 source = "own"
 
+[vector.electrum]
+source = "outside"
+by = "Electrum's own test suite (`tests/test_mnemonic.py`, `tests/test_wallet_vertical.py`, commit 1a29ea4a9c68), by the Electrum developers, read out by a script that holds no value typed by hand"
+
 [vector.seedqr]
 source = "published"
 by = "SeedSigner's SeedQR specification, by the SeedSigner developers"
