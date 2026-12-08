@@ -309,13 +309,15 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
             let mut field = false;
             for b in &model.0.0 {
                 match b {
-                    Block::Rows(rows) => out.extend(rows.iter().map(|r| {
-                        (
-                            r.headline.as_str().to_owned(),
-                            r.headline.is_secret(),
-                            r.supporting.as_str().to_owned(),
-                        )
-                    })),
+                    Block::Rows(rows) | Block::List { rows, .. } => {
+                        out.extend(rows.iter().map(|r| {
+                            (
+                                r.headline.as_str().to_owned(),
+                                r.headline.is_secret(),
+                                r.supporting.as_str().to_owned(),
+                            )
+                        }))
+                    }
                     Block::Field(_) => field = true,
                     _ => {}
                 }
@@ -446,7 +448,7 @@ fn page_text(h: &Held, state: &State) -> String {
         let mut out = Vec::new();
         for b in &model.0.0 {
             match b {
-                Block::Rows(rows) => out.extend(
+                Block::Rows(rows) | Block::List { rows, .. } => out.extend(
                     rows.iter()
                         .map(|r| format!("{} {}", r.headline.as_str(), r.supporting.as_str())),
                 ),

@@ -250,8 +250,7 @@ fn empty_state<A: Pressed>(
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let line = ui.showing(&m.line, |ui| {
-        let h = ui.wrap_as((x, y, w), BODY_M, Role::OnSurfaceVariant, m.line.as_str());
-        h.max(ui.advance_as(BODY_M, 22.0))
+        ui.wrap_as((x, y, w), BODY_M, Role::OnSurfaceVariant, m.line.as_str())
     });
     if m.ways.is_empty() {
         return line;
