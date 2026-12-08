@@ -63,6 +63,10 @@ pub struct State {
     /// A stick has been listed since the app started: the boot stick's first look is past.
     #[lock(public)]
     pub(crate) sticks_looked: bool,
+    /// The child that holds the camera (06 §6.2), recorded from the children's outs: the camera's
+    /// facts go to it alone.
+    #[lock(public)]
+    pub(crate) camera: Option<crate::CameraChild>,
 }
 
 impl State {
@@ -94,6 +98,7 @@ impl State {
             backup_flow_shown: false,
             sticks_seen: Vec::new(),
             sticks_looked: false,
+            camera: None,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)

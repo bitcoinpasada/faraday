@@ -603,13 +603,24 @@ Input does not pass through `Root::fact`:
 ### 6.2 The camera's holder
 
 A feature that turns the camera on (`camera::On`) also sends `Out::Camera(true)`, and
-`Out::Camera(false)` when it turns it off. Each composite on the way records which child holds it
-in its own state, and the frame records the top of the path. `Root::fact` routes every
-`CameraFact` of a stream down that path, so a frame (`Bytes`, not `Clone`) reaches exactly one
-feature. The holder takes only facts of the stream its `Started` answer named; the runtime has
-already dropped those of a stream turned off (P21). In the device app the holders are the scan
-feature, New key's camera noise and Add randomness's camera; in the Starter also the Starter's own
-scan, whose record is in the Starter's frame and not in the scope.
+`Out::Camera(false)` when it turns it off, or when its camera went off by itself (it did not
+start, its stream ended, or it was taken). Each composite on the way records which child holds it
+in its own state, as a typed record: the device composite `camera: Option<CameraChild>` (the scan
+feature, or the keys area), the keys area `camera: bool` (Add randomness). One child holds the
+camera at a time: a child's `Camera(true)` while another holds it first tells the old holder its
+camera was taken (the scan `Msg::Unstarted(InUse)`, the keys area `Msg::CameraTaken`), with no
+order, since the new holder's stream runs; a `Camera(false)` clears the record only from the
+recorded holder, so a late or stray off changes nothing. The device composite tells the stick
+visit whether any child holds the camera, which holds a stick back while one does, and sends
+`Out::Camera` up only when that changes. The frame records the top of the path
+(`Frame::hold_camera`, the device product's and the online composite's own `Holder`).
+`Root::fact` routes every `CameraFact` of a stream down that path while the frame records a
+holder (the device composite's `Msg::CameraFact`, withheld), so a frame (`Bytes`, not `Clone`)
+reaches exactly one feature, and drops it, wiping, where none holds the camera. The holder takes
+only facts of the stream its `Started` answer named; the runtime has already dropped those of a
+stream turned off (P21). In the device app and Faraday Demo the holders are the scan feature and
+Add randomness's camera; New key's camera noise holds none yet. The Starter's own scan and its
+record in the Starter's frame are not built (the Starter's `fact` takes no camera fact).
 
 **Decision: stream facts are routed by records the composites keep from their children's outs.**
 Reason: it holds inside section 03's routing (A6, A7) with no new kernel type. Turned down: a

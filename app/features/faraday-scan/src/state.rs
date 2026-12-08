@@ -10,6 +10,11 @@ pub struct State {
     /// The camera stream the scan reads, once the camera's answer named it: a code of another
     /// stream, or one after the scan ended, is a late answer and is dropped.
     pub(crate) stream: Option<AskId>,
+    /// The scan asked `camera::On` and the camera has not answered.
+    pub(crate) starting: bool,
+    /// The camera did not start, or its stream ended, or another holder took it: the scan goes on
+    /// with Paste and Cancel and its line says there is no camera.
+    pub(crate) no_camera: bool,
     /// The Qr sheet's view, while one is on show.
     pub(crate) qr: Option<crate::QrView>,
     /// The clipboard's answer, while Paste waits for one.
@@ -22,6 +27,8 @@ impl State {
             part: faraday_scan_part::State::new(),
             ask: None,
             stream: None,
+            starting: false,
+            no_camera: false,
             qr: None,
             pasting: Waiting::default(),
         }
@@ -68,11 +75,18 @@ impl State {
         self.ask.is_some()
     }
 
+    /// Whether the scan's camera runs or was asked to start.
+    pub(crate) fn camera_on(&self) -> bool {
+        self.stream.is_some() || self.starting
+    }
+
     /// The scan ends: the part's parts, code and card are wiped and the stream forgotten.
     pub(crate) fn end(&mut self) {
         self.part.at_lock();
         self.ask = None;
         self.stream = None;
+        self.starting = false;
+        self.no_camera = false;
         self.pasting.forget();
     }
 }

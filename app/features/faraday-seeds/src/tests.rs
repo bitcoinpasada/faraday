@@ -1361,7 +1361,8 @@ fn a_scanned_wif_is_swept_and_gone_after_done_and_a_lock() {
     let w = wif(1, NetworkKind::Main);
     let mut state = scanning(&view);
     let fx = code(&mut state, &view, &w);
-    assert!(matches!(fx.outs.as_slice(), [Out::Camera(false)]));
+    // The seeds turn no camera: the scan that read the key turned its own off.
+    assert!(fx.outs.is_empty());
     assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
     let _ = press(&mut state, &view, Press::SweepDone);
     assert!(state.sweep().sheet().is_none());

@@ -62,7 +62,7 @@ impl Feature for Seeds {
                 if let Some(s) = state.sweep_mut().sheet.as_mut() {
                     s.scanning = false;
                 }
-                Effects::none().out(Out::Camera(false))
+                Effects::none()
             }
             Msg::Paused => paused(state, cx),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
@@ -228,7 +228,7 @@ fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let network = network_of(view);
     // A carried passphrase is for this read alone, seed or not.
     let carried = state.read_mut().carried.take();
-    let fx = Effects::none().out(Out::Camera(false));
+    let fx = Effects::none();
     let plain = match &o.source {
         Source::Words(w) => fingerprint_of(cx.compute, network, w.as_str(), ""),
         Source::Loaded(fp) => Some(*fp),
@@ -1134,12 +1134,12 @@ fn sweep_from_card(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effect
     match read_key(&mut sheet, text.as_str(), cx) {
         Ok(()) => {
             state.sweep_mut().sheet = Some(sheet);
-            Effects::none().out(Out::Camera(false))
+            Effects::none()
         }
         Err(why) => {
             // No sheet opens on a key that was not taken.
             state.sweep_mut().sheet = None;
-            Effects::none().out(Out::Camera(false)).note(why)
+            Effects::none().note(why)
         }
     }
 }
@@ -1169,7 +1169,7 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             match read_key(&mut fresh, text, cx) {
                 Ok(()) => {
                     state.sweep_mut().sheet = Some(fresh);
-                    Effects::none().out(Out::Camera(false))
+                    Effects::none()
                 }
                 Err(why) => Effects::none().note(why),
             }
@@ -1201,7 +1201,7 @@ fn sweep_psbt(state: &mut State, bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out
     sheet.review = Some(review);
     sheet.signed = None;
     sheet.problem = None;
-    Effects::none().out(Out::Camera(false))
+    Effects::none()
 }
 
 /// The hold: the key's inputs are signed past the holdable dangers its review shows; the signed

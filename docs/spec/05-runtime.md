@@ -1,7 +1,7 @@
 # The runtime: the queue, the memo, the workers, the lock and the restart
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name: the carry entries not yet ported (§7.4), lines of the Lock and Power sheets (§1) and a camera answer during a lock (§5.5). The runtime is built.
+**Open:** what this section's own **Open:** lines name: the carry entries not yet ported (§7.4) and lines of the Lock and Power sheets (§1). The runtime is built.
 
 This section gives the runtime (section 01, R1 to R5): the crate that owns the model, takes every
 event, dispatches every effect, runs the worker pool, keeps the memo and the last frame, and
@@ -575,7 +575,9 @@ handles `Start` and before the first state is built, so no press precedes it; it
   once `kept` or `typed` is true, and works out `clean = !tainted && no stream runs && !(kept ||
   typed)`. It sends `Order::Clean` with its value once at `Start`, after the model is built, then
 when the value changes, and gives it to features as
-  `Facts::clean`. The latch is the process's: it stays set across an in-process rebuild, so a
+  `Facts::clean`. A `CameraOff` order ends the stream at once, and the value features read in that
+  event is worked out again without it, so a stick held back by the camera is taken in the event
+  that turned the camera off; the host hears `Order::Clean` at the event's end. The latch is the process's: it stays set across an in-process rebuild, so a
   rebuilt scope is never clean. Held by a test of the runtime (typed text, then `at_lock`, stays
   not clean) and the stick adapter's hold on sticks (section 02, §8).
 - Built: `Facts::holds` is the merge of every top state's `holds()`, set with the marker after each

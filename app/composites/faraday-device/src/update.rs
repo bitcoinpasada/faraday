@@ -155,8 +155,8 @@ impl Feature for Device {
                     None => fx,
                 }
             }
-            // The features and areas below are not built: no page of theirs is shown and no
-            // sheet of theirs comes up, so no message of theirs arrives.
+            // The scan sheet a page's Scan opened, the scan's answers from the camera, and the
+            // QR sheet.
             Msg::Scan(m) => {
                 route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
             }
@@ -329,9 +329,8 @@ impl Feature for Device {
                 ))),
                 cx,
             ),
-            Msg::Camera(on) => Effects::none()
-                .out(Out::Camera(on))
-                .then(Msg::Files(faraday_files_area::Msg::camera(on))),
+            Msg::Camera(child, on) => crate::camera::held(state, child, on, cx),
+            Msg::CameraFact(fact) => crate::camera::fact(state, fact, cx),
             Msg::Secrets(m) => secrets(state, m, cx),
             Msg::SecretsLeft => {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
@@ -372,6 +371,10 @@ impl Feature for Device {
             .and(
                 <GuideSheet as Feature>::notice(&mut state.guide, notice, cx)
                     .lift(Msg::Guide, guide_out),
+            )
+            .and(
+                <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
+                    .lift(Msg::Scan, scan_out),
             )
             .and(<Keys as Feature>::notice(&mut state.keys, notice, cx).lift(Msg::Keys, keys_out))
             .and(
@@ -628,7 +631,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
-        K::Camera(on) => Route::To(Msg::Camera(on)),
+        K::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Keys, on)),
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
@@ -1085,7 +1088,7 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// area that asked.
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
-        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(on)),
+        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
         faraday_scan::Out::Code(_, code) => Route::To(Msg::ScannedCode(code)),

@@ -24,6 +24,9 @@ pub enum Msg {
     ShowWallet(WalletId),
     /// A page stood side by side: the navigation holds every page after it so until Home.
     StoodBeside,
+    /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
+    /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
+    Camera(bool),
     /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
     /// to go back to, and Settings is shown (F63).
     SetTimeAndBack,

@@ -4,6 +4,10 @@ use faraday_kernel::{
 
 use crate::{App, AppPress, DeviceApp, Msg, Page};
 
+/// The frame's name for the device composite as the camera's holder: the one child of the app
+/// that turns the camera on.
+const DEVICE: faraday_kernel::Holder = faraday_kernel::Holder(0);
+
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
@@ -122,6 +126,10 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         Msg::StoodBeside => {
             state.parts().1.nav_mut().stood_beside();
+            Effects::none()
+        }
+        Msg::Camera(on) => {
+            state.parts().1.hold_camera(on.then_some(DEVICE));
             Effects::none()
         }
         Msg::Row(key) => {
@@ -372,10 +380,8 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Sample(_) => Route::Drop,
         // A flow that ends lands on the page it was first begun from.
         Out::Leave(_) => Route::To(Msg::Leave),
-        // The camera's holder is not routed here yet (06 §6.2: the app's frames have no path to a
-        // feature), so a hold is dropped: a scan ask waits for text that does not come, and a
-        // page left or a lock ends it.
-        Out::Camera(_) => Route::Drop,
+        // The frame records the device composite as the camera's holder (06 §6.2).
+        Out::Camera(on) => Route::To(Msg::Camera(on)),
     }
 }
 
@@ -689,7 +695,7 @@ mod tests {
         let create = faraday_device::Page::Wallets(faraday_wallets_area::Page::Create);
         send(&mut state, Msg::Open(Page::Device(create)), &view);
         assert!(cleared_up(&mut state));
-        // A scan an area asks for goes to the scan feature; the camera hold is not routed yet.
+        // A scan an area asks for goes to the scan feature.
         let scan = faraday_device::Ask::Scan(faraday_kernel::ScanFor::Key);
         send(
             &mut state,

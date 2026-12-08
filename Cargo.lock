@@ -1217,6 +1217,7 @@ dependencies = [
  "faraday-backup-flow",
  "faraday-bip",
  "faraday-codex-shares",
+ "faraday-decode",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
@@ -1239,6 +1240,7 @@ dependencies = [
  "faraday-samples",
  "faraday-session",
  "faraday-settings",
+ "faraday-signing-area",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
@@ -2314,7 +2316,6 @@ dependencies = [
  "faraday-qr",
  "faraday-scan-part",
  "faraday-strings",
- "faraday-templates",
  "faraday-testkit",
  "faraday-text",
 ]

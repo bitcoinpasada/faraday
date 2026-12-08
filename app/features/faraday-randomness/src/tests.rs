@@ -393,3 +393,61 @@ fn a_lock_wipes_every_held_batch() {
     assert!(!state.holds().typed && !state.page.chosen());
     assert!(!state.done);
 }
+
+/// A camera fact of `stream`, as the holder's parent gives it.
+fn fact(fact: faraday_port::event::CameraFact) -> Msg {
+    Msg::camera(fact).expect("a fact of the holder's")
+}
+
+/// Invariant: A frame fact of the page's stream is its newest frame, a frame of another stream is not; the end of another stream changes nothing, and the end of its own, or the camera taken by another holder, turns its camera off with no order and its frame gone; a lock that stops asks the camera again for a stream that ran.
+/// Regression: Nothing gave Add randomness the camera's frames or its end, so a stream that ended or was taken left the page waiting on a camera that sent nothing.
+/// Owner: app
+#[test]
+fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() {
+    use faraday_port::camera::CameraFrame;
+    use faraday_port::event::CameraFact;
+    let view = TestView::device().with_cameras(cameras());
+    let frame = |stream| CameraFact::Frame {
+        stream,
+        frame: CameraFrame {
+            width: 32,
+            height: 32,
+            luma: varied(),
+            chroma: None,
+        },
+    };
+    let other = AskId {
+        generation: 0,
+        n: 8,
+    };
+    let mut state = State::new(Offers::default());
+    let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
+    let _ = run(&mut state, &view, Msg::Camera(Ok(Started { stream: stream() })));
+    let _ = run(&mut state, &view, fact(frame(other)));
+    assert!(!state.page.frame_live(), "another stream's frame was taken");
+    let _ = run(&mut state, &view, fact(frame(stream())));
+    assert!(state.page.frame_live(), "its own frame was not taken");
+    let ended = |stream| CameraFact::Ended {
+        stream,
+        why: Failure::Unavailable,
+    };
+    let s = run(&mut state, &view, fact(ended(other)));
+    assert!(s.outs.is_empty() && state.page.frame_live());
+    let s = run(&mut state, &view, fact(ended(stream())));
+    assert!(matches!(s.outs.as_slice(), [Out::Camera(false)]));
+    assert!(s.orders.is_empty(), "the stream ended by itself");
+    assert!(!state.page.frame_live());
+
+    let mut state = State::new(Offers::default());
+    let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
+    let _ = run(&mut state, &view, Msg::Camera(Ok(Started { stream: stream() })));
+    let again = seen(<Randomness as faraday_kernel::Feature>::notice(
+        &mut state,
+        &Notice::LockStopped,
+        &view.ctx(),
+    ));
+    assert_eq!(again.asks.len(), 1, "a lock that stopped asks the camera again");
+    let s = run(&mut state, &view, Msg::Taken);
+    assert!(matches!(s.outs.as_slice(), [Out::Camera(false)]));
+    assert!(s.orders.is_empty(), "the new holder's stream runs");
+}

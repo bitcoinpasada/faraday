@@ -24,6 +24,7 @@ mod electrum_words;
 mod host;
 mod invoice_paste;
 mod nav_badges;
+mod scan_camera;
 #[cfg(test)]
 mod vault_aids;
 mod wallet_card;

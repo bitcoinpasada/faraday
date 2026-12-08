@@ -7,6 +7,7 @@
 
 mod asked;
 mod badges;
+mod camera;
 mod find;
 pub mod frame;
 mod model;
@@ -26,6 +27,7 @@ use faraday_port::values::Anchor;
 
 pub use asked::{Area, Ask};
 pub use badges::{NavBadges, Tab};
+pub use camera::CameraChild;
 pub use faraday_guide_sheet::GuideSheet;
 pub use find::find_model;
 pub use frame::FailedModel;

@@ -551,6 +551,42 @@ class V30(Base):
         self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
+class Camera(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, rule, files, ceiling=None, name="f", role="composite"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.STICK_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == rule], ll.run.notes
+
+    def test_a_dropped_camera_hold_is_refused(self):
+        """Invariant: A route that drops a child's `Camera(..)` out is refused, alone or in an or-arm, and a `// quiet:` comment does not let it by; a route that sends it on passes.
+        Regression: A composite dropped the camera's hold, so no frame of the stream reached the scan and a stick was not held back while the camera was on.
+        Owner: tool"""
+        dropped = "fn r(o: O) -> Route { match o {\n    // quiet: none\n    O::Camera(_) | O::Left => Route::Drop,\n    O::Other => Route::To(M::Other),\n} }\n"
+        self.assertTrue(self.found("CAM", {"src/update.rs": dropped})[0])
+        routed = "fn r(o: O) -> Route { match o {\n    O::Camera(on) => Route::To(M::Camera(on)),\n    // quiet: no press\n    O::Left => Route::Drop,\n} }\n"
+        self.assertEqual(self.found("CAM", {"src/update.rs": routed})[0], [])
+
+    def test_a_copy_of_stick_in_counts_against_its_ceiling(self):
+        """Invariant: A statement reading `sticks.attached` and `sticks.listed.is_empty()` together counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it; either read alone does not count.
+        Regression: A screen worked out a stick in the way for itself, and drifted from `Facts::stick_in()`.
+        Owner: tool"""
+        copy = {"src/present.rs": "fn f(v: V) -> bool { let s = v.facts.sticks.attached || !v.facts.sticks.listed.is_empty(); s }\n"}
+        self.assertTrue(self.found("STICK", copy, name="f", role="feature")[0])
+        self.assertEqual(self.found("STICK", copy, {"crates": {"f": 1}}, role="feature")[0], [])
+        items, notes = self.found("STICK", copy, {"crates": {"f": 2}}, role="feature")
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+        alone = {"src/present.rs": "fn f(v: V) -> bool { let a = v.facts.sticks.attached; let b = v.facts.sticks.listed.is_empty(); a || !b }\n"}
+        self.assertEqual(self.found("STICK", alone, role="feature")[0], [])
+
+
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
     # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and

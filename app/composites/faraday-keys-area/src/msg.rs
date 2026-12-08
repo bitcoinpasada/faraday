@@ -47,6 +47,15 @@ pub enum Msg {
     /// is told, and no other.
     #[withheld]
     ScannedCode(faraday_port::bytes::Bytes),
+    /// Add randomness turned the camera on or off: the area records it as the holder and tells
+    /// its parent.
+    RandomnessCamera(bool),
+    /// A camera fact of the stream the area holds: it goes to Add randomness while it holds the
+    /// camera, and is dropped (a frame wipes as it drops) otherwise. Withheld: a frame.
+    #[withheld]
+    CameraFact(faraday_port::event::CameraFact),
+    /// Another child of the parent took the camera: Add randomness's camera is off.
+    CameraTaken,
     /// The scan ended with Type the words instead: Add a key, where it asked, opens on its words
     /// form; the other children have no more to do.
     TypeWords,

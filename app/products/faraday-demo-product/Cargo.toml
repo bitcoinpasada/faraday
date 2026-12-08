@@ -49,6 +49,8 @@ faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
+faraday-decode = { path = "../../features/faraday-decode" }
+faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 
 [lints]
 workspace = true

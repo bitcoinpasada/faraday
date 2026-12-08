@@ -171,6 +171,11 @@ impl<R: Root> Runtime<R> {
     pub(crate) fn order(&mut self, order: port::Order) {
         if matches!(order, port::Order::CameraOff) {
             self.scope.stream = None;
+            // The stream no longer holds the process unclean: what features read from here on in
+            // this event says so (R14). `Order::Clean` goes to the host at the event's end, as
+            // the marker's own value changes then.
+            let holds = self.facts.facts.holds;
+            self.facts.facts.clean = !self.facts.tainted && !(holds.kept || holds.typed);
         }
         self.out.push(port::Effect::Order(order));
     }
