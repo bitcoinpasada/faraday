@@ -92,9 +92,9 @@ impl Offer {
             | Offer::Decode(_)
             | Offer::CheckSigner(_)
             | Offer::CheckAddress(_)
-            | Offer::ReadWallet(_) => true,
-            Offer::LoadWallet(_)
-            | Offer::SpendFromBackup(_)
+            | Offer::ReadWallet(_)
+            | Offer::LoadWallet(_) => true,
+            Offer::SpendFromBackup(_)
             | Offer::UseKey(_)
             | Offer::LoadKey(_)
             | Offer::Restore(_)

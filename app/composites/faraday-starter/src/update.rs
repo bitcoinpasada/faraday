@@ -79,6 +79,7 @@ fn guide_out(out: faraday_starter_guide::Out) -> Route<Msg, Out> {
 fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
+        // quiet: no press: the Starter shows no scan until its Transfer is built.
         _ => Route::Drop,
     }
 }

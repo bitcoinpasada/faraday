@@ -759,7 +759,7 @@ pub enum Motion {
 pub enum Turn { Page, Step }
 ```
 
-Built: the store also keeps, per component anchor, a list of part heights under a key of the width,
+Built: the session pane's place is not kept under a page's anchor: the pane container and the step-flow template report it each frame under `motion::PANE_MENU` or `PANE_FLOW` (`Ui::session_pane_at`, an entry of `FrameOut::anchors`), the same on every page, so a change of page reads the old frame's place and the new one's (`motion::pane_glide`) and the runtime glides the pane between them (§8.3); a pane's glide within a page stays a `Motion::Glide` under the page. The store also keeps, per component anchor, a list of part heights under a key of the width,
 the text size, the scale and the parts (`Ui::keep_heights`, `Ui::kept_heights`); the How blocks
 write each part's measured height there while drawing and the next frame under the same key
 passes over a part out of view without measuring it (V15's channel, not feature state). A wheel or a finger over a region writes its offset and `bar_shown_ms` from the frame's
@@ -1350,7 +1350,7 @@ is built and finds none on a screen the walk does not reach.
 | A session row's details | the session pane organism, from the session's own state; the open row kept by the frame; the pane container places them in the tile's place | nothing | no page's model has a field for them; `RowDetailsModel` built only by the session owner | the organism; not their path (they still come through the page's `MenuPageModel`, §12.4) |
 | A page's drawing | the screen template: one template call for every page | its model, a template's | `Page` has no `draw` (§2); a `lint-layers` ratchet counts the pages that still define it | no |
 | Destination badges | the product frame, from the session and the flows' `begun()` | nothing | the navigation's model is the frame's alone | no |
-| The pane's glide on a change of page | the pane container | nothing | `Panes` has no glide field | yes |
+| The pane's glide on a change of page | the pane container and the step-flow template report the place; the runtime glides it | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` refuses `Route::Drop` of `Out::Camera` | no |
@@ -1489,9 +1489,14 @@ which the composite routes by and every feature draws by.
   pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
-  name, not Spend. Nonce check and Check a signer each open their own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
-  plan-edit presses make `faraday_backup_flow::Out::Dropped`, which `faraday-wallets-area` drops
-  (`backup_flow_out`).
+  name, not Spend. Nonce check and Check a signer each open their own page. `lint-layers` refuses a `Route::Drop` in an app crate's out routing unless its arm carries a
+  `// quiet: <reason>` comment (a stale press of a control not drawn, or an out no press makes); the
+  presses of ways not built that remain are held by a ceiling per crate in
+  `tools/lint-layers-v28.json`, counts only fall. **Open:** those remaining drops (Spend from a
+  backup's scan, ask, file, rebuild, PSBT, remake, checked and show-wallet outs; the backup flow's
+  Lock and write card, the flow container's Continue; the boot import's scan and reveal; Demo's row
+  details; the camera's holder in the frames; the vault contents' open key, back up, convert and
+  open wallet) are drawn controls that do nothing until each is wired or left out of its model.
 
 #### 12.6.5 Back over a sheet
 

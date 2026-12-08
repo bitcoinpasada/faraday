@@ -7,6 +7,7 @@
 )]
 
 pub mod config;
+mod follow;
 mod kind;
 mod model;
 mod msg;
@@ -14,6 +15,8 @@ mod present;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_follow;
 #[cfg(test)]
 mod tests_path;
 mod typed;
@@ -33,7 +36,7 @@ pub use update::{Answer, Refusal, Step};
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[follow::WALLET];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "restore.Restore",
