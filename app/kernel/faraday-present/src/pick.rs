@@ -261,17 +261,15 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
         clippy::disallowed_methods,
         reason = "V32: the fill is the one builder of a pick's groups"
     )]
-    let mut group = |head: &'static str, rows: Vec<PickRow<'s, A>>| {
-        match (rows.is_empty(), none) {
-            (false, _) => {
-                listed = true;
-                groups.push(PickGroup::new(Shown::plain(head), rows));
-            }
-            (true, Some(words)) => {
-                groups.push(PickGroup::empty(Shown::plain(head), Shown::plain(words)));
-            }
-            (true, None) => {}
+    let mut group = |head: &'static str, rows: Vec<PickRow<'s, A>>| match (rows.is_empty(), none) {
+        (false, _) => {
+            listed = true;
+            groups.push(PickGroup::new(Shown::plain(head), rows));
         }
+        (true, Some(words)) => {
+            groups.push(PickGroup::empty(Shown::plain(head), Shown::plain(words)));
+        }
+        (true, None) => {}
     };
     if let Some(take) = &decl.keys {
         let keys = session.keys();

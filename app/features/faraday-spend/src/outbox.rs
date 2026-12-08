@@ -13,8 +13,8 @@ use faraday_port::bytes::Bytes;
 use crate::problem::Problem;
 use crate::read::read_psbt;
 use crate::work::Work;
-use faraday_present::take_away::FileWrite;
 use crate::{Out, Own, Spend};
+use faraday_present::take_away::FileWrite;
 
 /// Which of the spend's files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

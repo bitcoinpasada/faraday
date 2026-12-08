@@ -69,9 +69,7 @@ pub fn files<'s, A>(
     let label = match state {
         WriteState::Writing => Shown::plain(s.take_away_writing),
         WriteState::Written => Shown::plain(s.pull_line_written_checked),
-        WriteState::Ready | WriteState::Off => {
-            Shown::made(Text::fill(s.take_away_write, &[noun]))
-        }
+        WriteState::Ready | WriteState::Off => Shown::made(Text::fill(s.take_away_write, &[noun])),
     };
     let rows = files
         .into_iter()

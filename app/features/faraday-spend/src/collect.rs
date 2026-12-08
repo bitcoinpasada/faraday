@@ -266,7 +266,9 @@ impl Spending {
 
     /// The finished transaction as hex.
     pub fn finished_hex(&self) -> Option<Text> {
-        self.finished.as_ref().map(|f| Text::of(&serialize_hex(&f.tx)))
+        self.finished
+            .as_ref()
+            .map(|f| Text::of(&serialize_hex(&f.tx)))
     }
 }
 

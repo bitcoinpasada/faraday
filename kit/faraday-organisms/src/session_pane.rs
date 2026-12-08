@@ -1235,11 +1235,7 @@ pub fn draw_pick<A: Pressed>(
         if let (true, Some(none)) = (g.rows.is_empty(), &g.none) {
             let laid = ui.wrapped_as(BODY_L, none.as_str(), w - LIST_PAD);
             ui.showing(none, |ui| {
-                ui.draw_wrapped(
-                    (x + LIST_PAD, cy),
-                    Role::OnSurfaceVariant.paint(),
-                    &laid,
-                );
+                ui.draw_wrapped((x + LIST_PAD, cy), Role::OnSurfaceVariant.paint(), &laid);
             });
             cy += laid.h + GAP_SMALL;
         }

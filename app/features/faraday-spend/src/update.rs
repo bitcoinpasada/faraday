@@ -5,8 +5,7 @@ use faraday_kernel::session::{
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Loss, Losses, Notice, Onward,
-    Public,
-    StepFlow, Steps, Ticket, View,
+    Public, StepFlow, Steps, Ticket, View,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;

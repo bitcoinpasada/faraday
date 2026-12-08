@@ -141,7 +141,10 @@ fn collect_picks_a_held_copy_and_merges_it() {
         let (hits, texts) = frame(&flow, &tv, size);
         let own_file = FlowPress::Own(Press::CollectFile(FileId::minted(100)));
         assert!(!hits.contains(&own_file), "the spend's own file is no copy");
-        assert!(!texts.iter().any(|t| t == EN.step_no_cosigner_s), "{size:?}");
+        assert!(
+            !texts.iter().any(|t| t == EN.step_no_cosigner_s),
+            "{size:?}"
+        );
         let copy = FlowPress::Own(Press::CollectFile(FileId::minted(101)));
         let fx = touch(&mut flow, &tv, size, &copy);
         // The session's answer to the read: the cosigner's copy.
@@ -157,7 +160,10 @@ fn collect_picks_a_held_copy_and_merges_it() {
         }
         assert_eq!(answered, 1);
         let tags = tags(&drawn_lines(flow.inner(), &tv));
-        assert!(tags.iter().any(|t| t == EN.step_verified), "{size:?}: {tags:?}");
+        assert!(
+            tags.iter().any(|t| t == EN.step_verified),
+            "{size:?}: {tags:?}"
+        );
 
         let mut flow = at_signers(&alone);
         let _ = touch(&mut flow, &alone, size, &FlowPress::Open(Step::Collect));
@@ -415,7 +421,10 @@ fn the_take_aways_write_says_writing_then_written() {
     );
     assert!(state == WriteState::Ready);
     let labels = button_labels(&s, &signed_left);
-    assert!(!labels.iter().any(|l| l == EN.step_make_again), "{labels:?}");
+    assert!(
+        !labels.iter().any(|l| l == EN.step_make_again),
+        "{labels:?}"
+    );
     assert_eq!(labels.iter().filter(|l| *l == EN.step_remove).count(), 1);
     let fx = faraday_app_test::seen(s.own(Own::Press(Press::Write), &signed_left.ctx()));
     assert!(matches!(fx.outs.as_slice(), [Out::Write(n)] if n.as_str() == "pay-signed.psbt"));
@@ -450,7 +459,10 @@ fn the_take_aways_write_says_writing_then_written() {
     let (files, state) = take_of(&s, &pulled).expect("a take-away");
     assert!(state == WriteState::Off);
     let waiting = Text::fill(EN.files_waiting_medium, &[EN.medium_a_stick_inline]);
-    assert!(files.iter().all(|(_, tag)| tag == waiting.as_str()), "{files:?}");
+    assert!(
+        files.iter().all(|(_, tag)| tag == waiting.as_str()),
+        "{files:?}"
+    );
     let (files, state) = take_of(&s, &both).expect("a take-away");
     assert!(state == WriteState::Ready, "Ready again with a stick in");
     assert!(files.iter().all(|(_, tag)| tag.is_empty()), "{files:?}");

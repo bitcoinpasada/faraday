@@ -267,11 +267,7 @@ fn a_psbt_scanned_for_check_a_signer_reaches_its_card_only() {
 }
 
 /// Spend's page as the composite draws it at `size`: its presses and its texts.
-fn spend_frame(
-    view: &TestView,
-    state: &State,
-    size: (u16, u16),
-) -> (Vec<SpendPress>, Vec<String>) {
+fn spend_frame(view: &TestView, state: &State, size: (u16, u16)) -> (Vec<SpendPress>, Vec<String>) {
     use faraday_present::Drawn as _;
     view.showing(|v, s| {
         let body = body(state, Page::Spend, v, s);
@@ -425,10 +421,7 @@ fn a_scanned_copy_of_another_transaction_is_refused() {
         &[faraday_strings::EN.decode_scanned_source],
     );
     let texts = spend_frame(&view, &state, (1600, 1100)).1;
-    assert!(
-        texts.iter().any(|t| t.contains(said.as_str())),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| t.contains(said.as_str())), "{texts:?}");
     assert!(!verified(&view, &state));
 }
 
@@ -438,7 +431,8 @@ fn a_scanned_copy_of_another_transaction_is_refused() {
 #[test]
 fn a_lock_drops_collects_scan_and_read_in_flight() {
     let size = (1600, 1100);
-    let view = savings_view().with_inbox_file("cosigner.psbt", faraday_kernel::session::FileKind::Psbt);
+    let view =
+        savings_view().with_inbox_file("cosigner.psbt", faraday_kernel::session::FileKind::Psbt);
     let (_, cosigned) = faraday_testkit::spend().expect("the Savings spend");
 
     let mut state = at_collect(&view, size);
