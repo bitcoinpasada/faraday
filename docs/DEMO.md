@@ -224,8 +224,8 @@ See `docs/MODES.md` §7.2.
 
 `docs/FLOWS.md` decision 8 shows nothing that loads a key disabled for a
 stick being in, and decision 10 shows no disabled button where a vault
-is needed. Both stand. Practice adds one exception: while
-`Session::demo()` is true, an action listed in §4 is drawn dimmed, with
+is needed. Both stand. Practice adds one exception: in
+Practice, an action listed in §4 is drawn dimmed, with
 no reason, and a press on it shows the toast. It is the only action in Faraday dimmed for
 a condition the person cannot change on the device. A Tools tile that
 leads to one of these screens is not dimmed: "Make a vault first" and

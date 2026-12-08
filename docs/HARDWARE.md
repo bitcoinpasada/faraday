@@ -1,7 +1,6 @@
 # Hardware: boards, platforms and screens
 
 **Kind:** Reference
-**Status:** Built: every platform and screen Faraday is built for, and the boards considered and not supported
 
 Where Faraday runs, on which screen, with what layout and motion, how it
 reads codes and files, and how it is kept off the network. Each row

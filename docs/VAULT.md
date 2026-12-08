@@ -1,7 +1,6 @@
 # The Faraday vault
 
 **Kind:** Reference
-**Status:** Built (F190; F208; F227; F335); the app reads and seals KDBX 4 file vaults, each seal under the vault's own passphrase, growing by itself from 32 KiB to 128 MiB and at the memory step at or above its own.
 
 A vault is one file encrypted under one passphrase with Argon2id, a
 KDBX 4 database (F190), the format of KeePass, holding the person's

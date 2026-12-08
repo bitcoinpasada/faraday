@@ -1,7 +1,6 @@
 # Check a signer
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `SignerCheck`
 **Key:** signer-check
 **Words:** psbt, fingerprint, seed

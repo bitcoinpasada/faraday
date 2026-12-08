@@ -1,7 +1,6 @@
 # My seed makes my wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `SeedCheck`
 **Key:** seed-check
 **Words:** seed, fingerprint, xpub, multisig

@@ -1,7 +1,6 @@
 # Check
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Check`
 **Key:** check
 **Words:** key, seed, seedqr, share, seed-xor, codex32

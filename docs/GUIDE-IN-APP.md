@@ -142,7 +142,6 @@ index page in `docs/guide/`. A page:
 # Make a new wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Create`
 **Key:** create
 
