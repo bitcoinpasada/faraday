@@ -84,7 +84,13 @@ fn compare_sent(mut fx: Seen<Msg, Out>) -> (Compare, ChangeReply<Msg>) {
 }
 
 /// The session's answer: `result`, with the check given back where `back`.
-fn answer(s: &mut State, v: &TestView, sent: (Compare, ChangeReply<Msg>), result: Compared, back: bool) {
+fn answer(
+    s: &mut State,
+    v: &TestView,
+    sent: (Compare, ChangeReply<Msg>),
+    result: Compared,
+    back: bool,
+) {
     let (c, reply) = sent;
     let CompareSeed::Check(check) = c.seed else {
         panic!("the check moved in whole");
@@ -271,15 +277,30 @@ fn the_answers_lines_are_drawn_and_a_secret_empties_the_field() {
     let v = TestView::device();
     let mut s = comparing(&v, "bc1qnotmine");
     let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
-    answer(&mut s, &v, sent, Compared::Secret(Text::of(EN.seed_check_compare_private)), true);
+    answer(
+        &mut s,
+        &v,
+        sent,
+        Compared::Secret(Text::of(EN.seed_check_compare_private)),
+        true,
+    );
     assert_eq!(field(&s, &v).as_deref(), Some(""));
-    assert_eq!(drawn(&s, &v).refused, vec![EN.seed_check_compare_private.to_owned()]);
+    assert_eq!(
+        drawn(&s, &v).refused,
+        vec![EN.seed_check_compare_private.to_owned()]
+    );
 
     keys(&mut s, &v, Field::Compare, "xpub", KeyBy::Hardware);
     assert!(drawn(&s, &v).refused.is_empty(), "typing drops the answer");
     let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
     let warn = Text::fill(EN.seed_check_finger_only, &["m/84h/0h/0h"]);
-    answer(&mut s, &v, sent, Compared::Differs(Some(warn.clone()), true), true);
+    answer(
+        &mut s,
+        &v,
+        sent,
+        Compared::Differs(Some(warn.clone()), true),
+        true,
+    );
     let d = drawn(&s, &v);
     assert_eq!(d.lost, vec![EN.seed_check_differs.to_owned()]);
     assert_eq!(d.cautions, vec![warn.as_str().to_owned()]);
@@ -319,7 +340,10 @@ fn from_files_offers_the_files_that_fit_and_compares_the_one_pressed() {
         .with_secret_file("seed.txt")
         .with_inbox_file("spend.psbt", FileKind::Psbt);
     let mut s = comparing(&v, "");
-    assert!(file_presses(&s, &v, (480, 640)).is_empty(), "closed, none listed");
+    assert!(
+        file_presses(&s, &v, (480, 640)).is_empty(),
+        "closed, none listed"
+    );
     assert!(tap(&mut s, &v, EN.seed_check_compare_files));
     let wallet = FileId::minted(100);
     for size in [(480, 640), (1280, 800)] {
@@ -386,14 +410,19 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
     keys(&mut s, &v, Field::Pass, "TREZOR", KeyBy::Screen);
     press(
         &mut s,
-        Press::Pass(faraday_pass_field::Press::Box(faraday_pass_field::Which::Again)),
+        Press::Pass(faraday_pass_field::Press::Box(
+            faraday_pass_field::Which::Again,
+        )),
         &v,
     );
     keys(&mut s, &v, Field::Pass, "TREZOR", KeyBy::Screen);
     assert!(tap(&mut s, &v, EN.seed_check_use_passphrase));
     assert!(tap(&mut s, &v, EN.explore_native_segwit));
     let d = drawn(&s, &v);
-    assert_eq!(fact(&d, EN.seed_check_fingerprint), Some(published.as_str()));
+    assert_eq!(
+        fact(&d, EN.seed_check_fingerprint),
+        Some(published.as_str())
+    );
     assert_eq!(fact(&d, EN.seed_check_without), Some("73c5da0a"));
 
     let plain = resulted(&v, Account::NativeSegwit);

@@ -1,8 +1,8 @@
 use faraday_kernel::session::{Comparison, NotKept};
 use faraday_kernel::{Ending, FileId, FlowMsg, KeyId, Message, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
-use faraday_port::bytes::Bytes;
 use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;

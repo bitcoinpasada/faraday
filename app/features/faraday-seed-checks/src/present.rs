@@ -2,8 +2,8 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 
-use faraday_organisms::content::{Block, Content, Organism};
 use faraday_kernel::session::Compared;
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
     RowModel, Shown, Style,
@@ -495,7 +495,13 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
                 ..button(f, view, s.seed_check_compare, Style::Text, Press::Compare)
             });
         }
-        row.push(button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep));
+        row.push(button(
+            f,
+            view,
+            s.seed_check_keep,
+            Style::Tonal,
+            Press::Keep,
+        ));
     }
     if let Some(c) = f.compare.as_ref().filter(|_| !f.for_check) {
         blocks.extend(compare_blocks(f, c, view, s));
@@ -551,7 +557,13 @@ fn compare_blocks<'s>(
     blocks.push(Block::Buttons(vec![
         unless(
             !c.field.is_empty(),
-            button(f, view, s.seed_check_compare_go, Style::Tonal, Press::CompareGo),
+            button(
+                f,
+                view,
+                s.seed_check_compare_go,
+                Style::Tonal,
+                Press::CompareGo,
+            ),
         ),
         button(
             f,

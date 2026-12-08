@@ -112,7 +112,11 @@ fn a_change_address_typed_matches_its_index_and_path() {
         run.rest();
         run.touch_where(seed(|p| *p == SeedPress::CompareGo));
         run.rest();
-        assert!(wheels_to(&mut run, EN.seed_check_matches), "{size:?}: {:?}", run.texts());
+        assert!(
+            wheels_to(&mut run, EN.seed_check_matches),
+            "{size:?}: {:?}",
+            run.texts()
+        );
         let line = faraday_strings::fill(EN.seed_check_found_change, &["7", "m/84h/0h/0h/1/7"]);
         assert!(wheels_to(&mut run, &line), "{size:?}: {:?}", run.texts());
     }
@@ -128,7 +132,11 @@ fn a_multisig_wallet_typed_names_this_seeds_key() {
         run.typed(vector("wallet"));
         run.input(Input::Key(Key::Enter));
         run.rest();
-        assert!(wheels_to(&mut run, EN.seed_check_matches), "{size:?}: {:?}", run.texts());
+        assert!(
+            wheels_to(&mut run, EN.seed_check_matches),
+            "{size:?}: {:?}",
+            run.texts()
+        );
         let line = faraday_strings::fill(EN.seed_check_key_of, &["2", "2", "3"]);
         assert!(wheels_to(&mut run, &line), "{size:?}: {:?}", run.texts());
     }

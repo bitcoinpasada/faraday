@@ -9,8 +9,8 @@
 //! so that an answer to an earlier ask is never taken as the answer to a later one.
 
 use faraday_bip::keys::Network;
-use faraday_crypto::work::Compute;
 use faraday_bip::slip132;
+use faraday_crypto::work::Compute;
 use faraday_kernel::session::{Compare, CompareSeed, Compared, Comparison, FileKind, TakeFile};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;

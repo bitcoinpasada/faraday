@@ -14,9 +14,9 @@ use faraday_ways_in as ways;
 use faraday_word_grid as grid;
 
 use crate::account::{Account, coin};
+use crate::compare;
 use crate::flow::{Answer, Facts, Flow, Problem, Setup, Step, step};
 use crate::made::{self, Refused};
-use crate::compare;
 use crate::multisig_check;
 use crate::path;
 use crate::{Field, Out, Own, Page, Press, Said};
