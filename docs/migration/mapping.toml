@@ -4062,7 +4062,7 @@ contract = "10 §6, 09 §8: the manifests of the data library and the stick writ
 [[module]]
 main = "faraday/tools/testkit/src/main.rs"
 fate = "rewrite"
-next = ["tools/faraday-testkit/src/lib.rs", "tools/testkit-sticks/src/lib.rs", "tools/testkit-sticks/src/main.rs"]
+next = ["tools/faraday-testkit/src/lib.rs", "tools/testkit-sticks/src/lib.rs"]
 feature = ["test-kit"]
 contract = "10 §6: the data half is `faraday-testkit`'s library over the domain crates, the writer of the sticks is `faraday-testkit-sticks`; the half that drives `Faraday` is dropped"
 

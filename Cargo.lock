@@ -2748,7 +2748,6 @@ name = "faraday-testkit-sticks"
 version = "0.0.0"
 dependencies = [
  "faraday-backup",
- "faraday-bip",
  "faraday-testkit",
 ]
 

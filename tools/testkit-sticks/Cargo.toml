@@ -6,7 +6,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-faraday-bip = { path = "../../core/faraday-bip" }
 faraday-testkit = { path = "../faraday-testkit" }
 faraday-backup = { path = "../../app/features/faraday-backup" }
 
@@ -15,4 +14,3 @@ workspace = true
 
 [package.metadata.faraday]
 layer = "tool"
-checks = "domain"
