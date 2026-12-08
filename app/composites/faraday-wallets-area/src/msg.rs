@@ -67,6 +67,19 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
+    /// loads.
+    #[must_use]
+    pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
+    #[must_use]
+    pub fn carry(passphrase: SecretText) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
     /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
     /// whatever page is shown.
     #[must_use]

@@ -291,6 +291,9 @@ impl Feature for Device {
                 state.recording.take();
                 Effects::none()
             }
+            Msg::KruxLeft => Effects::none()
+                .then(Msg::keys_left())
+                .then(Msg::wallets_left()),
             Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
                 faraday_files_area::Msg::UnlockAnswered(ticket, answer),
             )),
@@ -572,6 +575,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Code(of, text) => code(of, text),
         K::Go(tool) => go(tool),
         K::Explore(place) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place))),
+        // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
+        // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
+        K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
     }
 }
 

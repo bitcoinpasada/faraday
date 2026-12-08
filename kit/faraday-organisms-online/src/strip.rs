@@ -4,17 +4,21 @@
 //! two arrows at its ends.
 
 mod fit;
+mod mark;
 
 use faraday_atoms::button::{self, ButtonModel};
-use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Ui};
+use faraday_atoms::{Anchor, Icon, Look, Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
-    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STICK_DOT,
-    HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
+    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_MARK_EDGE,
+    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::{Mode, Theme};
 
 pub use fit::{Fit, Sticks, Widths, fit};
+pub use mark::Mark;
+
+use mark::{Marked, marked};
 
 /// The pill the stick pills fold into where the strip is narrow, and what it reads.
 pub struct Fold<'s, A> {
@@ -34,6 +38,8 @@ pub struct StripModel<'s, A> {
     /// The stick pills in their order, the boot stick first. A pill is `chosen` while its stick
     /// is in.
     pub sticks: Vec<ButtonModel<'s, A>>,
+    /// What the app asks of each stick pill, in the same order; a pill past the end is plain.
+    pub marks: Vec<Mark>,
     /// The pill they fold into; none where there is no stick.
     pub fold: Option<Fold<'s, A>>,
     /// The controls after the sticks: Samples. A control that opens a menu is `chosen` while it
@@ -74,6 +80,7 @@ fn stick<A: Pressed>(
     b: &ButtonModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, h): (f32, f32, f32),
+    mark: Option<Marked>,
 ) -> f32 {
     let plain = ButtonModel {
         label: b.label.clone(),
@@ -93,7 +100,49 @@ fn stick<A: Pressed>(
         DOT / 2.0,
         dot,
     );
+    if let Some(m) = mark {
+        marking(ui, (x, y, w, h), m);
+    }
     drawn
+}
+
+/// A pill's mark: the primary layer over it and the outline round it, `HOST_MARK_EDGE` wide.
+fn marking<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32), m: Marked) {
+    ui.fill(x, y, w, h, h / 2.0, Role::Primary.at(m.layer));
+    // The outline is drawn a unit wide, once for each unit of its width.
+    let rings = HOST_MARK_EDGE.round().max(1.0) as u32;
+    for i in 0..rings {
+        let inset = i as f32;
+        ui.stroke(
+            x + inset,
+            y + inset,
+            w - 2.0 * inset,
+            h - 2.0 * inset,
+            h / 2.0 - inset,
+            Role::Primary.at(m.edge),
+        );
+    }
+}
+
+/// How each stick pill is marked this frame: the entry of the pill begins when it is first asked
+/// for, and goes when it is not. Asks another frame while one runs.
+fn looks<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) -> Vec<Option<Marked>> {
+    let reduce = ui.reduce_motion();
+    (0..m.sticks.len())
+        .map(|i| {
+            let mark = m.marks.get(i).copied().unwrap_or_default();
+            let id = Anchor {
+                scope: "strip.Mark",
+                n: i as u32,
+            };
+            let since = ui.asked_for(id, mark != Mark::No)?;
+            let drawn = marked(mark, since, reduce)?;
+            if drawn.moving {
+                ui.keep_moving();
+            }
+            Some(drawn)
+        })
+        .collect()
 }
 
 /// An arrow at the strip's end, in the app's inverse on-surface.
@@ -265,15 +314,27 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         });
         x += head_w;
     }
-    for b in kept {
-        x += stick(b, ui, (x, y, bar)) + GAP_SMALL;
+    let looks = looks(m, ui);
+    let shown = kept.len();
+    for (i, b) in kept.into_iter().enumerate() {
+        x += stick(b, ui, (x, y, bar), looks[i]) + GAP_SMALL;
     }
     let mut fold_x = None;
     for b in &fold_pill {
         fold_x = Some(x);
-        x += ui.showing(&b.label, |ui| {
+        // The pill the sticks fold into carries the strongest mark of the sticks it holds.
+        let held = looks[shown.min(looks.len())..]
+            .iter()
+            .flatten()
+            .copied()
+            .max_by(|a, b| a.layer.total_cmp(&b.layer));
+        let w = ui.showing(&b.label, |ui| {
             button::draw_as(b, ui, (x, y, None, bar), look(b))
-        }) + GAP_SMALL;
+        });
+        if let Some(mk) = held {
+            marking(ui, (x, y, w, bar), mk);
+        }
+        x += w + GAP_SMALL;
     }
     for b in &m.controls {
         x += ui.showing(&b.label, |ui| {
@@ -343,5 +404,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     ui.theme = app;
 }
 
+#[cfg(test)]
+mod mark_tests;
 #[cfg(test)]
 mod tests;

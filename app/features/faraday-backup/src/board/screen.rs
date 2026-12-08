@@ -6,7 +6,7 @@ use faraday_organisms::board::{
     BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel, Narrow,
     PlaceModel, SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
 };
-use faraday_organisms::{Look, Shown};
+use faraday_organisms::{Icon, Look, Shown};
 use faraday_plan::{AloneKind, Found, Lost};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
@@ -34,6 +34,17 @@ fn zone_label(z: Zone) -> Shown<'static> {
             Shown::plain(EN.board_files_not_sealed)
         }
         Zone::Vault(..) | Zone::NewStick(_) | Zone::Card(_) | Zone::List => Shown::plain(""),
+    }
+}
+
+/// The glyph before a thing's name: the fingerprint before a seed, the passphrase glyph before a
+/// passphrase, the closed lock before a vault; the description and a share have none.
+fn glyph(t: Thing) -> Option<Icon> {
+    match t {
+        Thing::Seed(_) => Some(Icon::Fingerprint),
+        Thing::Pass(_) => Some(Icon::Passphrase),
+        Thing::Vault(_) => Some(Icon::Lock),
+        _ => None,
     }
 }
 
@@ -70,6 +81,9 @@ fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
             &c.marks
         }),
         tone,
+        glyph: glyph(c.chip.thing()),
+        locked: matches!(c.chip, Chip::Placed(Zone::Vault(..), _)),
+        linked: c.link,
         press: Some(act(BoardPress::Chip(c.chip))),
         off,
         menu: c.menu.then(|| act(BoardPress::Menu(c.chip))),
@@ -95,6 +109,9 @@ fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, A
         name: Shown::plain(&e.name),
         line: Shown::plain(&e.count),
         tone,
+        glyph: glyph(e.chip.thing()),
+        locked: false,
+        linked: false,
         press: Some(act(BoardPress::Chip(e.chip))),
         off: vault.map(|n| act(BoardPress::RemoveVault(n))),
         menu: (e.menu && !e.dim).then(|| act(BoardPress::Menu(e.chip))),
