@@ -69,7 +69,9 @@ impl Feature for Keys {
                     .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::AddKey(m) => when(built::ADD_KEY, || {
-                route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, add_key_out)
+                // Begun for Restore's slot, the key added goes back to the slot.
+                let out = add_key_outs(state);
+                route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, out)
             }),
             Msg::Krux(m) => when(built::KRUX, || {
                 route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out)
@@ -123,12 +125,15 @@ impl Feature for Keys {
             },
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    route::<AddKey>(
-                        &mut state.add_key,
-                        faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
-                        cx,
-                    )
-                    .lift(Msg::AddKey, add_key_out)
+                    let words = faraday_forms::Form::Words.code();
+                    // A form chosen by its press keeps a Restore slot's begin.
+                    let msg = if state.add_key.for_restore() {
+                        faraday_add_key::Msg::FormKept(words)
+                    } else {
+                        faraday_add_key::Msg::Form(words)
+                    };
+                    let out = add_key_outs(state);
+                    route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out)
                 }),
                 _ => Effects::none(),
             },
@@ -179,6 +184,15 @@ impl Feature for Keys {
                 left.and(chose).out(Out::Open(Page::Vanity))
             }),
             Msg::OpenOn(..) => Effects::none(),
+            Msg::ForSlot(begun, form) => when(built::ADD_KEY, || {
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                // A form chosen by its press keeps the slot's begin (`Msg::Form` would drop it).
+                if let Some(code) = form {
+                    let choose = faraday_add_key::Msg::FormKept(code);
+                    let _ = route::<AddKey>(&mut state.add_key, choose, cx);
+                }
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -323,6 +337,7 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::TypeWords
             | Msg::OpenAddKey(_)
+            | Msg::ForSlot(..)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
@@ -438,8 +453,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
         Asker::AddKey => when(built::ADD_KEY, || {
+            let out = add_key_outs(state);
             route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Scanned(text), cx)
-                .lift(Msg::AddKey, add_key_out)
+                .lift(Msg::AddKey, out)
         }),
         Asker::Krux => when(built::KRUX, || {
             route::<Krux>(
@@ -528,6 +544,24 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
         A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+    }
+}
+
+/// Where what Add a key asks goes: back to Restore's slot where it was begun for one.
+fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
+    if state.add_key.for_restore() {
+        slot_key_out
+    } else {
+        add_key_out
+    }
+}
+
+/// What Add a key, begun for Restore's open slot, asks of the composite: its scan and reveal as
+/// for itself, and the key added goes back to the slot.
+pub(crate) fn slot_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::Up(Out::Took(added)),
+        other => add_key_out(other),
     }
 }
 

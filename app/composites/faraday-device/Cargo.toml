@@ -27,12 +27,12 @@ faraday-signing-area = { path = "../faraday-signing-area" }
 faraday-checks-area = { path = "../faraday-checks-area" }
 faraday-tools-area = { path = "../faraday-tools-area" }
 faraday-files-area = { path = "../faraday-files-area" }
+faraday-add-key = { path = "../../features/faraday-add-key" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-vault = { path = "../../../core/faraday-vault" }
-faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }

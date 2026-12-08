@@ -32,9 +32,12 @@ mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+#[cfg(test)]
+mod restore_slot;
 mod signer_check;
 mod silent;
 mod stick_pull;
+mod stick_return;
 mod sweep_left;
 mod vaults_page;
 

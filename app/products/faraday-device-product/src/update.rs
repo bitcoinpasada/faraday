@@ -27,6 +27,7 @@ impl Feature for App {
         let effects = step(state, msg, cx);
         if state.frame().nav().shown() != shown {
             state.put_keyboard_away();
+            state.forget_after_visit();
         }
         effects.and(tell_on_top(state, cx))
     }
@@ -109,6 +110,25 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.press_row(key);
             Effects::none()
         }
+        Msg::Visit => {
+            let shown = state.frame().nav().shown();
+            state.visit_from(shown);
+            step(
+                state,
+                Msg::Open(Page::Device(faraday_device::Page::FILES)),
+                cx,
+            )
+        }
+        // Files still shown: the flow the stick came in during is shown again; with none kept,
+        // the person stays on Files (FLOWS, "Pulling the stick").
+        Msg::Pulled => match state.take_after_visit() {
+            Some(page)
+                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
+            {
+                step(state, Msg::Open(page), cx)
+            }
+            _ => Effects::none(),
+        },
         Msg::Press(AppPress::Back) => back(state, cx),
         Msg::Press(AppPress::Forward) => {
             let left = state.parts().1.nav_mut().forward();
@@ -296,6 +316,8 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
     use faraday_device::Out;
     match out {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        Out::Visit => Route::To(Msg::Visit),
+        Out::Pulled => Route::To(Msg::Pulled),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
         Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),

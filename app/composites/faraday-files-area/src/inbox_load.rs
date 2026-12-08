@@ -65,6 +65,13 @@ pub(crate) struct Loader {
     /// A toast is due when the last answer comes in.
     #[lock(session)]
     said: bool,
+    /// The keys the pull let load are being read and added: "Stick removed" waits for their
+    /// count (`main`'s `sticks_changed_removed`).
+    #[lock(session)]
+    pull_loads: bool,
+    /// The last stick went while those loads ran: its note is said with their count at the end.
+    #[lock(session)]
+    removed_waits: bool,
     /// The vault owner's unlock of a vault the import brought: its ticket, live until it is
     /// answered, a second ask or a lock.
     #[lock(session)]
@@ -72,6 +79,11 @@ pub(crate) struct Loader {
     /// The file that ask is for (not secret; with the ticket forgotten at a lock, it answers nothing).
     #[lock(public)]
     unlock_file: Option<FileId>,
+}
+
+/// The visit's "Stick removed", with the keys the pull loaded.
+fn removed(keys: usize) -> Msg {
+    Msg::StickVisit(faraday_stick_visit::Msg::Removed { keys })
 }
 
 /// A wallet's name from its file's: the stem, its words capitalised (`main`'s `name_of_file`).
@@ -199,6 +211,8 @@ impl Loader {
             .filter(|(_, k)| *k == FileKind::Words)
             .collect();
         self.keys = 0;
+        self.pull_loads = !wanted.is_empty();
+        self.removed_waits = false;
         for (id, kind) in wanted {
             fx = fx.and(self.read(id, kind));
         }
@@ -343,8 +357,23 @@ impl Loader {
         Effects::none()
     }
 
-    /// Every answer is in: what came in is said once (`main`'s `import_toast`).
+    /// The last stick went: "Stick removed" is said now, or, while the keys its pull let load are
+    /// still being read and added, once they are in, with how many loaded. The boot import hears
+    /// a fact before the visit does, so its loads have begun by the time this comes.
+    pub(crate) fn pulled(&mut self) -> Effects<Msg, Out> {
+        if self.pull_loads {
+            self.removed_waits = true;
+            return Effects::none();
+        }
+        Effects::none().then(removed(0))
+    }
+
+    /// Every answer is in: what came in is said once (`main`'s `import_toast`); the loads a pull
+    /// let go on are said with the stick's removal, when it waited for them.
     fn finish(&mut self) -> Effects<Msg, Out> {
+        if std::mem::take(&mut self.pull_loads) && std::mem::take(&mut self.removed_waits) {
+            return Effects::none().then(removed(self.keys));
+        }
         if !std::mem::take(&mut self.said) {
             return Effects::none();
         }
