@@ -53,7 +53,7 @@ A GPG key here is an Ed25519 key with a signing subkey. It shows its **Fingerpri
 
 The User ID is the name and email you typed when the key was made. It cannot change; a different one is a different key. The term counts in 365-day years. **Renew** counts the new term from today and signs the certificate again; others see the new term after they import the renewed certificate. A revoked key cannot be renewed.
 
-**Export the kept revocation** writes the certificate made with the key as `name-FINGERPRINT.rev`, with a colon before its first line of dashes so it cannot be imported by accident. Whoever has it can revoke the key. **Make a revocation** takes a **Reason** (**No reason specified**, **Key has been compromised**, **Key is superseded**, **Key is no longer used**) and a description, and leaves the kept one. **Hold to mark the key revoked** marks it revoked in the vault; the key then signs and renews nothing.
+**Export the kept revocation** writes the certificate made with the key (one is made and kept first for a key that keeps none) as `name-FINGERPRINT.rev`, with a colon before its first line of dashes so it cannot be imported by accident. Whoever has it can revoke the key. **Make a revocation** takes a **Reason** (**No reason specified**, **Key has been compromised**, **Key is superseded**, **Key is no longer used**) and a description, and leaves the kept one. **Hold to mark the key revoked** marks it revoked in the vault; the key then signs and renews nothing.
 
 ## GPG signing and the paperkey
 
