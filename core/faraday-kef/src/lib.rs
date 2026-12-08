@@ -646,7 +646,7 @@ mod leak {
     impl Bits {
         fn put(&mut self, value: u32, n: usize) {
             for i in 0..n {
-                if self.at % 8 == 0 {
+                if self.at.is_multiple_of(8) {
                     self.out.push(0);
                 }
                 if (value >> i) & 1 == 1 {
