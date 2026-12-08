@@ -5,8 +5,10 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
+use faraday_text_field::{Rules, State as TextField};
 
 use crate::read::Read;
+use crate::rounds::Rounds;
 use crate::rules::Options;
 use crate::update::Step;
 
@@ -19,6 +21,8 @@ pub enum Slot {
     Text,
     /// The passphrase the code is made under, typed twice.
     Make,
+    /// The passphrase typed once more to check the code made.
+    Check,
 }
 
 /// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
@@ -41,6 +45,39 @@ pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([
     let info = view.session.keys().all().find(|k| k.fingerprint == fp)?;
     info.kef_offered()
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
+}
+
+/// Which of the Options' typed fields a message or a press is for.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Field {
+    /// The rounds.
+    Rounds,
+    /// The label that is the code's id.
+    Label,
+}
+
+/// Where Check my code stands on the Code card.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// Not begun.
+    Idle,
+    /// The passphrase is asked once more.
+    Asking,
+    /// The code is being opened to compare.
+    Comparing,
+    /// The code opened under the passphrase typed again and is what it was made from.
+    Checked,
+    /// The code did not open under that passphrase.
+    Failed,
+    /// The code opened and holds something other than what it was made from.
+    Other,
+}
+
+impl Check {
+    /// The passphrase is asked: for the first time, or again after a refusal.
+    pub fn asking(self) -> bool {
+        matches!(self, Check::Asking | Check::Failed | Check::Other)
+    }
 }
 
 /// What the code is made of.
@@ -72,6 +109,8 @@ pub struct Krux {
     pub(crate) text: Pass,
     #[lock(typed)]
     pub(crate) make_pass: Pass,
+    /// The version, low error correction and id chosen. Its count is never read: the count is
+    /// the Rounds field's (`Krux::options`), so a lock cannot leave the two apart.
     #[lock(public)]
     pub(crate) options: Options,
     /// The file asked for from Files, awaited.
@@ -111,6 +150,39 @@ pub struct Krux {
     /// An open's contents went to a part that is not built: they were dropped, not shown.
     #[lock(public)]
     pub(crate) handed: bool,
+    /// The rounds, as the field shows them, and the one count Make seals with (`Krux::options`
+    /// reads it): a public count, never typed text held. It shows 100000 when the flow starts,
+    /// again whenever it is reset and after a lock (its own lock rule, `Rounds`), so the field and
+    /// what Make seals stay in step by construction.
+    #[lock(session)]
+    pub(crate) rounds: Rounds,
+    /// The label, as typed: public once the code is made, printed on it.
+    #[lock(typed)]
+    pub(crate) label: TextField,
+    /// The passphrase typed once more for Check my code.
+    #[lock(typed)]
+    pub(crate) check_pass: Pass,
+    /// Where Check my code stands.
+    #[lock(public)]
+    pub(crate) check: Check,
+    /// The open of Check my code, awaited.
+    #[lock(session)]
+    pub(crate) compare: Waiting,
+    /// The put of the code's files in the Outbox, awaited.
+    #[lock(session)]
+    pub(crate) save: Waiting,
+    /// The copy grid stands in place of the picture.
+    #[lock(public)]
+    pub(crate) copying: bool,
+    /// The grid's block or row marked.
+    #[lock(public)]
+    pub(crate) pin: usize,
+    /// The grid is marked row by row.
+    #[lock(public)]
+    pub(crate) by_rows: bool,
+    /// The Options' field typing goes to, when it is one of them and not a passphrase field.
+    #[lock(public)]
+    pub(crate) typing: Option<Field>,
 }
 
 /// What the Make press, the draw or the seal said (`main`'s `refusal_line`, `seeds/kef.rs`).
@@ -142,11 +214,12 @@ pub enum Said {
 
 impl Made {
     /// A code made: the picture is held until a lock empties it.
-    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32) -> Made {
+    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32, wire: Vec<u8>) -> Made {
         Made {
             qr: Wiped::new(qr, |q| Holds::secret(q.is_some()), |q| *q = None),
             version,
             count,
+            wire,
         }
     }
 
@@ -181,6 +254,9 @@ pub struct Made {
     pub(crate) version: u8,
     #[lock(public)]
     pub(crate) count: u32,
+    /// The code's own bytes, which are public: the file's, and what Check my code opens.
+    #[lock(public)]
+    pub(crate) wire: Vec<u8>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -208,6 +284,16 @@ impl Krux {
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,
+            rounds: Rounds::new(),
+            label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
+            check_pass: Pass::new(Kind::KefMake),
+            check: Check::Idle,
+            compare: Waiting::default(),
+            save: Waiting::default(),
+            copying: false,
+            pin: 0,
+            by_rows: false,
+            typing: None,
         }
     }
 
@@ -219,10 +305,14 @@ impl Krux {
         let mut draw = core::mem::take(&mut self.draw);
         let mut seal = core::mem::take(&mut self.seal);
         let mut timing = core::mem::take(&mut self.timing);
+        let mut compare = core::mem::take(&mut self.compare);
+        let mut save = core::mem::take(&mut self.save);
         let rate = self.rate;
         let mut reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         reveal.forget();
         timing.forget();
+        compare.forget();
+        save.forget();
         file.forget();
         open.forget();
         draw.forget();
@@ -233,6 +323,8 @@ impl Krux {
             draw,
             seal,
             timing,
+            compare,
+            save,
             rate,
             reveal,
             ..Krux::new()
@@ -244,6 +336,7 @@ impl Krux {
             Slot::Read => &mut self.read_pass,
             Slot::Text => &mut self.text,
             Slot::Make => &mut self.make_pass,
+            Slot::Check => &mut self.check_pass,
         }
     }
 
@@ -252,6 +345,7 @@ impl Krux {
             Slot::Read => &self.read_pass,
             Slot::Text => &self.text,
             Slot::Make => &self.make_pass,
+            Slot::Check => &self.check_pass,
         }
     }
 

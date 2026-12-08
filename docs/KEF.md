@@ -726,7 +726,7 @@ what was typed is wiped, as New key's is (`docs/FLOWS.md`).
 
 It is a step flow of three cards: **Contents**, the first step (§15.3), **Code** (the bar, the
 code, **Check my code**, **Make another code**). The picture and file go to the Outbox as it is made,
-and a toast names the file. Where the pair of panes stands, the Code card has the take-away beside
+and a toast names the picture's placed name, or the file's when there is no picture. Where the pair of panes stands, the Code card has the take-away beside
 it, holding the two files (`docs/WORKSPACE.md` §15).
 
 | §6's contents | Where the text comes from | Offered |
