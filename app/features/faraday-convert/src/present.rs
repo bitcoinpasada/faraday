@@ -134,6 +134,9 @@ impl Worded for Refusal {
             Refusal::NotOffered => Line::Fixed(s.flow_refused_not_offered),
             Refusal::Waiting => Line::Fixed(s.flow_refused_running),
             Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::Needed => Line::Fixed(s.convert_codex32_k_bounds),
+            Refusal::Made => Line::Fixed(s.convert_codex32_n_bounds),
+            Refusal::Alone => Line::Fixed(s.convert_codex32_n_alone),
             Refusal::Stick => {
                 Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
             }
@@ -721,7 +724,27 @@ impl Convert {
                 blocks.extend(self.slip_steppers(view, s));
                 true
             }
-            // The codex32 threshold and count are not drawn: see `Refusal::NotOffered` on K and N.
+            // Both steppers are drawn whatever their values: a step past BIP-93's shapes is
+            // pressed and refused with why (`Refusal::Needed`, `Made`, `Alone`).
+            Some(Target::Codex32) => {
+                blocks.extend(self.stepper(
+                    view,
+                    s,
+                    Shown::plain(s.convert_codex32_k),
+                    usize::from(self.k),
+                    (Press::K(-1), Press::K(1)),
+                    true,
+                ));
+                blocks.extend(self.stepper(
+                    view,
+                    s,
+                    Shown::plain(s.convert_codex32_n),
+                    usize::from(self.n),
+                    (Press::N(-1), Press::N(1)),
+                    true,
+                ));
+                self.k > 0
+            }
             Some(_) | None => false,
         };
         if draws {
