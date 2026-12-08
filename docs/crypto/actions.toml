@@ -6593,6 +6593,7 @@ screens = [
   "faraday-public-files",
   "faraday-seed-checks",
   "faraday-seeds",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6616,11 +6617,6 @@ functions = [
   "core/faraday-paper/src/pdf.rs::wallet_sheet",
 ]
 code = ["core/faraday-codec/src/qr.rs::encode", "core/faraday-codec/src/decode.rs::decode_luma"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-codec"
@@ -6736,11 +6732,6 @@ code = [
   "core/faraday-qr/src/send.rs::ur_psbt_frames",
 ]
 
-[action.on_main]
-screens = [
-  "Transfer",
-]
-
 [action.implementation]
 crate = "core/faraday-codec"
 libraries = []
@@ -6832,6 +6823,7 @@ screens = [
   "faraday-create",
   "faraday-calculators",
   "faraday-scan",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6843,11 +6835,6 @@ functions = [
   "core/faraday-qr/src/lib.rs::Assembler::feed",
 ]
 code = ["core/faraday-qr/src/send.rs::bbqr_frames", "core/faraday-qr/src/send.rs::parts_frames"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-qr"
@@ -7054,18 +7041,13 @@ name = "Wrap a file in an envelope"
 action = "Puts a file in the faraday-file-v1 envelope with its SHA-256 and checks one received, saving a file received once."
 row = "file-envelope"
 standards = []
-screens = ["faraday-files-area"]
+screens = ["faraday-files-area", "faraday-transfer"]
 functions = [
   "core/faraday-qr/src/envelope.rs::pack",
   "core/faraday-qr/src/envelope.rs::unpack",
   "core/faraday-qr/src/lib.rs::classify_text",
 ]
 code = ["core/faraday-qr/src/envelope.rs::pack"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-qr"

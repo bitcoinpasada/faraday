@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-transfer"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -1609,7 +1609,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated; no secret is computed here."), p("The parts a transfer is put together from are wiped (zeroize).")],
         limits: &[p("BBQr file types P, T, U and J are read; the others are refused."), p("A frame is at most 4,096 characters, a transfer at most 1,295 parts and 360 KiB put together or decompressed; numbered parts are at most 1,000."), p("Parts of two transfers, a part arriving twice with different contents and parts of uneven length are refused.")],
         own_calls: &[p("Every limit fails closed: a frame, a count or a size past it is refused. Conservative, F155.")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-calculators", "faraday-scan"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-calculators", "faraday-scan", "faraday-transfer"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -1657,7 +1657,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated; a SHA-256 over a file."), p("A secret received is returned for the hold that saves it, in a Zeroizing buffer; the buffer that joins name, extension and data is zeroized after hashing.")],
         limits: &[p("A file of no bytes or over 256 KiB is refused."), p("A kind other than file, public-key or signing-subkey is refused."), p("A name is 1 to 128 letters, digits, dots, hyphens or underscores."), p("An envelope over BBQr's 360 KiB is refused.")],
         own_calls: &[p("The SHA-256 shows that the file arrived whole, not who sent it. Neutral."), w("no decision"), p("An envelope is refused unless it is exactly what pack would write for its file. Conservative."), w("no decision")],
-        screens: &["faraday-files-area"],
+        screens: &["faraday-files-area", "faraday-transfer"],
         from_step: &[],
     },
     Block {
