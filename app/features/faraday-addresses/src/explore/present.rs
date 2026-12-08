@@ -54,6 +54,8 @@ pub enum Item<'s> {
         value: Lent<'s>,
     },
     Field {
+        /// Whether it is an address field: grouped, wrapping.
+        grouped: bool,
         label: &'static str,
         typed: &'s str,
         edit: FieldEdit,
@@ -245,6 +247,7 @@ fn path_page<'s>(
     let first = preset(0, coin);
     let path = e.path(coin);
     items.push(Item::Field {
+        grouped: false,
         label: s.explore_path,
         typed: if e.edited() { typed } else { "" },
         edit,
@@ -520,8 +523,9 @@ fn find_page<'s>(
         false,
     )]));
     items.push(Item::Heading(s.explore_find));
-    let (typed, edit) = window(e.query_field());
+    let (typed, edit) = crate::drawn::whole(&e.query_field().read(0));
     items.push(Item::Field {
+        grouped: true,
         label: s.explore_find,
         typed,
         edit,

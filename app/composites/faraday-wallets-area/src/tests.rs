@@ -1008,7 +1008,9 @@ fn check_field(view: &TestView, state: &crate::State) -> (String, bool) {
             .0
             .iter()
             .find_map(|b| match b {
-                Block::Field(f) => Some((f.text.as_str().to_owned(), f.error.is_some())),
+                Block::Field(f) | Block::AddressField(f) => {
+                    Some((f.text.as_str().to_owned(), f.error.is_some()))
+                }
                 _ => None,
             })
             .expect("the Address card draws the field")
