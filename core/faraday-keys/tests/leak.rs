@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use faraday_keys::job::StretchJob;
 use faraday_keys::kef::{Envelope, OpenJob, Progress, SealJob, Sealing};
+use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_keys::{Keys, Reveal, WorkSet, gpg, hsm_node};
 use faraday_leak_scan::Leak;
 use faraday_text::secret::SecretText;
@@ -138,11 +139,11 @@ fn a_dropped_open_job_wipes_its_passphrase() {
     )));
 }
 
-/// Invariant: a GPG key made here wipes its seeds when it drops.
+/// Invariant: a GPG key made here wipes its primary seed when it drops.
 /// Regression: `gpg::Made`'s record stopped wiping, so a new GPG key's primary seed stayed in its block.
 /// Owner: domain
 #[test]
-fn a_dropped_made_gpg_key_wipes_its_seeds() {
+fn a_dropped_made_gpg_key_wipes_its_primary_seed() {
     let primary: [u8; 32] = core::array::from_fn(|i| u8::try_from(i * 7 + 0x30).unwrap_or(0));
     let subkey: [u8; 32] = core::array::from_fn(|i| u8::try_from(i * 5 + 0x90).unwrap_or(0));
     let make = || {
@@ -166,4 +167,37 @@ fn a_dropped_stretch_job_wipes_its_file_and_passphrase() {
     let make = || StretchJob::open(file.clone(), SecretText::of("qzvkxjwplmrt leak passphrase"));
     assert!(Leak::wiped(&file[16..64], make));
     assert!(Leak::wiped(b"qzvkxjwplmrt leak passphrase", make));
+}
+
+/// Invariant: a vault's make job wipes the passphrase, the seal's random bytes and the drawn key file's document it holds when it drops.
+/// Regression: `StretchJob`'s make passphrase, seal random or key-file document stopped being wiping, so a new vault's secrets stayed in its block.
+/// Owner: domain
+#[test]
+fn a_dropped_make_job_wipes_its_passphrase_random_and_key_file() {
+    let drawn = bytes(SEAL_RANDOM_LEN);
+    let random: [u8; SEAL_RANDOM_LEN] = core::array::from_fn(|i| drawn[i]);
+    let key: [u8; 32] = core::array::from_fn(|i| u8::try_from(i * 13 + 0xA1).unwrap_or(0));
+    let make = || {
+        StretchJob::make(
+            [3; 16],
+            faraday_text::Text::of("Leak"),
+            faraday_vault::Cost {
+                memory_kib: 64,
+                passes: 1,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("wqmzvkxjplrt make passphrase"),
+            Zeroizing::new(random),
+            None,
+        )
+        .making_key_file(&key)
+    };
+    // The key file's document holds the key in hex, four bytes to a group.
+    let document: Vec<u8> = key[..4]
+        .iter()
+        .flat_map(|b| format!("{b:02X}").into_bytes())
+        .collect();
+    assert!(Leak::wiped(b"wqmzvkxjplrt make passphrase", make));
+    assert!(Leak::wiped(&random[..48], make));
+    assert!(Leak::wiped(&document, make));
 }

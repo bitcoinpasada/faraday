@@ -100,6 +100,11 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The vault owner offers a secret it made (`Top::SecretOffered`): the message that gives it
+    /// to the app's Secret out sheet. Default `None`: the secret is dropped, and wiped.
+    fn secret_offered(&self, _secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        None
+    }
     /// The Files area's import asks the vault owner to unlock a vault it brought
     /// (`Top::UnlockAsked`): the message that gives the ask to the vault owner. Default `None`: the
     /// passphrase is dropped, and wiped, and nothing comes back.
