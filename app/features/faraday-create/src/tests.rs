@@ -2500,3 +2500,56 @@ fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
     let fx = send(&mut g, &c, cancel);
     assert!(fx.changes.is_empty() && dialog(&g, &tv, &s).is_none());
 }
+
+/// A flow on a multisig's first slot, its Keys card open.
+fn on_the_card(tv: &TestView, s: &Session) -> MakeWallet {
+    let c = cx(tv, s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let _ = forward(&mut f, &c).expect("Quorum");
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    f
+}
+
+/// Invariant: While the device's generator has not answered the one press that asked, the card draws its Generator button dimmed, and draws it live again once the answer is in.
+/// Regression: The button stays live while the ask is open, so a second press is taken and refused with no sign of why, or it stays dimmed after the answer.
+/// Owner: app
+#[test]
+fn the_generators_button_is_dimmed_until_it_answers() {
+    use faraday_key_making::{Msg as M, Press as P};
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = on_the_card(&tv, &s);
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Draw)));
+    let _ = StepFlow::own(&mut f, Own::Making(M::Press(P::Draw)), &c);
+    assert!(
+        !drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Draw)),
+        "no Generator press while the answer is awaited"
+    );
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![5; 32])))),
+        &c,
+    );
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Draw)));
+}
+
+/// Invariant: Once the last entry of a source is in, the pad's keys are drawn dimmed and take no press, while Undo stays live.
+/// Regression: The pad keeps its keys live after the count is reached, so a press the flow ignores looks as if it were taken.
+/// Owner: app
+#[test]
+fn the_pad_is_dimmed_after_its_last_entry() {
+    use faraday_key_making::{Press as P, Way};
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = on_the_card(&tv, &s);
+    let _ = press(&mut f, &c, Press::Making(P::Way(Way::Hex.index())));
+    for _ in 0..31 {
+        let _ = press(&mut f, &c, Press::Making(P::Hex('0')));
+    }
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Hex('0'))));
+    let _ = press(&mut f, &c, Press::Making(P::Hex('0')));
+    let drawn = drawn_presses(&f, &tv, &s);
+    assert!(!drawn.contains(&Press::Making(P::Hex('0'))));
+    assert!(drawn.contains(&Press::Making(P::Undo)));
+}

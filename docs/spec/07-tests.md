@@ -348,7 +348,7 @@ walks every tour at the four sizes of `docs/M3-CHECKS.md` §2.3 on `main` with n
 each frame's hit targets from the runtime's output, and counts the press targets under the
 Material 3 floor (48 dp, and 44 dp on the compact and short layout, at the density the display is laid out at, F342)
 by the rules of M3-CHECKS §2.2: a target whose control a clip or a surface over it cut short (the hit's `cut`) is not counted, a side a
-neighbour trimmed is. The exceptions of M3-CHECKS §3 are named by message kind. The counts per
+neighbour trimmed is; a control the tours draw only cut is not checked, and a cut control is skipped whole. The exceptions of M3-CHECKS §3 are named by message kind. The counts per
 size, screen and message kind are held to `tools/touch-targets.counts`, which only falls; a raise
 is a commit that says why, and the impact rule `structure.ratchet-raised` keeps these counts.
 Reason: Material's minimum target is an accessibility rule a reviewer cannot measure on a

@@ -41,6 +41,9 @@ pub enum Msg {
     Refresh,
     /// The device check cleared the press that would show a secret.
     Cleared(Gate),
+    /// The device check's answer to Show SeedQR's ask (`Out::RevealPart`): the reveal part opens
+    /// on the answer to its own ask alone.
+    Answered(faraday_kernel::reveal::Answer),
     /// What this computer has free, MiB, when it says: asked when a Save was refused for want of
     /// memory, to say what is needed against it.
     Memory(Option<u32>),
@@ -119,6 +122,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// A press that would show a secret: the device check answers `Cleared` (06 §7).
     Reveal(Gate),
+    /// Show SeedQR's ask of the reveal part: the device check answers `Answered` (06 §7).
+    RevealPart(Gate),
     /// "Open the key": the key's page in Explore. By its fingerprint, as `main` named it.
     OpenKey(Fingerprint),
     /// "Back it up": the backup of the wallet the loaded key belongs to.
@@ -196,6 +201,8 @@ pub enum Press {
     ItemBack,
     /// The eye of one secret of the selected record.
     Eye(Secret),
+    /// Show SeedQR on a key record's page, or Hide SeedQR while it is on show.
+    SeedQr,
     /// The search box, to type in it.
     Search,
     /// The search box emptied.
