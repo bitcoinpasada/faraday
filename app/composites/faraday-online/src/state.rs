@@ -19,6 +19,11 @@ pub struct OnlineApp {
     online: State,
     #[lock(public)]
     frame: Frame<Page>,
+    /// The page GPG's sign sheet asked Set the time from, shown again when Set the time is done
+    /// (F63); forgotten when Settings is left any other way. A lock builds the app again without
+    /// it.
+    #[lock(public)]
+    after_set_time: Option<Page>,
 }
 
 impl OnlineApp {
@@ -30,6 +35,7 @@ impl OnlineApp {
         let app = OnlineApp {
             online: State { device, strip },
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
+            after_set_time: None,
         };
         let effects = device_fx
             .lift(Msg::Device, crate::update::device_out)
@@ -47,6 +53,27 @@ impl OnlineApp {
     #[must_use]
     pub fn strip(&self) -> &faraday_strip::State {
         &self.online.strip
+    }
+
+    /// Set the time is asked from the page shown, which is kept to go back to (F63).
+    pub(crate) fn set_time_from(&mut self, shown: Page) {
+        self.after_set_time = Some(shown);
+    }
+
+    /// The page Set the time was asked from, taken.
+    pub(crate) fn take_after_set_time(&mut self) -> Option<Page> {
+        self.after_set_time.take()
+    }
+
+    /// Settings is no longer shown: the page kept for Set the time is forgotten. True where that
+    /// was a vault page and another page is shown, so the vault owner is told it was left after
+    /// all.
+    pub(crate) fn forget_after_set_time(&mut self) -> bool {
+        let shown = self.frame.nav().shown();
+        if matches!(shown, Page::Settings(_)) {
+            return false;
+        }
+        matches!(self.after_set_time.take(), Some(p @ Page::Vaults(_)) if p != shown)
     }
 
     /// The page frame the app shows.

@@ -118,18 +118,23 @@ impl Feature for Gpg {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // The page is no longer shown: no paperkey, no key shown, no lines typed.
+            // The page is no longer shown: no paperkey, no key shown, no lines typed. The trip
+            // to Set the time that **Sign with {key}** asked keeps the key shown and its sheet
+            // (F63); any other leaving, and the next one, ends them.
             Notice::Left => {
+                let away = std::mem::take(&mut state.away);
                 *state.paperkey = None;
-                end_sign(state);
                 state.begins.forget();
-                state.shown = None;
                 state.waiting = None;
                 state.term = None;
                 state.revoking = None;
                 end_restore(state);
                 close_sheet(state);
                 state.kept = None;
+                if !(away && set_aside(state)) {
+                    end_sign(state);
+                    state.shown = None;
+                }
             }
             // Secrets off the screen now; what was typed stays (the lines are held for the
             // person, not shown).
@@ -305,6 +310,8 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Only Set the time on the sheet makes the next leaving a trip there and back.
+    state.away = false;
     match press {
         Press::Back => {
             // As leaving the page: no paperkey, no signing page, no lines typed. A key's page
@@ -381,7 +388,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::SignHold => sign_hold(state, cx),
-        Press::SetTime => Effects::none().out(Out::SetTime),
+        Press::SetTime => {
+            state.away = true;
+            Effects::none().out(Out::SetTimeAndBack)
+        }
         Press::Next => {
             if let Some(live) = state.restore.as_mut() {
                 live.hand_in(false);
@@ -644,6 +654,27 @@ fn read_listed(listing: Ticket, id: FileId) -> Effects<Msg, Out> {
     Effects::none().change(ReadFile(id), (listing, id), |(listing, id), done| {
         Msg::Listed(listing, id, done.map_err(|_| ()))
     })
+}
+
+/// **Sign with {key}** goes to Set the time and back (F63): the key, its files by name and
+/// hash, the ticks and the sheet stay; the files' text, the text shown and the files still being
+/// read go. False, and nothing kept, where there is no sheet up or a signing is under way.
+fn set_aside(state: &mut State) -> bool {
+    let Some(page) = state.sign.as_mut() else {
+        return false;
+    };
+    if !page.sheet || page.run.is_some() {
+        return false;
+    }
+    for file in &mut page.files {
+        file.text = None;
+    }
+    page.shown.clear();
+    page.pending.clear();
+    // The ticks made stay: no default tick replaces them on the way back.
+    page.defaults = false;
+    state.reads.forget();
+    true
 }
 
 fn end_sign(state: &mut State) {

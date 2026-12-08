@@ -367,7 +367,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             amounts: &state.amounts,
         };
         let reading = reading(cx, &reader);
-        let contents = VaultContents::notice(&mut state.contents, notice, &reading)
+        // **Sign with {key}** gone to Set the time and back (F63): the contents keep their place
+        // under the key's page, with what they show taken off the screen.
+        let contents_notice = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
+            &Notice::Hide
+        } else {
+            notice
+        };
+        let contents = VaultContents::notice(&mut state.contents, contents_notice, &reading)
             .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
@@ -1425,6 +1432,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
     match out {
         faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
         faraday_gpg::Out::SetTime => Route::Up(Out::SetTime),
+        // The sign sheet's Set the time: the app shows the page again when it is done (F63).
+        faraday_gpg::Out::SetTimeAndBack => Route::Up(Out::SetTimeAndBack),
         // Back from the key's page: the item's page is shown again.
         faraday_gpg::Out::Back => Route::To(Msg::Contents(faraday_vault_contents::Msg::Press(
             faraday_vault_contents::Press::ItemBack,

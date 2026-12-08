@@ -64,6 +64,29 @@ impl Feature for Online {
                 state.parts().2.nav_mut().stood_beside();
                 Effects::none()
             }
+            Msg::SetTimeAndBack => {
+                let shown = state.frame().nav().shown();
+                state.set_time_from(shown);
+                Self::update(
+                    state,
+                    Msg::Open(Page::Settings(faraday_kernel::settings::Page::Settings)),
+                    cx,
+                )
+            }
+            // Set the time done while Settings is still shown: the page that asked is shown
+            // again, by the way back it was left by (F63).
+            Msg::SetTimeDone => match state.take_after_set_time() {
+                Some(page) if matches!(state.frame().nav().shown(), Page::Settings(_)) => {
+                    let left = state.parts().2.nav_mut().back();
+                    let fx = left_settings(left, state);
+                    if state.frame().nav().shown() == page {
+                        fx
+                    } else {
+                        fx.and(Self::update(state, Msg::Open(page), cx))
+                    }
+                }
+                _ => Effects::none(),
+            },
             // The first wallet a load added is shown: the Wallets page, then its card.
             Msg::ShowWallet(id) => {
                 let open = <Online as Feature>::update(
@@ -226,7 +249,14 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// A page left by the navigation: where it was the settings owner's, and the page shown now is
 /// not, the owner is told, so what its screen held goes and the frame and the owner stay in step
 /// (06 §4.4).
-fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
+fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out> {
+    // Settings left for another page than the one that asked for Set the time: the sign sheet
+    // kept for the way back goes (F63).
+    let kept = if state.forget_after_set_time() {
+        Effects::none().out(Top::VaultsLeft)
+    } else {
+        Effects::none()
+    };
     let shown = state.frame().nav().shown();
     // Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it
     // over whatever page is shown, so the sheet goes with that page, key and all (03 A13).
@@ -259,7 +289,7 @@ fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
         }
         _ => Effects::none(),
     };
-    fx.and(sweep).and(secrets)
+    fx.and(sweep).and(secrets).and(kept)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own

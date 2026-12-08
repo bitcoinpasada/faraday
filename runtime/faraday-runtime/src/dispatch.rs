@@ -423,6 +423,16 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SetTimeAndBack => {
+                for addr in self.root.set_time_and_back() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::SetTimeDone => {
+                if let Some(addr) = self.root.set_time_done() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::SettingsFound(at) => {
                 for addr in self.root.settings_found(at) {
                     self.queue.push(Item::Msg(addr));

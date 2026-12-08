@@ -73,6 +73,9 @@ pub enum Out {
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,
+    /// **Sign with {key}**'s "Set the time": the settings owner's page, and back to the sheet
+    /// with its files still ticked when it is done (F63).
+    SetTimeAndBack,
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
