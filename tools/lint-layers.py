@@ -1194,11 +1194,13 @@ K9_RULES = {
     "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
     "g": "reveal-outside: the device check's answer named `Cleared`, or a `reveal::Answer` made (`Answer::cleared`), in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer` and only a composite or root makes one",
     "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
+    "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
+    "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1208,7 +1210,8 @@ K9_KIND = {"a": "missing component", "b": "missing component", "c": "not templat
 # the spelling. g and h read the crates whose role is `feature` (or `owner`) alone: the kernel, the
 # present crate, the parts, the composites that route the answer and the products are none of them;
 # g leaves out `faraday-devices`, the device check that answers, and `faraday-vaults`, the vault
-# composite that routes its own gates. Doc comments are not read.
+# composite that routes its own gates. i and j read the app layer but `faraday-present`, whose
+# `confirm` and `vault_keys` own the sheet and the rows. Doc comments are not read.
 K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$", re.I)
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
@@ -1528,6 +1531,20 @@ def _k9_f(c, sfs):
     return out
 
 
+def _k9_ij(c, sfs):
+    """Rules i and j, read in the app layer outside `faraday-present`: a wallet confirmation sheet
+    or an open vault's key list built by hand."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "wallet_confirm_hold" and i > 0 and toks[i - 1].text == ".":
+                out.append(("i", f"{sf.where}:{t.line}"))
+            if _seq(toks, i, (".", "vault_keys", "(")):
+                out.append(("j", f"{sf.where}:{toks[i + 1].line}"))
+    return out
+
+
 def _k9_gh(c, sfs):
     """Rules g and h, read in a feature crate: the device check's answer matched by hand, a mask
     drawn by hand."""
@@ -1570,6 +1587,8 @@ def _k9_hits(c, sfs):
             out += [h for h in _k9_a(c, sfs) if not _k9_present_ok(sfs, h)]
         if c.name not in (K9_WAYS_IN_CRATE, K9_FORMS_CRATE):
             out += _k9_b(c, sfs)
+        if c.name != K9_PRESENT_CRATE:
+            out += _k9_ij(c, sfs)
         if c.name == K9_PRESENT_CRATE:
             out += [h for h in _k9_c(c, sfs) if not _k9_present_ok(sfs, h, ("ways_model",))]
         elif c.name != K9_WAYS_IN_CRATE:

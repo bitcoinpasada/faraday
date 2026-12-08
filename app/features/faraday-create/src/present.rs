@@ -86,16 +86,9 @@ impl Worded for Refusal {
     }
 }
 
-impl Refused for Refusal {
-    /// A control for a part not built yet (the existing-vault switch) is drawn as usual and says
-    /// "Not yet" when pressed; every other refusal dims its control.
-    fn drawn(&self) -> faraday_kernel::Drawn {
-        match self {
-            Refusal::NotBuilt => faraday_kernel::Drawn::AsUsual,
-            _ => faraday_kernel::Drawn::Dimmed,
-        }
-    }
-}
+/// Every refusal dims its control, a part not built yet (the existing-vault switch) as well:
+/// pressed, it still says "Not yet" (03 A10, 04 V11).
+impl Refused for Refusal {}
 
 fn kind_name(kind: NewKind, s: &'static Strings) -> &'static str {
     match kind {
@@ -429,8 +422,8 @@ impl MakeWallet {
         let d = &self.draft;
         let mut blocks = self.path_blocks(view, s, Step::Keys);
         // Keys kept in a vault already on a stick: the switch. Bringing in the stick in this flow
-        // is not built, so it is drawn refused with the not-yet words (and refused for good once
-        // a key is held); the template says why Continue waits.
+        // is not built, so it is drawn dimmed and pressed says not yet (and is refused for good
+        // once a key is held); the template says why Continue waits.
         if !d.built() {
             let on = d.vault == Some(true);
             blocks.push(Block::Switch(faraday_organisms::SwitchModel {
@@ -536,13 +529,10 @@ impl MakeWallet {
             blocks.push(self.rows(rows, None));
         }
         // Each open vault's keys the session does not hold, under the vault's name: a press
-        // loads the key into this slot (WALLETS §14). None takes a press while a load is out.
-        blocks.extend(faraday_present::vault_keys::blocks(
-            view,
-            s,
-            !self.draft.built() && self.flight.load.is_none(),
-            |fp| FlowPress::Own(Press::SlotVault(slot_n, fp)),
-        ));
+        // loads the key into this slot (WALLETS §14), each row as `refuses` offers it.
+        blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
+            self.gate(view, Press::SlotVault(slot_n, fp))
+        }));
         let list = self
             .ways(slot)
             .into_iter()
@@ -778,7 +768,7 @@ impl ShowFlow for MakeWallet {
 
     /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
     /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
-    fn confirm(
+    fn confirm_line(
         &self,
         _view: &View<'_>,
         _show: &Show<'_>,
@@ -792,7 +782,7 @@ impl ShowFlow for MakeWallet {
     }
 
     /// The BIP-85 child seed notice over Check, once for the wallet made (F166).
-    fn notice(
+    fn notice_line(
         &self,
         _view: &View<'_>,
         show: &Show<'_>,

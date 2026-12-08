@@ -1,7 +1,7 @@
 //! The wallet confirmation sheet (DESIGN §4, "The wallet confirmation sheet"; F254, F132; 04
 //! §12.6, K22): the wallet the session held back, its key rows worked out once when it arrives,
 //! its descriptor checksum, the line to compare them by, **Hold to add this wallet** and Cancel.
-//! A flow declares the wallet it holds (`ShowFlow::confirm`); the step-flow fill places the sheet
+//! A flow declares the wallet it holds (`ShowFlow::confirm_line`); the step-flow fill places the sheet
 //! as the flow's dialog, so no screen builds one of its own.
 
 use faraday_bip::keys::Fingerprint;

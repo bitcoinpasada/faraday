@@ -315,7 +315,7 @@ where
     /// A notice over the card with its one action (Create's BIP-85 child seed notice, F166):
     /// its head, text, action word and the flow's own press the action and closing it send. The
     /// fill places it as the flow's dialog where Cancel's question does not stand.
-    fn notice(&self, view: &View<'_>, show: &Show<'_>)
+    fn notice_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
     /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
     /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
@@ -323,18 +323,19 @@ where
     /// the checksum, the compare line, Hold to add this wallet, error-toned where a key not of
     /// its own spends it alone, and Cancel) as the flow's dialog where Cancel's question does
     /// not stand. The flow refuses every other press while it stands.
-    fn confirm(&self, view: &View<'_>, show: &Show<'_>)
+    fn confirm_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> { None }
 }
 
 /// In the presentation kernel (`vault_keys`). The open vaults' key rows: each key record of an
 /// open vault that the session does not hold, under its vault's name, the record's label (or
 /// "Seed") over its fingerprint. `rows` is the lookup a flow checks a press against; `blocks`
-/// draws them, a press sending the flow's own press for the fingerprint. No screen lists an open
-/// vault's keys itself.
+/// draws them, each row as the flow's gate offers its own press for the fingerprint (its
+/// refusal, 03 A10): a row refused dimmed dims its vault's list. No screen lists an open vault's
+/// keys itself, nor builds the wallet confirmation sheet itself (`lint-layers` K9 rules i and j, 01 §6.4).
 pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow>;
-pub fn blocks<'s, A>(view: &View<'_>, s: &'static Strings, enabled: bool,
-    to: impl Fn(Fingerprint) -> A) -> Vec<Block<'s, A>>;
+pub fn blocks<'s, A>(view: &View<'_>, s: &'static Strings,
+    offer: impl Fn(Fingerprint) -> Offered<A>) -> Vec<Block<'s, A>>;
 
 /// In the presentation kernel (`flow`). A step's pick as the flow declares it: the question,
 /// which kinds it takes and, for each item the fill hands it, what it takes; and its ways in.
@@ -1324,6 +1325,7 @@ is built and finds none on a screen the walk does not reach.
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
+| The wallet confirmation sheet (F254, F132) and the open vaults' key rows (WALLETS §14) | `faraday-present`'s `confirm` (placed by the step-flow fill as the flow's dialog) and `vault_keys` | `ShowFlow::confirm_line`; for the rows, each row's press as the flow's gate offers it | `lint-layers` K9 rules i (the sheet's hold named outside `faraday-present`) and j (`.vault_keys()` read outside it), ceilings per crate in `tools/lint-layers-k9.json` (01 §6.4) | Make a new wallet; not Core import's sheet, Spend's register offer or Convert's key list |
 | The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand, and its own pane as a `Content` where it declares `Left::Own` | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside; `Parts` is the templates' own and takes no closure | the declaration on Home, Tools, Check, Files, Wallets and Settings; not the `Content` (§12.4) |
 | Guide's pane beside a page | the Guide feature presents it, the product frame fills it as it fills the session pane, the pane container places it | nothing | no `with_*` call of a template's model takes it: only the frame's fill does | no |
 | The session pane, and on the small panel and the phone its compact mode, one tinted box of what is loaded | the session owner presents it; the product frame fills it; the session pane organism draws every mode | nothing but `Left::Session(mode)` | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | on every page that declares its panes; the frame fills it; the compact mode is built (§12.4) |

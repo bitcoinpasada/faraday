@@ -136,3 +136,68 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
         "Check opens on Back up now: {text}"
     );
 }
+
+/// Invariant: On the small panel, Make a new wallet's switch for a vault already on a stick, drawn dimmed before any key, takes a press anywhere in its target grown to the touch floor, outside the switch as drawn too, and says it is not yet built.
+/// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the switch, to be reachable, is drawn as if it were live.
+/// Owner: app
+#[test]
+fn the_dimmed_vault_switch_answers_from_the_edge_of_its_touch_target() {
+    use faraday_fixture_adapters::Scripted;
+    let not_yet = faraday_strings::EN.keygen_not_yet;
+    let mut run = Run::start_at(480, 640, 286);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    for press in [
+        C::Kind(NewKind::NativeSegwit.index()),
+        C::Backup(faraday_forms::Form::Words.code()),
+    ] {
+        run.rest();
+        run.touch(&create_press(press));
+    }
+    run.rest();
+    let switch = create_press(C::ExistingVault(true));
+    run.scroll_to(&switch);
+    run.watch_text();
+    assert!(
+        !drawn(&run).contains(not_yet),
+        "nothing says not yet before the press"
+    );
+    let (rect, target) = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press == switch)
+        .map(|h| (h.rect, h.target))
+        .expect("the dimmed switch takes a press");
+    // A point of the target outside the switch as drawn: above or below it, else beside it.
+    let (cx, cy) = (rect.x + rect.w / 2, rect.y + rect.h / 2);
+    let at = if target.y < rect.y {
+        (cx, target.y)
+    } else if target.y + target.h > rect.y + rect.h {
+        (cx, target.y + target.h - 1)
+    } else if target.x < rect.x {
+        (target.x, cy)
+    } else {
+        assert!(
+            target.x + target.w > rect.x + rect.w,
+            "the target is grown past the switch as drawn: {rect:?} {target:?}"
+        );
+        (target.x + target.w - 1, cy)
+    };
+    run.fixtures
+        .input(&[Scripted::Touch(faraday_port::values::Point {
+            x: at.0,
+            y: at.1,
+        })]);
+    run.settle();
+    run.rest();
+    // The reason stands at the card's foot: the page turned down to it.
+    run.wheel_until(&|_| false, 40);
+    run.rest();
+    assert!(
+        drawn(&run).contains(not_yet),
+        "the press says not yet: {}",
+        drawn(&run)
+    );
+}

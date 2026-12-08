@@ -1822,8 +1822,8 @@ fn a_single_key_made_on_the_card_is_checked_as_it_is_made() {
     );
 }
 
-/// Invariant: The Keys card draws the switch Use a vault I already have on a stick refused with the not-yet words before any key exists, since bringing in its stick in this flow is not built (BACKUP-FLOW §10.2 step 1), and refused for good once a slot holds a key, since a stick is never read with a key open; it is the flow's only question about vaults, and the card draws no refusal line of its own beside it.
-/// Regression: The switch is drawn live and switching it on only blocks Make the wallet with nothing in the flow that brings the vault in, or it stays live with a key open, so a stick is read while a key is in memory, or the card repeats the template's refusal in a line of its own.
+/// Invariant: The Keys card draws the switch Use a vault I already have on a stick dimmed, refused with the not-yet words, before any key exists, since bringing in its stick in this flow is not built (BACKUP-FLOW §10.2 step 1), and refused for good once a slot holds a key, since a stick is never read with a key open; it is the flow's only question about vaults, and the card draws no refusal line of its own beside it.
+/// Regression: The switch is drawn live (or looks live and only answers when pressed) and switching it on only blocks Make the wallet with nothing in the flow that brings the vault in, or it stays live with a key open, so a stick is read while a key is in memory, or the card repeats the template's refusal in a line of its own.
 /// Owner: app
 #[test]
 fn the_keys_card_draws_a_vault_on_a_stick_refused_until_its_bring_in_is_built() {
@@ -1837,8 +1837,13 @@ fn the_keys_card_draws_a_vault_on_a_stick_refused_until_its_bring_in_is_built() 
             let switch = card.iter().find_map(|b| match b {
                 Block::Switch(m) => Some(match &m.offered {
                     faraday_organisms::Offered::Yes(_) => "live",
-                    faraday_organisms::Offered::Refused(..) => "refused",
-                    faraday_organisms::Offered::No => "dimmed",
+                    faraday_organisms::Offered::Refused(_, faraday_organisms::Drawn::Dimmed) => {
+                        "refused, dimmed"
+                    }
+                    faraday_organisms::Offered::Refused(_, faraday_organisms::Drawn::AsUsual) => {
+                        "refused, as usual"
+                    }
+                    faraday_organisms::Offered::No => "not offered",
                 }),
                 _ => None,
             });
@@ -1859,11 +1864,19 @@ fn the_keys_card_draws_a_vault_on_a_stick_refused_until_its_bring_in_is_built() 
     multi_keys(&mut f, &c);
     assert_eq!(
         drawn(&f),
-        (Some("refused"), Some(s.keygen_not_yet.to_string()), 0),
-        "refused, not yet, before any key, with no line of the card's own"
+        (
+            Some("refused, dimmed"),
+            Some(s.keygen_not_yet.to_string()),
+            0
+        ),
+        "dimmed, not yet, before any key, with no line of the card's own"
     );
     here(&mut f, &c, 0, ses.fp(0));
-    assert_eq!(drawn(&f).0, Some("refused"), "refused with a key held");
+    assert_eq!(
+        drawn(&f).0,
+        Some("refused, dimmed"),
+        "refused with a key held"
+    );
     assert!(matches!(
         refused(&f, &c, Press::ExistingVault(true)),
         Some(Refusal::VaultFixed)
@@ -2075,6 +2088,113 @@ mod vault_key {
         let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
         assert_eq!(f.inner().draft.slots[0], Source::Empty, "nothing filled");
         let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(0, about()));
+        let _ = reply(
+            &mut f,
+            &c,
+            &mut fx,
+            session_done(Done::LoadVaultKey(Ok(about()))),
+        );
+        assert_eq!(f.inner().draft.slots[0], Source::Here(about()));
+    }
+
+    /// Make a new wallet begun and on Keys for a multisig, each press a drawn one.
+    fn on_keys(tv: &TestView, ses: &Session) -> super::run::Run {
+        use super::run::*;
+        let mut f = begun(&cx(tv, ses));
+        let _ = card(&mut f, tv, ses, Press::Kind(NewKind::Multi.index()));
+        let _ = onward(&mut f, tv, ses);
+        assert_eq!(f.inner().at, Step::Keys);
+        f
+    }
+
+    /// The vault key pressed for Key 1: the answer the session will give its load.
+    fn vault_pressed(
+        f: &mut super::run::Run,
+        tv: &TestView,
+        ses: &Session,
+    ) -> faraday_kernel::ChangeReply<FlowMsg<Step, Own>> {
+        let mut fx = super::run::card(f, tv, ses, Press::SlotVault(0, about()));
+        let (_, answer) = changed(fx.changes.remove(0));
+        answer
+    }
+
+    /// Invariant: A key's card opened on a slot while an open vault's key is loading for it is the person's choice: the load's answer fills nothing and closes nothing, and the card stays open with the words made on it.
+    /// Regression: The late answer fills the slot with the vault's key and closes the card, wiping the words the person was making for that slot.
+    /// Owner: app
+    #[test]
+    fn a_card_opened_on_the_slot_keeps_its_words_over_a_late_vault_key() {
+        use super::run::*;
+        use crate::draft::Source;
+        use faraday_key_making::{Msg as M, Press as P};
+        let tv = view().with_vaults(Box::new(shelf()));
+        let ses = Session::of(&[0, 1]);
+        let c = cx(&tv, &ses);
+        let mut f = on_keys(&tv, &ses);
+        let answer = vault_pressed(&mut f, &tv, &ses);
+        let _ = card(&mut f, &tv, &ses, Press::KeyOnCard(0));
+        let _ = card(&mut f, &tv, &ses, Press::Making(P::Draw));
+        let drawn = M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![5; 32])));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(
+            &mut f,
+            FlowMsg::Own(Own::Making(drawn)),
+            &c,
+        ));
+        let _ = card(&mut f, &tv, &ses, Press::Making(P::Finish));
+        let (msg, _) = answer(session_done(Done::LoadVaultKey(Ok(about()))));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
+        assert_eq!(f.inner().draft.slots[0], Source::Empty, "Key 1 stays empty");
+        assert!(
+            f.inner()
+                .card
+                .as_ref()
+                .is_some_and(|k| k.slot == 0 && k.making.made()),
+            "the card stays open with its words"
+        );
+    }
+
+    /// Invariant: The typed-xpub field opened on a slot while an open vault's key is loading for it is the person's choice: the load's answer fills nothing and the field stays open.
+    /// Regression: The late answer fills the slot with the vault's key under the field the person is typing a cosigner's xpub into.
+    /// Owner: app
+    #[test]
+    fn the_xpub_field_opened_on_the_slot_stands_over_a_late_vault_key() {
+        use super::run::*;
+        use crate::draft::Source;
+        let tv = view().with_vaults(Box::new(shelf()));
+        let ses = Session::of(&[0, 1]);
+        let c = cx(&tv, &ses);
+        let mut f = on_keys(&tv, &ses);
+        let answer = vault_pressed(&mut f, &tv, &ses);
+        let _ = card(&mut f, &tv, &ses, Press::XpubOpen(0));
+        let (msg, _) = answer(session_done(Done::LoadVaultKey(Ok(about()))));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
+        assert_eq!(f.inner().draft.slots[0], Source::Empty, "Key 1 stays empty");
+        assert_eq!(f.inner().draft.xpub_slot, Some(0), "the field stays open");
+    }
+
+    /// Invariant: The answer to a vault key's load asked earlier and voided is dropped when the same key is asked again for the same slot: only the answer to the load still out fills it.
+    /// Regression: The earlier load's answer (here, that the key is gone) is taken as the answer to the load still out, so the refusal shows and the key the person asked for again never fills the slot.
+    /// Owner: app
+    #[test]
+    fn an_earlier_vault_keys_answer_never_answers_the_load_still_out() {
+        use super::run::*;
+        use crate::draft::Source;
+        use faraday_kernel::session::VaultKeyRefusal;
+        let tv = view().with_vaults(Box::new(shelf()));
+        let ses = Session::of(&[0, 1]);
+        let c = cx(&tv, &ses);
+        let mut f = on_keys(&tv, &ses);
+        let old = vault_pressed(&mut f, &tv, &ses);
+        // The card opened and put away again: the slot holds what it held, and the first load is
+        // void.
+        let _ = card(&mut f, &tv, &ses, Press::KeyOnCard(0));
+        let _ = card(&mut f, &tv, &ses, Press::CardAway);
+        let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(0, about()));
+        let (msg, _) = old(session_done(Done::LoadVaultKey(Err(VaultKeyRefusal::Gone))));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
+        assert!(
+            f.inner().failed.is_none(),
+            "the earlier answer says nothing"
+        );
         let _ = reply(
             &mut f,
             &c,

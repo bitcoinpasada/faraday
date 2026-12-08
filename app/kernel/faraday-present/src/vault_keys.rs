@@ -8,7 +8,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::View;
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
-use faraday_organisms::{ChoiceModel, OptionRow, Shown};
+use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::field;
@@ -65,32 +65,47 @@ pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
 }
 
 /// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the
-/// label (or "Seed") over the fingerprint. A press on a row sends `to(fingerprint)`; no row takes
-/// a press while `enabled` is false.
+/// label (or "Seed") over the fingerprint. `offer(fingerprint)` is each row's press as the flow's
+/// gate offers it (its refusal, 03 A10): a vault's rows take a press only while every row of it is
+/// offered or refused drawn as usual (a press then reaches the flow, which answers its refusal);
+/// a row the gate refuses dimmed dims its vault's list. A row offered nothing is not listed.
 pub fn blocks<'s, A>(
     view: &View<'_>,
     s: &'static Strings,
-    enabled: bool,
-    to: impl Fn(Fingerprint) -> A,
+    offer: impl Fn(Fingerprint) -> Offered<A>,
 ) -> Vec<Block<'s, A>> {
     let mut blocks = Vec::new();
     let mut list: Vec<OptionRow<'s, A>> = Vec::new();
+    let mut enabled = true;
     let mut under: Option<Text> = None;
-    let close = |blocks: &mut Vec<Block<'s, A>>, name: Text, list: Vec<OptionRow<'s, A>>| {
-        blocks.push(Block::Heading(Shown::made(name)));
-        blocks.push(Block::Choose(ChoiceModel {
-            rows: list,
-            more: None,
-            enabled,
-        }));
-    };
+    let close =
+        |blocks: &mut Vec<Block<'s, A>>, name: Text, list: Vec<OptionRow<'s, A>>, enabled| {
+            if list.is_empty() {
+                return;
+            }
+            blocks.push(Block::Heading(Shown::made(name)));
+            blocks.push(Block::Choose(ChoiceModel {
+                rows: list,
+                more: None,
+                enabled,
+            }));
+        };
     for row in rows(view) {
         if under.as_ref() != Some(&row.vault_name) {
             if let Some(name) = under.take() {
-                close(&mut blocks, name, core::mem::take(&mut list));
+                close(&mut blocks, name, core::mem::take(&mut list), enabled);
             }
             under = Some(row.vault_name.clone());
+            enabled = true;
         }
+        let press = match offer(row.fingerprint) {
+            Offered::Yes(p) | Offered::Refused(p, Drawn::AsUsual) => p,
+            Offered::Refused(p, Drawn::Dimmed) => {
+                enabled = false;
+                p
+            }
+            Offered::No => continue,
+        };
         let name = if row.label.as_str().is_empty() {
             Shown::plain(s.vaults_seed)
         } else {
@@ -100,12 +115,12 @@ pub fn blocks<'s, A>(
             name,
             line: Shown::made(faraday_organisms::fp_text(row.fingerprint.0)),
             on: false,
-            press: to(row.fingerprint),
+            press,
             tip: None,
         });
     }
     if let Some(name) = under {
-        close(&mut blocks, name, list);
+        close(&mut blocks, name, list, enabled);
     }
     blocks
 }

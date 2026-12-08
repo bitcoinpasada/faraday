@@ -288,7 +288,11 @@ impl ShowFlow for Two {
             Vec::new()
         }
     }
-    fn notice(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<crate::flow::NoticeLine<Press>> {
+    fn notice_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<crate::flow::NoticeLine<Press>> {
         self.on(NOTICE).then(|| crate::flow::NoticeLine {
             head: "A notice",
             body: faraday_text::Text::of("What it says"),

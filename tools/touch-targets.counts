@@ -3,19 +3,12 @@
 # commit that says why. Read by `faraday-snapshot --ratchet tools/touch-targets.counts`.
 # Counted when the tours of Home, Tools, Check, a flow, Restore, Add a key, Make a new key and Vaults were written (07 section 5.1);
 # each line is a target of a feature's page that is under the floor, to fall as the pages are fixed.
-desktop_1280x800 create.Create faraday-present.Forward 1
-desktop_1280x800 vaults.Vaults faraday-present.Forward 1
 small_240x320 add_key.Entry faraday-add-key.Ways 1
-small_240x320 create.Create faraday-present.Forward 1
 small_240x320 device.Checks faraday-checks-area.Check 1
 small_240x320 device.Tools faraday-tools-area.Catalog 1
-small_240x320 vaults.Vaults faraday-present.Forward 1
 small_480x640 add_key.Entry faraday-add-key.Ways 1
-small_480x640 create.Create faraday-present.Forward 1
 small_480x640 create.Create faraday-present.Own 1
 small_480x640 device.Checks faraday-checks-area.Check 1
 small_480x640 device.Tools faraday-tools-area.Catalog 1
-small_480x640 vaults.Vaults faraday-present.Forward 1
 small_480x640 wallets.WalletsStart faraday-wallets.NewKey 1
 stick_1024x600 create.Create faraday-present.Own 1
-stick_1024x600 vaults.Vaults faraday-present.Forward 1

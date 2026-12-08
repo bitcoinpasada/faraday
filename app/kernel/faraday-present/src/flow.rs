@@ -67,7 +67,7 @@ where
     /// A notice the flow opens over its card, with its one action (Create's BIP-85 child seed
     /// notice, F166). The template places it as the flow's dialog, where Cancel's question does
     /// not stand; the action's press and closing the dialog send the flow's own press.
-    fn notice(
+    fn notice_line(
         &self,
         _view: &View<'_>,
         _show: &Show<'_>,
@@ -78,7 +78,7 @@ where
     /// The wallet the session held back for its confirmation sheet (F254, F132), with the
     /// flow's presses for the sheet's hold and its Cancel. The template places the sheet as the
     /// flow's dialog, where Cancel's question does not stand; the flow draws none of it.
-    fn confirm(
+    fn confirm_line(
         &self,
         _view: &View<'_>,
         _show: &Show<'_>,
@@ -608,7 +608,7 @@ where
             },
             want: 0.0,
         }));
-    } else if let Some(line) = inner.confirm(view, show) {
+    } else if let Some(line) = inner.confirm_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
         model = model.with_asking(Box::new(crate::confirm::dialog(
             line.sheet,
@@ -649,7 +649,7 @@ where
             },
             want: 0.0,
         }));
-    } else if let Some(notice) = inner.notice(view, show) {
+    } else if let Some(notice) = inner.notice_line(view, show) {
         let press = FlowPress::Own(notice.press.clone());
         model = model.with_asking(Box::new(DialogModel {
             sheet: SheetModel {
