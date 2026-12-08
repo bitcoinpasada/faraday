@@ -956,7 +956,7 @@ mod node_tests {
     use super::*;
 
     /// Invariant: a read is served as any file's is and only the read-back asks the medium.
-    /// Regression: a read through the direct handle would fail on a medium that cannot be read that way.
+    /// Regression: a read through the direct handle would fail on a medium that cannot be read that way (main 535390cc8)
     /// Owner: adapter
     ///
     /// A read is served as any file's is; only the read-back asks the

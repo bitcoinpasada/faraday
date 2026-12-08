@@ -1157,7 +1157,7 @@ All in `tools/`, `layer = "tool"`; nothing a root ships depends on one (T1, `lin
 | `faraday-testkit-sticks` | `tools/testkit-sticks/` | | testkit, backup, and the domain crates the sticks need | writes the test kit's sticks; the backup stick holds what `faraday-backup` writes (section 10 §6) |
 | `faraday-alloc-count` | `tools/faraday-alloc-count/` | | none | the counting allocator |
 | `faraday-leak-scan` | `tools/faraday-leak-scan/` | `checks = "app"` | none | the leak allocator |
-| `faraday-fontbake` | `tools/fontbake/` | | bip, crypto, draw | bakes the fonts into `faraday-draw` |
+| `faraday-fontbake` | `tools/fontbake/` | | bip, crypto, organisms (the keyboards' keycaps) | bakes the fonts of `tools/fonts/` into `faraday-draw`'s `assets/` and `src/fonts_generated.rs` (`just fonts`) |
 | `costs-lint` | `tools/costs-lint/` | | none | who mints and takes `Compute` (§5.2) |
 | `op-cost` | `tools/op-cost/` | | bip, codec, crypto, entropy, files, intake, psbt | named costly operations' counts (F238); ~~core~~ |
 | `faraday-crosscheck` | `tools/crosscheck/` | | the domain crates of `main`'s list but `faraday-core` (TS20); draw, for the picture requests alone | the cross-check server; `file_menu::sha256`'s use is its `hash` area's, now `faraday_crypto::sha256_whole` (section 10 §6) |
