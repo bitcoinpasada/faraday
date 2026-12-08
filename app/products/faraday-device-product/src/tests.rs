@@ -57,6 +57,7 @@ mod multisig_setup;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod public_codes;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]

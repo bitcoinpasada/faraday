@@ -7,7 +7,7 @@ use faraday_present::FlowPress;
 use super::with_the_key_loaded;
 use crate::{AppPress, Press};
 
-fn lightning(is: impl Fn(&LightningPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn lightning(is: impl Fn(&LightningPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
