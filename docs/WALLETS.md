@@ -1178,8 +1178,8 @@ rule of its flow.
   slot its key, loaded from an open vault where it is kept there; a
   cosigner's key held only as an xpub stays at the wallet's own account
   and script type, and otherwise its slot is Someone else reading
-  "Needs Key n's xpub at account n". Use vaults is asked as for any new
-  wallet; the name proposed is "{wallet} · account n" ("{kind} · account
+  "Needs Key n's xpub at account n". Vaults are asked nothing about, as
+  for any new wallet (`docs/BACKUP-FLOW.md` §10.2); the name proposed is "{wallet} · account n" ("{kind} · account
   n" once the kind changed). The wallet it came from is not changed.
 - **The backup starts with a plan, then a checklist of only what it
   needs** (owner, 2026-10-09, proposal A; `docs/WALLETS.md` §5). The
@@ -1642,11 +1642,12 @@ with its backup finished.
   words by hand, and a grid already drawn stays on the map marked "drawn in
   part", counted as a secret at its place for "One place found" and not as
   a copy that rebuilds, until **I destroyed this copy** takes it off.
-- **Vaults come before the keys.** Make a new wallet and Restore ask after
-  Kind whether vaults are part of the backup and set each up (stick checked,
-  vault unlocked or made); the plan comes after the keys with those vaults
-  as its vaults, and a plan that wants one not set up takes one guided
-  round inside the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
+- **Vaults come after the keys.** Make a new wallet and Restore ask nothing
+  about vaults (`docs/BACKUP-FLOW.md` §10.2): Make a new wallet's Keys card
+  has the one switch **Use a vault I already have on a stick**, before any
+  key exists, and the plan that follows the keys sets up the vaults it
+  wants, a plan that wants one not set up taking one guided round inside
+  the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
   the wallet sits at one place the check lines say so in `WARN`; they
   inform and never block.
 

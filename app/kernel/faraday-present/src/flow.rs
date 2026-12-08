@@ -75,6 +75,17 @@ where
         None
     }
 
+    /// The wallet the session held back for its confirmation sheet (F254, F132), with the
+    /// flow's presses for the sheet's hold and its Cancel. The template places the sheet as the
+    /// flow's dialog, where Cancel's question does not stand; the flow draws none of it.
+    fn confirm(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
     fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
         None
@@ -206,6 +217,17 @@ pub struct NoticeLine<P> {
     pub action: &'static str,
     /// What the action sends.
     pub press: P,
+}
+
+/// The wallet confirmation sheet a flow declares: the wallet held back, and the flow's own
+/// presses its hold and its Cancel (and closing the sheet) send.
+pub struct ConfirmLine<'a, P> {
+    /// The wallet held back, with its rows worked out.
+    pub sheet: &'a crate::confirm::WalletConfirm,
+    /// What the hold sends.
+    pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
 }
 
 /// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
@@ -563,6 +585,14 @@ where
             },
             want: 0.0,
         }));
+    } else if let Some(line) = inner.confirm(view, show) {
+        // The sheet is modal: the flow refuses every other press while it stands.
+        model = model.with_asking(Box::new(crate::confirm::dialog(
+            line.sheet,
+            strings,
+            own(line.hold),
+            FlowPress::Own(line.cancel),
+        )));
     } else if let Some(notice) = inner.notice(view, show) {
         let press = FlowPress::Own(notice.press.clone());
         model = model.with_asking(Box::new(DialogModel {

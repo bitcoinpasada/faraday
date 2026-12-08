@@ -8,13 +8,14 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, View, WalletId};
 use faraday_keys::Spec;
+use faraday_present::confirm::WalletConfirm;
 use faraday_text::Text;
 
 use crate::draft::{Made, Paths, Source};
 use crate::keyfile::CosignerRefusal;
 use crate::msg::{Out, Own};
 use crate::refusal::Refusal;
-use crate::state::MakeWallet;
+use crate::state::{MakeWallet, Standing};
 use crate::steps::Step;
 
 impl MakeWallet {
@@ -129,6 +130,8 @@ impl MakeWallet {
         self.flight.addresses = first_addresses(cx, &policy);
         self.flight.known = cx.view.session.wallets().iter().map(|w| w.id).collect();
         self.flight.child = self.child_key(cx);
+        // A vault key's load still out fills nothing once the wallet is being made.
+        self.void_load();
         self.flight.adding = true;
         self.failed = None;
         // The session names the wallet and checks it against its keys and network.
@@ -158,15 +161,20 @@ impl MakeWallet {
     pub(crate) fn wallet_added(
         &mut self,
         done: Result<WalletId, Box<AddRefusal>>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
         match done.map_err(|boxed| *boxed) {
             Ok(id) => return self.made(id),
-            // Held for its sheet: Confirm there runs the make again. No reason is shown beside
-            // the sheet while the wallet waits for the hold.
+            // Held for its sheet: the hold there runs the make again. Its rows are worked out
+            // once, here; the sheet stands only while the slots hold what it lists. No reason is
+            // shown beside the sheet while the wallet waits for the hold.
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 self.failed = None;
-                self.confirm = Some(confirm);
+                self.confirm = Some(Standing {
+                    sheet: WalletConfirm::of(cx, confirm),
+                    slots: self.draft.slots.clone(),
+                });
             }
             Err(other) => self.failed = Some(Refusal::Session(Box::new(other))),
         }
@@ -175,10 +183,11 @@ impl MakeWallet {
 
     /// The person confirmed the sheet: the session checks the wallet again.
     pub(crate) fn confirm_sheet(&mut self) -> FlowFx<MakeWallet> {
-        let Some(confirm) = self.confirm.take() else {
+        let Some(standing) = self.confirm.take() else {
             return FlowFx::<MakeWallet>::none();
         };
         self.flight.adding = true;
+        let confirm = standing.sheet.into_confirm();
         FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
             FlowMsg::Own(Own::Confirmed(done))
         })

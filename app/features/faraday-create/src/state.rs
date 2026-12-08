@@ -1,5 +1,4 @@
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, Flow, Holds, Loss, Losses, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 
@@ -61,10 +60,20 @@ pub(crate) struct Flight {
     pub(crate) addresses: Vec<faraday_text::Text>,
     /// The first key of the wallet being added recorded as a BIP-85 child seed.
     pub(crate) child: Option<faraday_bip::keys::Fingerprint>,
-    /// An open vault's key is being loaded for a slot.
-    pub(crate) loading: bool,
+    /// The open vault's key being loaded for a slot, as it was asked.
+    pub(crate) load: Option<crate::vault_keys::VaultLoad>,
+    /// The loads' tickets: kept over a lock and a Cancel, so an answer to a load asked before
+    /// them never matches one asked after.
+    pub(crate) loads: faraday_kernel::Waiting,
     /// The key last made on the Keys card: a single key that is it is checked as it is made.
     pub(crate) card_key: Option<faraday_bip::keys::Fingerprint>,
+}
+
+/// The wallet confirmation sheet standing over Keys: the wallet held back, and the slots it was
+/// made from. A slot changed since clears it.
+pub(crate) struct Standing {
+    pub(crate) sheet: faraday_present::confirm::WalletConfirm,
+    pub(crate) slots: Vec<crate::draft::Source>,
 }
 
 /// The flow's own state: the wallet being made and the cards around it.
@@ -82,8 +91,9 @@ pub struct MakeWallet {
     pub(crate) flight: Flight,
     /// The last refusal the session gave: shown on the card the person is on.
     pub(crate) failed: Option<Refusal>,
-    /// The wallet the session held back for its sheet (F254).
-    pub(crate) confirm: Option<Confirm>,
+    /// The wallet the session held back for its sheet (F254), while the slots hold what it
+    /// lists.
+    pub(crate) confirm: Option<Standing>,
     /// The session answered `Moves` to a cosigner's key: what the next build takes in again
     /// (05 §7.4, A36). Put at the lock that follows, never at a plain lock.
     pub(crate) moved: Option<Offered>,
@@ -150,7 +160,10 @@ impl AtLock for MakeWallet {
         AtLock::at_lock(&mut self.xpub);
         self.reveal.forget();
         let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+        let mut loads = core::mem::take(&mut self.flight.loads);
+        AtLock::at_lock(&mut loads);
         *self = MakeWallet::new();
         self.reveal = reveal;
+        self.flight.loads = loads;
     }
 }

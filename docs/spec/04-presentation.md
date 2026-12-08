@@ -317,7 +317,24 @@ where
     /// fill places it as the flow's dialog where Cancel's question does not stand.
     fn notice(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
+    /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
+    /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
+    /// the wallet is held (`confirm::WalletConfirm::of`); the fill places the sheet (the keys,
+    /// the checksum, the compare line, Hold to add this wallet, error-toned where a key not of
+    /// its own spends it alone, and Cancel) as the flow's dialog where Cancel's question does
+    /// not stand. The flow refuses every other press while it stands.
+    fn confirm(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> { None }
 }
+
+/// In the presentation kernel (`vault_keys`). The open vaults' key rows: each key record of an
+/// open vault that the session does not hold, under its vault's name, the record's label (or
+/// "Seed") over its fingerprint. `rows` is the lookup a flow checks a press against; `blocks`
+/// draws them, a press sending the flow's own press for the fingerprint. No screen lists an open
+/// vault's keys itself.
+pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow>;
+pub fn blocks<'s, A>(view: &View<'_>, s: &'static Strings, enabled: bool,
+    to: impl Fn(Fingerprint) -> A) -> Vec<Block<'s, A>>;
 
 /// In the presentation kernel (`flow`). A step's pick as the flow declares it: the question,
 /// which kinds it takes and, for each item the fill hands it, what it takes; and its ways in.

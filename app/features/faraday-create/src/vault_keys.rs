@@ -1,66 +1,39 @@
 //! An open vault's keys under a slot (WALLETS §14, "An open vault's keys on the Keys card"): each
-//! key record of an open vault that the session does not hold, under the vault's name. A press
-//! loads that key with the passphrase its record stores and fills the slot; the vault stays open
-//! and nothing in it changes. The flow holds no words: a row is the record's place, its
-//! fingerprint and the vault's name.
+//! key record of an open vault that the session does not hold, drawn by the shared part
+//! (`faraday_present::vault_keys`). A press loads that key with the passphrase its record stores
+//! and fills the slot; the vault stays open and nothing in it changes. The flow holds no words.
+//!
+//! A load is a heavy job, so its answer can come late: it fills the slot only while that same load
+//! is still out and the slot holds what it held when the load was asked (`VaultLoad`). Any other
+//! fill or clear of that slot, Make the wallet, Cancel and a lock void it, and the answer is
+//! dropped.
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{FlowFx, FlowMsg, View};
-use faraday_keys::vault::VaultId;
-use faraday_text::Text;
-use faraday_vault::records::field;
+use faraday_kernel::{FlowFx, FlowMsg, Public, Ticket, View};
+use faraday_present::vault_keys::rows;
 
 use crate::draft::Source;
 use crate::msg::Own;
 use crate::refusal::Refusal;
 use crate::state::MakeWallet;
 
-/// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
-pub(crate) struct VaultRow {
-    pub(crate) vault: VaultId,
-    pub(crate) record: usize,
-    pub(crate) fingerprint: Fingerprint,
-    /// The record's label, as the vault's own list names it; empty where it has none.
-    pub(crate) label: Text,
-    /// The name the vault shows: its label, else the file it was opened from.
-    pub(crate) vault_name: Text,
+/// A vault key's load, as it was asked: what its answer is matched against.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct VaultLoad {
+    pub(crate) ticket: Ticket,
+    pub(crate) slot: u8,
+    pub(crate) fp: Fingerprint,
+    /// What the slot held when the load was asked.
+    pub(crate) before: Source,
 }
 
-/// The key records of the open vaults that the session does not hold, in the vaults' order, as
-/// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
-/// the first vault that keeps it; a vault read at another version than the open one is left out
-/// until the vault owner reads it again.
-pub(crate) fn rows(view: &View<'_>) -> Vec<VaultRow> {
-    let open = view.vaults.open();
-    let mut out: Vec<VaultRow> = Vec::new();
-    for read in view.vaults.vault_keys() {
-        if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
-            continue;
-        }
-        for key in &read.keys {
-            let fingerprint = key.fingerprint;
-            if view.session.keys().position(fingerprint).is_some()
-                || out.iter().any(|o| o.fingerprint == fingerprint)
-            {
-                continue;
-            }
-            let label = open
-                .records(read.vault)
-                .get(key.record)
-                .and_then(|r| r.public_text(field::KEY_LABEL))
-                .unwrap_or("")
-                .trim();
-            out.push(VaultRow {
-                vault: read.vault,
-                record: key.record,
-                fingerprint,
-                label: Text::of(label),
-                vault_name: read.name.clone(),
-            });
-        }
-    }
-    out
+/// What the answer to a vault key's load carries back: which load it answers.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct VaultAsk {
+    pub(crate) ticket: Ticket,
+    pub(crate) slot: u8,
+    pub(crate) fp: Fingerprint,
 }
 
 impl MakeWallet {
@@ -72,7 +45,7 @@ impl MakeWallet {
         fp: Fingerprint,
         view: &View<'_>,
     ) -> Option<Refusal> {
-        if !self.slot_in(slot) || self.flight.loading {
+        if !self.slot_in(slot) || self.flight.load.is_some() {
             return Some(Refusal::NotOffered);
         }
         (!rows(view).iter().any(|r| r.fingerprint == fp)).then_some(Refusal::NotHeld)
@@ -88,28 +61,69 @@ impl MakeWallet {
         let Some(row) = rows(view).into_iter().find(|r| r.fingerprint == fp) else {
             return FlowFx::<MakeWallet>::none();
         };
-        self.flight.loading = true;
+        let Some(before) = self.draft.slots.get(usize::from(slot)).cloned() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        let ticket = self.flight.loads.begin();
+        self.flight.load = Some(VaultLoad {
+            ticket,
+            slot,
+            fp,
+            before,
+        });
         self.failed = None;
         let change = LoadVaultKey {
             vault: row.vault,
             record: row.record,
             fingerprint: row.fingerprint,
         };
-        FlowFx::<MakeWallet>::none().change(change, slot, |slot, done| {
-            FlowMsg::Own(Own::VaultLoaded(slot, done))
+        let ask = VaultAsk { ticket, slot, fp };
+        FlowFx::<MakeWallet>::none().change(change, ask, |ask, done| {
+            FlowMsg::Own(Own::VaultLoaded(ask, done))
         })
     }
 
-    /// The session's answer to a vault key loaded for slot `slot`: the key fills the slot, or the
-    /// card says why it was not loaded.
+    /// The load still out is void once its slot holds anything other than what it held when
+    /// the load was asked: its answer then fills nothing. Run after every message and notice.
+    pub(crate) fn void_stale_load(&mut self) {
+        let changed = self
+            .flight
+            .load
+            .as_ref()
+            .is_some_and(|l| self.draft.slots.get(usize::from(l.slot)) != Some(&l.before));
+        if changed {
+            self.void_load();
+        }
+    }
+
+    /// The load still out fills nothing (another fill of its slot, Make the wallet).
+    pub(crate) fn void_load(&mut self) {
+        self.flight.load = None;
+        self.flight.loads.forget();
+    }
+
+    /// The session's answer to a vault key's load: the key fills the slot, or the card says why
+    /// it was not loaded. An answer to a load no longer out, or whose slot changed since, is
+    /// dropped.
     pub(crate) fn vault_key_loaded(
         &mut self,
-        slot: u8,
+        ask: VaultAsk,
         done: Result<Fingerprint, VaultKeyRefusal>,
     ) -> FlowFx<MakeWallet> {
-        self.flight.loading = false;
+        // Matched before the ticket is taken, so a stale answer never uses up the live load's.
+        let live = self.flight.load.as_ref().is_some_and(|l| {
+            l.ticket == ask.ticket
+                && l.slot == ask.slot
+                && l.fp == ask.fp
+                && self.draft.slots.get(usize::from(l.slot)) == Some(&l.before)
+        });
+        if !live || !self.flight.loads.take(ask.ticket) {
+            return FlowFx::<MakeWallet>::none();
+        }
+        self.flight.load = None;
+        let slot = ask.slot;
         match done {
-            Ok(fp) if !self.draft.built() && self.slot_in(slot) => {
+            Ok(fp) if fp == ask.fp && !self.draft.built() && self.slot_in(slot) => {
                 self.draft.set_slot(slot, Source::Here(fp));
                 self.close_card_of(slot);
             }

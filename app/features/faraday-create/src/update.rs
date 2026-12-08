@@ -186,6 +186,9 @@ impl MakeWallet {
                 {
                     // Fixed once a key exists, the wallet is made or a vault is open.
                     Some(Refusal::VaultFixed)
+                } else if *on {
+                    // Bringing in the stick in this flow (BACKUP-FLOW §10.2 step 1) is not built.
+                    Some(Refusal::NotBuilt)
                 } else {
                     None
                 }
@@ -550,95 +553,16 @@ impl StepFlow for MakeWallet {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        match m {
-            Own::Press(p) => self.press(p, cx),
-            Own::Making(msg) => self.making_msg(msg, cx),
-            Own::Xpub(msg) => self.xpub_msg(msg, cx),
-            Own::Offered(text) => self.offered(text, cx),
-            Own::From(id) => {
-                self.begin_from(id, cx);
-                FlowFx::<MakeWallet>::none()
-            }
-            Own::FromKey(fp) => {
-                self.begin_from_key(fp, cx);
-                FlowFx::<MakeWallet>::none().out(Out::Open)
-            }
-            Own::MoveFrom(id) => {
-                AtLock::at_lock(self);
-                self.draft.moving = Some(id);
-                FlowFx::<MakeWallet>::none()
-            }
-            Own::Codex32Made(set) => {
-                if !self.draft.kind.multi() && !self.draft.built() {
-                    self.draft.shares = Some(set);
-                }
-                FlowFx::<MakeWallet>::none()
-            }
-            Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
-            Own::Added(slot, done) => self.card_added(slot, done, cx),
-            Own::VaultLoaded(slot, done) => self.vault_key_loaded(slot, done),
-            Own::Held => FlowFx::<MakeWallet>::none(),
-            Own::WalletAdded(done) => self.wallet_added(done),
-            Own::Confirmed(done) => self.confirmed(done),
-            Own::Marked(done) => self.marked(done),
-            Own::Removed(done) => self.removed(done),
-            Own::Reveal(a) => self.revealed(a),
-            Own::Key(key) => self.typed(key, cx),
-            Own::BackedUp => {
-                // The creation ends with the checklist it handed the wallet to (`main`'s
-                // `flow_finished_on`); the composite sends this only for the Back up begun from Create.
-                if self.draft.made.as_ref().is_some_and(|m| m.handed) {
-                    AtLock::at_lock(self);
-                }
-                FlowFx::<MakeWallet>::none().out(Out::Leave(Ending::Finished))
-            }
-        }
+        let fx = self.own_msg(m, cx);
+        self.settle();
+        fx
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        match n {
-            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
-                if let Some(card) = self.card.as_mut() {
-                    let _ = faraday_pass_field::update(
-                        card.making.pass_mut(),
-                        faraday_pass_field::Msg::Clear,
-                        cx,
-                    );
-                }
-            }
-            // A key removed from the session is taken out of the flow's slots (fix 083d29bc5).
-            Notice::Shared(Shared::Session(Changed::KeyGone(_))) => {
-                let keys = cx.view.session.keys();
-                let gone: Vec<_> = self
-                    .draft
-                    .slots
-                    .iter()
-                    .filter_map(|s| match s {
-                        Source::Here(fp) if keys.position(*fp).is_none() => Some(*fp),
-                        _ => None,
-                    })
-                    .collect();
-                for fp in gone {
-                    self.draft.key_gone(fp);
-                }
-            }
-            // The made wallet left the session: the creation is as after Change on Check.
-            Notice::Shared(Shared::Session(Changed::WalletGone(id))) => {
-                if self.draft.made.as_ref().is_some_and(|m| m.wallet == *id) {
-                    self.flight.removing = false;
-                    self.taken_back();
-                }
-            }
-            Notice::Left
-            | Notice::Facts(_)
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
-        }
-        FlowFx::<MakeWallet>::none()
+        let fx = self.notice_of(n, cx);
+        self.settle();
+        fx
     }
-
     /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
     /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
     /// away, unless the session's answer to a key is still awaited.
@@ -655,6 +579,22 @@ impl StepFlow for MakeWallet {
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        // The wallet confirmation sheet is modal: while it stands only its hold and its Cancel
+        // are live, so nothing under it changes the wallet it shows (F254).
+        let under_sheet = match m {
+            Own::Press(Press::Confirm | Press::Decline) => false,
+            Own::Press(_)
+            | Own::Making(_)
+            | Own::Xpub(_)
+            | Own::Offered(_)
+            | Own::From(_)
+            | Own::FromKey(_)
+            | Own::Key(_) => true,
+            _ => false,
+        };
+        if under_sheet && self.confirm.is_some() {
+            return Some(Refusal::NotOffered);
+        }
         match m {
             Own::Press(p) => self.refuses_press(p, view),
             Own::Making(msg) => self.refuses_making(msg),
@@ -706,5 +646,111 @@ impl StepFlow for MakeWallet {
     fn cancelled(&mut self) -> Ending {
         AtLock::at_lock(self);
         Ending::Cancelled
+    }
+}
+
+impl MakeWallet {
+    fn own_msg(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match m {
+            Own::Press(p) => self.press(p, cx),
+            Own::Making(msg) => self.making_msg(msg, cx),
+            Own::Xpub(msg) => self.xpub_msg(msg, cx),
+            Own::Offered(text) => self.offered(text, cx),
+            Own::From(id) => {
+                self.begin_from(id, cx);
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::FromKey(fp) => {
+                self.begin_from_key(fp, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::MoveFrom(id) => {
+                AtLock::at_lock(self);
+                self.draft.moving = Some(id);
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::Codex32Made(set) => {
+                if !self.draft.kind.multi() && !self.draft.built() {
+                    self.draft.shares = Some(set);
+                }
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
+            Own::Added(slot, done) => self.card_added(slot, done, cx),
+            Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),
+            Own::Held => FlowFx::<MakeWallet>::none(),
+            Own::WalletAdded(done) => self.wallet_added(done, cx),
+            Own::Confirmed(done) => self.confirmed(done),
+            Own::Marked(done) => self.marked(done),
+            Own::Removed(done) => self.removed(done),
+            Own::Reveal(a) => self.revealed(a),
+            Own::Key(key) => self.typed(key, cx),
+            Own::BackedUp => {
+                // The creation ends with the checklist it handed the wallet to (`main`'s
+                // `flow_finished_on`); the composite sends this only for the Back up begun from Create.
+                if self.draft.made.as_ref().is_some_and(|m| m.handed) {
+                    AtLock::at_lock(self);
+                }
+                FlowFx::<MakeWallet>::none().out(Out::Leave(Ending::Finished))
+            }
+        }
+    }
+
+    fn notice_of(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match n {
+            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
+                if let Some(card) = self.card.as_mut() {
+                    let _ = faraday_pass_field::update(
+                        card.making.pass_mut(),
+                        faraday_pass_field::Msg::Clear,
+                        cx,
+                    );
+                }
+            }
+            // A key removed from the session is taken out of the flow's slots (fix 083d29bc5).
+            Notice::Shared(Shared::Session(Changed::KeyGone(_))) => {
+                let keys = cx.view.session.keys();
+                let gone: Vec<_> = self
+                    .draft
+                    .slots
+                    .iter()
+                    .filter_map(|s| match s {
+                        Source::Here(fp) if keys.position(*fp).is_none() => Some(*fp),
+                        _ => None,
+                    })
+                    .collect();
+                for fp in gone {
+                    self.draft.key_gone(fp);
+                }
+            }
+            // The made wallet left the session: the creation is as after Change on Check.
+            Notice::Shared(Shared::Session(Changed::WalletGone(id))) => {
+                if self.draft.made.as_ref().is_some_and(|m| m.wallet == *id) {
+                    self.flight.removing = false;
+                    self.taken_back();
+                }
+            }
+            Notice::Left
+            | Notice::Facts(_)
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// After every message and notice: a vault key's load whose slot changed since it was asked
+    /// is void, and so is the wallet confirmation sheet once a slot no longer holds what the
+    /// sheet lists.
+    fn settle(&mut self) {
+        self.void_stale_load();
+        if self
+            .confirm
+            .as_ref()
+            .is_some_and(|standing| standing.slots != self.draft.slots)
+        {
+            self.confirm = None;
+        }
     }
 }

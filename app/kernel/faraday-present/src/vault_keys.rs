@@ -1,0 +1,111 @@
+//! The open vaults' key rows (04 §12.6, K22; WALLETS §14, "An open vault's keys on the Keys
+//! card"): each key record of an open vault that the session does not hold, under the vault's
+//! name, the record's label (or "Seed") over its fingerprint. A flow that offers such a key for a
+//! slot draws them through `blocks`, so no screen builds a list of its own; what a press sends is
+//! the flow's.
+
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
+use faraday_keys::vault::VaultId;
+use faraday_organisms::content::Block;
+use faraday_organisms::{ChoiceModel, OptionRow, Shown};
+use faraday_strings::Strings;
+use faraday_text::Text;
+use faraday_vault::records::field;
+
+/// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
+pub struct VaultKeyRow {
+    /// The vault that keeps the record.
+    pub vault: VaultId,
+    /// The record's place in the vault.
+    pub record: usize,
+    /// The key's fingerprint.
+    pub fingerprint: Fingerprint,
+    /// The record's label, as the vault's own list names it; empty where it has none.
+    pub label: Text,
+    /// The name the vault shows: its label, else the file it was opened from.
+    pub vault_name: Text,
+}
+
+/// The key records of the open vaults that the session does not hold, in the vaults' order, as
+/// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
+/// the first vault that keeps it; a vault read at another version than the open one is left out
+/// until the vault owner reads it again. A lookup.
+#[must_use]
+pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
+    let open = view.vaults.open();
+    let mut out: Vec<VaultKeyRow> = Vec::new();
+    for read in view.vaults.vault_keys() {
+        if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
+            continue;
+        }
+        for key in &read.keys {
+            let fingerprint = key.fingerprint;
+            if view.session.keys().position(fingerprint).is_some()
+                || out.iter().any(|o| o.fingerprint == fingerprint)
+            {
+                continue;
+            }
+            let label = open
+                .records(read.vault)
+                .get(key.record)
+                .and_then(|r| r.public_text(field::KEY_LABEL))
+                .unwrap_or("")
+                .trim();
+            out.push(VaultKeyRow {
+                vault: read.vault,
+                record: key.record,
+                fingerprint,
+                label: Text::of(label),
+                vault_name: read.name.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the
+/// label (or "Seed") over the fingerprint. A press on a row sends `to(fingerprint)`; no row takes
+/// a press while `enabled` is false.
+pub fn blocks<'s, A>(
+    view: &View<'_>,
+    s: &'static Strings,
+    enabled: bool,
+    to: impl Fn(Fingerprint) -> A,
+) -> Vec<Block<'s, A>> {
+    let mut blocks = Vec::new();
+    let mut list: Vec<OptionRow<'s, A>> = Vec::new();
+    let mut under: Option<Text> = None;
+    let close = |blocks: &mut Vec<Block<'s, A>>, name: Text, list: Vec<OptionRow<'s, A>>| {
+        blocks.push(Block::Heading(Shown::made(name)));
+        blocks.push(Block::Choose(ChoiceModel {
+            rows: list,
+            more: None,
+            enabled,
+        }));
+    };
+    for row in rows(view) {
+        if under.as_ref() != Some(&row.vault_name) {
+            if let Some(name) = under.take() {
+                close(&mut blocks, name, core::mem::take(&mut list));
+            }
+            under = Some(row.vault_name.clone());
+        }
+        let name = if row.label.as_str().is_empty() {
+            Shown::plain(s.vaults_seed)
+        } else {
+            Shown::made(row.label)
+        };
+        list.push(OptionRow {
+            name,
+            line: Shown::made(faraday_organisms::fp_text(row.fingerprint.0)),
+            on: false,
+            press: to(row.fingerprint),
+            tip: None,
+        });
+    }
+    if let Some(name) = under {
+        close(&mut blocks, name, list);
+    }
+    blocks
+}

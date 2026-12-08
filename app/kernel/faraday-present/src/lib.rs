@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod confirm;
 pub mod flow;
 pub mod help;
 pub mod lock_read;
@@ -14,6 +15,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod vault_keys;
 pub mod vault_words;
 mod words;
 
@@ -22,7 +24,8 @@ mod words;
 pub use faraday_organisms::Pressed;
 
 pub use flow::{
-    ChipLine, ChoiceLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, ShowFlow, fill,
+    ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, ShowFlow,
+    fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]

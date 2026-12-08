@@ -426,56 +426,6 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
     assert!(matches!(now.outs.as_slice(), [Out::Checked { .. }]));
 }
 
-/// Invariant: The session's refusal of the wallet stays on the card and nothing is made; a wallet held for its sheet waits for the sheet's hold, Hold to add this wallet, which makes it, and Continue does not.
-/// Regression: A refused or held wallet opens Check, so the person is shown a wallet the session does not have, or a wallet of several keys is added by a plain Continue without the hold F254 asks for.
-/// Owner: app
-#[test]
-fn a_refused_wallet_is_not_made() {
-    let (tv, s) = (view(), Session::of(&[0, 1]));
-    let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
-    multi_keys(&mut f, &c);
-    here(&mut f, &c, 0, s.fp(0));
-    here(&mut f, &c, 1, s.fp(1));
-    let mut fx = forward(&mut f, &c).expect("ready");
-    let (change, reply) = changed(fx.changes.remove(0));
-    let session::Change::AddWallet(add) = some_change(&change) else {
-        panic!("the wallet is added");
-    };
-    let held = Confirm {
-        policy: add.policy.clone(),
-        name: None,
-        source: WalletSource::Made,
-    };
-    let (msg, _) = reply(session_done(Done::AddWallet(Err(AddRefusal::Unconfirmed(
-        held,
-    )))));
-    let _ = StepFlow::own(&mut f, own_of(msg), &c);
-    assert_eq!(f.at, Step::Keys);
-    assert!(f.confirm.is_some());
-    // The hold adds it, never Continue (F254): the sheet draws Hold to add this wallet, and
-    // Continue does not stand beside it.
-    assert!(
-        drawn_presses(&f, &tv, &s).contains(&Press::Confirm),
-        "the sheet draws its hold"
-    );
-    assert!(
-        drawn_continue(&f, &tv, &s).is_none(),
-        "no Continue on the sheet"
-    );
-    assert!(forward(&mut f, &c).is_err(), "Continue does not confirm");
-    let mut fx = press(&mut f, &c, Press::Confirm);
-    let after = answer(
-        &mut f,
-        &c,
-        &mut fx,
-        session_done(Done::ConfirmWallet(Ok(WalletId::minted(0)))),
-        |ch| assert!(matches!(some_change(ch), session::Change::ConfirmWallet(_))),
-    );
-    assert!(after.changes.is_empty());
-    assert_eq!(f.at, Step::Check);
-}
-
 /// Invariant: A single key backed up as codex32 shares makes its key elsewhere: the Keys card refuses to make it on the card, and a words backup makes it there.
 /// Regression: A Codex32 backup makes its key on the Keys card, so a key is made that the shares' cards never see.
 /// Owner: app
@@ -1319,6 +1269,39 @@ fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
     );
 }
 
+/// Invariant: A lock takes the focus off the card's passphrase pair: the card made again after it draws neither field focused until the person presses one.
+/// Regression: The focus outlives the lock, so the passphrase field of the next key's card is drawn focused, taking keys the person did not direct to it.
+/// Owner: app
+#[test]
+fn a_lock_takes_the_focus_off_the_passphrase_pair() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let focused = |f: &MakeWallet| {
+        faraday_app_test::with_show(|show| {
+            f.card(&c.view, show)
+                .0
+                .iter()
+                .filter(|b| matches!(b, Block::Pass(m) if m.focused))
+                .count()
+        })
+    };
+    let mut f = card_with_words(&c, 7);
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Pass(faraday_pass_field::Press::Box(
+            faraday_pass_field::Which::First,
+        )),
+    );
+    assert_eq!(focused(&f), 1, "the pressed field is focused");
+    AtLock::at_lock(&mut f);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = press(&mut f, &c, Press::Backup(Form::Words.code()));
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    make_words(&mut f, &c, 7);
+    assert_eq!(focused(&f), 0, "no field is focused after the lock");
+}
+
 fn asks(f: &MakeWallet) -> bool {
     matches!(StepFlow::cancel(f), faraday_kernel::CancelOffer::Ask(_))
 }
@@ -1778,43 +1761,6 @@ fn check_lists_the_wallets_first_addresses_as_bip84_publishes_them() {
     ));
 }
 
-/// Invariant: A wallet made over a key recorded as a BIP-85 child seed opens the child seed notice naming that key, once, until its OK; a key not recorded opens none (F166).
-/// Regression: The notice never shows, so a person who relies on Faraday to remember a child seed's parent loses it, or it shows for every key, or again after OK.
-/// Owner: app
-#[test]
-fn a_wallet_over_a_recorded_child_seed_opens_the_notice_once() {
-    let tv = view();
-    let notice = |f: &MakeWallet, c: &Ctx<'_>| {
-        faraday_app_test::with_show(|show| {
-            f.notice(&c.view, show).map(|n| n.body.as_str().to_owned())
-        })
-    };
-    for record in [true, false] {
-        let mut s = Session::of(&[0]);
-        let child = s
-            .keys
-            .add_bip85_child(test_compute(), 0, 12, 0, record)
-            .expect("a child of the test key");
-        let c = cx(&tv, &s);
-        let mut f = single_made(&c, child);
-        if !record {
-            assert_eq!(notice(&f, &c), None, "a key not recorded gives no notice");
-            continue;
-        }
-        let body = notice(&f, &c).expect("the notice");
-        assert!(
-            body.contains(&child.to_string()),
-            "it names the key: {body}"
-        );
-        let _ = press(&mut f, &c, Press::NoticeOk);
-        assert_eq!(notice(&f, &c), None, "once, until OK");
-        assert!(matches!(
-            refused(&f, &c, Press::NoticeOk),
-            Some(Refusal::NotOffered)
-        ));
-    }
-}
-
 /// Invariant: A single key made on the Keys card is checked as it is made: Lock in makes the wallet, the session is asked to mark it checked at once, and Check opens with Back up now at its foot; a multisig whose key was made on the card still asks It matches.
 /// Regression: A key the person has just made here asks them to compare its addresses with other software before Back up now, or every wallet with a key made here skips It matches.
 /// Owner: app
@@ -1876,30 +1822,48 @@ fn a_single_key_made_on_the_card_is_checked_as_it_is_made() {
     );
 }
 
-/// Invariant: The Keys card draws the switch Use a vault I already have on a stick, live before any key exists, and refused once a slot holds a key, since a stick is never read with a key open (BACKUP-FLOW §10.2); it is the flow's only question about vaults.
-/// Regression: The switch is not drawn, so a vault already on a stick cannot be brought in, or it stays live with a key open, so a stick is read while a key is in memory.
+/// Invariant: The Keys card draws the switch Use a vault I already have on a stick refused with the not-yet words before any key exists, since bringing in its stick in this flow is not built (BACKUP-FLOW §10.2 step 1), and refused for good once a slot holds a key, since a stick is never read with a key open; it is the flow's only question about vaults, and the card draws no refusal line of its own beside it.
+/// Regression: The switch is drawn live and switching it on only blocks Make the wallet with nothing in the flow that brings the vault in, or it stays live with a key open, so a stick is read while a key is in memory, or the card repeats the template's refusal in a line of its own.
 /// Owner: app
 #[test]
-fn the_keys_card_offers_a_vault_on_a_stick_only_before_any_key() {
+fn the_keys_card_draws_a_vault_on_a_stick_refused_until_its_bring_in_is_built() {
+    let s = &faraday_strings::EN;
     let (tv, ses) = (view(), Session::of(&[0]));
     let c = cx(&tv, &ses);
-    let switch = |f: &MakeWallet| {
+    // What the card draws: the switch's state, its refusal's words, and refusal lines of its own.
+    let drawn = |f: &MakeWallet| {
         faraday_app_test::with_show(|show| {
-            f.card(&c.view, show).0.iter().find_map(|b| match b {
+            let card = f.card(&c.view, show).0;
+            let switch = card.iter().find_map(|b| match b {
                 Block::Switch(m) => Some(match &m.offered {
                     faraday_organisms::Offered::Yes(_) => "live",
                     faraday_organisms::Offered::Refused(..) => "refused",
                     faraday_organisms::Offered::No => "dimmed",
                 }),
                 _ => None,
-            })
+            });
+            let why = refused(f, &c, Press::ExistingVault(true)).map(|r| {
+                match faraday_kernel::Worded::words(&r, show) {
+                    faraday_kernel::Line::Fixed(t) => t.to_string(),
+                    faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+                }
+            });
+            let lines = card
+                .iter()
+                .filter(|b| matches!(b, Block::Refused(_)))
+                .count();
+            (switch, why, lines)
         })
     };
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    assert_eq!(switch(&f), Some("live"), "drawn before any key");
+    assert_eq!(
+        drawn(&f),
+        (Some("refused"), Some(s.keygen_not_yet.to_string()), 0),
+        "refused, not yet, before any key, with no line of the card's own"
+    );
     here(&mut f, &c, 0, ses.fp(0));
-    assert_eq!(switch(&f), Some("refused"), "refused with a key held");
+    assert_eq!(drawn(&f).0, Some("refused"), "refused with a key held");
     assert!(matches!(
         refused(&f, &c, Press::ExistingVault(true)),
         Some(Refusal::VaultFixed)
@@ -2051,4 +2015,368 @@ mod vault_key {
         // A fingerprint no open vault keeps is not offered.
         assert!(refused(&f, &c, Press::SlotVault(1, ses.fp(0))).is_some());
     }
+
+    /// Invariant: A vault key's answer fills its slot only while that load is still out and the slot holds what it held when the key was pressed; a slot the person filled or cleared another way meanwhile keeps their choice.
+    /// Regression: The load's answer, which a heavy job makes late, silently replaces the key the person put in the slot while it ran.
+    /// Owner: app
+    #[test]
+    fn a_late_vault_key_answer_never_replaces_the_persons_choice() {
+        use crate::draft::Source;
+        let tv = view().with_vaults(Box::new(shelf()));
+        let ses = Session::of(&[0, 1]);
+        let c = cx(&tv, &ses);
+        let vault = Press::SlotVault(0, about());
+        for cleared in [false, true] {
+            let mut f = MakeWallet::new();
+            multi_keys(&mut f, &c);
+            assert!(drawn(&f, &tv, &ses).0.iter().any(|(p, _)| *p == vault));
+            let mut fx = press(&mut f, &c, vault.clone());
+            let (_, reply) = changed(fx.changes.remove(0));
+            here(&mut f, &c, 0, ses.fp(0));
+            if cleared {
+                let _ = press(&mut f, &c, Press::SlotClear(0));
+            }
+            let (msg, _) = reply(session_done(Done::LoadVaultKey(Ok(about()))));
+            let _ = seen(StepFlow::own(&mut f, own_of(msg), &c));
+            let kept = if cleared {
+                Source::Empty
+            } else {
+                Source::Here(ses.fp(0))
+            };
+            assert_eq!(f.draft.slots[0], kept, "the person's choice stands");
+        }
+    }
+
+    /// Invariant: A vault key's load asked before Cancel fills nothing in the Make a new wallet begun after it; a load asked in the new one fills its slot.
+    /// Regression: The answer to a load asked before Cancel fills a slot of the next wallet, so a key the person never chose there is in it.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_asked_before_cancel_fills_nothing_after_it() {
+        use super::run::*;
+        use crate::draft::Source;
+        let tv = view().with_vaults(Box::new(shelf()));
+        let ses = Session::of(&[0, 1]);
+        let c = cx(&tv, &ses);
+        let to_keys = |f: &mut Run| {
+            let _ = card(f, &tv, &ses, Press::Kind(NewKind::Multi.index()));
+            let _ = onward(f, &tv, &ses);
+            assert_eq!(f.inner().at, Step::Keys);
+        };
+        let mut f = begun(&c);
+        to_keys(&mut f);
+        let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(0, about()));
+        let (_, old) = changed(fx.changes.remove(0));
+        let _ = send(&mut f, &c, FlowPress::Cancel);
+        if f.asking().is_some() {
+            let _ = send(&mut f, &c, FlowPress::CancelSure);
+        }
+        to_keys(&mut f);
+        let (msg, _) = old(session_done(Done::LoadVaultKey(Ok(about()))));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
+        assert_eq!(f.inner().draft.slots[0], Source::Empty, "nothing filled");
+        let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(0, about()));
+        let _ = reply(
+            &mut f,
+            &c,
+            &mut fx,
+            session_done(Done::LoadVaultKey(Ok(about()))),
+        );
+        assert_eq!(f.inner().draft.slots[0], Source::Here(about()));
+    }
+}
+
+/// The flow run by the kernel's runner and drawn by the template's fill: presses are the drawn
+/// ones, sent through `route`, and a dialog is read from the filled flow model.
+mod run {
+    use super::*;
+    use faraday_kernel::{Carried, Feature, Flow, route};
+    use faraday_organisms::Offered;
+
+    pub(super) type Run = Flow<MakeWallet>;
+    pub(super) type Pressing = FlowPress<Step, Press>;
+
+    /// Make a new wallet as the composite starts it.
+    pub(super) fn begun(c: &Ctx<'_>) -> Run {
+        <MakeWallet as Feature>::start(&mut Carried::empty(), c).0
+    }
+
+    /// A drawn press sent through the runner, which refuses nothing of it.
+    pub(super) fn send(run: &mut Run, c: &Ctx<'_>, p: Pressing) -> Fx {
+        let fx = seen(route::<MakeWallet>(run, p.into(), c));
+        assert!(fx.refused.is_empty(), "the press is offered");
+        fx
+    }
+
+    /// A press the open card draws, sent.
+    pub(super) fn card(run: &mut Run, tv: &TestView, s: &Session, p: Press) -> Fx {
+        assert!(
+            drawn_presses(run.inner(), tv, s).contains(&p),
+            "the card draws the press"
+        );
+        send(run, &cx(tv, s), FlowPress::Own(p))
+    }
+
+    /// The step's Continue, drawn live, sent.
+    pub(super) fn onward(run: &mut Run, tv: &TestView, s: &Session) -> Fx {
+        let p = live_continue(run.inner(), tv, s).expect("a live Continue");
+        send(run, &cx(tv, s), p)
+    }
+
+    /// The session's answer to the first change of `fx`, through the runner: the change.
+    pub(super) fn reply(run: &mut Run, c: &Ctx<'_>, fx: &mut Fx, given: Reply) -> AnyChange {
+        let (change, reply) = changed(fx.changes.remove(0));
+        let (msg, _) = reply(given);
+        let _ = seen(route::<MakeWallet>(run, msg, c));
+        change
+    }
+
+    /// The dialog the template places over the flow, as drawn: its lines in order, its hold's
+    /// press where offered, its actions' presses and its close.
+    pub(super) struct Dialog {
+        pub(super) lines: Vec<String>,
+        pub(super) hold: Option<Pressing>,
+        pub(super) actions: Vec<(String, Pressing)>,
+        pub(super) close: faraday_organisms::Close<Pressing>,
+    }
+
+    pub(super) fn dialog(run: &Run, tv: &TestView, s: &Session) -> Option<Dialog> {
+        let c = cx(tv, s);
+        faraday_app_test::with_show(|show| {
+            let model = faraday_present::fill(run, &c.view, show);
+            let sheet = &model.asking_sheet()?.sheet;
+            let mut d = Dialog {
+                lines: Vec::new(),
+                hold: None,
+                actions: Vec::new(),
+                close: sheet.close.clone(),
+            };
+            for b in &sheet.body.0 {
+                match b {
+                    Block::Headline(t) | Block::Heading(t) => d.lines.push(t.as_str().into()),
+                    Block::Para(p) => d
+                        .lines
+                        .push(p.runs.iter().map(|(t, _)| t.as_str()).collect()),
+                    Block::Lost(m) | Block::Good(m) => d.lines.push(m.text.as_str().into()),
+                    Block::Fact { label, value, .. } => {
+                        d.lines
+                            .push(format!("{} {}", label.as_str(), value.as_str()));
+                    }
+                    Block::Rows(rows) => {
+                        for r in rows {
+                            d.lines.push(r.headline.as_str().into());
+                            d.lines.push(r.supporting.as_str().into());
+                        }
+                    }
+                    Block::Hold(h) => {
+                        d.lines.push(h.label.as_str().into());
+                        if let Offered::Yes(p) = &h.offered {
+                            d.hold = Some(p.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for b in &sheet.foot.items {
+                if let Offered::Yes(p) = &b.offered {
+                    d.actions.push((b.label.as_str().into(), p.clone()));
+                }
+            }
+            Some(d)
+        })
+    }
+}
+
+/// Invariant: A wallet made over a key recorded as a BIP-85 child seed opens the child seed notice over Check as the flow's dialog, naming that key by its fingerprint, until its OK or its close, once; a key not recorded opens none (F166).
+/// Regression: The template never places the notice, so a person who relies on Faraday to remember a child seed's parent never sees it, or it shows for every key, or again after OK or after it was closed.
+/// Owner: app
+#[test]
+fn a_wallet_over_a_recorded_child_seed_draws_the_notice_once() {
+    use run::*;
+    let e = &faraday_strings::EN;
+    let tv = view();
+    for (record, by_close) in [(true, false), (true, true), (false, false)] {
+        let mut s = Session::of(&[0]);
+        let child = s
+            .keys
+            .add_bip85_child(test_compute(), 0, 12, 0, record)
+            .expect("a child of the test key");
+        let c = cx(&tv, &s);
+        let mut f = begun(&c);
+        let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
+        let _ = card(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
+        let _ = card(&mut f, &tv, &s, Press::SlotHere(0, child));
+        let mut fx = onward(&mut f, &tv, &s);
+        let _ = reply(
+            &mut f,
+            &c,
+            &mut fx,
+            session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
+        );
+        assert_eq!(f.inner().at, Step::Check);
+        if !record {
+            assert!(dialog(&f, &tv, &s).is_none(), "a key not recorded: none");
+            continue;
+        }
+        let d = dialog(&f, &tv, &s).expect("the notice is drawn");
+        assert_eq!(
+            d.lines.first().map(String::as_str),
+            Some(e.create_child_head)
+        );
+        let fp = faraday_organisms::fp_text(child.0);
+        assert!(
+            d.lines.iter().any(|l| l.contains(fp.as_str())),
+            "it names the key: {:?}",
+            d.lines
+        );
+        let ok = d
+            .actions
+            .iter()
+            .find(|(l, _)| l == e.create_child_ok)
+            .map(|(_, p)| p.clone())
+            .expect("its OK");
+        let out = match (by_close, d.close) {
+            (false, _) => ok,
+            (true, faraday_organisms::Close::Press(p)) => p,
+            (true, faraday_organisms::Close::Held) => panic!("the notice closes"),
+        };
+        let _ = send(&mut f, &c, out);
+        assert!(dialog(&f, &tv, &s).is_none(), "once, until OK or its close");
+        let again = seen(faraday_kernel::route::<MakeWallet>(
+            &mut f,
+            FlowPress::<Step, Press>::Own(Press::NoticeOk).into(),
+            &c,
+        ));
+        assert_eq!(again.refused.len(), 1, "an OK sent again is refused");
+    }
+}
+
+/// The Keys card of a two-of-three multisig, every slot filled from the session's keys 0, 1, 2
+/// by drawn rows, made, and held back by the session for its sheet: the change the make sent.
+fn held_for_its_sheet(run: &mut run::Run, tv: &TestView, s: &Session) -> AnyChange {
+    use run::*;
+    let c = cx(tv, s);
+    let _ = card(run, tv, s, Press::Kind(NewKind::Multi.index()));
+    let _ = onward(run, tv, s);
+    // The picker stands for the first empty slot, so each drawn row fills the next.
+    for k in 0..3u8 {
+        let _ = card(run, tv, s, Press::SlotHere(k, s.fp(usize::from(k))));
+    }
+    let mut fx = onward(run, tv, s);
+    let (change, reply) = changed(fx.changes.remove(0));
+    let session::Change::AddWallet(add) = some_change(&change) else {
+        panic!("the wallet is added");
+    };
+    let held = Confirm {
+        policy: add.policy.clone(),
+        name: None,
+        source: WalletSource::Made,
+    };
+    let (msg, _) = reply(session_done(Done::AddWallet(Err(AddRefusal::Unconfirmed(
+        held,
+    )))));
+    let _ = seen(faraday_kernel::route::<MakeWallet>(run, msg, &c));
+    change
+}
+
+/// Invariant: A wallet the session holds back for its sheet (F254) is shown on the wallet confirmation sheet the template places over Keys: each key the wallet is made of with its fingerprint and whole extended key, the descriptor checksum, the line to compare them by, Hold to add this wallet and Cancel; nothing under it takes a press and Continue is not drawn; the hold adds exactly the wallet the sheet lists.
+/// Regression: The hold is drawn on the card without the keys it adds, so a person holds to add a wallet they are not shown, or a slot pressed under the sheet changes the wallet while the sheet still adds the old one, or a plain Continue adds a wallet of several keys.
+/// Owner: app
+#[test]
+fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
+    use run::*;
+    let e = &faraday_strings::EN;
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    let mut f = begun(&c);
+    let made = held_for_its_sheet(&mut f, &tv, &s);
+    let session::Change::AddWallet(add) = some_change(&made) else {
+        panic!("the wallet is added");
+    };
+    let d = dialog(&f, &tv, &s).expect("the sheet is drawn");
+    assert_eq!(
+        d.lines.first().map(String::as_str),
+        Some(e.wallet_confirm_head)
+    );
+    for k in add.policy.keys() {
+        let fp = faraday_organisms::fp_text(k.fingerprint().expect("an origin").0);
+        let xpub = faraday_organisms::grouped(&k.xpub().to_string());
+        assert!(
+            d.lines.iter().any(|l| l.contains(fp.as_str())),
+            "{} listed",
+            fp.as_str()
+        );
+        assert!(
+            d.lines.iter().any(|l| l == xpub.as_str()),
+            "its key listed whole"
+        );
+    }
+    assert!(d.lines.iter().any(|l| l.contains(add.policy.checksum())));
+    assert!(d.lines.iter().any(|l| l == e.wallet_confirm_compare));
+    assert!(
+        d.actions.iter().any(|(l, _)| l == e.wallet_confirm_cancel),
+        "Cancel is the sheet's action"
+    );
+    // Modal: nothing under it is live, and Continue is not drawn.
+    assert!(live_continue(f.inner(), &tv, &s).is_none());
+    for p in [Press::SlotPick(2), Press::SlotClear(2)] {
+        assert!(
+            matches!(refused(f.inner(), &c, p), Some(Refusal::NotOffered)),
+            "a slot's press under the sheet"
+        );
+    }
+    let mut fx = send(&mut f, &c, d.hold.expect("the hold is live"));
+    let confirmed = reply(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::ConfirmWallet(Ok(WalletId::minted(0)))),
+    );
+    let session::Change::ConfirmWallet(session::ConfirmWallet(sent)) = some_change(&confirmed)
+    else {
+        panic!("the hold confirms the wallet");
+    };
+    assert!(
+        sent.policy == add.policy,
+        "exactly the wallet the sheet listed"
+    );
+    assert_eq!(f.inner().at, Step::Check);
+}
+
+/// Invariant: A slot that changes while the wallet confirmation sheet stands (a key of the wallet leaves the session) takes the sheet down, and nothing is added; Cancel takes it down too and adds nothing.
+/// Regression: The sheet stays up after its wallet's keys changed, so Hold to add this wallet adds the wallet the slots no longer show.
+/// Owner: app
+#[test]
+fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
+    use run::*;
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    // Key 3 leaves the session while the sheet stands: its slot empties.
+    let mut f = begun(&c);
+    let _ = held_for_its_sheet(&mut f, &tv, &s);
+    assert!(dialog(&f, &tv, &s).is_some());
+    let fewer = Session::of(&[0, 1]);
+    let fc = cx(&tv, &fewer);
+    let gone = faraday_kernel::shared::Changed::Session(session::Changed::KeyGone(s.id(2)));
+    let _ = seen(<MakeWallet as faraday_kernel::Feature>::notice(
+        &mut f,
+        &faraday_kernel::Notice::Shared(&gone),
+        &fc,
+    ));
+    assert!(dialog(&f, &tv, &fewer).is_none(), "the sheet is gone");
+    let hold = seen(faraday_kernel::route::<MakeWallet>(
+        &mut f,
+        FlowPress::<Step, Press>::Own(Press::Confirm).into(),
+        &fc,
+    ));
+    assert!(
+        hold.changes.is_empty() && hold.refused.len() == 1,
+        "nothing is added"
+    );
+    // Cancel on the sheet: gone, nothing added.
+    let mut g = begun(&c);
+    let _ = held_for_its_sheet(&mut g, &tv, &s);
+    let d = dialog(&g, &tv, &s).expect("the sheet");
+    let (_, cancel) = d.actions.into_iter().next().expect("Cancel");
+    let fx = send(&mut g, &c, cancel);
+    assert!(fx.changes.is_empty() && dialog(&g, &tv, &s).is_none());
 }

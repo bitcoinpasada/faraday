@@ -6,10 +6,9 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, HoldModel, HoldTone, Offered, OptionRow, OptionTip,
-    RevealForm, SegmentedRowModel, Segments, Shown, StepperModel, Style,
+    AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
+    SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
-use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -21,12 +20,6 @@ use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
 use faraday_forms::Form;
 
 type Pressing = FlowPress<Step, Press>;
-
-/// The hold on the sheet that shows a wallet of several keys (F254).
-const CONFIRM_HOLD: Anchor = Anchor {
-    scope: "create.Hold",
-    n: 0,
-};
 
 fn num(n: usize) -> Text {
     Text::formatted(format_args!("{n}"))
@@ -80,7 +73,9 @@ impl Refusal {
             Refusal::Keys(why) => keys_words(why, s),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_make_again),
-            Refusal::NotOffered | Refusal::SharesElsewhere => Text::of(s.keygen_not_yet),
+            Refusal::NotOffered | Refusal::NotBuilt | Refusal::SharesElsewhere => {
+                Text::of(s.keygen_not_yet)
+            }
         }
     }
 }
@@ -91,7 +86,16 @@ impl Worded for Refusal {
     }
 }
 
-impl Refused for Refusal {}
+impl Refused for Refusal {
+    /// A control for a part not built yet (the existing-vault switch) is drawn as usual and says
+    /// "Not yet" when pressed; every other refusal dims its control.
+    fn drawn(&self) -> faraday_kernel::Drawn {
+        match self {
+            Refusal::NotBuilt => faraday_kernel::Drawn::AsUsual,
+            _ => faraday_kernel::Drawn::Dimmed,
+        }
+    }
+}
 
 fn kind_name(kind: NewKind, s: &'static Strings) -> &'static str {
     match kind {
@@ -424,8 +428,9 @@ impl MakeWallet {
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let mut blocks = self.path_blocks(view, s, Step::Keys);
-        // Keys kept in a vault already on a stick: the switch, then, while it is on and no vault
-        // is open, the line that its vault is unlocked first.
+        // Keys kept in a vault already on a stick: the switch. Bringing in the stick in this flow
+        // is not built, so it is drawn refused with the not-yet words (and refused for good once
+        // a key is held); the template says why Continue waits.
         if !d.built() {
             let on = d.vault == Some(true);
             blocks.push(Block::Switch(faraday_organisms::SwitchModel {
@@ -433,9 +438,6 @@ impl MakeWallet {
                 offered: self.gate(view, Press::ExistingVault(!on)),
                 label: Shown::plain(s.create_use_existing_vault),
             }));
-            if on && view.vaults.current().is_none() {
-                blocks.push(Block::Refused(Shown::plain(s.create_vault_to_unlock)));
-            }
         }
         for (i, src) in d.slots.iter().enumerate() {
             blocks.push(Block::Fact {
@@ -482,57 +484,6 @@ impl MakeWallet {
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(why.text(s))));
-        }
-        if self.confirm.is_some() {
-            blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
-            blocks.push(Block::Hold(HoldModel {
-                label: Shown::plain(s.wallet_confirm_hold),
-                tone: HoldTone::Primary,
-                id: CONFIRM_HOLD,
-                offered: self.gate(view, Press::Confirm),
-            }));
-            blocks.push(self.buttons(
-                view,
-                vec![(
-                    Shown::plain(s.wallet_confirm_cancel),
-                    Style::Outlined,
-                    Press::Decline,
-                )],
-            ));
-        }
-        blocks
-    }
-
-    /// Each open vault's keys the session does not hold, under the vault's name: a press loads
-    /// the key into slot `slot` (WALLETS §14).
-    fn vault_blocks<'s>(
-        &'s self,
-        slot: u8,
-        view: &View<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = Vec::new();
-        let mut rows: Vec<OptionRow<'s, Pressing>> = Vec::new();
-        let mut under: Option<Text> = None;
-        for row in crate::vault_keys::rows(view) {
-            if under.as_ref() != Some(&row.vault_name) {
-                if let Some(name) = under.take() {
-                    blocks.push(Block::Heading(Shown::made(name)));
-                    blocks.push(self.rows(core::mem::take(&mut rows), None));
-                }
-                under = Some(row.vault_name.clone());
-            }
-            let fp = faraday_organisms::fp_text(row.fingerprint.0);
-            let (name, line) = if row.label.as_str().is_empty() {
-                (Shown::plain(s.vaults_seed), Shown::made(fp))
-            } else {
-                (Shown::made(row.label), Shown::made(fp))
-            };
-            rows.push(self.row(name, line, false, Press::SlotVault(slot, row.fingerprint)));
-        }
-        if let Some(name) = under {
-            blocks.push(Block::Heading(Shown::made(name)));
-            blocks.push(self.rows(rows, None));
         }
         blocks
     }
@@ -584,7 +535,14 @@ impl MakeWallet {
         if !rows.is_empty() {
             blocks.push(self.rows(rows, None));
         }
-        blocks.extend(self.vault_blocks(slot_n, view, s));
+        // Each open vault's keys the session does not hold, under the vault's name: a press
+        // loads the key into this slot (WALLETS §14). None takes a press while a load is out.
+        blocks.extend(faraday_present::vault_keys::blocks(
+            view,
+            s,
+            !self.draft.built() && self.flight.load.is_none(),
+            |fp| FlowPress::Own(Press::SlotVault(slot_n, fp)),
+        ));
         let list = self
             .ways(slot)
             .into_iter()
@@ -818,6 +776,21 @@ impl ShowFlow for MakeWallet {
         show.strings().flow_cancel_create
     }
 
+    /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
+    /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
+    fn confirm(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let standing = self.confirm.as_ref()?;
+        Some(faraday_present::ConfirmLine {
+            sheet: &standing.sheet,
+            hold: Press::Confirm,
+            cancel: Press::Decline,
+        })
+    }
+
     /// The BIP-85 child seed notice over Check, once for the wallet made (F166).
     fn notice(
         &self,
@@ -829,7 +802,10 @@ impl ShowFlow for MakeWallet {
         let fp = made.child?;
         Some(faraday_present::NoticeLine {
             head: s.create_child_head,
-            body: Text::fill(s.create_child_body, &[&fp.to_string()]),
+            body: Text::fill(
+                s.create_child_body,
+                &[faraday_organisms::fp_text(fp.0).as_str()],
+            ),
             action: s.create_child_ok,
             press: Press::NoticeOk,
         })

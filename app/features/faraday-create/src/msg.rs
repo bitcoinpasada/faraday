@@ -39,9 +39,12 @@ pub enum Own {
     Followed(u8, Text, Result<Followed, faraday_keys::Refusal>),
     /// The session's answer to the key added for a slot: its handle, or why it was refused.
     Added(u8, Result<KeyId, faraday_keys::Refusal>),
-    /// The session's answer to an open vault's key loaded for a slot: its fingerprint, or why it
-    /// was not loaded.
-    VaultLoaded(u8, Result<Fingerprint, VaultKeyRefusal>),
+    /// The session's answer to an open vault's key loaded for a slot: which load it answers, and
+    /// the key's fingerprint or why it was not loaded.
+    VaultLoaded(
+        crate::vault_keys::VaultAsk,
+        Result<Fingerprint, VaultKeyRefusal>,
+    ),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).
     Held,
     /// The session's answer to the wallet added.
