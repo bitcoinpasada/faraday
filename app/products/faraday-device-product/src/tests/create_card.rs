@@ -151,7 +151,7 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
 
 /// Make a new wallet's card on the small panel with the stick of an empty kit pulled out first (a
 /// field takes no key while one is in), the hex pad's key finished, and "zebrapass" typed into
-/// the card's passphrase with its eye open.
+/// the passphrase opened by Add a passphrase with its eye open.
 fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     use faraday_fixture_adapters::Scripted;
     use faraday_pass_field::{Press as P, Which};
@@ -165,6 +165,8 @@ fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     let mut run = hex_pressed_on_the_card(run);
     run.watch_text();
     run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    run.touch(&create_press(C::AddPassphrase));
     run.rest();
     run.touch(&create_press(C::Pass(P::Eye)));
     run.touch(&create_press(C::Pass(P::Box(Which::First))));
