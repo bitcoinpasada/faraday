@@ -624,6 +624,11 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+        // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
+        S::LoadKey { fingerprint, seed } => Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor {
+            fingerprint,
+            seed,
+        })),
     }
 }
 
@@ -713,6 +718,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::CheckMessage,
             )));
         }
+        // Check a signer is told it is shown: a kept flow reopens, else Files is read for it.
+        T::SignerCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::SignerCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -738,7 +749,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
         T::NonceCheck
-        | T::SignerCheck
         | T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
@@ -815,7 +825,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
+            Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

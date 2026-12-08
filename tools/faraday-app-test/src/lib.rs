@@ -199,6 +199,8 @@ pub struct TestView {
     aezeed: Option<&'static str>,
     /// The SLIP-39 shares `with_slip39_set` has the session hold as Convert's source.
     slip39: Vec<&'static str>,
+    /// The codex32 strings of each set `with_codex32_key` loads a key from, after the passphrased.
+    codex32: Vec<Vec<&'static str>>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -314,6 +316,7 @@ impl TestView {
             seeds: Vec::new(),
             aezeed: None,
             slip39: Vec::new(),
+            codex32: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -388,6 +391,17 @@ impl TestView {
         self
     }
 
+    /// The key these codex32 strings recover (exactly the set's threshold of them), loaded with
+    /// its set's facts as a set typed in on Add a key leaves it (`Keys::add_codex32`), one more
+    /// string made: its place is after the seeds, the passphrased keys and the codex32 keys added
+    /// before it. Panics on strings the keys refuse.
+    #[must_use]
+    pub fn with_codex32_key(mut self, strings: &[&'static str]) -> Self {
+        self.codex32.push(strings.to_vec());
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -404,6 +418,21 @@ impl TestView {
         for (i, pass) in &self.passphrased {
             keys.add_with_passphrase(test_compute(), *i, pass, "passphrased")
                 .expect("a test passphrase key");
+        }
+        for set in &self.codex32 {
+            let typed: Vec<faraday_bip::codex32::Codex32> = set
+                .iter()
+                .map(|s| faraday_bip::codex32::Codex32::parse(s).expect("a test string"))
+                .collect();
+            let more = u8::try_from(typed.len() + 1).expect("a test set's size");
+            let work = faraday_keys::WorkSet::given(
+                test_compute(),
+                &typed,
+                faraday_keys::Making::Rest(more),
+            )
+            .expect("a test set");
+            keys.add_codex32(test_compute(), &work, "codex32")
+                .expect("a test codex32 key");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];

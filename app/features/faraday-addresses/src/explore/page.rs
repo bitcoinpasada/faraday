@@ -1,15 +1,15 @@
 //! Explore's pages: the items of the model drawn from kit blocks. A control is drawn only where its
 //! press does something.
 
-use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
     ProgressLineModel, Shown, Style, TableColumn, TableModel, TableRow, Ui,
 };
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_templates::menu_page::draw_content;
 
 use super::ExplorePress;
+use super::SCROLL;
 use super::present::{Btn, ExploreModel, Item};
 use crate::{Addresses, Press};
 
@@ -34,8 +34,6 @@ fn buttons(list: &[Btn]) -> Block<'_, Press> {
 impl Addresses {
     /// Draws Explore's page.
     pub fn draw_explore(m: &ExploreModel<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
-        let (x, w) = page_span(ui.compact, 0.0, cw);
         let mut blocks: Vec<Block<'_, Press>> = Vec::new();
         for item in &m.items {
             match item {
@@ -137,6 +135,6 @@ impl Addresses {
                 })),
             }
         }
-        content::draw(&Content(blocks), ui, (x, 0.0, w));
+        draw_content(&Content(blocks), ui, SCROLL);
     }
 }

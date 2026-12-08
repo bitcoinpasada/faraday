@@ -183,7 +183,7 @@ impl ShowFlow for BackUp {
     /// itself.
     fn under<'s>(
         &'s self,
-        _view: &View<'s>,
+        view: &View<'s>,
         _show: &Show<'s>,
     ) -> Option<Content<'s, FlowPress<Step, Press>>> {
         if self.stage() != Stage::Checklist {
@@ -191,7 +191,7 @@ impl ShowFlow for BackUp {
         }
         let v = self.view()?;
         Some(Content(vec![Block::Part(Organism::Board(
-            crate::board::screen::model(v, self.board()),
+            crate::board::screen::model(v, self.board(), &self.naming(view)),
         ))]))
     }
 
@@ -215,6 +215,7 @@ impl ShowFlow for BackUp {
                     blocks.push(Block::Part(Organism::Board(crate::board::screen::model(
                         v,
                         self.board(),
+                        &self.naming(view),
                     ))));
                 }
                 Content(blocks)

@@ -228,7 +228,7 @@ mod tests {
     }
 
     /// Invariant: a date later than today shows no age and counts as due.
-    /// Regression: a date after today (a clock once set wrong forward) read as a copy checked in the future and never came due.
+    /// Regression: a date after today (a clock once set wrong forward) read as a copy checked in the future and never came due (main 9b4272ff9)
     /// Owner: domain
     #[test]
     fn a_date_later_than_today_shows_no_age_and_is_due() {

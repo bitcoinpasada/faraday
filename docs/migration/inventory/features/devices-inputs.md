@@ -110,6 +110,7 @@ Physical keyboard and panic chord (`faraday/shells/stick/src/keyboard.rs:185-262
 - Panic chord: Super and S held. `Stroke::Panic(true/false)` is sent only on change and wins before the drop rule; `PanicTimer` keeps the first time while held; `PANIC_HOLD` 2 s. `stop_after_input` (`faraday/shells/stick/src/main.rs:2966`) sets `panic` and `done` when due; `run` then takes the panic path (`stick-shell`).
 - The panic chord (either Super with S) must be held 2 s (`PANIC_HOLD`) without a break; a repeat does not restart the count, opening the chord resets it; at 2 s the machine powers off at once (`faraday/shells/stick/src/keyboard.rs:243, 254-262`, `faraday/shells/stick/src/main.rs:2964-2968`).
 - A device's first `Direct.believed` is its `trusted` flag: true for I2C and host buses and for a USB device whose port and every hub above are `fixed`; during the start window every device found is trusted; afterwards only one remembered from the window, or on a laptop one on the PS/2 controller (`faraday/shells/stick/src/main.rs:1025`, `:2297-2310`, `faraday/shells/stick/src/evdev.rs:483-515`, `faraday/shells/stick/src/start_window.rs:106-113`).
+- Bound: a draw from the session's seed is exactly 32 bytes, and a device's code uses its first four.
 
 ## Domain calls
 
@@ -146,4 +147,4 @@ None.
 - b111ae501's files were not inspected beyond its message; it also carries a Create a vault text change not about this feature.
 - `devices::chassis_laptop` has no caller in its own file.
 - The code letter `byte % 17` is slightly biased.
-- `faraday/faraday-core/src/inputs.rs:~1080-1081` indexes 4 bytes of a `fresh.draw` result, assumed at least 4.
+- Settled against the code at `d89dde5de`: the four bytes indexed at `faraday/faraday-core/src/inputs.rs:1080-1081` come from a draw that is a SHA-256 output, `[u8; 32]` (`faraday/faraday-core/src/fresh.rs:243`, `:444`); not reachable short.
