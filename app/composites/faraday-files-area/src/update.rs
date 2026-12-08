@@ -53,6 +53,9 @@ pub enum Refusal {
     /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the
     /// stick is read until Later, or until the import's reads are over (`main`'s `visit_act`).
     ImportListing,
+    /// A stick file the boot import still reads keeps its name and is not hashed: Rename and
+    /// Details wait (`main`'s "Being imported").
+    BeingImported,
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
@@ -135,6 +138,20 @@ fn visit_refuses(
     let secret = view.facts.holds.kept;
     if copy && state.boot_import.tile_up() && !secret {
         return Some(Refusal::ImportListing);
+    }
+    // A file the import still reads keeps its name and is not hashed, whatever step the import is
+    // at: its Rename, the popup's Rename (the button and Enter) and its Details (`main`'s
+    // `file_rename_go`).
+    use faraday_stick_visit::{Msg as V, Press as P};
+    let acts = matches!(
+        msg,
+        V::Press(P::Rename | P::RenameGo | P::Details) | V::Key(Key::Enter)
+    );
+    if acts
+        && let Some((stick, name)) = state.stick_visit.file_in_play()
+        && state.boot_import.reads(stick, Some(name.as_str()))
+    {
+        return Some(Refusal::BeingImported);
     }
     faraday_stick_visit::StickVisit::refuses(&state.stick_visit, msg, view).map(Refusal::StickVisit)
 }
@@ -350,6 +367,10 @@ impl Feature for Files {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
+            // A key with no popup of Files' own goes to the visit's: Enter renames there.
+            Msg::Key(key) if state.menus.rename.is_none() => {
+                visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
+            }
             Msg::Press(crate::Press::BootImport(p)) => faraday_boot_import::BootImport::refuses(
                 &state.boot_import,
                 &faraday_boot_import::Msg::from(p.clone()),

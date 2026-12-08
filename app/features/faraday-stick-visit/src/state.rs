@@ -446,6 +446,14 @@ pub struct State {
 }
 
 impl State {
+    /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
+    /// that knows which files are in use refuses a press for.
+    #[must_use]
+    pub fn file_in_play(&self) -> Option<(&StickId, &Text)> {
+        let rename = self.rename.as_ref().map(|r| (&r.stick, &r.from));
+        rename.or(self.menu.as_ref().map(|(s, n)| (s, n)))
+    }
+
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
         let lock_to_write = None;
         State {

@@ -112,13 +112,24 @@ pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Fx {
 }
 
 /// The disk process's answer to a rename: the visit's log says it, and a tick of the file the
-/// person gave stays with it under its new name.
-pub(crate) fn renamed(state: &mut State, from: Text, to: Text, done: Result<(), Unrenamed>) -> Fx {
+/// person gave stays with it under its new name, when the stick renamed on is the one whose ticks
+/// the visit keeps (the one shown): another stick's file of the same name is never ticked by it.
+pub(crate) fn renamed(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    stick: &StickId,
+    from: Text,
+    to: Text,
+    done: Result<(), Unrenamed>,
+) -> Fx {
     let line = match done {
         Ok(()) => {
-            for list in [&mut state.inn, &mut state.inn_own] {
-                for n in list.iter_mut().filter(|n| **n == from) {
-                    *n = to.clone();
+            let shown = cx.view.facts.sticks.listed.get(state.shown);
+            if shown.is_some_and(|s| s.id == *stick) {
+                for list in [&mut state.inn, &mut state.inn_own] {
+                    for n in list.iter_mut().filter(|n| **n == from) {
+                        *n = to.clone();
+                    }
                 }
             }
             Logged::Renamed(from, to)

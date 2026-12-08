@@ -54,7 +54,12 @@ impl Feature for StickVisit {
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
             Msg::Key(key) => file_menu::typed(state, key, cx),
-            Msg::Renamed { from, to, done, .. } => file_menu::renamed(state, from, to, done),
+            Msg::Renamed {
+                stick,
+                from,
+                to,
+                done,
+            } => file_menu::renamed(state, cx, &stick, from, to, done),
             Msg::Detailed { ticket, sha } => file_menu::detailed(state, ticket, sha),
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { sent, how } => write::wrote(state, &sent, how, cx),
@@ -181,6 +186,8 @@ impl Feature for StickVisit {
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
+        // The popup and the sheet of a stick's file go with the lock, as their state does.
+        file_menu::close(state);
         // The idle lock gives the write up: no one is there to see it written.
         let wait = state.lock_to_write.take();
         if let Some(wait) = wait.filter(|_| !into.idle()) {

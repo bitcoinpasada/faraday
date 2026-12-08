@@ -1811,3 +1811,36 @@ fn a_late_hash_of_a_closed_details_is_dropped() {
     let d = state.details.as_ref().expect("two.txt's Details");
     assert!(d.name.as_str() == "two.txt" && d.sha.is_none() && d.why.is_none());
 }
+
+/// Invariant: A stick file's rename moves the ticks of the file to its new name only when the stick it was asked of is the one shown; with another stick shown, the answer ticks nothing there.
+/// Regression: The answer carried no stick in use, so a rename of one stick's file moved the tick of the same name on whichever stick was shown.
+/// Owner: app
+#[test]
+fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
+    let view = TestView::device().with_sticks(vec![
+        stick("a", false, &[("note.txt", 1), ("memo.txt", 1)]),
+        stick("b", false, &[("note.txt", 1), ("memo.txt", 1)]),
+    ]);
+    let renamed = |stick: &str| Msg::Renamed {
+        stick: id(stick),
+        from: Text::of("note.txt"),
+        to: Text::of("memo.txt"),
+        done: Ok(()),
+    };
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("memo.txt")], "the tick follows");
+    assert_eq!(state.inn_own, vec![Text::of("memo.txt")]);
+
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, Msg::Press(Press::Stick(1)));
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("note.txt")], "B's tick stays");
+    assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
+}

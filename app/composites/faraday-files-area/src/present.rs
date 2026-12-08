@@ -49,6 +49,7 @@ impl Worded for Refusal {
             )),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
+            Refusal::BeingImported => Line::Fixed(EN.boot_import_being_imported),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
         }
