@@ -2,6 +2,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_port::Text;
 use faraday_port::ask::PrintJob;
+use faraday_port::bytes::Bytes;
 use faraday_port::host::Save;
 
 use crate::{CopyOnto, Msg, Out, Press, PrintTemplates, State};
@@ -71,7 +72,7 @@ impl Feature for PrintTemplates {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(Press::Words(n)) => {
+            Msg::Press(Press::WordCount(n)) => {
                 if n == 12 || n == 24 {
                     state.words = n;
                 }
@@ -99,7 +100,7 @@ impl Feature for PrintTemplates {
                 };
                 state.busy = true;
                 let name = Text::of(&state.file_name());
-                let bytes = faraday_crypto::Secret::new(pdf);
+                let bytes = Bytes::new(pdf);
                 if press == Press::Print {
                     Effects::none().ask(
                         PrintJob {

@@ -909,7 +909,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | `faraday-starter-home` | `app/features/` | feature, `online` | the Starter's Home of `starter-app.md` | guide |
 | `faraday-install` | `app/features/` | feature, `online` | install of `starter-app.md` | none |
 | `faraday-starter-appearance` | `app/features/` | feature, `online` | Appearance and About of `starter-app.md` | none |
-| `faraday-print-templates` | `app/features/` | feature, `online` | templates of `starter-app.md` | paper |
+| `faraday-print-templates` | `app/features/` | feature, `online` | templates of `starter-app.md` | paper, forms (what a BIP-39 key is written as on paper) |
 | `faraday-starter-guide` | `app/features/` | feature, `online` | the Starter's guide of `starter-app.md` | guide |
 | `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, payload, sb |
 | `faraday-starter-start` | `app/features/` | feature, `online` | `starter-start.md` | codec, crypto, guide |

@@ -2,6 +2,7 @@
 //! and More, then Print and Save the PDF. A screen declares: every part is the menu page's
 //! blocks.
 
+use faraday_forms::{Form, Medium, Writing};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
@@ -43,6 +44,41 @@ fn segmented<'s>(
     })
 }
 
+/// What the sheet copies for one of the registry's writings on paper; none for a writing a blank
+/// sheet has no place for.
+fn copy_of(writing: Writing) -> Option<CopyOnto> {
+    match writing {
+        Writing::Words => Some(CopyOnto::Words),
+        Writing::SeedQr => Some(CopyOnto::SeedQr),
+        Writing::Codex32String
+        | Writing::Codex32Qr
+        | Writing::PartWords
+        | Writing::ShareWords
+        | Writing::KruxCode => None,
+    }
+}
+
+/// The sheet's choices: each writing of a BIP-39 key on paper, as the forms registry lists them
+/// (`Form::outputs`), then both on one sheet.
+fn copies() -> Vec<CopyOnto> {
+    Form::Words
+        .outputs()
+        .iter()
+        .filter(|o| o.medium == Medium::Paper)
+        .filter_map(|o| copy_of(o.writing))
+        .chain(std::iter::once(CopyOnto::Both))
+        .collect()
+}
+
+/// A choice's name on its segment.
+fn copy_name(copy: CopyOnto) -> &'static str {
+    match copy {
+        CopyOnto::Words => EN.starter_tpl_words,
+        CopyOnto::SeedQr => EN.starter_tpl_seedqr,
+        CopyOnto::Both => EN.starter_tpl_both,
+    }
+}
+
 impl Present for PrintTemplates {
     type Model<'s> = Model<'s>;
 
@@ -54,28 +90,24 @@ impl Present for PrintTemplates {
             chosen: false,
             icon: None,
         };
-        let copies = [
-            (EN.starter_tpl_words, CopyOnto::Words),
-            (EN.starter_tpl_seedqr, CopyOnto::SeedQr),
-            (EN.starter_tpl_both, CopyOnto::Both),
-        ];
+        let choices = copies();
         let mut blocks = vec![
             Block::Heading(Shown::plain(EN.starter_row_templates)),
             segmented(
                 EN.starter_tpl_words,
                 vec![
-                    (Shown::plain("12"), Press::Words(12)),
-                    (Shown::plain("24"), Press::Words(24)),
+                    (Shown::plain("12"), Press::WordCount(12)),
+                    (Shown::plain("24"), Press::WordCount(24)),
                 ],
                 Some(usize::from(state.words == 24)),
             ),
             segmented(
                 EN.starter_tpl_copy,
-                copies
+                choices
                     .iter()
-                    .map(|&(name, c)| (Shown::plain(name), Press::Copy(c)))
+                    .map(|&c| (Shown::plain(copy_name(c)), Press::Copy(c)))
                     .collect(),
-                copies.iter().position(|&(_, c)| c == state.copy),
+                choices.iter().position(|&c| c == state.copy),
             ),
             Block::Fact {
                 label: Shown::plain(EN.starter_tpl_places),

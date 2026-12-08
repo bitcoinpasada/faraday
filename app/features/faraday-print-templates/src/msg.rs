@@ -31,7 +31,8 @@ pub enum Out {
     Open(Page),
 }
 
-/// What is copied onto the sheet (`faraday_paper::blank::BlankCopy`).
+/// What is copied onto the sheet (`faraday_paper::blank::BlankCopy`): one of what the forms
+/// registry writes a BIP-39 key as on paper, or both.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum CopyOnto {
     /// The word lines.
@@ -45,8 +46,8 @@ pub enum CopyOnto {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// 12 or 24 words.
-    Words(u8),
+    /// How many words the sheet has lines for: 12 or 24.
+    WordCount(u8),
     /// What is copied onto the sheet.
     Copy(CopyOnto),
     /// One place fewer to fill in by hand.
@@ -58,3 +59,4 @@ pub enum Press {
     /// Save the PDF to Downloads.
     Save,
 }
+
