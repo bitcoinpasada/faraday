@@ -374,7 +374,7 @@ completeness = "Applications 2', 32', 39', 128169', 707764', 707785'; no DICE, R
 id = "electrum-seeds"
 section = 3
 what = "Electrum seeds (`core/faraday-bip/src/electrum.rs`, `core/faraday-keys/src/electrum.rs`)"
-completeness = "Add a key takes 12 or 13 English words and an extension of any text, normalised as Electrum does, of seed version standard or segwit; Load its Electrum wallet is not built (KEY-FORMS §8, INTEROP §5)"
+completeness = "Add a key takes 12 or 13 English words and an extension of any text, normalised as Electrum does, of seed version standard or segwit; a key's details offer Load its Electrum wallet (KEY-FORMS §8, INTEROP §5)"
 
 [[row]]
 id = "aezeed"
@@ -4713,7 +4713,7 @@ places = [
 [[action]]
 id = "electrum-seed"
 name = "Load an Electrum seed"
-action = "Reads Electrum's seed words and extension: the seed version (HMAC-SHA512 under \"Seed version\") says standard or segwit, a 2FA, old or other phrase is refused, and PBKDF2-HMAC-SHA512 of the normalised words under the salt \"electrum\" and the normalised extension gives the 64-byte seed of the key the session then holds. The words and the extension are lent back for a paper form only."
+action = "Reads Electrum's seed words and extension: the seed version (HMAC-SHA512 under \"Seed version\") says standard or segwit, a 2FA, old or other phrase is refused, and PBKDF2-HMAC-SHA512 of the normalised words under the salt \"electrum\" and the normalised extension gives the 64-byte seed of the key the session then holds. The words and the extension are lent back for a paper form only. Load its Electrum wallet makes the single-key wallet Electrum makes from that key: `pkh` at the master for a standard seed, `wpkh` at m/0' for a segwit one, with the key's origin."
 row = "electrum-seeds"
 standards = [
   "Electrum seed scheme",
@@ -4732,6 +4732,7 @@ screens = [
   "faraday-scan",
   "faraday-session",
   "faraday-vault-contents",
+  "faraday-wallets",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -4739,6 +4740,7 @@ functions = [
   "core/faraday-keys/src/electrum.rs::Keys::add_electrum",
   "core/faraday-keys/src/electrum.rs::Keys::electrum_words",
   "core/faraday-keys/src/electrum.rs::Keys::electrum_extension",
+  "app/features/faraday-wallets/src/electrum.rs::wallet",
 ]
 code = [
   "core/faraday-bip/src/electrum.rs::seed",
@@ -4763,6 +4765,7 @@ tests = [
   "core/faraday-bip/tests/all/electrum.rs::an_electrum_seeds_wallet_is_electrums",
   "core/faraday-keys/tests/electrum_key.rs::an_electrum_seed_loads_as_electrums_wallet_key",
   "core/faraday-keys/tests/electrum_key.rs::a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused",
+  "app/features/faraday-wallets/src/tests.rs::an_electrum_keys_wallet_is_the_one_electrum_makes",
 ]
 not_crosschecked = "The values are Electrum's own test suite's, read into the vectors by a script; no cross-check area runs another implementation over them."
 fuzz_none = "The words are read by the BIP-39 words parser's list lookup, which has its own fuzz target (bip39_words); the rest is a hash of the text."
