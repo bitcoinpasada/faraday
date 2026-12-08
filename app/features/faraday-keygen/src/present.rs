@@ -34,6 +34,7 @@ impl Worded for Refusal {
                 LockRefusal::EyeWaits => s.keygen_show_the_passphrase_first,
             }),
             Refusal::QuizOpen => Line::Fixed(s.keygen_quiz_skip_warning),
+            Refusal::Mix(note) => Line::Filled(faraday_present::making::note_line(s, *note)),
         }
     }
 }
@@ -146,9 +147,7 @@ impl KeyGen {
 
     /// The ways, as the key-making part draws them (Make a new wallet's card draws the same).
     fn source_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        vec![faraday_present::making::ways(&self.making, s, |p| {
-            FlowPress::Own(Press::Making(p))
-        })]
+        faraday_present::making::ways(&self.making, s, |p| FlowPress::Own(Press::Making(p)))
     }
 
     /// The pad of the way chosen, as the key-making part draws it.

@@ -4,7 +4,7 @@ use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Loss,
     Notice, Onward, Public, StepFlow, Steps, View,
 };
-use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
+use faraday_key_making::{COUNTS, Finished, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
 use crate::steps::{Answer, MADE, Step};
@@ -34,6 +34,9 @@ pub enum Refusal {
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.
     QuizOpen,
+    /// Next on Randomness with the mix chosen and what it needs missing: two sources or more,
+    /// dice or this device among them.
+    Mix(faraday_key_making::Note),
 }
 
 fn position(s: Step) -> usize {
@@ -46,7 +49,7 @@ impl KeyGen {
         match s {
             Step::Start => self.start.is_some(),
             Step::Length => self.passed.length,
-            Step::Source => self.passed.source,
+            Step::Source => self.passed.source && self.making.mix_refusal().is_none(),
             Step::Enter => self.making.made(),
             Step::Key => self.making.locked(),
             Step::Words => self.passed.words,
@@ -103,7 +106,7 @@ impl KeyGen {
         let takes = match &msg {
             M::Press(p) => match p {
                 Making::Words(_) => self.at == Step::Length,
-                Making::Way(_) => self.at == Step::Source,
+                Making::Way(_) | Making::Member(_) => self.at == Step::Source,
                 Making::Roll(_)
                 | Making::Flip(_)
                 | Making::DieFlip(_)
@@ -171,7 +174,10 @@ impl KeyGen {
                 self.at = Step::Words;
             }
         }
-        if source {
+        if source && self.making.way() == faraday_key_making::Way::Mix {
+            // The mix stays on its card until its sources are picked: Next moves on.
+            self.passed.source = false;
+        } else if source {
             // A press on an option moves on, the one already chosen too (F103), as `main`'s
             // Randomness card does; the entries of another option were cleared by the choice.
             self.passed.source = true;
@@ -255,6 +261,12 @@ impl StepFlow for KeyGen {
             Step::Enter if making.made() || making.ready() => Onward::Ready,
             Step::Enter => Onward::Hidden,
             Step::Words => Onward::Ready,
+            // The mix has no press of its own that moves on: Next does, once it is enough.
+            Step::Source => match making.mix_refusal() {
+                Some(note) => Onward::Refused(Refusal::Mix(note)),
+                None if making.way() == faraday_key_making::Way::Mix => Onward::Ready,
+                None => Onward::Hidden,
+            },
             // Done stands once the quiz is skipped or passed; before it the same button answers
             // the word asked, and Ask again stands where the answer was wrong.
             Step::Quiz => match making.quiz() {
@@ -264,7 +276,7 @@ impl StepFlow for KeyGen {
                 Some(_) => Onward::Refused(Refusal::QuizOpen),
                 None => Onward::Hidden,
             },
-            Step::Start | Step::Length | Step::Source | Step::Key => Onward::Hidden,
+            Step::Start | Step::Length | Step::Key => Onward::Hidden,
         }
     }
 
@@ -280,16 +292,23 @@ impl StepFlow for KeyGen {
             // Only a press on a count moves on from Length (`main`'s Next did nothing here).
             Step::Length => Ok(FlowFx::<KeyGen>::none()),
             Step::Source => {
+                if let Some(note) = self.making.mix_refusal() {
+                    return Err(Refusal::Mix(note));
+                }
                 self.passed.source = true;
                 self.at = Step::Enter;
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Enter => {
-                if !self.making.finish() {
-                    let (have, need) = self.making.progress();
-                    return Err(Refusal::EntriesShort { have, need });
+                match self.making.finish_entry() {
+                    // A mix's source is taken and the next is entered here.
+                    Finished::Next => {}
+                    Finished::Made => self.at = Step::Key,
+                    Finished::Short => {
+                        let (have, need) = self.making.progress();
+                        return Err(Refusal::EntriesShort { have, need });
+                    }
                 }
-                self.at = Step::Key;
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Key if self.making.locked() => {

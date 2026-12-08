@@ -40,6 +40,7 @@ mod gpg_restore;
 mod guide_beside;
 mod held;
 mod invoice_no_paste;
+mod key_mix;
 mod krux_reads;
 mod lightning_out;
 mod lock_truth;
