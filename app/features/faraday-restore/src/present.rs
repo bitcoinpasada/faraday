@@ -55,6 +55,10 @@ impl Worded for NotRead {
             NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
             NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
             NotRead::Kind => Line::Fixed(s.restore_scan_kind),
+            NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
+            NotRead::OtherPath(its, kinds) => {
+                Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
+            }
         }
     }
 }
@@ -427,34 +431,52 @@ impl Restore {
             return blocks;
         }
         let (here, all) = self.filled();
-        let row = |k: usize, fp: Option<Fingerprint>| RowModel {
+        let row = |k: usize, fp: Option<Fingerprint>, line: &'static str| RowModel {
             headline: Shown::made(match fp {
                 Some(fp) => Text::formatted(format_args!("{}  {fp}", k + 1)),
                 None => Text::formatted(format_args!("{}", k + 1)),
             }),
-            supporting: Shown::plain(if fp.is_some() {
-                s.restore_seeds_here
-            } else {
-                s.restore_seeds_empty
-            }),
+            supporting: Shown::plain(line),
             trailing: None,
             offered: Offered::No,
             chosen: false,
             whole: false,
             chevron: false,
         };
+        // A seed is here; a cosigner's key is its xpub.
         let filled: Vec<RowModel<'s, Pressed>> = self
             .taken
             .iter()
+            .map(|fp| (*fp, s.restore_seeds_here))
+            .chain(
+                self.xpubs
+                    .iter()
+                    .map(|c| (c.fingerprint, s.restore_seeds_its_xpub)),
+            )
             .enumerate()
-            .map(|(k, fp)| row(k, Some(*fp)))
+            .map(|(k, (fp, line))| row(k, Some(fp), line))
             .collect();
         if !filled.is_empty() {
             blocks.push(Block::Rows(filled));
         }
         if here < all {
             blocks.push(self.ways());
-            blocks.push(Block::Rows((here..all).map(|k| row(k, None)).collect()));
+            // A multisig's open slot takes a cosigner's key instead: Its xpub.
+            if self.takes_xpub() {
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    s.restore_seeds_its_xpub,
+                    Style::Text,
+                    Press::ItsXpub,
+                    false,
+                )]));
+            }
+            blocks.push(Block::Rows(
+                (here..all)
+                    .map(|k| row(k, None, s.restore_seeds_empty))
+                    .collect(),
+            ));
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));

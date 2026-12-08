@@ -51,6 +51,8 @@ pub enum Own {
     NotHere,
     /// A slot marked Not here, pressed: it is empty again.
     Reopen(u8),
+    /// Its xpub: the open slot of a multisig with no description takes a cosigner's key, scanned.
+    ItsXpub,
 }
 
 /// Where Done goes on to with the wallet restored.
@@ -141,6 +143,8 @@ pub enum Press {
     NotHere,
     /// A slot marked Not here: open it again.
     Reopen(u8),
+    /// Its xpub, under the open slot of a multisig with no description.
+    ItsXpub,
 }
 
 impl core::convert::From<Press> for Own {
@@ -159,6 +163,7 @@ impl core::convert::From<Press> for Own {
             Press::Scan => Own::Scan,
             Press::NotHere => Own::NotHere,
             Press::Reopen(k) => Own::Reopen(k),
+            Press::ItsXpub => Own::ItsXpub,
         }
     }
 }
@@ -184,6 +189,10 @@ pub enum NotRead {
     TooManyKeys,
     /// A wallet of a kind Restore does not make.
     Kind,
+    /// Its xpub's text is no extended public key.
+    NotAKey,
+    /// Its xpub is at another path than the kind's at the account: its path, the kind's.
+    OtherPath(Text, Text),
 }
 
 impl From<Unread> for NotRead {

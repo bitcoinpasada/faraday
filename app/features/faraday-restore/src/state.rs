@@ -64,6 +64,17 @@ pub struct Restore {
     pub(crate) described: Option<Described>,
     /// Pieces of a description read so far that do not yet say all of it.
     pub(crate) pieces: Pieces,
+    /// The cosigners' keys a multisig's slots took as Its xpub, with no description.
+    pub(crate) xpubs: Vec<Cosigner>,
+}
+
+/// A cosigner's account key a slot took: its fingerprint and the key as a descriptor writes it,
+/// `[fingerprint/path]xpub`, at the kind's own path and account.
+pub(crate) struct Cosigner {
+    /// The fingerprint its origin names.
+    pub(crate) fingerprint: Fingerprint,
+    /// The key expression.
+    pub(crate) key: Text,
 }
 
 /// A wallet's description read on Kind or Description: its own policy, which Make the wallet
@@ -174,6 +185,7 @@ impl Restore {
             asking: false,
             described: None,
             pieces: Pieces::new(),
+            xpubs: Vec::new(),
         }
     }
 
@@ -208,7 +220,10 @@ impl Restore {
                 d.marks.iter().filter(|m| **m != Mark::Empty).count(),
                 d.marks.len(),
             ),
-            None => (self.taken.len(), usize::from(self.n.max(1))),
+            None => (
+                self.taken.len() + self.xpubs.len(),
+                usize::from(self.n.max(1)),
+            ),
         }
     }
 
@@ -220,7 +235,7 @@ impl Restore {
         }
         Wants::Seeds {
             taken: self.taken.clone(),
-            room: self.taken.len() < usize::from(self.n.max(1)),
+            room: self.taken.len() + self.xpubs.len() < usize::from(self.n.max(1)),
         }
     }
 }

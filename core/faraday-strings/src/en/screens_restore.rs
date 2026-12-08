@@ -122,6 +122,10 @@ macro_rules! words_screens_restore {
     restore_scan_too_many: "More keys than a wallet holds",
     /// The frame's note: a wallet of a kind Restore does not make.
     restore_scan_kind: "A kind of wallet Restore does not make",
+    /// The frame's note: Its xpub's scan holds no extended public key.
+    restore_xpub_not_a_key: "Not an extended public key",
+    /// The frame's note: Its xpub is at another path. `{}`: its path, the kind's.
+    restore_xpub_other_path: "Its key is at {}, not at {}",
     // ----- restore_open_slot (faraday-core/src/screens/restore.rs) -----
     /// Text in `restore_open_slot`.
     restore_open_slot_scan: "Scan a SeedQR",

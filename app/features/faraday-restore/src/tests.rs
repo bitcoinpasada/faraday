@@ -632,3 +632,91 @@ fn a_described_wallet_is_its_descriptions_own_and_not_here_fills_a_slot() {
         assert_eq!(format!("{got}"), *want, "address {i}");
     }
 }
+
+/// Invariant: A multisig's open slot with no description takes a cosigner's key by Its xpub: the scan is asked for that slot's key, a key with its origin at the kind's path and account fills the slot, a bare xpub, a key at another account and a key already in hand are refused with their words; with one seed and two cosigners' keys, Make the wallet gives the first receive addresses Bitcoin Core gives for that 2-of-3.
+/// Regression: Its xpub takes a bare key with a guessed origin, or a key at another path, so the wallet made is not the cosigners', or the cosigners' keys are left out of the descriptor.
+/// Owner: app
+#[test]
+fn a_multisig_slot_takes_its_xpub_with_its_origin() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    });
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .next()
+        .expect("the key is loaded");
+    let mut flow = started(&tv);
+    let _ = press(&mut flow, &tv, MULTI, 0);
+    let _ = say(&mut flow, &tv, Own::Account(None));
+    let _ = say(&mut flow, &tv, Own::Account(Some(Count::More)));
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let _ = press(&mut flow, &tv, "I do not have it", 0);
+    assert_eq!(flow.inner().at, Step::Seeds);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let asked = press(&mut flow, &tv, "Its xpub", 0);
+    assert!(matches!(
+        asked.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Xpub(2))]
+    ));
+    // The keys of DESCRIPTION, at m/48'/0'/1'/2'.
+    let key = |i: usize| {
+        DESCRIPTION
+            .split([',', ')'])
+            .filter(|p| p.starts_with('['))
+            .nth(i)
+            .expect("a key")
+            .to_owned()
+    };
+    let en = &faraday_strings::EN;
+    let bare = key(1).split(']').nth(1).expect("its xpub").to_owned();
+    let other_account = key(1).replace("/1h/2h]", "/0h/2h]");
+    for (text, said) in [
+        (bare.as_str(), en.restore_scan_no_origin.to_owned()),
+        (
+            other_account.as_str(),
+            Text::fill(
+                en.restore_xpub_other_path,
+                &["m/48'/0'/0'/2'", "m/48'/0'/1'/2'"],
+            )
+            .as_str()
+            .to_owned(),
+        ),
+    ] {
+        let refused = scanned(&mut flow, &tv, text);
+        assert_eq!(noted(&tv, &refused), [said], "{text}");
+        assert_eq!(flow.inner().filled().0, 1, "{text}");
+    }
+    let _ = scanned(&mut flow, &tv, &key(1));
+    let twice = scanned(&mut flow, &tv, &key(1));
+    assert_eq!(twice.notes.len(), 1, "a key in hand is not taken again");
+    let _ = scanned(&mut flow, &tv, &key(2));
+    assert_eq!(flow.inner().filled(), (3, 3));
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let change = asked
+        .changes
+        .pop()
+        .expect("Make the wallet asks the session");
+    let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) =
+        faraday_app_test::changed(change).0
+    else {
+        panic!("the ask is a wallet added");
+    };
+    for (i, want) in DESCRIBED_FIRST.iter().enumerate() {
+        let got = add
+            .policy
+            .address_at(
+                tv.ctx().compute,
+                faraday_bip::keys::Network::Mainnet,
+                false,
+                u32::try_from(i).unwrap(),
+            )
+            .expect("an address");
+        assert_eq!(format!("{got}"), *want, "address {i}");
+    }
+}

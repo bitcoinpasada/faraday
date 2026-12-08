@@ -9,7 +9,7 @@ use faraday_ways_in::Opening;
 use crate::config::Unread;
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
-use crate::state::{Described, MOST_ACCOUNT, Mark};
+use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark};
 use crate::{Kind, NotRead, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
@@ -93,8 +93,10 @@ impl Restore {
         if self.holds_more_than(kind) {
             return;
         }
-        // A kind chosen says the description read is not the wallet's.
+        // A kind chosen says the description read is not the wallet's, and its path is not the
+        // one the cosigners' keys were taken at.
         self.forget_description();
+        self.xpubs.clear();
         let was = self.kind;
         self.kind = kind;
         if was.multi() != kind.multi() || was.all_sign() != kind.all_sign() {
@@ -111,7 +113,7 @@ impl Restore {
     /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
     /// (`main`'s `least`).
     pub(crate) fn least(&self) -> u8 {
-        let taken = u8::try_from(self.taken.len())
+        let taken = u8::try_from(self.taken.len() + self.xpubs.len())
             .unwrap_or(MAX_KEYS)
             .min(MAX_KEYS);
         taken.max(if self.kind.multi() { 2 } else { 1 })
@@ -120,7 +122,7 @@ impl Restore {
     /// Whether `kind` is a single key while more than one seed is taken: refused, as the seeds
     /// would be more than its one key.
     pub(crate) fn holds_more_than(&self, kind: Kind) -> bool {
-        !kind.multi() && self.taken.len() > 1
+        !kind.multi() && self.taken.len() + self.xpubs.len() > 1
     }
 
     /// The keys stepped: a multisig has from 2 to 15, never fewer than the seeds taken, and a
@@ -159,6 +161,7 @@ impl Restore {
     fn seeds_alone(&mut self) {
         self.forget_description();
         self.taken.clear();
+        self.xpubs.clear();
         self.problem = None;
         self.done[crate::Step::Seeds.index()] = false;
         self.next(crate::Step::Description);
@@ -292,6 +295,63 @@ impl Restore {
         Ok(())
     }
 
+    /// Costs a key parse. Its xpub's scan: a cosigner's account key with its origin, at the kind's
+    /// path and account, takes the open slot; anything else is refused with its reason.
+    fn its_xpub(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.cosigner(text, cx) {
+            Ok(key) => {
+                self.xpubs.push(key);
+                self.problem = None;
+                FlowFx::<Restore>::none()
+            }
+            Err(why) => FlowFx::<Restore>::none().note(why),
+        }
+    }
+
+    fn cosigner(&self, text: &str, cx: &Ctx<'_>) -> Result<Cosigner, NotRead> {
+        use faraday_bip::bitcoin::bip32::DerivationPath;
+        let network = cx.view.session.keys().network();
+        let t = text.trim();
+        let t = t
+            .strip_suffix("/<0;1>/*")
+            .or_else(|| t.strip_suffix("/0/*"))
+            .unwrap_or(t);
+        // A bare key says neither whose it is nor at what path: refused, never given a guessed
+        // origin.
+        let Some(end) = t.find(']') else {
+            return Err(NotRead::NoOrigin);
+        };
+        let (origin, key) = t.split_at(end + 1);
+        // Any of SLIP-132's spellings, written as BIP-32's own.
+        let plain = faraday_bip::slip132::decode(key)
+            .map_err(|_| NotRead::NotAKey)?
+            .plain;
+        let k = faraday_bip::policy::PolicyKey::parse(&faraday_text::text!(
+            "{origin}{}",
+            plain.as_str()
+        ))
+        .map_err(|_| NotRead::NotAKey)?;
+        let (Some(fingerprint), Some(path)) = (k.fingerprint(), k.path()) else {
+            return Err(NotRead::NoOrigin);
+        };
+        if faraday_intake::wallet::network_of_key(&k, network) != network {
+            return Err(NotRead::Network);
+        }
+        let want = self.kind.path(network, self.account);
+        if want.parse::<DerivationPath>().ok().as_ref() != Some(path) {
+            return Err(NotRead::OtherPath(faraday_text::text!("m/{path}"), want));
+        }
+        if self.taken.contains(&fingerprint)
+            || self.xpubs.iter().any(|c| c.fingerprint == fingerprint)
+        {
+            return Err(NotRead::KeyTwice(faraday_text::text!("{fingerprint}")));
+        }
+        Ok(Cosigner {
+            fingerprint,
+            key: k.key_text(),
+        })
+    }
+
     /// The Account row: Change opens its stepper, a step moves the account by one, from 0.
     fn step_account(&mut self, by: Option<Count>) {
         match by {
@@ -300,6 +360,10 @@ impl Restore {
             Some(Count::More) => {
                 self.account = self.account.saturating_add(1).min(MOST_ACCOUNT);
             }
+        }
+        // The cosigners' keys were taken at the account's path.
+        if by.is_some() {
+            self.xpubs.clear();
         }
     }
 
@@ -317,7 +381,8 @@ impl Restore {
             .kind
             .spec(keys.network(), self.account)
             .map_err(|_| Refusal::Derive)?;
-        self.taken
+        let mut texts = self
+            .taken
             .iter()
             .map(|fp| {
                 let place = keys.position(*fp).ok_or(Refusal::SlotsOpen(1))?;
@@ -325,7 +390,10 @@ impl Restore {
                     .ok_or(Refusal::SlotsOpen(1))?
                     .map_err(|_| Refusal::Derive)
             })
-            .collect()
+            .collect::<Result<Vec<Text>, Refusal>>()?;
+        // The cosigners' keys, as their scans gave them, after the seeds'.
+        texts.extend(self.xpubs.iter().map(|c| c.key.clone()));
+        Ok(texts)
     }
 
     /// Make the wallet: the descriptor Make a new wallet writes over the seeds' keys, added to the
@@ -497,9 +565,14 @@ impl Restore {
                     || self.made.is_some()
                     || self.described.is_some()
             }
-            Own::Scan | Own::Scanned(_) => {
-                !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some()
+            Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
+            // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
+            Own::Scanned(_) => {
+                self.made.is_some()
+                    || !(matches!(self.at, Step::Kind | Step::Description)
+                        || (self.at == Step::Seeds && self.takes_xpub()))
             }
+            Own::ItsXpub => self.at != Step::Seeds || self.made.is_some() || !self.takes_xpub(),
             Own::NotHere => {
                 self.at != Step::Seeds
                     || self.made.is_some()
@@ -521,6 +594,11 @@ impl Restore {
             Own::Then(_) => self.at != Step::Done,
             Own::Took(_) | Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_) => false,
         }
+    }
+
+    /// Whether the open slot takes Its xpub: a multisig with no description and a slot empty.
+    pub(crate) fn takes_xpub(&self) -> bool {
+        self.kind.multi() && self.described.is_none() && self.slots_open().is_some()
     }
 
     /// The card that carries the Account row: Quorum for a multisig, Seeds for a single key.
@@ -616,7 +694,10 @@ impl StepFlow for Restore {
     }
 
     fn begun(&self) -> bool {
-        self.done.iter().any(|d| *d) || !self.taken.is_empty() || !self.pieces.keys().is_empty()
+        self.done.iter().any(|d| *d)
+            || !self.taken.is_empty()
+            || !self.xpubs.is_empty()
+            || !self.pieces.keys().is_empty()
     }
 
     fn cancel(&self) -> CancelOffer {
@@ -720,7 +801,16 @@ impl StepFlow for Restore {
             Own::Scan => {
                 return FlowFx::<Restore>::none().out(Out::Scan(faraday_kernel::ScanFor::Wallet));
             }
+            Own::Scanned(text) if self.at == Step::Seeds => {
+                return self.its_xpub(text.as_str(), cx);
+            }
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
+            Own::ItsXpub => {
+                let (here, _) = self.filled();
+                let slot = u8::try_from(here + 1).unwrap_or(u8::MAX);
+                return FlowFx::<Restore>::none()
+                    .out(Out::Scan(faraday_kernel::ScanFor::Xpub(slot)));
+            }
             Own::NotHere => self.not_here(),
             Own::Reopen(k) => self.reopen(k),
         }
