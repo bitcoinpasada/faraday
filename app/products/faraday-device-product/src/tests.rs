@@ -31,6 +31,7 @@ mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+mod rotation_turns;
 mod signer_check;
 mod silent;
 mod stick_pull;
