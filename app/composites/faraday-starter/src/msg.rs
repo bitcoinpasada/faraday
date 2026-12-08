@@ -26,11 +26,26 @@ pub enum Msg {
     Scan(faraday_scan::Msg),
     /// A press on a drawn hit.
     Press(Press),
+    /// Show one of the area's pages: the child that draws it is told which, then the page opens.
+    Show(Page),
+    /// Update the installed Faraday, from Home's card: the install runs and its page shows.
+    Update,
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Home(p) => Msg::Home(p.into()),
+            Press::Install(p) => Msg::Install(p.into()),
+            Press::Appearance(p) => Msg::Appearance(p.into()),
+            Press::Templates(p) => Msg::Templates(p.into()),
+            Press::Guide(p) => Msg::Guide(p.into()),
+            Press::Make(p) => Msg::Make(p.into()),
+            Press::Start(p) => Msg::Start(p.into()),
+            Press::Transfer(p) => Msg::Transfer(p.into()),
+            Press::Scan(p) => Msg::Scan(p.into()),
+            press => Msg::Press(press),
+        }
     }
 }
 
@@ -70,4 +85,15 @@ pub enum Press {
     Transfer(faraday_transfer::Press),
     /// A press on the scan page.
     Scan(faraday_scan::Press),
+    /// A card's button on the Tools destination.
+    Tool(Tool),
+}
+
+/// The Tools destination's cards (`docs/STARTER.md` §3.1d): Transfer and Blank templates.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// Open Transfer.
+    Transfer,
+    /// Open blank templates.
+    Templates,
 }

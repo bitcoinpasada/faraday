@@ -1,10 +1,78 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
 
-use crate::{Msg, Out, Starter, State};
+use crate::state::built;
+use crate::{Msg, Out, Page, Press, Starter, State, Tool};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it: a child's own refusal.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// Home's refusal.
+    Home(<faraday_starter_home::StarterHome as Feature>::Refusal),
+    /// Install's refusal.
+    Install(<faraday_install::Install as Feature>::Refusal),
+    /// Blank templates' refusal.
+    Templates(<faraday_print_templates::PrintTemplates as Feature>::Refusal),
+}
+
+/// What a child that is built does; a child that is not built does nothing.
+fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
+}
+
+/// What Home asks of the area.
+fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
+    use faraday_starter_home::Out as H;
+    match out {
+        H::Make if built::MAKE => {
+            Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make)))
+        }
+        // Start this computer from the stick and its restarts are the start feature's: its page
+        // and its sheet, once it is built.
+        H::Start | H::SecureBootBack | H::Restart(_) if built::START => {
+            Route::Up(Out::Open(Page::Start))
+        }
+        H::Make | H::Start | H::SecureBootBack | H::Restart(_) => Route::Drop,
+        H::Appearance => Route::To(Msg::Show(Page::Appearance)),
+        H::About => Route::To(Msg::Show(Page::About)),
+        H::Update => Route::To(Msg::Update),
+        H::RemoveEntry => Route::To(Msg::Install(faraday_install::Msg::RemoveEntry)),
+        // Faraday Demo runs inside the Starter as its own lock scope (F126).
+        H::Demo => Route::Up(Out::Open(Page::Demo)),
+    }
+}
+
+fn install_out(out: faraday_install::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_install::Out::Open(page) => Route::Up(Out::Open(Page::Install(page))),
+    }
+}
+
+fn appearance_out(out: faraday_starter_appearance::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_starter_appearance::Out::Open(page) => Route::To(Msg::Show(match page {
+            faraday_starter_appearance::Page::Appearance => Page::Appearance,
+            faraday_starter_appearance::Page::About => Page::About,
+        })),
+    }
+}
+
+fn templates_out(out: faraday_print_templates::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_print_templates::Out::Open(page) => Route::Up(Out::Open(Page::Templates(page))),
+    }
+}
+
+fn guide_out(out: faraday_starter_guide::Out) -> Route<Msg, Out> {
+    match out {}
+}
+
+/// The scan turns the camera on and off; what it reads is Transfer's, once that is built.
+fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
+        _ => Route::Drop,
+    }
+}
 
 impl Feature for Starter {
     type State = State;
@@ -12,19 +80,116 @@ impl Feature for Starter {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        todo!()
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let (state, home) = State::start(carried, cx);
+        (state, home.lift(Msg::Home, home_out))
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Home(m) => {
+                route::<faraday_starter_home::StarterHome>(&mut state.home, m, cx)
+                    .lift(Msg::Home, home_out)
+            }
+            Msg::Install(m) => {
+                route::<faraday_install::Install>(&mut state.install, m, cx)
+                    .lift(Msg::Install, install_out)
+            }
+            Msg::Appearance(m) => {
+                route::<faraday_starter_appearance::StarterAppearance>(&mut state.appearance, m, cx)
+                    .lift(Msg::Appearance, appearance_out)
+            }
+            Msg::Templates(m) => {
+                route::<faraday_print_templates::PrintTemplates>(&mut state.templates, m, cx)
+                    .lift(Msg::Templates, templates_out)
+            }
+            Msg::Guide(m) => route::<faraday_starter_guide::StarterGuide>(&mut state.guide, m, cx)
+                .lift(Msg::Guide, guide_out),
+            Msg::Scan(m) => {
+                route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
+            }
+            // Not built yet: told nothing (`state::built`).
+            Msg::Make(_) | Msg::Start(_) | Msg::Transfer(_) => Effects::none(),
+            Msg::Show(page) => show(state, page, cx),
+            Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
+                .out(Out::Open(Page::Install(faraday_install::Page::Install))),
+            Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(
+                Page::Templates(faraday_print_templates::Page::Templates),
+            )),
+            Msg::Press(Press::Tool(Tool::Transfer)) => when(built::TRANSFER, || {
+                Effects::none().out(Out::Open(Page::Transfer))
+            }),
+            // Every other press is a child's, and `From<Press>` made it the child's message.
+            Msg::Press(_) => Effects::none(),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    /// Every notice goes to each child that is built, in order (03 A21).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        <faraday_starter_home::StarterHome as Feature>::notice(&mut state.home, notice, cx)
+            .lift(Msg::Home, home_out)
+            .and(
+                <faraday_install::Install as Feature>::notice(&mut state.install, notice, cx)
+                    .lift(Msg::Install, install_out),
+            )
+            .and(
+                <faraday_starter_appearance::StarterAppearance as Feature>::notice(
+                    &mut state.appearance,
+                    notice,
+                    cx,
+                )
+                .lift(Msg::Appearance, appearance_out),
+            )
+            .and(
+                <faraday_print_templates::PrintTemplates as Feature>::notice(
+                    &mut state.templates,
+                    notice,
+                    cx,
+                )
+                .lift(Msg::Templates, templates_out),
+            )
+            .and(
+                <faraday_starter_guide::StarterGuide as Feature>::notice(&mut state.guide, notice, cx)
+                    .lift(Msg::Guide, guide_out),
+            )
+            .and(
+                <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
+                    .lift(Msg::Scan, scan_out),
+            )
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Home(m) => {
+                faraday_starter_home::StarterHome::refuses(&state.home, m, view).map(Refusal::Home)
+            }
+            Msg::Install(m) => {
+                faraday_install::Install::refuses(&state.install, m, view).map(Refusal::Install)
+            }
+            Msg::Templates(m) => {
+                faraday_print_templates::PrintTemplates::refuses(&state.templates, m, view)
+                    .map(Refusal::Templates)
+            }
+            _ => None,
+        }
     }
+}
+
+/// Shows one of the area's pages: Appearance and About are one child's two pages, so it is told
+/// which first.
+fn show(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let child = match page {
+        Page::Appearance => Some(faraday_starter_appearance::Page::Appearance),
+        Page::About => Some(faraday_starter_appearance::Page::About),
+        _ => None,
+    };
+    let fx = match child {
+        Some(p) => Starter::update(
+            state,
+            Msg::Appearance(faraday_starter_appearance::Msg::Show(p)),
+            cx,
+        ),
+        None => Effects::none(),
+    };
+    fx.out(Out::Open(page))
 }

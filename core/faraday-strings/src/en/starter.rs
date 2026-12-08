@@ -934,6 +934,24 @@ macro_rules! words_starter {
     starter_remove_entry_sub: "In this computer's boot list",
     /// That row while the removal runs.
     starter_removing_entry: "Removing",
+    /// Home's card button refused while an item of concern holds the restart (STARTER §3.1a).
+    starter_held_refused: "Something attached holds the restart: it is named on This computer.",
+    /// Home's restart refused while another encryption product is not confirmed (STARTER §6.4).
+    starter_rescue_first: "Say first that you have its rescue disk or password.",
+    /// The end of a checklist row that is done (STARTER §3.1).
+    starter_item_done: "Done",
+    /// An adapter's answer the Starter could not take as one (P9).
+    starter_why_adapter: "The app could not take the answer this computer gave.",
+    /// Install refused while another change to the computer runs (STARTER §3.5).
+    starter_install_busy: "Wait until what runs now on this computer ends.",
+    /// Installed while Uninstall runs (STARTER §5.4).
+    starter_uninstalling: "Uninstalling",
+    /// Print or Save refused while one runs (STARTER §3.8).
+    starter_tpl_busy: "Wait until the PDF is saved or printed.",
+    /// Fewer or More refused at its end (STARTER §3.8).
+    starter_tpl_bounds: "One place is the fewest and nine the most.",
+    /// A blank template's save or print that did not happen (STARTER §3.8).
+    starter_tpl_not_saved: "The PDF was not saved or printed.",
         }
     };
 }

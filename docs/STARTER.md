@@ -184,12 +184,13 @@ samples compiled in (F126, §5.3).
   desktop shell; both run on Windows), the image finder and the built-in image list, and one module per
   operating system for what differs: listing disks, writing them,
   installing, reading this computer's facts, restarting into firmware.
-- **Transfer and Guide are the desktop app's own screens.** The
-  Starter holds a `Faraday` in online mode, limited to Transfer and Guide,
-  and draws it under its own top app bar when one of them is open
-  (§3.1d); Back returns to the Starter's page it was opened from. The desktop app's `--transfer` already opens it this way. The Starter
-  checks that `faraday-core` can be held this way and adds what is
-  missing, without changing what the desktop app does.
+- **Transfer and Guide are the Starter's own instances.** The
+  Starter's composite holds its own transfer feature, a second instance
+  beside the one in the online composite (`docs/spec/06-roots.md` §3.2),
+  and its own guide feature, which lists the Starter's guide pages and
+  the start guides from `faraday-guide`. Neither holds a `Faraday`: both
+  draw through the Starter's frame under its own top app bar (§3.1d), and
+  Back returns to the Starter's page it was opened from.
 - **On Linux the Starter writes through udisks2 and never runs as
   root** (owner, D13). It talks to udisks2 over D-Bus through a
   pure-Rust D-Bus crate with a `docs/deps/` entry (chosen when the writer is built).
@@ -807,13 +808,11 @@ the scroll it was opened at (F77). Back from Mode keeps the chosen disk;
 Back from Confirm clears the confirmation. The mouse's forward button opens
 again the page Back left, except Confirm. Tests are `tests/all/navigation.rs`.
 
-**Transfer and the start guides** are the held desktop app's frame drawn in the
-space under the Starter's top app bar (`Starter::compose`, which copies
-the held app's pixels in with `Canvas::place`): the held `Faraday` is
-told the size of that space, and a press, a finger's drag, a hover or a
-turn of the wheel over it reaches it at its own corner. Held, it draws no way back of its
-own and its Guide sheet is the page, with no box and no Done
-(`Faraday::held`); Back and Escape still take its way back. Transfer,
+**Transfer and the start guides** are the Starter's own instances of the
+transfer and guide features (§2), drawn in the space under the Starter's
+top app bar like any other page of the Starter. A guide page is the page
+itself, with no box and no Done; Back and Escape take the top app bar's
+way back. Transfer,
 and a start guide opened from a page's link or from the Guide, are task
 pages with the way back in the top app bar and neither the rail nor the
 bar. The **Guide** destination is the Starter's own page, with the rail
@@ -1136,9 +1135,9 @@ files and Faraday Demo's sticks stay."). §5 says what each does.
 
 ### 3.6 Transfer and Guide
 
-Transfer is the desktop app's screen, and the start guides are its Guide
-pages (§2); the Guide destination that lists them is the Starter's own
-(§3.1d). On Windows, Transfer offers Send,
+Transfer is the Starter's own instance of the transfer feature, and the
+Guide destination is the Starter's own guide feature, which lists the
+Starter's guide pages and the start guides (§2, §3.1d). On Windows, Transfer offers Send,
 Send text and Receive; Receive reads the camera through Media Foundation (§8).
 
 ### 3.7 About
