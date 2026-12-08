@@ -48,3 +48,27 @@ impl Drop for Line {
 pub fn bytes(v: &mut Vec<u8>) {
     v.zeroize();
 }
+
+#[cfg(test)]
+mod leak {
+    use super::Line;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: a sheet's line of text wipes its words when it drops.
+    /// Regression: `Line`'s `Drop` stopped wiping its bytes, so a printed key's words stayed in their block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_line_wipes_its_words() {
+        let words = "zoological abandon vibrant";
+        assert!(Leak::wiped(words.as_bytes(), || {
+            let mut line = Line::with_capacity(64);
+            for (i, word) in words.split(' ').enumerate() {
+                if i > 0 {
+                    line.push_space();
+                }
+                line.push_str(word);
+            }
+            line
+        }));
+    }
+}

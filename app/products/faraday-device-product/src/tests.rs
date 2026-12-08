@@ -22,6 +22,7 @@ mod backup_board;
 #[cfg(test)]
 mod convert_codex32;
 mod core_wallet;
+mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
@@ -32,10 +33,14 @@ mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+#[cfg(test)]
+mod restore_slot;
 mod signer_check;
 mod silent;
 mod stick_pull;
+mod stick_return;
 mod sweep_left;
+mod vaults_page;
 
 struct NoWake;
 

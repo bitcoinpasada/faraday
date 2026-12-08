@@ -12,8 +12,9 @@ use faraday_psbt::{Context, Inspection, Level, OutputKind, Psbt};
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
 
-use super::side::Side;
+use super::side::{Seen, Side};
 use super::words::{self, Fact};
+use crate::tx::{self, Source};
 
 /// A line's tone: the result line's `OK`, `WARN` or `ERR`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -203,13 +204,28 @@ fn bump_made(s: &Strings, b: &Bump) -> BumpMade {
     }
 }
 
-/// A finished transaction as the PSBT it carries, its amounts filled from the other side where
-/// that is a PSBT (`docs/COMPARE.md` §2.2); `None` for a PSBT, which is read as it is.
-fn finished(side: &Side, other: &Side) -> Option<Psbt> {
+/// A finished transaction as the PSBT it carries, its amounts filled from the PSBTs of Files of
+/// the same unsigned transaction (none where two state different ones), then, for an input still
+/// without one, from the other side where that is a PSBT (`docs/COMPARE.md` §2.2); `None` for a
+/// PSBT, which is read as it is.
+fn finished(side: &Side, other: &Side, files: &[Seen]) -> Option<Psbt> {
     if side.version.is_some() {
         return None;
     }
     let mut psbt = side.psbt.clone();
+    let kept: Vec<(Source, &Psbt)> = files
+        .iter()
+        .filter_map(|f| Some((Source::File(f.name.duplicate()), f.psbt.as_ref()?)))
+        .collect();
+    let (prevouts, _) = tx::amounts_in(side.psbt.unsigned_tx(), &kept);
+    for (input, out) in psbt.inner_mut().inputs.iter_mut().zip(prevouts) {
+        if let Some(out) = out
+            && input.witness_utxo.is_none()
+            && input.non_witness_utxo.is_none()
+        {
+            input.witness_utxo = Some(out);
+        }
+    }
     if other.version.is_some() {
         faraday_psbt::bump::fill_amounts(&mut psbt, &other.psbt);
     }
@@ -222,7 +238,7 @@ fn finished(side: &Side, other: &Side) -> Option<Psbt> {
 /// finalization per finalized input) and a recomputation of each added signature with the keys
 /// loaded, through the session's keys (no key leaves them). The Result for `sent` and
 /// `returned`, in words.
-pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side) -> Made {
+pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side, files: &[Seen]) -> Made {
     let s: &Strings = &EN;
     let c = cx.compute;
     let keys = cx.view.session.keys();
@@ -242,7 +258,10 @@ pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side) -> Made {
         musig_session: None,
     };
     let loaded: Vec<Fingerprint> = refs.iter().map(|r| r.fingerprint).collect();
-    let (fa, fb) = (finished(sent, returned), finished(returned, sent));
+    let (fa, fb) = (
+        finished(sent, returned, files),
+        finished(returned, sent, files),
+    );
     let (pa, pb) = (
         fa.as_ref().unwrap_or(&sent.psbt),
         fb.as_ref().unwrap_or(&returned.psbt),

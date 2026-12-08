@@ -268,6 +268,9 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     use faraday_device::Out as D;
     match out {
         D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it.
+        D::Visit => Route::To(Msg::Open(Page::Device(faraday_device::Page::FILES))),
+        D::Pulled => Route::Drop,
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),

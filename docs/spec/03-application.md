@@ -1360,7 +1360,8 @@ with the key offered again), Spend's (a PSBT of another network moves an empty s
 opens again with the PSBT), and a backup under way refusing the move (`lost_by_move`). Not built:
 the mode change's own Lock sheet listing a backup under way it drops (with its Kept list);
 the wallet offered (section 05 §7.4): no feature on `next` takes in a wallet that can be of
-another network through `Follow` (Load the wallet from Files is not built; Restore adds no wallet;
+another network through `Follow` (Load the wallet from Files is not built; Restore adds the wallet it makes from
+the seeds through `AddWallet` on the session's own network and sends no `Follow`;
 the Core wallet import reads only a file of the mode's network, and its file is one a lock drops;
 the descriptor calculator adds a typed descriptor and sends no `Follow`), so each stays refused
 (A36).
