@@ -1,6 +1,6 @@
 use faraday_codec::qr::{Ecc, Payload, QrMatrix, encode};
 use faraday_crypto::work::Compute;
-use faraday_kernel::{AtLock, Holds, Public};
+use faraday_kernel::{AtLock, Public, Wiped};
 use faraday_secrets::{MAX_TEXT, SecretKind, TextCheck, check};
 use faraday_text_field::Rules;
 
@@ -84,21 +84,22 @@ impl Check {
     }
 }
 
-/// The text's code, shown under the field: it holds what was typed. It is only ever held in an
-/// `Option`, which a lock empties; the matrix wipes itself as it is dropped.
-pub(crate) struct Code(pub(crate) QrMatrix);
+/// The text's code, shown under the field: it holds what was typed, so it counts as typed from
+/// the time it is made. A lock wipes the matrix and the `Option` that holds it goes to `None`;
+/// the matrix also wipes itself as it is dropped.
+#[derive(AtLock)]
+pub(crate) struct Code(#[lock(typed)] Wiped<QrMatrix>);
 
-impl AtLock for Code {
-    fn holds(&self) -> Holds {
-        Holds {
-            typed: true,
-            ..Holds::NONE
-        }
+impl Code {
+    /// The code of the text, held until it is put away or a lock wipes it.
+    fn new(m: QrMatrix) -> Code {
+        Code(Wiped::dropped(m))
     }
 
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {}
+    /// The code's modules.
+    fn matrix(&self) -> &QrMatrix {
+        &self.0
+    }
 }
 
 #[derive(AtLock)]
@@ -160,7 +161,7 @@ impl State {
         let bytes = self.text.secret().as_str().trim().as_bytes();
         match encode(c, Payload::Bytes(bytes), Ecc::Low) {
             Ok(m) => {
-                self.code = Some(Code(m));
+                self.code = Some(Code::new(m));
                 self.unfit = false;
             }
             Err(_) => {
@@ -172,7 +173,7 @@ impl State {
 
     /// The code shown, if any.
     pub(crate) fn code(&self) -> Option<&QrMatrix> {
-        self.code.as_ref().map(|c| &c.0)
+        self.code.as_ref().map(Code::matrix)
     }
 
     /// Whether the text shown is more than one code holds.
