@@ -20,6 +20,8 @@ macro_rules! words_invoice {
     invoice_way_scan: "Scan an invoice",
     /// Button: empties the field.
     invoice_clear: "Clear",
+    /// Heading above the text files in Files, each a row to decode.
+    invoice_in_files: "In Files",
     /// The About page's text and the guide line above the field.
     invoice_about: "Reads an invoice or an offer and shows what it asks. Nothing is paid, signed or kept.",
     /// Row name.

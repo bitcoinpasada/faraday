@@ -1790,6 +1790,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-vault",
 ]
 
 [[package]]

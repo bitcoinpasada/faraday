@@ -1731,8 +1731,8 @@ pub enum NodeFrom {
         /// The passphrase.
         passphrase: SecretText,
     },
-    /// A Core Lightning `hsm_secret` file of the Inbox, and the passphrase it is opened with.
-    /// `None`: read it only if it asks for no passphrase, else answer [`NodeRefusal::Asks`].
+    /// A Core Lightning `hsm_secret` file the session holds, and the passphrase it is opened
+    /// with. `None`: read it only if it asks for no passphrase, else answer [`NodeRefusal::Asks`].
     File {
         /// The file.
         file: FileId,
@@ -1755,11 +1755,11 @@ pub enum NodeRefusal {
     Moving,
     /// Stopped by a newer read or a lock.
     Stopped,
-    /// A stick is in the way of keys.
-    Stick,
+    /// Refused before any work, worded: a stick in the way of keys, a self-test not yet passed.
+    Refused(Text),
     /// The aezeed's own refusal, worded: not an aezeed or a wrong passphrase, a published sample
-    /// node, a node Practice does not take.
+    /// node, a node the demo does not take.
     Aezeed(Text),
-    /// The file's own refusal.
+    /// The file's own refusal, or the demo's.
     File(faraday_keys::hsm_node::NodeRefusal),
 }

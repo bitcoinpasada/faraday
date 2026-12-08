@@ -1,10 +1,11 @@
 use faraday_codec::bolt11::{self, Fallback};
 use faraday_codec::bolt12;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
-    Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, RowModel,
+    Shown, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
@@ -12,8 +13,10 @@ use faraday_text::Text;
 
 use crate::{
     InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, LightningFlow,
-    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, State,
+    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, Said,
+    State,
 };
+use faraday_kernel::vaults::PutRefusal;
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
 
@@ -437,7 +440,7 @@ impl InvoiceFlow {
         }
     }
 
-    fn input_card<'s>(&'s self, s: &'s Strings) -> Vec<Block<'s, InvoiceOf>> {
+    fn input_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, InvoiceOf>> {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
@@ -453,11 +456,30 @@ impl InvoiceFlow {
                 anchor: e.anchor,
             }),
         })];
-        blocks.push(Block::Buttons(vec![button(
-            s.invoice_scan,
-            Style::Tonal,
-            InvoicePress::Scan,
-        )]));
+        let mut ways = vec![button(s.invoice_scan, Style::Tonal, InvoicePress::Scan)];
+        if view.facts.abilities.clipboard {
+            ways.push(button(s.scan_paste, Style::Tonal, InvoicePress::Paste));
+        }
+        blocks.push(Block::Buttons(ways));
+        let files: Vec<RowModel<'s, InvoiceOf>> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| f.kind == FileKind::Text && !f.secret)
+            .map(|f| RowModel {
+                headline: Shown::made(f.name.duplicate()),
+                supporting: Shown::plain(""),
+                trailing: None,
+                offered: Offered::Yes(FlowPress::Own(InvoicePress::File(f.id))),
+                chosen: false,
+                whole: false,
+                chevron: true,
+            })
+            .collect();
+        if !files.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.invoice_in_files)));
+            blocks.push(Block::Rows(files));
+        }
         if !self.field().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 s.invoice_clear,
@@ -491,10 +513,10 @@ impl ShowFlow for InvoiceFlow {
         ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
-    fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
         let s = show.strings();
         Content(match self.at() {
-            InvoiceStep::Input => self.input_card(s),
+            InvoiceStep::Input => self.input_card(view, s),
             InvoiceStep::Result => {
                 let mut blocks = self.rows(s);
                 blocks.push(Block::Buttons(vec![button(
@@ -520,6 +542,28 @@ impl Worded for LightningRefusal {
             }
             LightningRefusal::NoNode => Line::Fixed(s.lightning_this_key),
             LightningRefusal::ThisKey => Line::Fixed(s.lightning_this_key),
+            LightningRefusal::NoFile => Line::Fixed(s.lightning_no_hsm_file),
+            LightningRefusal::NoVault => Line::Fixed(s.lightning_no_vault),
+        }
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Said::InVault => Line::Fixed(s.lightning_the_node),
+            Said::Refused(why, name) => {
+                let name = || name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                Line::Filled(match why {
+                    PutRefusal::Holds => Text::fill(s.vault_holds_key, &[&name()]),
+                    PutRefusal::AsksFirst => Text::fill(s.vault_holds_share, &[&name()]),
+                    PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
+                    PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
+                    PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
+                    PutRefusal::NoVault => Text::of(s.lightning_no_vault),
+                })
+            }
         }
     }
 }
@@ -528,9 +572,11 @@ impl Refused for LightningRefusal {
     fn drawn(&self) -> faraday_kernel::Drawn {
         match self {
             LightningRefusal::Practice => faraday_kernel::Drawn::AsUsual,
-            LightningRefusal::Stick | LightningRefusal::NoNode | LightningRefusal::ThisKey => {
-                faraday_kernel::Drawn::Dimmed
-            }
+            LightningRefusal::Stick
+            | LightningRefusal::NoNode
+            | LightningRefusal::ThisKey
+            | LightningRefusal::NoFile
+            | LightningRefusal::NoVault => faraday_kernel::Drawn::Dimmed,
         }
     }
 }
@@ -583,27 +629,116 @@ impl LightningFlow {
                 ),
             ]));
         }
-        blocks.push(Block::Buttons(vec![node_button(
-            self,
-            view,
-            Shown::plain(s.lightning_the_words),
-            Style::Tonal,
-            LightningPress::Pick(NodeSource::CoreLightning),
-        )]));
+        blocks.push(Block::Buttons(vec![
+            node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_lnd_type),
+                Style::Tonal,
+                LightningPress::Pick(NodeSource::Aezeed),
+            ),
+            node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_cln_type),
+                Style::Tonal,
+                LightningPress::Pick(NodeSource::CoreLightning),
+            ),
+        ]));
         blocks
     }
 
+    /// Core Lightning's `hsm_secret` files in Files, a row each to read it, or the line saying
+    /// there are none (`main`'s `hsm_files`): a file of no other kind, of a secret's or a word
+    /// file's length.
+    fn hsm_files<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Block<'s, LightningOf> {
+        let lengths = faraday_keys::hsm_secret::PLAIN_LEN..=faraday_keys::hsm_secret::MNEMONIC_MAX_LEN;
+        let rows: Vec<RowModel<'s, LightningOf>> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| {
+                matches!(f.kind, FileKind::Other | FileKind::Text)
+                    && view.session.file_len(f.id).is_some_and(|n| lengths.contains(&n))
+            })
+            .map(|f| {
+                let press = LightningPress::File(f.id);
+                let own = crate::LightningOwn::from(press.clone());
+                let offered = match <LightningFlow as StepFlow>::refuses(self, &own, view) {
+                    None => Offered::Yes(FlowPress::Own(press)),
+                    Some(why) => {
+                        Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
+                    }
+                };
+                RowModel {
+                    headline: Shown::made(Text::fill(s.lightning_use_file, &[f.name.as_str()])),
+                    supporting: Shown::plain(""),
+                    trailing: None,
+                    offered,
+                    chosen: self.file().is_some_and(|(id, _)| id == f.id),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        if rows.is_empty() {
+            Block::Heading(Shown::plain(s.lightning_no_hsm_file))
+        } else {
+            Block::Rows(rows)
+        }
+    }
+
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+        let aezeed = self.source() == Some(NodeSource::Aezeed);
+        let mut blocks = Vec::new();
+        if !aezeed {
+            blocks.push(self.hsm_files(view, s));
+        }
+        match self.file() {
+            // A file that asks for nothing is read when it is chosen; one that asks, its
+            // passphrase alone.
+            Some((_, false)) => {}
+            Some((_, true)) => blocks.push(self.pass_block(view)),
+            None => {
+                blocks.extend(self.words_blocks(s, aezeed));
+                blocks.push(self.pass_block(view));
+            }
+        }
+        if let Some(line) = self.error() {
+            blocks.push(refused_line(line.duplicate()));
+        }
+        blocks
+    }
+
+    /// The passphrase's field.
+    fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
+        let typing = view.facts.may_load_keys();
+        let mut pass = pass_model_keyed(
+            self.pass()
+                .read(faraday_pass_field::Which::First, typing, view),
+            |p| FlowPress::Own(LightningPress::Pass(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
+        );
+        pass.focused &= self.pass_focus();
+        Block::Pass(pass)
+    }
+
+    /// The words' field and its count: LND's 24, or Core Lightning's 12 to 24.
+    fn words_blocks<'s>(&'s self, s: &'s Strings, aezeed: bool) -> Vec<Block<'s, LightningOf>> {
         let r = self.words().read(0);
         let e = r.window_edit();
-        let typed = self.words().secret().as_str().split_whitespace().count();
-        let mut blocks = vec![
+        let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
+        vec![
             Block::Field(FieldModel {
                 keys: faraday_organisms::KeyFn::new(|t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
                 })
                 .placed(words_placed),
-                label: Some(Shown::plain(s.lightning_the_words)),
+                label: Some(Shown::plain(if aezeed {
+                    s.lightning_the_24_words
+                } else {
+                    s.lightning_the_words
+                })),
                 text: Shown::made(Text::of(r.window())),
                 focused: !self.pass_focus(),
                 error: None,
@@ -617,23 +752,14 @@ impl LightningFlow {
                 }),
             }),
             Block::Heading(Shown::made(Text::fill(
-                s.lightning_words_typed,
-                &[num(typed as u64).as_str()],
+                if aezeed {
+                    s.lightning_word_count
+                } else {
+                    s.lightning_words_typed
+                },
+                &[typed.as_str()],
             ))),
-        ];
-        let typing = view.facts.may_load_keys();
-        let mut pass = pass_model_keyed(
-            self.pass()
-                .read(faraday_pass_field::Which::First, typing, view),
-            |p| FlowPress::Own(LightningPress::Pass(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
-        );
-        pass.focused &= self.pass_focus();
-        blocks.push(Block::Pass(pass));
-        if let Some(line) = self.error() {
-            blocks.push(refused_line(line.duplicate()));
-        }
-        blocks
+        ]
     }
 
     fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
@@ -671,6 +797,23 @@ impl LightningFlow {
                     size: CautionSize::Body,
                 }));
             }
+            let vault = crate::lightning::vault_label(view).unwrap_or_else(|| Text::of(s.vaults_vault));
+            blocks.push(Block::Buttons(vec![
+                node_button(
+                    self,
+                    view,
+                    Shown::made(Text::fill(s.lightning_save_into, &[vault.as_str()])),
+                    Style::Filled,
+                    LightningPress::Save,
+                ),
+                node_button(
+                    self,
+                    view,
+                    Shown::plain(s.lightning_out_unprotected),
+                    Style::Text,
+                    LightningPress::Out,
+                ),
+            ]));
         }
         blocks.push(Block::Buttons(vec![node_button(
             self,
@@ -697,6 +840,9 @@ impl ShowFlow for LightningFlow {
         let s = show.strings();
         Line::Fixed(match step {
             LightningStep::Source => s.lightning_lightning_node,
+            LightningStep::Words if self.source() == Some(NodeSource::Aezeed) => {
+                s.lightning_the_24_words
+            }
             LightningStep::Words => s.lightning_the_words,
             LightningStep::Node => s.lightning_node_id,
         })

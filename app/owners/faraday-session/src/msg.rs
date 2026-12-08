@@ -71,6 +71,9 @@ pub enum Msg {
     /// An aezeed read's job ended: the change it answers and the read, whole.
     #[withheld]
     AezeedRead(ChangeId, faraday_keys::lightning::AezeedRead),
+    /// A Lightning node read's job ended: the change it answers and the read, whole.
+    #[withheld]
+    NodeRead(ChangeId, crate::node::Found),
     /// A vault key's load job ended: the change it answers, the fingerprint chosen and the keys,
     /// whole.
     #[withheld]

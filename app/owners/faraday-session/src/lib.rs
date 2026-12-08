@@ -15,6 +15,7 @@ mod found;
 mod held;
 mod kef;
 mod model;
+mod node;
 mod msg;
 mod page;
 mod passphrase;
@@ -59,6 +60,7 @@ pub const JOBS: &[JobKind] = &[
     kef::KEF_TIME,
     search::SEARCH,
     aezeed::AEZEED,
+    node::NODE,
     held::HELD_HASH,
     vault_key::VAULT_KEY,
 ];
