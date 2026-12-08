@@ -1,7 +1,7 @@
 # The skeleton manifest: crates, modules, types, traits and signatures
 
 **Kind:** Spec
-**Open:** the crates whose features are not yet ported, each named in its own **Open:** paragraph, and the tour recipes of §9. The tree matches the tables.
+**Open:** the crates whose features are not yet ported, each named in its own **Open:** paragraph, and the tours of 07 §5.1 not yet written. The tree matches the tables.
 
 This section lays out the workspace of `next` from sections 01 to 08: the tree, every crate with
 its directory, its `[package.metadata.faraday]` values and its edges to other workspace crates,
@@ -1208,10 +1208,12 @@ This answers section 08's questions.
 - **The guide:** `core/faraday-guide/src/guide.rs` reads each page as
   `include_str!("../../../docs/guide/<page>.md")`, the same relative path as on `main`.
 - **The tours' recipes:** `just tour SIZE [TOUR]` renders one tour of the device app at one size
-  into `out/tours/device/WxH/[TOUR/]`; `just product=demo tour ...` and `just product=starter tour
+  into `out/tours/device/WxH/TOUR/` (`default/` for none); `just product=demo tour ...` and `just product=starter tour
   ...` take the other products, into `out/tours/demo/` and `out/tours/starter/`; `just tours`
   renders every tour of every product at each size, for a change to the kit's templates. The
-  touch-target walk stays `just lint-touch-targets`. `CLAUDE.md`'s example is `just tour 480x640
+  touch-target walk stays `just lint-touch-targets` and is a command of `lint`. Built: the recipes are
+  in the root `justfile`; `product=demo` and `product=starter` name their products, whose models the tour root
+  cannot yet build, so those two end with the runner's message. `CLAUDE.md`'s example is `just tour 480x640
   spend`, and its one-module test run is `cargo nextest run -p faraday-decode -E
   'test(/^update::/)'`.
 - **The top level:** §1.1 is the list `README.md`'s "Repository layout" and `lint-tree`'s `TOP`
