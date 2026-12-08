@@ -80,22 +80,22 @@ not yet ported are Specs, and their `**Open:**` lines say what is not built on `
 | How do I build Faraday, check it, reproduce a release, or try it on my own hardware? | `docs/DEVELOPING.md` |
 | What are Practice and the developer builds? | `docs/DEMO.md` |
 | Why is a flow fast or slow, and how is costly work kept out of drawing? | `docs/SPEED.md`, `docs/COMPUTE.md` |
-| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (on `main`) (which lint holds it) |
+| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (which lint holds it) |
 | Which thread does costly work run on, and what does a screen do while it runs? | `docs/WORKERS.md` |
 | How does a frame reach the panel at its refresh rate: a scroll step, the cores, the panel's conversion and write? | `docs/FRAMES.md` |
 | What could still make drawing cheaper, how much, and what was looked at and left? | `docs/DRAW-COST.md` |
 | How do the modes, Practice and its samples work? | `docs/MODES.md` |
 | How do scrolling and motion work? | `docs/MOTION.md` |
 | Why is a dependency there? | `docs/deps/<crate>.md`; how they are checked, `docs/deps/README.md`; the policy is DECISIONS F71 |
-| Which tool or lint does what? | `tools/README.md` (on `main`) |
-| What must change with what? | `docs/IMPACT.md` (on `main`); which lint holds what, `tools/README.md` (on `main`) |
-| What is run before a release, and which parsers are fuzzed? | `tools/README.md` (on `main`), "Before a release"; `fuzz/README.md` (on `main`), `faraday/fuzz/README.md` (on `main`) |
+| Which tool or lint does what, and which lints do not pass on `next` yet? | `tools/README.md` |
+| What must change with what? | `docs/IMPACT.md`; the registry itself, `tools/impact.toml`; which lint holds what, `tools/README.md` |
+| What is run before a release, and which parsers are fuzzed? | `tools/README.md`, "Before a release"; the fuzz targets are not on `next` yet, so which parser each feeds is main's fuzz/README.md and faraday/fuzz/README.md (on `main`) |
 | For each cryptographic action, which standard, code and checks, and how does a screen show it; what fails `just lint` when one is added or changed? | `docs/CRYPTO-LEARN.md` |
 | Where are keys held, and how do they leave? | `docs/KEYS.md`, then `docs/AUDIT.md` §2 |
 | What is planned and not built? | each Spec's `**Open:**` line (the Specs are listed below) |
 | How do I submit an audit, or an outside review of one of Faraday's own specifications? | `docs/AUDIT-SUBMISSIONS.md`; the own specifications, §10 |
-| How do I report a security problem? | `SECURITY.md` (on `main`) |
-| What are the rules for changing this repository, and how do I send a change? | `CLAUDE.md`, `CONTRIBUTING.md` (on `main`) |
+| How do I report a security problem? | `SECURITY.md` |
+| What are the rules for changing this repository, and how do I send a change? | `CLAUDE.md`, `CONTRIBUTING.md` |
 | What did an earlier plan say? | `docs/history/decisions/` for the retired decisions; deleted documents, build logs included, are at the git tag `history/docs-2026-11` |
 
 ## Every document
@@ -107,6 +107,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 **Reference**
 
 - `docs/HARDWARE.md`: Hardware: boards, platforms and screens. Built: every platform and screen Faraday is built for, and the boards considered and not supported.
+- `docs/IMPACT.md`: Impact: what a change brings with it.
 - `docs/KEF.md`: KEF: Krux's encrypted code, read in full and written in two versions. Built (F219, amended by F261).
 - `docs/KERNEL-PATCHES.md`: The kernel patches the images carry. Built.
 - `docs/README.md`: Faraday's documents.
@@ -173,9 +174,5 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 - `docs/DECISIONS.md`: Decisions. Kept as written; indexed here.
 
 <!-- docs-index: end -->
-
-**History**, in `docs/history/`, describes how things were built and
-  the tree as it was. A section moved there leaves its heading and one
-  line naming where it went, so a cited section number still resolves. Documents deleted from `docs/history/` are kept at the git tag `history/docs-2026-11`.
 
 **Elsewhere:** `docs/decisions/` holds one file per decision, `docs/deps/` a page per dependency, `docs/screenshots/` the README's pictures.
