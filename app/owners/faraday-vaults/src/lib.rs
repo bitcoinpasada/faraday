@@ -7,11 +7,11 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod add_file;
 #[cfg(test)]
 mod codes_tests;
 #[cfg(test)]
 mod copies_tests;
-mod add_file;
 mod gpg;
 #[cfg(test)]
 mod gpg_tests;

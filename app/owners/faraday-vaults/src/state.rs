@@ -419,9 +419,9 @@ impl Open {
                     .of(kind::WALLET)
                     .filter_map(|(_, r)| {
                         let policy = WalletPolicy::parse_any(c, r.public_text(field::WALLET)?);
-                        policy.ok().map(|p| {
-                            (p.same_text(), r.loads_at_unlock() && !p.musig_one_seed())
-                        })
+                        policy
+                            .ok()
+                            .map(|p| (p.same_text(), r.loads_at_unlock() && !p.musig_one_seed()))
                     })
                     .collect();
                 (n, texts)
