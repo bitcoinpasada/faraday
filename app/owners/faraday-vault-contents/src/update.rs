@@ -392,6 +392,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Eye(which) => return eye(state, which),
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
+        Press::RestoreGpg => return Effects::none().out(Out::RestoreGpg),
         Press::Search => {
             if kinds::searchable(state.place.category) {
                 state.place.typing = true;

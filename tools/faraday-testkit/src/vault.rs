@@ -184,6 +184,33 @@ pub(crate) fn gpg_vault() -> Result<Vec<u8>, Text> {
     )
 }
 
+/// A GPG key Faraday made from fixed seeds that no test vault holds: its public certificate,
+/// armoured as Files holds a public key, and its paperkey's text, one line per row, for a restore
+/// typed back.
+pub(crate) fn gpg_to_restore() -> Result<(Vec<u8>, String), Text> {
+    use faraday_keys::vault::IntoRecord;
+    let made = faraday_keys::gpg::create(
+        &faraday_crypto::Zeroizing::new([0x51; 32]),
+        &faraday_crypto::Zeroizing::new([0x62; 32]),
+        1_700_000_000,
+        Text::of("Restored <restored@example.org>"),
+        0,
+    );
+    let certificate = faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made.certificate)
+        .as_bytes()
+        .to_vec();
+    let (store, id) = open_vault_of(vec![(&made.key).into_record()])?;
+    let (_, record) = store
+        .records(id)
+        .of(faraday_vault::records::kind::GPG)
+        .next()
+        .ok_or_else(|| Text::of("no record"))?;
+    let paperkey = store
+        .gpg_paperkey(record, faraday_keys::session::Reveal::GpgPaperkey)
+        .ok_or_else(|| Text::of("no paperkey"))?;
+    Ok((certificate, paperkey.as_str().to_owned()))
+}
+
 /// A vault under the test passphrase holding one GPG key, made at 1,780,000,000 from fixed seeds,
 /// with no revocation kept.
 pub(crate) fn vault_of_gpg() -> Result<Vec<u8>, Text> {

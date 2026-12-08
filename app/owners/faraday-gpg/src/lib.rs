@@ -14,6 +14,7 @@ mod page;
 mod present;
 mod restore;
 mod rules;
+mod sheet;
 mod sign;
 mod state;
 #[cfg(test)]

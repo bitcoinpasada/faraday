@@ -5,6 +5,7 @@ use faraday_port::Text;
 
 use crate::fault::Fault;
 use crate::restore::Live;
+use crate::sheet::Sheet;
 use crate::sign::Page;
 
 /// A revocation being made: the reason GnuPG's menu numbers and the description typed. Public:
@@ -79,6 +80,23 @@ pub struct State {
     /// The read of the public key chosen to restore from, asked and not answered.
     #[lock(session)]
     pub(crate) begins: Waiting,
+    /// The listing of the sheet of public keys, asked and not answered.
+    #[lock(session)]
+    pub(crate) peeks: Waiting,
+    /// The save of the key restored, asked of the vault owner and not answered: the lines are
+    /// held until it answers.
+    #[lock(session)]
+    pub(crate) keeps: Waiting,
+    /// The vault the key restored is being saved into.
+    #[lock(public)]
+    pub(crate) keeping: Option<VaultId>,
+    /// The sheet of Files' public keys a restore begins from, while it is up.
+    #[lock(public)]
+    pub(crate) sheet: Option<Sheet>,
+    /// The key restored and kept: the vault it went into and the signatures by other keys set
+    /// aside, said on the page until another restore or the page is left.
+    #[lock(public)]
+    pub(crate) kept: Option<(VaultId, usize)>,
     /// The key shown: its vault and place in it.
     #[lock(public)]
     pub(crate) shown: Option<(VaultId, usize)>,
@@ -111,6 +129,11 @@ impl State {
             reads: Waiting::default(),
             signs: Waiting::default(),
             begins: Waiting::default(),
+            peeks: Waiting::default(),
+            keeps: Waiting::default(),
+            keeping: None,
+            sheet: None,
+            kept: None,
             shown: None,
             waiting: None,
             gates: 0,
@@ -139,6 +162,16 @@ impl State {
     /// A restore is under way.
     pub fn is_restoring(&self) -> bool {
         self.restore.is_some()
+    }
+
+    /// The page is up without a key shown: the sheet of public keys, a restore under way, why
+    /// a public key was not taken, or the key restored and kept.
+    pub fn is_up(&self) -> bool {
+        self.shown.is_some()
+            || self.sheet.is_some()
+            || self.restore.is_some()
+            || self.begin_fault.is_some()
+            || self.kept.is_some()
     }
 
     /// How many lines of the paperkey the restore under way has checked; none with no restore.

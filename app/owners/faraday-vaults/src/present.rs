@@ -40,8 +40,9 @@ impl Present for Vaults {
         if state.totp.is_up() {
             return Model::Codes(faraday_totp::Totp::present(&state.totp, view, show));
         }
-        // A GPG key of an open vault is shown in place of its item's page.
-        if state.contents.is_up() && state.gpg.shown().is_some() {
+        // A GPG key of an open vault is shown in place of its item's page, and a restore of one
+        // in place of the contents.
+        if state.contents.is_up() && state.gpg.is_up() {
             return Model::Gpg(faraday_gpg::Gpg::present(&state.gpg, view, show));
         }
         // The open vault's contents, once Unlock has kept it or View contents opened it.
@@ -92,7 +93,7 @@ pub fn way_back<'s>(
             show,
         ));
     }
-    if state.contents.is_up() && state.gpg.shown().is_some() {
+    if state.contents.is_up() && state.gpg.is_up() {
         return Some(way_back_to(
             to_vault(),
             Press::Gpg(faraday_gpg::Press::Back),

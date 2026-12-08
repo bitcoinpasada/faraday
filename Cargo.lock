@@ -2772,6 +2772,7 @@ dependencies = [
  "faraday-files",
  "faraday-kef",
  "faraday-keys",
+ "faraday-pgp",
  "faraday-psbt",
  "faraday-qr",
  "faraday-strings",

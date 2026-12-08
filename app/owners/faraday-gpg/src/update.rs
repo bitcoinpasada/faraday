@@ -1,13 +1,13 @@
 use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::shared::session::ReadFile;
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal};
+use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal, Put, PutRefusal};
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, FileId, Gate, Notice, Public, ScanFor, Ticket,
     View, vaults,
 };
 use faraday_keys::session::{Part, Reveal};
-use faraday_keys::vault::{VaultId, gpg_facts, gpg_field};
+use faraday_keys::vault::{IntoRecord, VaultId, gpg_facts, gpg_field};
 use faraday_pgp::{Armor, Reason, armor};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -17,6 +17,7 @@ use crate::fault::Fault;
 use crate::msg::Which;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
+use crate::sheet::Sheet;
 use crate::sign::{self, Page, Run};
 use crate::state::{Paperkey, Revoking};
 use crate::told::Told;
@@ -78,12 +79,7 @@ impl Feature for Gpg {
                 }
                 Effects::none()
             }
-            Msg::Choose(id, names) => {
-                let ticket = state.begins.begin();
-                Effects::none().change(ReadFile(id), (ticket, names), |(ticket, names), done| {
-                    Msg::Chosen(ticket, names, done.map_err(|_| ()))
-                })
-            }
+            Msg::Choose(id, names) => choose(state, id, names),
             Msg::Chosen(ticket, names, read) => {
                 if !state.begins.take(ticket) {
                     return Effects::none();
@@ -98,6 +94,20 @@ impl Feature for Gpg {
                 }
                 Effects::none()
             }
+            Msg::Sheet(names) => open_sheet(state, names, cx),
+            Msg::Peeked(ticket, id, read) => {
+                if let Some(sheet) = state.sheet.as_mut()
+                    && sheet.listing == ticket
+                    && sheet.pending.contains(&id)
+                {
+                    match read {
+                        Ok(bytes) => sheet.read(id, bytes.expose(), cx.view.session.inbox()),
+                        Err(()) => sheet.pending.retain(|p| *p != id),
+                    }
+                }
+                Effects::none()
+            }
+            Msg::Kept(ticket, done) => kept(state, ticket, done),
             Msg::Edited(which, done) => edited(state, which, done, cx),
             Msg::Placed(_) => Effects::none(),
             Msg::Listed(ticket, id, read) => listed(state, ticket, id, read, cx),
@@ -118,6 +128,8 @@ impl Feature for Gpg {
                 state.term = None;
                 state.revoking = None;
                 end_restore(state);
+                close_sheet(state);
+                state.kept = None;
             }
             // Secrets off the screen now; what was typed stays (the lines are held for the
             // person, not shown).
@@ -236,9 +248,12 @@ impl Feature for Gpg {
                     None
                 }
             }
-            Msg::Begin(..) | Msg::Choose(..) => view.mode.practice.then_some(Refusal::Practice),
+            Msg::Begin(..) | Msg::Choose(..) | Msg::Press(Press::Pick(_)) => {
+                view.mode.practice.then_some(Refusal::Practice)
+            }
             Msg::Press(
                 Press::Back
+                | Press::PickCancel
                 | Press::Tick(_)
                 | Press::TickAll
                 | Press::ShowText(_)
@@ -258,7 +273,10 @@ impl Feature for Gpg {
             | Msg::Chosen(..)
             | Msg::Listed(..)
             | Msg::Read(..)
-            | Msg::Put(..) => None,
+            | Msg::Put(..)
+            | Msg::Sheet(_)
+            | Msg::Peeked(..)
+            | Msg::Kept(..) => None,
         }
     }
 }
@@ -288,7 +306,9 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
         Press::Back => {
-            // As leaving the page: no paperkey, no signing page, no lines typed.
+            // As leaving the page: no paperkey, no signing page, no lines typed. A key's page
+            // goes back to its item's; a restore with no key shown only ends.
+            let was_key = state.shown.is_some();
             *state.paperkey = None;
             end_sign(state);
             state.begins.forget();
@@ -297,7 +317,26 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.term = None;
             state.revoking = None;
             end_restore(state);
-            Effects::none().out(Out::Back)
+            close_sheet(state);
+            state.kept = None;
+            if was_key {
+                Effects::none().out(Out::Back)
+            } else {
+                Effects::none()
+            }
+        }
+        Press::Pick(k) => {
+            let inbox = cx.view.session.inbox();
+            let Some(id) = state.sheet.as_ref().and_then(|sh| sh.file(k, inbox)) else {
+                return Effects::none();
+            };
+            close_sheet(state);
+            let names = std::mem::take(&mut state.names);
+            choose(state, id, names)
+        }
+        Press::PickCancel => {
+            close_sheet(state);
+            Effects::none()
         }
         Press::Eye => {
             if state.paperkey.is_some() {
@@ -841,9 +880,53 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
+/// A public key's file of Files was chosen: it is read, and the restore begins from it.
+fn choose(
+    state: &mut State,
+    id: FileId,
+    names: Vec<(VaultId, faraday_port::Text)>,
+) -> Effects<Msg, Out> {
+    let ticket = state.begins.begin();
+    Effects::none().change(ReadFile(id), (ticket, names), |(ticket, names), done| {
+        Msg::Chosen(ticket, names, done.map_err(|_| ()))
+    })
+}
+
+/// **Restore from a paperkey**: the sheet of Files' public keys comes up, each file Files reads
+/// as a GPG file read for it; a restore under way is left as it is until one is picked.
+fn open_sheet(
+    state: &mut State,
+    names: Vec<(VaultId, faraday_port::Text)>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    state.names = names;
+    state.kept = None;
+    let listing = state.peeks.begin();
+    let pending: Vec<FileId> = Sheet::files(cx.view.session.inbox()).collect();
+    let fx = pending.iter().fold(Effects::none(), |fx, id| {
+        fx.and(
+            Effects::none().change(ReadFile(*id), (listing, *id), |(listing, id), done| {
+                Msg::Peeked(listing, id, done.map_err(|_| ()))
+            }),
+        )
+    });
+    state.sheet = Some(Sheet {
+        listing,
+        pending,
+        rows: Vec::new(),
+    });
+    fx
+}
+
+fn close_sheet(state: &mut State) {
+    state.sheet = None;
+    state.peeks.forget();
+}
+
 /// A public key was chosen: the restore of its key begins, or why not.
 fn begin(state: &mut State, file: &[u8], names: Vec<(VaultId, faraday_port::Text)>) {
     end_restore(state);
+    state.kept = None;
     state.names = names;
     match Live::new(file) {
         Ok(live) => *state.restore = Some(live),
@@ -857,6 +940,35 @@ fn end_restore(state: &mut State) {
     }
     *state.restore = None;
     state.begin_fault = None;
+    // A save asked and not answered is no longer this restore's: its answer is dropped.
+    state.keeps.forget();
+    state.keeping = None;
+}
+
+/// The vault owner answered the save of the key restored. Kept: the lines are wiped and the
+/// restore ends, as `main` wiped them once the key was saved (`steps.rs:2427`), so a second
+/// press makes nothing. Not kept: the lines stay, and why is said under the button. An answer
+/// of another ticket (a restore ended or begun again since) is dropped.
+fn kept(state: &mut State, ticket: Ticket, done: Result<(), PutRefusal>) -> Effects<Msg, Out> {
+    if !state.keeps.take(ticket) {
+        return Effects::none();
+    }
+    let Some(vault) = state.keeping.take() else {
+        return Effects::none();
+    };
+    match done {
+        Ok(()) => {
+            let set_aside = state.restore.as_ref().map_or(0, |l| l.set_aside);
+            end_restore(state);
+            state.kept = Some((vault, set_aside));
+        }
+        Err(why) => {
+            if let Some(live) = state.restore.as_mut() {
+                live.refused = Some(Fault::NotKept(why, vault));
+            }
+        }
+    }
+    Effects::none()
 }
 
 fn typed_revoking(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -980,6 +1092,10 @@ fn make_revocation(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// `Restore::finish` costs. **Restore the key**: refused where an open vault holds the key
 /// already, saying which; else the key made from the lines, or why not, said under the button.
 fn restore(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // A save asked and not answered: a second press makes nothing.
+    if state.keeps.live() {
+        return Effects::none();
+    }
     let Some(live) = state.restore.as_mut() else {
         return Effects::none();
     };
@@ -994,12 +1110,37 @@ fn restore(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         live.refused = Some(Fault::InVault(id));
         return Effects::none();
     }
+    // Kept in the vault shown, else the first open one; with none open nothing is made.
+    let Some(vault) = cx
+        .view
+        .vaults
+        .current()
+        .filter(|v| store.ids().any(|id| id == *v))
+        .or_else(|| store.ids().next())
+    else {
+        live.refused = Some(Fault::NoVault);
+        return Effects::none();
+    };
     match live.finish(|set| set.finish(cx.compute)) {
-        // The key is out: the lines are wiped and the restore ends, as `main`'s flow wiped them
-        // once the key was made (`steps.rs:2427`), so a second press makes nothing.
+        // The key is made and asked to be kept; the lines stay until the vault owner answers.
         Some(restored) => {
-            end_restore(state);
-            Effects::none().out(Out::Restored(Box::new(restored)))
+            live.set_aside = restored.set_aside;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the key restored leaves its guard here, once, for the vault owner's Put into the vault it is restored into: the copy each vault takes of a key made (docs/GPG-PAPERKEY.md §6)"
+            )]
+            let record = (&restored.made.key).into_record();
+            let ticket = state.keeps.begin();
+            state.keeping = Some(vault);
+            Effects::none().change(
+                Put {
+                    vault: Some(vault),
+                    record,
+                    also: false,
+                },
+                ticket,
+                Msg::Kept,
+            )
         }
         None => Effects::none(),
     }

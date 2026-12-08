@@ -25,6 +25,7 @@ mod core_wallet;
 #[cfg(test)]
 mod device_own;
 mod explore_wheel;
+mod gpg_restore;
 mod held;
 mod krux_reads;
 mod lock_truth;
