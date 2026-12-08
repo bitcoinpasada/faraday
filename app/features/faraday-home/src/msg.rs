@@ -38,6 +38,10 @@ pub enum Out {
     FinishBackup(KeyId),
     /// Show one of the places the Pi's Home lists.
     Place(Place),
+    /// Lock, from the Pi's foot: the lock asks first where something would be lost.
+    Lock,
+    /// Power off, from the Pi's foot: the Power sheet opens.
+    PowerOff,
 }
 
 /// What a press on this feature's page sends.
@@ -60,6 +64,10 @@ pub enum Press {
     Place(Place),
     /// The Guide row of the Pi's Home.
     Guide,
+    /// The Lock button at the Pi's foot.
+    Lock,
+    /// The Power off button at the Pi's foot.
+    PowerOff,
 }
 
 /// The places the Pi's Home lists, in the panel's order.
@@ -69,6 +77,8 @@ pub enum Place {
     Wallets,
     /// The Check place.
     Check,
+    /// The Backups place, while a wallet is known.
+    Backups,
     /// The Files place.
     Files,
     /// The Vaults place.

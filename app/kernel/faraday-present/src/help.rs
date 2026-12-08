@@ -363,3 +363,36 @@ pub fn small_panel(view: &View<'_>) -> bool {
     faraday_templates::screen::nav_of(d.width, d.height, d.dpi, by)
         == faraday_templates::screen::Nav::Menu
 }
+
+/// Where Mode stands among Settings' cards (its first): the mode pill of the Pi's head opens
+/// Settings there (`Out::SettingsAt`).
+pub const MODE_CARD: u8 = 0;
+
+/// The Pi's Home's head (`docs/HOME.md` §1): the mark and the name with the app's word, and, off
+/// mainnet, the mode pill (Practice reads Practice, `docs/MODES.md` §3) whose press is
+/// `mode_press`. The pill opens Settings at its Mode card until the mode sheet takes it over.
+/// No receiver mark: none is attached on this build.
+pub fn head<'s, R: Pressed>(
+    view: &View<'_>,
+    show: &Show<'s>,
+    suffix: faraday_organisms::NameSuffix,
+    mode_press: R,
+) -> faraday_organisms::nav::HeadModel<'s, R> {
+    let s = show.strings();
+    let mode = &view.mode;
+    let pill = (mode.index() != 1).then(|| faraday_organisms::nav::ModePill {
+        label: Shown::plain(if mode.practice {
+            s.mode_demo
+        } else {
+            faraday_strings::network_name(mode.network)
+        }),
+        press: mode_press,
+        arrow: false,
+    });
+    faraday_organisms::nav::HeadModel {
+        suffix,
+        pill,
+        right: f32::MAX,
+        receiver: None,
+    }
+}

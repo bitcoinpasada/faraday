@@ -44,6 +44,15 @@ pub enum Msg {
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
 }
 
+impl Press {
+    /// Make a new wallet from the key whose fingerprint is `fp` (the session pane's compact box
+    /// asks it by the four bytes the session pane names a key by).
+    #[must_use]
+    pub fn from_key(fp: [u8; 4]) -> Press {
+        Press::FromKey(Fingerprint(fp))
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         Msg::Press(press)
@@ -75,6 +84,8 @@ pub enum Out {
     NewKey,
     /// Make a new wallet from a key held that no wallet held uses.
     CreateFromKey(Fingerprint),
+    /// A silent payments wallet's own page: Silent payments, opened on the wallet.
+    Silent(WalletId),
 }
 
 /// What a press on this feature's page sends.
@@ -87,6 +98,8 @@ pub enum Press {
     Make,
     /// Open a wallet's card on the Wallets page.
     Open(WalletId),
+    /// Open a silent payments wallet's page: its address, labels, scan key and `sp()` descriptor.
+    Silent(WalletId),
     /// Scan a key for the wallet shown.
     ScanKey,
     /// Restore an existing wallet.
