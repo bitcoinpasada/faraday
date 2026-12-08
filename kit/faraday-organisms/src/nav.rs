@@ -1128,6 +1128,10 @@ pub struct HeadModel<'s, A> {
     pub receiver: Option<(A, Shown<'s>)>,
 }
 
+/// Where the head's mark stands from the top of the window: the mode pill, which stands 2 above it,
+/// is centred in the top app bar's height.
+pub const HEAD_Y: f32 = (APP_BAR_H - MODE_PILL_HEIGHT) / 2.0 + 2.0;
+
 /// Draws the head at `y`, `w` wide, at the page's margin: the mark, the name fitted between them
 /// and the receiver's mark and the pill, which is left off where nothing is left of the name's room (the name then gives
 /// way to the mark alone).

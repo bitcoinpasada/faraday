@@ -494,6 +494,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         let window = self.window();
         self.compact = window.class() == faraday_tokens::dims::WindowClass::Compact;
         self.touch = faraday_tokens::dims::touch(window);
+        self.note_up = window.low() && !self.compact;
     }
 
     /// The window's class, read from the canvas as [`Ui::size_class`] reads it.
@@ -645,6 +646,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             target: h.target,
             press: lift(h.press),
             layer: h.layer,
+            beside: h.beside,
         }));
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
