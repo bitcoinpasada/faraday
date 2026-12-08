@@ -73,7 +73,7 @@ pub fn check(c: &Compute, text: &str) -> TextCheck {
 /// The text without the characters that show nothing and could split a
 /// word the checks read: a zero-width space, joiner or non-joiner, a word
 /// joiner, a byte order mark and a soft hyphen, or `None` when it has none.
-fn without_invisible(t: &str) -> Option<Text> {
+pub fn without_invisible(t: &str) -> Option<Text> {
     let hidden = |ch: char| {
         matches!(
             ch,

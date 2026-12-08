@@ -45,4 +45,6 @@ pub(crate) const SAMPLES_SHEET: Anchor = Anchor {
 };
 
 #[cfg(test)]
+mod marks_tests;
+#[cfg(test)]
 mod tests;
