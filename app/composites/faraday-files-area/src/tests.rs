@@ -2671,11 +2671,13 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
     let mut state = start(&TestView::device());
     sticks_changed(&mut state, &arrival);
     if own {
+        assert!(visit_presses(&state, &arrival).contains(&P::InAll), "In all is drawn");
         let _ = send(
             &mut state,
             &arrival,
             Msg::Press(Press::StickVisit(P::InAll)),
         );
+        assert!(visit_presses(&state, &arrival).contains(&P::In(0)), "the file's tick is drawn");
         let _ = send(
             &mut state,
             &arrival,

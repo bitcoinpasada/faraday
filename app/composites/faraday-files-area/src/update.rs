@@ -121,9 +121,10 @@ fn tell_reading(state: &mut State, cx: &Ctx<'_>) {
     );
 }
 
-/// Whether the visit's message is refused: Copy while the boot import's list is up (`main`'s
-/// `import_tile_up`: from the list's coming up until Later, another stick or the end of its
-/// reads, in a clean process), else the visit's own refusals.
+/// Whether the visit's message is refused: Import and Import and load (`Copy`, `CopyLoad`)
+/// while the boot import's list is up (`main`'s `import_tile_up`: from the list's coming up
+/// until Later, another stick or the end of its reads, in a clean process), else the visit's
+/// own refusals.
 fn visit_refuses(
     state: &State,
     msg: &faraday_stick_visit::Msg,
