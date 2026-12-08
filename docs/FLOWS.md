@@ -2198,9 +2198,10 @@ to pass.
 
 **Compare with the wallet app's** (decided here: kept, small). A text
 button on the Result, for a person who has a file or a QR code at hand.
-It opens one outlined text field (typing and a paste) with **Scan** and
-**From Files** beside it, and checks what is given against the account
-picked:
+It opens one outlined text field (typing and a paste) and under it one
+row of **Compare**, **Scan** and **From Files**; Enter in the field
+compares as **Compare** does and Escape closes it. It checks what is
+given against the account picked:
 
 - an extended public key in any spelling, with its origin: its public key
   and chain code against the Xpub row's, at the Xpub row's path. A key

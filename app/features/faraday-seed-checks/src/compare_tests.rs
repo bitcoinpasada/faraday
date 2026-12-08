@@ -8,7 +8,7 @@ use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::effects::ChangeReply;
 use faraday_kernel::session::{self, Compare, CompareSeed, Compared, Comparison, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Feature, FileId, FlowMsg, route};
+use faraday_kernel::{AtLock, FactsChanged, Feature, FileId, FlowMsg, Notice, route};
 use faraday_organisms::Offered;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
@@ -20,7 +20,7 @@ use faraday_text::secret::SecretText;
 use crate::account::Account;
 use crate::flow::step;
 use crate::screen_tests::{drawn, fact, tap};
-use crate::tests::{Begun, blank, press, resulted, send};
+use crate::tests::{Begun, blank, resulted, send};
 use crate::{Field, Msg, Out, Own, Press, SeedChecks, State};
 
 const ABOUT: &str =
@@ -54,6 +54,36 @@ fn tap_fx(s: &mut State, v: &TestView, label: &str) -> Seen<Msg, Out> {
         Some(_) => panic!("{label} is drawn but not offered"),
         None => panic!("no control {label} on the screen"),
     }
+}
+
+/// Presses what the screen labels `label` where it is offered; how many changes went.
+fn sent_by(s: &mut State, v: &TestView, label: &str) -> usize {
+    let found = drawn(s, v).controls.into_iter().find(|(l, _)| l == label);
+    match found {
+        Some((_, Offered::Yes(p))) => seen(route::<SeedChecks>(s, Msg::from(p), &v.ctx()))
+            .changes
+            .len(),
+        Some(_) => 0,
+        None => panic!("no control {label} on the screen"),
+    }
+}
+
+/// Presses the drawn hit of the page's own whose press `is`, on the small panel (the step's pick,
+/// which the template draws).
+fn press_drawn(s: &mut State, v: &TestView, is: impl Fn(&Press) -> bool) -> Seen<Msg, Out> {
+    let found = v.showing(|view, show| {
+        let model = <SeedChecks as faraday_present::Present>::present(s, view, show);
+        faraday_app_test::hits_of((480, 640), |ui| {
+            <SeedChecks as faraday_present::Page>::draw(&model, ui);
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .find(|p| matches!(p, FlowPress::Own(own) if is(own)))
+    });
+    let Some(p) = found else {
+        panic!("the press is not drawn");
+    };
+    seen(route::<SeedChecks>(s, Msg::from(p), &v.ctx()))
 }
 
 /// The Result of BIP-84's account with the compare open, `text` typed in its field.
@@ -185,14 +215,9 @@ fn a_compare_out_holds_the_result_until_its_answer() {
     let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
     assert_eq!(sent.0.text.as_str(), BIP84_RECEIVE);
     assert!(!s.holds().kept, "the check left the flow");
-    assert!(
-        seen(<SeedChecks as Feature>::update(
-            &mut s,
-            Msg::Own(Own::Press(Press::Keep)),
-            &v.ctx()
-        ))
-        .changes
-        .is_empty(),
+    assert_eq!(
+        sent_by(&mut s, &v, EN.seed_check_keep),
+        0,
         "Keep sends nothing while the check is away"
     );
     let _ = tap(&mut s, &v, EN.seed_check_another_account);
@@ -216,11 +241,7 @@ fn a_compare_out_holds_the_result_until_its_answer() {
             .iter()
             .any(|h| h == "Receive address 0 · m/84h/0h/0h/0/0")
     );
-    let keep = seen(<SeedChecks as Feature>::update(
-        &mut s,
-        Msg::Own(Own::Press(Press::Keep)),
-        &v.ctx(),
-    ));
+    let keep = tap_fx(&mut s, &v, EN.seed_check_keep);
     assert_eq!(keep.changes.len(), 1, "Keep works again");
 }
 
@@ -396,7 +417,7 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
     let master: Xpriv = row[3].as_str().unwrap().parse().unwrap();
     let published = master.fingerprint(&Secp256k1::new()).to_string();
 
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = blank(&v);
     send(
         &mut s,
@@ -408,13 +429,21 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
     );
     assert!(tap(&mut s, &v, EN.seed_check_add_passphrase));
     keys(&mut s, &v, Field::Pass, "TREZOR", KeyBy::Screen);
-    press(
-        &mut s,
-        Press::Pass(faraday_pass_field::Press::Box(
-            faraday_pass_field::Which::Again,
-        )),
-        &v,
-    );
+    // The second box of the pair, pressed as the card draws it.
+    let again = v.showing(|view, show| {
+        faraday_present::ShowFlow::card(s.inner(), view, show)
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                faraday_organisms::content::Block::Pass(m) => Some(m.press.clone()),
+                _ => None,
+            })
+            .nth(1)
+    });
+    let Some(Offered::Yes(again)) = again else {
+        panic!("the second passphrase box is drawn and offered");
+    };
+    let _ = seen(route::<SeedChecks>(&mut s, Msg::from(again), &v.ctx()));
     keys(&mut s, &v, Field::Pass, "TREZOR", KeyBy::Screen);
     assert!(tap(&mut s, &v, EN.seed_check_use_passphrase));
     assert!(tap(&mut s, &v, EN.explore_native_segwit));
@@ -459,4 +488,138 @@ fn another_path_typed_gives_its_published_account() {
     assert_eq!(fact(&d, EN.seed_check_path), Some("m/84h/0h/0h"));
     assert_eq!(fact(&d, EN.seed_check_xpub), Some(BIP84_ZPUB));
     assert_eq!(fact(&d, EN.seed_check_receive), Some(BIP84_RECEIVE));
+}
+
+/// Invariant: Escape typed in the compare's field closes the compare: no field is drawn, nothing goes to the session, nothing typed is held and the check stays in the flow.
+/// Regression: Escape leaves the field and its value drawn, or sends the value as Enter does.
+/// Owner: app
+#[test]
+fn escape_in_the_field_closes_the_compare_and_sends_nothing() {
+    let v = TestView::device();
+    let mut s = comparing(&v, BIP84_RECEIVE);
+    let fx = key(&mut s, &v, Field::Compare, Key::Escape, KeyBy::Hardware);
+    assert!(fx.changes.is_empty(), "nothing is sent");
+    assert_eq!(field(&s, &v), None);
+    assert!(!s.holds().typed);
+    assert!(s.holds().kept, "the check stays in the flow");
+}
+
+/// A stick arriving, as the kernel tells the flow of it.
+fn stick_arrives(s: &mut State, stick: &TestView) {
+    AtLock::stick_arrived(s);
+    let _ = seen(<SeedChecks as Feature>::notice(
+        s,
+        &Notice::Facts(FactsChanged::Sticks),
+        &stick.ctx(),
+    ));
+}
+
+/// Invariant: A stick arriving takes the value typed in the compare's field with the rest of what was typed: no field is drawn and nothing typed is held; a compare out when it arrives still gives the check back on its answer, and the Result goes on.
+/// Regression: A value typed or pasted in the field stays on the screen after a stick arrives, or the check of a compare out is lost with the field.
+/// Owner: app
+#[test]
+fn a_stick_arriving_takes_the_compares_value() {
+    let v = TestView::device();
+    let stick = TestView::device().with_stick_attached();
+    let mut s = comparing(&v, BIP84_RECEIVE);
+    assert!(s.holds().typed);
+    stick_arrives(&mut s, &stick);
+    assert_eq!(field(&s, &stick), None);
+    assert!(!s.holds().typed);
+
+    let mut s = comparing(&v, BIP84_RECEIVE);
+    let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
+    stick_arrives(&mut s, &stick);
+    assert_eq!(field(&s, &stick), None);
+    answer(&mut s, &stick, sent, Compared::Matches(None), true);
+    assert!(s.holds().kept, "the check is held again");
+    assert_eq!(s.flow().map(|f| f.open), Some(step::RESULT));
+    assert!(tap(&mut s, &stick, EN.seed_check_compare));
+    assert_eq!(field(&s, &stick).as_deref(), Some(""), "the compare opens again");
+}
+
+/// Invariant: After an answer is drawn, Another account then a new account, or Back then the same account, opens a Result with no compare field and no answer line.
+/// Regression: The new Result opens with the old value and "Matches" drawn under it, for an account that was never compared.
+/// Owner: app
+#[test]
+fn a_new_result_has_no_compare_or_answer() {
+    let v = TestView::device();
+    let answered = |v: &TestView| {
+        let mut s = comparing(v, BIP84_RECEIVE);
+        let sent = compare_sent(tap_fx(&mut s, v, EN.seed_check_compare_go));
+        answer(&mut s, v, sent, Compared::Matches(None), true);
+        assert_eq!(drawn(&s, v).good, vec![EN.seed_check_matches.to_owned()]);
+        s
+    };
+
+    let mut s = answered(&v);
+    assert!(tap(&mut s, &v, EN.seed_check_another_account));
+    assert!(tap(&mut s, &v, Account::Taproot.name()));
+    assert_eq!(s.flow().map(|f| f.open), Some(step::RESULT));
+    assert_eq!(field(&s, &v), None);
+    assert!(drawn(&s, &v).good.is_empty());
+
+    let mut s = answered(&v);
+    assert!(<SeedChecks as Feature>::refuses(&s, &FlowMsg::Back, &v.ctx().view).is_none());
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!(s.flow().map(|f| f.open), Some(step::ACCOUNT));
+    assert!(tap(&mut s, &v, Account::NativeSegwit.name()));
+    assert_eq!(s.flow().map(|f| f.open), Some(step::RESULT));
+    assert_eq!(field(&s, &v), None);
+    assert!(drawn(&s, &v).good.is_empty());
+}
+
+/// Invariant: A file pressed in From Files and answered after Enter sent the value typed does not replace it: the field keeps the value compared, and the answer drawn under it is that value's.
+/// Regression: The file's late text replaces the field while the typed value's answer is drawn under it, a verdict for a value that was never compared.
+/// Owner: app
+#[test]
+fn a_file_answered_after_a_compare_was_sent_does_not_replace_it() {
+    let v = TestView::device().with_inbox_file("wallet.txt", FileKind::Wallet);
+    let mut s = comparing(&v, BIP84_RECEIVE);
+    assert!(tap(&mut s, &v, EN.seed_check_compare_files));
+    let mut fx = press_drawn(&mut s, &v, |p| matches!(p, Press::CompareFile(_)));
+    assert_eq!(fx.changes.len(), 1);
+    let (_, file_reply) = changed(fx.changes.remove(0));
+    let sent = compare_sent(key(&mut s, &v, Field::Compare, Key::Enter, KeyBy::Hardware));
+    assert_eq!(sent.0.text.as_str(), BIP84_RECEIVE);
+    let msg = file_reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(
+        format!("[73c5da0a/84h/0h/0h]{BIP84_ZPUB}\n").into_bytes(),
+    )))))
+    .0;
+    send(&mut s, msg, &v);
+    assert_eq!(field(&s, &v).as_deref(), Some(BIP84_RECEIVE));
+    answer(
+        &mut s,
+        &v,
+        sent,
+        Compared::Matches(Some(Text::of("Receive address 0 · m/84h/0h/0h/0/0"))),
+        true,
+    );
+    assert_eq!(field(&s, &v).as_deref(), Some(BIP84_RECEIVE));
+    assert_eq!(drawn(&s, &v).good, vec![EN.seed_check_matches.to_owned()]);
+}
+
+/// Invariant: The compare's Scan, pressed where it is drawn, asks the scanner for anything, and what the scanner reads (a camera's code or a paste, both handed on as the same scan answer) goes into the compare's field and is compared at once, not read as the Seed card's words.
+/// Regression: A value scanned or pasted after the compare's Scan is taken as a seed scan, or dropped, so it is never compared.
+/// Owner: app
+#[test]
+fn what_the_compares_scan_reads_is_compared() {
+    let v = TestView::device();
+    let mut s = comparing(&v, "");
+    let fx = tap_fx(&mut s, &v, EN.seed_check_compare_scan);
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Any)]
+    ));
+    let fx = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::Own(Own::Scanned {
+            words: SecretText::of(BIP84_RECEIVE),
+            passphrase: SecretText::new(),
+        }),
+        &v.ctx(),
+    ));
+    let (c, _) = compare_sent(fx);
+    assert_eq!(c.text.as_str(), BIP84_RECEIVE);
+    assert_eq!(field(&s, &v).as_deref(), Some(BIP84_RECEIVE));
 }

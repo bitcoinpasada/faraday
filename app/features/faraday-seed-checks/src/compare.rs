@@ -152,6 +152,9 @@ pub(crate) fn send(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
         cosigner: m.cosigner,
         text,
     };
+    // A file asked for and not yet read is no longer the value: its late answer cannot replace
+    // the one just sent.
+    f.taking.forget();
     let ticket = f.comparing.begin();
     none().change(change, ticket, |ticket, done| {
         FlowMsg::Own(Own::Compared { ticket, done })
