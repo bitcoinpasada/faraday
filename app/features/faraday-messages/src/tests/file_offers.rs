@@ -28,9 +28,9 @@ fn read_text(flow: &mut SignFlow, cx: &Ctx<'_>, bytes: Vec<u8>) {
     let mut asked = seen(flow.own(SignOwn::File(FileId::minted(9)), cx));
     assert!(flow.running(), "the flow waits for the read");
     let (_, reply) = changed(asked.changes.remove(0));
-    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(Bytes::new(
-        bytes,
-    )))));
+    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(
+        Bytes::new(bytes),
+    ))));
     let FlowMsg::Own(own) = msg else {
         panic!("the read's answer is the flow's own message")
     };

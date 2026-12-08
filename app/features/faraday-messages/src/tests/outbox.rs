@@ -215,9 +215,9 @@ fn read_file(flow: &mut CheckFlow, cx: &Ctx<'_>, bytes: Vec<u8>) {
     let mut asked = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
     assert!(flow.reading());
     let (_, reply) = changed(asked.changes.remove(0));
-    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(Bytes::new(
-        bytes,
-    )))));
+    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(
+        Bytes::new(bytes),
+    ))));
     let FlowMsg::Own(own) = msg else {
         panic!("the read's answer is the flow's own message")
     };
