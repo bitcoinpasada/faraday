@@ -107,6 +107,9 @@ fn pub_line(home: &Path, now: u32) -> String {
         .to_string()
 }
 
+/// Invariant: GnuPG imports Faraday's certificate with both keys and the user ID, verifies its SHA-256 and SHA-512 signatures and refuses them over other data, and takes its revocation.
+/// Regression: Faraday writes a certificate, signature or revocation GnuPG refuses or reads otherwise.
+/// Owner: domain
 #[test]
 fn gnupg_takes_the_certificate_signatures_and_revocation() {
     let home = scratch("gpg");
@@ -177,6 +180,9 @@ fn gnupg_takes_the_certificate_signatures_and_revocation() {
     assert!(pub_line(&home, MADE + 3600).starts_with("pub:r:"));
 }
 
+/// Invariant: GnuPG verifies a Faraday signature whose r or s starts with a zero byte and is written as a shorter MPI.
+/// Regression: A signature with a leading zero byte is written with a wrong MPI length, so GnuPG refuses it now and then.
+/// Owner: domain
 /// Signatures whose r or s begins with a zero byte are written with a
 /// shorter MPI: GnuPG must still verify them.
 #[test]
@@ -229,6 +235,9 @@ fn a_signature_whose_r_or_s_starts_with_a_zero_byte_verifies() {
     );
 }
 
+/// Invariant: GnuPG sees a Faraday key expire at the end of its term and be valid again, subkey with it, once a certificate renewed later is imported.
+/// Regression: A key's expiry is written from another time, or a renewal leaves it expired.
+/// Owner: domain
 /// A key past its term is expired to GnuPG; a certificate renewed later,
 /// with the term counted from then, makes it valid again, as `gpg
 /// --quick-set-expire` does.
@@ -274,6 +283,9 @@ fn gnupg_sees_a_key_expire_and_be_renewed() {
     );
 }
 
+/// Invariant: A revocation file Faraday writes is laid out as GnuPG's, and GnuPG refuses it until the colon before its block is removed, then revokes the key.
+/// Regression: GPG revocation certificates were written to the stick at Make, and exported not as GnuPG does (main bd1a3959d)
+/// Owner: domain
 /// The file layout GnuPG 2.4 writes for `openpgp-revocs.d/<FPR>.rev`: its
 /// colon keeps `gpg --import` from taking it until a person removes it.
 #[test]
@@ -303,6 +315,9 @@ fn gnupg_refuses_a_rev_file_until_its_colon_is_removed() {
     assert!(pub_line(&home, MADE + 3600).starts_with("pub:r:"));
 }
 
+/// Invariant: A revocation file lists the key, its fingerprint and each user ID before the colon as GnuPG lists them.
+/// Regression: The text before the colon names the key otherwise than GnuPG, so a person cannot tell which key it revokes.
+/// Owner: domain
 /// A key made by Faraday and one made by GnuPG list the same way: the
 /// text before the colon, lines for the key and each user ID.
 #[test]
@@ -316,6 +331,9 @@ fn the_rev_file_lists_the_key_as_gnupg_does() {
     assert!(file.contains(&want), "{}", &*file);
 }
 
+/// Invariant: paperkey prints the same lines as Faraday's own paper copy of the secret key, short MPIs included.
+/// Regression: Faraday's paper copy differs from paperkey's, so it cannot be restored with paperkey.
+/// Owner: domain
 #[test]
 fn paperkey_prints_the_same_lines() {
     let paperkey = std::env::var("FARADAY_PAPERKEY").unwrap_or_else(|_| "paperkey".to_string());
@@ -355,6 +373,9 @@ fn paperkey_prints_the_same_lines() {
     }
 }
 
+/// Invariant: GnuPG's own exported public key and detached signature read as public, while its exported secret key and its own revocation file do not, and its secret key is not taken as Faraday's.
+/// Regression: Another tool's public key or signature is asked about as a secret, or its secret key or revocation is called public.
+/// Owner: domain
 #[test]
 fn what_gnupg_writes_reads_as_public_and_its_secret_key_does_not() {
     let home = scratch("gpg-armor");
@@ -423,6 +444,9 @@ fn what_gnupg_writes_reads_as_public_and_its_secret_key_does_not() {
     assert_eq!(read_public_armor(&rev), None);
 }
 
+/// Invariant: GnuPG imports Faraday's armoured secret key under its fingerprint, and Faraday reads the same armour back to the same key.
+/// Regression: The armoured secret key is written in a form GnuPG refuses or Faraday does not read back.
+/// Owner: domain
 #[test]
 fn gnupg_imports_the_armoured_secret_key_and_it_reads_back() {
     let home = scratch("gpg-secret");

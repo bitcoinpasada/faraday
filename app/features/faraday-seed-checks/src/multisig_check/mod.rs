@@ -6,6 +6,8 @@
 
 mod judge;
 
+use faraday_bip::bitcoin::NetworkKind;
+use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_keys::Keys;
@@ -35,6 +37,21 @@ pub fn is_setup(policy: Option<&WalletPolicy>) -> bool {
     policy.is_some_and(|p| p.keys().len() > 1)
 }
 
+/// Costs what `faraday_intake::secret_text` costs, once for the text and once for each piece of
+/// it the length of a WIF key. Whether the setup's text holds a secret: a seed's words, an
+/// extended private key, a WIF key among its keys, or another wallet's file with a secret beside
+/// its public keys. A setup that does is refused.
+#[must_use]
+pub fn holds_secret(c: &Compute, text: &str) -> bool {
+    holds_private_key(text)
+        || faraday_intake::secret_text(c, text).is_some()
+        || faraday_intake::wallet::holds_secret(text)
+        || text
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .filter(|t| matches!(t.len(), 51 | 52))
+            .any(|t| faraday_intake::secret_text(c, t).is_some())
+}
+
 /// Whether the text holds an extended private key: a setup that does is refused.
 #[must_use]
 pub fn holds_private_key(text: &str) -> bool {
@@ -47,8 +64,8 @@ pub fn holds_private_key(text: &str) -> bool {
 
 /// The line a setup's text is refused with before it is read, if it is: a private key in it.
 #[must_use]
-pub fn refused_text(text: &str) -> Option<Text> {
-    holds_private_key(text).then(|| Text::of(EN.mscheck_private))
+pub fn refused_text(c: &Compute, text: &str) -> Option<Text> {
+    holds_secret(c, text).then(|| Text::of(EN.mscheck_private))
 }
 
 /// The line for a setup that is not a wallet of several keys.
@@ -58,10 +75,12 @@ pub fn one_key() -> Text {
 }
 
 /// Costs a read of the text, its checksum, its quorum and a derivation of each key. Reads `text`
-/// as a wallet of several keys, or gives the line why it is refused: a private key, a descriptor
-/// checksum that fails, a text that is not a wallet, one key alone.
-pub fn check_text(c: &Compute, text: &str) -> Result<WalletPolicy, Text> {
-    if let Some(line) = refused_text(text) {
+/// as a wallet of several keys on `network`, or gives the line why it is refused: a secret, a
+/// descriptor checksum that fails, a text that is not a wallet (Files' reader's own line: a key
+/// without its origin, a BIP 129 record whose address is not its wallet's), one key alone, a
+/// wallet of another network.
+pub fn check_text(c: &Compute, text: &str, network: Network) -> Result<WalletPolicy, Text> {
+    if let Some(line) = refused_text(c, text) {
         return Err(line);
     }
     let trimmed = text.trim();
@@ -75,6 +94,14 @@ pub fn check_text(c: &Compute, text: &str) -> Result<WalletPolicy, Text> {
     let policy = faraday_intake::wallet::read_wallet(c, text).map_err(|e| e.text())?;
     if !is_setup(Some(&policy)) {
         return Err(one_key());
+    }
+    let main = network == Network::Mainnet;
+    if policy
+        .keys()
+        .iter()
+        .any(|k| (k.network_kind() == NetworkKind::Main) != main)
+    {
+        return Err(Text::of(EN.seed_check_compare_network));
     }
     Ok(policy)
 }

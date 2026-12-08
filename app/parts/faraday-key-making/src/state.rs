@@ -17,6 +17,9 @@ use crate::way::{MEMBERS, Way};
 /// The word counts on offer, in the order the Length card lists them.
 pub const COUNTS: [u8; 5] = faraday_entropy::WORD_COUNTS;
 
+/// The counts a slot's card offers, 12 words and 24 (F282): Make a new wallet's Keys card.
+pub const CARD_COUNTS: [u8; 2] = [12, 24];
+
 /// The last thing worth saying about an entry; the owner words it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Note {

@@ -101,8 +101,8 @@ impl From<Ending> for Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The ways in to the key: the words, which open the word grid, and the scan of a SeedQR. The
-    /// other forms are not built.
+    /// The ways in: on the Seed card the words, which open the word grid, and the scan of a
+    /// SeedQR (the other forms are not built); on the Setup card the scan of a setup.
     Ways(ways::Press),
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),

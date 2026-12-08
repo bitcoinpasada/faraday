@@ -121,6 +121,13 @@ pub fn draw<A: Pressed>(
         } else {
             GAP_SMALL
         };
+        let bh = ui.button_height(BUTTON_H);
+        let tall = h + 2.0 * pad + if r.action.is_some() { bh } else { 0.0 };
+        // A row out of view is passed over, its height alone counted.
+        if !ui.shows(cy, tall) {
+            cy += tall;
+            continue;
+        }
         ui.offered(&r.offered, |ui, press, _| {
             if let Some(a) = press {
                 ui.press_box(x, cy, width, h + 2.0 * pad, a);
@@ -152,7 +159,6 @@ pub fn draw<A: Pressed>(
         }
         cy += h + 2.0 * pad;
         if let Some(b) = &r.action {
-            let bh = ui.button_height(BUTTON_H);
             faraday_atoms::button::draw(b, ui, (x, cy - pad, None, bh));
             cy += bh;
         }

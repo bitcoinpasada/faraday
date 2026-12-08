@@ -29,6 +29,12 @@ pub enum Msg {
     /// The visit's last stick went (the device's `Out::Pulled`): the flow page kept is shown
     /// again, while Files is still shown.
     Pulled,
+    /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
+    /// to go back to, and Settings is shown (F63).
+    SetTimeAndBack,
+    /// Set the time is done (`Top::SetTimeDone`): the page kept by `SetTimeAndBack` is shown
+    /// again, while Settings is still shown.
+    SetTimeDone,
 }
 
 impl From<AppPress> for Msg {

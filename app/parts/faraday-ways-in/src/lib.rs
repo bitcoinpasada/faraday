@@ -3,7 +3,7 @@
 //! owner's `present`, and `AtLock` for `State`.
 //!
 //! Each opener (Add a key, My seed makes my wallet, Check a signer, Spend's sign card, Restore's
-//! slot, Check's backup menu, Convert's source) names which key forms it takes and which it shows
+//! slot, Check's backup menu, Convert's source, Check a multisig setup's Setup card) names which key forms it takes and which it shows
 //! first; the rest are under Other forms. The part holds the form being typed and the word grid
 //! under it.
 
@@ -22,8 +22,8 @@ mod update;
 use faraday_forms::Form;
 
 pub use opener::{
-    ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, Opener, Opening, RESTORE_SLOT,
-    SEED_MAKES_WALLET, SPEND_SIGN, Way,
+    ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, MULTISIG_SETUP, Opener, Opening,
+    RESTORE_SLOT, SEED_MAKES_WALLET, SPEND_SIGN, Way,
 };
 pub use slot::{KeyAt, Refusal as SlotRefusal, SlotKey, Wants};
 pub use state::State;

@@ -367,8 +367,8 @@ impl ShowFlow for Bip85 {
             ],
         );
         Some(Question {
-            head: s.bip85_record_head,
-            line,
+            head: Line::Fixed(s.bip85_record_head),
+            lines: vec![line],
             answers: vec![
                 (s.bip85_record_no, Press::Record(false)),
                 (s.bip85_record_yes, Press::Record(true)),
