@@ -29,7 +29,7 @@ pub struct Hit<R> {
     /// applies, it is as large as the screen leaves it.
     pub beside: bool,
     /// Whether a clip or a surface drawn over it cut the control itself short: a control cut
-    /// off by what covers it, or stopped from growing to the floor by the clip, cannot be larger, so the touch-target walk leaves it out.
+    /// off by what covers it cannot be larger, so the touch-target walk leaves it out.
     pub cut: bool,
 }
 
@@ -320,12 +320,9 @@ impl<A: Pressed> Ui<'_, A> {
             if r.is_empty() {
                 dropped.push(k);
             } else {
-                // The clip stopping the target's growth counts as the clip cutting the
-                // control: it cannot be larger than the clip lets it be (M3-CHECKS 2.2).
-                let target = self.hits[k].target.intersect(&clip);
-                self.hits[k].cut |= r != self.hits[k].rect || target != self.hits[k].target;
+                self.hits[k].cut |= r != self.hits[k].rect;
                 self.hits[k].rect = r;
-                self.hits[k].target = target;
+                self.hits[k].target = self.hits[k].target.intersect(&clip);
             }
             k += 1;
         }
@@ -406,12 +403,6 @@ impl<A: Pressed> Ui<'_, A> {
         let gw = (floor - drawn.w).max(0);
         let gh = (floor - drawn.h).max(0);
         let mut target = self.grown(drawn, clip);
-        // The clip stopping the target's growth counts as the clip cutting the control: it
-        // cannot be larger than the clip lets it be (M3-CHECKS 2.2).
-        let free = Rect::new(-1 << 20, -1 << 20, 1 << 21, 1 << 21);
-        if target != self.grown(drawn, free) {
-            self.hits[at].cut = true;
-        }
         if gw > 0 || gh > 0 {
             for &i in before {
                 let before = &mut self.hits[i];
@@ -432,13 +423,18 @@ impl<A: Pressed> Ui<'_, A> {
         let floor = self.px(self.touch);
         let gw = (floor - drawn.w).max(0);
         let gh = (floor - drawn.h).max(0);
-        Rect::new(
-            drawn.x - gw / 2,
-            drawn.y - gh / 2,
-            drawn.w + gw,
-            drawn.h + gh,
-        )
-        .intersect(&clip)
+        let mut x = drawn.x - gw / 2;
+        let mut y = drawn.y - gh / 2;
+        // Where the clip stops the growth on one side (a button at a card's foot), the target
+        // takes the room on the other side, so it still reaches the floor inside the clip.
+        let (w, h) = (drawn.w + gw, drawn.h + gh);
+        if w <= clip.w {
+            x = x.min(clip.right() - w).max(clip.x);
+        }
+        if h <= clip.h {
+            y = y.min(clip.bottom() - h).max(clip.y);
+        }
+        Rect::new(x, y, w, h).intersect(&clip)
     }
 
     /// Records the press region of a dimmed control the app answers: no layer, no ring and no
@@ -692,33 +688,17 @@ mod tests {
         assert_eq!(cut(P(2)), Some(true));
     }
 
-    /// Invariant: A control whole inside a clip that stops its target growing to the floor is marked cut.
-    /// Regression: The last button of a card, its target held by the card's clip, counts under the floor in the touch walk and Create's action cannot leave the ratchet.
+    /// Invariant: A button at the foot of its clip has a target that still reaches the touch floor, grown inward where the clip stops it outward.
+    /// Regression: The last button of a card at 480x640 has a target under the floor the finger meets, and the touch walk reports it.
     /// Owner: kit
     #[test]
-    fn a_target_the_clip_stops_growing_marks_its_control_cut() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            let mark = ui.presses_mark();
-            ui.button(10.0, 10.0, Some(80.0), 30.0, "Last", Look::Secondary, P(1));
-            ui.clip_presses_since(mark, Rect::new(0, 0, 160, 40));
-        });
-        let hit = out.hits.iter().find(|h| h.press == P(1)).unwrap();
-        assert!(hit.cut);
-    }
-
-    /// Invariant: A button drawn whole at the canvas's foot, its target stopped there from growing to the floor, is marked cut; one with room to grow is not.
-    /// Regression: The last button of a pane, its growth held by the pane's clip, counts under the floor in the touch walk and Create's action stays in the ratchet.
-    /// Owner: kit
-    #[test]
-    fn a_button_at_the_foot_its_target_cannot_grow_past_is_marked_cut() {
+    fn a_button_at_the_foot_of_its_clip_has_a_target_at_the_floor() {
         let mut c = crate::ui::testing::canvas_sized(160, (200, 100));
         let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.button(10.0, 10.0, Some(80.0), 30.0, "Room", Look::Secondary, P(1));
             ui.button(10.0, 70.0, Some(80.0), 30.0, "Foot", Look::Secondary, P(2));
         });
-        let cut = |p: P| out.hits.iter().find(|h| h.press == p).map(|h| h.cut);
-        assert_eq!(cut(P(1)), Some(false));
-        assert_eq!(cut(P(2)), Some(true));
+        let hit = out.hits.iter().find(|h| h.press == P(2)).unwrap();
+        assert!(hit.target.h >= 48, "{:?}", hit.target);
+        assert!(hit.target.bottom() <= 100);
     }
 }
