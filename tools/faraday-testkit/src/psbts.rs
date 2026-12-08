@@ -267,7 +267,25 @@ pub(crate) fn cosigned_on(kit: &TestWallet, n: usize, network: Network) -> Resul
     let policy =
         WalletPolicy::parse_any(&c, &kit.descriptor).map_err(|e| text!("{}: {e:?}", kit.id))?;
     let master = master_on(n, network)?;
-    let refs = faraday_keys::psbt::key_refs(&c, &[&master]);
+    // The multisig accounts the test wallets use (BIP-45, and BIP-48 script types 1 to 3): the
+    // device works out the keys of a registered wallet's own paths (`KeyRef::extra`), and a script
+    // of several keys is signed only for a registered wallet whose script it is.
+    let coin = network.coin_type();
+    let mut extra = Vec::new();
+    for path in [
+        format!("m/45'/{coin}'/0'"),
+        format!("m/48'/{coin}'/0'/1'"),
+        format!("m/48'/{coin}'/0'/2'"),
+        format!("m/48'/{coin}'/0'/3'"),
+    ] {
+        let path: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
+        let xpub = master.derive(&c, &path).to_xpub(&c);
+        extra.push((path, xpub));
+    }
+    let refs: Vec<_> = faraday_keys::psbt::key_refs(&c, &[&master])
+        .into_iter()
+        .map(|r| r.with_extra(extra.clone()))
+        .collect();
     let policies = [policy];
     let context = faraday_psbt::Context {
         network,
