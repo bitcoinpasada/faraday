@@ -54,8 +54,7 @@ impl Msg {
         match press {
             Press::Device(p) => Msg::Device(p.into()),
             Press::Strip(p) => Msg::Strip(p.into()),
-            // Nothing opens Transfer in this build, so no press of it exists.
-            Press::Transfer(p) => match p {},
+            Press::Transfer(p) => Msg::Transfer(p.into()),
             Press::Open(page) => Msg::Open(page),
             Press::Power => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
                 faraday_power::Which::Power,
