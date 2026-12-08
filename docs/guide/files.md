@@ -1,7 +1,6 @@
 # Files
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Files`
 **Key:** files
 **Words:** inbox, for-the-stick, stick-visit, vault, psbt, lock

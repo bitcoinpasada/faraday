@@ -95,8 +95,8 @@ The 0.1.1 desktop app needs glibc 2.43 (checked 2026-10-12: `objdump
 Ubuntu 24.04 (2.39) and Debian 12 (2.36) do not have. The Starter is
 built in a pinned container against
 glibc 2.31 (Debian 11), so one x86_64 file runs on Ubuntu 20.04 and
-later, Debian 11 and later, Fedora 32 and later, and Arch. This is the
-`just faraday-linux-bin` the README said was not set up (built:
+later, Debian 11 and later, Fedora 32 and later, and Arch. This is main's
+`faraday-linux-bin` recipe the README said was not set up (built:
 `faraday/build/linux/`; Debian 11 has reached end of life, so the
 container takes its packages from `archive.debian.org`). Every other
 library the apps use at run time (X11 or Wayland, xkbcommon) is loaded
@@ -145,7 +145,7 @@ a temporary file.
 
 **The image list and where it is built** (orchestrator, 2026-10-12;
 changed when the Starter stopped carrying images). A release is staged in
-two passes. The first, `just faraday-release-stage`, stages the plain
+two passes. The first, main's `faraday-release-stage` recipe, stages the plain
 files, `IMAGES` among them, in the folder that is uploaded. `IMAGES` is
 plain text: a first line `# Faraday X.Y.Z images, commit <full hash>`,
 then one line per image, its nine fields separated by one tab
@@ -237,10 +237,10 @@ samples compiled in (F126, §5.3).
   same audited-unsafe rules as the Unix pair; the window is a GUI
   program (no console) whose `.exe` carries the icon, the version and an
   `asInvoker` manifest, from the same code as the Starter's
-  (`faraday/build/windows/resources.rs`); and `just faraday-windows-bin
-  build out/windows out/build/run faraday-demo faraday` builds it
-  into `out/windows/faraday.exe` through the same checks as the Starter
-  (the default arguments build the Starter). Both programs map no library from their own folder at start:
+  (`build/windows/resources.rs`); and `just faraday-windows-bin` builds it
+  into `out/windows/faraday-demo.exe` through the same checks as the Starter
+  (on `main` the default arguments built the Starter; on `next` they build
+  Faraday Demo until the Starter's root is built). Both programs map no library from their own folder at start:
   their static imports are KnownDLLs and API sets only. `uxtheme.dll` and
   `dwmapi.dll` (winit's) are delay-loaded (`adapters/faraday-window/build.rs`
   makes their import libraries, F297), loaded at first use under `main`'s

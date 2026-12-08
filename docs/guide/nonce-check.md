@@ -1,7 +1,6 @@
 # Nonce check
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `NonceCheck`
 **Key:** nonce-check
 **Words:** psbt

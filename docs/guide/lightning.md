@@ -1,7 +1,6 @@
 # Lightning node key
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Lightning`
 **Key:** lightning
 **Words:** key, seed, words

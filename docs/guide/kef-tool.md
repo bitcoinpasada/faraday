@@ -1,7 +1,6 @@
 # Krux code
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `KefTool`
 **Key:** kef-tool
 **Words:** bip39-passphrase, fingerprint, seed, words

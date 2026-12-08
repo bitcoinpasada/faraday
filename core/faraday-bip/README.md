@@ -49,7 +49,8 @@ Vectors under `tools/vectors/`, tests under `tests/all/`:
 - `bip85`: `bip85/vectors.json` (`bip85.rs`).
 - `aez`: the reference implementation's data in
   `tools/reference/aezeed/aez-testdata/` (`aez.rs`); node ids against LND and
-  ldk-node in `faraday/faraday-core/tests/all/lightning.rs`.
+  ldk-node in the Lightning feature's tests (main's `faraday-core` test
+  `lightning.rs`, not yet brought to `next`).
 - `vanity`: EntropyLab's output (`tools/reference/vanity/`, `vanity.rs`).
 - `xkey`, `keys`: `bip32/invalid-keys.txt` (`bip32.rs`).
 - `bsms`: `bip129/` (`bsms.rs`); `diceware`: `eff/` (`diceware.rs`).

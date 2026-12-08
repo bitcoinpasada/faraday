@@ -853,11 +853,11 @@ fn share_set_of(r: &Record) -> Option<Vec<u8>> {
     let key = r.field(field::CODEX32_KEY)?;
     Some(
         [
-            &[k, head[8].to_ascii_lowercase()][..], // not text: bytes
-            &head[4..8].to_ascii_lowercase(),       // not text: bytes
+            &[k, head[8].to_ascii_lowercase()][..], // public text: bytes
+            &head[4..8].to_ascii_lowercase(),       // public text: bytes
             key,
         ]
-        .concat(), // not text: bytes
+        .concat(), // public text: bytes
     )
 }
 

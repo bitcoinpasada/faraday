@@ -134,7 +134,7 @@ pub fn blocks<'s, A: Pressed>(
     } else {
         para(line)
     });
-    out.push(para(Shown::made(Text::of(&dice_aim(list)))));
+    out.push(para(Shown::made(dice_aim(list))));
     if ask.roller {
         out.push(Block::Buttons(roller_buttons(entry, &ask.wrap)));
     }

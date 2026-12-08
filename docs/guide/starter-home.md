@@ -1,7 +1,6 @@
 # Starter: Home
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Home`
 **Key:** starter-home
 

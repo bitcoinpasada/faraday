@@ -330,6 +330,38 @@ impl OtsCheck {
         fx
     }
 
+    /// A scan the field refuses: what it held before and the Result go, as a refused typed value's.
+    fn refuse_scanned(&mut self, at: usize, why: Why) -> FlowFx<OtsCheck> {
+        if at == 1 {
+            self.file = None;
+        } else {
+            self.header = None;
+        }
+        self.shown = None;
+        self.refused[at] = Some(why);
+        Effects::none()
+    }
+
+    /// The file's SHA-256 a scanner read: 64 hex digits, named Scanned.
+    fn take_scanned_hash(&mut self, cx: &Ctx<'_>, text: &str) -> FlowFx<OtsCheck> {
+        let Some(d) = unhex(text, 32) else {
+            return self.refuse_scanned(1, Why::NotAHash);
+        };
+        self.file = Some(FileGiven {
+            name: Named::Scanned,
+            id: None,
+            digests: vec![(HashName::Sha256, d)],
+            digest_only: true,
+            from_text: false,
+            differs: false,
+            keyline: None,
+        });
+        self.refused[1] = None;
+        let fx = self.judge(cx.compute);
+        self.advance(Step::File);
+        fx
+    }
+
     fn take_typed(&mut self, cx: &Ctx<'_>, f: Field) -> FlowFx<OtsCheck> {
         match f {
             Field::Hash => match unhex(self.typed_in(Field::Hash), 32) {
@@ -617,9 +649,9 @@ impl StepFlow for OtsCheck {
                 let Some(f) = self.typing else {
                     return Effects::none();
                 };
-                let before = self.typed_in(f).to_owned();
+                let before = Text::of(self.typed_in(f));
                 let _ = faraday_text_field::update(self.field_mut(f), m, cx);
-                if self.typed_in(f) != before {
+                if before != self.typed_in(f) {
                     match f {
                         Field::Hash => {
                             self.file = None;
@@ -636,16 +668,30 @@ impl StepFlow for OtsCheck {
             }
             Own::Use(f) => self.take_typed(cx, f),
             Own::Scan => {
-                self.scanning = true;
+                self.scanning = Some(Field::Header);
+                Effects::none().out(Out::Scan(ScanFor::Text))
+            }
+            Own::ScanHash => {
+                self.scanning = Some(Field::Hash);
                 Effects::none().out(Out::Scan(ScanFor::Text))
             }
             Own::Scanned(text) => {
-                if !self.scanning {
+                let Some(field) = self.scanning.take() else {
                     return Effects::none();
+                };
+                // What a scanner reads is checked for a secret before it is taken; one is refused
+                // as the field's own refusal, naming nothing of it (a 64-digit hash is not one).
+                let fine = faraday_secrets::check(cx.compute, text.as_str())
+                    == faraday_secrets::TextCheck::Fine;
+                self.set_field(cx, field, "");
+                match field {
+                    Field::Header if fine => {
+                        self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true)
+                    }
+                    Field::Hash if fine => self.take_scanned_hash(cx, text.as_str().trim()),
+                    Field::Header => self.refuse_scanned(2, Why::NotAHeader),
+                    Field::Hash => self.refuse_scanned(1, Why::NotAHash),
                 }
-                self.scanning = false;
-                self.set_field(cx, Field::Header, "");
-                self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true)
             }
             Own::Another => {
                 self.reset();
@@ -682,7 +728,12 @@ impl StepFlow for OtsCheck {
                 }
                 Some(_) => None,
             },
-            Own::Focus(_) | Own::Field(_) | Own::Use(_) | Own::Scan | Own::Another => None,
+            Own::Focus(_)
+            | Own::Field(_)
+            | Own::Use(_)
+            | Own::Scan
+            | Own::ScanHash
+            | Own::Another => None,
         }
     }
 

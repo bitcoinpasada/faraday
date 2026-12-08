@@ -1,0 +1,162 @@
+# One targeted check on GitHub's Linux runners (docs/decisions/F243.md, F284 for the split),
+# started by hand on any branch: some crates' tests, one of the justfile's
+# lint or dependency recipes, or the format check, clippy or cargo check of
+# some crates. It does not replace `just`, the check (check.yml). It reads only: no
+# secrets, the checkout's token not kept, GitHub's own actions pinned by
+# commit. It reads the check's cache and saves nothing to it
+# (docs/decisions/F212.md). Its inputs reach the shell only through env:.
+name: targeted
+
+on:
+  workflow_dispatch:
+    inputs:
+      crate:
+        description: The workspace crates whose tests run, separated by spaces, in one nextest run (empty for a lint only)
+        default: ""
+      filter:
+        description: A nextest filter for the crate's tests
+        default: all()
+      lint:
+        description: One lint or dependency recipe of the justfile, or none for tests only
+        type: choice
+        options: [none, lint, lint-tests, lint-carried, lint-migration, deny, vet]
+        default: none
+      tool:
+        description: The format check, clippy (warnings as errors, every target) or cargo check (every target) of the crates named in crates
+        type: choice
+        options: [none, fmt, clippy, check]
+        default: none
+      crates:
+        description: The workspace crates the tool checks, separated by spaces
+        default: ""
+      partitions:
+        description: The runners the crate tests are split over (1 to 14, nextest's hash partition; 1 for a lint or a tool)
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: targeted-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  validate:
+    name: inputs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.check.outputs.shards }}
+    steps:
+      - name: Check the inputs
+        id: check
+        env:
+          CRATE: ${{ inputs.crate }}
+          FILTER: ${{ inputs.filter }}
+          LINT: ${{ inputs.lint }}
+          TOOL: ${{ inputs.tool }}
+          CRATES: ${{ inputs.crates }}
+          PARTITIONS: ${{ inputs.partitions }}
+        run: |
+          printf '%s' "$PARTITIONS" | grep -Eq '^([1-9]|1[0-4])$' \
+            || { echo "The partitions are a number from 1 to 14." >&2; exit 1; }
+          if [ "$PARTITIONS" != 1 ] && { [ -z "$CRATE" ] || [ "$LINT" != none ] || [ "$TOOL" != none ]; }; then
+            echo "Partitions split crate tests only." >&2
+            exit 1
+          fi
+          # One matrix entry per runner: the job's own `if` cannot read the matrix.
+          printf 'shards=%s\n' "$(seq -s, 1 "$PARTITIONS" | sed 's/^/[/;s/$/]/')" >> "$GITHUB_OUTPUT"
+          if [ -z "$CRATE" ] && [ "$LINT" = none ] && [ "$TOOL" = none ]; then
+            echo "Nothing to run: give a crate, a lint recipe or a tool." >&2
+            exit 1
+          fi
+          if [ "$TOOL" != none ] && [ -z "$CRATES" ]; then
+            echo "The tool needs crates." >&2
+            exit 1
+          fi
+          for c in $CRATES; do
+            printf '%s' "$c" | grep -Eq '^[a-z0-9_-]{1,64}$' \
+              || { echo "A crate name is not a crate name." >&2; exit 1; }
+          done
+          for c in $CRATE; do
+            printf '%s' "$c" | grep -Eq '^[a-z0-9_-]{1,64}$' \
+              || { echo "The crate name is not a crate name." >&2; exit 1; }
+          done
+          printf '%s' "$FILTER" | grep -Eq '^[A-Za-z0-9_:/^$().|&!= ~*-]{0,200}$' \
+            || { echo "The filter has a character a filter does not use." >&2; exit 1; }
+
+  targeted:
+    name: ${{ inputs.partitions == '1' && 'targeted' || format('targeted {0}/{1}', matrix.shard, inputs.partitions) }}
+    needs: validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.validate.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The lints that look at commits and trailers read the history, as in check.yml.
+          fetch-depth: ${{ inputs.lint != 'none' && '0' || '1' }}
+          persist-credentials: false
+      # The compiled dependencies restored are the check job's that compiles the same: static's
+      # for clippy, cargo check, cargo deny and cargo vet, test's for the tests, lint's for a lint.
+      - uses: ./.github/actions/setup
+        with:
+          deps: ${{ (inputs.tool == 'clippy' || inputs.tool == 'check' || inputs.lint == 'deny' || inputs.lint == 'vet') && 'static' || (inputs.crate != '' && 'test' || (inputs.lint != 'none' && 'lint' || '')) }}
+      - name: The crates are members of the workspace
+        if: inputs.crate != '' || inputs.crates != ''
+        env:
+          CRATE: ${{ inputs.crate }}
+          CRATES: ${{ inputs.crates }}
+        run: |
+          cargo metadata --no-deps --format-version 1 --locked \
+            | python3 -c 'import json,sys; names = {p["name"] for p in json.load(sys.stdin)["packages"]}; sys.exit(0 if all(c in names for c in sys.argv[1:]) else 1)' $CRATE $CRATES \
+            || { echo "A crate is not a member of the workspace." >&2; exit 1; }
+      - name: The crate's tests
+        if: inputs.crate != ''
+        env:
+          CRATE: ${{ inputs.crate }}
+          FILTER: ${{ inputs.filter }}
+          PARTITIONS: ${{ inputs.partitions }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          args=()
+          for c in $CRATE; do args+=(-p "$c"); done
+          # A runner whose share of a small run holds no test passes: the other runners run them.
+          if [ "$PARTITIONS" != 1 ]; then args+=(--partition "hash:${SHARD}/${PARTITIONS}" --no-tests=pass); fi
+          cargo nextest run --locked --no-fail-fast "${args[@]}" -E "${FILTER:-all()}"
+      - name: The lint recipe
+        if: inputs.lint != 'none'
+        env:
+          LINT: ${{ inputs.lint }}
+        run: just "$LINT"
+      - name: The format check
+        if: inputs.tool == 'fmt'
+        env:
+          CRATES: ${{ inputs.crates }}
+        run: |
+          args=()
+          for c in $CRATES; do args+=(-p "$c"); done
+          cargo fmt "${args[@]}" --check
+      - name: Clippy
+        if: inputs.tool == 'clippy'
+        env:
+          CRATES: ${{ inputs.crates }}
+        run: |
+          args=()
+          for c in $CRATES; do args+=(-p "$c"); done
+          python3 -I -B tools/clippy.py --locked "${args[@]}" --all-targets -- -D warnings
+      - name: Cargo check
+        if: inputs.tool == 'check'
+        env:
+          CRATES: ${{ inputs.crates }}
+        run: |
+          args=()
+          for c in $CRATES; do args+=(-p "$c"); done
+          cargo check --locked "${args[@]}" --all-targets

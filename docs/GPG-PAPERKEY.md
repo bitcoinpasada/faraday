@@ -1,8 +1,8 @@
 # Restore a GPG key from its paperkey
 
 **Kind:** Spec
-**Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow in faraday-core, `faraday/faraday-core/src/backup_flow/gpg_restore.rs` and its screen; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a key and the signatures' codes are not built, and a restored key is kept in one vault (the vault shown, else the first open one), not yet in every vault of a backup plan, whose save is not built (section 09 in `docs/spec/`, the GPG row); the paths this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` are `main`'s at d89dde5de and are not yet rewritten to `next`'s tree (08 section 4.4)
+**Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow and its page in `app/owners/faraday-gpg`; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code
+**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a key and the signatures' codes are not built, and a restored key is kept in one vault (the vault shown, else the first open one), not yet in every vault of a backup plan, whose save is not built (section 09 in `docs/spec/`, the GPG row); the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
@@ -342,7 +342,7 @@ face:
 Keys:
 
 - On the screen, the existing hex keyboard (`KeyboardKind::Hex`,
-  `core/faraday-draw/src/widgets/keyboard.rs`), docked as the passphrase
+  `kit/faraday-organisms/src/keyboard.rs`), docked as the passphrase
   keyboard is (DESIGN §4.3, Keyboard), with **Next line** beside the
   field.
   On a small panel the step opens with the keyboard down while no
@@ -461,11 +461,11 @@ certificate. Restore does not ask for the time first (decision 58).
 | `core/faraday-pgp/src/paperkey.rs` | The text and raw readers (§2.2, §2.3): a line's digits to bytes and CRC; entries from the data. No state, nothing kept |
 | `core/faraday-pgp/src/certificate.rs` | Reading a certificate into packets by role (§4.3 steps 1 to 4), naming an unsupported algorithm as GnuPG does; the rebuild and compare (step 12); `restore`, which joins entries and certificate into a `Key` and the record's public values |
 | `core/faraday-keys/src/gpg.rs` | The restore set: `Restore::new(certificate)`, `line(n, digits)`, `paperkey_code(bytes)` for a paperkey scanned, `finish(c)`; wiped on drop |
-| `faraday/faraday-core/src/gpg.rs` | The certificate's facts for the cards; the refusals' strings |
-| `faraday/faraday-core/src/backup_flow/` | `Kind::Gpg` with the restore's certificate in the flow's state; step 4's card and its keys; the sheet of §4.1 |
-| `faraday/faraday-core/src/qr_view.rs` | The two scanners: the sheet's, which files a public key and opens its flow, and step 4's, which hands a paperkey code to the restore set |
-| `faraday/faraday-core/src/qr_view.rs` (`vault_paperkey_view`, `QrView::secret_one_code`), `faraday/faraday-core/src/screens/sheets.rs` | The paperkey's code (§12): made at the press of `VaultAction::PaperkeyQr`, the sheet without its format, speed and size |
-| `faraday/faraday-core/src/vault/screen.rs`, `faraday/faraday-core/src/screens/catalog.rs` | **Restore from a paperkey**; **Show as QR** under the masked paperkey; the tile's line |
+| `app/owners/faraday-gpg` | The certificate's facts for the cards; the refusals' strings |
+| `app/features/faraday-backup-flow` | `Kind::Gpg` with the restore's certificate in the flow's state; step 4's card and its keys; the sheet of §4.1 |
+| `app/features/faraday-scan` | The two scanners: the sheet's, which files a public key and opens its flow, and step 4's, which hands a paperkey code to the restore set |
+| `app/features/faraday-scan` (`vault_paperkey_view`, `QrView::secret_one_code`), `kit/faraday-organisms` | The paperkey's code (§12): made at the press of `VaultAction::PaperkeyQr`, the sheet without its format, speed and size |
+| `app/owners/faraday-vault-list`, `app/composites/faraday-tools-area` | **Restore from a paperkey**; **Show as QR** under the masked paperkey; the tile's line |
 | `core/faraday-strings/src/en/` | §7.3 |
 
 ### 7.2 Costs and drawing
@@ -592,15 +592,16 @@ tools themselves fail where they are missing, as
     (`core/faraday-keys/tests/vault.rs`, and the flow in
     `faraday/faraday-core/tests/all/gpg_restore.rs`).
 
-**Fuzzing:** two new targets in `fuzz/fuzz_targets/`, beside
-`pgp_armor`: the paperkey text and raw readers, and the certificate
-reader with the restore over arbitrary entries (`fuzz/README.md`).
+**Fuzzing:** two targets in `fuzz/fuzz_targets/`, beside
+`pgp_armor`: `pgp_paperkey.rs`, the paperkey text and raw readers, and
+`pgp_restore.rs`, the certificate reader with the restore over arbitrary
+entries (`fuzz/README.md`).
 
 **Snapshots:** a tour, gpg-restore, of the sheet and its scanner, the
 plan card with the public key and line 1, step 4 before a line with **Scan the paperkey**,
 with a line checked, one typed and one in error, and a refusal, at the
 sizes `docs/LAYOUT.md` names. The scanners' routing is fuzzed by
-`fuzz/faraday`'s `app_scanned`, which opens each scan purpose.
+`fuzz/faraday/fuzz_targets/app_scanned.rs`, which opens each scan purpose.
 
 F79's cross-check has no OpenPGP reference; GPG is judged by GnuPG and
 paperkey themselves (F32), and these tests are that.

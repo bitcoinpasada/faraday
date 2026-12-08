@@ -267,7 +267,7 @@ fn key(
     let mut chain_code = Zeroizing::new([0u8; 32]);
     chain_code.copy_from_slice(&x[13..45]);
     let (fp, path) = match &origin {
-        Some((fp, path)) => (fp.clone(), [path.as_slice(), &steps[..=last]].concat()), // not text: path steps
+        Some((fp, path)) => (fp.clone(), [path.as_slice(), &steps[..=last]].concat()), // public text: path steps
         None => (
             faraday_crypto::hex::encode_string(&hash160::Hash::hash(&root).to_byte_array()[..4]),
             steps[..=last].to_vec(),

@@ -137,7 +137,7 @@ pub struct BackUp {
     /// The places' names the saved plan kept: written back with every save, so that a save never
     /// writes empty names over kept ones.
     #[lock(session)]
-    names: Lost<Vec<String>>,
+    names: Lost<Vec<String>>, // public text: a place's name and the plan's public text
     /// The place whose name is being typed, and its field.
     #[lock(session)]
     naming: Lost<Option<(usize, faraday_text_field::State)>>,
@@ -302,15 +302,16 @@ impl BackUp {
         if keep {
             let mut names = self.names.to_vec();
             if names.len() <= p {
-                names.resize(p + 1, String::new());
+                names.resize(p + 1, String::new()); // public text: a place's name and the plan's public text
             }
-            names[p] = field.read(0).text().trim().to_owned();
+            names[p] = field.read(0).text().trim().to_owned(); // public text: a place's name and the plan's public text
             self.names.set(names);
         }
     }
 
     /// The places' names the saved plan kept.
-    pub(crate) fn names(&self) -> &[String] {
+    #[rustfmt::skip]
+    pub(crate) fn names(&self) -> &[String] { // public text: the places' names, as typed for public labels
         &self.names
     }
 

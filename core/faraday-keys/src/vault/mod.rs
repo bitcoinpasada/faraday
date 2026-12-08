@@ -1,5 +1,5 @@
 //! The open vaults: each one's opened file and its records
-//! (`docs/KEYS.md` §4 step 3).
+//! (`docs/KEYS.md` §2; how they were built, `docs/history/KEYS-STEPS.md`).
 //!
 //! A vault is opened here ([`OpenVaults::unlock`]) and sealed by a job
 //! this store makes ([`OpenVaults::seal_job`]), which marks the vault
@@ -1777,10 +1777,10 @@ fn share_set_of(r: &Record) -> Option<Vec<u8>> {
     Some(
         [
             &[k, index.to_ascii_lowercase()][..],
-            &id.to_ascii_lowercase(), // not text: bytes
+            &id.to_ascii_lowercase(), // public text: bytes
             key,
         ]
-        .concat(), // not text: bytes
+        .concat(), // public text: bytes
     )
 }
 

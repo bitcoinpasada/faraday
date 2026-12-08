@@ -1,6 +1,6 @@
 # tiny-skia
 
-**Purpose.** The canvas of `faraday-draw` (`core/faraday-draw/src/canvas.rs`):
+**Purpose.** The canvas of `faraday-draw` (`kit/faraday-draw/src/canvas.rs`):
 a `tiny_skia::Pixmap` holds the premultiplied RGBA frame, and the filling and
 stroking of paths, gradients, masks and clipping the screens use are
 tiny-skia's. Every screen of the device, the desktop app and the Starter
@@ -8,7 +8,7 @@ is drawn through it.
 
 **Where it ships.** In every build that draws: the stick and Pi images, the
 desktop app and the Starter, and the snapshot tool (`faraday-snapshot`).
-`core/faraday-draw` is its only direct dependant.
+`kit/faraday-draw` is its only direct dependant.
 
 **Why this crate.** Rasterising anti-aliased paths and text outlines is a
 large piece of code of its own. `tiny-skia` is a pure-Rust port of the
