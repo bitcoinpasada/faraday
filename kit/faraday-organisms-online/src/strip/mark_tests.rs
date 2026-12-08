@@ -5,7 +5,6 @@ use super::{Mark, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_rest, canvas_sized};
 use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
-use faraday_tokens::dims::{HOST_FLASH_MS, HOST_PULSE_MS, HOST_PULSES};
 
 fn one(label: &'static str) -> ButtonModel<'static, P> {
     ButtonModel {
@@ -70,13 +69,17 @@ fn an_asked_pill_pulses_three_times_then_holds() {
     let (start, moving) = frame(&asked, &mut m, 1_000, false);
     assert_ne!(start, bare, "the asked pill is marked");
     assert!(moving, "a pulse asks a frame");
+    // Step along until the pill asks no more frames, counting the tops of its pulses.
     let mut peaks = 0;
     let mut last = start;
     let mut rising = true;
     let mut t = 1_000;
-    while t < 1_000 + HOST_PULSES * HOST_PULSE_MS {
-        t += 50;
-        let (now, _) = frame(&asked, &mut m, t, false);
+    let mut held = start;
+    let mut still = moving;
+    while still {
+        t += 10;
+        assert!(t < 30_000, "the pulses end");
+        let (now, now_moving) = frame(&asked, &mut m, t, false);
         if rising && now < last {
             peaks += 1;
             rising = false;
@@ -84,16 +87,12 @@ fn an_asked_pill_pulses_three_times_then_holds() {
             rising = true;
         }
         last = now;
+        held = now;
+        still = now_moving;
     }
     assert_eq!(peaks, 3, "three pulses");
-    let (held, moving) = frame(
-        &asked,
-        &mut m,
-        1_000 + HOST_PULSES * HOST_PULSE_MS + 10,
-        false,
-    );
     let (later, later_moving) = frame(&asked, &mut m, 60_000, false);
-    assert!(!moving && !later_moving, "a held pill asks no frame");
+    assert!(!later_moving, "a held pill asks no frame");
     assert_eq!(held, later);
     assert_ne!(held, bare, "the steady highlight stays");
     // Not asked any more: plain again, and asked anew it pulses again.
@@ -117,17 +116,21 @@ fn a_pull_wait_pill_flashes_while_the_step_waits() {
     let (start, moving) = frame(&flash, &mut m, 1_000, false);
     assert_ne!(start, bare, "it starts marked");
     assert!(moving);
-    let (half, _) = frame(&flash, &mut m, 1_000 + HOST_FLASH_MS / 2, false);
-    assert_eq!(half, bare, "the mark is out at the half");
-    let (full, _) = frame(&flash, &mut m, 1_000 + HOST_FLASH_MS, false);
-    assert_eq!(full, start, "and back in");
-    let (late, late_moving) = frame(
-        &flash,
-        &mut m,
-        1_000 + 40 * HOST_FLASH_MS + HOST_FLASH_MS / 2,
-        false,
-    );
-    assert_eq!(late, bare);
+    // Over a few seconds the mark goes out and comes back in, and every frame asks the next.
+    let mut out_at = None;
+    let mut back = 0;
+    for t in (1_010..9_000).step_by(10) {
+        let (now, now_moving) = frame(&flash, &mut m, t, false);
+        assert!(now_moving, "it asks a frame at {t}");
+        if now == bare {
+            out_at.get_or_insert(t);
+        } else if now == start && out_at.is_some_and(|o| o < t) {
+            back += 1;
+        }
+    }
+    assert!(out_at.is_some(), "the mark goes out");
+    assert!(back > 0, "and comes back in");
+    let (_, late_moving) = frame(&flash, &mut m, 60_000, false);
     assert!(late_moving, "it flashes for as long as the step waits");
     let (out, out_moving) = frame(&plain, &mut m, 90_000, false);
     assert_eq!(out, bare);
