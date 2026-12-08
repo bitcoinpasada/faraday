@@ -50,7 +50,7 @@ The next step is marked: it is the first of the stick and the start that is not 
 
 **Key:** starter-home.update
 
-This card is shown as **Update the installed Faraday** while the installed Starter is older than the one running. **Update** opens the install page.
+This card is shown as **Update the installed Faraday** while the installed Starter is older than the one running, with the **Installed version** and this copy's **Version**. **Update** opens the install page.
 
 ## Boot entry
 

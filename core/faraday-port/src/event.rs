@@ -476,6 +476,12 @@ pub enum HostFact {
         /// The dropped file's size in bytes.
         size: u64,
     },
+    /// Whether a wireless display (Miracast) shows the screen; sent on change. The Starter
+    /// holds its restart from the stick while it does (`docs/STARTER.md` §3.4).
+    WirelessDisplay(bool),
+    /// Whether the computer is used through a remote session (Windows' `SM_REMOTESESSION`);
+    /// sent on change. The Starter holds its restart from the stick while it is.
+    RemoteSession(bool),
 }
 
 /// The Starter's operating system.

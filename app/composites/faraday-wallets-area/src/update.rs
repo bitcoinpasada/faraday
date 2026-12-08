@@ -54,10 +54,12 @@ impl Feature for Wallets {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, flow_fx, create_fx) = State::start(carried, cx);
-        let effects = flow_fx
+        let (state, starts) = State::start(carried, cx);
+        let effects = starts
+            .flow
             .lift(Msg::BackupFlow, backup_flow_out)
-            .and(create_fx.lift(Msg::Create, create_out));
+            .and(starts.create.lift(Msg::Create, create_out))
+            .and(starts.restore.lift(Msg::Restore, restore_out));
         (state, effects)
     }
 
@@ -589,20 +591,24 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         W::SpendBackup if built::SPEND_BACKUP => Route::Up(Out::Open(Page::SpendBackup)),
+        // quiet: a stale press of a way not built, which is not drawn.
         W::CreateWallet | W::RestoreWallet | W::SpendBackup => Route::Drop,
         // Make a wallet from this key: Create begins on the key and opens its page.
         W::CreateFromKey(fp) if built::CREATE => Route::To(Msg::Create(
             faraday_kernel::FlowMsg::Own(faraday_create::Own::FromKey(fp)),
         )),
+        // quiet: a stale press of a way not built, which is not drawn.
         W::CreateFromKey(_) => Route::Drop,
         // The keys area's ways in: the parent opens them.
         W::AddKey if Tool::AddKey.wired() => Route::Up(Out::Go(Tool::AddKey)),
         W::NewKey if Tool::NewKey.wired() => Route::Up(Out::Go(Tool::NewKey)),
+        // quiet: a stale press of a way not wired, which is not drawn.
         W::AddKey | W::NewKey => Route::Drop,
         // A silent payments wallet's page: Silent payments begins on the wallet and opens it.
         W::Silent(id) if built::SILENT => Route::To(Msg::Silent(faraday_kernel::FlowMsg::Own(
             faraday_silent::Own::Wallet(id),
         ))),
+        // quiet: a stale press of a way not built, which is not drawn.
         W::Silent(_) => Route::Drop,
     }
 }
@@ -638,6 +644,8 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
     match out {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
+        // After a move, the description it carried: Restore's page shows.
+        R::Open => Route::Up(Out::Open(Page::Restore)),
         R::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Restore, scan))),
         R::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Restore, gate))),
         // Add a key belongs to the keys area: the parent opens it for the slot, and carries its
@@ -758,6 +766,7 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
         B::LockAndWrite => Route::Up(Out::Lock),
         // Closing an open vault is the vault owner's; the area has no channel to it yet, so the
         // vaults a plan edit dropped stay open until the next lock.
+        // quiet: no press: the plan edit's vaults, closed by the vault owner.
         B::Dropped(_) => Route::Drop,
     }
 }
@@ -769,6 +778,7 @@ fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
         // A page whose child is not built has nothing to show: no way in opens it.
         B::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
         B::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
+        // quiet: a stale press of a way not built, which is not drawn.
         B::CreateWallet | B::RestoreWallet => Route::Drop,
     }
 }

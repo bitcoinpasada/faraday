@@ -1,22 +1,134 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_port::values::Anchor;
+//! What the area presents: the page the frame's navigation shows, each a child's own model, and
+//! the Tools destination, the area's own page. The Starter's Transfer and Guide are its own
+//! instances (06-roots §3.2).
 
-use crate::{Body, Over, Page, Refusal, State};
+use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, Shown, Style};
+use faraday_port::values::Anchor;
+use faraday_present::{Present, offer};
+use faraday_strings::EN;
+use faraday_templates::menu_page::{Body as Sections, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
+
+use crate::state::built;
+use crate::{Body, Model, Msg, Over, Page, Press, Refusal, Starter, State, TOOLS, Tool};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Refusal::Home(r) => r.words(show),
+            Refusal::Install(r) => r.words(show),
+            Refusal::Start(r) => r.words(show),
+            Refusal::Templates(r) => r.words(show),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
-/// What `present` works out for the page the frame's navigation shows.
-pub fn body<'s>(_state: &'s State, _page: Page, _view: &View<'s>, _show: &Show<'s>) -> Body<'s> {
-    todo!()
+/// The offered press: the one gate decides (04 V11).
+fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    offer::<Press, Starter>(state, &Msg::Press(press.clone()), press, view)
 }
 
-/// The sheets over the page, each with its anchor, the lowest first.
+/// What `present` works out for the page the frame's navigation shows. A page whose child is not
+/// built shows Home.
+pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
+    match page {
+        Page::Install(_) => Body::Install(<faraday_install::Install as Present>::present(
+            &state.install,
+            view,
+            show,
+        )),
+        Page::Appearance => Body::Appearance(
+            <faraday_starter_appearance::StarterAppearance as Present>::present(
+                &state.appearance,
+                view,
+                show,
+            ),
+        ),
+        Page::About => Body::About(
+            <faraday_starter_appearance::StarterAppearance as Present>::present(
+                &state.appearance,
+                view,
+                show,
+            ),
+        ),
+        Page::Templates(_) => Body::Templates(
+            <faraday_print_templates::PrintTemplates as Present>::present(
+                &state.templates,
+                view,
+                show,
+            ),
+        ),
+        Page::Guide => Body::Guide(<faraday_starter_guide::StarterGuide as Present>::present(
+            &state.guide,
+            view,
+            show,
+        )),
+        Page::Start => Body::Start(<faraday_starter_start::StarterStart as Present>::present(
+            &state.start,
+            view,
+            show,
+        )),
+        Page::Tools => Body::Tools(tools(state, view)),
+        // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
+        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => Body::Home(
+            <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),
+        ),
+    }
+}
+
+/// The sheets over the page, each with its anchor, the lowest first: none of the area's own
+/// until the start feature's restart sheet and the scan's are built.
 pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    todo!()
+    Vec::new()
+}
+
+/// The Tools destination: Transfer and Blank templates, a card each with its heading and its one
+/// button (§3.1d); what each holds is the guide's (`docs/guide/starter-tools.md`). Transfer's
+/// card shows once its feature is built.
+fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
+    let card = |heading: &'static str, open: &'static str, tool: Tool| {
+        Content(vec![
+            Block::Heading(Shown::plain(heading)),
+            Block::Buttons(vec![ButtonModel {
+                label: Shown::plain(open),
+                style: Style::Tonal,
+                offered: gate(state, view, Press::Tool(tool)),
+                chosen: false,
+                icon: None,
+            }]),
+        ])
+    };
+    let mut cards = Vec::new();
+    if built::TRANSFER {
+        cards.push(card(
+            EN.starter_row_transfer,
+            EN.starter_open_transfer,
+            Tool::Transfer,
+        ));
+    }
+    cards.push(card(
+        EN.starter_row_templates,
+        EN.starter_open_templates,
+        Tool::Templates,
+    ));
+    let page = MenuPageModel::new(
+        TOOLS,
+        2,
+        vec![Section {
+            label: Some(Shown::plain(EN.starter_nav_tools)),
+            body: Sections::Cards(cards),
+        }],
+        Panes {
+            left: Left::Session(Mode::Page),
+            tile: Tile::Fill,
+            stacks: false,
+            narrow: Narrow::OneColumn,
+            tile_scroll: TOOLS,
+        },
+    );
+    Model { page }
 }

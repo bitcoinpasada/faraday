@@ -1,7 +1,12 @@
-use core::marker::PhantomData;
+use faraday_templates::menu_page::MenuPageModel;
 
-/// What `present` works out for the composite's own page, the Tools page.
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the composite's own page, the Tools destination: Transfer and
+/// Blank templates, a card each (`docs/STARTER.md` §3.1d).
+pub struct Model<'s> {
+    pub(crate) page: MenuPageModel<'s, Press>,
+}
 
 /// The page under the sheets: one variant per page, the Demo's apart (06 §4.2).
 pub enum Body<'s> {

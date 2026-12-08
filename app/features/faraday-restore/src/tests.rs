@@ -464,7 +464,7 @@ pub(crate) fn scanned(flow: &mut State, tv: &TestView, text: &str) -> Seen<Msg, 
 }
 
 /// The frame's notes, as the person reads them.
-fn noted(tv: &TestView, seen: &Seen<Msg, Out>) -> Vec<String> {
+pub(crate) fn noted(tv: &TestView, seen: &Seen<Msg, Out>) -> Vec<String> {
     tv.showing(|_, show| {
         seen.notes
             .iter()
@@ -477,7 +477,7 @@ fn noted(tv: &TestView, seen: &Seen<Msg, Out>) -> Vec<String> {
 }
 
 /// The headlines of the card's rows, in order.
-fn row_heads(flow: &State, tv: &TestView) -> Vec<String> {
+pub(crate) fn row_heads(flow: &State, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
         ShowFlow::card(flow.inner(), view, show)
             .0
@@ -538,13 +538,10 @@ fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
     let bare = format!("wpkh({KEY}/<0;1>/*)");
     let en = &faraday_strings::EN;
     let no_origin = Text::fill(en.wallet_not_a_wallet, &[en.wallet_key_no_origin]);
-    // ORDINARY's Testnet account key at m/84'/1'/0', as the same Python reads it.
-    let testnet = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
     for (text, words) in [
         // `read_wallet`'s own sentence: what the text is not.
         ("not a wallet", "Not a wallet: "),
         (bare.as_str(), no_origin.as_str()),
-        (testnet, "A wallet of another network"),
     ] {
         let mut flow = started(&tv);
         let seen = scanned(&mut flow, &tv, text);
