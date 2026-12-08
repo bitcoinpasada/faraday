@@ -63,7 +63,7 @@ The root `Cargo.toml` lists every crate of §2 to §8 as a member (resolver 2), 
 `[workspace.lints.rust] unsafe_code = "forbid"` (U1) and `missing_docs`, and
 `[workspace.lints.clippy] allow_attributes_without_reason` denied (08 §3.1), and holds the
 workspace's outside dependencies; the U2 crates, which do not inherit the workspace's lints, repeat
-`missing_docs` and the clippy lint in their own `[lints]`. **Open:** only `unsafe_code` is set. Each crate carries `[lints] workspace = true`, but for the U2 list (§1.5), and its
+`missing_docs` and the clippy lint in their own `[lints]`. Each crate carries `[lints] workspace = true`, but for the U2 list (§1.5), and its
 `[package.metadata.faraday]` as section 01 §1 gives it, extended with the keys the earlier sections
 name: `no_std` (D2), `boundary` (§2.3 there), `wording` (§2.2 there), `owner` (A24), `online` and
 `offline` (S8), `ships` (S5), `checks` (07 TS13), `process` (S2), `values` (P4) and `reexports`
