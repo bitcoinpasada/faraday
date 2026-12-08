@@ -4,9 +4,12 @@
 
 use faraday_kernel::reveal::Reveal;
 use faraday_key_making::Source;
-use faraday_key_making::{Note, Press, State, WAYS, Way};
+use faraday_key_making::{CARD_COUNTS, Note, Press, State, WAYS, Way};
 use faraday_organisms::content::Block;
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, SegmentedRowModel, Segments, Shown,
+    Style,
+};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -59,6 +62,38 @@ fn member_name(s: &'static Strings, source: Source) -> Text {
         Source::Device => s.create_source_device,
         Source::Hex => s.create_source_hex,
         Source::Mix | Source::SeedXor => s.create_source_mix,
+    })
+}
+
+/// The word count a slot's card offers, 12 words · 24 words (F282), as one segmented row; a
+/// press sends `to(Press::Words(n))`. Neither is chosen until the host says a count was pressed
+/// (`chosen`); the row takes no press once the words are made or the key is added.
+pub fn length<'s, A>(
+    making: &State,
+    s: &'static Strings,
+    chosen: bool,
+    to: impl Fn(Press) -> A,
+) -> Block<'s, A> {
+    let items = CARD_COUNTS
+        .iter()
+        .map(|&n| {
+            (
+                Shown::made(Text::fill(s.keygen_words_n, &[&Text::num(u64::from(n))])),
+                to(Press::Words(n)),
+            )
+        })
+        .collect();
+    let at = CARD_COUNTS
+        .iter()
+        .position(|&n| usize::from(n) == making.words());
+    Block::Segmented(SegmentedRowModel {
+        label: None,
+        segments: Segments {
+            items,
+            chosen: if chosen { at } else { None },
+        },
+        label_beside: false,
+        dim: making.locked() || making.made(),
     })
 }
 

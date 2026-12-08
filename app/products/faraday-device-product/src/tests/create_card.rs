@@ -14,9 +14,9 @@ const ZERO_WORDS: [&str; 12] = [
     "abandon", "abandon", "abandon", "about",
 ];
 
-/// Make a new wallet opened by Home's tile, a single key backed up as words, the card opened for
-/// its slot on the hex pad, and the entropy typed on the keyboard.
-fn hex_typed_on_the_card(mut run: Run) -> Run {
+/// Make a new wallet opened by Home's tile, a single key backed up as words, and the card opened
+/// for its slot.
+fn card_opened(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
@@ -24,6 +24,19 @@ fn hex_typed_on_the_card(mut run: Run) -> Run {
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::KeyOnCard(0),
+    ] {
+        run.rest();
+        run.touch(&create_press(press));
+    }
+}
+
+/// [`card_opened`], then 12 words chosen, the hex pad chosen under Other ways, and the entropy
+/// typed on the keyboard.
+fn hex_typed_on_the_card(mut run: Run) -> Run {
+    card_opened(&mut run);
+    for press in [
+        C::Making(M::Words(12)),
+        C::OtherWays,
         C::Making(M::Way(Way::Hex.index())),
     ] {
         run.rest();
@@ -38,13 +51,10 @@ fn hex_typed_on_the_card(mut run: Run) -> Run {
 /// As [`hex_typed_on_the_card`], the entropy pressed on the hex pad instead: no hardware key
 /// is typed, so the on-screen keyboard serves the fields after it.
 fn hex_pressed_on_the_card(mut run: Run) -> Run {
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
+    card_opened(&mut run);
     for press in [
-        C::Kind(NewKind::NativeSegwit.index()),
-        C::Backup(faraday_forms::Form::Words.code()),
-        C::KeyOnCard(0),
+        C::Making(M::Words(12)),
+        C::OtherWays,
         C::Making(M::Way(Way::Hex.index())),
     ] {
         run.rest();
@@ -81,19 +91,19 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
         run.rest();
         understood(&mut run);
         run.rest();
-        // The small panel scrolls: the words stand above the passphrase pair, toward the top.
-        if w < 1280 {
-            run.wheel_until(&|_| false, -40);
-            run.rest();
-        }
-        let text = drawn(&run);
+        // The page is turned back to its top, where the words stand.
+        run.wheel_until(&|_| false, -40);
+        run.rest();
+        let mut text = drawn(&run);
         if w >= 1280 {
-            let mut from = 0;
-            for word in ZERO_WORDS {
-                let at = text[from..]
-                    .find(word)
-                    .unwrap_or_else(|| panic!("{word} after {from} in {text}"));
-                from += at + word.len();
+            // The words that stand below the fold are read once the page is turned to Hide.
+            run.scroll_to(&create_press(C::Making(M::Show)));
+            run.rest();
+            text.push(' ');
+            text.push_str(&drawn(&run));
+            for (place, word) in (1..).zip(ZERO_WORDS) {
+                let row = format!("{place} {word}");
+                assert!(text.contains(&row), "{row} in {text}");
             }
         } else {
             assert!(text.contains("abandon"), "the words show: {text}");
@@ -101,7 +111,7 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
     }
 }
 
-/// Invariant: On the device, the card's passphrase pair is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in, with no ask to show the passphrase first: the single key made is checked as it is made, so Check opens with Back up now at its foot in place of It matches.
+/// Invariant: On the device, the card's passphrase pair, opened by Add a passphrase, is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in, with no ask to show the passphrase first: the single key made is checked as it is made, so Check opens with Back up now at its foot in place of It matches.
 /// Regression: Keys typed on screen reach the pair as if typed blind on a keyboard, so Lock in asks to show every passphrase typed on screen, the keyboard covers Show before the person asks for the pair, or a key just made here asks It matches before Back up now.
 /// Owner: app
 #[test]
@@ -112,6 +122,8 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
     let mut run = hex_pressed_on_the_card(Run::start_at(480, 640, 286));
     run.watch_text();
     run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    run.touch(&create_press(C::AddPassphrase));
     run.rest();
     for which in [Which::First, Which::Again] {
         run.touch(&create_press(C::Pass(P::Box(which))));
@@ -139,7 +151,7 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
 
 /// Make a new wallet's card on the small panel with the stick of an empty kit pulled out first (a
 /// field takes no key while one is in), the hex pad's key finished, and "zebrapass" typed into
-/// the card's passphrase with its eye open.
+/// the passphrase opened by Add a passphrase with its eye open.
 fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     use faraday_fixture_adapters::Scripted;
     use faraday_pass_field::{Press as P, Which};
@@ -153,6 +165,8 @@ fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     let mut run = hex_pressed_on_the_card(run);
     run.watch_text();
     run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    run.touch(&create_press(C::AddPassphrase));
     run.rest();
     run.touch(&create_press(C::Pass(P::Eye)));
     run.touch(&create_press(C::Pass(P::Box(Which::First))));
@@ -319,5 +333,38 @@ fn the_dimmed_vault_switch_answers_from_the_edge_of_its_touch_target() {
         drawn(&run).contains(not_yet),
         "the press says not yet: {}",
         drawn(&run)
+    );
+}
+
+/// Invariant: On the small panel, a single key's card makes its key from the dice by default: 12 words pressed, the rolls touched on the dice pad, Make the words and Make the wallet, and Check opens with Back up now.
+/// Regression: The card's dice pad, below the fold of the small panel, cannot be reached, or the card makes the key from another way than the dice F282 chose.
+/// Owner: app
+#[test]
+fn a_single_keys_words_are_rolled_on_the_cards_dice_pad() {
+    let s = &faraday_strings::EN;
+    let mut run = Run::start_at(480, 640, 286);
+    card_opened(&mut run);
+    run.rest();
+    run.touch(&create_press(C::Making(M::Words(12))));
+    // The dice that name the words take six rolls for each word but the last, four for it, each
+    // naming face from one to four.
+    for face in (1..=4).cycle().take(70) {
+        run.rest();
+        let roll = create_press(C::Making(M::Roll(face)));
+        run.scroll_to(&roll);
+        run.touch(&roll);
+    }
+    run.rest();
+    run.watch_text();
+    for press in [C::Making(M::Finish), C::Lock] {
+        let press = create_press(press);
+        run.scroll_to(&press);
+        run.touch(&press);
+        run.rest();
+    }
+    let text = drawn(&run);
+    assert!(
+        text.contains(s.wallet_done_back_up_now),
+        "Check opens on Back up now: {text}"
     );
 }
