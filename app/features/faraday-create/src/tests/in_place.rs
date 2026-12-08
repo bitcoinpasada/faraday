@@ -245,7 +245,11 @@ fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
     assert!(entered(&f), "Key 2's making holds the rolls");
     let _ = tap(&mut f, &tv, &s, Press::SlotClear(0));
     assert_eq!(f.draft.pick_open(), Some(0), "Key 1 is the slot drawn");
-    assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1's making in place");
+    assert_eq!(
+        count_row(&f, &tv, &s),
+        Some(None),
+        "Key 1's making in place"
+    );
     assert!(
         f.card.as_ref().is_some_and(|k| k.slot == 0),
         "no card stands on Key 2"
@@ -256,7 +260,11 @@ fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
     }
     assert!(!entered(&f), "the keys typed make nothing");
     assert_eq!(f.draft.slots[1], Source::Empty, "Key 2 is still empty");
-    assert!(f.card.as_ref().is_some_and(|k| k.slot == 0 && !k.making.made()));
+    assert!(
+        f.card
+            .as_ref()
+            .is_some_and(|k| k.slot == 0 && !k.making.made())
+    );
 }
 
 /// Invariant: A slot filled another way puts away the making on it, and the slot emptied again stands a fresh one: Someone else later and its Clear, a cosigner's xpub typed and followed, and a vault key, whose load out stands no making, its Gone answer a fresh one and its Ok answer the key.
