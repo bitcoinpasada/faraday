@@ -19,6 +19,7 @@ impl Worded for Refusal {
         match self {
             Refusal::Home(r) => r.words(show),
             Refusal::Install(r) => r.words(show),
+            Refusal::Start(r) => r.words(show),
             Refusal::Templates(r) => r.words(show),
         }
     }
@@ -66,9 +67,14 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         )),
+        Page::Start => Body::Start(<faraday_starter_start::StarterStart as Present>::present(
+            &state.start,
+            view,
+            show,
+        )),
         Page::Tools => Body::Tools(tools(state, view)),
         // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
-        Page::Home | Page::Make(_) | Page::Start | Page::Transfer | Page::Demo => {
+        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => {
             Body::Home(<faraday_starter_home::StarterHome as Present>::present(
                 &state.home,
                 view,

@@ -8,7 +8,7 @@ pub(crate) mod built {
     /// Make a Faraday stick (the make-stick flow).
     pub(crate) const MAKE: bool = false;
     /// Start this computer from the stick.
-    pub(crate) const START: bool = false;
+    pub(crate) const START: bool = true;
     /// The Starter's own Transfer instance (06-roots §3.2).
     pub(crate) const TRANSFER: bool = false;
 }
@@ -23,6 +23,8 @@ pub struct State {
     pub(crate) install: faraday_install::State,
     #[lock(kept)]
     pub(crate) appearance: faraday_starter_appearance::State,
+    #[lock(kept)]
+    pub(crate) start: faraday_starter_start::State,
     #[lock(kept)]
     pub(crate) templates: faraday_print_templates::State,
     #[lock(kept)]
@@ -47,6 +49,7 @@ impl State {
                 carried, cx,
             )
             .0,
+            start: <faraday_starter_start::StarterStart as Feature>::start(carried, cx).0,
             templates: <faraday_print_templates::PrintTemplates as Feature>::start(carried, cx).0,
             guide: <faraday_starter_guide::StarterGuide as Feature>::start(carried, cx).0,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,

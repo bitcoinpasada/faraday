@@ -952,6 +952,16 @@ macro_rules! words_starter {
     starter_tpl_bounds: "One place is the fewest and nine the most.",
     /// A blank template's save or print that did not happen (STARTER §3.8).
     starter_tpl_not_saved: "The PDF was not saved or printed.",
+    /// Start's hold while a wireless display shows the screen (STARTER §3.4).
+    starter_hold_wireless: "This screen is shown on a wireless display, which can record it. Stop showing it there first.",
+    /// Start's hold while the computer is used through a remote session (STARTER §3.4).
+    starter_hold_remote: "This computer is used through a remote session, which shows its screen elsewhere. Sit at the computer itself and end the session first.",
+    /// Start's line, and its Restart refused, with no Faraday stick attached (STARTER §3.4).
+    starter_start_no_stick: "Plug in the Faraday stick first.",
+    /// Continue anyway refused on a virtual machine (STARTER §3.1a).
+    starter_start_vm_never: "A virtual machine is never let through: start the stick on the real computer.",
+    /// Restart refused while one was asked and has not answered (STARTER §3.4).
+    starter_start_busy: "The restart was asked. Wait for the computer to answer.",
         }
     };
 }

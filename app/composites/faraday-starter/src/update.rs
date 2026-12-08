@@ -10,6 +10,8 @@ pub enum Refusal {
     Home(<faraday_starter_home::StarterHome as Feature>::Refusal),
     /// Install's refusal.
     Install(<faraday_install::Install as Feature>::Refusal),
+    /// Start's refusal.
+    Start(<faraday_starter_start::StarterStart as Feature>::Refusal),
     /// Blank templates' refusal.
     Templates(<faraday_print_templates::PrintTemplates as Feature>::Refusal),
 }
@@ -38,6 +40,15 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
         H::RemoveEntry => Route::To(Msg::Install(faraday_install::Msg::RemoveEntry)),
         // Faraday Demo runs inside the Starter as its own lock scope (F126).
         H::Demo => Route::Up(Out::Open(Page::Demo)),
+    }
+}
+
+/// What Start tells the area: Home hears what was let through and a restart that failed.
+fn start_out(out: faraday_starter_start::Out) -> Route<Msg, Out> {
+    use faraday_starter_start::Out as S;
+    match out {
+        S::LetThrough(id) => Route::To(Msg::Home(faraday_starter_home::Msg::LetThrough(id))),
+        S::RestartFailed => Route::To(Msg::Home(faraday_starter_home::Msg::StickRestartFailed)),
     }
 }
 
@@ -109,7 +120,9 @@ impl Feature for Starter {
                 route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
             }
             // Not built yet: told nothing (`state::built`).
-            Msg::Make(_) | Msg::Start(_) | Msg::Transfer(_) => Effects::none(),
+            Msg::Start(m) => route::<faraday_starter_start::StarterStart>(&mut state.start, m, cx)
+                .lift(Msg::Start, start_out),
+            Msg::Make(_) | Msg::Transfer(_) => Effects::none(),
             Msg::Show(page) => show(state, page, cx),
             Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
                 .out(Out::Open(Page::Install(faraday_install::Page::Install))),
@@ -141,6 +154,10 @@ impl Feature for Starter {
                 .lift(Msg::Appearance, appearance_out),
             )
             .and(
+                <faraday_starter_start::StarterStart as Feature>::notice(&mut state.start, notice, cx)
+                    .lift(Msg::Start, start_out),
+            )
+            .and(
                 <faraday_print_templates::PrintTemplates as Feature>::notice(
                     &mut state.templates,
                     notice,
@@ -166,6 +183,8 @@ impl Feature for Starter {
             Msg::Install(m) => {
                 faraday_install::Install::refuses(&state.install, m, view).map(Refusal::Install)
             }
+            Msg::Start(m) => faraday_starter_start::StarterStart::refuses(&state.start, m, view)
+                .map(Refusal::Start),
             Msg::Templates(m) => {
                 faraday_print_templates::PrintTemplates::refuses(&state.templates, m, view)
                     .map(Refusal::Templates)
