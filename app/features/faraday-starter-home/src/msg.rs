@@ -1,4 +1,6 @@
-use faraday_kernel::Message;
+use faraday_kernel::{Message, Public};
+use faraday_port::Text;
+use faraday_port::system::BitLocker;
 use faraday_present::Pressed;
 
 #[derive(Message)]
@@ -6,18 +8,82 @@ use faraday_present::Pressed;
 pub enum Msg {
     /// A press on one of the page's controls.
     Press(Press),
+    /// BitLocker on the system drive as Windows reads it (§6.2): the BitLocker row's state.
+    #[withheld]
+    BitLocker(Option<BitLocker>),
+    /// An item of concern let through until the app is closed (§3.1a), by id: the composite
+    /// passes on Start's let-through, so Home's holds read as Start's do.
+    LetThrough(Text),
+    /// The restart from the stick did not happen: the card offers the firmware restart.
+    StickRestartFailed,
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
+}
+
+/// Where a restart button goes (§3.1, §7.3).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum RestartTo {
+    /// The firmware's settings.
+    Firmware,
+    /// The attached Faraday stick.
+    Stick,
 }
 
 /// What the feature tells its parent.
 #[derive(Message)]
-pub enum Out {}
+pub enum Out {
+    /// Open Make a Faraday stick (§3.2).
+    Make,
+    /// Open Start this computer from the stick (§3.4).
+    Start,
+    /// Open Start this computer from the stick at its step back to Secure Boot on (§3.4, step 4).
+    SecureBootBack,
+    /// Ask to restart: the Start feature's sheet asks once first.
+    Restart(RestartTo),
+    /// Open Appearance.
+    Appearance,
+    /// Open About.
+    About,
+    /// Update the installed Faraday (§3.5).
+    Update,
+    /// Remove the Faraday stick boot entry (§3.1c).
+    RemoveEntry,
+    /// Open Faraday Demo in this window (F126).
+    Demo,
+}
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// The This computer card's one primary button.
+    Card,
+    /// A row of the checklist.
+    Item(Item),
+    /// I have its rescue disk or password (§6.4).
+    Rescue,
+    /// The Appearance row of the Settings group.
+    Appearance,
+    /// The About row of the Settings group.
+    About,
+    /// Update, on the Update the installed Faraday card.
+    Update,
+    /// Remove the boot entry, on its card.
+    RemoveEntry,
+    /// Open Faraday Demo, on its card.
+    Demo,
+}
+
+/// A checklist item, as its row's press names it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Item {
+    /// Make a Faraday stick.
+    MakeStick,
+    /// Start this computer from the stick.
+    Start,
+    /// Turn Secure Boot back on.
+    SecureBootOn,
+}

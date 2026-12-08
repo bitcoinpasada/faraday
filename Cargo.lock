@@ -2136,6 +2136,7 @@ name = "faraday-print-templates"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-paper",
@@ -2612,6 +2613,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-port",
  "faraday-present",
  "faraday-strings",
@@ -2640,6 +2642,7 @@ dependencies = [
  "faraday-guide",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-port",
  "faraday-present",
  "faraday-strings",
