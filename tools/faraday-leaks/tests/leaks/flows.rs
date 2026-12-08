@@ -639,7 +639,9 @@ fn vault_key_words_eye() {
 /// Owner: app
 #[test]
 fn vault_key_seedqr() {
-    let mut run = Run::tall_with_vault();
+    // The page keeps the code inline in its state, not in a block of its own: the run is boxed
+    // so that state is in a block the scan reads.
+    let mut run = Box::new(Run::tall_with_vault());
     unlocked(&mut run);
     run.ink(true);
     run.touch_where(contents(|c| matches!(c, Contents::Kind(0))));
@@ -657,10 +659,36 @@ fn vault_key_seedqr() {
         run.shows(hide),
         "Show SeedQR drew no code: the flow does not reach the reveal"
     );
-    // The test vault's key is "bacon" 24 times, word 138 of the English list: its SeedQR digits.
+    // The test vault's key is "bacon" 24 times, word 138 of the English list: its SeedQR digits,
+    // and the code made of them, packed as the page's `QrMatrix` keeps its modules.
     let digits = "0138".repeat(24);
-    harness::watch(&[digits.as_bytes()]);
+    let c = faraday_app_test::test_compute();
+    let Ok(words) = faraday_keys::words::from_seedqr_digits(
+        digits.as_bytes(),
+        faraday_bip::bip39::Language::English,
+    ) else {
+        panic!("the test key's SeedQR digits")
+    };
+    let Ok(code) = faraday_codec::seedqr::encode_seedqr(c, &words) else {
+        panic!("the test key's SeedQR")
+    };
+    let n = code.size();
+    let mut bits = vec![0u8; (n * n).div_ceil(8)];
+    for i in 0..n * n {
+        if code.module(i % n, i / n) {
+            bits[i >> 3] |= 1 << (i & 7);
+        }
+    }
+    drop(code);
+    drop(words);
+    harness::watch(&[digits.as_bytes(), &bits]);
+    drop(bits);
     drop(digits);
+    // The page holds the code while it is shown: the scan sees it before the lock.
+    assert!(
+        harness::copies() > 0,
+        "Show SeedQR holds no code: the flow does not reach the reveal"
+    );
     run.ink(false);
     // The open vault keeps its records for the session: only the lock is asserted.
     harness::lock(&mut run);
