@@ -10,7 +10,7 @@ impl faraday_present::Page for VaultList {
     /// presses lifted into the list's.
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         match model {
-            Model::List(page) => menu_page::draw(page, ui),
+            Model::List(page, _) => menu_page::draw(page, ui),
             Model::Create(m) => ui.within(Press::Flow, |ui| flow::draw(m, ui)),
         }
     }

@@ -49,6 +49,7 @@ mod silent;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vaults_marks;
 mod vaults_page;
 
 struct NoWake;
