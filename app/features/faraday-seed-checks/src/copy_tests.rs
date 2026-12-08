@@ -169,6 +169,27 @@ fn an_electrum_copy_typed_back_is_compared_as_the_key_compares_it() {
     );
 }
 
+/// Invariant: A standard Electrum seed, of twelve words or of thirteen, typed back matches its key, and the same seed with one word changed does not.
+/// Regression: The read-back compares only segwit seeds of twelve words, so a standard seed or a thirteen-word one is said to differ from its own words, or a changed word is said to match.
+/// Owner: app
+#[test]
+fn a_standard_electrum_copy_of_twelve_or_thirteen_words_is_compared_as_its_key() {
+    let v = TestView::device();
+    // Electrum's own vectors: `test_electrum_seed_standard` and a thirteen-word standard seed.
+    for words in [
+        "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+        "cram swing cover prefer miss modify ritual silly deliver chunk behind inform able",
+    ] {
+        let mut keys = Keys::on(Network::Mainnet);
+        keys.add_electrum(v.ctx().compute, words, "", "").unwrap();
+        assert_eq!(compared(&keys, &v, &format!("{words} "), None), Some(true));
+        let last = words.rsplit(' ').next().unwrap();
+        let other = if last == "song" { "able" } else { "song" };
+        let changed = format!("{} {other} ", &words[..words.len() - last.len() - 1]);
+        assert_eq!(compared(&keys, &v, &changed, None), Some(false));
+    }
+}
+
 /// Invariant: Where an Electrum key has no extension the check reads none: a copy with words alone matches, and an extension typed anyway is not read.
 /// Regression: A key with no extension is said to differ from its own words because an extension field was typed in, or a BIP-39 key is compared as an Electrum one.
 /// Owner: app
