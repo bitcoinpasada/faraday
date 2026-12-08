@@ -23,11 +23,27 @@ const SEGWIT_KEY: &str = "b2e35a7d";
 /// The same words' master fingerprint with `HORROR` as the extension.
 const HORROR_KEY: &str = "5958db8d";
 
-/// A press of Add a key's ways in.
-fn ways(press: faraday_ways_in::Press) -> impl Fn(&Press) -> bool {
-    keys_press(
-        move |k| matches!(k, KeysPress::AddKey(faraday_add_key::Press::Ways(p)) if *p == press),
-    )
+/// Add a key's Other forms.
+fn other_forms() -> impl Fn(&Press) -> bool {
+    keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::AddKey(faraday_add_key::Press::Ways(
+                faraday_ways_in::Press::OtherForms
+            ))
+        )
+    })
+}
+
+/// Add a key's Electrum seed words row, under Other forms.
+fn electrum_row() -> impl Fn(&Press) -> bool {
+    keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::AddKey(faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c)))
+                if *c == faraday_forms::Form::Electrum.code()
+        )
+    })
 }
 
 /// A press on the passphrase field's box `which`.
@@ -62,16 +78,14 @@ fn on_the_electrum_form(mut run: Run) -> Run {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    run.touch_where(ways(faraday_ways_in::Press::OtherForms));
+    run.touch_where(other_forms());
     run.rest();
-    run.touch_where(ways(faraday_ways_in::Press::Form(
-        faraday_forms::Form::Electrum.code(),
-    )));
+    run.touch_where(electrum_row());
     run.rest();
     run
 }
 
-/// `words` typed on the grid and `extension`, if any, typed in both passphrase boxes; then Enter.
+/// `words` typed on the grid and `extension`, if any, typed in both passphrase boxes; then Add.
 fn add(run: &mut Run, words: &str, extension: &str) {
     typed(run, words);
     if !extension.is_empty() {
@@ -84,8 +98,7 @@ fn add(run: &mut Run, words: &str, extension: &str) {
             typed(run, extension);
         }
     }
-    // Enter adds what is typed, on the grid as in the passphrase's second box.
-    run.input(Input::Key(Key::Enter));
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
     run.rest();
 }
 
@@ -116,7 +129,7 @@ fn electrum_words_with_their_extension_load_electrums_key() {
     assert!(!names(&run, SEGWIT_KEY), "not the key with no extension");
 }
 
-/// Invariant: Words on the English list that are an Electrum 2FA seed, a pre-2.0 Electrum seed, or no Electrum seed, added with Enter on a wide window, are refused on the Electrum form with their own line, and the words stay.
+/// Invariant: Words on the English list that are an Electrum 2FA seed, a pre-2.0 Electrum seed, or no Electrum seed, added with Add on a wide window, are refused on the Electrum form with their own line, and the words stay.
 /// Regression: A 2FA or old seed loads as a standard one, a key whose funds Electrum keeps under another wallet, or BIP-39 words load as an Electrum key.
 /// Owner: app
 #[test]
