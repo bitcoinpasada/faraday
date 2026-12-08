@@ -448,10 +448,10 @@ fn records_drawn(run: &mut Run) -> usize {
         harness::understood(run);
         run.rest();
         for h in run.runtime.hits() {
-            if let P::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) = &h.press {
-                if !records.contains(i) {
-                    records.push(*i);
-                }
+            if let P::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) = &h.press
+                && !records.contains(i)
+            {
+                records.push(*i);
             }
         }
     }
