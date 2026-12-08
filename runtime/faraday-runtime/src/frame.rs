@@ -233,9 +233,10 @@ fn union(a: Target, b: Target) -> Target {
     )
 }
 
-/// The pixels of `rect` in a frame `width` pixels wide, row by row; none where `rect` is not
-/// inside the frame.
-fn crop(frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
+/// The pixels of `rect` in a frame `width` pixels wide, row by row, into `pixels` (a kept
+/// buffer, emptied first); none where `rect` is not inside the frame.
+fn crop_into(mut pixels: Vec<u8>, frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
+    pixels.clear();
     let stride = width.max(0) as usize * 4;
     let n = rect.w.max(0) as usize * 4;
     let fits = rect.x >= 0
@@ -243,9 +244,9 @@ fn crop(frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
         && rect.right() <= width
         && rect.bottom() as usize * stride <= frame.len();
     if !fits {
-        return Vec::new();
+        return pixels;
     }
-    let mut pixels = Vec::with_capacity(n * rect.h.max(0) as usize);
+    pixels.reserve(n * rect.h.max(0) as usize);
     for row in rect.y..rect.bottom() {
         let at = row as usize * stride + rect.x as usize * 4;
         pixels.extend_from_slice(&frame[at..at + n]);
@@ -290,6 +291,9 @@ pub(crate) struct Painted<R: Root> {
     /// The theme the last frame was drawn in, and the change of theme running from it.
     theme_last: Option<Theme>,
     pub(crate) shade: Option<ThemeFade>,
+    /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
+    /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
+    spare: Secret<Vec<u8>>,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -376,6 +380,7 @@ impl<R: Root> Painted<R> {
             turn: None,
             theme_last: None,
             shade: None,
+            spare: Secret::new(Vec::new()),
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -581,13 +586,29 @@ impl<R: Root> Painted<R> {
     pub(crate) fn end_shade(&mut self) {
         if let Some(mut shade) = self.shade.take() {
             shade.wipe();
+            let kept = std::mem::take(shade.pixels.expose_mut());
+            self.keep_spare(kept);
         }
+    }
+
+    /// Keeps a wiped, empty buffer for the next fade, the larger of it and the one already kept.
+    fn keep_spare(&mut self, kept: Vec<u8>) {
+        if kept.capacity() > self.spare.expose().capacity() {
+            *self.spare.expose_mut() = kept;
+        }
+    }
+
+    /// The kept buffer, empty, for a fade to fill.
+    fn take_spare(&mut self) -> Vec<u8> {
+        std::mem::take(self.spare.expose_mut())
     }
 
     /// Wipes the step fade's picture and ends the fade.
     pub(crate) fn end_fade(&mut self) {
         if let Some(mut fade) = self.fade.take() {
             fade.wipe();
+            let kept = std::mem::take(fade.pixels.expose_mut());
+            self.keep_spare(kept);
         }
     }
 
@@ -639,7 +660,8 @@ impl<R: Root> Painted<R> {
                     (Some(a), Some(b)) => union(a, b).intersect(&whole),
                     _ => whole,
                 };
-                let pixels = crop(self.buffer.expose(), canvas.width(), rect);
+                let spare = self.take_spare();
+                let pixels = crop_into(spare, self.buffer.expose(), canvas.width(), rect);
                 self.fade = Some(StepFade {
                     page: out.page,
                     step: out.step.unwrap_or(out.page),
@@ -777,9 +799,12 @@ impl<R: Root> Painted<R> {
             && !out.secret
             && self.buffer.expose().len() == len;
         if changed && !still && keeping && self.turn.is_none() && may_copy {
+            let mut pixels = self.take_spare();
+            pixels.clear();
+            pixels.extend_from_slice(self.buffer.expose());
             self.shade = Some(ThemeFade {
                 began_ms: now_ms,
-                pixels: Secret::new(self.buffer.expose().clone()),
+                pixels: Secret::new(pixels),
             });
         }
         let Some(shade) = &self.shade else { return };

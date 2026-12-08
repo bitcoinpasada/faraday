@@ -3097,6 +3097,40 @@ fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
 }
 
+/// Invariant: A second change of mode, after the first fade ended, cross-fades from the frame on screen at that change: the buffer the first fade kept is reused and holds nothing of the first fade's picture.
+/// Regression: A reused fade buffer is not emptied, so the second fade blends from the first fade's old picture, or from a stale tail of it.
+/// Owner: runtime
+#[test]
+fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
+    let mut runtime = on_a_page(0, None);
+    let light = pixels(&mut runtime);
+    go_dark(&mut runtime);
+    at(&mut runtime, 2_000);
+    at(&mut runtime, 2_400);
+    let dark = pixels(&mut runtime);
+    assert!(runtime.frame.shade.is_none());
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .dark = false;
+    at(&mut runtime, 3_000);
+    assert_eq!(
+        pixels(&mut runtime),
+        dark,
+        "the dark look at the change back"
+    );
+    at(&mut runtime, 3_150);
+    let mid = pixels(&mut runtime);
+    assert_ne!(mid, dark);
+    assert_ne!(mid, light);
+    at(&mut runtime, 3_400);
+    assert_eq!(pixels(&mut runtime), light, "the light look whole after it");
+}
+
 /// Invariant: No copy is kept of a page that showed a secret: a change of page from it shows the new page at once; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.
 /// Regression: The turn copies the frame of a secret page and keeps it on the heap for the length of the turn.
 /// Owner: runtime
