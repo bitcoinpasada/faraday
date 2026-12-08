@@ -80,7 +80,7 @@ fn calculators_out(out: faraday_calculators::Out) -> Route<Msg, Out> {
 }
 
 /// What Lightning asks of the composite: the page to show, a scan or a reveal to remember and
-/// send up, and its ending.
+/// send up, the node key out as a file for the secrets sheet, and its ending.
 fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
     match out {
         faraday_lightning::Out::Open(faraday_lightning::Page::Lightning) => {
@@ -94,6 +94,7 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
         }
         faraday_lightning::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
         faraday_lightning::Out::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(gate))),
+        faraday_lightning::Out::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
 }
 
