@@ -44,6 +44,7 @@ mod invoice_no_paste;
 mod krux_reads;
 mod lightning_out;
 mod lock_truth;
+mod multisig_setup;
 mod new_vault;
 mod nonce_page;
 mod public_files;
