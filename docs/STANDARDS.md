@@ -1,7 +1,7 @@
 # Standards: what Faraday follows, how fully, and where it decides
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature; §10 and AUDIT §3 follow the crypto manifest once it names faraday-boot's table (`gen.py write`).
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 For each wallet kind, key and backup method, signing and transfer
 format and tool: the standard it follows and that standard's status, how
@@ -519,7 +519,7 @@ establishes them (`docs/ESTABLISHED.md` §1.2). The tables are written by
 | FAT16 and FAT32, read and written (carries) | `faraday-fat` | No FAT library comes from a publisher Faraday's dependency review trusts. | F180 |
 | CMS SignedData, Authenticode's image hash and signature, EFI signature lists and `.auth` files | `faraday-sb` | No library writes Authenticode signatures or EFI signature lists; the CMS crate for the DER version Faraday uses is a release candidate. | F178 |
 | The FAT32 formatter for the Starter's data partition (carries) | `faraday-fat::format` | No FAT library comes from a publisher Faraday's dependency review trusts; the partition it makes is checked by dosfstools' `fsck.fat`, against what `mkfs.fat` makes. | F180 |
-| GPT and MBR tables, read and rewritten (carries) | `faraday-starter-shell::gpt`, `faraday-starter-shell::ids` | No partition-table library comes from a publisher Faraday's dependency review trusts. | F180 |
+| GPT and MBR tables, read and rewritten (carries) | `faraday-boot::table` | No partition-table library comes from a publisher Faraday's dependency review trusts. | F180 |
 | The PDF writer (carries) | `faraday-paper::pdf`, `faraday-starter::sheets` | No PDF library comes from a publisher Faraday's dependency review trusts. | F180 |
 
 **One exists but does not fit the key rules**
@@ -544,7 +544,7 @@ establishes them (`docs/ESTABLISHED.md` §1.2). The tables are written by
 | The KDBX 4 container a file vault is: header, VariantDictionary, HMAC block stream, inner header and gzip framing | `faraday-vault::kdbx` | Faraday writes only the part of KeePass's format the vault uses, over argon2, chacha20, aes and cbc, hmac, sha2 and miniz_oxide; keepass-rs, which no review Faraday trusts covers, drops the XML elements it does not read and draws a save's randomness itself. | F190 |
 | TOTP code derivation | `faraday-vault::totp` | Faraday writes only the few lines RFC 6238 needs, over standard HMAC. | F178 |
 | OpenPGP v4 packets for one key shape, the armour's CRC-24, and the paperkey format | `faraday-pgp` | Faraday writes only the packets of its one key shape, over Ed25519 from dalek and SHA-1/SHA-2 from RustCrypto, each judged by GnuPG and paperkey; the armour's base64 is the base64ct crate's. | F178 |
-| The form of a version 4 UUID (carries) | `faraday-starter-shell::ids` | Four lines setting RFC 9562's version and variant bits over bytes from getrandom. | F180 |
+| The form of a version 4 UUID (carries) | `faraday-boot::table` | Four lines setting RFC 9562's version and variant bits over bytes from getrandom. | F180 |
 
 **Libraries that are not established**
 
