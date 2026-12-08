@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, WalletId};
+use faraday_kernel::{CodeOf, Ending, FlowMsg, Message, ScanFor, WalletId};
 use faraday_present::{FlowPress, Pressed};
 
 use crate::{CheckOwn, CheckStep, Format, Page, SignOwn, SignStep};
@@ -34,6 +34,10 @@ pub enum Out {
     Leave(Ending),
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
+    /// The take-away's Write: this file of the Outbox goes to the stick.
+    Write(faraday_text::Text),
+    /// Show this text as a code on the public code sheet.
+    Code(CodeOf, faraday_text::Text),
 }
 
 impl From<Ending> for Out {
@@ -57,6 +61,10 @@ pub enum SignPress {
     Sign,
     /// Start again with another message.
     Another,
+    /// The take-away's Write to the stick.
+    Write,
+    /// The take-away's Show as QR.
+    Qr,
 }
 
 impl From<SignPress> for SignOwn {
@@ -68,6 +76,8 @@ impl From<SignPress> for SignOwn {
             SignPress::Format(f) => SignOwn::Format(f),
             SignPress::Sign => SignOwn::Sign,
             SignPress::Another => SignOwn::Another,
+            SignPress::Write => SignOwn::Write,
+            SignPress::Qr => SignOwn::Qr,
         }
     }
 }
