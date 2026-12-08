@@ -33,6 +33,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     match out {
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
         D::Files => Route::Up(Out::Files),
+        D::LoadWallet => Route::Up(Out::LoadWallet),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
         D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
     }
