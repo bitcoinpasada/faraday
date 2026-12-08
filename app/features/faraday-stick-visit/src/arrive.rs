@@ -35,6 +35,13 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let was_attached = std::mem::replace(&mut state.attached, facts.attached);
     let had = !before.is_empty() || was_attached;
     state.visited.retain(|v| ids.contains(v));
+    // A write kept for a lock names its stick: with that stick pulled it is given up (`main`'s
+    // `nothing_in_the_way` set `lock_to_write` to none), for a stick of the same place is not the
+    // one the person chose to write to.
+    let named = state.lock_to_write.as_ref().and_then(|w| w.stick.as_ref());
+    if named.is_some_and(|n| !facts.listed.iter().any(|s| identity(s) == *n)) {
+        crate::write::drop_wait(state);
+    }
     if before.iter().any(|b| !ids.contains(b)) {
         // A stick left: a hash or a compare asked of it may answer for what is plugged in next.
         // Every answer in flight is dropped by its ticket, so every file is asked again, a
@@ -60,7 +67,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         if !facts.attached {
             // Nothing is in the way now: what waited on the stick carries on.
             state.held = false;
-            return fx.and(nothing_in_the_way(state, had));
+            return fx.and(nothing_in_the_way(state, had, cx));
         }
         if !was_attached {
             // Storage the kernel shows, not listed: held back while the camera is on, else any
@@ -86,12 +93,17 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
 }
 
 /// The last thing in the way is gone. `had` is whether something was in the way before.
-fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
+fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
     if state.sheet == Some(Sheet::Pull) {
         state.sheet = None;
     }
     if had {
-        Effects::none().out(Out::Pulled)
+        // "Stick removed" (`main`'s snackbar), and the parent closes the Lock sheet the stick
+        // raised.
+        let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
+        Effects::none()
+            .note(crate::Refusal::Removed { card })
+            .out(Out::Pulled)
     } else {
         Effects::none()
     }
