@@ -523,11 +523,22 @@ pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
     ask(state, cx, Some(names))
 }
 
-/// The take-away's Write, with the names its flow offers now: the ticked ones are written, and
-/// only these. A process that is not clean locks first, and the lock keeps exactly these names
-/// (each with its hash) for the write that follows; with no stick shown nothing waits.
+/// The take-away's Write, with the names its flow offers now: those that wait in the Outbox are
+/// ticked and written, and only these. A process that is not clean locks first, and the lock
+/// keeps exactly these names (each with its hash) for the write that follows; with no stick shown
+/// nothing waits.
 pub(crate) fn take_write(state: &mut State, offered: &[Text], cx: &Ctx<'_>) -> Fx {
-    let chosen: Vec<&Text> = offered.iter().filter(|n| state.out.contains(*n)).collect();
+    // The take-away's rows are ticked by being its rows: a process that is not clean takes no
+    // stick at its arrival, so no default tick was made for files put since.
+    let chosen: Vec<&Text> = offered
+        .iter()
+        .filter(|n| file(cx, n, false).is_some())
+        .collect();
+    for n in &chosen {
+        if !state.out.contains(*n) {
+            state.out.push((*n).clone());
+        }
+    }
     // A held signed message does not wait through a lock either, and the take-away says why.
     let waits = chosen
         .iter()

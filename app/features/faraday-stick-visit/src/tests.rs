@@ -816,6 +816,29 @@ fn a_take_aways_write_through_a_lock_keeps_its_own_ticked_files_and_hashes() {
     assert!(WriteWait::decode(kept.encode().expose()).is_some());
 }
 
+/// Invariant: A take-away's Write writes the files it offers that wait in the Outbox though nothing ticked them (a process that is not clean takes no stick at its arrival, so no default tick stands), and nothing it does not offer or the Outbox does not hold.
+/// Regression: The take-away's Write from a process not clean sent no file at all, because the visit read its own tick set, which no flow can set.
+/// Owner: app
+#[test]
+fn a_take_aways_write_ticks_the_files_it_offers() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    assert!(state.out.is_empty());
+    let offered = vec![Text::of("a.txt"), Text::of("gone.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(offered));
+    assert_eq!(
+        sent.changes.len(),
+        1,
+        "only the held file is read to be sent"
+    );
+    assert_eq!(state.plan_names, vec![Text::of("a.txt")]);
+    assert!(state.out.contains(&Text::of("a.txt")) && !state.out.contains(&Text::of("b.txt")));
+}
+
 /// Invariant: A hash that comes after the Write out sheet was cancelled keeps nothing for the lock, and no file waits through a lock with no stick shown.
 /// Regression: A late answer to a cancelled "Lock and write" set the write the next lock carried.
 /// Owner: app
