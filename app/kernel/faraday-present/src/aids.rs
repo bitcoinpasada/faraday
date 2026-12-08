@@ -172,11 +172,8 @@ impl<'s, A: Pressed> Aids<'s, A> {
 /// drawn in the page.
 pub trait Aided: Page {
     /// The aids of the page or sheet as `model` shows it.
-    fn aids<'s>(
-        model: &Self::Model<'s>,
-        view: &View<'s>,
-        show: &Show<'s>,
-    ) -> Aids<'s, Self::Press>;
+    fn aids<'s>(model: &Self::Model<'s>, view: &View<'s>, show: &Show<'s>)
+    -> Aids<'s, Self::Press>;
 }
 
 #[cfg(test)]
@@ -202,9 +199,15 @@ mod tests {
                 Shown::plain("Sample"),
                 Offered::Yes(P(1)),
             );
-            aids.line(Shown::plain("Practice puts a sample in place of these strings"));
+            aids.line(Shown::plain(
+                "Practice puts a sample in place of these strings",
+            ));
         }
-        aids.main(Shown::plain("Next"), Shown::plain("Next"), Offered::Yes(P(2)));
+        aids.main(
+            Shown::plain("Next"),
+            Shown::plain("Next"),
+            Offered::Yes(P(2)),
+        );
         (aids.buttons().len(), aids.lines().len())
     }
 

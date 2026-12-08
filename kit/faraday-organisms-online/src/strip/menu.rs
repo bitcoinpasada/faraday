@@ -4,8 +4,8 @@
 //! above the strip scrolls inside it, under the wheel and a finger. Drawing reads the time since
 //! the menu opened or closed and works out nothing else.
 
-use faraday_atoms::region::{Extent, Region};
 use faraday_atoms::button::ButtonModel;
+use faraday_atoms::region::{Extent, Region};
 use faraday_atoms::{Anchor, Icon, Offered, Pressed, Shape, Ui};
 use faraday_draw::ease::ease;
 use faraday_tokens::dims::{

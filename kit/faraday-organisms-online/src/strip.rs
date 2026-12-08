@@ -430,7 +430,10 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         .iter()
         .map(|a| {
             let full = width(ui, &a.button);
-            (full, ui.button_width(a.short.as_str(), look(&a.button)) + GAP_SMALL)
+            (
+                full,
+                ui.button_width(a.short.as_str(), look(&a.button)) + GAP_SMALL,
+            )
         })
         .collect();
     let more_w = m.aids.more.as_ref().filter(|_| section).map(|b| {
@@ -463,6 +466,10 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
             lines.push((line, line_w));
         }
     }
+    // The section's width, worked out while the measuring borrow of `ui` is still held.
+    let lines_w: f32 = lines.iter().map(|(_, line_w)| line_w).sum();
+    let head = if fit.head { head_w } else { 0.0 };
+    let section_w = head + widths.section(fit) + lines_w;
     let (fold_pill, kept, at_fold) = pieces(m, fit);
     // A row wider than the window scrolls between two arrows.
     let reach = bar + GAP_SMALL;
@@ -545,9 +552,6 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         button::draw_as(size, ui, (x, y, None, bar), look(size))
     }) + GAP_SMALL;
     let (in_more, more_x) = if section {
-        let lines_w: f32 = lines.iter().map(|(_, line_w)| line_w).sum();
-        let head = if fit.head { head_w } else { 0.0 };
-        let section_w = head + widths.section(fit) + lines_w;
         aids(m, ui, (x, y, section_w), (fit, head, &lines), samples)
     } else {
         (Vec::new(), None)
@@ -587,7 +591,10 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let (rows, over) = if m.aids.more_drawn {
         (in_more.as_slice(), more_x)
     } else {
-        (m.menu.as_slice(), fold_x.filter(|_| m.menu_at_fold && at_fold))
+        (
+            m.menu.as_slice(),
+            fold_x.filter(|_| m.menu_at_fold && at_fold),
+        )
     };
     let menu = menu::draw(m, rows, ui, (w, y), over);
     // The app's frame's edges are the app's own scheme, over what the page drew.

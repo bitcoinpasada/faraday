@@ -1,7 +1,7 @@
 use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::{Offered, Shown};
 use faraday_organisms::content::Content;
+use faraday_organisms::{Offered, Shown};
 use faraday_present::Present;
 use faraday_present::aids::{Aided, Aids};
 use faraday_text::Text;

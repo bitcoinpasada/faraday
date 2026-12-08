@@ -1,3 +1,4 @@
+use faraday_codex_shares::CodexShares;
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
@@ -7,7 +8,6 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_power::Power;
-use faraday_codex_shares::CodexShares;
 use faraday_present::aids::{Aided, Aids};
 use faraday_present::{Present, SearchPress, offer};
 use faraday_strip::Strip;
@@ -438,8 +438,7 @@ pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(An
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
     let aids = aids_of(over.last().map(|(_, top)| top), view, show);
-    let strip = Strip::present(app.strip(), view, show)
-        .host(aids, Press::Strip);
+    let strip = Strip::present(app.strip(), view, show).host(aids, Press::Strip);
     over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
     over
 }
