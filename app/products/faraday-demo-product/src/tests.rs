@@ -13,6 +13,7 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Demo, DemoOptions, Press};
 
+mod electrum_words;
 mod host;
 mod invoice_paste;
 

@@ -6,7 +6,11 @@ use faraday_kernel::AtLock;
 use faraday_port::event::Key;
 use faraday_text::Text;
 
-use crate::copy_check::{Typed, WordCheck, copy_indices, copy_key, pin_on, seedqr_side};
+use crate::copy_check::{
+    Typed, WordCheck, copy_indices, copy_key, electrum_copy_matches, pin_on, seedqr_side,
+};
+use faraday_bip::keys::Network;
+use faraday_keys::Keys;
 
 fn typed(c: &mut WordCheck, text: &str, v: &TestView) {
     for ch in text.chars() {
@@ -112,4 +116,95 @@ fn a_word_that_differs_keeps_the_words_before_it() {
     assert!(c.holds().typed);
     c.at_lock();
     assert!(!c.holds().typed);
+}
+
+const ELECTRUM_WORDS: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+fn electrum_key(v: &TestView, extension: &str) -> Keys {
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_electrum(v.ctx().compute, ELECTRUM_WORDS, extension, "")
+        .unwrap();
+    keys
+}
+
+fn compared(keys: &Keys, v: &TestView, words: &str, extension: Option<&str>) -> Option<bool> {
+    let mut w = WordCheck::electrum_words(false);
+    typed(&mut w, words, v);
+    let e = extension.map(|t| {
+        let mut e = WordCheck::electrum_extension();
+        typed(&mut e, t, v);
+        e
+    });
+    electrum_copy_matches(keys, 0, &mut w, e.as_ref())
+}
+
+/// Invariant: An Electrum key's words and extension typed back compare through the key's own comparison: the same words and an extension that Electrum's normalisation makes the same match, a word or the extension that differs does not, and a missing extension where the key has one does not.
+/// Regression: The read-back of Electrum's words compares by its own rule, so a copy with the wrong extension, or with a word changed, is said to match; or a correct extension in capitals is said to differ.
+/// Owner: app
+#[test]
+fn an_electrum_copy_typed_back_is_compared_as_the_key_compares_it() {
+    let v = TestView::device();
+    let keys = electrum_key(&v, "Électrum Pass");
+    let words = format!("{ELECTRUM_WORDS} ");
+    assert_eq!(
+        compared(&keys, &v, &words, Some("ELECTRUM  pass")),
+        Some(true)
+    );
+    assert_eq!(
+        compared(&keys, &v, &words, Some("electrum pas")),
+        Some(false)
+    );
+    assert_eq!(compared(&keys, &v, &words, None), Some(false));
+    let changed = format!("{} ", ELECTRUM_WORDS.replace("silver", "gold"));
+    assert_eq!(
+        compared(&keys, &v, &changed, Some("electrum pass")),
+        Some(false)
+    );
+    // A word that is not on the list is a copy that differs, not an error.
+    let off = format!("{} ", ELECTRUM_WORDS.replace("silver", "zzzz"));
+    assert_eq!(
+        compared(&keys, &v, &off, Some("electrum pass")),
+        Some(false)
+    );
+}
+
+/// Invariant: Where an Electrum key has no extension the check reads none: a copy with words alone matches, and an extension typed anyway is not read.
+/// Regression: A key with no extension is said to differ from its own words because an extension field was typed in, or a BIP-39 key is compared as an Electrum one.
+/// Owner: app
+#[test]
+fn a_key_without_an_extension_is_checked_by_its_words_alone() {
+    let v = TestView::device();
+    let keys = electrum_key(&v, "");
+    let words = format!("{ELECTRUM_WORDS} ");
+    assert_eq!(compared(&keys, &v, &words, None), Some(true));
+    assert_eq!(compared(&keys, &v, &words, Some("stray")), Some(true));
+    let mut bip39 = Keys::on(Network::Mainnet);
+    bip39
+        .add_words(
+            v.ctx().compute,
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+            "",
+            None,
+        )
+        .unwrap();
+    assert_eq!(compared(&bip39, &v, &words, None), None);
+}
+
+/// Invariant: Electrum's words are typed on the English list's grid at 12 or 13 words and its extension in the pass field's Electrum kind, and both are gone after a lock.
+/// Regression: The extension is typed into BIP-39's field (ASCII only, 100 at most), or the typed words survive a lock.
+/// Owner: app
+#[test]
+fn an_electrum_copy_is_wiped_at_lock_and_its_extension_takes_what_bip39_refuses() {
+    let v = TestView::device();
+    let mut w = WordCheck::electrum_words(false);
+    typed(&mut w, "bitter grass ", &v);
+    let mut e = WordCheck::electrum_extension();
+    typed(&mut e, "é-ñ 日本", &v);
+    assert_eq!(e.whole().as_str(), "é-ñ 日本");
+    assert_eq!(w.taken(), 2);
+    w.at_lock();
+    e.at_lock();
+    assert!(!w.holds().typed);
+    assert!(e.whole().is_empty());
 }

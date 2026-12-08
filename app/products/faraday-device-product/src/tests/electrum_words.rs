@@ -11,7 +11,8 @@ use super::{KeysPress, Run, go_to, keys_press};
 use crate::{AppPress, Press};
 
 /// Electrum's `test_electrum_seed_segwit` words.
-const SEGWIT: &str = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+pub(super) const SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
 
 /// Electrum's `UNICODE_HORROR` extension, which `test_electrum_seed_segwit_passphrase` types.
 const HORROR: &str =
@@ -29,9 +30,8 @@ fn other_forms() -> impl Fn(&Press) -> bool {
     keys_press(|k| {
         matches!(
             k,
-            KeysPress::AddKey(faraday_add_key::Press::Ways(
-                faraday_ways_in::Press::OtherForms
-            ))
+            KeysPress::AddKey(faraday_add_key::Press::Ways(w))
+                if !matches!(w, faraday_ways_in::Press::Form(_))
         )
     })
 }
@@ -76,7 +76,7 @@ fn typed(run: &mut Run, text: &str) {
 }
 
 /// Add a key opened from Tools, Other forms opened and the Electrum seed words row pressed.
-fn on_the_electrum_form(mut run: Run) -> Run {
+pub(super) fn on_the_electrum_form(mut run: Run) -> Run {
     run.watch_text();
     go_to(
         &mut run,
@@ -98,7 +98,7 @@ fn on_the_electrum_form(mut run: Run) -> Run {
 
 /// `words` typed on the grid and `extension`, if any, typed in both passphrase boxes and shown by
 /// the eye; then Add.
-fn add(run: &mut Run, words: &str, extension: &str) {
+pub(super) fn add(run: &mut Run, words: &str, extension: &str) {
     typed(run, words);
     if !extension.is_empty() {
         for which in [
@@ -118,7 +118,7 @@ fn add(run: &mut Run, words: &str, extension: &str) {
     run.rest();
 }
 
-fn names(run: &Run, fingerprint: &str) -> bool {
+pub(super) fn names(run: &Run, fingerprint: &str) -> bool {
     run.texts().iter().any(|t| t.contains(fingerprint))
 }
 
