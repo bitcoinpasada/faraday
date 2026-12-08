@@ -162,6 +162,8 @@ pub enum Press {
     /// A key typed into the chart's sheet's name field, on the field's own route (a name is the
     /// person's, no secret).
     ChartKey(faraday_port::event::Typed),
+    /// The chart's sheet's name field pressed: the field keeps the typing, nothing changes.
+    ChartField,
     /// The chart's sheet keeps the name typed, as Enter does.
     ChartSave,
     /// The chart's sheet closes, keeping nothing, as Escape does.

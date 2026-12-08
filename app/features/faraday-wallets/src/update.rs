@@ -276,6 +276,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Press(Press::ChartKey(typed)) => return chart_key(state, typed.key, cx),
         // The new name's own key route: what the keyboard types into it.
         Msg::Press(Press::RenameKey(typed)) => return step(state, Msg::Key(typed.key), cx),
+        // Pressing the field keeps the typing where it is.
+        Msg::Press(Press::ChartField) => {}
         Msg::Press(Press::ChartSave) => return chart_key(state, Key::Enter, cx),
         Msg::Press(Press::ChartCancel) => return chart_key(state, Key::Escape, cx),
         Msg::Press(Press::PublicFiles(wallet)) => {
@@ -375,6 +377,7 @@ impl Feature for Wallets {
                 Press::Chart { .. }
                     | Press::Tick { .. }
                     | Press::ChartKey(_)
+                    | Press::ChartField
                     | Press::ChartSave
                     | Press::ChartCancel
             )
@@ -487,6 +490,7 @@ impl Feature for Wallets {
                 | Press::ScanKey
                 | Press::RenameKey(_)
                 | Press::ChartKey(_)
+                | Press::ChartField
                 | Press::ChartSave
                 | Press::ChartCancel
                 | Press::Session(_),

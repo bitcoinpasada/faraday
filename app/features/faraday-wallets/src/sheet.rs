@@ -60,7 +60,7 @@ pub fn chart_sheet<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> O
                     text: Shown::made(Text::of(typed)),
                     focused: true,
                     error: None,
-                    offered: Offered::No,
+                    offered: Offered::Yes(Press::ChartField),
                 }),
             ]),
             foot: ButtonsModel::row(vec![
