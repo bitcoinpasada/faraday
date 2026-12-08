@@ -2446,6 +2446,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-app-test",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
  "faraday-port",
