@@ -622,13 +622,13 @@ changed = []
 main = "fuzz"
 fate = "copy"
 next = ["fuzz"]
-changed = []
+changed = ["Cargo.toml's paths to faraday-pgp and faraday-vault are `core/`'s", "the README names `fuzz/faraday`"]
 
 [[module]]
 main = "faraday/fuzz"
 fate = "copy"
 next = ["fuzz/faraday"]
-changed = []
+changed = ["the targets that fed `faraday-core` or a shell are re-pointed at next's crates: `classify_file` at faraday-scan-part's `classify`, `app_scanned`, `decode_tx` and `inbox_found` at the scan and decode features and the session owner on faraday-app-test's device, `bip39_words` and `core_text` at the word grid, Explore's paths and the settings' version reader, `hid_ranges` at the stick adapter's `hid.rs`, `plan_text` at faraday-plan", "`gpt`, `v4l2_luma`, `starter_udisks`, `starter_windows`, `recovery_key`, `storage_read_parts` and `memory_kept` are left out, with their corpora, until their code is on next (the README says so)", "Cargo.toml names next's crates; Cargo.lock is made again from the root lock"]
 
 [[module]]
 main = "third_party"

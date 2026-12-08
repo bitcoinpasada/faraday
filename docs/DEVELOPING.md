@@ -43,11 +43,11 @@ the repository makes.
 
 ```
 just                the whole check: check, clippy, fmt, deny, vet, test, test-i686 and lint
-just check          cargo check over the workspace, every target
+just check          cargo check over the workspace, every target, and over the two fuzz crates' targets
 just clippy         clippy over the workspace, warnings as errors
 just fmt            rustfmt's check
 just deny           cargo deny
-just vet            cargo vet --locked (F71)
+just vet            cargo vet --locked (F71), over the workspace and the two fuzz crates
 just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
@@ -56,6 +56,23 @@ just lint-migration the mapping of main's files (not in lint yet)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
 just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
+```
+
+## Fuzzing
+
+The fuzz targets of `fuzz/` and `fuzz/faraday/` (`fuzz/README.md`,
+`fuzz/faraday/README.md`) need `cargo-fuzz` and the dated nightly that
+`fuzz/rust-toolchain.toml` pins, both at user level. They run on a
+developer's machine, or on GitHub's runners when started by hand
+(`.github/workflows/fuzz.yml`, F210); nothing starts them on a push.
+
+```
+just fuzz-list                  the targets of both fuzz crates
+just fuzz fat                   one target, 60 seconds
+just fuzz classify_file 300     one target, 300 seconds
+just fuzz-release               every target, 10 minutes each (before a release)
+just fuzz-corpus-export         every target's corpus, minimized, in out/fuzz-corpus/
+just fuzz-join OUT PART...      the records and corpora of a run split into partitions, joined
 ```
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
