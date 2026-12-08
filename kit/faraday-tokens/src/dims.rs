@@ -1464,6 +1464,10 @@ pub const SUPPORT_PANE: f32 = 400.0;
 /// app bar: level with the page's first line (`docs/LAYOUT.md` §3, §6).
 pub const SUPPORT_PANE_TOP: f32 = PAGE_TOP_BAR;
 
+/// The height of Guide's strip pinned at the window's foot where the window is too narrow for
+/// its pane (`docs/LAYOUT.md` §6).
+pub const GUIDE_STRIP_H: f32 = 56.0;
+
 /// The guide's supporting pane (`docs/LAYOUT.md` §6): the margin at each
 /// side of its headline, tabs and text.
 pub const GUIDE_PANE_PAD: f32 = PAD;

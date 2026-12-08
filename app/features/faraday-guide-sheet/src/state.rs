@@ -17,6 +17,9 @@ pub struct State {
     /// The guide is open as the supporting pane beside the page.
     #[lock(public)]
     pane: bool,
+    /// The guide is open as the strip at the window's foot, which the sheet opens over.
+    #[lock(public)]
+    strip: bool,
     /// The key the guide was opened at, followed with the page.
     #[lock(public)]
     key: Text,
@@ -61,6 +64,7 @@ impl State {
         State {
             sheet: false,
             pane: false,
+            strip: false,
             key: Text::default(),
             shown: Text::default(),
             contents: false,
@@ -77,14 +81,25 @@ impl State {
                 compact: false,
                 held: false,
                 place_free: true,
+                narrow: false,
             },
         }
     }
 
-    /// The guide is open, as the sheet or the pane.
+    /// The guide is open, as the sheet, the pane or the strip.
     #[must_use]
     pub fn open(&self) -> bool {
-        self.sheet || self.pane
+        self.sheet || self.pane || self.strip
+    }
+
+    /// The guide stands as the strip: open at the foot, the sheet not over the page.
+    #[must_use]
+    pub fn strip_shown(&self) -> bool {
+        self.strip && !self.sheet
+    }
+
+    pub(crate) fn strip_open(&self) -> bool {
+        self.strip
     }
 
     /// The guide is open as the sheet.
@@ -176,6 +191,7 @@ impl State {
         self.how = false;
         self.show_key(key);
         self.pane = false;
+        self.strip = false;
         self.followed.clear();
         self.sheet = true;
     }
@@ -303,8 +319,25 @@ impl State {
         true
     }
 
+    /// The sheet goes; a guide that was opened as the strip is left as the strip.
     pub(crate) fn close_sheet(&mut self) {
         self.sheet = false;
+    }
+
+    /// The guide opens at `key` as the strip, from the beginning.
+    pub(crate) fn open_strip(&mut self, key: &str) {
+        self.open_at(key);
+        self.sheet = false;
+        self.strip = true;
+    }
+
+    /// The strip's press: the sheet comes over the page, the strip kept under it.
+    pub(crate) fn expand(&mut self) {
+        self.sheet = true;
+    }
+
+    pub(crate) fn close_strip(&mut self) {
+        self.strip = false;
     }
 
     pub(crate) fn close_pane(&mut self) {
@@ -316,12 +349,14 @@ impl State {
     /// the pane follows from here.
     pub(crate) fn move_to_pane(&mut self, now: &str) {
         self.sheet = false;
+        self.strip = false;
         self.pane = true;
         self.followed = Text::of(now);
     }
 
     pub(crate) fn move_to_sheet(&mut self) {
         self.close_pane();
+        self.strip = false;
         self.sheet = true;
     }
 

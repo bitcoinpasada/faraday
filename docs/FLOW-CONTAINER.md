@@ -303,8 +303,9 @@ folded into the ⋮ as a row where the bar has no room); only the small panel ke
 *Not built on next:* the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
-the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). The pair then
-moves left only as far as the pane needs (not at all when it already fits centred), and returns to
+the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). Your choices
+then stays at its place and the card ends left of the pane's room where that leaves `FLOW_CARD_MIN`
+(not at all when it already fits), else the pair moves left only as far as the pane needs, and returns to
 its own place when the pane closes (`panes::pair_by` with the guide). The pane has the pair card's
 top and foot. The pair slides between the two places as the pane comes or goes, at the Speed
 setting and Motion style of a change of page (the pane container's glide, `Motion::Glide`). To make

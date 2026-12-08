@@ -179,6 +179,31 @@ fn more<'s, R: Pressed>(
     })
 }
 
+/// The guide's place of a destination: its page, or none where it has none written (the
+/// contents then).
+fn guide_key(dest: Option<Dest_>) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => "home",
+        Some(Dest_::Check) => "check",
+        Some(Dest_::Wallets) => "wallets",
+        Some(Dest_::Files) => "files",
+        Some(Dest_::Vaults) => "vaults",
+        Some(Dest_::Tools) => "tools",
+        Some(Dest_::Settings) => "settings",
+        None => "",
+    }
+}
+
+/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
+/// there (`docs/LAYOUT.md` §6): the backup flow's board.
+fn keeps_own_pane(page: Page) -> bool {
+    use faraday_wallets_area::Page as W;
+    matches!(
+        page,
+        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
+    )
+}
+
 /// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
 /// app bar and, on the wide layout, the bar's search. `sheet_up`: a sheet stands over the page.
 pub fn frame_model<'s, R: Pressed>(
@@ -300,7 +325,15 @@ pub fn frame_model<'s, R: Pressed>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
-            tools: Vec::new(),
+            tools: faraday_device::frame::guide_tool(
+                view,
+                show,
+                guide_key(here),
+                !keeps_own_pane(page),
+                |p| lift(Press::Device(p)),
+            )
+            .into_iter()
+            .collect(),
             more: more(app, view, s, small, lift),
             cancel: None,
             choices: None,

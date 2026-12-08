@@ -90,6 +90,13 @@ pub(crate) fn screen<'s>(
         over,
         note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show).map(|g| {
+            (
+                g.kind(),
+                g.drawn(|p| Press::App(faraday_online::Press::Device(p))),
+            )
+        }),
     })
 }
 

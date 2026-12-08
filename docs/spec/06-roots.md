@@ -154,8 +154,7 @@ sheet is over the page. The window's class is the drawing runtime's, so the comp
 guide from Home with a room that is not extra-large and the root's follow gives it the real one.
 Built: `faraday-guide-sheet` (the state, the messages, the tabs, the contents and Find, the pane's
 rules, the sheet and pane models) and the device composite's `Msg::Guide` and Guide sheet; the
-pane drawn by `GuideSheet::draw_pane`. Not built: the pane's place and the page's room beside it
-(the pane container) and the root's keys and follows. The heights of the How blocks are kept in the
+pane and the strip drawn through the screen template (`GuideSheet::draw_pane`, `draw_strip`), the ? on the bar (`Press::Open`, which names the window's room and the destination's page of the guide) and the page's room beside the pane. Not built: the root's follows on a change of page, step or window (nothing sends `Msg::Follow`) and its keys. The heights of the How blocks are kept in the
 motion store (04 V15), so a block out of view is not measured on the next frame at the same width
 and text size. Renders stay open until the tours exist.
 

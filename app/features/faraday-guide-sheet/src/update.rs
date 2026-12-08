@@ -44,6 +44,30 @@ fn placed(state: &mut State, place: &Place) -> Fx {
         if room.place_free && state.follow(key) {
             return fx.and(goto(state));
         }
+    } else if state.strip_open() {
+        // The strip follows the window: the pane where one fits now, the sheet where the window
+        // has none and no strip, else the page the strip names.
+        if room.pane() {
+            let was_sheet = state.sheet();
+            state.move_to_pane(key);
+            return if was_sheet {
+                fx.and(top()).out(Out::Front(None))
+            } else {
+                fx.and(top())
+            };
+        }
+        if !room.strip() {
+            let was_sheet = state.sheet();
+            state.move_to_sheet();
+            return if was_sheet {
+                fx
+            } else {
+                fx.and(top()).out(Out::Front(Some(FrameSheet::Guide)))
+            };
+        }
+        if state.follow(key) {
+            return fx.and(goto(state));
+        }
     } else if state.sheet() && room.pane() {
         state.move_to_pane(key);
         return fx.out(Out::Front(None));
@@ -55,14 +79,18 @@ fn placed(state: &mut State, place: &Place) -> Fx {
 /// the pane open and shown is put away instead.
 fn open(state: &mut State, place: &Place, at: Option<&str>) -> Fx {
     state.place(place);
-    if state.pane_shown() {
+    if state.pane_shown() || state.strip_shown() {
         state.close_pane();
+        state.close_strip();
         return Effects::none();
     }
     state.open_at(at.unwrap_or(place.key.as_str()));
     let fx = goto(state);
     if place.room.pane() {
         state.move_to_pane(place.key.as_str());
+        fx
+    } else if place.room.strip() {
+        state.open_strip(at.unwrap_or(place.key.as_str()));
         fx
     } else {
         fx.out(Out::Front(Some(FrameSheet::Guide)))
@@ -144,6 +172,21 @@ impl Feature for GuideSheet {
                 Effects::none()
             }
             Msg::Press(Press::Close) => close(state),
+            Msg::Press(Press::Open(opens)) => open(state, &opens.place(), None),
+            Msg::Press(Press::Expand) => {
+                state.expand();
+                Effects::none().out(Out::Front(Some(FrameSheet::Guide)))
+            }
+            Msg::Press(Press::Dismiss) => {
+                let was_sheet = state.sheet();
+                state.close_strip();
+                state.close_sheet();
+                if was_sheet {
+                    Effects::none().out(Out::Front(None))
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Typed(c) => {
                 if state.open() && state.contents() {
                     state.type_char(c);
@@ -161,6 +204,8 @@ impl Feature for GuideSheet {
                     state.clear_find();
                 } else if state.pane_open() && !state.sheet() {
                     state.close_pane();
+                } else if state.strip_shown() {
+                    state.close_strip();
                 }
                 Effects::none()
             }
@@ -207,6 +252,7 @@ mod tests {
         compact: false,
         held: false,
         place_free: true,
+        narrow: false,
     };
     const WIDE: Room = Room {
         extra_large: true,
@@ -311,6 +357,34 @@ mod tests {
         let out = run(&mut state, Msg::Follow(place("home", SMALL))).outs;
         assert!(sheet_up(&out));
         assert!(state.sheet() && !state.pane_shown());
+    }
+
+    /// Invariant: On a wide-layout window too narrow for the pane the guide opens as the strip with no frame sheet, the strip opens the sheet, Done returns to the strip, and its close puts the guide away; Escape and the ? put the strip away too.
+    /// Regression: The guide opening as a sheet nothing can bring back to a strip, or a strip that stays after its close.
+    /// Owner: app
+    #[test]
+    fn a_narrow_wide_window_holds_the_guide_as_the_strip() {
+        const NARROW: Room = Room {
+            narrow: true,
+            ..SMALL
+        };
+        let mut state = State::new();
+        let out = run(&mut state, Msg::Open(place("home", NARROW))).outs;
+        assert!(out.is_empty());
+        assert!(state.strip_shown() && !state.sheet());
+        let out = run(&mut state, Msg::Press(Press::Expand)).outs;
+        assert!(sheet_up(&out));
+        assert!(state.sheet() && !state.strip_shown());
+        run(&mut state, Msg::Press(Press::Close));
+        assert!(state.strip_shown(), "Done returns to the strip");
+        run(&mut state, Msg::Press(Press::Dismiss));
+        assert!(!state.open());
+        run(&mut state, Msg::Open(place("home", NARROW)));
+        run(&mut state, Msg::Open(place("home", NARROW)));
+        assert!(!state.open(), "the ? puts the strip away");
+        run(&mut state, Msg::Open(place("home", NARROW)));
+        run(&mut state, Msg::Escape);
+        assert!(!state.open());
     }
 
     /// Invariant: An open pane follows the page: a new place opens its page, and a place that keeps the pane's place taken leaves it where it was.
