@@ -191,7 +191,11 @@ fn session_of(press: &Press) -> Option<SessionPress> {
         Press::Wallets(p) => p.session()?,
         _ => return None,
     };
-    matches!(p, S::Key(_) | S::Wallet(_) | S::Use(..)).then(|| p.clone())
+    matches!(
+        p,
+        S::Key(_) | S::Wallet(_) | S::Use(..) | S::MakeWallet(_) | S::AllKeys
+    )
+    .then(|| p.clone())
 }
 
 /// Whether the press is a menu page's report that it stood side by side: the frame's, as the

@@ -28,6 +28,8 @@ impl Feature for Home {
             Msg::Press(Press::FinishBackup(key)) => Effects::none().out(Out::FinishBackup(key)),
             Msg::Press(Press::Place(place)) => Effects::none().out(Out::Place(place)),
             Msg::Press(Press::Guide) => Effects::none().out(Out::Guide),
+            Msg::Press(Press::Lock) => Effects::none().out(Out::Lock),
+            Msg::Press(Press::PowerOff) => Effects::none().out(Out::PowerOff),
             Msg::FlowShown(going) => {
                 state.flow_shown(going, true);
                 Effects::none()

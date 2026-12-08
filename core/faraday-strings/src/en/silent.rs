@@ -42,6 +42,10 @@ macro_rules! words_silent {
     silent_whoever_has: "Whoever has it sees every payment to this address; it cannot spend them",
     /// Title of the secret sheet for a silent payments wallet's `sp()` descriptor.
     silent_a_silent_payments_descriptor: "A silent payments sp() descriptor, with its scan key",
+    /// Button on the scan key card: the scan key goes out through the Secret out sheet.
+    silent_scan_key_out: "Scan key out",
+    /// Button on the scan key card: the `sp()` descriptor goes out through the Secret out sheet.
+    silent_descriptor_out: "sp() descriptor out",
     /// Toast in `silent_descriptor_out`. `{}`: the record's fingerprint.
     silent_descriptor_needs_key: "Load key {} to write its sp() descriptor",
     /// Toast in `silent_add_wallet`.
@@ -102,6 +106,8 @@ macro_rules! words_silent {
     silent_dns_name: "Name",
     /// Field label in `dns_card`.
     silent_dns_domain: "Domain",
+    /// Text in `dns_card`: the name as it reads. `{}`: the name, the domain
+    silent_dns_reads_as: "\u{20bf}{}@{}",
     /// Error in `dns_card`.
     silent_dns_invalid: "Not a valid DNS name",
     /// Button in `dns_card`.
