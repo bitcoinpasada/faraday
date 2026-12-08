@@ -25,7 +25,6 @@ kit/faraday-organisms/src/guide.rs 22
 kit/faraday-organisms/src/keyboard.rs 16
 kit/faraday-organisms/src/menu.rs 1
 kit/faraday-organisms/src/nav.rs 17
-kit/faraday-organisms/src/sheet.rs 1
 kit/faraday-organisms/src/snackbar.rs 1
 kit/faraday-templates/src/flow/compact.rs 1
 kit/faraday-templates/src/flow.rs 8

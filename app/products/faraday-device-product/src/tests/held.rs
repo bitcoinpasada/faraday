@@ -14,7 +14,7 @@ use crate::{AppPress, Press};
 /// The session's fixed randomness in these runs.
 const RANDOM: [u8; 32] = [7; 32];
 
-/// A display with room for a target in a dialog.
+/// A wide display.
 const WIDE: (u16, u16, u16) = (1280, 720, 160);
 
 impl Run {
@@ -110,8 +110,8 @@ fn alone(run: &mut Run) {
     );
 }
 
-/// A place on the New input sheet's layer with no control: the screen's top left corner, outside
-/// the dialog.
+/// A place on the New input sheet's layer with no control: the screen's top left corner, in the
+/// whole-window sheet's padding.
 const BESIDE: Point = Point { x: 2, y: 2 };
 
 fn tries_left(n: usize) -> String {
@@ -229,20 +229,84 @@ fn before_the_randomness_a_press_beside_counts_nothing() {
     assert!(!run.texts().contains(&tries_left(2)), "{:?}", run.texts());
 }
 
-/// Invariant: On the small panel, where no target fits in a dialog, a held pointer's presses count for nothing.
-/// Regression: A press beside counted on a screen that draws no target, so a pointer was kept out for missing what was never drawn.
+/// Invariant: On the small panel a new touchscreen's sheet, and a new pointer's while nothing trusted points, is the whole window with room for a target: each is let in by pressing its targets where they are drawn, and a press beside first takes a try.
+/// Regression: The sheet was a dialog whose room was worked out from the display's pixels, so on the Pi's panel no target was drawn and a touchscreen could never be let in.
 /// Owner: app
 #[test]
-fn on_the_small_panel_no_target_is_drawn_and_nothing_counts() {
+fn on_the_small_panel_a_touchscreen_and_a_lone_pointer_are_let_in_by_their_targets() {
     let mut run = Run::start_random(480, 640, 286);
+    run.watch_text();
+    held(&mut run, 8, (false, true));
+    assert!(
+        run.texts().iter().any(|t| t == EN.new_input_tap_target),
+        "{:?}",
+        run.texts()
+    );
+    run.held_press(8, BESIDE);
+    assert!(run.texts().contains(&tries_left(2)), "{:?}", run.texts());
+    assert!(press_targets(&mut run, 8) > 1);
+    assert_eq!(run.decided(8), Some(true));
     alone(&mut run);
     held(&mut run, 7, (true, false));
-    assert_eq!(run.target_of(7), None);
+    assert!(
+        run.texts().iter().any(|t| t == EN.new_input_press_target),
+        "{:?}",
+        run.texts()
+    );
+    assert!(press_targets(&mut run, 7) > 1);
+    assert_eq!(run.decided(7), Some(true));
+}
+
+/// Invariant: Where a held device's target block is not wholly on show (a name long enough to push it below the window), no target is drawn, no line says which target to press, and presses beside count for nothing; once it is scrolled into view the target is drawn under its lines and lets the device in.
+/// Regression: The sheet said "Target 1 of N" with no target drawn, or counted presses beside a target nobody could see.
+/// Owner: app
+#[test]
+fn on_the_small_panel_a_target_out_of_view_is_not_offered() {
+    let mut run = Run::start_random(480, 640, 286);
+    run.watch_text();
+    let name = "Long name ".repeat(60);
+    device_fact(
+        &mut run,
+        F::NewInput {
+            id: InputId(8),
+            name: faraday_text::Text::of(name.trim_end()),
+            keyboard: false,
+            pointer: false,
+            touch: true,
+        },
+    );
+    device_fact(&mut run, F::Used { id: InputId(8) });
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the New input sheet is up");
+    let step = fill(EN.new_input_target_step, &["1", ""]);
+    let says_step = |run: &Run| run.texts().iter().any(|t| t.starts_with(step.trim_end()));
+    assert_eq!(run.target_of(8), None);
+    assert!(!says_step(&run), "{:?}", run.texts());
+    assert!(
+        !run.texts().iter().any(|t| t == EN.new_input_tap_target),
+        "{:?}",
+        run.texts()
+    );
     for _ in 0..faraday_devices::TAP_TRIES {
-        run.held_press(7, Point { x: 240, y: 320 });
+        run.held_press(8, Point { x: 240, y: 320 });
     }
-    assert_eq!(run.decided(7), None);
-    assert_eq!(run.sheets(), 1);
+    assert_eq!(run.decided(8), None);
+    assert!(!run.texts().contains(&tries_left(2)), "{:?}", run.texts());
+    run.scroll_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Devices(
+                faraday_devices::Press::Target { id: 8, .. }
+            )))
+        )
+    });
+    assert!(
+        run.target_of(8).is_some(),
+        "scrolled into view, the target is drawn"
+    );
+    assert!(says_step(&run), "{:?}", run.texts());
+    assert!(press_targets(&mut run, 8) > 0);
+    assert_eq!(run.decided(8), Some(true));
 }
 
 /// Invariant: A held device that presses its own Ignore this device is kept out at once, not counted a try lost.
@@ -467,31 +531,76 @@ fn enter_lets_a_lone_pointer_in_only_after_the_keyboard_is_quiet() {
     assert_eq!(run.sheets(), 0);
 }
 
-/// Invariant: On the small panel, where no target fits, a lone pointer's sheet still says Enter lets it in, and a quiet Enter does.
-/// Regression: The Enter line was drawn only beside a target, so on the small panel a lone pointer had no way in.
+/// Invariant: On the small panel a lone pointer's sheet says Enter lets it in beside its targets, and a quiet Enter does.
+/// Regression: The Enter line was drawn only where no target fitted, or not on the small panel, so a lone pointer there had one way in fewer.
 /// Owner: app
 #[test]
 fn on_the_small_panel_a_quiet_enter_lets_a_lone_pointer_in() {
     let mut run = Run::start_random(480, 640, 286);
     run.watch_text();
     typist_and_lone_pointer(&mut run, 7);
-    assert_eq!(run.target_of(7), None);
+    assert!(run.target_of(7).is_some(), "a target is drawn too");
     assert!(enter_line(&run), "{:?}", run.texts());
     run.wait_ms(QUIET);
     run.key(Key::Enter);
     assert_eq!(run.decided(7), Some(true));
 }
 
-/// Invariant: A control the keyboard is on keeps its Enter over a lone pointer's sheet: Tab moves to Ignore this device and Enter presses it.
-/// Regression: The root took every key over the sheet, so Tab moved nothing and Enter never reached the control it was on.
+/// Invariant: A control the keyboard is on keeps its Enter over a lone pointer's sheet: the first Tab passes over the target to Ignore this device and Enter presses it.
+/// Regression: The root took every key over the sheet, so Tab moved nothing and Enter never reached the control it was on; or the target took the first Tab.
 /// Owner: app
 #[test]
 fn over_a_lone_pointers_sheet_the_focused_control_keeps_its_enter() {
     let mut run = Run::start_random(480, 640, 286);
     typist_and_lone_pointer(&mut run, 7);
+    assert!(run.target_of(7).is_some(), "a target is drawn");
     run.key(Key::Tab);
     run.key(Key::Enter);
     assert_eq!(run.decided(7), Some(false));
+}
+
+/// Invariant: With a trusted keyboard and nothing trusted that points, Tab then Enter (or Space) at once over a new pointer's or a new touchscreen's sheet lets nothing in, on the small panel and on a wide screen: no key presses the target.
+/// Regression: The target took the keyboard's focus, so Tab then Enter, as a person ends a passphrase, let a device in by keyboard alone with no quiet wait.
+/// Owner: app
+#[test]
+fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
+    for (w, h, dpi) in [(480, 640, 286), WIDE] {
+        for ((pointer, touch), press) in [
+            ((true, false), Key::Enter),
+            ((false, true), Key::Enter),
+            ((true, false), Key::Char(' ')),
+            ((false, true), Key::Char(' ')),
+        ] {
+            let mut run = Run::start_random(w, h, dpi);
+            device_fact(
+                &mut run,
+                F::Trust {
+                    pointer: false,
+                    keyboard: true,
+                },
+            );
+            // Typing as the device comes, its sheet up over what was typed into.
+            run.key(Key::Char('a'));
+            device_fact(
+                &mut run,
+                F::NewInput {
+                    id: InputId(7),
+                    name: faraday_text::Text::of("Held"),
+                    keyboard: false,
+                    pointer,
+                    touch,
+                },
+            );
+            device_fact(&mut run, F::Used { id: InputId(7) });
+            run.rest();
+            let case = (w, pointer, touch, press);
+            assert!(run.target_of(7).is_some(), "a target is drawn: {case:?}");
+            run.key(Key::Tab);
+            run.key(press);
+            // Tab is on Ignore this device, so Enter or Space keeps it out; never let in.
+            assert_ne!(run.decided(7), Some(true), "{case:?}");
+        }
+    }
 }
 
 /// Invariant: With no trusted keyboard a lone pointer's sheet says nothing of Enter, and Enter, however quiet, lets nothing in.
@@ -629,6 +738,26 @@ fn a_key_the_frame_takes_restarts_the_enter_wait() {
     run.key(Key::Enter);
     assert_eq!(run.decided(7), None, "Enter at once after Escape");
     assert_eq!(run.sheets(), 1);
+    run.wait_ms(QUIET);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), Some(true));
+}
+
+/// Invariant: The idle warning over a lone pointer's sheet, come by time alone and put away by a press, ends the Enter line's wait: however long the warning stood, an Enter at once after Keep working does nothing.
+/// Regression: The wait ran on while the warning covered the sheet, so the first Enter after Keep working let in a pointer whose line nobody had seen for a second.
+/// Owner: app
+#[test]
+fn keep_working_over_the_sheet_starts_the_enter_wait_again() {
+    let mut run = super::with_the_key_loaded();
+    run.watch_text();
+    typist_and_lone_pointer(&mut run, 7);
+    assert!(enter_line(&run), "{:?}", run.texts());
+    warned_over(&mut run, 1);
+    run.wait_ms(QUIET);
+    run.touch(&keep_working());
+    assert_eq!(run.sheets(), 1, "Keep working put the warning away");
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), None, "Enter at once after Keep working");
     run.wait_ms(QUIET);
     run.key(Key::Enter);
     assert_eq!(run.decided(7), Some(true));

@@ -17,7 +17,7 @@ use faraday_tokens::dims::{
 };
 use faraday_tokens::elevation::ELEVATION_SHEET;
 use faraday_tokens::palette::{Paint, Role};
-use faraday_tokens::type_roles::sheet_head;
+use faraday_tokens::type_roles::{HEADLINE_S, sheet_head};
 
 use crate::content::{self, Content};
 
@@ -114,18 +114,46 @@ pub fn scroll_sheet<A: Pressed>(
     place: (f32, f32),
     frame: (f32, f32, f32),
 ) {
-    framed(m, ui, place, frame, (false, Role::SurfaceContainerLow));
+    framed(
+        m,
+        ui,
+        place,
+        frame,
+        (false, Role::SurfaceContainerLow, Tall::Held),
+    );
 }
 
-/// The least room, `(width, height)` in units, a dialog leaves inside its padding on a display `w`
-/// by `h`: [`DIALOG_MIN`] wide on a wide panel, the panel's width less its margins on a small one,
-/// and four touches tall. A taller or wider dialog leaves more; a count that must hold in any
-/// dialog is worked out from this.
-pub fn dialog_room_least(w: f32, h: f32) -> (f32, f32) {
-    let wide = DIALOG_MIN.min(w - 2.0 * PAD) - 2.0 * DIALOG_PAD;
-    let small = w - 2.0 * GAP - 2.0 * PAD;
-    let tall = (4.0 * TOUCH).min(h - 2.0 * PAD - 2.0 * DIALOG_PAD);
-    (wide.min(small).max(0.0), tall.max(0.0))
+/// The least room, `(width, height)` in units, the full-screen dialog ([`full_screen_dialog`])
+/// leaves for its blocks under its title on a window `w` by `h` units: the window less its padding
+/// at each side, its title row (one line of the largest sheet head) and its actions row (a touch
+/// tall, a pad above and below it). A count that must hold in the whole window is worked out from
+/// this.
+pub fn full_screen_room_least(w: f32, h: f32) -> (f32, f32) {
+    let wide = w - 2.0 * DIALOG_PAD;
+    let title = HEADLINE_S.line + GAP;
+    let actions = TOUCH + 2.0 * DIALOG_PAD;
+    let tall = h - DIALOG_PAD - title - actions;
+    (wide.max(0.0), tall.max(0.0))
+}
+
+/// Draws Material's full-screen dialog (Material 3, Dialogs, full-screen dialogs) over the whole
+/// frame `w` by `h` whose left edge is at `x0`: no margin, no corners and no shadow, filled in the
+/// surface role; what it holds from its top, its title first, scrolled where it is taller than the
+/// frame; its actions at its bottom end. A held device's sheet, which a press beside cannot close
+/// and which has no × in its head (F202).
+pub fn full_screen_dialog<A: Pressed>(
+    m: &DialogModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x0, w, h): (f32, f32, f32),
+) {
+    let pad = if ui.compact { PAD } else { DIALOG_PAD };
+    framed(
+        &m.sheet,
+        ui,
+        (x0, w),
+        (h, 0.0, pad),
+        (true, Role::Surface, Tall::Whole),
+    );
 }
 
 /// Draws the dialog centred in a frame `w` by `h` whose left edge is at `x0`. On a small panel
@@ -144,7 +172,7 @@ pub fn dialog<A: Pressed>(m: &DialogModel<'_, A>, ui: &mut Ui<'_, A>, (x0, w, h)
         ui,
         place,
         frame,
-        (end, Role::SurfaceContainerHigh),
+        (end, Role::SurfaceContainerHigh, Tall::Held),
     );
 }
 
@@ -163,15 +191,25 @@ fn body_of<A: Pressed>(
     cy - y
 }
 
+/// How tall a sheet stands in its frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tall {
+    /// As tall as what it holds, at most the frame less its margins, centred, with extra-large
+    /// corners and a shadow: a sheet or a dialog.
+    Held,
+    /// The whole frame, square, with no shadow: the full-screen dialog.
+    Whole,
+}
+
 /// The sheet, its buttons at its end when `end`, else sharing its width; filled in the container
-/// role `fill` (a sheet's is surface-container-low, a dialog's surface-container-high:
-/// `docs/THEMES.md` §6).
+/// role `fill` (a sheet's is surface-container-low, a dialog's surface-container-high, a
+/// full-screen dialog's surface: `docs/THEMES.md` §6), as tall as `Tall` says.
 fn framed<A: Pressed>(
     m: &SheetModel<'_, A>,
     ui: &mut Ui<'_, A>,
     place: (f32, f32),
     frame: (f32, f32, f32),
-    how: (bool, Role),
+    how: (bool, Role, Tall),
 ) {
     let body = |ui: &mut Ui<'_, A>, at| body_of(m.head.as_ref(), &m.body, ui, at);
     let held = Held {
@@ -246,7 +284,7 @@ pub(crate) fn framed_by<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (sx, sw): (f32, f32),
     (h, margin, pad): (f32, f32, f32),
-    (end, fill): (bool, Role),
+    (end, fill, tall): (bool, Role, Tall),
 ) {
     let (ix, iw) = (sx + pad, sw - 2.0 * pad);
     // Measured first, drawing nothing: the body's height and the buttons'.
@@ -285,18 +323,29 @@ pub(crate) fn framed_by<A: Pressed>(
         0.0
     };
     let content = ch + if has_foot { pad } else { 2.0 * pad };
-    let sh = (content + foot).min(h - 2.0 * margin);
-    let sy = ((h - sh) / 2.0).max(margin);
+    let (sh, sy) = match tall {
+        Tall::Held => {
+            let sh = (content + foot).min(h - 2.0 * margin);
+            (sh, ((h - sh) / 2.0).max(margin))
+        }
+        Tall::Whole => (h - 2.0 * margin, margin),
+    };
     if let Some(a) = held.beside {
         ui.press_plain((sx, sy, sw, sh), faraday_atoms::Plain::Beside, a.clone());
     }
-    // Material's dialog and sheet: extra-large corners.
-    ui.shadow(sx, sy, sw, sh, SHAPE_XL, ELEVATION_SHEET);
-    ui.fill(sx, sy, sw, sh, SHAPE_XL, fill);
-    // At High contrast, where it casts no shadow, its outline sets it apart
-    // (`docs/THEMES.md` §9); elsewhere its shadow and scrim do.
-    if ui.theme.is_high_contrast() {
-        ui.stroke(sx, sy, sw, sh, SHAPE_XL, Role::Outline);
+    if tall == Tall::Held {
+        // Material's dialog and sheet: extra-large corners.
+        ui.shadow(sx, sy, sw, sh, SHAPE_XL, ELEVATION_SHEET);
+        ui.fill(sx, sy, sw, sh, SHAPE_XL, fill);
+        // At High contrast, where it casts no shadow, its outline sets it apart
+        // (`docs/THEMES.md` §9); elsewhere its shadow and scrim do.
+        if ui.theme.is_high_contrast() {
+            ui.stroke(sx, sy, sw, sh, SHAPE_XL, Role::Outline);
+        }
+    } else {
+        // The full-screen dialog is the whole window: square, and nothing beside it to set it
+        // apart from.
+        ui.fill(sx, sy, sw, sh, 0.0, fill);
     }
     // Taller than the panel: what is above the buttons' row scrolls. Unscrolled, nothing is cut,
     // and the body's own controls keep the room down to the buttons for their touch targets.
