@@ -23,6 +23,10 @@ const COPY: &str = "copy.asc";
 /// A kit of one stick, named `stick`, holding the backup's copy.
 struct StickKit(PathBuf);
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes"
+)]
 impl StickKit {
     fn new(test: &str) -> StickKit {
         let dir = std::env::temp_dir().join(format!(
@@ -49,7 +53,8 @@ impl Drop for StickKit {
 /// A process on the small panel, the kit's stick in, started from the carry a lock left after a
 /// Secure Boot keys backup wrote both its sticks to that stick.
 fn done_backup(kit: &Path) -> Run {
-    let (name, body) = faraday_backup_flow::test_support::kept_secure_boot_done_on("stick", &[COPY]);
+    let (name, body) =
+        faraday_backup_flow::test_support::kept_secure_boot_done_on("stick", &[COPY]);
     let mut fixtures = Fixtures::device(kit);
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(Carry {

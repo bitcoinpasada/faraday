@@ -26,7 +26,8 @@ fn deleting_a_copy_takes_the_backup_off_done_in_the_demo() {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let kit = Kit(std::env::temp_dir().join(format!("demo-product-copy-gone-{}", std::process::id())));
+    let kit =
+        Kit(std::env::temp_dir().join(format!("demo-product-copy-gone-{}", std::process::id())));
     std::fs::create_dir_all(kit.0.join("stick")).expect("the kit folder");
     std::fs::write(kit.0.join("stick").join("copy.asc"), b"a copy").expect("the copy");
     let (name, body) =
