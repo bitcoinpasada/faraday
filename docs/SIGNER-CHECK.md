@@ -682,7 +682,8 @@ with the other two (S7, no F1).
   a P3 shows its sizes; after a check of `signer-random-nonce.psbt`, the
   seed step refuses words of another key and Escape goes back to the
   Result, and the "abandon" words through **Load the seed** bring the
-  person back to the Result made again with its nonce counted.
+  person back to the Result made again with its nonce counted, which
+  then carries S6.
 - `app/composites/faraday-signing-area/src/tests.rs`: a PSBT scanned for
   a card goes to that card and not to Decode, Files or Spend.
   `app/features/faraday-scan/src/tests.rs`: in Practice both scanners
