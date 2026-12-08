@@ -254,8 +254,8 @@ class Edges(Base):
         Regression: The strip is added to the device composite instead of the online one.
         Owner: tool"""
         strip = app("faraday-strip", "feature", online=True)
-        self.refused("S10", [app("faraday-device", "feature", deps=["faraday-strip"]), strip])
-        self.clean([app("faraday-device", "feature", deps=["f"]), app("f", "feature")])
+        self.refused("S10", [app("faraday-device", "composite", deps=["faraday-strip"]), strip])
+        self.clean([app("faraday-device", "composite", deps=["f"]), app("f", "feature")])
 
 
 class Sources(Base):
