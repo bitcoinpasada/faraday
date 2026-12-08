@@ -209,6 +209,9 @@ pub struct Clock {
     pub set: bool,
     /// The monotonic time of the last input, in milliseconds.
     pub last_input_ms: u64,
+    /// The monotonic time of the key before the one being handled, in milliseconds: every key the
+    /// runtime received, whoever took it (0 before a second key).
+    pub prev_key_ms: u64,
 }
 
 impl Clock {
