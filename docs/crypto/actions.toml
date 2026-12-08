@@ -2,7 +2,7 @@
 # The standards table is the only place a standard's name and status are
 # written. docs/crypto/check.py checks every entry against the code and lists
 # every function no action covers; docs/crypto/gen.py writes STANDARDS §1 to §7 and §10
-# and §10 and AUDIT §3 from this file.
+# and AUDIT §3 from this file.
 
 schema = 6                      # 2: constructions (docs/CRYPTO-LEARN.md §18); 3: independence (F160); 4: classes outside, outside-and-own and own, the label, [library.*] and [vector.*] (F177); 5: written_here as pieces with a reason, [[not_established]] (ESTABLISHED §2)
 
@@ -9811,14 +9811,14 @@ tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "GPT and MBR tables, read and rewritten (`faraday-boot::table`; on main `faraday-starter-shell::gpt`, `faraday-starter-shell::ids`)"
+what = "GPT and MBR tables, read and rewritten (`faraday-boot::table`)"
 why = "none-established"
 note = "No partition-table library comes from a publisher Faraday's dependency review trusts."
 tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "The form of a version 4 UUID (`faraday-boot::table`; on main `faraday-starter-shell::ids`)"
+what = "The form of a version 4 UUID (`faraday-boot::table`)"
 why = "only-part-used"
 note = "Four lines setting RFC 9562's version and variant bits over bytes from getrandom."
 tier = "carries"
