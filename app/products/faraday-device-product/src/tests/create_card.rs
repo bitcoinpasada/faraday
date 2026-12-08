@@ -45,7 +45,7 @@ fn drawn(run: &Run) -> String {
 /// Owner: app
 #[test]
 fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
-    for (w, h, dpi) in [(480, 640, 286), (1280, 800, 160)] {
+    for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
         let mut run = hex_typed_on_the_card(Run::start_at(w, h, dpi));
         run.watch_text();
         run.touch(&create_press(C::Making(M::Finish)));
@@ -58,9 +58,11 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
         run.rest();
         understood(&mut run);
         run.rest();
-        // The small panel scrolls: the words stand by their Hide button.
-        run.scroll_to(&create_press(C::Making(M::Show)));
-        run.rest();
+        // The small panel scrolls: the words stand above the passphrase pair, toward the top.
+        if w < 1280 {
+            run.wheel_until(&|_| false, -40);
+            run.rest();
+        }
         let text = drawn(&run);
         if w >= 1280 {
             let mut from = 0;

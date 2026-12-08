@@ -1224,7 +1224,9 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     assert!(f.word(0).is_some(), "shown once the check answered");
     // Left with an ask waiting: the answer opens nothing on the card opened again.
     let gate = {
-        let _ = show_asked(&mut f, &c);
+        // The words shown, Show is their Hide; pressed again, it asks anew.
+        let _ = press(&mut f, &c, Press::Making(faraday_key_making::Press::Show));
+        assert!(f.word(0).is_none(), "hidden");
         show_asked(&mut f, &c)
     };
     StepFlow::left(&mut f);
@@ -1275,7 +1277,7 @@ fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
                         key: Key::Char('p'),
                         by: KeyBy::Screen,
                     };
-                    m.keys.press(t.clone()) == Some(FlowPress::Own(Press::PassKey(t)))
+                    m.keys.press(t) == Some(FlowPress::Own(Press::PassKey(t)))
                 }
                 _ => false,
             })
@@ -1284,16 +1286,17 @@ fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
     assert_eq!(routes, 2, "the passphrase and its repeat each take keys");
     type_in(&mut f, KeyBy::Screen);
     assert!(f.card.as_ref().is_some_and(|c| c.making.pass().holds_any()));
-    assert_eq!(
-        refused(&f, &c, Press::Lock),
-        None,
+    assert!(
+        refused(&f, &c, Press::Lock).is_none(),
         "typed on screen, it locks in"
     );
     let mut g = card_with_words(&c, 7);
     type_in(&mut g, KeyBy::Hardware);
-    assert_eq!(
-        refused(&g, &c, Press::Lock),
-        Some(Refusal::Lock(LockRefusal::EyeWaits)),
+    assert!(
+        matches!(
+            refused(&g, &c, Press::Lock),
+            Some(Refusal::Lock(LockRefusal::EyeWaits))
+        ),
         "typed blind on a keyboard, the eye comes first"
     );
 }
