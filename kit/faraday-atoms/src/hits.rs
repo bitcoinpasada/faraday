@@ -28,6 +28,9 @@ pub struct Hit<R> {
     /// Whether it is the screen beside a sheet (its way out), not a control: no touch floor
     /// applies, it is as large as the screen leaves it.
     pub beside: bool,
+    /// Whether a clip or a surface drawn over it cut the control itself short: a control cut
+    /// off by what covers it cannot be larger, so the touch-target walk leaves it out.
+    pub cut: bool,
 }
 
 /// The hit a press at pixel (x, y) takes: of the top layer drawn, the last drawn first, the one
@@ -317,6 +320,7 @@ impl<A: Pressed> Ui<'_, A> {
             if r.is_empty() {
                 dropped.push(k);
             } else {
+                self.hits[k].cut |= r != self.hits[k].rect;
                 self.hits[k].rect = r;
                 self.hits[k].target = self.hits[k].target.intersect(&clip);
             }
@@ -363,6 +367,7 @@ impl<A: Pressed> Ui<'_, A> {
                 gone.push(k);
             } else if across && r.y + r.h > area.y {
                 hit.rect.h = area.y - r.y;
+                hit.cut = true;
                 hit.target = hit.target.intersect(&hit.rect);
             }
         }
@@ -435,7 +440,8 @@ impl<A: Pressed> Ui<'_, A> {
             return;
         }
         let clip = self.hit_clip.unwrap_or_else(|| self.seen_clip());
-        let rect = self.rect(x, y, w, h).intersect(&clip);
+        let whole = self.rect(x, y, w, h);
+        let rect = whole.intersect(&clip);
         if rect.w > 0 && rect.h > 0 {
             let layer = self.layer;
             self.hits.push(Hit {
@@ -444,6 +450,7 @@ impl<A: Pressed> Ui<'_, A> {
                 press: action,
                 layer,
                 beside: self.around,
+                cut: rect != whole,
             });
             let at = self.hits.len() - 1;
             let before: Vec<usize> = (0..at).collect();
@@ -495,6 +502,7 @@ impl<A: Pressed> Ui<'_, A> {
                 press: action,
                 layer,
                 beside: self.around,
+                cut: rect != whole,
             });
             if !self.around {
                 self.reach_for(at, clip);
@@ -657,5 +665,21 @@ mod tests {
         assert_eq!(hit_at(&out.hits, 140, 138).map(|h| h.press), Some(P(2)));
         // Beside both, the grown target still takes its press.
         assert_eq!(hit_at(&out.hits, 140, 133).map(|h| h.press), Some(P(1)));
+    }
+
+    /// Invariant: A control a surface at the page's foot cuts short is marked cut, one it leaves whole is not.
+    /// Regression: The touch walk counts a row cut to a sliver by the footer as a target under the floor, and the ratchet cannot fall.
+    /// Owner: kit
+    #[test]
+    fn a_control_the_foot_surface_cuts_is_marked_cut() {
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.button(10.0, 10.0, Some(80.0), 30.0, "Whole", Look::Secondary, P(1));
+            ui.button(10.0, 110.0, Some(80.0), 30.0, "Cut", Look::Secondary, P(2));
+            ui.cover_presses(Rect::new(0, 120, 160, 40));
+        });
+        let cut = |p: P| out.hits.iter().find(|h| h.press == p).map(|h| h.cut);
+        assert_eq!(cut(P(1)), Some(false));
+        assert_eq!(cut(P(2)), Some(true));
     }
 }
