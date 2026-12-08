@@ -54,8 +54,8 @@ pub enum Page {
 
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
-/// The entries this feature carries over a lock.
-pub const CARRY: &[CarryName] = &[];
+/// The entries this feature carries over a lock: the signed messages' files and their keys.
+pub const CARRY: &[CarryName] = &[sign::SIGNED_FILES];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {

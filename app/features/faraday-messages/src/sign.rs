@@ -8,13 +8,15 @@
 //! is refused: the flow's own by `refuses` (rule A26), Back and Cancel by the runner.
 
 use faraday_kernel::session::{
-    Consent, MessageAt, MessageRefusal, Placed, PutOutboxBeside, SignMessage, WaitingItem,
-    WalletView,
+    Consent, FileKind, MessageAt, MessageRefusal, Placed, PutOutboxBeside, ReadFile, SignMessage,
+    WaitingItem, WalletView,
 };
+use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FlowFx, FlowMsg, Message, Notice,
-    Onward, Public, ScanFor, StepFlow, Steps, View, WalletId,
+    AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, CodeOf, Ctx, Ending, FileId, FlowFx,
+    FlowMsg, Message, Notice, Onward, Public, ScanFor, StepFlow, Steps, View, WalletId,
 };
+use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_psbt::message::{Error, Format as Standard, Signed, signed_text, verify};
@@ -115,6 +117,11 @@ pub enum SignRefusal {
     /// The signing refused, or its signature does not verify for the address and the message
     /// (`message_error_*`).
     Signing(Why),
+    /// The text file chosen in Files is no longer in the Inbox, or could not be read
+    /// (`decode_file_gone`).
+    FileGone,
+    /// The text file chosen in Files is not text (`address_check_not_text`).
+    NotText,
 }
 
 /// The most bytes of a message the field takes (`main`'s field had no cap; a signature is made
@@ -127,6 +134,82 @@ pub struct Signature {
     pub address: Text,
     pub signature: Text,
     pub format: Format,
+}
+
+/// "messages.signed-files": the signed messages' files and the keys that signed them, so a file
+/// held back for its key's backup stays held after a lock, as the file stays in the Outbox
+/// (`main`'s `signed-files` entry). Not `any_mode`: a lock that changes the mode empties the
+/// Outbox too.
+pub const SIGNED_FILES: CarryName = CarryName::new("messages.signed-files", false, false);
+
+/// A signed message's file in the Outbox and the key that signed it (`main`'s `SignedFile`). The
+/// key is told by its fingerprint: the session's view of a key gives no more that lasts a lock.
+#[derive(Public, PartialEq, Eq)]
+pub struct SignedFile {
+    name: Text,
+    key: [u8; 4],
+    /// Its key was seen waiting for its backup and has not been seen loaded and not waiting
+    /// since: the file is held back from the stick (`main`'s `held`).
+    held: bool,
+}
+
+#[cfg(test)]
+impl SignedFile {
+    /// A file noted as signed by the key of `key`, held where `held`.
+    pub(crate) fn noted(name: &str, key: [u8; 4], held: bool) -> SignedFile {
+        SignedFile {
+            name: Text::of(name),
+            key,
+            held,
+        }
+    }
+}
+
+/// Every signed file noted, as a lock carries them.
+#[derive(Public, PartialEq, Eq)]
+pub struct SignedFiles(pub Vec<SignedFile>);
+
+impl CarryValue for SignedFiles {
+    /// For each file: its name's length in two bytes, the name, the fingerprint and the hold.
+    fn encode(&self) -> Bytes {
+        let mut out = Vec::new();
+        for f in &self.0 {
+            let name = f.name.as_str().as_bytes();
+            // A name too long for two bytes is no file name of the Outbox's: it is not carried.
+            let Ok(len) = u16::try_from(name.len()) else {
+                continue;
+            };
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(name);
+            out.extend_from_slice(&f.key);
+            out.push(u8::from(f.held));
+        }
+        Bytes::new(out)
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut files = Vec::new();
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let (len, tail) = rest.split_first_chunk::<2>()?;
+            let len = usize::from(u16::from_le_bytes(*len));
+            let name = std::str::from_utf8(tail.get(..len)?).ok()?;
+            let tail = tail.get(len..)?;
+            let (key, tail) = tail.split_first_chunk::<4>()?;
+            let (held, tail) = tail.split_first()?;
+            files.push(SignedFile {
+                name: Text::of(name),
+                key: *key,
+                held: match held {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                },
+            });
+            rest = tail;
+        }
+        Some(SignedFiles(files))
+    }
 }
 
 /// The session owner's answer, the signature or the refusal as the flow words it.
@@ -182,9 +265,13 @@ pub struct SignFlow {
     /// The chosen wallet's name, kept for the choice line (a wallet's name is public).
     #[lock(public)]
     named: Text,
-    /// The receive address's index.
+    /// The address's index on its chain.
     #[lock(public)]
     index: u32,
+    /// The address is on the change chain: the flow was begun at an address a check found, and
+    /// the key signs at its full path (`MessageAt::Key`).
+    #[lock(public)]
+    change: bool,
     /// The message: typed, scanned or pasted. It may itself be a seed; a lock empties it.
     #[lock(typed)]
     field: faraday_text_field::State,
@@ -212,6 +299,9 @@ pub struct SignFlow {
     /// The signed message's file, under the name the Outbox gave it, once the session placed it.
     #[lock(public)]
     file: Option<Text>,
+    /// The text file of the Inbox being read for the message, until the session answers.
+    #[lock(public)]
+    reading: Option<FileId>,
     /// The session refused the file (the message reads as a secret): the take-away holds neither
     /// the file nor the code.
     #[lock(public)]
@@ -219,6 +309,10 @@ pub struct SignFlow {
     /// The take-away's Write was pressed for the file: once it leaves the Outbox it is written.
     #[lock(public)]
     wrote: bool,
+    /// Every signed message's file still in the Outbox and the key that signed it: kept beyond
+    /// the flow begun anew, and carried over a lock.
+    #[lock(public)]
+    files: Vec<SignedFile>,
 }
 
 /// The flow's own messages.
@@ -232,6 +326,17 @@ pub enum SignOwn {
         /// The fingerprint of the one key whose wallets are offered, if any.
         of_key: Option<[u8; 4]>,
     },
+    /// Begin at an address a check found in a single-key wallet (`main`'s `sign_message_at`):
+    /// its chain and index, the wallet chosen and the message next. A change address is signed
+    /// at the key's full path.
+    At {
+        /// The wallet the address is of.
+        wallet: WalletId,
+        /// Whether the address is on the change chain.
+        change: bool,
+        /// The address's index on its chain.
+        index: u32,
+    },
     /// A wallet picked: moves on to the message.
     Wallet(WalletId),
     /// The receive index one up or one down.
@@ -239,6 +344,10 @@ pub enum SignOwn {
     /// The message, typed, scanned or pasted. Withheld from the log.
     #[withheld]
     Message(Text),
+    /// The message a scan read, a secret text from the scan on: it may itself be a seed.
+    /// Withheld from the log.
+    #[withheld]
+    Scanned(SecretText),
     /// A key or a press on the field the message is typed in. Withheld: it carries typed
     /// characters.
     #[withheld]
@@ -246,6 +355,13 @@ pub enum SignOwn {
     /// The session owner's answer to the signing, its refusal worded here.
     /// It carries the ticket of the ask it answers.
     Signed(u32, Result<Signature, SignRefusal>),
+    /// Files' **Sign this message** on a text file of the Inbox: begins afresh and reads the file,
+    /// its words the message.
+    File(FileId),
+    /// The session's answer to the read of that file, for the ticket that asked. Withheld: the
+    /// bytes are the message.
+    #[withheld]
+    Read(u32, FileId, Result<Bytes, KeysRefusal>),
     /// The session's answer to the put of the signed message's file, for the ticket that asked:
     /// the name the Outbox gave it, or none where it refused the file.
     Placed(u32, Option<Text>),
@@ -299,15 +415,17 @@ fn key_loaded(view: &View<'_>, w: &WalletView) -> bool {
     first_fingerprint(w).is_some_and(|fp| view.session.keys().position_of(fp).is_some())
 }
 
-/// Whether the wallet's first key is held for its backup.
-fn waits(view: &View<'_>, w: &WalletView) -> bool {
-    let Some(fp) = first_fingerprint(w) else {
-        return false;
-    };
+/// Whether the key of this fingerprint is held for its backup.
+fn key_waits(view: &View<'_>, fp: [u8; 4]) -> bool {
     view.session.waiting().iter().any(|item| {
         matches!(item, WaitingItem::Held(id)
             if view.session.key(*id).is_some_and(|k| k.held && k.fingerprint.0 == fp))
     })
+}
+
+/// Whether the wallet's first key is held for its backup.
+fn waits(view: &View<'_>, w: &WalletView) -> bool {
+    first_fingerprint(w).is_some_and(|fp| key_waits(view, fp))
 }
 
 /// The wallets a message is offered for: single-key, key loaded, not waiting for its backup.
@@ -349,10 +467,11 @@ pub(crate) fn pick(view: &View<'_>, id: WalletId) -> Option<SignRefusal> {
 }
 
 /// Everything `Session::sign_message` refuses before the key is used, and the path the key
-/// would sign at: the origin, then child 0 (the receive chain), then the index.
+/// would sign at: the origin, then the chain (0 receive, 1 change), then the index.
 fn path_of(
     view: &View<'_>,
     id: WalletId,
+    change: bool,
     index: u32,
 ) -> Result<faraday_psbt::bitcoin::bip32::DerivationPath, SignRefusal> {
     use faraday_psbt::bitcoin::bip32::ChildNumber;
@@ -370,7 +489,7 @@ fn path_of(
     }
     let origin = key.path().ok_or(SignRefusal::NoPath)?;
     let child = |n| ChildNumber::from_normal_idx(n).map_err(|_| SignRefusal::NoPath);
-    Ok(origin.child(child(0)?).child(child(index)?))
+    Ok(origin.child(child(u32::from(change))?).child(child(index)?))
 }
 
 impl SignFlow {
@@ -382,6 +501,7 @@ impl SignFlow {
             of_key: None,
             named: Text::default(),
             index: 0,
+            change: false,
             field: faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST)),
             address: Text::default(),
             signed: None,
@@ -392,7 +512,9 @@ impl SignFlow {
             problem: None,
             file: None,
             file_refused: false,
+            reading: None,
             wrote: false,
+            files: Vec::new(),
         }
     }
 
@@ -430,18 +552,161 @@ impl SignFlow {
         self.shown = SecretText::of(&visible(self.field.secret().as_str()));
     }
 
-    /// A flow begun anew keeps the ticket going, so an answer of the flow before is never live.
+    /// A flow begun anew keeps the ticket going, so an answer of the flow before is never live,
+    /// and the signed files noted, which outlive the flow.
     fn renew(&mut self) {
         let ticket = self.ticket;
+        let files = std::mem::take(&mut self.files);
         *self = SignFlow::new();
         self.ticket = ticket.wrapping_add(1);
+        self.files = files;
     }
 
-    /// Asks the session owner to sign at the receive address chosen, and answers with the
-    /// signature or the refusal in `SignOwn::Signed`.
-    fn ask(&mut self) -> FlowFx<SignFlow> {
+    /// Begun afresh: the wallet already chosen or the first offered, of one key's wallets where
+    /// `of_key` names it.
+    fn begin(&mut self, wallet: Option<WalletId>, of_key: Option<[u8; 4]>, cx: &Ctx<'_>) {
+        self.renew();
+        self.of_key = of_key;
+        let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
+        self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
+        self.name_wallet(&cx.view);
+        if chosen.is_some() {
+            self.done[SignStep::Address.index()] = true;
+            self.at = SignStep::Text;
+        }
+        self.fit_format(&cx.view);
+        self.show_address(cx);
+    }
+
+    /// Files' **Sign this message**: begun afresh, the text file is read under a ticket of its
+    /// own, and its words become the message once the session answers.
+    fn ask_file(&mut self, id: FileId, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+        self.begin(None, None, cx);
+        self.reading = Some(id);
+        FlowFx::<SignFlow>::none().change(ReadFile(id), (self.ticket, id), |(ticket, id), done| {
+            FlowMsg::Own(SignOwn::Read(ticket, id, done))
+        })
+    }
+
+    /// The session's answer to the text file's read: only the live ask's is taken; a file gone or
+    /// not text is said on the card, and its words fill the message.
+    fn read(&mut self, ticket: u32, id: FileId, done: Result<Bytes, KeysRefusal>, cx: &Ctx<'_>) {
+        if ticket != self.ticket || self.reading != Some(id) {
+            return;
+        }
+        self.reading = None;
+        let Ok(bytes) = done else {
+            self.problem = Some(SignRefusal::FileGone);
+            return;
+        };
+        match std::str::from_utf8(bytes.expose()) {
+            Ok(text) => self.fill(SecretText::of(text), cx),
+            Err(_) => self.problem = Some(SignRefusal::NotText),
+        }
+    }
+
+    /// Begun at an address a check found: the wallet chosen, the chain and the index, and the
+    /// message next.
+    fn begin_at(&mut self, wallet: WalletId, change: bool, index: u32, cx: &Ctx<'_>) {
+        self.renew();
+        self.wallet = Some(wallet);
+        self.change = change;
+        self.index = index;
+        self.name_wallet(&cx.view);
+        self.done[SignStep::Address.index()] = true;
+        self.at = SignStep::Text;
+        self.fit_format(&cx.view);
+        self.show_address(cx);
+    }
+
+    /// The session's answer to the put of the live signature's file: its name in the Outbox,
+    /// noted with the key that signed, or none where it refused the file.
+    fn placed(&mut self, ticket: u32, name: Option<Text>, view: &View<'_>) {
+        if self.signed.is_none() || ticket != self.ticket {
+            return;
+        }
+        self.file_refused = name.is_none();
+        if let Some(name) = &name {
+            self.note_file(name, view);
+        }
+        self.sync_files(view);
+        self.file = name;
+    }
+
+    /// Notes the signed message's file the Outbox placed under `name`, with the key that signed.
+    fn note_file(&mut self, name: &Text, view: &View<'_>) {
+        let Some(key) = self
+            .wallet
+            .and_then(|id| view.session.wallet(id))
+            .and_then(first_fingerprint)
+        else {
+            return;
+        };
+        self.files.retain(|f| f.name != *name);
+        self.files.push(SignedFile {
+            name: name.duplicate(),
+            key,
+            held: false,
+        });
+    }
+
+    /// Takes the keys waiting now and the keys loaded (`main`'s `sync_holds`): a file whose key
+    /// waits for its backup is held back from here on, and one whose key is loaded and not
+    /// waiting, its backup done, is not; a file no longer in the Outbox is forgotten. Called at
+    /// every notice and when a file is placed.
+    fn sync_files(&mut self, view: &View<'_>) {
+        let outbox = view.session.outbox();
+        self.files
+            .retain(|f| outbox.iter().any(|o| o.name == f.name));
+        for f in &mut self.files {
+            if key_waits(view, f.key) {
+                f.held = true;
+            } else if view.session.keys().position_of(f.key).is_some() {
+                f.held = false;
+            }
+        }
+    }
+
+    /// Whether the file the take-away holds is held back for its key's backup.
+    #[must_use]
+    pub fn file_held(&self) -> bool {
+        self.file
+            .as_ref()
+            .is_some_and(|name| self.files.iter().any(|f| f.held && f.name == *name))
+    }
+
+    /// The address the key signs at for a change address: the key's full path and its script,
+    /// with the address worked out (`main`'s `sign_message_at`).
+    fn key_at(&self, view: &View<'_>, wallet: WalletId) -> Option<MessageAt> {
+        let w = view.session.wallet(wallet)?;
+        let fingerprint = w.policy.keys().first()?.fingerprint()?;
+        let path = path_of(view, wallet, true, self.index).ok()?;
+        Some(MessageAt::Key {
+            fingerprint,
+            path,
+            script: w.policy.script_type(),
+            address: self.address.duplicate(),
+        })
+    }
+
+    /// Asks the session owner to sign at the address chosen (a receive address by the wallet, a
+    /// change address at the key's full path), and answers with the signature or the refusal in
+    /// `SignOwn::Signed`.
+    fn ask(&mut self, view: &View<'_>) -> FlowFx<SignFlow> {
         let (Some(wallet), false) = (self.wallet, self.signing) else {
             return FlowFx::<SignFlow>::none();
+        };
+        let at = if self.change {
+            let Some(at) = self.key_at(view, wallet) else {
+                self.problem = Some(SignRefusal::NoPath);
+                return FlowFx::<SignFlow>::none();
+            };
+            at
+        } else {
+            MessageAt::Wallet {
+                wallet,
+                index: self.index,
+            }
         };
         self.signing = true;
         self.problem = None;
@@ -452,16 +717,21 @@ impl SignFlow {
         self.ticket = self.ticket.wrapping_add(1);
         FlowFx::<SignFlow>::none().change(
             SignMessage {
-                at: MessageAt::Wallet {
-                    wallet,
-                    index: self.index,
-                },
+                at,
                 text: Text::of(self.field.secret().as_str()),
                 format: self.format.standard(),
             },
             self.ticket,
             |ticket, answer| FlowMsg::Own(SignOwn::Signed(ticket, answered(answer))),
         )
+    }
+
+    /// The message filled whole (typed elsewhere, pasted or scanned): the signature goes.
+    fn fill(&mut self, text: SecretText, cx: &Ctx<'_>) {
+        let _ =
+            faraday_text_field::update(&mut self.field, faraday_text_field::Msg::Fill(text), cx);
+        self.drop_signature();
+        self.mark_message();
     }
 
     /// A key or a press on the message's field: a change of the text drops the signature.
@@ -476,7 +746,7 @@ impl SignFlow {
         fx
     }
 
-    /// Costs an address derivation. Works out the receive address shown for the wallet and the
+    /// Costs an address derivation. Works out the address shown for the wallet, the chain and the
     /// index, or none where the wallet cannot sign or its key waits for its backup.
     fn show_address(&mut self, cx: &Ctx<'_>) {
         self.address = Text::default();
@@ -488,7 +758,10 @@ impl SignFlow {
             return;
         }
         let network = cx.view.session.keys().network();
-        if let Ok(address) = w.policy.address_at(cx.compute, network, false, self.index) {
+        if let Ok(address) = w
+            .policy
+            .address_at(cx.compute, network, self.change, self.index)
+        {
             self.address = faraday_text::text!("{}", address);
         }
     }
@@ -603,6 +876,12 @@ impl SignFlow {
         Some((self.wallet?, self.index))
     }
 
+    /// Whether the address chosen is on the change chain.
+    #[must_use]
+    pub fn change(&self) -> bool {
+        self.change
+    }
+
     /// The message as written.
     pub fn message(&self) -> &faraday_text_field::State {
         &self.field
@@ -674,7 +953,10 @@ impl StepFlow for SignFlow {
     }
 
     fn begins(m: &SignOwn) -> bool {
-        matches!(m, SignOwn::Begin { .. })
+        matches!(
+            m,
+            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_)
+        )
     }
 
     fn at(&self) -> SignStep {
@@ -702,7 +984,7 @@ impl StepFlow for SignFlow {
     }
 
     fn running(&self) -> bool {
-        self.signing
+        self.signing || self.reading.is_some()
     }
 
     fn begun(&self) -> bool {
@@ -713,8 +995,29 @@ impl StepFlow for SignFlow {
         CancelOffer::Now
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {
-        (SignFlow::new(), FlowFx::<SignFlow>::none())
+    /// The signed files a lock carried: their holds stand until a key is seen again.
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {
+        let mut flow = SignFlow::new();
+        if let Some(SignedFiles(files)) = carried.take(SIGNED_FILES) {
+            flow.files = files;
+        }
+        (flow, FlowFx::<SignFlow>::none())
+    }
+
+    /// The signed files noted, so a hold outlives the lock.
+    fn carry(&mut self, into: &mut Carried) {
+        if !self.files.is_empty() {
+            into.put(SIGNED_FILES, &SignedFiles(self.files.clone()));
+        }
+    }
+
+    /// The files of the fields, and each signed message's file held back for its key's backup
+    /// (`main`'s `message_file_waits`): the stick visit leaves it out of the ticks and the write.
+    fn held_in(&self, into: &mut HeldFiles) {
+        AtLock::held_files(self, into);
+        for f in self.files.iter().filter(|f| f.held) {
+            into.add(f.name.as_str());
+        }
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<SignRefusal> {
@@ -759,23 +1062,19 @@ impl StepFlow for SignFlow {
     fn own(&mut self, m: SignOwn, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
         let none = FlowFx::<SignFlow>::none();
         match m {
-            SignOwn::Begin { wallet, of_key } => {
-                self.renew();
-                self.of_key = of_key;
-                let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
-                self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
-                self.name_wallet(&cx.view);
-                if chosen.is_some() {
-                    self.done[SignStep::Address.index()] = true;
-                    self.at = SignStep::Text;
-                }
-                self.fit_format(&cx.view);
-                self.show_address(cx);
-            }
+            SignOwn::Begin { wallet, of_key } => self.begin(wallet, of_key, cx),
+            SignOwn::File(id) => return self.ask_file(id, cx),
+            SignOwn::Read(ticket, id, done) => self.read(ticket, id, done, cx),
+            SignOwn::At {
+                wallet,
+                change,
+                index,
+            } => self.begin_at(wallet, change, index, cx),
             SignOwn::Wallet(id) => {
                 self.wallet = Some(id);
                 self.name_wallet(&cx.view);
                 self.index = 0;
+                self.change = false;
                 self.drop_signature();
                 self.fit_format(&cx.view);
                 self.show_address(cx);
@@ -787,25 +1086,13 @@ impl StepFlow for SignFlow {
                 self.drop_signature();
                 self.show_address(cx);
             }
-            SignOwn::Message(text) => {
-                let _ = faraday_text_field::update(
-                    &mut self.field,
-                    faraday_text_field::Msg::Fill(SecretText::of(&text)),
-                    cx,
-                );
-                self.drop_signature();
-                self.mark_message();
-            }
+            SignOwn::Message(text) => self.fill(SecretText::of(&text), cx),
+            SignOwn::Scanned(text) => self.fill(text, cx),
             // Only the Text card shows the field: a key on another card is not the message's.
             SignOwn::Field(_) if self.at != SignStep::Text => return none,
             SignOwn::Field(m) => return self.typed(m, cx),
             SignOwn::Signed(ticket, answer) => return self.signed(ticket, answer, cx),
-            SignOwn::Placed(ticket, name) => {
-                if self.signed.is_some() && ticket == self.ticket {
-                    self.file_refused = name.is_none();
-                    self.file = name;
-                }
-            }
+            SignOwn::Placed(ticket, name) => self.placed(ticket, name, &cx.view),
             SignOwn::Write => {
                 let Some(name) = self.file.as_ref().map(Text::duplicate) else {
                     return none;
@@ -829,7 +1116,7 @@ impl StepFlow for SignFlow {
                 self.next(SignStep::Format);
             }
             // Every rule before the key held (`refuses`): the session owner signs.
-            SignOwn::Sign => return self.ask(),
+            SignOwn::Sign => return self.ask(&cx.view),
             SignOwn::Another => {
                 let of_key = self.of_key;
                 self.renew();
@@ -843,7 +1130,10 @@ impl StepFlow for SignFlow {
         none
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+    /// Every notice (a key loaded or gone, a backup's hold let go, a file gone) keeps the signed
+    /// files' holds in step with the keys.
+    fn notice(&mut self, _n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+        self.sync_files(&cx.view);
         FlowFx::<SignFlow>::none()
     }
 
@@ -854,6 +1144,7 @@ impl StepFlow for SignFlow {
     fn left(&mut self) {
         self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
         self.shown = SecretText::new();
+        self.reading = None;
         self.drop_signature();
         self.done[SignStep::Text.index()] = false;
         if matches!(self.at, SignStep::Format | SignStep::Signature) {
@@ -863,11 +1154,19 @@ impl StepFlow for SignFlow {
 
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {
         // While the session owner signs, only its answer and a new beginning are taken.
-        if self.signing && !matches!(m, SignOwn::Signed(..) | SignOwn::Begin { .. }) {
+        if self.signing
+            && !matches!(
+                m,
+                SignOwn::Signed(..) | SignOwn::Begin { .. } | SignOwn::File(_)
+            )
+        {
             return Some(SignRefusal::Waiting);
         }
         match m {
-            SignOwn::Wallet(id) => pick(view, *id),
+            SignOwn::Wallet(id) | SignOwn::At { wallet: id, .. } => pick(view, *id),
+            SignOwn::File(id) if !text_file(view, *id) => Some(SignRefusal::FileGone),
+            // A file held back for its key's backup goes neither to the stick nor on a code.
+            SignOwn::Write | SignOwn::Qr if self.file_held() => Some(SignRefusal::WaitsBackup),
             SignOwn::Format(f) => (!self.allows(view, *f)).then_some(SignRefusal::FormatNotAllowed),
             SignOwn::Sign => {
                 let Some(id) = self.wallet else {
@@ -879,11 +1178,14 @@ impl StepFlow for SignFlow {
                 if !self.allows(view, self.format) {
                     return Some(SignRefusal::FormatNotAllowed);
                 }
-                path_of(view, id, self.index).err()
+                path_of(view, id, self.change, self.index).err()
             }
             SignOwn::Begin { .. }
+            | SignOwn::File(_)
+            | SignOwn::Read(..)
             | SignOwn::Index(_)
             | SignOwn::Message(_)
+            | SignOwn::Scanned(_)
             | SignOwn::Field(_)
             | SignOwn::Signed(..)
             | SignOwn::Placed(..)
@@ -897,4 +1199,12 @@ impl StepFlow for SignFlow {
     fn cancelled(&mut self) -> Ending {
         Ending::Cancelled
     }
+}
+
+/// Whether the file is in the Inbox and was read as plain text: the files Files offers to sign.
+pub(crate) fn text_file(view: &View<'_>, id: FileId) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| f.id == id && f.kind == FileKind::Text)
 }

@@ -17,6 +17,8 @@ pub enum Refusal {
     NoStick,
     /// A visit from any page but Add a key, while a key or secret is held.
     SecretHeld,
+    /// A signed message's file chosen to write while its key waits for its backup: held back.
+    MessageHeld,
     /// The last stick went out: said as a note, not a refusal.
     Removed {
         /// Whether the medium is an SD card, which says "Card or stick".

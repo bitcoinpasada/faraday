@@ -47,6 +47,9 @@ pub(crate) struct Menus {
     /// The Outbox file whose Delete sheet is up: the hold asks the session to remove it.
     #[lock(public)]
     pub(crate) deleting: Option<FileId>,
+    /// The Inbox file whose Add to vault sheet is up: its **Add to vault** sends it to the vault.
+    #[lock(public)]
+    pub(crate) adding: Option<FileId>,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -63,6 +66,7 @@ impl Menus {
             rename: None,
             details: None,
             deleting: None,
+            adding: None,
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }
@@ -75,6 +79,7 @@ impl Menus {
         self.rename = None;
         self.details = None;
         self.deleting = None;
+        self.adding = None;
         self.waiting.forget();
         self.reading.forget();
     }
@@ -83,6 +88,7 @@ impl Menus {
     pub(crate) fn is_for(&self, id: FileId) -> bool {
         self.menu == Some(id)
             || self.deleting == Some(id)
+            || self.adding == Some(id)
             || self.details.as_ref().is_some_and(|d| d.file == id)
             || self.rename.as_ref().is_some_and(|r| r.file == id)
     }

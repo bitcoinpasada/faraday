@@ -171,6 +171,8 @@ pub enum FilesPress {
     Remove(FileId),
     /// The hold on the Delete sheet, held through.
     DeleteHold,
+    /// Add to vault's sheet, **Add to vault**: the file goes to the open vault.
+    AddGo,
     /// A per-kind line of the menu: another feature's page for the file.
     Offer(Offer),
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files

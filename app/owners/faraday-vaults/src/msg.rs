@@ -62,6 +62,14 @@ pub enum Msg {
     /// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`): the file,
     /// the name Files shows it under, and what is asked.
     FileAsked(FileId, Text, faraday_kernel::feature::VaultAsk),
+    /// The session's answer to the read Add to vault asked: the file, its name, and its bytes or
+    /// the session's refusal. Withheld: the bytes may be a seed.
+    #[withheld]
+    FileRead(
+        FileId,
+        Text,
+        Result<faraday_port::bytes::Bytes, faraday_keys::Refusal>,
+    ),
     /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
     /// it was marked with, into the one open vault.
     SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),
