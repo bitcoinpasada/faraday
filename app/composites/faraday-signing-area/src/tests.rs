@@ -569,8 +569,8 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
 /// Owner: app
 #[test]
 fn finishs_drawn_write_says_writing_then_written() {
-    use faraday_strings::EN;
     use faraday_spend::Press as P;
+    use faraday_strings::EN;
     let write = SpendPress::Own(P::Write);
     let gone_rows = [
         P::RemoveSigned,
@@ -596,13 +596,18 @@ fn finishs_drawn_write_says_writing_then_written() {
     // The transaction was written and left the Outbox.
     let signed_left = finish_view(true, &[signed]);
     let (hits, texts) = spend_frame(&signed_left, &state, size);
-    assert!(hits.contains(&write), "Write for the signed PSBT: {texts:?}");
+    assert!(
+        hits.contains(&write),
+        "Write for the signed PSBT: {texts:?}"
+    );
     assert!(
         !hits.contains(&SpendPress::Own(P::TxToOutbox)),
         "Make again of a written transaction"
     );
     assert!(
-        texts.iter().any(|t| t.contains(EN.pull_line_written_checked)),
+        texts
+            .iter()
+            .any(|t| t.contains(EN.pull_line_written_checked)),
         "{texts:?}"
     );
     let (outs, _) = spend_touch(&mut state, &signed_left, size, write.clone());
@@ -619,7 +624,10 @@ fn finishs_drawn_write_says_writing_then_written() {
         .iter()
         .filter(|t| *t == EN.pull_line_written_checked)
         .count();
-    assert_eq!(written, 3, "two Written rows and Write reading Written: {texts:?}");
+    assert_eq!(
+        written, 3,
+        "two Written rows and Write reading Written: {texts:?}"
+    );
 
     // The stick pulled while the transaction is written.
     let (mut state, _) = at_finish(&finish_view(true, &[]), size);
@@ -643,5 +651,8 @@ fn finishs_drawn_write_says_writing_then_written() {
         "each file waits for a stick: {texts:?}"
     );
     let (hits, texts) = spend_frame(&both, &state, size);
-    assert!(hits.contains(&write), "Write again with a stick in: {texts:?}");
+    assert!(
+        hits.contains(&write),
+        "Write again with a stick in: {texts:?}"
+    );
 }
