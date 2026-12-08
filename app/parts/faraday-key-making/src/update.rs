@@ -205,3 +205,36 @@ pub fn quiz_seed() -> Effects<Msg, Never> {
         |_, drew| Msg::QuizSeed(drew),
     )
 }
+
+/// The press a key typed on the entry pad stands for, on the way chosen: a die's face (as a flip
+/// where the dice are read as flips, with h and t for a coin's sides), a coin's 1 or h and 0 or
+/// t, a hex digit, a card's rank or suit, Backspace for Undo. Any other key stands for none.
+#[must_use]
+pub fn press_of_key(state: &State, key: faraday_port::event::Key) -> Option<Press> {
+    use faraday_entropy::{RANKS, Source};
+    use faraday_port::event::Key;
+    let flips = state.way() == crate::way::Way::DiceFlips;
+    Some(match (state.source(), key) {
+        (_, Key::Backspace) => Press::Undo,
+        // The dice read as flips take the pad's own press, a die's face as a flip.
+        (Source::Dice, Key::Char(c)) if c.is_ascii_digit() && flips => {
+            Press::DieFlip(c as u8 - b'0')
+        }
+        (Source::Dice, Key::Char(c)) if c.is_ascii_digit() => Press::Roll(c as u8 - b'0'),
+        (Source::Dice, Key::Char('h' | 'H')) if flips => Press::Flip(true),
+        (Source::Dice, Key::Char('t' | 'T')) if flips => Press::Flip(false),
+        (Source::Coins, Key::Char('1' | 'h' | 'H')) => Press::Flip(true),
+        (Source::Coins, Key::Char('0' | 't' | 'T')) => Press::Flip(false),
+        (Source::Hex, Key::Char(c)) if c.is_ascii_hexdigit() => Press::Hex(c),
+        (Source::Cards, Key::Char(c)) => {
+            let c = c.to_ascii_uppercase();
+            if let Some(rank) = RANKS.iter().position(|r| *r == c) {
+                Press::Rank(u8::try_from(rank).ok()?)
+            } else {
+                let suit = ['S', 'H', 'D', 'C'].iter().position(|s| *s == c)?;
+                Press::Suit(u8::try_from(suit).ok()?)
+            }
+        }
+        _ => return None,
+    })
+}

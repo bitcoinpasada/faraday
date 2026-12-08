@@ -72,6 +72,8 @@ pub struct Fixtures {
     usb: Vec<UsbDevice>,
     /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
     randomness: Option<[u8; 32]>,
+    /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
+    unreadable: bool,
 }
 
 impl Fixtures {
@@ -142,6 +144,7 @@ impl Fixtures {
             watching: false,
             usb: Vec::new(),
             randomness: None,
+            unreadable: false,
         }
     }
 
@@ -309,8 +312,9 @@ impl Fixtures {
             .filter(|s| s.attached)
             .map(Stick::info)
             .collect();
-        self.events
-            .push_back(Event::Sticks(SticksFact::Attached(!attached.is_empty())));
+        self.events.push_back(Event::Sticks(SticksFact::Attached(
+            !attached.is_empty() || self.unreadable,
+        )));
         self.events
             .push_back(Event::Sticks(SticksFact::Listed(attached)));
     }
@@ -351,6 +355,11 @@ impl Fixtures {
                         self.listed();
                         return self.events.pop_front();
                     }
+                }
+                Scripted::Unreadable(attached) => {
+                    self.unreadable = attached;
+                    self.listed();
+                    return self.events.pop_front();
                 }
                 Scripted::Wait(ms) => {
                     self.now_ms += ms;
@@ -673,6 +682,9 @@ pub enum Scripted {
     Text(Text),
     /// A stick plugged in or pulled out.
     Stick(StickId, bool),
+    /// A stick the disk process cannot list (one with no file system it reads) plugged in or
+    /// pulled out: the kernel shows storage attached, and nothing more is listed.
+    Unreadable(bool),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
     /// The USB devices attached now, told while the device check watches.

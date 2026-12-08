@@ -530,6 +530,7 @@ whole where it is read.
 |---|---|---|
 | Fact | A label over its value, the value wrapped (`faraday_ui::sheet::kv`), or a label and value on one row in a card's table. | One fact per row. |
 | Card | A surface set apart by its edge alone, `BORDER`, with `SHAPE_M` corners (`Ui::card`, F39): a wallet's card, a step's summary, Home's tiles. | — |
+| A file's ⋮ (F54) | A list item (Material 3's Lists) with Material's icon button ⋮ at its end, `TOUCH` square and named "More" by its tooltip (`content::Block::MoreRows`, `MoreRow`; the ⋮ is `nav::more_at`, the bar's own ⋮ drawn at the row's middle); the item stands short of the ⋮, and a row with no menu keeps the room empty. The stick visit's rows on Files: a file In Faraday, and every file on the stick but the settings file. | The item's own press ticks the file for the stick; the ⋮ opens its menu: Files' menu of the file In Faraday, and on the stick a dialog of its kind and size with **Cancel** and **Delete from the stick** in the error tone (F332 point 6), which opens Delete files with that file alone ticked. |
 | Result | A line with its icon in its tone: done in `OK` ("Signed with 73c5da0a"), refused in `ERR`, waiting in `WARN`. | — |
 | Warning | A line with the warning glyph in `WARN` (a backup's checks, a spend's cautions); "No warnings" where there are none. | — |
 | Dimmed | A control not available now, in its own kind, faint (`Style::off`, `Style::when`): a filled or tonal button keeps its fill in `TEXT` at 12 %, an outlined one its edge; its label in `DIM`. Where a step the person can take would make it available, a short line under it says which (Tools' rows: "Load a key first", "Make a vault first"). | A press does nothing, except on an action Practice refuses, which the app names: it takes the press only to show its one line at the foot of the step, sheet or page until the next press (F292 as F339 amends it, `docs/DEMO.md` §7). |
@@ -1261,7 +1262,8 @@ however it arrives, unless every one of its keys is a key loaded here at
 its path; so does a `tr()` wallet a key not of its own spends alone
 (F254, F132), and so does a file's wallet under that condition before
 Files' **Add to vault** keeps it, where the hold adds it to the vault
-and not to the session (`docs/WALLETS.md` §3.5). Its screen is `screens::sheets::wallet_confirm_sheet`,
+and not to the session (`docs/WALLETS.md` §3.5). Its screen is `faraday-present`'s `confirm`, which the
+step-flow fill places for a flow that declares the wallet (`ShowFlow::confirm_line`),
 the §4.13 Dialog: the head **Add this wallet** (with "{i} of {n}" while
 several wait, one sheet at a time), the wallet's name, the rows Check a
 multisig setup's Result shows (the shape; each cosigner's number,

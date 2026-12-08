@@ -1,5 +1,6 @@
-//! The sheets this feature raises: Already on the stick, a vault's name taken, Write out and
-//! Pull. Each is a dialog the page draws over itself.
+//! The sheets this feature raises: Already on the stick, a vault's name taken, Write out, Pull
+//! and a stick file's menu. Each is a dialog the Files page lays over itself through the sheet
+//! template, at its own anchor.
 
 use faraday_kernel::View;
 use faraday_organisms::content::{Block, Content};
@@ -10,7 +11,7 @@ use faraday_organisms::{
 use faraday_port::values::Anchor;
 use faraday_present::offer;
 use faraday_strings::Strings;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
 use crate::present::control;
 use crate::state::Sheet;
@@ -39,12 +40,12 @@ fn button(
     control(state, view, Shown::plain(label), style, press, true)
 }
 
-/// The sheet on show, none when none is.
+/// The sheet on show with its anchor, none when none is.
 pub(crate) fn sheet(
     state: &State,
     view: &View<'_>,
     s: &'static Strings,
-) -> Option<DialogModel<'static, Press>> {
+) -> Option<(Anchor, DialogModel<'static, Press>)> {
     let m = view.facts.medium;
     let which = state.sheet?;
     let head = |icon: Icon, tone: HeadTone, title: Text| Head {
@@ -166,6 +167,36 @@ pub(crate) fn sheet(
                 2,
             )
         }
+        Sheet::File => {
+            // The file's menu (F54), while the stick it was opened on lists it.
+            let (id, name) = state.menu.as_ref()?;
+            let stick = view.facts.sticks.listed.iter().find(|s| s.id == *id)?;
+            let size = stick.files.iter().find(|(n, _)| n == name)?.1;
+            let vault = stick.vaults.iter().any(|v| v == name);
+            let line = text!(
+                "{} · {}",
+                words::stick_kind(s, name, vault),
+                words::size_text(s, size).as_str()
+            );
+            let delete = Text::fill(s.file_menu_delete_from_medium, &[words::noun(s, m)]);
+            (
+                head(Icon::File, HeadTone::Plain, name.clone()),
+                vec![Block::Heading(Shown::made(line))],
+                vec![
+                    button(state, view, s.file_menu_cancel, Style::Text, Press::Cancel),
+                    // Delete from the stick takes the error tone (F332 point 6).
+                    control(
+                        state,
+                        view,
+                        Shown::made(delete),
+                        Style::Error,
+                        Press::DeleteOne,
+                        true,
+                    ),
+                ],
+                4,
+            )
+        }
         Sheet::Pull => {
             let listed = &view.facts.sticks.listed;
             let line = match listed.len() {
@@ -197,17 +228,21 @@ pub(crate) fn sheet(
             )
         }
     };
-    Some(DialogModel {
-        sheet: SheetModel {
-            head: Some(title),
-            body: Content(body),
-            foot: ButtonsModel::row(foot),
-            beside: Some(Press::Cancel),
-            close: faraday_organisms::Close::Press(Press::Cancel),
-            scroll: scroll(n),
+    let anchor = crate::ANCHORS[n as usize];
+    Some((
+        anchor,
+        DialogModel {
+            sheet: SheetModel {
+                head: Some(title),
+                body: Content(body),
+                foot: ButtonsModel::row(foot),
+                beside: Some(Press::Cancel),
+                close: faraday_organisms::Close::Press(Press::Cancel),
+                scroll: scroll(n),
+            },
+            want: 0.0,
         },
-        want: 0.0,
-    })
+    ))
 }
 
 /// The Write out sheet's line for a write waiting for the lock: its files and the stick's label.
