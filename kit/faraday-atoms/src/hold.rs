@@ -92,6 +92,12 @@ impl<A: Pressed> Ui<'_, A> {
         (room, h.max(tall), lines)
     }
 
+    /// Costs measuring its label. How wide [`Ui::hold_button`] draws a hold with `label` in
+    /// `room`.
+    pub fn hold_button_width(&self, room: f32, label: &str) -> f32 {
+        self.hold_layout(room, label).0
+    }
+
     /// Costs measuring its label. How tall [`Ui::hold_button`] draws a
     /// hold with `label` in `room`: [`BUTTON_H`] or as tall as larger text
     /// or a label wrapped onto more lines needs. Drawn nowhere.
