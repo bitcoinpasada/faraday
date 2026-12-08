@@ -1,0 +1,104 @@
+//! A vault file's line in Files reaching the vault owner (`Top::VaultFile`): Unlock and View
+//! contents open the vault on that very file, Load wallet with keys offers that vault's Load sheet
+//! again, and what Files reads of the file (`Read::file_is`).
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::feature::VaultAsk;
+use faraday_kernel::vaults::{FileIs, Read};
+use faraday_kernel::{Ctx, FactsChanged, Feature, FileId, Notice};
+use faraday_text::Text;
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
+
+use crate::tests::{opened_of, start};
+use crate::{Msg, State, Vaults};
+
+fn ask(state: &mut State, cx: &Ctx<'_>, file: u32, name: &str, ask: VaultAsk) {
+    let _ = seen(Vaults::update(
+        state,
+        Msg::FileAsked(FileId::minted(file), Text::of(name), ask),
+        cx,
+    ));
+}
+
+fn back(state: &mut State, cx: &Ctx<'_>) {
+    let _ = seen(Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Press(
+            faraday_vault_contents::Press::Back,
+        )),
+        cx,
+    ));
+}
+
+/// `a.kdbx` unlocked from file 1, its contents left for the list.
+fn with_a_open(view: &TestView) -> State {
+    let cx = view.ctx();
+    let mut state = start(view);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
+        &cx,
+    ));
+    back(&mut state, &cx);
+    state
+}
+
+/// Invariant: View contents and Unlock of the file a vault open now came from show that vault's contents with no Unlock between; Unlock or View contents of a file no vault came from, one of the same name included, opens Unlock on that file; Load wallet with keys of a file no vault came from does nothing.
+/// Regression: A vault file's line in Files could only show the vault list, so no press reached the vault on that file, or the open vault's records showed under another vault's file of the same name.
+/// Owner: app
+#[test]
+fn each_line_opens_the_vault_owner_on_that_file() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    ask(&mut state, &cx, 2, "b.kdbx", VaultAsk::LoadWithKeys);
+    assert!(!state.contents.is_up() && state.unlock.picked().is_none());
+    let mut state = with_a_open(&view);
+    assert!(!state.contents.is_up());
+    for line in [VaultAsk::ViewContents, VaultAsk::Unlock] {
+        ask(&mut state, &cx, 1, "a.kdbx", line);
+        assert!(state.contents.is_up() && state.unlock.picked().is_none());
+        back(&mut state, &cx);
+    }
+    ask(&mut state, &cx, 2, "a.kdbx", VaultAsk::ViewContents);
+    assert!(!state.contents.is_up() && state.unlock.picked().is_some());
+}
+
+/// Invariant: Files reads a vault file as open only where a vault open now came from that very file, with how many of its wallets chosen to load at unlock the session lacks, and Load wallet with keys of that file shows the vault's contents with its Load sheet up.
+/// Regression: Load wallet with keys was offered with nothing left to load, or for a copy of another vault, and its press opened no Load sheet.
+/// Owner: app
+#[test]
+fn load_with_keys_counts_what_the_session_lacks_and_offers_the_load_sheet() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let kit = faraday_testkit::kits()[1].clone();
+    let wallet = || {
+        Record::new(kind::WALLET)
+            .with(field::WALLET, kit.descriptor.as_bytes())
+            .with(field::WALLET_NAME, b"W")
+    };
+    let read = |view: &TestView| {
+        let cx = view.ctx();
+        let mut state = with_a_open(view);
+        let id = state.open.each()[0].id;
+        assert!(state.open.store.insert(id, wallet()).is_some());
+        let _ = seen(Vaults::notice(
+            &mut state,
+            &Notice::Facts(FactsChanged::Time),
+            &cx,
+        ));
+        (state.file_is(FileId::minted(1)), state)
+    };
+    let lacks = TestView::device().with_selftest_passed();
+    let (is, mut state) = read(&lacks);
+    assert_eq!(is, FileIs::Open { unloaded: 1 });
+    assert_eq!(state.file_is(FileId::minted(2)), FileIs::Locked);
+    let cx = lacks.ctx();
+    ask(&mut state, &cx, 1, "a.kdbx", VaultAsk::LoadWithKeys);
+    assert!(state.contents.is_up() && state.contents.sheet_is_up());
+    let holds = TestView::device()
+        .with_selftest_passed()
+        .with_key(seed)
+        .with_loaded_wallet(kit.clone());
+    assert_eq!(read(&holds).0, FileIs::Open { unloaded: 0 });
+}

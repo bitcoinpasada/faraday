@@ -100,6 +100,11 @@ pub trait Root: Sized + 'static {
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
+    /// A vault file's line in Files asks the vault owner for the vault on that file
+    /// (`Top::VaultFile`): the messages given in turn, the app's Vaults page and the owner's ask.
+    /// Default empty: the ask is dropped.
+    fn vault_file(&self, file: FileId, name: feature::UnlockName,
+                  ask: feature::VaultAsk) -> Vec<Addr<Self>> { Vec::new() }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -248,6 +253,10 @@ pub enum Top {
     /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
     /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
     UnlockAnswered(Ticket, UnlockAnswer),
+    /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
+    /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
+    /// open the Vaults page and give the owner the ask on that file.
+    VaultFile(FileId, UnlockName, VaultAsk),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }

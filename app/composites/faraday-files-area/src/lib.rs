@@ -18,6 +18,7 @@ mod sheets;
 mod state;
 #[cfg(test)]
 mod tests;
+mod together_load;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};

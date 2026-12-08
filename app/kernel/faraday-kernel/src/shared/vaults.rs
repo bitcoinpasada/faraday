@@ -146,6 +146,29 @@ pub trait Read {
     fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]> {
         vec![*sha]
     }
+    /// What the vault file `file` of Files is now: open where a vault open now was unlocked from
+    /// that very file, with how many of that vault's wallets chosen to load at unlock the session
+    /// still lacks, as read when a vault or the session changed (never worked out while
+    /// drawing); locked otherwise. A copy of an open vault under another handle reads locked: a
+    /// file of Files carries no hash to match it by. Locked outside the vault owner.
+    fn file_is(&self, _file: crate::FileId) -> FileIs {
+        FileIs::Locked
+    }
+}
+
+/// What a vault file of Files is to the vault owner (`Read::file_is`): what its line in Files
+/// offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileIs {
+    /// No vault open now came from the file: Unlock opens it.
+    #[default]
+    Locked,
+    /// A vault open now came from the file: View contents shows it, and Load wallet with keys
+    /// loads what it keeps while `unloaded` is not 0.
+    Open {
+        /// How many of the vault's wallets chosen to load at unlock the session does not hold.
+        unloaded: u16,
+    },
 }
 
 /// What the lock before this build did to the open vaults, as the Locked sheet says it.

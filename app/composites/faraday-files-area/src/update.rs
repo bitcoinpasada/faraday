@@ -61,6 +61,14 @@ pub enum Refusal {
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
     /// a tap does not give.
     Zeroing(<Zeroing as Feature>::Refusal),
+    /// No key loads now (the self-test not passed, a stick in the way): the Found panel's Load of
+    /// a seed several files make waits, as Add a key does.
+    Keys(faraday_present::session_press::SessionRefusal),
+    /// That seed loaded, by the name the panel lists it under: said.
+    TogetherLoaded(Text),
+    /// That seed did not load: a file of it could not be read or the session refused the key, why
+    /// in words where they are known.
+    TogetherNotLoaded(Option<Text>),
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
@@ -267,6 +275,9 @@ impl Feature for Files {
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
             Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
             Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
+            Msg::LoadTogether(first) => state.together.start(first, &cx.view),
+            Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
+            Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
@@ -354,11 +365,20 @@ impl Feature for Files {
                     Some(id) => (!offered(view, id).contains(offer)).then_some(Refusal::Gone),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
-                // A row the panel does not draw is refused.
-                FilesPress::Found(offer) => (!crate::panel::rows(view)
-                    .iter()
-                    .any(|r| r.offer == Some(*offer)))
-                .then_some(Refusal::Gone),
+                // A row the panel does not draw is refused, and a seed's Load while keys cannot
+                // load (the session pane's own gate for Add a key).
+                FilesPress::Found(offer) => {
+                    if !crate::panel::rows(view)
+                        .iter()
+                        .any(|r| r.offer == Some(*offer))
+                    {
+                        Some(Refusal::Gone)
+                    } else if matches!(offer, crate::Offer::LoadTogether(_)) {
+                        keys_wait(view)
+                    } else {
+                        None
+                    }
+                }
                 FilesPress::DeleteHold => match state.menus.deleting {
                     Some(id) if held(view, id).is_some() => view
                         .vaults
@@ -417,11 +437,26 @@ impl Feature for Files {
             | Msg::Put(..)
             | Msg::Fetched(..)
             | Msg::Loaded(..)
+            | Msg::TogetherRead(..)
+            | Msg::TogetherAdded(..)
             | Msg::Arrived(_)
             | Msg::Removed(_)
             | Msg::Left => None,
+            // The seed is no longer listed with several files and not loaded, or keys cannot load.
+            Msg::LoadTogether(first) => match crate::together_load::files_of(view, *first) {
+                None => Some(Refusal::Gone),
+                Some(_) => keys_wait(view),
+            },
         }
     }
+}
+
+/// Why no key can load now (the self-test not passed, a stick in the way), as the session pane's
+/// Add a key is refused: the session would refuse the key, so the files are not read for it.
+fn keys_wait(view: &View<'_>) -> Option<Refusal> {
+    faraday_present::SessionPress::AddKey
+        .refuses(view)
+        .map(Refusal::Keys)
 }
 
 /// A press on the Files page.
