@@ -263,7 +263,8 @@ on next yet.
 A flow's pick (`docs/WORKSPACE.md` §2 on `main`, "The pick") is a mode of the pane, drawn by
 `session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what a step takes and
 never builds a row: the question, which kinds it takes (keys, wallets, files), for each item the
-fill hands it what it takes or nothing (nothing: the item is not listed), and its ways in
+fill hands it what it takes or nothing (nothing: the item is not listed), the words a group with
+nothing in it shows in its rows' place (`PickDecl::none`, else the group is left out), and its ways in
 (`main`'s `Decl` and `Take`, carried with its rule `pick-own-rows`). The declaration is
 `ShowFlow::pick`, a `PickDecl` of `PickTake`s; the presentation kernel's fill builds the pick's
 groups from it and `View::session` and gives them to the step-flow template

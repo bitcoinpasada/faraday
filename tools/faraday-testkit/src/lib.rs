@@ -273,6 +273,18 @@ pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     ))
 }
 
+/// The Savings spend signed by its cosigner and by test seed 0, the key a session of the test
+/// keys holds: as many signatures as it needs, as PSBT bytes.
+pub fn spend_complete() -> Result<Vec<u8>, KitError> {
+    let kits = kits();
+    let savings = &kits[0];
+    let cosigner = savings
+        .cosigner
+        .ok_or_else(|| KitError(String::from("Savings has a cosigner")))?;
+    let cosigned = psbts::cosigned(savings, cosigner)?;
+    Ok(psbts::sign_by(savings, 0, psbts::NET, cosigned)?.to_bytes())
+}
+
 /// The Savings spend as its cosigner signs it after `edit` changed what the unsigned spend
 /// states (an output it spends stated falsely, say): the PSBT bytes.
 pub fn spend_signed_over(

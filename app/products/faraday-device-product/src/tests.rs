@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
 mod bip85;
@@ -69,6 +70,9 @@ mod rotation_turns;
 mod seed_compare;
 mod signer_check;
 mod silent;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod spend_finish;
 mod spend_review;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;

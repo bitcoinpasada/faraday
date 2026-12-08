@@ -50,6 +50,7 @@ faraday-backup = { path = "../../features/faraday-backup" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-files-area = { path = "../../composites/faraday-files-area" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
+faraday-zeroing = { path = "../../features/faraday-zeroing" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }

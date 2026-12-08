@@ -566,7 +566,9 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::LockFirst
             | Out::Pulled
             | Out::Unlock(..)
-            | Out::Lock => None,
+            | Out::Lock
+            | Out::Deleted { .. }
+            | Out::Emptied { .. } => None,
         })
         .collect()
 }
@@ -2771,10 +2773,16 @@ fn a_seed_file_deleted_from_the_stick_leaves_the_visits_notice() {
     };
     assert_eq!(notices(&state), 1);
     let name = faraday_text::Text::of("words.txt");
-    let other = Msg::ZeroingDeleted(StickId(faraday_text::Text::of("a")), name.clone());
+    let deleted = |stick: &str, name: faraday_text::Text| Msg::ZeroingDeleted {
+        stick: StickId(faraday_text::Text::of(stick)),
+        label: faraday_text::Text::of(stick),
+        serial: None,
+        name,
+    };
+    let other = deleted("a", name.clone());
     let _ = pumped(&mut state, &view, other);
     assert_eq!(notices(&state), 1, "a file of another stick");
-    let boot = Msg::ZeroingDeleted(StickId(faraday_text::Text::of("boot")), name);
+    let boot = deleted("boot", name);
     let _ = pumped(&mut state, &view, boot);
     assert_eq!(notices(&state), 0);
 }

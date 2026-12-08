@@ -5,6 +5,7 @@ use faraday_kernel::{
 
 use crate::edit::{self, Gated};
 use crate::flow::Dropped;
+use crate::gone::OnStick;
 use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
@@ -287,6 +288,34 @@ impl StepFlow for BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        // A copy gone from its stick is a fact, not a press: taken whatever the step and under a
+        // write, here and in the flows beside, with one note where a written slot is undone.
+        let gone = match &m {
+            Own::Deleted {
+                stick,
+                label,
+                serial,
+                name,
+            } => Some((stick, label, *serial, Some(name))),
+            Own::Emptied {
+                stick,
+                label,
+                serial,
+            } => Some((stick, label, *serial, None)),
+            _ => None,
+        };
+        if let Some((stick, label, serial, name)) = gone {
+            let on = OnStick {
+                stick: &stick.0,
+                label,
+                serial,
+            };
+            return if self.copies_gone(&on, name) {
+                fx.note(Said::CopyGone)
+            } else {
+                fx
+            };
+        }
         // The plan does not change under a write; nothing of it is acted on until the stick is
         // pulled or the write is done.
         let gated = match m {
@@ -295,7 +324,9 @@ impl StepFlow for BackupFlow {
             | Own::PutOff
             | Own::LaterCancel
             | Own::UseAnother
-            | Own::Begin(_) => Gated::Other,
+            | Own::Begin(_)
+            | Own::Deleted { .. }
+            | Own::Emptied { .. } => Gated::Other,
             Own::AddPlace
             | Own::RemovePlace(_)
             | Own::Destroyed(_)
@@ -353,7 +384,7 @@ impl StepFlow for BackupFlow {
                 Ok(Dropped::default())
             }
             // Taken above.
-            Own::Begin(_) => Ok(Dropped::default()),
+            Own::Begin(_) | Own::Deleted { .. } | Own::Emptied { .. } => Ok(Dropped::default()),
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())
