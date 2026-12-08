@@ -4,6 +4,7 @@
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
+use faraday_present::Pressed as _;
 
 use super::{Run, create_press, has, understood};
 use crate::{AppPress, Press};
@@ -395,7 +396,6 @@ fn a_single_keys_making_stands_on_keys_with_no_press() {
 /// Owner: app
 #[test]
 fn a_multisigs_key_2_makes_its_key_through_new_words() {
-    use faraday_present::FlowPress;
     let mut run = Run::start_at(480, 640, 286);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
@@ -403,14 +403,7 @@ fn a_multisigs_key_2_makes_its_key_through_new_words() {
     run.rest();
     run.touch(&create_press(C::Kind(NewKind::Multi.index())));
     run.rest();
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Wallets(
-                faraday_wallets_area::Press::Create(FlowPress::Forward(_))
-            )))
-        )
-    });
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
     run.rest();
     let twelve = create_press(C::Making(M::Words(12)));
     run.scroll_to(&twelve);

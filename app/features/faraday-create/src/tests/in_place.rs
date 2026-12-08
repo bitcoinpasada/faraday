@@ -194,7 +194,7 @@ fn a_multisigs_key_1_holds_the_making_and_the_next_slot_offers_new_words() {
 fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
     for made_here in [true, false] {
         let s = if made_here {
-            Session::of(&[0]).holding(&[0])
+            Session::of(&[0]).kept_until_backup(&[0])
         } else {
             Session::of(&[0])
         };

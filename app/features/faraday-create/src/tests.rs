@@ -52,7 +52,7 @@ impl Session {
     }
 
     /// The keys at places `held` are held until their backup is written: keys made here.
-    fn holding(mut self, held: &[usize]) -> Session {
+    fn kept_until_backup(mut self, held: &[usize]) -> Session {
         self.waiting = held
             .iter()
             .map(|i| session::WaitingItem::Held(self.id(*i)))
