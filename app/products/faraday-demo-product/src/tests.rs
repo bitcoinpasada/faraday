@@ -483,8 +483,6 @@ fn the_demos_codes_open_without_set_the_time() {
     )));
 }
 
-/// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
-/// Regression: The Demo routed Remove every key to the settings owner, which does nothing with it, so the button did nothing in the Demo.
 /// Invariant: Faraday Demo draws its page in the window less the 64 dp strip: every control of the page stands above the strip's top, the strip's controls stand in it, and the window's foot rows are the strip's one colour with the page's colour right above them.
 /// Regression: The page is laid out at the whole window's height, so its foot controls or its card run under the strip and are drawn over by it, or the strip's band is left unpainted.
 /// Owner: app

@@ -4,7 +4,7 @@ use faraday_keys::vault::{VaultId, key_identity};
 use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
-use faraday_vault::records::{field, kind};
+use faraday_vault::records::kind;
 
 use crate::code_row;
 use crate::copy;
