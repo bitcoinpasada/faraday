@@ -220,6 +220,7 @@ pub trait Public: Message {}
 pub trait AtLock {
     fn holds(&self) -> Holds;   // what it holds now: the clean marker, the Lock sheet, the idle lock
     fn hide(&mut self);         // every secret on show off the screen, what was typed kept
+    fn stick_arrived(&mut self); // every passphrase field empties; required, told once by the runtime
     fn at_lock(&mut self);      // wipe; called before the model is dropped
 }
 ```

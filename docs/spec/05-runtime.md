@@ -351,7 +351,10 @@ The runtime sends a notice to each top state in a fixed order (settings, session
 outside), each as one queue item; a state not built gets none. A composite forwards it to its
 children (A21).
 
-- `Notice::Facts` follows a change of `Facts` (§2.2).
+- `Notice::Facts` follows a change of `Facts` (§2.2). A rise of `attached`, or a stick id listed
+  that was not listed before, is an arrival (the queue's `Pending::Arrived`): the runtime calls
+  `AtLock::stick_arrived` on each top state, then sends the same `Notice::Facts(Sticks)`. A stick
+  leaving, a problem and the boot medium are not arrivals.
 - `Notice::Shared(changed)` follows each `Top::Shared` from an owner. The owner that changed
   broadcasts it, by its `Out`.
 - `Notice::Hide` follows `Top::Hide` and the start of a lock. After each top state's `notice`, the

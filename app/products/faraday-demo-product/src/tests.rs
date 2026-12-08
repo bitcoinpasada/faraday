@@ -13,6 +13,9 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Demo, DemoOptions, Press};
 
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod electrum_words;
 mod host;
 mod invoice_paste;
 

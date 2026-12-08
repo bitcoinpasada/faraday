@@ -62,7 +62,7 @@ impl Chart {
             field,
             name: Text::default(),
             open: Underway,
-            pass: pass::State::new(pass::Kind::Bip39),
+            pass: pass::State::new(pass::Kind::Bip39, pass::Where::WalletChart),
             checking: None,
         }
     }
