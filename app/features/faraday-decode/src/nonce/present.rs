@@ -10,7 +10,6 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::nonce_card;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
-use faraday_strings::Strings;
 
 use super::{Checked, NonceFlow, NoncePress, NonceStep, checkable};
 
