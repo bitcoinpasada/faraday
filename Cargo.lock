@@ -1296,6 +1296,7 @@ dependencies = [
  "faraday-bip85",
  "faraday-checks-area",
  "faraday-codex-shares",
+ "faraday-convert",
  "faraday-create",
  "faraday-device",
  "faraday-devices",

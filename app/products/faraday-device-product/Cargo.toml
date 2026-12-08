@@ -56,6 +56,7 @@ faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
+faraday-convert = { path = "../../features/faraday-convert" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
