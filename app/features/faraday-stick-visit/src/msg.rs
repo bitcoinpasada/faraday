@@ -2,7 +2,7 @@ use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
-use faraday_port::storage::{Codes, Sha256, StickId, Unrenamed};
+use faraday_port::storage::{Codes, NameRefused, Sha256, StickId, Unrenamed};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -47,6 +47,15 @@ pub enum Msg {
         to: Text,
         /// Done, or why not.
         done: Result<(), Unrenamed>,
+    },
+    /// The disk process answered a naming of a stick.
+    Named {
+        /// The stick named.
+        stick: StickId,
+        /// The label asked, as FAT keeps it; empty for no name.
+        label: Text,
+        /// Done, or why not.
+        done: Result<(), NameRefused>,
     },
     /// The disk process answered the hash the Details sheet asked under this ticket.
     Detailed {
@@ -229,6 +238,12 @@ pub enum Press {
     RenameField,
     /// The Rename popup's **Rename**: the disk process is asked to rename the file.
     RenameGo,
+    /// **Rename stick**: the popup for the stick's own name opens.
+    StickName,
+    /// The stick name popup's field, pressed.
+    StickNameField,
+    /// The stick name popup's **Rename**: the disk process is asked to name the stick.
+    StickNameGo,
     /// The menu's **Details**: the file's size and SHA-256, hashed by the disk process.
     Details,
 }

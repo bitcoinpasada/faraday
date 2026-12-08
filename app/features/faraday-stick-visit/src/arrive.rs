@@ -68,6 +68,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         }
     }
     crate::file_menu::follow(state, &facts.listed);
+    crate::stick_name::follow(state, &facts.listed);
     state.inn.retain(|n| names.contains(&n));
     state.inn_own.retain(|n| names.contains(&n));
     let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));

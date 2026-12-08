@@ -466,6 +466,17 @@ fn stick_column(
     buttons.push(control(
         state,
         view,
+        Shown::made(Text::fill(
+            s.stick_name_button,
+            &[words::noun(s, view.facts.medium)],
+        )),
+        Style::Text,
+        Press::StickName,
+        true,
+    ));
+    buttons.push(control(
+        state,
+        view,
         Shown::plain(s.visit_delete_files),
         Style::Text,
         Press::DeleteFiles,

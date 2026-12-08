@@ -735,7 +735,7 @@ marked. Every row adds the feature base.
 | `faraday-ots-check` | tools | the OTS check of `tools.md` | OtsCheck | ots, crypto, secrets, text, text-field |
 | `faraday-files-area` (composite) | device | `files-inbox.md` (the Files page and the file menu) | Files | its three children, public-files, bip, boot, codec, crypto, fat, intake, qr, text |
 | `faraday-boot-import` | files | `boot-import.md` | the list tile, the Import and TextSeed sheets | pass-field, secrets (`classify` and `exposure`), intake |
-| `faraday-stick-visit` | files | `stick-visit.md` | the visit's two cards in Files; Taken, NameTaken, WriteOut, Pull and a stick file's menu, Rename and Details sheets | codec, crypto, fat, files, intake, text; dev: keys |
+| `faraday-stick-visit` | files | `stick-visit.md` | the visit's two cards in Files; Taken, NameTaken, WriteOut, Pull and a stick file's menu, Rename and Details sheets, and the stick's own Rename (its FAT label) | boot, codec, crypto, fat, files, intake, text; dev: keys |
 | `faraday-zeroing` | files | `delete-and-zero.md` | the Delete, Zeroing sheets | fat, text |
 
 The Files page's own presses are `FilesPress`'s (a file's menu, Close, Rename, the popup's Field and Rename, Details, Remove, each naming its file by its handle); every press on a child's page is the child's (`Press::BootImport`, `StickVisit`, `Zeroing`), each an enum without variants until its child is built.

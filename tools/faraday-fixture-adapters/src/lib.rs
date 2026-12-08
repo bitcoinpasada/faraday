@@ -45,6 +45,8 @@ struct Stick {
     id: StickId,
     files: BTreeMap<String, Vec<u8>>,
     attached: bool,
+    /// The label the stick was named, until then its folder's name.
+    label: Option<Text>,
 }
 
 /// Sticks from `out/testkit`, randomness, a clock and an input script.
@@ -122,6 +124,7 @@ impl Fixtures {
                         id: StickId(Text::of(name)),
                         files,
                         attached: true,
+                        label: None,
                     });
                 }
             }
@@ -523,9 +526,9 @@ impl Fixtures {
                     None => Err(Unrenamed::Failed(Failure::Gone)),
                 },
             }),
-            StorageAsk::Name { stick, .. } => StorageAnswer::Named(
+            StorageAsk::Name { stick, label } => StorageAnswer::Named(
                 self.stick(&stick)
-                    .map(|_| ())
+                    .map(|s| s.label = Some(label).filter(|l| !l.is_empty()))
                     .ok_or(faraday_port::storage::NameRefused::Failed(Failure::Gone)),
             ),
             StorageAsk::Hash { stick, name } => StorageAnswer::Hashed(
@@ -542,7 +545,7 @@ impl Stick {
     fn info(&self) -> StickInfo {
         StickInfo {
             id: self.id.clone(),
-            label: self.id.0.clone(),
+            label: self.label.clone().unwrap_or_else(|| self.id.0.clone()),
             // A kit folder named `boot` is the stick the computer started from.
             boot: self.id.0.as_str() == "boot",
             serial: None,

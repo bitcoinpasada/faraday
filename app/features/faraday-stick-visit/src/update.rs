@@ -6,7 +6,9 @@ use faraday_text::Text;
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet, Unprotected};
 use crate::wait::{WRITE_WAITING, WriteWait};
-use crate::{Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, ticks, write};
+use crate::{
+    Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,
+};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -53,7 +55,14 @@ impl Feature for StickVisit {
             Msg::Read { ask, bytes } => copy::read(state, &ask, bytes, cx),
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
-            Msg::Key(key) => file_menu::typed(state, key, cx),
+            Msg::Key(key) => {
+                if state.naming() {
+                    stick_name::typed(state, key, cx)
+                } else {
+                    file_menu::typed(state, key, cx)
+                }
+            }
+            Msg::Named { label, done, .. } => stick_name::named(state, label, done),
             Msg::Renamed {
                 stick,
                 from,
@@ -172,6 +181,7 @@ impl Feature for StickVisit {
             | Msg::Hashed { .. }
             | Msg::Key(_)
             | Msg::Renamed { .. }
+            | Msg::Named { .. }
             | Msg::Detailed { .. }
             | Msg::Took { .. }
             | Msg::Wrote { .. }
@@ -326,6 +336,9 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Rename => file_menu::open_rename(state, cx),
         Press::RenameField => Effects::none(),
         Press::RenameGo => file_menu::go(state, cx),
+        Press::StickName => stick_name::open(state, cx),
+        Press::StickNameField => Effects::none(),
+        Press::StickNameGo => stick_name::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
         Press::Copy => {
             state.load_names.clear();
@@ -360,6 +373,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     state.sheet = None;
                 }
                 Some(Sheet::Rename | Sheet::Details) => file_menu::close(state),
+                Some(Sheet::StickName) => stick_name::close(state),
                 None => {}
             }
             Effects::none()

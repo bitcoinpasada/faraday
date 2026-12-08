@@ -20,6 +20,7 @@ mod same;
 mod same_ask;
 mod sheets;
 mod state;
+mod stick_name;
 mod ticks;
 mod update;
 mod wait;
@@ -87,6 +88,10 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "stick_visit.Details",
         n: 6,
+    },
+    Anchor {
+        scope: "stick_visit.StickName",
+        n: 7,
     },
 ];
 
