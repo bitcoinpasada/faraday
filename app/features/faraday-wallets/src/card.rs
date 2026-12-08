@@ -73,17 +73,6 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
     })
 }
 
-/// Whether `w` is a plain single key, the only wallet a message is signed with: one key in one of
-/// the four single-key templates (`main`'s `message_wallets`; `faraday-messages`' `single`).
-fn single_key(w: &WalletView) -> bool {
-    w.policy.silent().is_none()
-        && w.policy.keys().len() == 1
-        && matches!(
-            &*w.policy.template_text(),
-            "pkh(@0/**)" | "sh(wpkh(@0/**))" | "wpkh(@0/**)" | "tr(@0/**)"
-        )
-}
-
 /// The card's What you can do, in `main`'s order (`actions.rs`), each only where it applies and
 /// its flow is built: Spend from this wallet where its keys here can spend, else Add a key, Back up, Check an
 /// address, Sign a message on a single key whose key is loaded and does not wait for its backup,
@@ -148,7 +137,7 @@ fn offers<'s>(
             Icon::Verify,
         ));
     }
-    if built.sign_message && single_key(w) && first_loaded && !waits {
+    if built.sign_message && w.policy.single_key() && first_loaded && !waits {
         list.push(row(
             Act::SignMessage,
             s.wallets_sign_a_message,

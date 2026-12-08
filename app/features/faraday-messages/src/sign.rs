@@ -277,18 +277,6 @@ pub enum SignAnswer {
 /// The farthest receive index a wallet is stepped to.
 const MOST: i64 = 9999;
 
-/// Whether the wallet is a plain single key (`main`'s `Kind::Single`): one key and one of the
-/// four single-key templates. Read from the template's text, since the template's type is not
-/// reachable from the crate's edges.
-fn single(w: &WalletView) -> bool {
-    w.policy.silent().is_none()
-        && w.policy.keys().len() == 1
-        && matches!(
-            &*w.policy.template_text(),
-            "pkh(@0/**)" | "sh(wpkh(@0/**))" | "wpkh(@0/**)" | "tr(@0/**)"
-        )
-}
-
 /// The first key's fingerprint bytes.
 fn first_fingerprint(w: &WalletView) -> Option<[u8; 4]> {
     Some(w.policy.keys().first()?.fingerprint()?.0)
@@ -315,7 +303,7 @@ pub(crate) fn offered(view: &View<'_>) -> Vec<WalletId> {
     view.session
         .wallets()
         .iter()
-        .filter(|w| single(w) && key_loaded(view, w) && !waits(view, w))
+        .filter(|w| w.policy.single_key() && key_loaded(view, w) && !waits(view, w))
         .map(|w| w.id)
         .collect()
 }
@@ -339,9 +327,9 @@ pub(crate) fn pick(view: &View<'_>, id: WalletId) -> Option<SignRefusal> {
     let Some(w) = view.session.wallet(id) else {
         return Some(SignRefusal::NoSuchWallet);
     };
-    if single(w) && key_loaded(view, w) {
+    if w.policy.single_key() && key_loaded(view, w) {
         waits(view, w).then_some(SignRefusal::WaitsBackup)
-    } else if single(w) {
+    } else if w.policy.single_key() {
         Some(SignRefusal::KeyNotHeld)
     } else {
         Some(SignRefusal::NotSingleKey)
@@ -357,7 +345,7 @@ fn path_of(
 ) -> Result<faraday_psbt::bitcoin::bip32::DerivationPath, SignRefusal> {
     use faraday_psbt::bitcoin::bip32::ChildNumber;
     let w = view.session.wallet(id).ok_or(SignRefusal::NoSuchWallet)?;
-    if !single(w) {
+    if !w.policy.single_key() {
         return Err(SignRefusal::MessagesAre);
     }
     let key = w.policy.keys().first().ok_or(SignRefusal::NoKey)?;
@@ -484,7 +472,7 @@ impl SignFlow {
         let Some(w) = cx.view.session.wallet(id) else {
             return;
         };
-        if !single(w) || waits(&cx.view, w) {
+        if !w.policy.single_key() || waits(&cx.view, w) {
             return;
         }
         let network = cx.view.session.keys().network();
