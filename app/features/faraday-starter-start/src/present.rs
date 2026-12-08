@@ -5,8 +5,8 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
-use faraday_present::{Present, offer};
 use faraday_port::Text;
+use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -79,9 +79,21 @@ impl Present for StarterStart {
         }
         let mut buttons = Vec::new();
         if holds.is_empty() {
-            buttons.push(button(state, view, EN.starter_restart_now, Style::Filled, Press::Restart));
+            buttons.push(button(
+                state,
+                view,
+                EN.starter_restart_now,
+                Style::Filled,
+                Press::Restart,
+            ));
         } else {
-            buttons.push(button(state, view, EN.starter_check_again, Style::Tonal, Press::CheckAgain));
+            buttons.push(button(
+                state,
+                view,
+                EN.starter_check_again,
+                Style::Tonal,
+                Press::CheckAgain,
+            ));
             if can_continue(&holds) {
                 buttons.push(button(
                     state,

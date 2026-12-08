@@ -125,7 +125,13 @@ impl Present for Install {
                     ]));
                 } else {
                     blocks.push(Block::Buttons(vec![
-                        button(state, view, EN.starter_bar_update, Style::Filled, Press::Install),
+                        button(
+                            state,
+                            view,
+                            EN.starter_bar_update,
+                            Style::Filled,
+                            Press::Install,
+                        ),
                         button(
                             state,
                             view,

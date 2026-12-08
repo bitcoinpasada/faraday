@@ -24,7 +24,10 @@ pub fn reason_text(r: &Reason) -> String {
             } else {
                 serial.as_str()
             };
-            fill(EN.starter_why_changed, &[device.as_str(), serial, &bytes(*size)])
+            fill(
+                EN.starter_why_changed,
+                &[device.as_str(), serial, &bytes(*size)],
+            )
         }
         Reason::InUse(InUse::Mounted(at)) => fill(EN.starter_why_mounted, &[at.as_str()]),
         Reason::InUse(InUse::Swap) => EN.starter_why_swap.to_string(),
@@ -36,9 +39,10 @@ pub fn reason_text(r: &Reason) -> String {
             fill(EN.starter_why_too_small, &[&bytes(*disk), &bytes(*image)])
         }
         Reason::PayloadSum => EN.starter_why_payload_sum.to_string(),
-        Reason::ImageChanged { path, sha256 } => {
-            fill(EN.starter_why_image_changed, &[path.as_str(), sha256.as_str()])
-        }
+        Reason::ImageChanged { path, sha256 } => fill(
+            EN.starter_why_image_changed,
+            &[path.as_str(), sha256.as_str()],
+        ),
         Reason::Gone => EN.starter_why_gone.to_string(),
         Reason::Bus(d) => fill(EN.starter_why_bus, &[d.as_str()]),
         Reason::Unmounting(d) => fill(EN.starter_why_unmounting, &[d.as_str()]),
@@ -50,15 +54,15 @@ pub fn reason_text(r: &Reason) -> String {
         Reason::Flush { device, detail } => {
             fill(EN.starter_why_flush, &[device.as_str(), detail.as_str()])
         }
-        Reason::NotStick { device, fault } => {
-            fill(EN.starter_why_not_stick, &[device.as_str(), &fault_text(fault)])
-        }
-        Reason::NotStickImage(fault) => {
-            fill(EN.starter_why_not_stick_image, &[&fault_text(fault)])
-        }
-        Reason::BootLarger { image, stick } => {
-            fill(EN.starter_why_boot_larger, &[&bytes(*image), &bytes(*stick)])
-        }
+        Reason::NotStick { device, fault } => fill(
+            EN.starter_why_not_stick,
+            &[device.as_str(), &fault_text(fault)],
+        ),
+        Reason::NotStickImage(fault) => fill(EN.starter_why_not_stick_image, &[&fault_text(fault)]),
+        Reason::BootLarger { image, stick } => fill(
+            EN.starter_why_boot_larger,
+            &[&bytes(*image), &bytes(*stick)],
+        ),
         Reason::BootLabel => EN.starter_why_boot_label.to_string(),
         Reason::SectorSize { device, sector } => {
             fill(EN.starter_why_sector_size, &[device.as_str(), &n(*sector)])
@@ -72,9 +76,10 @@ pub fn reason_text(r: &Reason) -> String {
         Reason::BackDiffers { device, at } => {
             fill(EN.starter_why_back_differs, &[device.as_str(), &n(*at)])
         }
-        Reason::BackFailed { device, detail } => {
-            fill(EN.starter_why_back_failed, &[device.as_str(), detail.as_str()])
-        }
+        Reason::BackFailed { device, detail } => fill(
+            EN.starter_why_back_failed,
+            &[device.as_str(), detail.as_str()],
+        ),
         Reason::BackSum { device, sha256 } => {
             fill(EN.starter_why_back_sum, &[device.as_str(), sha256.as_str()])
         }
@@ -151,9 +156,10 @@ fn fault_text(f: &StickFault) -> String {
         StickFault::BootType => EN.starter_fault_boot_type.to_string(),
         StickFault::DataType => EN.starter_fault_data_type.to_string(),
         StickFault::BootDamaged => EN.starter_fault_boot_damaged.to_string(),
-        StickFault::BootSmall { boot, image } => {
-            fill(EN.starter_fault_boot_small, &[&bytes(*boot), &bytes(*image)])
-        }
+        StickFault::BootSmall { boot, image } => fill(
+            EN.starter_fault_boot_small,
+            &[&bytes(*boot), &bytes(*image)],
+        ),
         StickFault::BootPlace => EN.starter_fault_boot_place.to_string(),
         StickFault::DataPlace => EN.starter_fault_data_place.to_string(),
         StickFault::BootPastEnd => EN.starter_fault_boot_past_end.to_string(),

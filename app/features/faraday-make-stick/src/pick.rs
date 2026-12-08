@@ -3,8 +3,8 @@
 //! operating-system adapter's facts, and the write is its ask.
 
 use faraday_port::Text;
-use faraday_strings::{EN, fill};
 use faraday_port::system::{Bus, Disk, InUse};
+use faraday_strings::{EN, fill};
 
 /// The smallest disk a stick's image fits: 193 MiB and 20 KiB (F80).
 pub const STICK_MIN_BYTES: u64 = 193 * 1024 * 1024 + 20 * 1024;
@@ -59,7 +59,10 @@ impl Refused {
             Refused::System => s.starter_refused_system.to_owned(),
             Refused::TooSmall(least) => {
                 let mb = least.div_ceil(1_000_000);
-                fill(s.starter_refused_small, &[&fill(s.starter_size_mb, &[&mb.to_string()])])
+                fill(
+                    s.starter_refused_small,
+                    &[&fill(s.starter_size_mb, &[&mb.to_string()])],
+                )
             }
         }
     }

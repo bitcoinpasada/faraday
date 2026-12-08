@@ -212,7 +212,8 @@ impl Adapters for Desktop {
                     Some(file) => keep_settings(file, text.as_str()),
                     None => Err(Failure::Unsupported),
                 };
-                self.ready.push_back(Event::Answer(id, Answer::Settings(kept)));
+                self.ready
+                    .push_back(Event::Answer(id, Answer::Settings(kept)));
             }
             Effect::Order(Order::ToggleStick(StickId(name))) => self.toggle(name.as_str()),
             Effect::Order(Order::Exit(faraday_port::order::Exit::Reset(generation))) => {

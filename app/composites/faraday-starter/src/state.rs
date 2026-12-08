@@ -39,9 +39,11 @@ impl State {
     pub(crate) fn start(
         carried: &mut Carried,
         cx: &Ctx<'_>,
-    ) -> (State, faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>) {
-        let (home, home_fx) =
-            <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
+    ) -> (
+        State,
+        faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>,
+    ) {
+        let (home, home_fx) = <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
         let state = State {
             home,
             install: <faraday_install::Install as Feature>::start(carried, cx).0,

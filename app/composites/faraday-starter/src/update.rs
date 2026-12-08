@@ -25,9 +25,7 @@ fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>)
 fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
     use faraday_starter_home::Out as H;
     match out {
-        H::Make if built::MAKE => {
-            Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make)))
-        }
+        H::Make if built::MAKE => Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make))),
         // Start this computer from the stick and its restarts are the start feature's: its page
         // and its sheet, once it is built.
         H::Start | H::SecureBootBack | H::Restart(_) if built::START => {
@@ -98,14 +96,10 @@ impl Feature for Starter {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Home(m) => {
-                route::<faraday_starter_home::StarterHome>(&mut state.home, m, cx)
-                    .lift(Msg::Home, home_out)
-            }
-            Msg::Install(m) => {
-                route::<faraday_install::Install>(&mut state.install, m, cx)
-                    .lift(Msg::Install, install_out)
-            }
+            Msg::Home(m) => route::<faraday_starter_home::StarterHome>(&mut state.home, m, cx)
+                .lift(Msg::Home, home_out),
+            Msg::Install(m) => route::<faraday_install::Install>(&mut state.install, m, cx)
+                .lift(Msg::Install, install_out),
             Msg::Appearance(m) => {
                 route::<faraday_starter_appearance::StarterAppearance>(&mut state.appearance, m, cx)
                     .lift(Msg::Appearance, appearance_out)
@@ -154,8 +148,12 @@ impl Feature for Starter {
                 .lift(Msg::Appearance, appearance_out),
             )
             .and(
-                <faraday_starter_start::StarterStart as Feature>::notice(&mut state.start, notice, cx)
-                    .lift(Msg::Start, start_out),
+                <faraday_starter_start::StarterStart as Feature>::notice(
+                    &mut state.start,
+                    notice,
+                    cx,
+                )
+                .lift(Msg::Start, start_out),
             )
             .and(
                 <faraday_print_templates::PrintTemplates as Feature>::notice(
@@ -166,8 +164,12 @@ impl Feature for Starter {
                 .lift(Msg::Templates, templates_out),
             )
             .and(
-                <faraday_starter_guide::StarterGuide as Feature>::notice(&mut state.guide, notice, cx)
-                    .lift(Msg::Guide, guide_out),
+                <faraday_starter_guide::StarterGuide as Feature>::notice(
+                    &mut state.guide,
+                    notice,
+                    cx,
+                )
+                .lift(Msg::Guide, guide_out),
             )
             .and(
                 <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)

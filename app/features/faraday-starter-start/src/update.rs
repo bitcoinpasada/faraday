@@ -127,9 +127,7 @@ impl Feature for StarterStart {
             Press::Restart if state.restarting => Some(Refusal::Busy),
             Press::Restart if !holds.is_empty() => Some(Refusal::Held),
             Press::Restart if stick(view).is_none() => Some(Refusal::NoStick),
-            Press::ContinueAnyway
-                if holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_))) =>
-            {
+            Press::ContinueAnyway if holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_))) => {
                 Some(Refusal::VirtualMachine)
             }
             Press::Restart | Press::CheckAgain | Press::ContinueAnyway => None,

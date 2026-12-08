@@ -71,9 +71,9 @@ impl Feature for Install {
                 state.doing = None;
                 state.done = None;
                 state.line = match r {
-                    Ok(u) => u.boot_entry_kept.map(|why| {
-                        Text::of(&fill(EN.starter_entry_kept, &[&reason_text(&why)]))
-                    }),
+                    Ok(u) => u
+                        .boot_entry_kept
+                        .map(|why| Text::of(&fill(EN.starter_entry_kept, &[&reason_text(&why)]))),
                     Err(why) => Some(Text::of(&reason_text(&why))),
                 };
                 Effects::none()

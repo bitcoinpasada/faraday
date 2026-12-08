@@ -146,17 +146,41 @@ impl Facts<'_> {
             tone,
         };
         let mut rows = vec![if c.uefi {
-            check(EN.starter_check_start_mode, EN.starter_check_uefi, Tone::Good)
+            check(
+                EN.starter_check_start_mode,
+                EN.starter_check_uefi,
+                Tone::Good,
+            )
         } else {
-            check(EN.starter_check_start_mode, EN.starter_check_legacy, Tone::Bad)
+            check(
+                EN.starter_check_start_mode,
+                EN.starter_check_legacy,
+                Tone::Bad,
+            )
         }];
         if c.arm {
-            rows.push(check(EN.starter_check_processor, EN.starter_check_arm, Tone::Bad));
+            rows.push(check(
+                EN.starter_check_processor,
+                EN.starter_check_arm,
+                Tone::Bad,
+            ));
         }
         rows.push(match c.secure_boot {
-            Some(false) => check(EN.starter_check_secure_boot, EN.starter_check_off, Tone::Good),
-            Some(true) => check(EN.starter_check_secure_boot, EN.starter_check_on, Tone::Step),
-            None => check(EN.starter_check_secure_boot, EN.starter_check_not_read, Tone::Step),
+            Some(false) => check(
+                EN.starter_check_secure_boot,
+                EN.starter_check_off,
+                Tone::Good,
+            ),
+            Some(true) => check(
+                EN.starter_check_secure_boot,
+                EN.starter_check_on,
+                Tone::Step,
+            ),
+            None => check(
+                EN.starter_check_secure_boot,
+                EN.starter_check_not_read,
+                Tone::Step,
+            ),
         });
         let (value, tone) = match c.camera {
             Camera::Usable => (EN.starter_check_camera_usable, Tone::Good),
@@ -166,7 +190,11 @@ impl Facts<'_> {
         };
         rows.push(check(EN.starter_check_camera, value, tone));
         if c.os == Os::Windows && self.bitlocker_on {
-            rows.push(check(EN.starter_check_bitlocker, EN.starter_check_on, Tone::Step));
+            rows.push(check(
+                EN.starter_check_bitlocker,
+                EN.starter_check_on,
+                Tone::Step,
+            ));
         }
         rows
     }

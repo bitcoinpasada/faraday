@@ -58,17 +58,15 @@ impl Feature for StarterHome {
                 state.stick_restart_failed = true;
                 Effects::none()
             }
-            Msg::Press(Press::Card) => {
-                match facts(state, &cx.view).map(|f| f.card()) {
-                    Some(Card::Make) | None => Effects::none().out(Out::Make),
-                    Some(Card::Rescue) => {
-                        state.rescue_confirmed = true;
-                        Effects::none()
-                    }
-                    Some(Card::Firmware) => Effects::none().out(Out::Restart(RestartTo::Firmware)),
-                    Some(Card::Stick) => Effects::none().out(Out::Restart(RestartTo::Stick)),
+            Msg::Press(Press::Card) => match facts(state, &cx.view).map(|f| f.card()) {
+                Some(Card::Make) | None => Effects::none().out(Out::Make),
+                Some(Card::Rescue) => {
+                    state.rescue_confirmed = true;
+                    Effects::none()
                 }
-            }
+                Some(Card::Firmware) => Effects::none().out(Out::Restart(RestartTo::Firmware)),
+                Some(Card::Stick) => Effects::none().out(Out::Restart(RestartTo::Stick)),
+            },
             Msg::Press(Press::Rescue) => {
                 state.rescue_confirmed = true;
                 Effects::none()

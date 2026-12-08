@@ -28,14 +28,20 @@ fn a_shared_screen_is_reported_once_and_on_change() {
     };
     assert_eq!(
         facts(watch.read(shown)),
-        vec![HostFact::WirelessDisplay(true), HostFact::RemoteSession(false)]
+        vec![
+            HostFact::WirelessDisplay(true),
+            HostFact::RemoteSession(false)
+        ]
     );
     assert!(watch.read(shown).is_empty());
     let gone = Reading {
         wireless_display: Some(false),
         remote_session: Some(false),
     };
-    assert_eq!(facts(watch.read(gone)), vec![HostFact::WirelessDisplay(false)]);
+    assert_eq!(
+        facts(watch.read(gone)),
+        vec![HostFact::WirelessDisplay(false)]
+    );
 }
 
 /// Invariant: A fact the system cannot tell is never sent, and does not clear what was sent.
@@ -50,7 +56,10 @@ fn a_fact_the_system_cannot_tell_is_not_sent() {
         wireless_display: None,
         remote_session: Some(true),
     };
-    assert_eq!(facts(watch.read(remote)), vec![HostFact::RemoteSession(true)]);
+    assert_eq!(
+        facts(watch.read(remote)),
+        vec![HostFact::RemoteSession(true)]
+    );
     assert!(watch.read(Reading::default()).is_empty());
     assert!(watch.read(remote).is_empty());
 }

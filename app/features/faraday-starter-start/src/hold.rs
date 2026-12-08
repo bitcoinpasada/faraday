@@ -33,7 +33,12 @@ pub struct Shared {
 /// The holds now, in the order they are shown: what the attached devices hold, then what the
 /// screen is shared with. `let_through` are the ids let through until the app is closed;
 /// `anyway` is Continue anyway pressed on a wireless display or remote session.
-pub fn holds(concerns: &[Concern], let_through: &[Text], shared: Shared, anyway: bool) -> Vec<Hold> {
+pub fn holds(
+    concerns: &[Concern],
+    let_through: &[Text],
+    shared: Shared,
+    anyway: bool,
+) -> Vec<Hold> {
     let mut out: Vec<Hold> = concerns
         .iter()
         .filter_map(|c| match c.kind {
@@ -75,13 +80,18 @@ impl Hold {
             }
         };
         match self {
-            Hold::VirtualMachine(n) => {
-                fill(EN.starter_concern_vm, &[&named(n, EN.starter_concern_computer)])
-            }
-            Hold::Tv(n, _) => fill(EN.starter_concern_tv, &[&named(n, EN.starter_concern_screen)]),
-            Hold::Kvm(n, _) => {
-                fill(EN.starter_concern_kvm, &[&named(n, EN.starter_concern_device)])
-            }
+            Hold::VirtualMachine(n) => fill(
+                EN.starter_concern_vm,
+                &[&named(n, EN.starter_concern_computer)],
+            ),
+            Hold::Tv(n, _) => fill(
+                EN.starter_concern_tv,
+                &[&named(n, EN.starter_concern_screen)],
+            ),
+            Hold::Kvm(n, _) => fill(
+                EN.starter_concern_kvm,
+                &[&named(n, EN.starter_concern_device)],
+            ),
             Hold::WirelessDisplay => EN.starter_hold_wireless.to_owned(),
             Hold::RemoteSession => EN.starter_hold_remote.to_owned(),
         }
