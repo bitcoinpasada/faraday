@@ -1355,7 +1355,9 @@ build `view.started` is `Started::Moved` (`Rebuilt` after a failed keep, section
 feature takes its entry at start and returns `Out::Open` of its page among its start's effects,
 handled as one event after every start (section 05, §7.5 step 4), as Back up is opened by
 `Out::Open(Page::Backup)` (§6.1); it then takes the item in again as if it had just been offered: it sends `Follow` (now `Same`) and then
-its change, so a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
+its change. Restore, which has no change at start (its `AddWallet` comes at Make the wallet),
+sends no `Follow`: it reads the carried entry again on the session's network and refuses one
+still of another network. So a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
 nothing comes into the session at start without the change. `AddWallet`, `ConfirmWallet` and
 `Sign` never move the session: a network of another kind is refused with `Refusal::Network`
 (`Sign`: `SignRefusal::Keys(Refusal::Network { .. })` in `NotSigned`),
@@ -1374,7 +1376,8 @@ person scan or open the item twice.
   update that reads the answer (a `Then` would queue behind the lock and be dropped) and puts it
   at its next `carry`. Held by an
   update test of each such feature (a `Moves` answer, then `carry`, puts its entry; a start with
-  the entry sends `Follow` and its change again) and an update test of the session's `Follow` per
+  the entry sends `Follow` and its change again; Restore's, that a start with the entry reads it
+  on the session's network with no `Follow`, its slots open on Seeds) and an update test of the session's `Follow` per
   answer and of `Refusal::Moving`.
 
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
