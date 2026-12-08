@@ -318,6 +318,11 @@ pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)
 }
 
+/// A vault under the test vault's passphrase holding one GPG key.
+pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
+    Ok(vault::vault_of_gpg()?)
+}
+
 /// A Krux encrypted code of `plaintext` (`docs/KEF.md`): version 20 at Krux's lowest count,
 /// under `passphrase`, with `id` in its header and a fixed IV, as its envelope's bytes.
 ///

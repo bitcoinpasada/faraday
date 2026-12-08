@@ -114,6 +114,13 @@ impl Facts {
         matches!(self.selftest, SelfTest::Passed) && !self.stick_in()
     }
 
+    /// A step waits for the stick to be pulled: one is in the way while the session holds what a
+    /// lock would lose, which is when the frame shows "Remove the stick to keep working". The host
+    /// strip flashes the boot stick's pill while it holds (DESKTOP-HOST §3).
+    pub fn asks_stick_out(&self) -> bool {
+        self.stick_in() && !self.clean
+    }
+
     /// Whether a stick is in the way of keys and secrets: one is listed, or storage is attached
     /// that the disk process has not listed yet.
     pub fn stick_in(&self) -> bool {
