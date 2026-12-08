@@ -499,12 +499,9 @@ impl MakeWallet {
         };
         let slot_n = u8::try_from(slot).unwrap_or(0);
         let mut blocks = Vec::new();
-        if let Some(card) = self.card.as_ref()
-            && card.slot == slot_n
-        {
-            blocks.extend(self.making_blocks(card, view, s));
-            return blocks;
-        }
+        // The held keys, then the open vaults' keys, then the key being made in place of New key
+        // (F282: a key from a vault, a key file or one already loaded fills the slot as before),
+        // then the slot's other ways.
         blocks.push(Block::Heading(Shown::plain(s.create_which_key)));
         let keys = view.session.keys();
         let rows: Vec<OptionRow<'s, Pressing>> = (0..keys.len())
@@ -534,6 +531,11 @@ impl MakeWallet {
         blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
             self.gate(view, Press::SlotVault(slot_n, fp))
         }));
+        if let Some(card) = self.card.as_ref()
+            && card.slot == slot_n
+        {
+            blocks.extend(self.making_blocks(card, view, s));
+        }
         let list = self
             .ways(slot)
             .into_iter()
@@ -543,7 +545,12 @@ impl MakeWallet {
                     Style::Tonal,
                     Press::Scan,
                 ),
-                SlotWay::NewWords | SlotWay::NewKey => (
+                SlotWay::NewWords => (
+                    Shown::plain(s.create_new_words),
+                    Style::Tonal,
+                    Press::KeyOnCard(slot_n),
+                ),
+                SlotWay::NewKey => (
                     Shown::plain(s.create_new_key),
                     Style::Tonal,
                     Press::KeyOnCard(slot_n),
@@ -697,14 +704,17 @@ impl MakeWallet {
         if let Some(why) = card.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(keys_words(why, s))));
         }
-        blocks.push(self.buttons(
-            view,
-            vec![(
-                Shown::plain(s.create_change_key),
-                Style::Text,
-                Press::CardAway,
-            )],
-        ));
+        // A card opened by a press has Change; one in place has none (F282, Where).
+        if !card.in_place {
+            blocks.push(self.buttons(
+                view,
+                vec![(
+                    Shown::plain(s.create_change_key),
+                    Style::Text,
+                    Press::CardAway,
+                )],
+            ));
+        }
         blocks
     }
 
