@@ -3,6 +3,7 @@ use faraday_bip::policy::WalletPolicy;
 pub(crate) use faraday_kernel::session::shape;
 use faraday_kernel::session::{WalletView, quorum as needs, seeds_of};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
@@ -267,11 +268,25 @@ pub fn page<'s>(
             }
             (crate::Page::Wallets | crate::Page::WalletsStart, _) => {
                 let held = wallets(state, view, s);
-                let listed = (!held.is_empty()).then(|| Section {
-                    label: Some(Shown::plain(s.start_wallets)),
-                    body: Body::Tiles(wallets(state, view, s)),
+                // With no wallet loaded the list says so, over the ways in below it.
+                let none = || Section {
+                    label: None,
+                    body: Body::Block(Content(vec![Block::Empty(EmptyModel {
+                        line: Shown::plain(s.wallets_none_loaded),
+                        ways: Vec::new(),
+                    })])),
+                };
+                let listed = Some(if held.is_empty() {
+                    none()
+                } else {
+                    Section {
+                        label: Some(Shown::plain(s.start_wallets)),
+                        body: Body::Tiles(wallets(state, view, s)),
+                    }
                 });
-                if !held.is_empty() {
+                if held.is_empty() {
+                    sections.push(none());
+                } else {
                     sections.push(Section {
                         label: Some(Shown::plain(s.start_your_wallets)),
                         body: Body::Tiles(held),

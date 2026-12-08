@@ -2,7 +2,7 @@ use core::marker::PhantomData;
 
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content, MoreRow};
+use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style,
 };
@@ -189,10 +189,10 @@ pub(crate) fn faraday(
         blocks.push(Block::MoreRows(rows));
     }
     if outbox.is_empty() {
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.visit_nothing_waits,
-            &[words::for_the(s, m)],
-        ))));
+        blocks.push(Block::Empty(EmptyModel {
+            line: Shown::made(Text::fill(s.visit_nothing_waits, &[words::for_the(s, m)])),
+            ways: Vec::new(),
+        }));
     }
     // The Inbox's files, written from here to the stick.
     let held = crate::ticks::held_on_stick(state, view);
@@ -383,10 +383,10 @@ fn stick_column(
         return Content(blocks);
     }
     if st.files.is_empty() {
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.visit_no_files,
-            &[words::noun(s, m)],
-        ))));
+        blocks.push(Block::Empty(EmptyModel {
+            line: Shown::made(Text::fill(s.visit_no_files, &[words::noun(s, m)])),
+            ways: Vec::new(),
+        }));
     }
     let rows = st
         .files

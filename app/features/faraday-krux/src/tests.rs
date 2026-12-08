@@ -387,7 +387,7 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                         .as_ref()
                         .map_or_else(String::new, |l| l.as_str().to_string()),
                 )),
-                Block::Rows(rows) => {
+                Block::Rows(rows) | Block::List { rows, .. } => {
                     for r in &rows {
                         let label = r.headline.as_str().to_string();
                         let p = own(&r.offered);

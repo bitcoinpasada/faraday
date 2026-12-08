@@ -855,6 +855,8 @@ fn pressing_the_name_again_keeps_what_is_typed() {
 #[test]
 fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
     use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    use faraday_strings::EN;
     use faraday_templates::menu_page::Body;
     let view = demo_with(&[]);
     let state = State::new();
@@ -873,9 +875,14 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
             &view.ctx().view,
             show,
         );
-        // No wallet held: the ways alone.
-        assert_eq!(model.page.sections().len(), 1);
-        let Body::Tiles(ways) = &model.page.sections()[0].body else {
+        // No wallet held: the empty state's line, then the ways.
+        assert_eq!(model.page.sections().len(), 2);
+        let Body::Block(none) = &model.page.sections()[0].body else {
+            panic!("the empty state is a block");
+        };
+        assert!(matches!(none.0.as_slice(), [Block::Empty(e)]
+            if e.line.as_str() == EN.wallets_none_loaded));
+        let Body::Tiles(ways) = &model.page.sections()[1].body else {
             panic!("the ways are tiles");
         };
         assert_eq!(ways.len(), 1);

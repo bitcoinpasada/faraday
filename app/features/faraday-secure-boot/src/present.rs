@@ -1,5 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone,
@@ -188,10 +188,10 @@ fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel
         } else {
             show.strings().medium_from_the_stick_inline
         };
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            EN.vault_no_efi_image,
-            &[from],
-        ))));
+        blocks.push(Block::Empty(EmptyModel {
+            line: Shown::made(Text::fill(EN.vault_no_efi_image, &[from])),
+            ways: Vec::new(),
+        }));
     }
     for f in &files {
         let sign_label = if state.waits {
