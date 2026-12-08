@@ -339,6 +339,7 @@ Compare (`faraday/faraday-core/src/decode/check_others.rs`):
   not checked shows the review's reason (`~109-115`); outputs are named by
   whole address else script length (`~41-46`).
 A signature enters the nonce history only if it verified (`Verdict::Valid` with a message; faraday/faraday-core/src/memory/nonces.rs:74-77) and its key is proved here: derived at its stated place by a registered wallet's key or by a loaded master (faraday/faraday-core/src/wallet.rs:1851-1875).
+- Bound: Decode's update takes only Decode's own actions; a new Decode action is added to the dispatcher's list and to `decode_act` together.
 
 ## Domain calls
 
@@ -395,9 +396,7 @@ A signature enters the nonce history only if it verified (`Verdict::Valid` with 
 
 - c287628be and c3ab6eb33 were given to `spend-signing`; a7fef6f08 to
   `check-page`. They are placed here as they concern these screens.
-- `decode_act` has `unreachable!()` for unmatched actions
-  (`faraday/faraday-core/src/decode/mod.rs:~1212`). `"replace-by-fee"` and
-  `"0x…"` are hard-coded English (`~160-162`).
+- Settled against the code at `d89dde5de`: `decode_act`'s `unreachable!()` (`faraday/faraday-core/src/decode/mod.rs:1212`) is not reachable: the dispatcher passes it only the nine actions it matches (`faraday/faraday-core/src/action.rs:1946-1953`). `"replace-by-fee"` at `mod.rs:160` is hard-coded English; the `0x` at `:162` is a hex prefix, not a word.
 - Stale comments: `faraday/faraday-core/src/decode/mod.rs:~748-754`,
   `faraday/faraday-core/src/decode/screen.rs:~19-22`,
   `faraday/faraday-core/src/decode/check.rs:~371-372`,

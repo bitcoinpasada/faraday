@@ -204,6 +204,8 @@ Drawn rules:
   when `here < needed`, or paths differ and not complete (`Kind::Miniscript
   | Tree`).
 - Check draws nothing for a wallet awaiting the published-words caution.
+- Bound: a wallet index given to Spend from a backup is a place in the loaded wallet list as it is at that moment.
+- Bound: a Spend tab page number and a spend step id are each below 16 (today below 8 and below 10).
 
 ## Domain calls
 
@@ -238,9 +240,7 @@ Drawn rules:
 
 ## Doubts
 
-- `spend_backup_set_wallet(i)` indexes `session.wallets[i]` unchecked
-  (`faraday/faraday-core/src/spend_backup/mod.rs:~1008`).
-- `STEP_AT = 16` and `LATER_AT = 32` card numbering assumes fewer than 16
-  steps.
+- Settled against the code at `d89dde5de`: `spend_backup_set_wallet(i)` (`faraday/faraday-core/src/spend_backup/mod.rs:1008`) is not reachable out of range: a pressed index is checked against the list (`:814`, `:832`), and every other `i` is the place `add_wallet` or a lookup returned in the same call (`:983`, `:1576`, `:1582`, `:1835`, `:1865`, `:1923`, `:2086`; `faraday/faraday-core/src/wallet.rs:1240`, `:1253-1254`). Still open: whether `spend_backup_words_settle`'s `insert(p, k)` (`:1806`, `:1812`, `:1822`) always has `p` no greater than the list's length.
+- Settled against the code at `d89dde5de`: not reachable. The numbering (`faraday/faraday-core/src/spend_backup/mod.rs:2451-2472`) needs step ids and page numbers below 16, not fewer than 16 steps; the largest step id is 9 (`NONCES`) and the largest page 7 (`AWAY`), so the largest code is 39. `card_of` is total.
 - `faraday/faraday-core/src/samples/put.rs:417-442` was read from the code
   at `d89dde5de`.

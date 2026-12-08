@@ -97,6 +97,10 @@ impl crate::lock::AtLock for Waiting {
 pub enum ScanFor {
     /// A PSBT to sign.
     Psbt,
+    /// Check a signer's Sent card: a PSBT or a finished transaction.
+    CheckSent,
+    /// Check a signer's Returned card: a PSBT or a finished transaction.
+    CheckReturned,
     /// The scan was opened for a key.
     Key,
     /// The scan was opened for a wallet.

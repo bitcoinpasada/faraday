@@ -1,8 +1,8 @@
 use faraday_kernel::{AtLock, Flow, plain_at_lock};
 use faraday_text::Text;
 
-use crate::DecodeFlow;
 use crate::tx::Decoded;
+use crate::{DecodeFlow, SignerFlow};
 
 /// A transaction on show.
 pub(crate) struct Shown {
@@ -50,6 +50,9 @@ plain_at_lock!(Shown);
 pub struct State {
     #[lock(session)]
     pub(crate) flow: Flow<DecodeFlow>,
+    /// Check a signer's flow: kept until a lock, as Decode's is.
+    #[lock(session)]
+    pub(crate) signer: Flow<SignerFlow>,
 }
 
 impl State {

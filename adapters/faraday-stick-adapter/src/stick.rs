@@ -1231,7 +1231,7 @@ mod tests {
     }
 
     /// Invariant: at an exit the panel is blank and the copies of the picture the adapter kept are wiped.
-    /// Regression: the last screen, a seed's words among it, left in the adapter's buffers and on the panel.
+    /// Regression: the last screen, a seed's words among it, left in the adapter's buffers and on the panel (main e7410f184)
     /// Owner: adapter
     #[test]
     fn an_exit_blanks_the_panel_and_wipes_every_copy_of_the_picture() {

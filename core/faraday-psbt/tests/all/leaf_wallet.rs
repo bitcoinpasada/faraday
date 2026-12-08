@@ -183,6 +183,9 @@ fn uncovered(insp: &Inspection, input: usize) -> bool {
     })
 }
 
+/// Invariant: A taproot leaf that no registered wallet gives is left unsigned and named, beside a key-path input of the person's that is signed.
+/// Regression: A single-key leaf is signed because its key is loaded, without a registered wallet whose script it is (main c0da9d6be)
+/// Owner: domain
 /// Beside a key-path input of the person's own, the leaf no registered
 /// wallet gives is left unsigned: the key-path input is signed, and the
 /// review names the leaf's input as left unsigned rather than refusing
@@ -212,6 +215,9 @@ fn a_leaf_without_its_wallet_is_left_unsigned_beside_a_signed_input() {
     assert!(inputs[1].tap_key_sig.is_none());
 }
 
+/// Invariant: A taproot leaf that no registered wallet gives, alone in a PSBT, has no key taking part, and signing it is refused with nothing written.
+/// Regression: Signing a PSBT with nothing to sign writes the file back changed or reports it signed.
+/// Owner: domain
 /// The same leaf alone: no input takes part, and signing refuses with
 /// nothing written.
 #[test]
@@ -228,6 +234,9 @@ fn a_leaf_without_its_wallet_alone_is_refused() {
     assert_eq!(psbt.to_bytes(), before);
 }
 
+/// Invariant: A taproot leaf whose wallet is registered is the person's and is signed under its leaf hash beside the key-path input.
+/// Regression: The wallet check refuses every leaf, or the leaf is signed under the key-path sighash instead of its leaf hash.
+/// Owner: domain
 /// With the leaf's wallet registered, the leaf is the person's and is
 /// signed under its hash, beside the key-path input.
 #[test]

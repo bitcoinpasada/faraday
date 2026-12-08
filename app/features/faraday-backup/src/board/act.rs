@@ -81,6 +81,12 @@ impl BackUp {
             medium: cx.view.facts.medium,
             policy,
         });
+        let mut built = built;
+        for c in &mut built.places {
+            if let Some(name) = self.names().get(c.p).filter(|n| !n.is_empty()) {
+                c.name = faraday_text::Text::of(name);
+            }
+        }
         self.set_view(built);
     }
 

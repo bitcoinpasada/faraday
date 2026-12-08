@@ -10,7 +10,7 @@ pub enum Body<'s> {
     /// The nonce check page's model.
     NonceCheck(faraday_decode::Model<'s>),
     /// The signer check page's model.
-    SignerCheck(faraday_decode::Model<'s>),
+    SignerCheck(faraday_decode::SignerModel<'s>),
     /// The message page's model.
     Message(faraday_messages::Model<'s>),
     /// The check message page's model.

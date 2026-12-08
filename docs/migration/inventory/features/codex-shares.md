@@ -138,6 +138,7 @@ Suggest corrections (`faraday/faraday-core/src/codex32_correct/mod.rs`)
 - Marks never go down (`~682`, `~460-462`, `~703`).
 - The whole string is drawn only within `WHOLE_ROWS = 3`, else only the groups with a box to retype (`faraday/faraday-core/src/codex32_correct/screen.rs:~386-392`, `~474`). Constants: `PAIRS_PER_PAGE = 4` (`faraday/faraday-core/src/codex32_correct/mod.rs:52`), `RUN = 13`, `RUN_LONG = 15`.
 - `preview` (`faraday/faraday-core/src/codex32_correct/screen.rs:~556`) is test-kit only.
+- Bound: a character's dice row never shows an equal pair; an equal pair is struck and rolled again before the row is drawn. The face pad is drawn at least 24 px wide.
 
 ## Domain calls
 
@@ -167,5 +168,5 @@ None. Practice's sample is BIP 93 test vector 2, handed in by the shell (`farada
 ## Doubts
 
 - Rows left out as not about this feature: e20186b1f (a plan record's codex32 string), 54332b693 (a codex32 secret read at a flow's scanner), 363c80dbf (a vault's share-set identity), 591ae4a10 (codex32 offered as a backup of a key of words).
-- `column_scale` returns `Option` but never `None` (`faraday/faraday-core/src/codex32/dice_screen.rs:~284`); `die_line` could read "higher . 0" for an equal pair (`~420-431`); `kw` can go negative at tiny widths (`~184`).
+- Settled against the code at `d89dde5de`: `column_scale` (`faraday/faraday-core/src/codex32/dice_screen.rs:284`) never returns `None` (an API matter, not a fault). "higher · 0" is not reachable: `replay` rolls a die again as soon as a pair is equal (`faraday/faraday-core/src/codex32/mod.rs:2103-2104`), so `die_line` never sees an equal pair. `kw` (`dice_screen.rs:184`) is negative only when the pad is under 24 px wide; it is `f32` arithmetic and does not panic. The narrowest pad the window and snapshot shells allow was not found (the Starter and the Demo open at 640x400 at least).
 - 7285b52a3 and 51b51666c name files (`codex32/tracker.rs`, `tools/costs-lint/src/walk.rs`, `walk_screen.rs`, `tracker_screen.rs`) that no longer exist at this commit.
