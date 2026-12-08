@@ -209,7 +209,7 @@ impl Kind {
                 for b in faraday_bip::tapmulti::NUMS {
                     nums.push_str(&text!("{b:02x}"));
                 }
-                text!("tr({nums},sortedmulti_a({m},{list}))")
+                text!("tr({},sortedmulti_a({m},{list}))", nums.as_str())
             }
             // BIP-390: the wallet's derivation is on the aggregate, not on each participant.
             Kind::MuSig => text!("tr(musig({})/<0;1>/*)", plain.as_str()),

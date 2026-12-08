@@ -1,19 +1,40 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::content::{Block, Content, Organism};
+use faraday_organisms::{ButtonModel, Look, Offered, RowModel, Shown, StepperModel, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
-use faraday_ways_in::{Opening, SlotRefusal};
+use faraday_ways_in::{Opening, SlotRefusal, Way};
 
-use crate::msg::Count;
+use crate::msg::{Count, Then};
 use crate::{Answer, Own, Press, Refusal, Restore, Step};
 
+/// What a refusal says.
+fn refusal_text(why: &Refusal, s: &'static Strings) -> Text {
+    match why {
+        Refusal::SlotsOpen(open) => Text::fill(
+            s.restore_described_make_still,
+            &[
+                &Text::num(u64::from(*open)),
+                if *open == 1 {
+                    s.restore_described_make_slot
+                } else {
+                    s.restore_described_make_slots
+                },
+            ],
+        ),
+        Refusal::Derive | Refusal::Session | Refusal::Keys(_) => {
+            Text::of(s.restore_not_made_yet)
+        }
+        Refusal::NotOffered => Text::of(s.keygen_not_yet),
+    }
+}
+
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(refusal_text(self, show.strings()))
     }
 }
 
@@ -29,6 +50,14 @@ fn slot_text(why: SlotRefusal, s: &Strings) -> &'static str {
 
 type Pressed = FlowPress<Step, Press>;
 
+/// A press the flow's own refusals gate.
+fn gate(flow: &Restore, view: &View<'_>, press: Press) -> Offered<Pressed> {
+    match <Restore as StepFlow>::refuses(flow, &Own::from(press.clone()), view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    }
+}
+
 /// A button whose press the flow's own refusals gate.
 fn button<'s>(
     flow: &Restore,
@@ -38,26 +67,11 @@ fn button<'s>(
     press: Press,
     chosen: bool,
 ) -> ButtonModel<'s, Pressed> {
-    let own = Own::from(press.clone());
-    let offered = match <Restore as StepFlow>::refuses(flow, &own, view) {
-        None => Offered::Yes(FlowPress::Own(press)),
-        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-    };
+    let offered = gate(flow, view, press);
     ButtonModel {
         label: Shown::plain(label),
         style,
         offered,
-        chosen,
-        icon: None,
-    }
-}
-
-/// A way in drawn and not pressable: its route to Add a key is not built.
-fn unbuilt<'s>(label: &'static str, style: Style, chosen: bool) -> ButtonModel<'s, Pressed> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: Offered::No,
         chosen,
         icon: None,
     }
@@ -118,7 +132,7 @@ impl Restore {
     }
 
     /// The Quorum card: "m of n", what it says, and the two counts with their buttons.
-    fn quorum_card<'s>(&self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn quorum_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let (m, n) = (self.m, self.n);
         let said = if n <= 1 {
             Text::of(s.seeds_one_key_signs)
@@ -137,7 +151,7 @@ impl Restore {
             )
         };
         let signs = !self.kind.all_sign();
-        vec![
+        let mut blocks = vec![
             Block::Heading(Shown::made(Text::fill(
                 s.seeds_quorum,
                 &[
@@ -172,7 +186,10 @@ impl Restore {
                     n < crate::kind::MAX_KEYS,
                 ),
             ]),
-        ]
+        ];
+        // A multisig's Account row stands at the foot of Quorum, under the quorum's line.
+        blocks.extend(self.account_blocks(view, s));
+        blocks
     }
 
     /// The Description card: the wallet from the seeds alone.
@@ -196,38 +213,140 @@ impl Restore {
         )])]
     }
 
-    /// The open slot's ways in: Type the words, codex32, and Other forms with its rows. They are
-    /// drawn and not pressable: the route from a slot to Add a key is not built, so a press
-    /// would reach nothing.
-    fn ways<'s>(&self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
-        let opener = Opening::RestoreSlot.opener();
-        let mut first: Vec<ButtonModel<'s, Pressed>> = Vec::new();
-        for form in opener.up_front_forms() {
-            let (label, style) = if form == Form::Words {
-                (s.entry_type_the_words, Style::Filled)
-            } else {
-                (form.name(), Style::Tonal)
-            };
-            first.push(unbuilt(label, style, false));
+    /// The open slot's ways in, drawn by the ways-in component: Type the words and codex32 first,
+    /// Other forms with its rows. A SeedQR's scan and the Krux code form have no screen that
+    /// fills a slot yet, so neither is drawn: no way is drawn that cannot be finished.
+    fn ways<'s>(&self) -> Block<'s, Pressed> {
+        Block::Part(Organism::WaysIn(faraday_present::ways_model(
+            &faraday_present::Ways {
+                opening: Opening::RestoreSlot,
+                to: |p| FlowPress::Own(Press::Ways(p)),
+                drawn: |w| matches!(w, Way::Form(f) if f != Form::Krux),
+                chosen: None,
+                open: self.slot_forms,
+                look: Look::Tonal,
+            },
+        )))
+    }
+
+    /// The Account row of a kind whose path has one: "Account" and its number with Change, or
+    /// the − n + stepper Change opened in its place. Not drawn once the wallet is made.
+    fn account_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        if !self.kind.has_account() || self.made.is_some() {
+            return Vec::new();
         }
-        first.push(unbuilt(s.entry_other_forms, Style::Text, self.slot_forms));
-        let mut blocks = vec![Block::Buttons(first)];
-        if self.slot_forms {
-            // The Krux code form is not built: no way is drawn that cannot be finished.
-            let rows = opener
-                .other_forms()
-                .into_iter()
-                .filter(|f| *f != Form::Krux)
-                .map(|f| unbuilt(f.name(), Style::Tonal, false))
-                .collect();
-            blocks.push(Block::Buttons(rows));
+        if self.account_open {
+            let step = |by: Count, on: bool| {
+                if on {
+                    Offered::Yes(FlowPress::Own(Press::Account(Some(by))))
+                } else {
+                    Offered::No
+                }
+            };
+            return vec![Block::Stepper(StepperModel {
+                label: Shown::plain(s.restore_account),
+                value: self.account as usize,
+                minus: step(Count::Fewer, self.account > 0),
+                plus: step(Count::More, self.account < crate::update::MOST_ACCOUNT),
+                tips: (s.tip_decrease, s.tip_increase),
+            })];
+        }
+        vec![
+            Block::Fact {
+                label: Shown::plain(s.restore_account),
+                value: Shown::made(Text::num(u64::from(self.account))),
+                mono: true,
+            },
+            Block::Buttons(vec![button(
+                self,
+                view,
+                s.restore_seeds_change,
+                Style::Text,
+                Press::Account(None),
+                false,
+            )]),
+        ]
+    }
+
+    /// The Check card: how the wallet was made, its descriptor's summary row, its first receive
+    /// addresses, and I have nothing to compare beside the container's It matches.
+    fn check_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        let Some(made) = self.made.as_ref() else {
+            return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
+        };
+        let mut blocks = vec![Block::Heading(Shown::made(Text::fill(
+            s.restore_made_from_seed_path,
+            &[self.kind.name(s), made.path.as_str()],
+        )))];
+        if let Some(w) = view.session.wallet(made.wallet) {
+            // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
+            blocks.push(Block::Summary {
+                label: Shown::plain(s.descriptor_row_descriptor),
+                value: Shown::made(faraday_kernel::session::descriptor_summary(w, s)),
+                offered: gate(self, view, Press::Descriptor),
+            });
+        }
+        if !made.addresses.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));
+            for a in &made.addresses {
+                blocks.push(Block::Address(
+                    faraday_organisms::AddressModel {
+                        label: Shown::plain(""),
+                        address: Shown::made(a.clone()),
+                    },
+                    Offered::No,
+                ));
+            }
+        }
+        blocks.push(Block::Buttons(vec![button(
+            self,
+            view,
+            s.restore_nothing_to_compare,
+            Style::Text,
+            Press::NothingToCompare,
+            false,
+        )]));
+        if let Some(why) = self.failed.as_ref() {
+            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
         }
         blocks
     }
 
-    /// The Seeds card: a row for each slot, the open one under the ways that fill it.
-    fn seeds_card<'s>(&self, _view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    /// The Done card: the wallet's name and the ways on, all secondary (Spend from this wallet
+    /// is not drawn: the Spend tab does not open on a wallet yet).
+    fn done_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        let Some(made) = self.made.as_ref() else {
+            return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
+        };
         let mut blocks = Vec::new();
+        if let Some(w) = view.session.wallet(made.wallet) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.restore_sources_wallet),
+                value: Shown::made(Text::of(w.name.as_str())),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Buttons(
+            [
+                (s.restore_back_up_button, Then::BackUp),
+                (s.restore_another_wallet, Then::Another),
+                (s.restore_wallets, Then::Wallets),
+            ]
+            .into_iter()
+            .map(|(label, t)| button(self, view, label, Style::Tonal, Press::Then(t), false))
+            .collect(),
+        ));
+        blocks
+    }
+
+    /// The Seeds card: a row for each slot, the open one under the ways that fill it.
+    fn seeds_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        // A single key's Account row stands at the head of Keys.
+        let mut blocks = if self.kind.multi() {
+            Vec::new()
+        } else {
+            self.account_blocks(view, s)
+        };
         if let Some(why) = self.problem {
             blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
         }
@@ -258,8 +377,11 @@ impl Restore {
             blocks.push(Block::Rows(filled));
         }
         if here < all {
-            blocks.extend(self.ways(s));
+            blocks.push(self.ways());
             blocks.push(Block::Rows((here..all).map(|k| row(k, None)).collect()));
+        }
+        if let Some(why) = self.failed.as_ref() {
+            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
         }
         blocks
     }
@@ -270,8 +392,15 @@ use crate::Kind;
 impl ShowFlow for Restore {
     type Press = Press;
 
-    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
-        show.strings().restore_continue
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            // With the wallet waiting for the person's confirmation, Continue confirms it.
+            Step::Seeds if self.confirm.is_some() => s.restore_continue,
+            Step::Seeds => s.restore_seeds_make,
+            Step::Check => s.restore_it_matches,
+            Step::Kind | Step::Quorum | Step::Description | Step::Done => s.restore_continue,
+        }
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
@@ -288,17 +417,38 @@ impl ShowFlow for Restore {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
+        let num = |n: u64| Text::num(n);
+        // A row's value, with the account where it is not 0 (WALLETS §11, "2 of 3 · account 1").
+        let at = |value: Text, account: u32| {
+            if account == 0 {
+                value
+            } else {
+                Text::fill(s.restore_with_account, &[value.as_str(), &num(u64::from(account))])
+            }
+        };
         ChoiceLine::plain(match a {
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),
-            Answer::Quorum { m, n } => Line::Filled(Text::fill(
-                s.restore_threshold,
-                &[&Text::num(u64::from(*m)), &Text::num(u64::from(*n))],
+            Answer::Quorum { m, n, account } => Line::Filled(at(
+                Text::fill(
+                    s.restore_threshold,
+                    &[&num(u64::from(*m)), &num(u64::from(*n))],
+                ),
+                *account,
             )),
             Answer::NoDescription => Line::Fixed(s.restore_none),
             Answer::Filled { here, all } => Line::Filled(Text::fill(
                 s.restore_of_filled,
-                &[&Text::num(u64::from(*here)), &Text::num(u64::from(*all))],
+                &[&num(u64::from(*here)), &num(u64::from(*all))],
             )),
+            Answer::FilledAt { here, all, account } => Line::Filled(at(
+                Text::fill(
+                    s.restore_of_filled,
+                    &[&num(u64::from(*here)), &num(u64::from(*all))],
+                ),
+                *account,
+            )),
+            Answer::Checked(true) => Line::Fixed(s.restore_it_matches),
+            Answer::Checked(false) => Line::Fixed(s.restore_nothing_to_compare),
         })
     }
 
@@ -306,13 +456,11 @@ impl ShowFlow for Restore {
         let s = show.strings();
         Content(match self.at {
             Step::Kind => self.kind_card(view, s),
-            Step::Quorum => self.quorum_card(s),
+            Step::Quorum => self.quorum_card(view, s),
             Step::Description => self.description_card(view, s),
             Step::Seeds => self.seeds_card(view, s),
-            // The wallet is not made yet: neither step is reached.
-            Step::Check | Step::Done => {
-                vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))]
-            }
+            Step::Check => self.check_card(view, s),
+            Step::Done => self.done_card(view, s),
         })
     }
 }

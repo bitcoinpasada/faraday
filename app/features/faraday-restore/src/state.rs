@@ -65,8 +65,9 @@ pub(crate) struct Made {
     pub(crate) path: Text,
     /// Its first receive addresses.
     pub(crate) addresses: Vec<Text>,
-    /// Check was answered: the wallet is marked checked.
-    pub(crate) checked: bool,
+    /// Check was answered: `Some(true)` where the wallet matches and is marked checked,
+    /// `Some(false)` where there was nothing to compare.
+    pub(crate) checked: Option<bool>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.

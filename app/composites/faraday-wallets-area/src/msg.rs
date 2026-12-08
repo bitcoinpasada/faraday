@@ -64,6 +64,9 @@ pub enum Msg {
     Left,
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
+    /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
+    /// from these seeds).
+    CreateFrom(faraday_kernel::WalletId),
 }
 
 impl Msg {
@@ -143,6 +146,8 @@ pub enum Out {
     Go(Tool),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
+    Slot(faraday_restore::Slot),
 }
 
 /// What a press on a child's page sends.
