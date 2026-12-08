@@ -73,7 +73,7 @@ A field has the whole of this only when it is (a) a `typing_target`,
   (`Ui::wrapped_as`), then drawn with its caret (`Ui::draw_typed`).
 - **A typed address.** Check an address' field and Explore's Find an
   address grow to the lines they need, the address in groups of four
-  (`Ui::typed_address`), and show every character typed: none is cut to
+  (`Block::AddressField`, drawn by `Ui::address_field`), and show every character typed: none is cut to
   the end. A line holds whole groups, as many as fit. The space between
   groups is drawn, never held, copied or sent; the text, the caret, a
   selection and a paste count the characters typed. Left and Right move

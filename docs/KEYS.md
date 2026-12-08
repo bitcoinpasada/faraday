@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature. The passphrase field's `Electrum` kind and the load of Electrum seed words (`docs/KEY-FORMS.md` §8) are not built.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,
@@ -96,7 +96,9 @@ boundary is.
   allows (a BIP-39 passphrase is printable ASCII and at most 256 bytes,
   F155; a Krux code's passphrase being read takes any character that is not a
   control character, as the code may be made elsewhere; Lightning's aezeed and `hsm_secret` passphrases have no most, their
-  standards set none) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
+  standards set none; Electrum's extension, a kind of its own (`Electrum`), takes any character that is not a
+  control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
+  the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
   no key and the field says so, and a stick's arrival empties every one. A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key

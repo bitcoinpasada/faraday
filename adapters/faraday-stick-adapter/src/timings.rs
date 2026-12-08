@@ -9,7 +9,8 @@
 //! Eight buckets, all timed with `Instant` around calls the loop already
 //! makes, and a count of passes and touches; a `work` row for each kind
 //! of costly work the core did (a vault made or unlocked, a key made, a
-//! transaction signed, a code decoded, a file written: `costly.rs`); how often the frame grid
+//! transaction signed, a code decoded, a file written), which no caller reports to the
+//! stick adapter yet, so no work row is filled; how often the frame grid
 //! stood at each step, and what the fades did (`docs/MOTION.md` §3.5). Every five seconds of the
 //! shell's clock the totals become one block of plain text and reset, so
 //! a long session is a short file: the card is slow to write and nothing
@@ -204,10 +205,10 @@ struct ScreenTally {
 pub struct Timings {
     tallies: [Tally; NAMES.len()],
     /// The costly work since the last block, a row for each kind of it
-    /// that came, in the order they first came (`costly.rs`).
+    /// that came, in the order they first came (`Timings::work`).
     work: Vec<(String, Tally)>,
     /// The files written in pieces and not yet finished: stick, name and
-    /// when the write was taken on (`costly.rs`). Kept in memory only.
+    /// when the write was taken on. Kept in memory only.
     pieced: Vec<(String, String, Instant)>,
     passes: u64,
     touches: u64,

@@ -116,6 +116,10 @@ pub enum Block<'s, A> {
     Zone(TimeZoneModel<'s, A>),
     /// Label, the typed line, its caret, an action in the field.
     Field(FieldModel<'s, A>),
+    /// A field that holds an address: its text in groups of four, wrapped onto the lines it
+    /// needs, the box growing with them. The caret, a selection and a press count the characters
+    /// typed (`docs/WORKSPACE.md` §18).
+    AddressField(FieldModel<'s, A>),
     /// The passphrase field part's drawing, from its read view.
     Pass(PassModel<'s, A>),
     /// A secret the device holds or made, masked until the reveal part opens it: the Masked
@@ -250,6 +254,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
+        Block::AddressField(m) => ui.address_field(m, at),
         Block::Stepper(m) => faraday_atoms::stepper::draw(m, ui, at),
         Block::Switch(m) => faraday_atoms::switch::draw(m, ui, at),
         // The blocks below draw in the molecules and organisms that are not yet ported.
@@ -324,7 +329,7 @@ pub fn draw<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32,
             (x, cy, w)
         };
         cy += block(b, ui, at);
-        after_field = matches!(b, Block::Field(_) | Block::Pass(_));
+        after_field = matches!(b, Block::Field(_) | Block::AddressField(_) | Block::Pass(_));
     }
     cy - y
 }

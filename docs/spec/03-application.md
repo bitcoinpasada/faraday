@@ -479,6 +479,7 @@ pub struct Facts {
     pub clean: bool,                        // the runtime's clean marker (section 05, R14)
     pub holds: Holds,                       // every top state's holds(), merged after each event (§2.3)
     pub held_files: HeldFiles,              // the files held for something under way (§2.3)
+    pub flow_shown: bool,                   // the last frame drew a step flow (section 05, §1.1)
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
@@ -666,7 +667,12 @@ composite is the one place the hand-over is written, and its test is one routing
   squares the sheet prints grey.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
-  list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and
+  list of what can be placed, read-only until Customize backup, the ready plans first; drawn as
+  DESIGN §4.17 has it: three nested boxes in the roles of their kinds (the place with its header
+  band, stripe and outlined tags, the stick box, the vault box under its solid band), the places
+  in as many columns as a wide window holds with a place's boxes side by side, **+ stick** and
+  **+ place** dashed, the plan's three checks and warnings under the board, and in the narrow
+  column the list behind **Add**. Its rules and
   refusals are `main`'s: the zones' `takes`, the last form of a chip staying on, the places' limit of
   one a key, the empty sticks, the vault (its x, its Take off, its keeps-a-copy-of-the-plan checkbox)
   and the place that ask first, the questions after a drop
@@ -722,13 +728,15 @@ composite is the one place the hand-over is written, and its test is one routing
   holding the most a vault can (it needs 128 MiB).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
-  `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and
-  route the board's edits through its refusals; the edits the board records (`edits()`, `added()`)
-  are read by nothing until the board's edits are saved with the plan; the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
+  `Own::PastLock`, because the wallet flow's **Lock and bring in the sticks** card is not built, and
+  that flow must send `PastLock(true)`; what the board last added (`added()`) is read by nothing;
+  the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
   `board_up` and `board_key`), taking a picked-up chip off the plan by pressing the list (a placed
-  chip comes off with its × or the menu's Take off), the narrow column's Add sheet, the geometry of `main`'s board (the
-  organism draws one column of boxes), the names typed with a vault open, the marks that follow a
-  vault's stick, the sheet-waiting save without encryption, and a tour that reaches the board;
+  chip comes off with its × or the menu's Take off), the list as the right-hand column of a wide
+  window (the board draws it under its places: a side pane is the flow template's to place, not
+  the board's), the Add sheet over the board (the narrow column draws the list in place of the
+  boxes), the chips' lock and link marks and the vault's name typed in the box, the sheet-waiting
+  save without encryption, and a tour that reaches the board;
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public

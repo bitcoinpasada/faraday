@@ -345,7 +345,7 @@ fn a_height_lock_is_a_line_on_review() {
 }
 
 /// Invariant: An output that pays another of the person's wallets says which, under Sends.
-/// Regression: A transfer to another wallet reads as a payment to a stranger, so the person cannot tell it from a recipient.
+/// Regression: A transfer to another wallet reads as a payment to a stranger, so the person cannot tell it from a recipient (main caf3e7142)
 /// Owner: app
 #[test]
 fn a_transfer_names_the_wallet_it_pays() {

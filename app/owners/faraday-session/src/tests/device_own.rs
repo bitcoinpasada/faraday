@@ -32,7 +32,7 @@ fn dice_commitment() -> [u8; 32] {
 }
 
 /// Invariant: This device's bytes are its pooled answer as it is with nothing added, and SHA-256("faraday device own" ‖ answer ‖ acc) once dice were added, the document's known answers; never hashed as another draw is.
-/// Regression: New key's This device took a pooled answer hashed as "faraday fresh" ‖ "new key", which the document's known answers and an outside reproduction of them do not give.
+/// Regression: New key's This device took a pooled answer hashed as "faraday fresh" ‖ "new key", which the document's known answers do not give.
 /// Owner: app
 #[test]
 fn this_devices_bytes_are_the_documents_known_answers() {

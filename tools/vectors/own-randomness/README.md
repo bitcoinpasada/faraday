@@ -21,7 +21,7 @@ these bytes.
 | `seed_answer`, `pooled_answer` | the system's first answer (the seed) and its second (waiting in the pool), 32 bytes each |
 | `what`, `draw_what`, `draw_count` | what the fresh answer is for, and what the seed's draw is for with its count, as ASCII |
 | `commitments` | the batches added: the dice rolls 1 to 6, the coin flips heads, tails, tails, heads, and five pointer-and-keys events with their 17-byte records |
-| `cases` | for no batch, the dice, the dice then the coins, and the pointer-and-keys batch: the accumulator after each batch (`acc`), the seed, the seed's draw and the fresh answer; for the dice, also This device's answer (`device_own`) over `seed_answer` |
+| `cases` | for no batch, the dice, the dice then the coins, and the pointer-and-keys batch: the accumulator after each batch (`acc`), the seed, the seed's draw and the fresh answer; for the dice, also This device's answer (`device_own`) over the pooled answer |
 | `many_fresh` | 70 fresh bytes with three answers pooled: an answer for every 32 bytes, the latest first, the last cut to what is left |
 
 `acc` and `seed` are steps on the way: Faraday's tests check the draw,

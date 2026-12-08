@@ -310,7 +310,7 @@ mod tests {
     }
 
     /// Invariant: A finger on a touchscreen presses once as the device's panel does, and a second finger makes nothing.
-    /// Regression: Every finger presses, so two fingers on the glass press twice and the page jumps.
+    /// Regression: Every finger presses, so two fingers on the glass press twice and the page jumps (main cafdf37c7)
     /// Owner: adapter
     #[test]
     fn a_finger_presses_once_and_a_second_finger_makes_nothing() {
@@ -337,7 +337,7 @@ mod tests {
     }
 
     /// Invariant: The mouse press a system makes of a touch presses nothing more, and the mouse is the mouse again a moment later.
-    /// Regression: A tap on Windows presses twice, once from the finger and once from its echo as a left click.
+    /// Regression: A tap on Windows presses twice, once from the finger and once from its echo as a left click (main cafdf37c7)
     /// Owner: adapter
     #[test]
     fn the_mouse_press_the_system_makes_of_a_touch_presses_nothing_more() {

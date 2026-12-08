@@ -51,6 +51,8 @@ pub struct Canvas {
     pixmap: Pixmap,
     /// The visible rows.
     rows: u32,
+    /// The rows the canvas was made with: what [`Canvas::set_rows`] cuts from and restores.
+    all: u32,
     scale: Scale,
     clips: Vec<Rect>,
     /// Glyph bitmaps filled from the outlines, kept between frames.
@@ -182,6 +184,7 @@ impl Canvas {
         Canvas {
             pixmap,
             rows: u32::from(height),
+            all: u32::from(height),
             scale,
             clips: Vec::new(),
             glyphs: GlyphCache::new(),
@@ -261,6 +264,20 @@ impl Canvas {
     /// Height in pixels.
     pub fn height(&self) -> i32 {
         self.rows as i32
+    }
+
+    /// Makes `rows` of the canvas the visible ones, for a part of it drawn above a foot another
+    /// part draws; returns the rows there were, to put back. The pixels stay where they are, so
+    /// a shorter canvas is the top of the whole one.
+    pub fn set_rows(&mut self, rows: i32) -> i32 {
+        let was = self.rows as i32;
+        self.rows = rows.clamp(0, self.all as i32) as u32;
+        was
+    }
+
+    /// The rows the canvas was made with.
+    pub fn all_rows(&self) -> i32 {
+        self.all as i32
     }
 
     /// The whole canvas as a rectangle.
@@ -2010,7 +2027,7 @@ mod tests {
     }
 
     /// Invariant: After the glyphs are forgotten the cache holds none.
-    /// Regression: Forgetting the glyphs leaves drawn text in the cache.
+    /// Regression: Forgetting the glyphs leaves drawn text in the cache (main 77545b296)
     /// Owner: kit
     ///
     /// What was drawn is not kept in the glyph cache once it is dropped.
@@ -2307,7 +2324,7 @@ mod tests {
     }
 
     /// Invariant: A fade starts on the old frame and ends on the new frame exactly as drawn.
-    /// Regression: The last step of a fade differs from the frame it was fading to.
+    /// Regression: The last step of a fade differs from the frame it was fading to (main 6a6c3caf6)
     /// Owner: kit
     #[test]
     fn a_fade_starts_on_the_old_frame_and_ends_on_the_new_one_as_drawn() {

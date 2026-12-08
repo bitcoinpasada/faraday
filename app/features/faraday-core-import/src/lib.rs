@@ -22,7 +22,7 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use result::Faulted;
-pub use state::{CoreImport, Done, State};
+pub use state::{CoreImport, Done, Sheet, State};
 pub use update::{Answer, Refusal, Step, Toast, Verdict, WhyNotWhole};
 
 /// The jobs the feature runs: the read of a chosen file.

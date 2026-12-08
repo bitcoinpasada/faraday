@@ -37,6 +37,13 @@ pub enum Own {
         /// What the file read as.
         done: Box<Done>,
     },
+    /// The session's answer to the wallet confirmed on the sheet, under the ticket of the ask.
+    Confirmed {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The wallet added, or why it was refused.
+        done: Result<WalletId, faraday_keys::Refusal>,
+    },
     /// The session's answer to the wallet added, under the ticket of the ask.
     Added {
         /// The ticket of the ask that this answers.
@@ -70,6 +77,10 @@ pub enum Press {
     Pass(pass::Press),
     /// This active pair, by its place in the list, goes to Wallets.
     Take(usize),
+    /// The sheet's hold: the wallet of several keys comes in.
+    Confirm,
+    /// The sheet's Cancel: the wallet is put away unadded.
+    Decline,
     /// The Result's Another: the flow again, with no file chosen.
     Another,
 }

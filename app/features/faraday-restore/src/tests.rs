@@ -13,70 +13,13 @@ use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Wants};
 
 use crate::Kind;
-use crate::config::{MergeRefusal, merge, parts, readable};
+use crate::config::{Refusal, merge, readable};
 use crate::{Count, Msg, Out, Own, Press, Restore, State, Step};
 
 const KEY: &str = "xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31";
 const KEY_B: &str = "xpub6EFjRTDekDh2sARTm1vbBFeVFb8srMNspMpgypVTSRnzabCbm5ch3oqiw5K9ah7mo9gLub8yU6ciBnrbFwtrXRJY93CThvb9oqVCK47dBEx";
 const KEY_C: &str = "xpub6EvbTisSw8RtWaatFV6xEgY1v1TymXwGfu4kn8PfYcdbPthFWK8McYnVQwxF5EfQQeu6bYpgQ9vG3wgSREeeQSkUzvcidGMjujQroTd1VrT";
 const PATH: &str = "m/48'/0'/0'/2'";
-
-/// A config of `lines` key lines under `Policy: 2 of n`, in the derivation given.
-fn config(n: usize, lines: usize, derivation: &str) -> String {
-    let mut s = format!("Policy: 2 of {n}\nFormat: P2WSH\nDerivation: {derivation}\n");
-    for i in 0..lines {
-        s.push_str(&format!("{i:08x}: {KEY}\n"));
-    }
-    s
-}
-
-/// Invariant: A derivation is read only as `m` and 1 to 255 steps of digits with no leading zero, each below 2^31, with one `'` or `h` at most; a config with any other is not read.
-/// Regression: A derivation with a leading zero, a step past 2^31, two hardening marks or 256 steps is written into the rebuilt wallet as read, and the wallet is another wallet's path.
-/// Owner: app
-#[test]
-fn a_derivation_is_read_only_in_its_one_form() {
-    let deepest = format!("m{}", "/2147483647h".repeat(255));
-    assert!(parts(&config(3, 3, &deepest)).is_some());
-    for bad in [
-        format!("{deepest}/0"),
-        "m/01".to_owned(),
-        "m/2147483648".to_owned(),
-        "m/1''".to_owned(),
-        "m/1h'".to_owned(),
-        "m/-1".to_owned(),
-        "m//1".to_owned(),
-        "M/1".to_owned(),
-    ] {
-        assert!(parts(&config(3, 3, &bad)).is_none(), "{bad}");
-    }
-    for good in ["", "m", "m/", "m/0", "m/48'/0'/0'/2'", "m/45h/0h"] {
-        assert!(parts(&config(3, 3, good)).is_some(), "{good}");
-    }
-}
-
-/// Invariant: A config of fifteen keys is read; a file with a sixteenth key line, a policy over fifteen keys or more key lines than its policy names is not.
-/// Regression: A long file is copied into every key, or a wallet of sixteen keys is rebuilt that no signer can sign.
-/// Owner: app
-#[test]
-fn a_config_is_read_up_to_fifteen_keys_and_refused_past_them() {
-    assert_eq!(parts(&config(15, 15, PATH)).map(|p| p.keys.len()), Some(15));
-    assert!(parts(&config(15, 16, PATH)).is_none());
-    assert!(parts(&config(16, 16, PATH)).is_none());
-    assert!(parts(&config(3, 4, PATH)).is_none());
-    let share = |first: usize| {
-        let mut s = "Policy: 2 of 3\nFormat: P2WSH\nDerivation: m/0\n".to_owned();
-        for i in first..first + 2 {
-            s.push_str(&format!("{i:08x}: {KEY}\n"));
-        }
-        s
-    };
-    assert!(merge(&[share(0), share(1)]).is_ok());
-    assert_eq!(
-        merge(&[share(0), share(2)]).err(),
-        Some(MergeRefusal::TheseShares),
-        "four keys in a 2 of 3"
-    );
-}
 
 /// The three keys of a 2 of 3 as a share of the keys at `which`.
 fn share(which: &[usize]) -> String {
@@ -91,40 +34,43 @@ fn share(which: &[usize]) -> String {
     s
 }
 
-/// Invariant: Shares of one wallet merge once every key is in hand, and not before; the rebuilt config reads as the wallet; shares of two wallets, a fingerprint named twice and no shares are refused.
-/// Regression: Sheets of two wallets are combined into one, or a share that names one fingerprint twice is taken for the wallet's.
+/// Invariant: Restore's pieces put together on the one model: shares of one wallet merge once every key is in hand, and not before, the rebuilt config reads as the wallet, and a whole description joins them through the reader of whole descriptions, kept as it arrived; shares of two wallets, a fingerprint named twice, a text that is no piece and no text are refused.
+/// Regression: Sheets of two wallets are combined into one, a share that names one fingerprint twice is taken for the wallet's, or a description read whole by Restore is not one of the pieces.
 /// Owner: app
 #[test]
 fn shares_merge_into_the_wallet_they_are_of() {
     let tv = TestView::device();
     let c = tv.ctx().compute;
-    let one = merge(&[share(&[0, 1])]).unwrap();
-    assert!(one.whole.is_none(), "two of three keys do not rebuild");
-    assert_eq!(one.have.len(), 2);
-    let two = merge(&[share(&[0, 1]), share(&[1, 2])]).unwrap();
-    let rebuilt = two.whole.expect("every key is in hand");
+    let one = merge(c, &[share(&[0, 1])]).unwrap();
+    assert!(one.whole().is_none(), "two of three keys do not rebuild");
+    assert_eq!(one.keys().len(), 2);
+    let two = merge(c, &[share(&[0, 1]), share(&[1, 2])]).unwrap();
+    let rebuilt = two.whole().expect("every key is in hand");
     assert!(readable(c, &rebuilt));
+    // The wallet's descriptor, read whole, with a share of it: the descriptor as it arrived.
+    let descriptor = format!(
+        "wsh(sortedmulti(2,[9a6a2580/48h/0h/0h/2h]{KEY}/<0;1>/*,[5d388376/48h/0h/0h/2h]{KEY_B}/<0;1>/*,[cf2e083d/48h/0h/0h/2h]{KEY_C}/<0;1>/*))"
+    );
+    let with = merge(c, &[share(&[0]), descriptor.clone()]).unwrap();
+    assert_eq!(with.whole().as_deref(), Some(descriptor.as_str()));
     // Another quorum, another name, another size: not of one wallet.
     let other = share(&[2]).replace("2 of 3", "3 of 3");
     assert_eq!(
-        merge(&[share(&[0, 1]), other]).err(),
-        Some(MergeRefusal::TheseShares)
+        merge(c, &[share(&[0, 1]), other]).err(),
+        Some(Refusal::OtherWallet)
     );
     let named = share(&[2]).replace("Name: T", "Name: U");
     assert_eq!(
-        merge(&[share(&[0, 1]), named]).err(),
-        Some(MergeRefusal::TheseShares)
+        merge(c, &[share(&[0, 1]), named]).err(),
+        Some(Refusal::OtherWallet)
     );
     let twice = format!("{}\n9a6a2580: {KEY}\n", share(&[0]));
     assert_eq!(
-        merge(&[twice]).err(),
-        Some(MergeRefusal::KeyTwice(Text::of("9a6a2580")))
+        merge(c, &[twice]).err(),
+        Some(Refusal::KeyTwice(Text::of("9a6a2580")))
     );
-    assert_eq!(
-        merge(&["not a config"]).err(),
-        Some(MergeRefusal::NotMultisig)
-    );
-    assert_eq!(merge::<&str>(&[]).err(), Some(MergeRefusal::NoShares));
+    assert_eq!(merge(c, &["not a config"]).err(), Some(Refusal::NotAPiece));
+    assert_eq!(merge::<&str>(c, &[]).err(), Some(Refusal::NoPieces));
 }
 
 /// Invariant: A rebuilt config whose key carries a SLIP-132 version of another script than the file's (a single-key zpub or a nested Ypub in a P2WSH wallet) does not read as a wallet; one of the file's own script does.

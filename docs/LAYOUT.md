@@ -556,7 +556,7 @@ at 1920 keeps its column's width (`home`), Wallets at 1280 shows the
 list and the chosen wallet together and at 760 the list alone
 (`list_detail`).
 
-The snapshot tours (`just faraday-snapshots`) take a window of every
+The snapshot tours (`just tours`) take a window of every
 class: 1280x800, 1920x1080, 2000x1090, 2560x1440 and 3840x2160,
 1024x768, the half-screen 760x1000, the Pi's 480x640 at 286 dpi and
 240x320 at 143, and the stick's 7-inch and 10-inch panels at both

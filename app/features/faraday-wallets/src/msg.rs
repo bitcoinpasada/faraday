@@ -70,6 +70,8 @@ pub enum Out {
     Reveal(Gate),
     /// A change to the notes a wallet's plan keeps; the vault writes them.
     Notes(WalletId, NoteChange),
+    /// Open a wallet's Public files sheet.
+    PublicFiles(WalletId),
     /// Make a new wallet.
     CreateWallet,
     /// Restore an existing wallet.
@@ -115,6 +117,8 @@ pub enum Press {
         /// The key's place among the wallet's keys.
         key: u8,
     },
+    /// Open a wallet's Public files sheet.
+    PublicFiles(WalletId),
     /// Rename a wallet: its name opens for typing.
     Rename(WalletId),
     /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
