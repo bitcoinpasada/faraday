@@ -96,3 +96,52 @@ fn show_as_qr_opens_the_secret_sheet_after_the_device_check_and_done_puts_it_awa
     assert!(!run.draws_where(&done));
     assert!(run.draws_where(&show));
 }
+
+/// Invariant: The code sheet Show as QR opens comes over an entry's page as every sheet does: the TOTP secret the eye showed and the live code are taken off before it is drawn, and they stay off after Done puts it away.
+/// Regression: The secret and the code stayed held and drawn under the code sheet, and came back as they were when Done put it away.
+/// Owner: app
+#[test]
+fn show_as_qr_takes_the_shown_secret_and_the_code_off_the_page() {
+    let mut run = at_the_codes(480, 640, 286);
+    run.touch_where(codes_press(|t| matches!(t, faraday_totp::Press::Row(_))));
+    run.touch_where(contents(|c| {
+        matches!(c, Contents::Eye(faraday_vault_contents::Secret::Totp))
+    }));
+    if run.draws_where(|p| p.kind() == "faraday-devices.Understood") {
+        run.touch_where(|p| p.kind() == "faraday-devices.Understood");
+    }
+    let on_show = |run: &mut Run| {
+        run.watch_text();
+        let texts = run.texts();
+        (
+            texts.iter().any(|t| t.contains("JBSWY3DPEHPK3PXP"))
+                || texts.iter().any(|t| t == "Hide"),
+            texts.iter().any(|t| t == "Code"),
+        )
+    };
+    assert_eq!(
+        on_show(&mut run),
+        (true, true),
+        "the secret and the code are drawn"
+    );
+    run.touch_where(contents(|c| {
+        matches!(c, Contents::Eye(faraday_vault_contents::Secret::TotpQr))
+    }));
+    if run.draws_where(|p| p.kind() == "faraday-devices.Understood") {
+        run.touch_where(|p| p.kind() == "faraday-devices.Understood");
+    }
+    let done = scan_press(|s| *s == faraday_scan::Press::QrDone);
+    assert!(run.draws_where(&done), "the code sheet is up");
+    assert_eq!(
+        on_show(&mut run),
+        (false, false),
+        "nothing of them under the sheet"
+    );
+    run.touch_where(&done);
+    assert!(!run.draws_where(&done));
+    assert_eq!(
+        on_show(&mut run),
+        (false, false),
+        "they stay off after Done"
+    );
+}

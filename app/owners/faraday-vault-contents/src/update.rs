@@ -6,6 +6,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
+use crate::code_row;
 use crate::copy;
 use crate::editing;
 use crate::export;
@@ -570,7 +571,7 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     if w.which == Secret::TotpQr {
-        return cleared_qr((w.vault, w.record), cx);
+        return code_row::show_as_qr(state, (w.vault, w.record), cx);
     }
     // A key's words cost a parse and are worked out once and held while shown; every other
     // secret is a flag, its text lent from the vault each frame it is drawn.
@@ -603,36 +604,6 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         made,
     });
     Effects::none()
-}
-
-/// Show as QR: the entry's stored `otpauth://` URI (a bare key is stored as one) goes up to the
-/// code sheet, which makes its one code and marks it Secret (`docs/QR.md` §7); nothing of it is
-/// held here. Only where the secret reads as TOTP: an HOTP or unreadable one has no code to show
-/// (`vault_totp_view`).
-fn cleared_qr((vault, record): (VaultId, usize), cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let store = cx.view.vaults.open();
-    let why = Reveal::VaultEntry(faraday_keys::session::Part::Totp);
-    if !store
-        .totp(vault, record, None, why)
-        .is_some_and(|t| t.code.is_ok())
-    {
-        return Effects::none();
-    }
-    let uri = store.reveal(cx.compute, vault, record, field::TOTP, why);
-    if uri.is_empty() {
-        return Effects::none();
-    }
-    let s = &faraday_strings::EN;
-    let name = store
-        .records(vault)
-        .get(record)
-        .and_then(|r| r.public_text(field::TITLE))
-        .filter(|t| !t.is_empty());
-    let title = match name {
-        Some(name) => Text::fill(s.code_view_totp, &[name]),
-        None => Text::of(s.vault_totp_secret),
-    };
-    Effects::none().out(Out::Code(title, SecretText::of(&uri)))
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.

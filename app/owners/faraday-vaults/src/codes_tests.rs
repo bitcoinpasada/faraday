@@ -412,7 +412,11 @@ fn the_device_check_answers_the_child_that_asked_and_no_other() {
     let asked = drive_asks(&mut state, eye(), &cx);
     assert_eq!(asked.len(), 1);
     // A gate nobody asked shows nothing; the answer hands the secret to the code sheet, once.
-    assert!(!cleared_sends_a_code(&mut state, faraday_kernel::Gate::app(99), &cx));
+    assert!(!cleared_sends_a_code(
+        &mut state,
+        faraday_kernel::Gate::app(99),
+        &cx
+    ));
     assert!(cleared_sends_a_code(&mut state, asked[0], &cx));
     assert!(!cleared_sends_a_code(&mut state, asked[0], &cx));
     // Both children now count a gate 1 and 2 of their own: the codes screen's answer is its own.
@@ -475,7 +479,7 @@ fn a_stale_answer_to_the_codes_screen_shows_nothing_on_the_entry_page() {
     assert!(cleared_sends_a_code(&mut state, entry_ask[0], &cx));
 }
 
-/// An entry's page with its TOTP QR eye pressed: the gate asked, and the state.
+/// An entry's page with the eye of its TOTP secret pressed: the gate asked, and the state.
 fn eye_pressed(cx: &Ctx<'_>) -> (State, faraday_kernel::Gate) {
     let (mut state, _, at) = opened(cx);
     drive(
@@ -489,7 +493,7 @@ fn eye_pressed(cx: &Ctx<'_>) -> (State, faraday_kernel::Gate) {
         cx,
     );
     let eye = contents(faraday_vault_contents::Press::Eye(
-        faraday_vault_contents::Secret::TotpQr,
+        faraday_vault_contents::Secret::Totp,
     ));
     let asked = drive_asks(&mut state, eye, cx);
     assert_eq!(asked.len(), 1);
@@ -608,8 +612,8 @@ fn a_setup_code_scanned_from_the_codes_screen_fills_the_new_entrys_form() {
     );
 }
 
-/// Invariant: Cancelling the camera or a lock after Scan a setup code leaves the codes screen as it was and takes no later answer: nothing opens and nothing of the code is kept.
-/// Regression: A scan ended by Cancel or a lock still answered the ask's ticket later, opening a filled form over a locked or unrelated page.
+/// Invariant: A setup code that answers an ask another Scan a setup code has since replaced opens nothing: the codes screen stays as it was and no form opens.
+/// Regression: A replaced ask's ticket still answered later, opening a filled form over a page that no longer waited for it.
 /// Owner: app
 #[test]
 fn a_setup_code_that_arrives_after_the_ask_was_dropped_opens_nothing() {

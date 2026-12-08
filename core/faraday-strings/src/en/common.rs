@@ -656,8 +656,6 @@ macro_rules! words_common {
     /// Line in place of the rows when no entry's title holds what the search bar holds.
     codes_search_none: "No codes match",
     /// Button in `compact`.
-    codes_scan_a_setup: "Scan a setup code",
-    /// Button in `compact`.
     codes_add_an_entry: "Add an entry",
     /// The seconds a code has left, in muted text under its row and beside an entry's code. `{}`:
     /// the seconds.

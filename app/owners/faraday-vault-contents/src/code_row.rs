@@ -4,14 +4,15 @@
 //! (`vault/screen/codes.rs`, `entry_code_row`).
 
 use faraday_crypto::work::Work;
-use faraday_kernel::{AtLock, Ctx, Holds};
+use faraday_kernel::{AtLock, Ctx, Effects, Holds};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::totp::NotTotp;
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
-use crate::State;
+use crate::{Msg, Out, State};
 
 /// What the row says in place of a secret: the code and its time left, or the badge saying why
 /// there is none. Never `Clone`, never printed: the code is wiping text and lives only here.
@@ -167,4 +168,40 @@ pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
         version,
         what,
     });
+}
+
+/// Show as QR: the entry's stored `otpauth://` URI (a bare key is stored as one) goes up to the
+/// code sheet, which makes its one code and marks it Secret (`docs/QR.md` §7); nothing of it is
+/// held here. Only where the secret reads as TOTP: an HOTP or unreadable one has no code to show
+/// (`vault_totp_view`). The sheet comes over the page, so the page's shown secrets and held codes
+/// come off first, as for every sheet over it, and stay off after it is put away.
+pub(crate) fn show_as_qr(
+    state: &mut State,
+    (vault, record): (VaultId, usize),
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let store = cx.view.vaults.open();
+    let why = Reveal::VaultEntry(Part::Totp);
+    if !store
+        .totp(vault, record, None, why)
+        .is_some_and(|t| t.code.is_ok())
+    {
+        return Effects::none();
+    }
+    let uri = store.reveal(cx.compute, vault, record, field::TOTP, why);
+    if uri.is_empty() {
+        return Effects::none();
+    }
+    let s = &faraday_strings::EN;
+    let name = store
+        .records(vault)
+        .get(record)
+        .and_then(|r| r.public_text(field::TITLE))
+        .filter(|t| !t.is_empty());
+    let title = match name {
+        Some(name) => Text::fill(s.code_view_totp, &[name]),
+        None => Text::of(s.vault_totp_secret),
+    };
+    state.hide_shown();
+    Effects::none().out(Out::Code(title, SecretText::of(&uri)))
 }
