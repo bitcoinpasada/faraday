@@ -237,7 +237,7 @@ fn original_of(
 /// transaction's own `scriptSig`s and witnesses, each with the output it spends where
 /// `prevouts` states it: what `faraday_psbt::verify` reads a finalized input from. `None`
 /// where the bytes are no transaction.
-fn raw_as_psbt(c: &Compute, bytes: &[u8], prevouts: &[Option<TxOut>]) -> Option<Psbt> {
+pub fn raw_as_psbt(c: &Compute, bytes: &[u8], prevouts: &[Option<TxOut>]) -> Option<Psbt> {
     let tx = faraday_psbt::transaction::read_raw(bytes)?;
     let (wrapped, _) = faraday_psbt::transaction::wrap_raw(bytes)?;
     let mut psbt = Psbt::parse_bytes(c, &wrapped).ok()?;

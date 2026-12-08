@@ -287,6 +287,12 @@ macro_rules! words_bip85 {
     convert_codex32_k: "Shares needed (0: the secret alone)",
     /// Settings: how many codex32 shares are made, on a stepper.
     convert_codex32_n: "Shares made",
+    /// Settings: a step of the codex32 threshold BIP-93 does not take, refused.
+    convert_codex32_k_bounds: "Shares needed is 0, the secret alone, or 2 to 9",
+    /// Settings: a step of the codex32 count past its bounds, refused.
+    convert_codex32_n_bounds: "Shares made runs from the shares needed to 31",
+    /// Settings: a step of the codex32 count while the threshold is 0, refused.
+    convert_codex32_n_alone: "The secret alone is one string",
     /// A fact on Settings where the target draws randomness: its label.
     convert_fresh: "Fresh randomness",
     /// The value of `convert_fresh`.

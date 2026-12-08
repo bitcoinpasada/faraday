@@ -130,6 +130,9 @@ fn says_v2(bytes: &[u8]) -> bool {
     }
 }
 
+/// Invariant: Every published PSBT vector of the BIPs Faraday reads is refused, or read and written back to its own bytes, as its BIP says, and each locktime vector gives the BIP's locktime.
+/// Regression: A change to either reader accepts an invalid vector or writes a valid one back with other bytes.
+/// Owner: domain
 #[test]
 fn every_bip_vector_is_read_as_its_bip_says() {
     let c = Compute::unchecked();
@@ -180,6 +183,9 @@ fn every_bip_vector_is_read_as_its_bip_says() {
     assert_eq!(seen, [51, 13, 20, 10]);
 }
 
+/// Invariant: A version 0 PSBT carrying any of BIP-370's version 2 fields is refused.
+/// Regression: The version 0 reader passes over version 2 fields instead of refusing them, so a file means one thing to the device and another to the coordinator (main 03edba890)
+/// Owner: domain
 #[test]
 fn bip370s_version_0_with_version_2_fields_are_refused() {
     let c = Compute::unchecked();
@@ -199,6 +205,9 @@ fn bip370s_version_0_with_version_2_fields_are_refused() {
     }
 }
 
+/// Invariant: A version 2 PSBT with one of BIP-370's invalid locktime cases or an output without its script is refused.
+/// Regression: The version 2 reader picks a locktime from conflicting fields or fills a missing output script with the empty one.
+/// Owner: domain
 #[test]
 fn bip370s_invalid_locktimes_and_a_missing_script_are_refused() {
     let c = Compute::unchecked();
@@ -223,6 +232,9 @@ fn v2_with(map: usize, key: &[u8], value: &[u8]) -> Vec<u8> {
     write(&m)
 }
 
+/// Invariant: A version 2 PSBT whose locktime fields have values of the wrong size is refused when it is read.
+/// Regression: Locktime field sizes are checked only when the locktime is computed, so a malformed file is read and reviewed.
+/// Owner: domain
 #[test]
 fn version_2_checks_its_locktime_fields_sizes_on_reading() {
     let c = Compute::unchecked();
@@ -249,6 +261,9 @@ fn version_2_checks_its_locktime_fields_sizes_on_reading() {
     }
 }
 
+/// Invariant: A version 2 PSBT is refused when a field BIP-370 defines without key data carries some.
+/// Regression: A field is looked up by its type byte alone, so a pair with key data passes as that field (main 4ed95455f)
+/// Owner: domain
 #[test]
 fn a_version_2_field_without_key_data_is_refused_when_its_key_has_some() {
     let c = Compute::unchecked();
@@ -270,6 +285,9 @@ fn a_version_2_field_without_key_data_is_refused_when_its_key_has_some() {
     }
 }
 
+/// Invariant: A version 2 output may leave its script out only when it is a silent payment output.
+/// Regression: The output script check is dropped, so an output with no script is read as paying the empty script.
+/// Owner: domain
 #[test]
 fn a_silent_payment_output_alone_may_leave_its_script_out() {
     let c = Compute::unchecked();
@@ -280,6 +298,9 @@ fn a_silent_payment_output_alone_may_leave_its_script_out() {
     assert!(PsbtV2::parse_bytes(&c, &write(&m)).is_ok());
 }
 
+/// Invariant: An empty PSBT_OUT_SCRIPT is the empty script, in the transaction and back in version 0, unless its output is a silent payment's.
+/// Regression: An empty output script is taken as one not yet given and refused, or a silent payment's absent script is read as the empty script.
+/// Owner: domain
 /// BIP-370's `PSBT_OUT_SCRIPT` is the scriptPubKey, so an empty one is
 /// the empty script, in the transaction and back in version 0; only a
 /// silent payment output's empty script is one not yet given.
@@ -304,6 +325,9 @@ fn an_empty_output_script_is_the_empty_script_but_for_a_silent_payment() {
     ));
 }
 
+/// Invariant: A version 0 PSBT paying the empty script makes a version 2 PSBT of the same transaction that turns back into itself.
+/// Regression: Converting to version 2 refuses or drops an output paying the empty script (main 661712998)
+/// Owner: domain
 /// A version 0 PSBT paying the empty script makes a version 2 PSBT of
 /// the same transaction and turns back into itself (the fuzz target
 /// `psbt_parse`'s round trip).
@@ -326,6 +350,9 @@ fn a_version_0_output_with_an_empty_script_makes_version_2_and_back() {
     assert_eq!(again.to_v0(&c).unwrap(), v0);
 }
 
+/// Invariant: A taproot signature carrying an explicit sighash byte of 0 is refused by both PSBT readers.
+/// Regression: The readers accept a 65-byte taproot signature ending in 0, which BIP-341 forbids.
+/// Owner: domain
 #[test]
 fn a_taproot_signature_whose_sighash_byte_is_0_is_refused() {
     let c = Compute::unchecked();
@@ -364,6 +391,9 @@ fn a_taproot_signature_whose_sighash_byte_is_0_is_refused() {
     }
 }
 
+/// Invariant: Bytes after the last map of a PSBT are refused by both readers.
+/// Regression: The reader stops after the maps it expects and passes over what follows.
+/// Owner: domain
 #[test]
 fn bytes_after_the_last_map_are_refused() {
     let c = Compute::unchecked();
@@ -377,6 +407,9 @@ fn bytes_after_the_last_map_are_refused() {
     assert!(PsbtV2::parse_bytes(&c, &[&v2[..], &[0]].concat()).is_err());
 }
 
+/// Invariant: A PSBT that states a global version of 0 is written back with that field as it was read.
+/// Regression: Writing goes through bitcoin's serializer, which leaves the version out, so the coordinator gets other bytes back.
+/// Owner: domain
 #[test]
 fn a_global_version_of_0_is_written_back_as_read() {
     let c = Compute::unchecked();
@@ -390,6 +423,9 @@ fn a_global_version_of_0_is_written_back_as_read() {
     assert_ne!(psbt.inner().serialize(), with);
 }
 
+/// Invariant: Fields a change does not touch are written back in the bytes they were read in, a taproot tree's leaf order included.
+/// Regression: Writing re-encodes every field through bitcoin, which reorders a taproot tree's leaves.
+/// Owner: domain
 #[test]
 fn untouched_fields_are_written_as_read_after_another_changes() {
     let c = Compute::unchecked();
@@ -425,6 +461,9 @@ fn untouched_fields_are_written_as_read_after_another_changes() {
     assert_eq!(Psbt::parse_bytes(&c, &written).unwrap(), psbt);
 }
 
+/// Invariant: Every valid version 0 vector with inputs, made version 2, turns back into the same PSBT and, where bitcoin's layout applies, into the same bytes.
+/// Regression: Converting to version 2 loses or reorders a field, so the round trip changes the file.
+/// Owner: domain
 #[test]
 fn every_valid_version_0_vector_made_version_2_turns_back_into_its_bytes() {
     let c = Compute::unchecked();
@@ -463,6 +502,9 @@ fn every_valid_version_0_vector_made_version_2_turns_back_into_its_bytes() {
     assert!(done >= 15, "{done}");
 }
 
+/// Invariant: Merging a signing pass into a version 2 PSBT adds the signatures it made and changes nothing else.
+/// Regression: The merge copies other fields back from the version 0 pass, changing what the coordinator gave.
+/// Owner: domain
 #[test]
 fn a_signing_pass_brings_back_its_signatures_and_nothing_else() {
     let c = Compute::unchecked();
@@ -505,6 +547,9 @@ fn first_pair_lengths(b: &[u8]) -> (usize, usize) {
     (key_len_at, at)
 }
 
+/// Invariant: A compact size not written in its shortest form is refused by both PSBT readers.
+/// Regression: The map reader accepts a widened length or count (main c70527885)
+/// Owner: domain
 #[test]
 fn a_compact_size_not_in_its_shortest_form_is_refused() {
     let c = Compute::unchecked();

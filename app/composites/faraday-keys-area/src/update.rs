@@ -193,6 +193,20 @@ impl Feature for Keys {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            // Add a key begins for the key Check a signer names, then its page opens: the page
+            // the Result stands on is the one the key loaded goes back to.
+            Msg::LoadFor { fingerprint, seed } => when(built::ADD_KEY, || {
+                route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Begin(faraday_add_key::Begin::for_signer_check(
+                        fingerprint,
+                        seed,
+                    )),
+                    cx,
+                )
+                .lift(Msg::AddKey, add_key_out)
+                .out(Out::Open(Page::Entry))
+            }),
         }
     }
 
@@ -309,6 +323,7 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::TypeWords
             | Msg::OpenAddKey(_)
+            | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
             | Msg::OpenCodex32

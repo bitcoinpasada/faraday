@@ -80,22 +80,22 @@ not yet ported are Specs, and their `**Open:**` lines say what is not built on `
 | How do I build Faraday, check it, reproduce a release, or try it on my own hardware? | `docs/DEVELOPING.md` |
 | What are Practice and the developer builds? | `docs/DEMO.md` |
 | Why is a flow fast or slow, and how is costly work kept out of drawing? | `docs/SPEED.md`, `docs/COMPUTE.md` |
-| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (on `main`) (which lint holds it) |
+| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (which lint holds it) |
 | Which thread does costly work run on, and what does a screen do while it runs? | `docs/WORKERS.md` |
 | How does a frame reach the panel at its refresh rate: a scroll step, the cores, the panel's conversion and write? | `docs/FRAMES.md` |
 | What could still make drawing cheaper, how much, and what was looked at and left? | `docs/DRAW-COST.md` |
 | How do the modes, Practice and its samples work? | `docs/MODES.md` |
 | How do scrolling and motion work? | `docs/MOTION.md` |
 | Why is a dependency there? | `docs/deps/<crate>.md`; how they are checked, `docs/deps/README.md`; the policy is DECISIONS F71 |
-| Which tool or lint does what? | `tools/README.md` (on `main`) |
-| What must change with what? | `docs/IMPACT.md` (on `main`); which lint holds what, `tools/README.md` (on `main`) |
-| What is run before a release, and which parsers are fuzzed? | `tools/README.md` (on `main`), "Before a release"; `fuzz/README.md` (on `main`), `faraday/fuzz/README.md` (on `main`) |
+| Which tool or lint does what, and which lints do not pass on `next` yet? | `tools/README.md` |
+| What must change with what? | `docs/IMPACT.md`; the registry itself, `tools/impact.toml`; which lint holds what, `tools/README.md` |
+| What is run before a release, and which parsers are fuzzed? | `tools/README.md`, "Before a release"; the fuzz targets are not on `next` yet, so which parser each feeds is main's fuzz/README.md and faraday/fuzz/README.md (on `main`) |
 | For each cryptographic action, which standard, code and checks, and how does a screen show it; what fails `just lint` when one is added or changed? | `docs/CRYPTO-LEARN.md` |
 | Where are keys held, and how do they leave? | `docs/KEYS.md`, then `docs/AUDIT.md` §2 |
 | What is planned and not built? | each Spec's `**Open:**` line (the Specs are listed below) |
 | How do I submit an audit, or an outside review of one of Faraday's own specifications? | `docs/AUDIT-SUBMISSIONS.md`; the own specifications, §10 |
-| How do I report a security problem? | `SECURITY.md` (on `main`) |
-| What are the rules for changing this repository, and how do I send a change? | `CLAUDE.md`, `CONTRIBUTING.md` (on `main`) |
+| How do I report a security problem? | `SECURITY.md` |
+| What are the rules for changing this repository, and how do I send a change? | `CLAUDE.md`, `CONTRIBUTING.md` |
 | What did an earlier plan say? | `docs/history/decisions/` for the retired decisions; deleted documents, build logs included, are at the git tag `history/docs-2026-11` |
 
 ## Every document
@@ -107,6 +107,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 **Reference**
 
 - `docs/HARDWARE.md`: Hardware: boards, platforms and screens. Built: every platform and screen Faraday is built for, and the boards considered and not supported.
+- `docs/IMPACT.md`: Impact: what a change brings with it.
 - `docs/KEF.md`: KEF: Krux's encrypted code, read in full and written in two versions. Built (F219, amended by F261).
 - `docs/KERNEL-PATCHES.md`: The kernel patches the images carry. Built.
 - `docs/README.md`: Faraday's documents.
@@ -153,7 +154,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 - `docs/SECRET-LEAKS.md`: Secret leaks: tests that fail on a secret left in live memory or on screen. Open: no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the leak crate's match over the device composite's features (§4) is not written, so a feature can hold a secret with no flow; ten reveals have no flow yet and are named in `lint-leak-reveals`' list of gaps; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
 - `docs/SEED-CONVERSION.md`: Convert a seed. Built on `main`.
 - `docs/SESSION-PANE.md`: The session pane. Open: The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box (the organism's compact mode, §3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
-- `docs/SIGNER-CHECK.md`: Check a signer. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+- `docs/SIGNER-CHECK.md`: Check a signer. Open: **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the Stick's **Bring in from {stick}** on the cards (§3), and the budget test of §8.2 and §9.2.
 - `docs/SPEED.md`: Speed: what a frame and an event may cost. Open: The rules of §1 to §3 hold in what is built (the runtime draws only after an event and reads, the memo is `Show`'s); the budget tests, the instruction counts and the timed late-flow session of §4 come with the screens, and the memo's store with the workers (spec 05 §6).
 - `docs/SPEND-FROM-BACKUP.md`: The Spend tab. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/STANDARDS.md`: Standards: what Faraday follows, how fully, and where it decides. Open: the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
@@ -173,9 +174,5 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 - `docs/DECISIONS.md`: Decisions. Kept as written; indexed here.
 
 <!-- docs-index: end -->
-
-**History**, in `docs/history/`, describes how things were built and
-  the tree as it was. A section moved there leaves its heading and one
-  line naming where it went, so a cited section number still resolves. Documents deleted from `docs/history/` are kept at the git tag `history/docs-2026-11`.
 
 **Elsewhere:** `docs/decisions/` holds one file per decision, `docs/deps/` a page per dependency, `docs/screenshots/` the README's pictures.

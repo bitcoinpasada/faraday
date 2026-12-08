@@ -25,6 +25,9 @@ use faraday_psbt::{
 
 const NET: Network = Network::Regtest;
 
+/// Invariant: A registered 2-of-3 sortedmulti spend with two keys loaded is the person's, is signed one key at a time, and is complete and finalizes only after the second signature.
+/// Regression: Signing with one cosigner's key reports the spend complete, or the finalizer extracts it before the threshold is met.
+/// Owner: domain
 #[test]
 fn two_of_three_sortedmulti() {
     let c = Compute::unchecked();
@@ -201,6 +204,9 @@ fn two_of_three_sortedmulti() {
     assert!(!r.complete);
 }
 
+/// Invariant: A multisig input whose cosigners include no loaded key is not the person's and carries a danger that no key takes part.
+/// Regression: Participation is decided by any loaded fingerprint, so a stranger's multisig is reviewed as the person's.
+/// Owner: domain
 #[test]
 fn multisig_participation_by_fingerprint_only() {
     let c = Compute::unchecked();
@@ -241,6 +247,9 @@ fn multisig_participation_by_fingerprint_only() {
     );
 }
 
+/// Invariant: BIP-174's signer vector stays blocked, its wallet being unregistered and unregistrable here, while its finalizer and extractor vectors give the published results.
+/// Regression: An unregistered multisig with hardened leaves is signed, or the finalizer writes a witness other than the published one.
+/// Owner: domain
 /// The BIP-174 chain, as far as this signer will go down it. Both
 /// inputs spend 2-of-2 scripts of a wallet that is not registered here
 /// and cannot be (its keys sit at hardened leaves, and the vector
@@ -396,6 +405,9 @@ fn bip174_signer_finalizer_extractor() {
     );
 }
 
+/// Invariant: Every signature of a 2-of-3 p2wsh spend signed under Low R has a low r, verifies against an independently computed sighash, and the spend finalizes into a transaction that round-trips.
+/// Regression: Low R grinding is skipped, or the multisig sighash is computed over the wrong script.
+/// Owner: domain
 /// A 2-of-3 p2wsh spend signed under Low R: every signature has a low `r`
 /// and a short DER encoding, verifies against an independently computed
 /// sighash, and the PSBT finalizes and extracts a transaction that
@@ -481,6 +493,9 @@ fn sighash_of(psbt: &Psbt, index: usize) -> Message {
     psbt.inner().sighash_ecdsa(index, &mut cache).unwrap().0
 }
 
+/// Invariant: Multisig change is derived by the device only with its wallet registered, and a registered wallet whose cosigner is not the one that signed pays elsewhere than it claims.
+/// Regression: The coordinator's claimed change is shown as derived without a registered wallet.
+/// Owner: domain
 /// Change of a registered wallet: without the wallet the device can only
 /// repeat the coordinator's claim, with it the device has derived the
 /// address itself, and a wallet whose cosigner is not the one that
@@ -580,6 +595,9 @@ fn change_of_a_registered_wallet() {
     assert_eq!(insp.multisig.as_ref().unwrap().wallet, None);
 }
 
+/// Invariant: Change of a multisig wallet with nothing registered is unverified, counts as a payment to others and carries a caution saying what fixes it.
+/// Regression: An output claiming a loaded key's BIP-48 path is treated as change on the coordinator's word (main 47bfe9479)
+/// Owner: domain
 /// Change of a multisig wallet with nothing registered is unverified,
 /// even when the coordinator states the script it pays to: the threshold
 /// and the cosigners are the coordinator's word until the wallet is
@@ -665,6 +683,9 @@ fn bip48_change_is_unverified_before_a_wallet_is_registered() {
     assert_eq!(insp.amount_to_others.to_sat(), 99_000);
 }
 
+/// Invariant: A change output whose script merely holds this key or has a lower threshold than the wallet's is unverified with no wallet registered and a blocked spoof once the real wallet is.
+/// Regression: Change is accepted whenever its script holds a loaded key, so a lower threshold passes as the wallet's.
+/// Owner: domain
 /// A change output whose script merely holds this key, or whose threshold
 /// is lower than the wallet's, is unverified with no wallet registered
 /// and a blocked spoof once the real wallet is.
@@ -764,6 +785,9 @@ fn with_witness_script(script: ScriptBuf) -> Psbt {
     psbt
 }
 
+/// Invariant: Only the exact form of OP_m, minimally pushed keys, OP_n and OP_CHECKMULTISIG is read as multisig.
+/// Regression: A script with a key pushed before OP_m or by OP_PUSHDATA1 is taken apart as multisig (main e8b9376ac)
+/// Owner: domain
 /// Only the exact multisig form is read as multisig: `OP_m`, each key
 /// pushed in its minimal form, `OP_n`, `OP_CHECKMULTISIG`. A key pushed
 /// before `OP_m`, or a key pushed with `OP_PUSHDATA1`, is a script the
@@ -816,6 +840,9 @@ fn only_the_exact_multisig_form_is_read_as_multisig() {
     }
 }
 
+/// Invariant: A multisig input is this device's only where a loaded key derived at the stated path is the key in its script, never where a cosigner's key is stated under a loaded fingerprint.
+/// Regression: Ownership is read from the fingerprint and path an input states, so a cosigner's key labelled as a loaded key's makes the input the person's.
+/// Owner: domain
 /// A multisig input is this device's only where a loaded key, derived at
 /// the path the input states, is the key in the script. A cosigner's key
 /// stated under a loaded key's fingerprint, at that key's path, is not

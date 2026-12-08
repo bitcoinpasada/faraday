@@ -69,3 +69,43 @@ fn add_opens_the_list_and_every_way_out_closes_it() {
         assert_eq!(run.page(), page, "{way} does not leave Back up");
     }
 }
+
+/// The board press a hit carries, where it is one.
+fn board_press_of(p: &Press) -> Option<&BoardPress> {
+    match p {
+        Press::App(AppPress::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Backup(FlowPress::Own(faraday_backup::Press::Board(b))),
+        ))) => Some(&**b),
+        _ => None,
+    }
+}
+
+/// Invariant: On the customised board Tab walks the keyboard's place on to a chip's dots, and Enter there opens that chip's menu.
+/// Regression: The dots were drawn but no key reached them, so the board's menus could be opened by pointer only.
+/// Owner: app
+#[test]
+fn tab_reaches_a_chips_dots_and_enter_opens_its_menu() {
+    let mut run = customised();
+    let on_dots = |run: &Run| {
+        run.runtime
+            .focused()
+            .and_then(board_press_of)
+            .is_some_and(|b| matches!(b, BoardPress::Menu(_)))
+    };
+    let mut tabs = 0;
+    while !on_dots(&run) {
+        assert!(tabs < 80, "Tab never reaches a chip's dots");
+        run.input(Input::Key(Key::Tab));
+        run.rest();
+        tabs += 1;
+    }
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(
+        run.runtime.hits().iter().any(|h| matches!(
+            board_press_of(&h.press),
+            Some(BoardPress::MenuClose | BoardPress::MenuVerb(_))
+        )),
+        "Enter on the dots opens the chip's menu"
+    );
+}

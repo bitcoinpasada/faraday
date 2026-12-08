@@ -53,6 +53,15 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
+    /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
+    /// (`docs/SIGNER-CHECK.md` §12).
+    LoadFor {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed must make the fingerprint.
+        seed: bool,
+    },
 }
 
 impl Msg {
