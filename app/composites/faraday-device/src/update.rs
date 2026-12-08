@@ -86,7 +86,7 @@ impl Feature for Device {
             // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
             // mode change's sheet is its own question and stays.
             Msg::StickPulled => {
-                if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
                     && state.power.mode_change().is_none()
                 {
                     Self::update(
@@ -96,7 +96,8 @@ impl Feature for Device {
                     )
                 } else {
                     Effects::none()
-                }
+                };
+                away.out(Out::Pulled)
             }
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
@@ -597,6 +598,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        // Add a key's seed for Restore's open slot goes back to the slot.
+        K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
+            added.fingerprint,
+        ))),
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
@@ -624,6 +629,18 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Go(tool) => go(tool),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        // Restore's open slot: Add a key, which the keys area holds, begins for it.
+        W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
+            faraday_add_key::Begin {
+                opening: slot.opening,
+                wanted: None,
+                wants: slot.wants,
+                wallet: None,
+                back: faraday_add_key::Back::Restore,
+                on_keys: false,
+            },
+            slot.form,
+        ))),
     }
 }
 
@@ -637,6 +654,10 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
+        // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
+        S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::Restore,
+        ))),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
@@ -801,17 +822,18 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
         // is dropped by this arm but a stale one.
         F::Open(offer) => Route::To(Msg::Offered(offer)),
-        // The stick visit's outs: a stick that came in shows the Files page; one that came in
-        // while a lock would lose something shows the Lock sheet (`main`'s
-        // `lock_sheet_replaces_devices`, through Power's own message, so the sheet under it ends
-        // its ask); the visit's Lock asks the lock as any other Lock does.
-        F::Show => Route::Up(Out::Open(Page::FILES)),
+        // The stick visit's outs: a stick that came in shows the Files page, the parent keeping
+        // the flow it came in during; one that came in while a lock would lose something shows
+        // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
+        // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
+        F::Show => Route::Up(Out::Visit),
         F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
-        // `main` also took the person back to the page saved on the visit and unlocked a vault
-        // sealed for it; no page or vault is kept here (the Open line of the manifest).
+        // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
+        // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
+        // tells which vault file is open (the Open line of the manifest).
         F::Pulled => Route::To(Msg::StickPulled),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.

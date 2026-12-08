@@ -82,6 +82,9 @@ pub enum Out {
     Scan(ScanFor),
     /// Opens Files, where a file is brought in (Decode's Open Files).
     Files,
+    /// Load a wallet: Decode's Load a wallet, from a transaction taken apart while none is
+    /// loaded (`docs/WALLETS.md`).
+    LoadWallet,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
     /// Check a signer asks for a key by its fingerprint: its seed, checked against the

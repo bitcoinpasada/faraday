@@ -728,6 +728,21 @@ surface or its components.
 | Its menus | Material's menu, `HOST_MENU_W` (280 dp), rows `HOST_MENU_ROW` (48 dp) with title-medium labels, on the host scheme's surface container with an outline-variant edge, the chosen row checked; opening up from its control. | In on the emphasized decelerate (medium 1), out on the emphasized accelerate (short 3), at once under Reduce motion; a choice acts and closes it; a press beside it closes it and does nothing else. Size, Sticks, Play options (codex32's walk: how far Play runs, how fast), Rolls per click, More. Narrow, the strip gives way: the sticks fold, Size loses its size's name, the aids go into More (the step's main press last), Samples joins More, and narrowest More reads "Practice" (`docs/DESKTOP-HOST.md` §3). |
 | The dice roller | The die (§4.3) in the host scheme, first among the aids in their section, the strip growing to its height while it shows; then the strip's **Roll** and **Rolls per click · N**. | As in §4.3; Rolls per click opens its menu. |
 
+### 4.20 Table
+
+Rows of cells under headings, in columns, as wide as its columns (`docs/LAYOUT.md` §17): the
+content organism's `Block::Table` (`table.rs`). A page declares the columns (heading, whether
+the cells end at the column's end, mono, muted) and the rows' cells as values; the organism sizes
+each column to its widest cell, sets `GAP` between columns and puts the table at the start of the
+column it is given. A table wider than that wraps its widest start-aligned column, never cutting
+it. Amounts and indexes end at their column's end, in mono; addresses and text start at its
+start. Headings are Body S in the muted tone over a rule; a table with no heading draws no
+heading band. A row that takes a press is a touch target tall at least, its press over the whole
+row, which is not how a secret is revealed; the rows of a table that takes none are a `GAP_SMALL` apart. The organism is given the column's width only: a table that holds wide content taking the work width (LAYOUT §14) is the page template's to place and is not built. On `next`: Spend's Review
+(what, the outpoint or address, the amount) and Explore's addresses (index, address; each row's **Private key (WIF)** button opens or closes that address's private
+key). A row may declare an action, a button drawn by the table under the row's cells; a reveal is
+never a press on the row itself.
+
 ## 5. The screens
 
 A screen is one of the thirty-seven variants of `Screen` in

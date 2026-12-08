@@ -1,6 +1,8 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, Public, ScanFor};
+use faraday_kernel::session::AddRefusal;
+use faraday_kernel::{CodeOf, Ending, FlowMsg, Gate, Message, Public, ScanFor, WalletId};
 use faraday_present::Pressed;
+use faraday_text::Text;
 use faraday_ways_in::{Opening, Wants};
 
 use crate::Step;
@@ -21,14 +23,35 @@ pub enum Own {
     Keys(Count),
     /// I have the seed, or I do not have it: the wallet comes from the seeds alone.
     Seeds,
-    /// Type the words into the open slot.
-    SlotWords,
-    /// Another form into the open slot, by its code.
-    SlotForm(u8),
-    /// Other forms: its rows open or close.
-    SlotForms,
+    /// A way in over the open slot: a form to fill it on, or Other forms.
+    Ways(faraday_ways_in::Press),
     /// Add a key's answer: a key came in for the slot, or was in already.
     Took(Fingerprint),
+    /// The Account row's Change, or a step of its stepper.
+    Account(Option<Count>),
+    /// I have nothing to compare: Check answered as It matches my record is.
+    NothingToCompare,
+    /// The descriptor row: its code.
+    Descriptor,
+    /// A way on from Done.
+    Then(Then),
+    /// The session's answer to the wallet added.
+    WalletAdded(Result<WalletId, Box<AddRefusal>>),
+    /// The session's answer to the wallet the person confirmed.
+    Confirmed(Result<WalletId, faraday_keys::Refusal>),
+    /// The session's answer to the wallet marked checked.
+    Marked(Result<(), faraday_keys::Refusal>),
+}
+
+/// Where Done goes on to with the wallet restored.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Then {
+    /// Back up this wallet.
+    BackUp,
+    /// Another wallet from these seeds: Make a new wallet, filled from this one.
+    Another,
+    /// Wallets, on the wallet's page.
+    Wallets,
 }
 
 /// A count stepped up or down.
@@ -63,6 +86,14 @@ pub enum Out {
     Reveal(Gate),
     /// Open Add a key for the open slot.
     Slot(Slot),
+    /// A public value to show as a code: the wallet's descriptor.
+    Code(CodeOf, Text),
+    /// Back up begins on the wallet restored.
+    BackUp(WalletId),
+    /// Make a new wallet begins from the wallet restored, at its next account.
+    Another(WalletId),
+    /// The wallet's page on Wallets.
+    Wallet(WalletId),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -84,12 +115,16 @@ pub enum Press {
     Keys(Count),
     /// Go on to the seeds.
     Seeds,
-    /// Fill the open slot by typing its words.
-    SlotWords,
-    /// Open the slot's form by its place in the list.
-    SlotForm(u8),
-    /// Show the slot's other forms.
-    SlotForms,
+    /// A way in over the open slot.
+    Ways(faraday_ways_in::Press),
+    /// The Account row's Change, or a step of its stepper.
+    Account(Option<Count>),
+    /// I have nothing to compare.
+    NothingToCompare,
+    /// The descriptor row.
+    Descriptor,
+    /// A way on from Done.
+    Then(Then),
 }
 
 impl core::convert::From<Press> for Own {
@@ -100,9 +135,11 @@ impl core::convert::From<Press> for Own {
             Press::Signatures(c) => Own::Signatures(c),
             Press::Keys(c) => Own::Keys(c),
             Press::Seeds => Own::Seeds,
-            Press::SlotWords => Own::SlotWords,
-            Press::SlotForm(code) => Own::SlotForm(code),
-            Press::SlotForms => Own::SlotForms,
+            Press::Ways(p) => Own::Ways(p),
+            Press::Account(by) => Own::Account(by),
+            Press::NothingToCompare => Own::NothingToCompare,
+            Press::Descriptor => Own::Descriptor,
+            Press::Then(t) => Own::Then(t),
         }
     }
 }

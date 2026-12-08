@@ -6,7 +6,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{AtLock, Carried, Feature, FlowMsg, KeyId, Notice, StepFlow, route, session};
 use faraday_organisms::Offered;
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
@@ -121,6 +121,14 @@ fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
                         }
                     }
                 }
+                // The ways in over the open slot, the ways-in component's buttons.
+                Block::Part(Organism::WaysIn(ways)) => {
+                    let label = ways.other_label.as_str().to_owned();
+                    for w in ways.first.into_iter().chain(ways.others) {
+                        out.push((w.label.as_str().to_owned(), w.press));
+                    }
+                    out.push((label, ways.open_others));
+                }
                 _ => {}
             }
         }
@@ -218,13 +226,7 @@ fn two_keys() -> (TestView, Fingerprint, Fingerprint) {
 fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
     let (tv, first, second) = two_keys();
     let mut flow = at_seeds(&tv);
-    // The way in is drawn refused until the route to Add a key is built: its message is sent
-    // as the route will.
-    let asked = seen(route::<Restore>(
-        &mut flow,
-        FlowPress::Own(Press::SlotWords).into(),
-        &tv.ctx(),
-    ));
+    let asked = press(&mut flow, &tv, "Type the words", 0);
     let [Out::Slot(slot)] = asked.outs.as_slice() else {
         panic!("one ask of Add a key, got {}", asked.outs.len());
     };
@@ -302,28 +304,33 @@ fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
     assert!(held.taken.is_empty() && !StepFlow::begun(held));
 }
 
-/// Invariant: On Seeds nothing is pressable that reaches nothing: the open slot's ways in (Type the words, codex32, Other forms) are drawn and none is offered as a press.
-/// Regression: The ways in are drawn pressable while the route from a slot to Add a key is not built, so the device shows buttons that do nothing.
+/// Invariant: Each way in over the open slot asks Add a key for the slot: Type the words on the words, codex32 on its own form, with what the slots take; Other forms opens its rows and asks nothing.
+/// Regression: A way in over the slot is drawn and reaches nothing, or opens Add a key on another form than the one pressed, so the seed typed is not the slot's.
 /// Owner: app
 #[test]
-fn the_open_slots_ways_in_are_drawn_and_not_pressable() {
+fn the_open_slots_ways_in_ask_add_a_key_on_their_form() {
     let tv = TestView::device();
-    let flow = at_seeds(&tv);
-    let pressable: Vec<String> = drawn(&flow, &tv).into_iter().map(|(l, _)| l).collect();
-    let all = tv.showing(|view, show| {
-        let mut labels = Vec::new();
-        for block in ShowFlow::card(flow.inner(), view, show).0 {
-            if let Block::Buttons(buttons) = block {
-                labels.extend(buttons.into_iter().map(|b| b.label.as_str().to_owned()));
-            }
+    let mut flow = at_seeds(&tv);
+    let words = press(&mut flow, &tv, "Type the words", 0);
+    let [Out::Slot(slot)] = words.outs.as_slice() else {
+        panic!("Type the words asks Add a key once");
+    };
+    assert_eq!(slot.form, None, "the words are Add a key's own form");
+    let codex = press(&mut flow, &tv, "codex32", 0);
+    let [Out::Slot(slot)] = codex.outs.as_slice() else {
+        panic!("codex32 asks Add a key once");
+    };
+    assert_eq!(slot.form, Some(faraday_forms::Form::Codex32.code()));
+    assert_eq!(
+        slot.wants,
+        Wants::Seeds {
+            taken: vec![],
+            room: true
         }
-        labels
-    });
-    assert!(all.iter().any(|l| l == "Type the words"), "still drawn");
-    assert!(all.iter().any(|l| l == "codex32"), "codex32 still drawn");
-    for way in ["Type the words", "codex32", "Other forms"] {
-        assert!(!pressable.iter().any(|l| l == way), "{way} is pressable");
-    }
+    );
+    let other = press(&mut flow, &tv, "Other forms", 0);
+    assert!(other.outs.is_empty(), "Other forms opens its rows in place");
+    assert!(flow.inner().slot_forms);
 }
 
 /// Invariant: The keys never fall below the seeds taken, and a single key is refused while more than one seed is held: a multisig of three keys with three seeds taken steps no lower than three and does not become a single key.
@@ -372,4 +379,63 @@ fn the_keys_never_fall_below_the_seeds_taken() {
         "a single key is refused for three seeds"
     );
     assert_eq!(flow.inner().at, Step::Kind);
+}
+
+/// The BIP-39 test mnemonic every BIP-44, 49, 84 and 86 vector is worked from.
+const ABANDON: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+/// Invariant: Make the wallet asks the session for the wallet the kind's standard path gives at account 0: from the BIP-39 test mnemonic, the first receive address of each single-key kind is the one its BIP publishes (BIP-84, BIP-86, BIP-49, BIP-44).
+/// Regression: Restore writes the descriptor at another path or script than the kind's, so the wallet made from the seeds is not the one the person had and its addresses do not match.
+/// Owner: app
+#[test]
+fn make_the_wallet_gives_each_kinds_published_first_address() {
+    let cases = [
+        (0, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
+        (
+            1,
+            "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+        ),
+        (2, "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf"),
+        (3, "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA"),
+    ];
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "abandon",
+        words: ABANDON,
+    });
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .next();
+    let fp = fp.expect("the key is loaded");
+    for (kind, address) in cases {
+        let mut flow = started(&tv);
+        let _ = say(&mut flow, &tv, Own::Kind(kind));
+        let _ = press(&mut flow, &tv, "I have the seed", 0);
+        let _ = say(&mut flow, &tv, Own::Took(fp));
+        let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+        let change = asked
+            .changes
+            .pop()
+            .expect("Make the wallet asks the session");
+        let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) =
+            faraday_app_test::changed(change).0
+        else {
+            panic!("the ask is a wallet added");
+        };
+        let first = add
+            .policy
+            .address_at(
+                tv.ctx().compute,
+                faraday_bip::keys::Network::Mainnet,
+                false,
+                0,
+            )
+            .expect("an address");
+        assert_eq!(format!("{first}"), address, "kind {kind}");
+    }
 }

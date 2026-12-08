@@ -92,6 +92,13 @@ pub enum Msg {
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
+    /// The last stick went and what its pull loaded is counted: "Stick removed", with the keys
+    /// that loaded once it was out (`main`'s `sticks_changed_removed`). Sent by the parent, which
+    /// holds the loads the pull let go on.
+    Removed {
+        /// The keys the pull loaded.
+        keys: usize,
+    },
 }
 
 /// What the Inbox did with a file the visit put there.
