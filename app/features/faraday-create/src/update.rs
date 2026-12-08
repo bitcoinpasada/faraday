@@ -265,6 +265,12 @@ impl MakeWallet {
                 M::Press(_) | M::Typed(_) | M::Pass(_) if self.at != Step::Keys => {
                     Some(Refusal::NotOffered)
                 }
+                // Nor on a card whose slot is not the slot drawn.
+                M::Press(_) | M::Typed(_) | M::Pass(_)
+                    if self.pick_slot() != Some(usize::from(c.slot)) =>
+                {
+                    Some(Refusal::NotOffered)
+                }
                 // The card offers 12 and 24 words (F282); a count is chosen before anything else.
                 M::Press(P::Words(n)) if !CARD_COUNTS.contains(n) => Some(Refusal::NotOffered),
                 // The count stands once the words are made: Make again keeps it.
@@ -461,6 +467,20 @@ impl MakeWallet {
             .card
             .as_ref()
             .is_some_and(|c| usize::from(c.slot) >= self.draft.slots.len())
+        {
+            self.close_card();
+        }
+    }
+
+    /// A card whose slot is no longer the slot being picked (another slot emptied before it, or
+    /// none is picked) is put away and wiped, so its making is never held, and never takes a key,
+    /// under a slot that is not drawn; the slot picked then stands its own making in place.
+    fn close_card_off_pick(&mut self) {
+        let picked = self.pick_slot();
+        if self
+            .card
+            .as_ref()
+            .is_some_and(|c| Some(usize::from(c.slot)) != picked)
         {
             self.close_card();
         }
@@ -851,9 +871,11 @@ impl MakeWallet {
 
     /// After every message and notice: a vault key's load whose slot changed since it was asked
     /// is void, and so is the wallet confirmation sheet once a slot no longer holds what the
-    /// sheet lists; the making stands in place on the slot that holds it (F282, Where).
+    /// sheet lists; a making on a slot that is no longer the one drawn is put away, wiped; the
+    /// making stands in place on the slot that holds it (F282, Where).
     fn settle(&mut self, view: &View<'_>) {
         self.void_stale_load();
+        self.close_card_off_pick();
         self.place_card(view);
         if self
             .confirm

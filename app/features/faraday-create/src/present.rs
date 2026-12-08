@@ -482,8 +482,8 @@ impl MakeWallet {
         blocks
     }
 
-    /// The slot whose key is being picked.
-    fn pick_slot(&self) -> Option<usize> {
+    /// The slot whose key is being picked: the only slot a making is drawn on.
+    pub(crate) fn pick_slot(&self) -> Option<usize> {
         self.pick_open()
             .or_else(|| (!self.draft.kind.multi() && !self.draft.built()).then_some(0))
     }

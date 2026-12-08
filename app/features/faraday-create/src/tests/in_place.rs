@@ -85,11 +85,17 @@ fn entered(f: &MakeWallet) -> bool {
     f.card.as_ref().is_some_and(|k| k.making.entered_any())
 }
 
-/// A 2-of-2 multisig on Keys through its drawn Kind and Continue.
+/// A 2-of-2 multisig on Keys through its drawn Kind and N. Quorum's Continue is checked drawn
+/// and live, then moved on by the flow's own `forward`: `run::onward` sends through the runner,
+/// which owns its flow, and these tests hold the bare flow.
 fn multi_on_keys(tv: &TestView, s: &Session) -> MakeWallet {
     let mut f = MakeWallet::new();
     let _ = tap(&mut f, tv, s, Press::Kind(NewKind::Multi.index()));
     let _ = tap(&mut f, tv, s, Press::N(-1));
+    assert!(
+        live_continue(&f, tv, s).is_some(),
+        "Quorum draws a live Continue"
+    );
     let _ = forward(&mut f, &cx(tv, s)).expect("Quorum moves on");
     assert_eq!(f.at, Step::Keys);
     f
@@ -220,6 +226,37 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
         let _ = tap(&mut f, &tv, &s, Press::SlotClear(1));
         assert_eq!(count_row(&f, &tv, &s), Some(None), "the making is back");
     }
+}
+
+/// Invariant: A making stands only on the slot drawn: on a multisig, Key 1 left for later, New words on Key 2 with rolls, then Clear on Key 1 puts Key 2's making away wiped and stands a fresh one on Key 1, and digits typed and Enter make nothing on Key 2.
+/// Regression: Key 2's card is kept with its rolls under a slot no longer drawn, Key 1 has no making in place, and keys typed go on making Key 2's words out of sight.
+/// Owner: app
+#[test]
+fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = multi_on_keys(&tv, &s);
+    let _ = tap(&mut f, &tv, &s, Press::SlotLater(0));
+    let _ = tap(&mut f, &tv, &s, Press::KeyOnCard(1));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    for _ in 0..3 {
+        let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
+    }
+    assert!(entered(&f), "Key 2's making holds the rolls");
+    let _ = tap(&mut f, &tv, &s, Press::SlotClear(0));
+    assert_eq!(f.draft.pick_open(), Some(0), "Key 1 is the slot drawn");
+    assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1's making in place");
+    assert!(
+        f.card.as_ref().is_some_and(|k| k.slot == 0),
+        "no card stands on Key 2"
+    );
+    assert!(!entered(&f), "the making on Key 1 is fresh");
+    for k in [Key::Char('3'), Key::Char('5'), Key::Enter] {
+        let _ = seen(StepFlow::own(&mut f, Own::Key(k), &c));
+    }
+    assert!(!entered(&f), "the keys typed make nothing");
+    assert_eq!(f.draft.slots[1], Source::Empty, "Key 2 is still empty");
+    assert!(f.card.as_ref().is_some_and(|k| k.slot == 0 && !k.making.made()));
 }
 
 /// Invariant: A slot filled another way puts away the making on it, and the slot emptied again stands a fresh one: Someone else later and its Clear, a cosigner's xpub typed and followed, and a vault key, whose load out stands no making, its Gone answer a fresh one and its Ok answer the key.

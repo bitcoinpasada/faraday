@@ -218,7 +218,7 @@ impl MakeWallet {
         let press = self
             .card
             .as_ref()
-            .filter(|c| !c.making.made())
+            .filter(|c| !c.making.made() && self.pick_slot() == Some(usize::from(c.slot)))
             .and_then(|c| match key {
                 // Enter is the card's filled button, Make the words.
                 faraday_port::event::Key::Enter => Some(MakingPress::Finish),
