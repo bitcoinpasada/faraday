@@ -177,6 +177,10 @@ pub struct BackUp {
     /// has to check.
     #[lock(session)]
     paper: Lost<Vec<Vec<usize>>>,
+    /// What checking each seed's copies by hand asks for under the current plan, by seed: what
+    /// the copy item's done mark is read against.
+    #[lock(session)]
+    copies: Lost<Vec<faraday_plan::CopyChecks>>,
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
@@ -248,6 +252,7 @@ impl BackUp {
             added: Lost::new(|| None),
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
+            copies: Lost::new(Vec::new),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
@@ -674,17 +679,33 @@ impl BackUp {
         let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
+        let camera = !cx.view.facts.cameras.is_empty();
+        let copies: Vec<faraday_plan::CopyChecks> = (0..self.shape.seeds.len())
+            .map(|i| {
+                let english = self
+                    .fps
+                    .get(i)
+                    .and_then(|fp| cx.view.session.keys().find(*fp))
+                    .is_some_and(|k| k.language == faraday_bip::bip39::Language::English);
+                faraday_plan::copy_forms_on(&mapped, i).checks(camera, english)
+            })
+            .collect();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+        let asks = checklist::Asks {
+            parts: &self.parts,
+            paper: &paper,
+            copies: &copies,
+        };
         let rows = checklist::rows(
             &self.shape,
             &self.answers,
             &mapped,
             &self.marks,
-            &self.parts,
-            &paper,
+            asks,
             cards,
         );
         self.paper.set(paper);
+        self.copies.set(copies);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         self.keep_open();
@@ -695,6 +716,7 @@ impl BackUp {
     fn keep_open(&mut self) {
         if self.open.is_some() && self.open_row().is_none_or(|n| !self.reachable(n)) {
             self.codex.put_away();
+            self.copy.put_away();
             self.open.set(None);
         }
     }
@@ -718,7 +740,12 @@ impl BackUp {
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
         for r in self.rows.iter_mut() {
-            r.done = checklist::done(r.item, &self.marks, &self.parts, &self.paper);
+            let asks = checklist::Asks {
+                parts: &self.parts,
+                paper: &self.paper,
+                copies: &self.copies,
+            };
+            r.done = checklist::done(r.item, &self.marks, asks);
         }
         self.keep_open();
     }

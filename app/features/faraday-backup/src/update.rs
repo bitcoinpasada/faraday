@@ -407,6 +407,9 @@ impl StepFlow for BackUp {
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
+            | Own::CopySeedQr
+            | Own::Revealed(_)
+            | Own::CodeScanned(_)
             | Own::CopyKey(_)
             | Own::CopyPick(_)
             | Own::CopyAt(_)
@@ -541,10 +544,14 @@ impl BackUp {
                 self.remark();
                 FlowFx::<BackUp>::none()
             }
+            // Every form of the seed's copy matched: its words typed back and its SeedQR scanned.
             Own::Copied { seed } => {
                 let marks = self.marks_mut();
-                if !marks.copied.contains(&seed) {
-                    marks.copied.push(seed);
+                if !marks.typed.contains(&seed) {
+                    marks.typed.push(seed);
+                }
+                if !marks.scanned.contains(&seed) {
+                    marks.scanned.push(seed);
                 }
                 self.remark();
                 FlowFx::<BackUp>::none()
@@ -584,7 +591,14 @@ impl BackUp {
                 self.kef_own(crate::KefMsg::Scanned(text), cx)
             }
             Own::StringScanned(text) if self.open_copy().is_some() => {
-                self.copy_scanned(&text, cx);
+                self.copy_scanned(text.as_str().as_bytes(), cx);
+                FlowFx::<BackUp>::none()
+            }
+            // A code that is no text (a Compact SeedQR's entropy) is the open copy item's alone.
+            Own::CodeScanned(code) => {
+                if self.open_copy().is_some() {
+                    self.copy_scanned(code.expose(), cx);
+                }
                 FlowFx::<BackUp>::none()
             }
             Own::StringScanned(text) => {
@@ -624,22 +638,26 @@ impl BackUp {
             }
             Own::Cleared(gate) => {
                 self.c32_cleared(gate);
-                let place = self
-                    .open_copy()
-                    .and_then(|of| self.copy_place(of, &cx.view));
-                let seedqr = self
-                    .open_copy()
-                    .is_some_and(|of| self.copy_seedqr(of, &cx.view));
-                self.copy_mut().cleared(gate, place, seedqr, cx);
                 FlowFx::<BackUp>::none()
             }
-            // The seed or passphrase shows only once the device check has cleared the press.
-            Own::CopyShow => match self.open_copy() {
-                Some(of) if self.copy_mut().press_show(of) => {
-                    FlowFx::<BackUp>::none().out(Out::Reveal(crate::copy::Copy::gate()))
+            // The device check's answer to the reveal part's own ask: the copy item's seed,
+            // passphrase or SeedQR opens only on it.
+            Own::Revealed(answer) => {
+                let open = self.open_copy();
+                let place = open.and_then(|of| self.copy_place(of, &cx.view));
+                let seedqr = open.is_some_and(|of| self.copy_seedqr(of, &cx.view));
+                self.copy_mut().revealed(answer, open, place, seedqr, cx);
+                FlowFx::<BackUp>::none()
+            }
+            // The seed, passphrase or SeedQR shows only once the device check has answered the
+            // press's own ask.
+            Own::CopyShow => self.copy_show(self.open_copy().map(crate::copy::Shows::Text)),
+            Own::CopySeedQr => self.copy_show(match self.open_copy() {
+                Some(crate::copy::Of::Words(i)) if self.copy_seedqr(crate::copy::Of::Words(i), &cx.view) => {
+                    Some(crate::copy::Shows::SeedQr(i))
                 }
-                _ => FlowFx::<BackUp>::none(),
-            },
+                _ => None,
+            }),
             Own::CopyKey(key) => {
                 self.copy_key(key, cx);
                 FlowFx::<BackUp>::none()
@@ -726,6 +744,14 @@ impl BackUp {
                     FlowFx::<BackUp>::none()
                 }
             }
+        }
+    }
+
+    /// Show (or Hide) `k` of the open copy item: an ask of the device check, or nothing.
+    fn copy_show(&mut self, k: Option<crate::copy::Shows>) -> FlowFx<BackUp> {
+        match k.and_then(|k| self.copy_mut().press_show(k)) {
+            Some(gate) => FlowFx::<BackUp>::none().out(Out::Reveal(gate)),
+            None => FlowFx::<BackUp>::none(),
         }
     }
 

@@ -1453,3 +1453,85 @@ fn a_refused_scanned_key_leaves_the_sweep_sheet_as_it_was() {
     let sheet = state.seeds.sweep().sheet();
     assert!(sheet.is_some_and(|s| !s.has_key() && s.typed_count() == 3 && s.typing()));
 }
+
+/// Every message `msg` sends on, run through the area as the runtime runs them: what the area
+/// told its parent.
+fn sent(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
+    let mut outs = Vec::new();
+    let mut waiting = vec![msg];
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Wallets::update(state, msg, cx));
+        waiting.extend(fx.thens);
+        outs.extend(fx.outs);
+    }
+    outs
+}
+
+/// Invariant: The wallets area gives Back up's copy item the device check's answer to its own ask, which shows the seed, and the bytes of a scanned code that is no text, so a Compact SeedQR of the seed matches Scan my copy and is not asked again, where another seed's is.
+/// Regression: The area handed Back up only the codex32 item's answer, or dropped every code that is no text for every child but the seeds, so a drawn Compact SeedQR could never match.
+/// Owner: app
+#[test]
+fn back_ups_copy_item_takes_its_answer_and_a_scanned_compact_seedqr() {
+    use faraday_backup::Own;
+    use faraday_backup::board::{BoardPress, Thing, Zone};
+    let camera = faraday_port::camera::CameraInfo {
+        id: faraday_port::camera::CameraId(faraday_port::Text::of("cam")),
+        name: faraday_port::Text::of("Camera"),
+    };
+    let view = TestView::device().with_cameras(vec![camera]);
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    for m in [
+        begin(),
+        own(Own::Board(BoardPress::Customize)),
+        own(Own::Board(BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1))),
+        checklist(),
+        own(Own::Open(faraday_plan::Item::Templates)),
+        own(Own::Next(faraday_plan::Item::Templates)),
+    ] {
+        let _ = sent(&mut state, m, &cx);
+    }
+    // Show the seed: the device check's answer reaches the copy item, which shows it.
+    let outs = sent(&mut state, own(Own::CopyShow), &cx);
+    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("Show the seed asks the device check: {}", outs.len());
+    };
+    assert!(!state.holds().typed);
+    let _ = sent(&mut state, Msg::Cleared(*gate), &cx);
+    assert!(state.holds().typed, "the answer shows the seed");
+    let _ = sent(&mut state, own(Own::CopyShow), &cx);
+    assert!(!state.holds().typed, "Hide the seed puts it away");
+
+    // Scan my copy, read as a code that is no text.
+    let scan = |state: &mut State, hex: &str| {
+        let outs = sent(state, own(Own::CopyScan), &cx);
+        assert!(matches!(outs.as_slice(), [crate::Out::Scan(_)]));
+        let bytes = (0..hex.len())
+            .step_by(2)
+            .map(|k| u8::from_str_radix(&hex[k..k + 2], 16).expect("hex"))
+            .collect();
+        let _ = sent(
+            state,
+            Msg::ScannedCode(faraday_port::bytes::Bytes::new(bytes)),
+            &cx,
+        );
+    };
+    // "zebra" twenty-four times, as a Compact SeedQR: another seed's.
+    scan(
+        &mut state,
+        "ff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7",
+    );
+    // "bacon" twenty-four times (BIP-39 word 138), the test seed's own.
+    scan(
+        &mut state,
+        "1142284508a1142284508a1142284508a1142284508a1142284508a114228450",
+    );
+    let outs = sent(&mut state, own(Own::CopyScan), &cx);
+    assert!(
+        outs.is_empty(),
+        "the Compact SeedQR matched: Scan my copy is not asked again"
+    );
+}

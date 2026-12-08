@@ -730,10 +730,14 @@ composite is the one place the hand-over is written, and its test is one routing
   two file names and status) and reading it back after the lock, so a code made here is kept only until
   the lock.
 - **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
-  by hand and a passphrase on paper show the seed (or the passphrase) behind **Show the seed**, only
-  once `Out::Reveal(gate)` is answered with `Own::Cleared(gate)`, copied once out of `faraday-keys`
-  through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a wiping text and
-  dropped at Hide, at Check my copy, when the item closes, at the idle warning's hide and at a lock;
+  by hand and a passphrase on paper show the words with their numbers (or the passphrase) through
+  the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
+  the kit's mask while shut) behind **Show the seed**, only once the ask `Out::Reveal(gate)` its
+  press minted is answered (`Own::Revealed(reveal::Answer)`, which the wallets area makes from the
+  device check's answer beside the codex32 item's `Own::Cleared`), copied once out of
+  `faraday-keys` through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a
+  wiping text and dropped at Hide, at Check my copy, at a scan, when the item closes (left, another
+  opened, or closed by a rebuild a key's arrival made), at the idle warning's hide and at a lock;
   the item's Continue reads **Check my copy** until it is done and opens the typed check of the
   copy-check part (`faraday-copy-check`): the words on the word grid, compared by
   `Keys::words_match` once the last is taken (a space or Enter), a copy that differs naming the
@@ -741,17 +745,21 @@ composite is the one place the hand-over is written, and its test is one routing
   whole at **Compare** or Enter (`Keys::passphrase_matches`) and wiped either way; only a match marks
   the item done, and Clear wipes what is typed. Where the plan copies the seed as a SeedQR in
   English words, the item draws its SeedQR block (`seedqr_blocks`): **Standard SeedQR** or
-  **Compact SeedQR**, and, made at the same device check's answer through `Keys::seedqr_matrix`
+  **Compact SeedQR**, and, behind its own **Show the SeedQR** through the reveal part's QR grid
+  (`faraday_present::reveal::qr_block`), made at that ask's answer through `Keys::seedqr_matrix`
   (`Reveal::SeedQr`) and kept in its guard, the ruled grid to copy by hand, its fixed squares in
-  grey, gone with the words; another word list reads that SeedQR is for English words only. The
+  grey, gone as the words go; another word list reads that SeedQR is for English words only. The
   checks are `CopyForms::checks`: with a camera listed, a SeedQR copy is checked by **Scan my
-  copy** (the read decoded by `copy_indices` and compared by `Keys::words_match`, naming the first
-  word that differs and counting the scans without a match), else by its typed words; the item is
-  done once every check its forms ask has matched. **Keep the words only**, on a SeedQR copy's
+  copy** (the code's bytes, a Standard SeedQR's digits as text or a Compact SeedQR's entropy as
+  the wallets area's `ScannedCode` for Back up, read by the copy-check part's `copy_indices` and
+  compared in the key store by `Keys::words_match`, naming the first word that differs and
+  counting the scans without a match), else by its typed words; the item is done once every check
+  the current plan's forms ask has matched, worked out again at every rebuild, so a SeedQR a
+  changed plan adds is still to check. **Keep the words only**, on a SeedQR copy's
   item, turns the seed's SeedQR copies into words (`faraday_plan::keep_words`), the plan saved
   again. A match where the plan keeps that form at more than one place asks **Which copy was
   this?**, a button a place, the answer kept with the backup's marks. The Templates item reads a
-  "Print {n} from Faraday Starter: Blank templates" line a kind (the words by word count and copy,
+  fact "Print {n} from Faraday Starter: Blank templates" a kind (the words by word count and copy,
   codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
   place holds, as the map names it.
 - **Open:** **Keep the words only** joining the foot after three scans without a match (the flow

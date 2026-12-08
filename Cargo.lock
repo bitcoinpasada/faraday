@@ -1075,6 +1075,7 @@ dependencies = [
 name = "faraday-copy-check"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-bip",
  "faraday-kernel",
  "faraday-keys",

@@ -77,10 +77,13 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     run.scroll_to(&show);
     run.touch(&show);
     run.rest();
-    if run.draws_where(asks) {
-        understood(&mut run);
-        run.rest();
-    }
+    assert!(
+        !run.texts().iter().any(|t| t == LAST),
+        "nothing shows before the device check"
+    );
+    assert!(run.draws_where(asks), "Show the seed asks the device check");
+    understood(&mut run);
+    run.rest();
     run.scroll_to(&show);
     assert!(
         run.texts().iter().any(|t| t == LAST),

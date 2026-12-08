@@ -34,6 +34,11 @@ impl Held {
         self
     }
 
+    /// The session's keys, to load or remove one as a stick's pull would.
+    pub(crate) fn keys_mut(&mut self) -> &mut Keys {
+        &mut self.keys
+    }
+
     pub(crate) fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
         Held {
             keys,
@@ -410,7 +415,7 @@ fn a_lock_leaves_nothing_of_the_backup() {
     assert!(flow.rows().is_empty());
     assert!(!flow.holds().any());
     assert_eq!(*flow.answers(), faraday_plan::Answers::default());
-    assert!(flow.marks().copied.is_empty() && flow.marks().parts.is_empty());
+    assert!(flow.marks().typed.is_empty() && flow.marks().parts.is_empty());
 }
 
 /// Invariant: A checklist of no backup is refused and never finishes: with no wallet begun, or after the wallet went, Make the checklist is refused and Done ends nothing as Finished; an item not on the checklist is refused.

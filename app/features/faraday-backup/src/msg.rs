@@ -41,7 +41,7 @@ pub enum Own {
     },
     /// The descriptor was shown to the watch-only software.
     Shown,
-    /// Seed `seed`'s copy by hand matched.
+    /// Seed `seed`'s copy by hand matched in every form (its words typed back, its SeedQR scanned).
     Copied {
         /// The seed's place in the plan.
         seed: usize,
@@ -125,7 +125,7 @@ pub enum Own {
     ShowString(usize),
     /// Hide the string shown.
     HideString,
-    /// The device check answered a gate.
+    /// The device check answered a gate: the codex32 item's string.
     Cleared(Gate),
     /// Scan the drawn copy of the open string.
     ScanCopy,
@@ -149,8 +149,16 @@ pub enum Own {
     #[withheld]
     Kef(KefMsg),
     /// Show (or Hide) the open copy item's seed or passphrase: shown only once the device check
-    /// clears it (`Cleared`).
+    /// answers the reveal part's ask (`Revealed`).
     CopyShow,
+    /// Show (or Hide) the open copy item's SeedQR, as `CopyShow`.
+    CopySeedQr,
+    /// The device check's answer to the copy items' reveal part, as the composite routes it.
+    Revealed(faraday_kernel::reveal::Answer),
+    /// What the camera read off a drawn SeedQR whose code is no text (a Compact SeedQR's
+    /// entropy): the seed's own bytes, so withheld.
+    #[withheld]
+    CodeScanned(Bytes),
     /// A key typed into the open copy item's check: a word's letter, so withheld.
     #[withheld]
     CopyKey(Key),
@@ -347,6 +355,8 @@ pub enum Press {
     KefAnother,
     /// Show the seed (or the passphrase), and Hide.
     CopyShow,
+    /// Show the SeedQR, and Hide.
+    CopySeedQr,
     /// A key typed on the check's word grid or into its passphrase field.
     CopyKey(Typed),
     /// A candidate of the check's word grid.
@@ -414,6 +424,7 @@ impl core::convert::From<Press> for Own {
             Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
             Press::KefAnother => Own::Kef(KefMsg::Another),
             Press::CopyShow => Own::CopyShow,
+            Press::CopySeedQr => Own::CopySeedQr,
             // A typed key can be a secret: it becomes the withheld message.
             Press::CopyKey(t) => Own::CopyKey(t.key),
             Press::CopyPick(n) => Own::CopyPick(n),

@@ -442,3 +442,6 @@ impl AtLock for Into {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

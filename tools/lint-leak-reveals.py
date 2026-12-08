@@ -24,7 +24,7 @@ KEYS = ROOT / "core/faraday-keys/src/session.rs"
 # (function, part). The lint says what is left here, and fails when one of
 # these gets a flow, so the entry is removed.
 GAPS = {
-    ("flows", "SeedQr"): "no flow yet: Back up's copy item asks it for the SeedQR drawn beside the words (faraday-backup copy.rs); a flow needs a wallet made by presses and walked to its checklist's copy item in the leaks harness",
+    ("flows", "SeedQr"): "no flow yet: Back up's copy item asks it at Show the SeedQR (faraday-backup copy.rs); a flow needs a wallet made by presses and walked to its checklist's copy item in the leaks harness",
     ("flows", "CopyByHand"): "no flow yet: Back up's copy item asks it for Show the seed (faraday-backup copy.rs); a flow needs a wallet made by presses and walked to its checklist's copy item in the leaks harness",
     ("flows", "KefCode"): "nothing on next asks it: no crate outside faraday-keys builds Reveal::KefCode (the backup checklist's KefCode is an item's kind, no reveal)",
     ("vault_entry", "ScanKey"): "no flow yet: Silent payments asks it of a vault's scan key record, and no test vault holds one; a vault fixture with one and the Silent payments route are needed",

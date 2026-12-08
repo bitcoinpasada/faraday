@@ -3,7 +3,8 @@
 //! neither the mask nor `Shown::secret`.
 
 use faraday_kernel::reveal::Reveal;
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::qr_grid::QrGridModel;
 use faraday_organisms::{QrModel, RevealForm, RevealModel, Shown};
 
 /// The masked secret of `part`'s key `k`: each row's label and the value the feature lends, which
@@ -47,4 +48,30 @@ pub fn code_block<'s, K: Copy + Eq, A>(
         Some(_) | None => RevealModel::new(vec![(label, Shown::plain(""))], open, true, form),
     };
     Block::Reveal(model)
+}
+
+/// The masked secret of `part`'s key `k` where the secret is a code copied by hand square by
+/// square (Back up's SeedQR): open, the grid the feature lends, which it lends only while
+/// `part.is_open(k)`, drawn by the kit's QR grid, then the reveal's Hide; shut, or with nothing
+/// lent, the one row `label` holding nothing, which the kit draws as its mask, with its Show.
+pub fn qr_block<'s, K: Copy + Eq, A>(
+    part: &Reveal<K>,
+    k: K,
+    label: Shown<'s>,
+    grid: Option<QrGridModel<'s, A>>,
+    form: RevealForm<'s, A>,
+) -> Vec<Block<'s, A>> {
+    let open = part.is_open(k);
+    match grid {
+        Some(grid) if open => vec![
+            Block::Part(Organism::QrGrid(grid)),
+            Block::Reveal(RevealModel::new(Vec::new(), true, true, form)),
+        ],
+        Some(_) | None => vec![Block::Reveal(RevealModel::new(
+            vec![(label, Shown::plain(""))],
+            open,
+            true,
+            form,
+        ))],
+    }
 }

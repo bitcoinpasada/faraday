@@ -68,14 +68,26 @@ fn seed_drawn(state: &Run, cx: &Ctx<'_>) -> bool {
     drawn(state, cx, false).0.iter().any(|t| t == WORD)
 }
 
-/// Show the seed pressed, and the device check's answer to it, as the composite routes it.
-fn show(state: &mut Run, cx: &Ctx<'_>) {
-    let fx = press_drawn(state, cx, false, own(Press::CopyShow));
+/// The device check's answer to `gate`, as the wallets area routes it to the backup.
+fn answer(state: &mut Run, cx: &Ctx<'_>, gate: faraday_kernel::Gate) {
+    let answer = faraday_kernel::reveal::Answer::cleared(gate);
+    let _ = faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::Revealed(answer)), cx);
+}
+
+/// `p` (Show the seed, Show the passphrase or Show the SeedQR) pressed, and the device check's
+/// answer to its ask.
+fn show_by(state: &mut Run, cx: &Ctx<'_>, p: Press) {
+    let fx = press_drawn(state, cx, false, own(p));
     let gate = match fx.outs.as_slice() {
         [Out::Reveal(gate)] => *gate,
-        _ => panic!("Show the seed asks the device check"),
+        _ => panic!("Show asks the device check"),
     };
-    let _ = faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::Cleared(gate)), cx);
+    answer(state, cx, gate);
+}
+
+/// Show the seed pressed, and the device check's answer to it.
+fn show(state: &mut Run, cx: &Ctx<'_>) {
+    show_by(state, cx, Press::CopyShow);
 }
 
 /// One key typed into the check, from the computer's keyboard.
@@ -96,8 +108,8 @@ fn typed(state: &mut Run, cx: &Ctx<'_>, text: &str) {
     }
 }
 
-/// Invariant: The copy item's seed shows only once the device check clears Show the seed, and is gone when the item is left by Back, at Hide the seed and at a lock.
-/// Regression: The seed was drawn at the press with no device check, or stayed in the backup's state after its item was closed or the device locked.
+/// Invariant: The copy item's seed is masked until the device check answers Show the seed's own ask (no other answer opens it), and is gone when the item is left by Back, at Hide the seed, at the idle warning's Hide and at a lock.
+/// Regression: The seed was drawn at the press with no device check, opened on another ask's answer, or stayed in the backup's state after its item was closed, the idle warning or the device locked.
 /// Owner: app
 #[test]
 fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locked() {
@@ -114,11 +126,24 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         !seed_drawn(&state, &cx),
         "nothing shows before the check clears it"
     );
-    let answer = |state: &mut Run| {
-        let _ =
-            faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::Cleared(gate)), &cx);
-    };
-    answer(&mut state);
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(
+        texts.iter().any(|t| t.contains('\u{2022}')),
+        "the words are masked while shut: {texts:?}"
+    );
+    // The codex32 item's answer, or another gate's, opens nothing.
+    let _ = faraday_kernel::route::<crate::BackUp>(
+        &mut state,
+        FlowMsg::Own(Own::Cleared(gate)),
+        &cx,
+    );
+    answer(
+        &mut state,
+        &cx,
+        faraday_kernel::Gate::app(gate.get().wrapping_add(8)),
+    );
+    assert!(!seed_drawn(&state, &cx), "only the ask's own answer opens it");
+    answer(&mut state, &cx, gate);
     assert!(seed_drawn(&state, &cx), "the cleared press shows the seed");
     assert!(
         AtLock::holds(&state).typed,
@@ -131,8 +156,7 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
     assert!(!AtLock::holds(&state).typed, "and keeps nothing of it");
 
     // Back leaves the item: open again, nothing is on show.
-    let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
-    answer(&mut state);
+    show(&mut state, &cx);
     assert!(seed_drawn(&state, &cx));
     let _ = press_bar(&mut state, &cx, FlowPress::Back);
     assert!(
@@ -145,9 +169,15 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         "the item opens again with the seed hidden"
     );
 
+    // The idle warning's Hide.
+    show(&mut state, &cx);
+    assert!(seed_drawn(&state, &cx));
+    AtLock::hide(&mut state);
+    assert!(!seed_drawn(&state, &cx), "the idle warning hides the seed");
+    assert!(!AtLock::holds(&state).typed, "and keeps nothing of it");
+
     // A lock.
-    let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
-    answer(&mut state);
+    show(&mut state, &cx);
     assert!(seed_drawn(&state, &cx));
     AtLock::at_lock(&mut state);
     assert!(!AtLock::holds(&state).typed, "a lock drops the seed");
@@ -208,11 +238,11 @@ fn check_my_copy(view: TestView) {
     );
 }
 
-/// Invariant: Where the plan copies the seed as a SeedQR, the copy item offers Standard and Compact SeedQR and draws the grid to copy only once the device check clears Show the seed; Hide, leaving the item and a lock each take the grid away with the words.
-/// Regression: The SeedQR, which is the seed, was drawn before the device check, or stayed in the backup's state after the seed was hidden, the item left or the device locked.
+/// Invariant: Where the plan copies the seed as a SeedQR, the copy item offers Standard and Compact SeedQR and draws the grid to copy only once the device check answers Show the SeedQR, masked till then; Hide the SeedQR, leaving the item and a lock each take the grid away.
+/// Regression: The SeedQR, which is the seed, was drawn before the device check, or stayed in the backup's state after it was hidden, the item left or the device locked.
 /// Owner: app
 #[test]
-fn the_seedqr_grid_shows_with_the_seed_and_goes_with_it() {
+fn the_seedqr_grid_shows_after_the_device_check_and_goes_when_hidden_left_or_locked() {
     let view = TestView::device();
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
@@ -220,22 +250,29 @@ fn the_seedqr_grid_shows_with_the_seed_and_goes_with_it() {
     let (texts, _) = drawn(&state, &cx, false);
     assert!(texts.iter().any(|t| t == EN.backup_compact_seedqr));
     assert!(!grid_drawn(&state, &cx), "no grid before the device check");
-    show(&mut state, &cx);
-    assert!(grid_drawn(&state, &cx), "the cleared press draws the grid");
+    let fx = press_drawn(&mut state, &cx, false, own(Press::CopySeedQr));
+    let [Out::Reveal(gate)] = fx.outs.as_slice() else {
+        panic!("Show the SeedQR asks the device check");
+    };
+    let gate = *gate;
+    assert!(!grid_drawn(&state, &cx), "nothing shows before the answer");
+    answer(&mut state, &cx, gate);
+    assert!(grid_drawn(&state, &cx), "the answered press draws the grid");
+    assert!(
+        !seed_drawn(&state, &cx),
+        "Show the SeedQR shows the code alone, not the words"
+    );
     // Compact makes the code again; still drawn.
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyCompact(true)));
     assert!(grid_drawn(&state, &cx));
 
-    // Hide the seed hides the grid too.
-    let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
-    assert!(
-        !grid_drawn(&state, &cx),
-        "Hide the seed takes the grid away"
-    );
+    // Hide the SeedQR: the same button.
+    let _ = press_drawn(&mut state, &cx, false, own(Press::CopySeedQr));
+    assert!(!grid_drawn(&state, &cx), "Hide the SeedQR takes the grid away");
     assert!(!AtLock::holds(&state).typed, "and keeps nothing of it");
 
     // Back leaves the item.
-    show(&mut state, &cx);
+    show_by(&mut state, &cx, Press::CopySeedQr);
     assert!(grid_drawn(&state, &cx));
     let _ = press_bar(&mut state, &cx, FlowPress::Back);
     assert!(
@@ -246,7 +283,7 @@ fn the_seedqr_grid_shows_with_the_seed_and_goes_with_it() {
     assert!(!grid_drawn(&state, &cx));
 
     // A lock.
-    show(&mut state, &cx);
+    show_by(&mut state, &cx, Press::CopySeedQr);
     assert!(grid_drawn(&state, &cx));
     AtLock::at_lock(&mut state);
     assert!(!AtLock::holds(&state).typed, "a lock drops the grid");
@@ -270,6 +307,298 @@ fn scanned(state: &mut Run, cx: &Ctx<'_>, digits: &str) {
     let text = faraday_text::secret::SecretText::of(digits);
     let _ =
         faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::StringScanned(text)), cx);
+}
+
+/// A scan of the drawn SeedQR whose code is no text, its bytes as the camera gives them, routed
+/// as the wallets area routes a binary code to the backup.
+fn scanned_code(state: &mut Run, cx: &Ctx<'_>, bytes: Vec<u8>) {
+    let fx = press_drawn(state, cx, false, own(Press::CopyScan));
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Scan(_)]),
+        "Scan my copy opens the camera"
+    );
+    let code = faraday_port::bytes::Bytes::new(bytes);
+    let _ = faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::CodeScanned(code)), cx);
+}
+
+/// The bytes of a hex string.
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|k| u8::from_str_radix(&s[k..k + 2], 16).expect("hex"))
+        .collect()
+}
+
+/// The test seed's Compact SeedQR: the 256 bits of entropy of "bacon" twenty-four times (BIP-39
+/// word 138, eleven bits a word, the checksum's last byte dropped), worked out from the BIP-39
+/// word list outside Faraday. No UTF-8, so the scan gives it up as a code, not text.
+const BACON_COMPACT: &str = "1142284508a1142284508a1142284508a1142284508a1142284508a114228450";
+
+/// The Compact SeedQR of "zebra" twenty-four times (word 2047), another seed's.
+const ZEBRA_COMPACT: &str = "ff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7";
+
+/// Invariant: A drawn Compact SeedQR, whose code is no text, is checked by Scan my copy as a Standard one is: another seed's names the first word that differs and counts as a scan without a match, and the seed's own matches.
+/// Regression: The Compact SeedQR's bytes reached the backup as lossy text or not at all, so a correctly drawn Compact SeedQR never matched and the item could only be passed by Keep the words only.
+/// Owner: app
+#[test]
+fn a_compact_seedqr_copy_matches_its_scan() {
+    let view = TestView::device().with_cameras(vec![camera()]);
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy_with(&cx, &WITH_SEEDQR);
+    let _ = press_drawn(&mut state, &cx, false, own(Press::CopyCompact(true)));
+    scanned_code(&mut state, &cx, hex(ZEBRA_COMPACT));
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(
+        texts.iter().any(|t| t == "Word 1 differs from the seed"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "1 scans without a match"),
+        "{texts:?}"
+    );
+    scanned_code(&mut state, &cx, hex(BACON_COMPACT));
+    let (_, hits) = drawn(&state, &cx, false);
+    assert!(
+        !hits.contains(&own(Press::CopyScan)),
+        "the Compact SeedQR matched: its scan is not asked again"
+    );
+    // The words typed back too: both forms matched, the item is done.
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, &[WORD; 24].join(" "));
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.inner().rows()[1].done);
+}
+
+/// Invariant: A copy item done is done by what the current plan asks: once Change the plan adds a SeedQR copy of a seed whose words were checked, Copy seed by hand is to do again until the SeedQR's scan matches.
+/// Regression: The copy item kept the done mark of the plan it was checked under, so a SeedQR added later was never scanned or checked.
+/// Owner: app
+#[test]
+fn a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check() {
+    let view = TestView::device().with_cameras(vec![camera()]);
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy(&cx);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, &[WORD; 24].join(" "));
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.inner().rows()[1].done, "the words matched");
+
+    // Change the plan: the seed's place keeps its SeedQR too; Make the checklist.
+    let _ = press_bar(&mut state, &cx, FlowPress::Back);
+    let _ = press_drawn(&mut state, &cx, false, own(Press::ChangePlan));
+    for p in WITH_SEEDQR {
+        let _ = press_drawn(&mut state, &cx, false, board(p));
+    }
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let row = state.inner().rows()[1].clone();
+    assert_eq!(row.item, Item::Copy(0));
+    assert!(!row.done, "the SeedQR the plan added is not checked yet");
+
+    let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(0))));
+    scanned(&mut state, &cx, &seedqr_digits(WORD));
+    assert!(
+        state.inner().rows()[1].done,
+        "its scan matched: every form is checked"
+    );
+}
+
+/// The passphrase of the first test seed's key in [`with_passphrase`].
+const PASS: &str = "copied on paper";
+
+/// A two-key wallet (2 of 2) over the first test seed with the passphrase [`PASS`] and the second
+/// with none, both loaded: the plan puts the passphrase on paper apart from its seed.
+fn with_passphrase() -> crate::tests::Held {
+    use faraday_bip::bitcoin::bip32::DerivationPath;
+    use faraday_kernel::session::{WalletSource, WalletView};
+    let c = faraday_app_test::test_compute();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let seeds = faraday_testkit::test_seeds();
+    let fp0 = keys
+        .add_words_with(c, seeds[0].words, PASS, seeds[0].name, None)
+        .expect("a key");
+    let fp1 = keys
+        .add_words(c, seeds[1].words, seeds[1].name, None)
+        .expect("a key");
+    let path: DerivationPath = "m/48'/1'/0'/2'".parse().expect("a path");
+    let x0 = keys.xpub_at(c, 0, &path).expect("an xpub");
+    let x1 = keys.xpub_at(c, 1, &path).expect("an xpub");
+    let descriptor = format!(
+        "wsh(sortedmulti(2,[{fp0}/48h/1h/0h/2h]{x0}/<0;1>/*,[{fp1}/48h/1h/0h/2h]{x1}/<0;1>/*))"
+    );
+    let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
+    crate::tests::Held::of(
+        keys,
+        vec![WalletView {
+            id: faraday_kernel::WalletId::minted(0),
+            name: faraday_text::Text::of("Joint"),
+            policy,
+            source: WalletSource::Made,
+            checked: true,
+            network: faraday_bip::keys::Network::Testnet,
+        }],
+    )
+}
+
+/// A backup of [`with_passphrase`]'s wallet, its first seed's words checked by drawn presses,
+/// with its passphrase's item open.
+fn on_the_passphrase(cx: &Ctx<'_>) -> Run {
+    let mut state = on_the_copy(cx);
+    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
+    typed(&mut state, cx, &[WORD; 24].join(" "));
+    key(&mut state, cx, Key::Enter);
+    let _ = press_bar(&mut state, cx, FlowPress::Back);
+    let _ = press_drawn(
+        &mut state,
+        cx,
+        false,
+        own(Press::Open(Item::Passphrase(0))),
+    );
+    assert_eq!(
+        state.inner().open_copy(),
+        Some(crate::copy::Of::Passphrase(0))
+    );
+    state
+}
+
+/// Whether the page draws the passphrase.
+fn pass_drawn(state: &Run, cx: &Ctx<'_>) -> bool {
+    drawn(state, cx, false).0.iter().any(|t| t == PASS)
+}
+
+fn done(state: &Run, item: Item) -> bool {
+    state
+        .inner()
+        .rows()
+        .iter()
+        .any(|r| r.item == item && r.done)
+}
+
+/// Invariant: The passphrase on paper shows only once the device check answers Show the passphrase, and goes at Back and at a lock; one typed back that differs is refused, wiped and leaves the item to do.
+/// Regression: The passphrase was shown without the device check or kept after the item closed or the device locked, or a wrong passphrase marked the item done or stayed typed in the backup's state.
+/// Owner: app
+#[test]
+fn the_passphrase_shows_after_the_device_check_and_a_wrong_one_is_refused() {
+    let view = TestView::device();
+    let held = with_passphrase();
+    let cx = on(&view, &held);
+    let mut state = on_the_passphrase(&cx);
+    let fx = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
+    let [Out::Reveal(gate)] = fx.outs.as_slice() else {
+        panic!("Show the passphrase asks the device check");
+    };
+    let gate = *gate;
+    assert!(!pass_drawn(&state, &cx), "nothing shows before the answer");
+    answer(&mut state, &cx, gate);
+    assert!(pass_drawn(&state, &cx), "the answered press shows it");
+
+    // Back leaves the item and drops it.
+    let _ = press_bar(&mut state, &cx, FlowPress::Back);
+    assert!(!AtLock::holds(&state).typed, "leaving the item drops it");
+    let _ = press_drawn(
+        &mut state,
+        &cx,
+        false,
+        own(Press::Open(Item::Passphrase(0))),
+    );
+    assert!(!pass_drawn(&state, &cx));
+
+    // A passphrase that differs, compared by Check my copy's Continue.
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, "copied on papers");
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == EN.copy_check_passphrase_differs),
+        "{texts:?}"
+    );
+    assert!(!done(&state, Item::Passphrase(0)), "a wrong one is not done");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "the wrong passphrase is wiped"
+    );
+
+    // A lock with it on show.
+    show(&mut state, &cx);
+    assert!(pass_drawn(&state, &cx));
+    AtLock::at_lock(&mut state);
+    assert!(!AtLock::holds(&state).typed, "a lock drops the passphrase");
+}
+
+/// Invariant: The passphrase typed back that matches marks its item done, compared by Check my copy's Continue and by Enter alike, and nothing typed is kept.
+/// Regression: The passphrase's item could not be passed, or was passed by one of the two ways to compare only.
+/// Owner: app
+#[test]
+fn the_passphrase_typed_back_marks_its_item_done_by_continue_or_enter() {
+    let view = TestView::device();
+    let held = with_passphrase();
+    let cx = on(&view, &held);
+    for by_enter in [false, true] {
+        let mut state = on_the_passphrase(&cx);
+        let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+        typed(&mut state, &cx, PASS);
+        if by_enter {
+            key(&mut state, &cx, Key::Enter);
+        } else {
+            let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+        }
+        assert!(
+            done(&state, Item::Passphrase(0)),
+            "the matching passphrase marks the item done (Enter: {by_enter})"
+        );
+        assert!(!AtLock::holds(&state).typed, "nothing typed is kept");
+    }
+}
+
+/// Invariant: When a key that arrives puts an undone copy item before the open one, the open item closes and the seed it showed leaves the backup's state.
+/// Regression: The copy item closed by a key's arrival kept its seed on show in the backup's state, out of sight, until a lock.
+/// Owner: app
+#[test]
+fn a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed() {
+    use faraday_kernel::Feature;
+    use faraday_kernel::{Notice, session, shared};
+    let view = TestView::device();
+    let mut held = held("Savings", true, 0);
+    // The first seed's key goes; the second's copy item is opened and its seed shown.
+    let mut state = {
+        let cx = on(&view, &held);
+        let mut state = on_the_copy(&cx);
+        let _ = press_bar(&mut state, &cx, FlowPress::Back);
+        state
+    };
+    let first = faraday_testkit::test_seeds()[0];
+    held.keys_mut().remove(0);
+    {
+        let cx = on(&view, &held);
+        let gone = shared::Changed::Session(session::Changed::KeyGone(
+            faraday_kernel::KeyId::minted(0),
+        ));
+        let _ = <crate::BackUp as Feature>::notice(&mut state, &Notice::Shared(&gone), &cx);
+        assert!(!state.inner().rows().iter().any(|r| r.item == Item::Copy(0)));
+        let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(1))));
+        show(&mut state, &cx);
+        assert!(drawn(&state, &cx, false).0.iter().any(|t| t == "zebra"));
+        assert!(AtLock::holds(&state).typed);
+    }
+    // The first seed's key arrives again: its copy item comes before the open one.
+    assert!(
+        held.keys_mut()
+            .add_words(faraday_app_test::test_compute(), first.words, first.name, None)
+            .is_ok()
+    );
+    let cx = on(&view, &held);
+    let came = shared::Changed::Session(session::Changed::KeyCame(
+        faraday_kernel::KeyId::minted(0),
+    ));
+    let _ = <crate::BackUp as Feature>::notice(&mut state, &Notice::Shared(&came), &cx);
+    assert!(state.inner().rows().iter().any(|r| r.item == Item::Copy(0)));
+    assert_eq!(state.inner().open_copy(), None, "the open item closed");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "nothing of the second seed is kept"
+    );
 }
 
 /// Invariant: With a camera listed, a SeedQR copy is checked by Scan my copy: a scan of another seed names the first word that differs and counts the scans without a match, and the item is done only once the typed words and the scan have both matched.
@@ -412,8 +741,4 @@ fn a_match_with_two_copies_asks_which_copy_it_was() {
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyWhich(1)));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
-    assert!(
-        state.inner().marks().which.contains(&(0, 1)),
-        "the answer is kept"
-    );
 }

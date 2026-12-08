@@ -812,7 +812,7 @@ HAND_WRITTEN_AT_LOCK = {
         "explore/shown.rs:Shown": "`holds` reads whether any eye is open (`any()`); `hide` and the lock both drop every secret held (`clear()`, each `Held` wiping as it drops); its fields are secrets of types with no `AtLock` of their own",
     },
     "faraday_backup": {
-        "copy.rs:Copy": "`hide` drops what is on show (the words and the SeedQR) but keeps what is typed, and hides the typed check through its own `AtLock`: a rule across fields a derive's marks cannot say; the lock drops all (`put_away`)",
+        "copy.rs:Copy": "`hide` closes the reveal part and drops what it showed (the words, the passphrase, the SeedQR) but keeps what is typed, and hides the typed check through its own `AtLock`: a rule across fields a derive's marks cannot say; the lock drops all and the part's ask, keeping the part's count so no later ask has an earlier one's gate (`put_away`)",
         "state.rs:Lost": "a generic cell over any `T` (no `AtLock` bound): it is the field type that says session while `up` and puts `value` back to `fresh()`; its own fields are not states to mark",
         "codex32/mod.rs:Strings": "`hide` puts the string away and, only when nothing is typed, returns to the list (`list()`: resets `at`, `found` and the skip caution): a condition across `typed` and the view fields; the lock rebuilds it by `Strings::new(seed)`, which keeps `seed`",
     },
@@ -1200,7 +1200,7 @@ K9_RULES = {
     "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, or the pill atom's `draw`, an outlined label that takes no press: a fact is a tag",
     "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
     "g": "reveal-outside: the device check's answer named `Cleared`, or a `reveal::Answer` made (`Answer::cleared`), in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer` and only a composite or root makes one",
-    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
+    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, a `RevealModel` built, or a secret drawn by hand (`Shown::secret` anywhere but a field's own `text`, which holds what is typed), in a feature crate: a secret is masked and shown by the reveal part's drawing (`faraday_present::reveal::block`, `qr_block`, the kit's `Block::Reveal`)",
     "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
@@ -1217,6 +1217,7 @@ K9_KIND = {"a": "missing component", "b": "missing component", "c": "not templat
 # the press. d and e: `#[cfg(test)]` code, which the reader drops. f: the kit and core, which own
 # the spelling. g and h read the crates whose role is `feature` (or `owner`) alone: the kernel, the
 # present crate, the parts, the composites that route the answer and the products are none of them;
+# h counts a `Shown::secret` but a field's `text` (a typed secret is the field's, and the pass field's);
 # g leaves out `faraday-devices`, the device check that answers, and `faraday-vaults`, the vault
 # composite that routes its own gates. i and j read the app layer but `faraday-present`, whose
 # `confirm` and `vault_keys` own the sheet and the rows. Doc comments are not read.
@@ -1574,6 +1575,12 @@ def _k9_gh(c, sfs):
             if t.kind == "id" and t.text == "MASK":
                 out.append(("h0", f"{sf.where}:{t.line}"))
             if t.kind in ("str", "chr") and any(b in t.text for b in K9_BULLETS):
+                out.append(("h", f"{sf.where}:{t.line}"))
+            # `Shown::secret(..)` drawn as a fact's value or a row's: a secret shown by hand, outside
+            # the reveal part. A field's `text: Shown::secret(..)` is what is typed, not shown.
+            if _seq(toks, i, ("Shown", "::", "secret")) and not (
+                i >= 2 and toks[i - 1].text == ":" and toks[i - 2].text == "text"
+            ):
                 out.append(("h", f"{sf.where}:{t.line}"))
             if t.kind == "id" and t.text in model and i + 1 < len(toks) and (
                 toks[i + 1].text == "{" or (toks[i + 1].text == "::" and i + 2 < len(toks) and toks[i + 2].text == "new")
