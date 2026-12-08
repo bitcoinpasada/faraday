@@ -62,7 +62,7 @@ impl DiskSticks {
         opened.map_err(|_| Failure::Gone)?;
         let (send, answers) = mpsc::channel();
         std::thread::Builder::new()
-            .name(String::from("disk-answers"))
+            .name(String::from("disk-answers")) // public text: a thread's name
             .spawn(move || {
                 let mut open = false;
                 while let Ok(Some((seq, frame))) = proto::receive(&mut rx) {

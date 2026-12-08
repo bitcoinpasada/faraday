@@ -193,7 +193,7 @@ impl StepFlow for BackUp {
                 if let Some(Item::Codex32(i)) = item {
                     match self.c32_onward(i) {
                         C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
-                        C32Onward::String => {
+                        C32Onward::Typed => {
                             self.c32_next(cx);
                             return Ok(FlowFx::<BackUp>::none());
                         }
@@ -673,11 +673,11 @@ impl BackUp {
             return FlowFx::<BackUp>::none();
         }
         let change = PlanChange::Save(Box::new(PlanSave {
-            wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
+            wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()), // public text: a place's name and the plan's public text
             policy: wallet.policy.clone(),
             held: Vec::new(),
             shape: self.shape().clone(),
-            medium: String::from(self.medium_noun(cx.view.facts.medium)),
+            medium: String::from(self.medium_noun(cx.view.facts.medium)), // public text: a place's name and the plan's public text
             answers: self.answers().clone(),
             names: self.names().to_vec(),
             notes: None,
