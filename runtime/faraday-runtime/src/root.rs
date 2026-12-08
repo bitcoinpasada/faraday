@@ -147,6 +147,17 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// A vault file's line in Files asks the vault owner for the vault on that file
+    /// (`Top::VaultFile`): the messages that show the vault pages and give the vault owner the
+    /// ask, in order. Default none: the ask is dropped.
+    fn vault_file(
+        &self,
+        _file: faraday_kernel::FileId,
+        _name: faraday_kernel::feature::UnlockName,
+        _ask: faraday_kernel::feature::VaultAsk,
+    ) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The messages that keep the app in step with what stands now (the window, the page and
     /// the step on show) after an event's messages are all dispatched and before the frame is
     /// drawn (an open guide follows the page, 06 section 4.4). Worked out from the states and

@@ -4,6 +4,7 @@
 //! parent's to route.
 
 use faraday_kernel::session::{FileKind, FileView, Found, WaitingItem};
+use faraday_kernel::vaults::FileIs;
 use faraday_kernel::{FileId, Public, View};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -51,6 +52,15 @@ pub enum Offer {
     BackUp(FileId),
     /// Make a wallet of the seed the file makes (the Inbox panel's Make it a wallet).
     MakeWallet(FileId),
+    /// Unlock the vault file: the vault owner's Unlock on it.
+    Unlock(FileId),
+    /// View the contents of the vault open from the file.
+    ViewContents(FileId),
+    /// Load the wallets of the vault open from the file with their keys: how many of its wallets
+    /// chosen to load at unlock the session lacks, which the line counts.
+    LoadWithKeys(FileId, u16),
+    /// Lock, on an open vault's file: the app's Lock, which seals every open vault.
+    Lock(FileId),
 }
 
 impl Offer {
@@ -75,7 +85,11 @@ impl Offer {
             | Offer::AddToVault(f)
             | Offer::ShowQr(f)
             | Offer::BackUp(f)
-            | Offer::MakeWallet(f) => Some(f),
+            | Offer::MakeWallet(f)
+            | Offer::Unlock(f)
+            | Offer::ViewContents(f)
+            | Offer::LoadWithKeys(f, _)
+            | Offer::Lock(f) => Some(f),
             Offer::RestoreShares => None,
         }
     }
@@ -93,7 +107,11 @@ impl Offer {
             | Offer::CheckSigner(_)
             | Offer::CheckAddress(_)
             | Offer::ReadWallet(_)
-            | Offer::LoadWallet(_) => true,
+            | Offer::LoadWallet(_)
+            | Offer::Unlock(_)
+            | Offer::ViewContents(_)
+            | Offer::LoadWithKeys(..)
+            | Offer::Lock(_) => true,
             Offer::SpendFromBackup(_)
             | Offer::UseKey(_)
             | Offer::LoadKey(_)
@@ -134,6 +152,11 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::ShowQr(_) => Text::of(EN.show_as_qr),
         Offer::BackUp(_) => Text::of(EN.backups_back_up),
         Offer::MakeWallet(_) => Text::of(EN.inbox_panel_make_wallet),
+        Offer::Unlock(_) => Text::of(EN.inbox_actions_unlock),
+        Offer::ViewContents(_) => Text::of(EN.vault_view_contents),
+        Offer::LoadWithKeys(_, 1) => Text::of(EN.vault_load_wallet_keys),
+        Offer::LoadWithKeys(_, n) => Text::fill(EN.vault_load_wallets, &[&n.to_string()]),
+        Offer::Lock(_) => Text::of(EN.vault_lock),
     }
 }
 
@@ -214,8 +237,8 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
             .collect(),
         FileKind::KruxCode => vec![Offer::OpenCode(id)],
         FileKind::CoreWallet => vec![Offer::ReadWallet(id)],
-        FileKind::Vault
-        | FileKind::Sheet
+        FileKind::Vault => vault(view, id),
+        FileKind::Sheet
         | FileKind::Entries
         | FileKind::EfiImage
         | FileKind::Kdbx
@@ -223,6 +246,24 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         | FileKind::Pdf
         | FileKind::Gpg
         | FileKind::Other => Vec::new(),
+    }
+}
+
+/// A vault file, in `main`'s order, as the vault owner reads it (`vaults::Read::file_is`, which
+/// compares only): Unlock while no vault open now came from it and no stick is in (Unlock refuses
+/// a stick in the way); while one did, View contents, Load wallet with keys while that vault keeps
+/// a wallet chosen to load at unlock that the session lacks, counted, and Lock.
+fn vault(view: &View<'_>, id: FileId) -> Vec<Offer> {
+    match view.vaults.file_is(id) {
+        FileIs::Locked => (!view.facts.stick_in())
+            .then_some(Offer::Unlock(id))
+            .into_iter()
+            .collect(),
+        FileIs::Open { unloaded } => [Offer::ViewContents(id)]
+            .into_iter()
+            .chain((unloaded > 0).then_some(Offer::LoadWithKeys(id, unloaded)))
+            .chain([Offer::Lock(id)])
+            .collect(),
     }
 }
 

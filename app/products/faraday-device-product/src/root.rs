@@ -342,6 +342,20 @@ impl Root for Device {
         ))))
     }
 
+    /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
+    /// that file as asked.
+    fn vault_file(
+        &self,
+        file: faraday_kernel::FileId,
+        name: UnlockName,
+        ask: faraday_kernel::feature::VaultAsk,
+    ) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::FileAsked(file, name, ask)),
+        ]
+    }
+
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
     /// puts on Set the time.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
