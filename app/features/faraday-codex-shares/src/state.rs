@@ -27,6 +27,13 @@ impl State {
         self.open
     }
 
+    /// Whether the dice column stands: the worksheet is up and the key is made by dice, so the
+    /// column keeps the supporting pane's place and the guide is the sheet there.
+    #[must_use]
+    pub fn keeps_pane(&self) -> bool {
+        self.open && self.make.way() == crate::types::Way::Dice && self.make.front().is_some()
+    }
+
     /// The card before the open one, where Back goes: none on the first card, and none once the
     /// key is loaded (the Made card is the end).
     #[must_use]

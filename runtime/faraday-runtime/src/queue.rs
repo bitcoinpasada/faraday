@@ -132,6 +132,10 @@ impl<R: Root> Queue<R> {
     }
 }
 
+/// How many times the root's follows are asked after one event's messages: a follow that is
+/// answered with another is not a loop the runtime runs without end.
+const FOLLOW_ROUNDS: usize = 3;
+
 impl<R: Root> Runtime<R> {
     /// §2.1: the event becomes messages, which are dispatched first in first out; the orders
     /// and asks come back in the order made, with `Order::Clean` when the marker changed, and a
@@ -146,6 +150,15 @@ impl<R: Root> Runtime<R> {
         self.marks.clear();
         begin(self);
         self.drain();
+        // The root's follows (the open guide moves with the page and the window) are worked out
+        // from what stands after the event's messages, and dispatched before any frame is drawn.
+        // A follow that changes nothing ends the loop.
+        for _ in 0..FOLLOW_ROUNDS {
+            if !self.follow_root() {
+                break;
+            }
+            self.drain();
+        }
         self.draw_after();
         if let Some(clean) = self.clean_marker() {
             self.out.push(clean);

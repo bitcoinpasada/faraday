@@ -145,6 +145,9 @@ impl Record {
 mod tests {
     use super::*;
 
+    /// Invariant: The Pi's boot card is recorded with the kernel's disk sequence number, and only a card of that number is the boot disk.
+    /// Regression: The boot record keeps the card's partition name alone, so any card put into the slot later is taken for the boot card (main 0ec857cce).
+    /// Owner: domain
     #[test]
     fn the_pis_card_is_recorded_with_its_number() {
         let r = Record::card("/dev/mmcblk0p2\n", "5\n");
@@ -153,6 +156,9 @@ mod tests {
         assert!(!r.is_boot_disk(["mmcblk0p2"], "6"));
     }
 
+    /// Invariant: A boot card whose disk sequence number cannot be read is recorded with no number.
+    /// Regression: An unreadable number is written into the record as read, so the record names a number no card has.
+    /// Owner: domain
     #[test]
     fn a_card_whose_number_cannot_be_read_is_recorded_without_one() {
         assert_eq!(
@@ -165,6 +171,9 @@ mod tests {
         );
     }
 
+    /// Invariant: Only the Pi's own card is recorded with a sequence number, and any other boot medium waits.
+    /// Regression: A boot stick's record is overwritten as a card's.
+    /// Owner: domain
     #[test]
     fn only_the_pis_own_card_is_recorded_this_way() {
         assert_eq!(Record::card("layout\n", "5"), Record::Waiting);

@@ -158,6 +158,14 @@ impl Root for Device {
         let set_time = app.frame().sheets().is_empty()
             && matches!(app.frame().nav().shown(), Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
+        // The guide's keys (06 section 4.4): the sheet over the page takes keys first; the pane
+        // beside it takes Find's typing only once Find was pressed, so a field of the page that
+        // holds the focus keeps its own typing, and Escape and the back key put it away.
+        if let Some(msg) =
+            faraday_device::frame::guide_keys(app.device(), app.frame().sheets(), input)
+        {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         match input {
             Input::Key(Key::Char(c)) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
@@ -227,6 +235,19 @@ impl Root for Device {
             | F::Gone { .. }
             | F::Trust { .. } => devices(fact.into()),
         }
+    }
+
+    /// An open guide follows the page, the step and the window (06 section 4.4): the one place
+    /// it is worked out is `faraday_device::frame::guide_place`, which the ? reads too.
+    fn follows(&self, tops: &Tops<'_, Self>, view: &View<'_>) -> Vec<Addr<Self>> {
+        let Some(app) = tops.app() else {
+            return Vec::new();
+        };
+        let (key, free) = crate::present::guide_spot(app, app.frame().nav().shown());
+        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
+            .map(|m| Addr::App(Msg::Device(m)))
+            .into_iter()
+            .collect()
     }
 
     /// A mode change shows the Lock sheet, which asks first.

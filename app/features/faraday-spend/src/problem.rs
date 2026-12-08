@@ -89,6 +89,8 @@ pub enum Cause {
     PrevUnread(usize),
     /// An input states an output its previous transaction does not have.
     PrevFalse(usize),
+    /// A file is no transaction an input spends as a previous one: its name.
+    PreviousNotSpent(String),
     /// The nonce check holds the spend.
     NonceHeld,
     /// Not enough signatures to finish.
