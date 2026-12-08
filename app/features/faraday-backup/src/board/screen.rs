@@ -217,7 +217,7 @@ fn place<'s>(
     PlaceModel {
         name: Shown::plain(&c.name),
         rename: (naming.open && !v.locked && naming.field.is_none_or(|(p, _)| p != c.p))
-            .then(|| FlowPress::Own(Press::Rename(c.p))),
+            .then_some(FlowPress::Own(Press::Rename(c.p))),
         field: naming
             .field
             .filter(|(p, _)| *p == c.p)

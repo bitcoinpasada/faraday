@@ -83,6 +83,21 @@ impl Feature for Device {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+            // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
+            // mode change's sheet is its own question and stays.
+            Msg::StickPulled => {
+                if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                    && state.power.mode_change().is_none()
+                {
+                    Self::update(
+                        state,
+                        Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
@@ -795,9 +810,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
-        // `main` took the person back to the page saved on the visit or unlocked a vault sealed
-        // for it; no page or vault is kept here, so nothing waits for the pull.
-        F::Pulled => Route::Drop,
+        // `main` also took the person back to the page saved on the visit and unlocked a vault
+        // sealed for it; no page or vault is kept here (the Open line of the manifest).
+        F::Pulled => Route::To(Msg::StickPulled),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
         F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(

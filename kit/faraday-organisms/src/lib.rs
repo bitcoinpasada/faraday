@@ -19,6 +19,7 @@ pub mod session_pane;
 pub mod sheet;
 pub mod snackbar;
 pub mod string_boxes;
+pub mod table;
 pub mod target;
 pub mod tooltip;
 pub mod viewfinder;
@@ -30,6 +31,7 @@ pub use faraday_atoms::{
     fp_text, grouped, short, thousands,
 };
 
+pub use crate::table::{TableColumn, TableModel, TableRow};
 pub use faraday_atoms::button::{ButtonModel, Look};
 pub use faraday_atoms::field::{FieldEdit, FieldModel, KeyFn, KeyKind, Place};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};

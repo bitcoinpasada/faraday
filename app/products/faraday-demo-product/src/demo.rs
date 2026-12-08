@@ -160,6 +160,8 @@ impl Root for Demo {
             && matches!(shown, Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
         match input {
+            // The window gained or lost the keyboard: the focus border follows.
+            Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),
             Input::Key(Key::Char(c)) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
             }
@@ -209,6 +211,10 @@ impl Root for Demo {
             Stream::Devices(fact) => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
                 fact.into(),
             )))),
+            // A file dragged over the window edges the app's frame.
+            Stream::Host(faraday_port::event::HostFact::Hovered(on)) => {
+                Some(Addr::App(Msg::file_dragged(on)))
+            }
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => None,
         }
     }
@@ -258,6 +264,14 @@ impl Root for Demo {
         Some(Addr::App(Msg::Device(faraday_device::Msg::AreaAsked(
             faraday_device::Area::Vaults(ticket),
             faraday_device::Ask::Scan(scan),
+        ))))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
         ))))
     }
 

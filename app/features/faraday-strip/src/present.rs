@@ -147,7 +147,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             state.menu() == Some(Menu::Size),
         )
     };
-    let menu = match state.menu() {
+    let menu = match state.menu_drawn() {
         Some(Menu::Size) => names
             .iter()
             .enumerate()
@@ -190,9 +190,22 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
         size: size(Shown::made(Text::fill(s.host_size, &[current]))),
         size_short: size(Shown::plain(s.host_size_short)),
         menu,
-        menu_at_fold: state.menu() == Some(Menu::Sticks),
+        menu_at_fold: state.menu_drawn() == Some(Menu::Sticks),
         scroll: state.scroll(),
         pan: Press::Scroll,
+        scroll_key: state.scrolled(),
+        focus: state.focused(),
+        drop: state.dragged(),
+        menu_open: matches!(state.menu(), Some(Menu::Size | Menu::Sticks)),
+        menu_away: match state.menu() {
+            Some(menu @ (Menu::Size | Menu::Sticks)) => {
+                match gate(state, view, Press::Menu(menu)) {
+                    Offered::Yes(p) => Some(p),
+                    _ => None,
+                }
+            }
+            _ => None,
+        },
     }
 }
 

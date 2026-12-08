@@ -2,9 +2,10 @@
 //! the key's term, the clock, a small text and the names a key's files take. Nothing here
 //! holds a secret; the packets are `faraday-pgp`'s.
 
-use faraday_kernel::Public;
+use faraday_kernel::{Keep, Public, SecretOut};
 use faraday_keys::vault::{GpgFacts, RecordView, gpg_field};
 use faraday_port::Text;
+use faraday_strings::EN;
 
 /// A new key's term in years, as `gpg --quick-generate-key` makes it with no expiry given.
 pub const DEFAULT_YEARS: u32 = 3;
@@ -130,4 +131,37 @@ pub fn file_stem(user_id: &str, fp: &[u8; 20]) -> Text {
         out.push_str(&tail);
         out
     }
+}
+
+/// The name a revocation certificate goes out under, `{name}-{FPR}.rev`: GnuPG's name for
+/// `openpgp-revocs.d/<FPR>.rev` with the user ID's name before it (`main`'s `rev_name`).
+pub fn rev_name(user_id: &str, fp: &[u8; 20]) -> Text {
+    let name = user_id.split('<').next().unwrap_or(user_id).trim();
+    let name: Text = name
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let name = name.trim_matches('-');
+    let fpr = upper_hex(fp);
+    if name.is_empty() {
+        Text::fill("{}.rev", &[&fpr])
+    } else {
+        Text::fill("{}-{}.rev", &[name, &fpr])
+    }
+}
+
+/// The revocation certificate as a file for the Secret out sheet, named `{name}-{FPR}.rev`:
+/// whoever has it can revoke the key, so it goes out only through the sheet's warning, and it is
+/// in the vault already (`Keep::None`).
+pub fn revocation_out(user_id: &str, fp: &[u8; 20], file: &str) -> Box<SecretOut> {
+    let name = rev_name(user_id, fp);
+    let mut out = SecretOut::new(
+        name.as_str(),
+        faraday_port::bytes::Bytes::new(file.as_bytes().to_vec()),
+        EN.gpg_gpg_revocation,
+        EN.gpg_revocation_warning,
+    );
+    out.keep = Keep::None;
+    Box::new(out)
 }

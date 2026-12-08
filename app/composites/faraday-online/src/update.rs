@@ -212,6 +212,10 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
+        // Back over the open Secret out sheet is its Cancel: the page stays.
+        None if state.device().secrets_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
+        }
         None => {
             let left = state.parts().2.nav_mut().back();
             left_settings(left, state)
@@ -232,6 +236,13 @@ fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
         }
         _ => Effects::none(),
     };
+    // A page left for another: the Secret out sheet it offered goes with it, secret and all.
+    let secrets = match left {
+        Some(page) if page != shown => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
+        _ => Effects::none(),
+    };
     let fx = match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
@@ -248,7 +259,7 @@ fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
         }
         _ => Effects::none(),
     };
-    fx.and(sweep)
+    fx.and(sweep).and(secrets)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own
