@@ -70,21 +70,13 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Field => {
             state.on_passphrase = false;
             state.grid_pressed = true;
-            let _ = pass::update(
-                &mut state.pass,
-                pass::Msg::Focus(pass::Which::First),
-                cx,
-            );
+            let _ = pass::update(&mut state.pass, pass::Msg::Focus(pass::Which::First), cx);
             Effects::none()
         }
         Press::Passphrase => {
             state.on_passphrase = !(state.on_passphrase && !state.pass.on_again());
             state.grid_pressed = !state.on_passphrase;
-            let _ = pass::update(
-                &mut state.pass,
-                pass::Msg::Focus(pass::Which::First),
-                cx,
-            );
+            let _ = pass::update(&mut state.pass, pass::Msg::Focus(pass::Which::First), cx);
             Effects::none()
         }
         Press::Words(typed) => {

@@ -52,19 +52,24 @@ impl<'s> Hands<'s, Press> for Body<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Body::Decode(m) => {
-                <faraday_decode::Decode as faraday_present::Present>::aids(m, view, show).lifted(Press::Decode)
+                <faraday_decode::Decode as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Decode)
             }
             Body::NonceCheck(m) => {
-                <faraday_decode::NonceFlow as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Nonce)
+                <faraday_decode::NonceFlow as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Nonce)
             }
             Body::SignerCheck(m) => {
-                <faraday_decode::SignerFlow as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Signer)
+                <faraday_decode::SignerFlow as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Signer)
             }
             Body::Spend(m) => {
-                <faraday_spend::Spend as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Spend)
+                <faraday_spend::Spend as faraday_present::Present>::aids(&**m, view, show)
+                    .lifted(Press::Spend)
             }
             Body::Message(m) | Body::CheckMessage(m) => {
-                <faraday_messages::Messages as faraday_present::Present>::aids(m, view, show).lifted(Press::Messages)
+                <faraday_messages::Messages as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Messages)
             }
         }
     }

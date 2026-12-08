@@ -150,14 +150,15 @@ impl<'s> Hands<'s, Press> for Body<'s> {
             // The Check page is the area's own menu page, no feature's.
             Body::Check(m) => Aids::of_no_page(&m.page),
             Body::SeedCheck(m) | Body::MultisigCheck(m) => {
-                <faraday_seed_checks::SeedChecks as faraday_present::Present>::aids(m, view, show).lifted(Press::SeedChecks)
+                <faraday_seed_checks::SeedChecks as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::SeedChecks)
             }
         }
     }
 }
 
 impl<'s> Hands<'s, Press> for Over<'s> {
-    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             // Check a backup's forms are a dialog of the area's own.
             Over::Backups(dialog) => Aids::of_no_page(&**dialog),

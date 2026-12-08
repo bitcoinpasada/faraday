@@ -453,7 +453,8 @@ impl<'s> Hands<'s, Press> for Body<'s> {
         match self {
             Body::Device(body) => body.aids(view, show).lifted(Press::Device),
             Body::Transfer(model) => {
-                <faraday_transfer::Transfer as faraday_present::Present>::aids(model, view, show).lifted(Press::Transfer)
+                <faraday_transfer::Transfer as faraday_present::Present>::aids(model, view, show)
+                    .lifted(Press::Transfer)
             }
             // The failed self-test stands in place of every page and offers no aid.
             Body::SelfTestFailed(model) => Aids::of_no_page(model),
@@ -467,17 +468,19 @@ impl<'s> Hands<'s, Press> for Over<'s> {
             Over::Device(sheet) => sheet.aids(view, show).lifted(Press::Device),
             // The strip holds the aids of what is on show and hands none of its own.
             Over::Strip(model) => Aids::of_no_page(&**model),
-            Over::Frame(FrameSheetModel::Power(model)) => {
+            Over::Frame(faraday_device::frame::FrameSheetModel::Power(model)) => {
                 <faraday_power::Power as faraday_present::Present>::aids(model, view, show)
-                    .lifted(|p| device_press(faraday_device::Press::Power(p)))
+                    .lifted(|p| Press::Device(faraday_device::Press::Power(p)))
             }
-            Over::Frame(FrameSheetModel::Devices(model)) => {
+            Over::Frame(faraday_device::frame::FrameSheetModel::Devices(model)) => {
                 <faraday_devices::Devices as faraday_present::Present>::aids(model, view, show)
-                    .lifted(|p| device_press(faraday_device::Press::Devices(p)))
+                    .lifted(|p| Press::Device(faraday_device::Press::Devices(p)))
             }
-            Over::Frame(FrameSheetModel::Guide(model)) => {
-                <faraday_guide_sheet::GuideSheet as faraday_present::Present>::aids(model, view, show)
-                    .lifted(|p| device_press(faraday_device::Press::Guide(p)))
+            Over::Frame(faraday_device::frame::FrameSheetModel::Guide(model)) => {
+                <faraday_guide_sheet::GuideSheet as faraday_present::Present>::aids(
+                    model, view, show,
+                )
+                .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
             }
         }
     }

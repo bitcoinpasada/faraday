@@ -133,13 +133,16 @@ impl<'s> Hands<'s, Press> for Body<'s> {
             // The catalog is the area's own menu page, no feature's.
             Body::Catalog(m) => Aids::of_no_page(&m.page),
             Body::Tools(m) => {
-                <faraday_calculators::Calculators as faraday_present::Present>::aids(m, view, show).lifted(Press::Calculators)
+                <faraday_calculators::Calculators as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Calculators)
             }
             Body::Lightning(m) | Body::Invoice(m) => {
-                <faraday_lightning::Lightning as faraday_present::Present>::aids(m, view, show).lifted(Press::Lightning)
+                <faraday_lightning::Lightning as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Lightning)
             }
             Body::OtsCheck(m) => {
-                <faraday_ots_check::OtsCheck as faraday_present::Present>::aids(m, view, show).lifted(Press::OtsCheck)
+                <faraday_ots_check::OtsCheck as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::OtsCheck)
             }
         }
     }

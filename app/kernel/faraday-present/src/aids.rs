@@ -9,7 +9,6 @@
 use faraday_kernel::{Show, View};
 use faraday_organisms::{Offered, Pressed, Shown};
 
-
 /// One button a page hands the strip: the flow template's, so a step flow's model carries it.
 pub use faraday_templates::flow::Aid;
 

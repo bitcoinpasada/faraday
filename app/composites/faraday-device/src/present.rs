@@ -220,9 +220,8 @@ fn signing_anchor(page: faraday_signing_area::Page) -> Anchor {
 impl<'s> Hands<'s, Press> for Body<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
-            Body::Home(m) => {
-                <faraday_home::Home as faraday_present::Present>::aids(m, view, show).lifted(Press::Home)
-            }
+            Body::Home(m) => <faraday_home::Home as faraday_present::Present>::aids(m, view, show)
+                .lifted(Press::Home),
             Body::Keys(body) => body.aids(view, show).lifted(Press::Keys),
             Body::Wallets(body) => body.aids(view, show).lifted(Press::Wallets),
             Body::Signing(body) => body.aids(view, show).lifted(Press::Signing),
@@ -246,7 +245,8 @@ impl<'s> Hands<'s, Press> for Over<'s> {
             Over::Published(dialog) => Aids::of_no_page(dialog),
             Over::Secrets(dialog) => Aids::of_no_page(&**dialog),
             Over::Scan(model) => {
-                <faraday_scan::Scan as faraday_present::Present>::aids(model, view, show).lifted(Press::Scan)
+                <faraday_scan::Scan as faraday_present::Present>::aids(model, view, show)
+                    .lifted(Press::Scan)
             }
         }
     }

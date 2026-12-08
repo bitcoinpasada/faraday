@@ -79,9 +79,8 @@ impl<'s> Hands<'s, Press> for Body<'s> {
             Body::KeyGen(m) => {
                 <KeyGen as faraday_present::Present>::aids(m, view, show).lifted(Press::KeyGen)
             }
-            Body::Randomness(m) => {
-                <Randomness as faraday_present::Present>::aids(m, view, show).lifted(Press::Randomness)
-            }
+            Body::Randomness(m) => <Randomness as faraday_present::Present>::aids(m, view, show)
+                .lifted(Press::Randomness),
             Body::Entry(m) => {
                 <AddKey as faraday_present::Present>::aids(m, view, show).lifted(Press::AddKey)
             }
@@ -104,11 +103,11 @@ impl<'s> Hands<'s, Press> for Body<'s> {
 impl<'s> Hands<'s, Press> for Over<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
-            Over::CodexShares(m) => {
-                <CodexShares as faraday_present::Present>::aids(m, view, show).lifted(Press::CodexShares)
-            }
+            Over::CodexShares(m) => <CodexShares as faraday_present::Present>::aids(m, view, show)
+                .lifted(Press::CodexShares),
             Over::SecureBoot(m) => {
-                <faraday_secure_boot::SecureBoot as faraday_present::Present>::aids(m, view, show).lifted(Press::SecureBoot)
+                <faraday_secure_boot::SecureBoot as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::SecureBoot)
             }
         }
     }

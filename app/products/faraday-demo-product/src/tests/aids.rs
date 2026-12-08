@@ -278,7 +278,9 @@ fn a_pages_aid_leaves_the_strip_with_a_lock() {
     assert!(
         !run.on_screen_where(|p| matches!(
             p,
-            Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(_)))
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
+                _
+            )))
         )),
         "the lock took the page away"
     );
