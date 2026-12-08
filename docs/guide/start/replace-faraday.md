@@ -1,7 +1,6 @@
 # Replacing Faraday on a stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## What it does
 

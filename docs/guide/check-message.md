@@ -1,7 +1,6 @@
 # Check a signed message
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `CheckMessage`
 **Key:** check-message
 

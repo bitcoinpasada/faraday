@@ -11,7 +11,11 @@ reader and `gen.py`'s `row_actions`, never from the Markdown `gen.py`
 writes. A row's Verified by cell is its actions' `checked` fields; the row
 passes when one of its actions names a cross-check area (`crosscheck`), a
 vectors folder the cross-check reads (`tools/crosscheck/stamp.py`'s
-`VECTORS`) or a test file that exists (`tests`). A row with `no_action`
+`VECTORS`) or a test file that exists (`tests`). A row whose actions name
+no check on `next` passes on the tests of their `[action.on_main]` tables:
+their code is on `main`, MG10 (`check.py check`) holds each such test at the
+tag, and `check.py release` refuses any `on_main` table before a release
+(docs/spec/10-migration.md §8). A row with `no_action`
 describes work not built, or work that computes nothing of its own, and
 names no check by rule. Every cross-check area (`tools/crosscheck/area_*.py`)
 and every folder of `tools/vectors/` is named by a row's actions, or the
@@ -39,6 +43,13 @@ sys.path.insert(0, str(ROOT / "tools" / "crosscheck"))
 import check  # noqa: E402  the manifest's reader
 import gen  # noqa: E402  which actions a row describes
 import stamp  # noqa: E402  the vectors the cross-check reads
+
+
+def main_tests_of(data, row):
+    """The tests on `main` the row's actions name in their `[action.on_main]` tables (10 §8)."""
+    return {t for a in gen.row_actions(data, row)
+            for t in check.as_list((a.get("on_main") if isinstance(a.get("on_main"), dict) else {})
+                                   .get("tests"))}
 
 
 def checks_of(data, row):
@@ -84,7 +95,8 @@ def problems(root, data, vectors_read):
         if row.get("no_action"):
             continue
         files = {t.split("::")[0] for t in tests}
-        if not (areas or vectors & set(vectors_read) or any((root / f).is_file() for f in files)):
+        if not (areas or vectors & set(vectors_read) or any((root / f).is_file() for f in files)
+                or main_tests_of(data, row)):
             out.append(f"row {rid}: its Verified by names no cross-check area, no vectors folder "
                        "the cross-check reads and no test file that exists")
     present = {p.name[5:-3] for p in (root / "tools" / "crosscheck").glob("area_*.py")}

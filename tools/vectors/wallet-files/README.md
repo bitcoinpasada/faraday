@@ -17,7 +17,7 @@ path in the repository.
 | `liana/` | <https://github.com/wizardsardine/liana> | `dabad663dd634cdb87166f6333f5da525898606e` | 2026-11-03 | BSD-3-Clause (`LICENCE`) |
 
 The files Sparrow and BlueWallet publish are in
-`faraday/faraday-core/tests/vectors/interop/` (its README has the table of
+`tools/vectors/interop/` (its README has the table of
 their commits and SHA-256); their licences, Apache-2.0 and MIT, are
 `sparrow/LICENSE` and `bluewallet/LICENSE` here.
 

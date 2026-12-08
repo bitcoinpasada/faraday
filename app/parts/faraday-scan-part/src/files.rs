@@ -388,7 +388,7 @@ fn signed_message(text: &str) -> Option<faraday_psbt::message::SignedText> {
 
 /// Whether an Inbox file is an EFI image, by its name.
 fn is_image(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".efi")
+    name.to_ascii_lowercase().ends_with(".efi") // public text: a file name
 }
 
 /// Costs a parse of a PSBT, and for text a few passes over it and a check of each line, each

@@ -1,7 +1,6 @@
 # Starter: Appearance
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Appearance`
 **Key:** starter-appearance
 

@@ -230,7 +230,7 @@ fn taken(
         .find(|f| f.id == id)
         .map_or_else(Text::default, |f| f.name.duplicate());
     let from = Source::File(name);
-    let text = String::from_utf8_lossy(bytes.expose());
+    let text = faraday_text::Text::from_utf8_lossy(bytes.expose());
     if state.tool() == Tool::ConvertKey {
         let keys = if is_key {
             faraday_secrets::read_keys(&text)
@@ -238,7 +238,7 @@ fn taken(
             Vec::new()
         };
         let several = keys.len() > 1;
-        let one = (keys.len() == 1).then(|| bare_xpub(&keys[0]).to_owned());
+        let one = (keys.len() == 1).then(|| bare_xpub(&keys[0]).to_owned()); // public text: an xpub
         state.set_file_keys(if several { keys } else { Vec::new() });
         if several {
             // A key pressed among them came from this file.
@@ -308,14 +308,14 @@ fn field(state: &mut Calculators, m: FieldMsg, cx: &Ctx<'_>) -> FlowFx<Calculato
     }
     // An amount is a number: what the key made of it is checked whole, and put back if it is not
     // one. An amount is no secret.
-    let before = e.text().to_owned();
+    let before = faraday_text::Text::of(e.text());
     let _ = faraday_text_field::update(&mut e.field, m, cx);
     let last = e.field.last();
     if tool == Tool::Units && !units::valid(e.text(), e.unit) {
         let _ =
             faraday_text_field::update(&mut e.field, FieldMsg::Fill(SecretText::of(&before)), cx);
     }
-    let changed = e.text() != before;
+    let changed = before != e.text();
     if matches!(last, Last::Escape) {
         state.left();
         return Effects::none().out(Out::Leave(Ending::Left));
@@ -406,7 +406,7 @@ fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calcu
             {
                 e.unit = i.min(3);
                 // Places the new unit does not have are dropped.
-                let kept = units::cut(e.text(), e.unit).to_owned();
+                let kept = faraday_text::Text::of(units::cut(e.text(), e.unit));
                 if kept != e.text() {
                     let _ = faraday_text_field::update(
                         &mut e.field,
@@ -441,7 +441,7 @@ fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calcu
             let key = state
                 .file_keys()
                 .get(usize::from(n))
-                .map(|k| bare_xpub(k).to_owned());
+                .map(|k| bare_xpub(k).to_owned()); // public text: an xpub and a fingerprint
             match key {
                 Some(key) if state.tool() == Tool::ConvertKey => {
                     let from = state.source().map_or(Source::Typed, Source::duplicate);

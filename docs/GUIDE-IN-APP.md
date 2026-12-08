@@ -89,7 +89,10 @@ changes, never while drawing.
   a key no place reaches (the code's keys are read from the one
   function), and a `Screen` or Starter page that no page names and the
   guide's list of places still to write does not list. That list only
-  shrinks.
+  shrinks. A Starter page is a variant of the Starter's `Page` or of a
+  feature's `Page` it carries; one of `main`'s Starter not on `next` yet
+  is a `starter-page:` line of `tools/lint-guide.allow`, which fails once
+  the page is ported.
 
 ## 2. What a section holds
 
@@ -142,7 +145,6 @@ index page in `docs/guide/`. A page:
 # Make a new wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Create`
 **Key:** create
 

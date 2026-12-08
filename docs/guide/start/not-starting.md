@@ -1,7 +1,6 @@
 # When the stick does not start
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Not in the boot menu
 

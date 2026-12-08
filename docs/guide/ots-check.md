@@ -1,7 +1,6 @@
 # Check a timestamp
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `OtsCheck`
 **Key:** ots-check
 

@@ -1,6 +1,6 @@
 # `libc` 0.2 — for the V4L2 camera and `faraday-disk`'s direct read
 
-**Where it is used:** `faraday/shells/v4l2` (`faraday-v4l2`) and
+**Where it is used:** `adapters/faraday-v4l2` (`faraday-v4l2`) and
 `adapters/faraday-disk`, which takes only the constant `O_DIRECT` from it
 (the flag of its read-back from a stick, not the kernel's cache; no
 `unsafe`, no function). The Linux desktop shell depends on that crate under

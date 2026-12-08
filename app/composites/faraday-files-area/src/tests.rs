@@ -928,6 +928,43 @@ fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
     );
 }
 
+/// Invariant: With a vault open, Add to vault is offered for a wallet file without private keys and a words file, and never for a wallet file with private keys or one part of a split seed.
+/// Regression: Files offered Add to vault for a secret wallet file and a seed part, which the vault takes neither of, so the press did nothing and said nothing (main's Files offers, the items parked as carried).
+/// Owner: app
+#[test]
+fn add_to_vault_is_not_offered_for_a_secret_wallet_or_a_seed_part() {
+    struct Open(
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    );
+    impl faraday_kernel::vaults::Read for Open {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            Some(self.1)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let vaults = Open(store, id);
+    let adds = |kind| {
+        let view = TestView::device().with_inbox_file("f.txt", kind);
+        let mut ctx = view.ctx();
+        ctx.view.vaults = &vaults;
+        let file = &ctx.view.session.inbox()[0];
+        crate::offers::inbox(&ctx.view, file)
+            .iter()
+            .any(|o| matches!(o, Offer::AddToVault(_)))
+    };
+    assert!(adds(FileKind::Wallet), "the control: a vault is open");
+    assert!(adds(FileKind::Words));
+    assert!(!adds(FileKind::SecretWallet));
+    assert!(!adds(FileKind::SeedPart));
+}
+
 /// Invariant: Sign this message is offered for a text file only while a single-key wallet's key is loaded and not held for its backup.
 /// Regression: Sign this message was offered whenever any key was loaded, so a multisig wallet's key or a key still held opened a Sign flow with nothing to sign.
 /// Owner: app
