@@ -285,11 +285,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                 Effects::none().out(Out::DeleteFiles(s.id.clone(), Vec::new()))
             }),
         Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
-        Press::Menu(i) => {
-            // The settings file has no menu; a place the listing gave no file opens nothing.
+        Press::Menu(i, pressed) => {
+            // The settings file has no menu; a place the listing gave no file, or has since given
+            // another file, opens nothing (F328 point 9).
             let stick = cx.view.facts.sticks.listed.get(state.shown);
             let file = stick.and_then(|s| Some((s, &s.files.get(usize::from(i))?.0)));
-            if let Some((stick, name)) = file.filter(|(_, n)| !crate::arrive::is_settings(n)) {
+            let same = |n: &Text| *n == pressed && !crate::arrive::is_settings(n);
+            if let Some((stick, name)) = file.filter(|(_, n)| same(n)) {
                 state.menu = Some((stick.id.clone(), name.clone()));
                 state.sheet = Some(Sheet::File);
             }

@@ -192,8 +192,9 @@ pub enum Press {
     DeleteFiles,
     /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
     FileMenu(FileId),
-    /// The ⋮ of the stick's file in this row (F54): its menu.
-    Menu(u16),
+    /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
+    /// place the listing has since given another file opens nothing).
+    Menu(u16, Text),
     /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
     DeleteOne,
 }

@@ -319,7 +319,9 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
 fn a_stick_attached_but_not_listed_says_it_cannot_be_read() {
     let none = TestView::device();
     let attached = TestView::device().with_stick_attached();
-    let state = start(&none);
+    let mut state = start(&none);
+    // On the stick, under its tab on the small panel.
+    let _ = press(&mut state, &none, FilesPress::Tab(true));
     // The line as drawn, whatever word the medium fills in.
     let says = |view: &TestView, line: &str| {
         view.showing(|v, s| {

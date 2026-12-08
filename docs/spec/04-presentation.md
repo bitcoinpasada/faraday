@@ -577,7 +577,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
                pointer: &'f Pointer<A>, ink: bool) -> Self;
     pub fn finish(self) -> FrameOut<A>;       // the runtime's only
     /// A child page draws here; its presses are lifted to this one's.
-    pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>));
+    pub fn within<B: Pressed, R>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>) -> R) -> R;
     /// A place a later Reveal or glide names (§8). Stable across frames.
     pub fn anchor(&mut self, id: Anchor);
     /// A layout fact an update reads (§7.3).
@@ -1111,8 +1111,10 @@ template says where (K8).
     and the product frame fills it (06 §4.4); with it come the open row's details, which the
     session pane organism draws from the session's own state and the container places in the
     tile's place. The page gives nothing for either.
-  - the page's own pane where it declares `Left::Own`: a `Content` (§12.3) the page's model holds
-    as data (a menu page's `MenuPageModel`), drawn by the content organism; a pane no plain block
+  - the page's own pane where it declares `Left::Own`: sections the page's model holds as data (a
+    menu page's `OwnPane`: tiles, a `Content` (§12.3) block, a child's content with its press
+    map), drawn by the template as it draws its tile's, and on one column under the tabs the
+    template draws; a pane no plain block
     draws (Check an address' viewfinder, the backup board's list) is a `Block::Part` of its
     organism. Never a closure.
   - Guide's pane beside a page: a `Content` the Guide feature presents (its pages a `Block::Part`

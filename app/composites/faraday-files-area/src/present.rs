@@ -4,7 +4,9 @@ use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
-use faraday_templates::menu_page::{Body as Section_, Child, Face, Mark, MenuPageModel, Section};
+use faraday_templates::menu_page::{
+    Body as Section_, Child, Face, Mark, MenuPageModel, OwnPane, Section,
+};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
@@ -13,8 +15,8 @@ use crate::{
     Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
 };
 
-/// The panes the Files page declares: In Faraday at the left, the stick's column at the right,
-/// equal in width (`docs/HUB-LAYOUT.md` §1).
+/// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
+/// at the right, equal in width; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
         left: Left::Own,
@@ -149,10 +151,12 @@ fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> 
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::Files => {
-            let mut sections = Vec::new();
+            // In Faraday, the page's own pane (F328): the Found panel, then the files Faraday
+            // holds.
+            let mut faraday = Vec::new();
             let found = crate::panel::rows(view);
             if !found.is_empty() {
-                sections.push(Section {
+                faraday.push(Section {
                     label: Some(Shown::plain(EN.inbox_panel_found)),
                     body: Section_::Tiles(
                         found
@@ -175,7 +179,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
             // each file has its tick for the stick beside its ⋮, and On the stick always: its
             // files, or that it cannot be read, or that none is in.
-            let (faraday, stick) = <faraday_stick_visit::StickVisit as Present>::present(
+            let (in_faraday, on_the_stick) = <faraday_stick_visit::StickVisit as Present>::present(
                 &state.stick_visit,
                 view,
                 show,
@@ -185,48 +189,76 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 label: None,
                 body: Section_::Child(Child::new(content, Press::StickVisit)),
             };
-            let on_the_stick = card(stick);
             if view.facts.stick_in() {
-                sections.push(card(faraday));
-                sections.push(on_the_stick);
-                return files_page(sections);
+                faraday.push(card(in_faraday));
+            } else {
+                in_faraday_lists(state, view, &mut faraday);
             }
-            let lists = [
-                (EN.medium_for_the_stick, view.session.outbox()),
-                (EN.medium_from_the_stick, view.session.inbox()),
-            ];
-            for (label, files) in lists {
-                if files.is_empty() {
-                    continue;
-                }
-                sections.push(Section {
-                    label: Some(Shown::plain(label)),
-                    body: Section_::Tiles(files.iter().map(|f| face(state, view, f)).collect()),
-                });
-            }
-            if sections.is_empty() {
-                sections.push(Section {
-                    label: None,
-                    body: Section_::Tiles(vec![Face {
-                        mark: Mark::None,
-                        name: Shown::plain(EN.files_area_nothing),
-                        line: Shown::plain(""),
-                        warn: false,
-                        tags: Vec::new(),
-                        offered: Offered::No,
-                    }]),
-                });
-            }
-            sections.push(on_the_stick);
-            files_page(sections)
+            files_page(state, view, show, faraday, vec![card(on_the_stick)])
         }
     }
 }
 
-/// The Files page of these sections, placed by the menu page template.
-fn files_page(sections: Vec<Section<'_, Press>>) -> Body<'_> {
+/// In Faraday without a stick: the Outbox "For the stick" and the Inbox "From the stick", each
+/// file with its menu, or the line that Faraday holds none.
+fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    let lists = [
+        (EN.medium_for_the_stick, view.session.outbox()),
+        (EN.medium_from_the_stick, view.session.inbox()),
+    ];
+    let before = faraday.len();
+    for (label, files) in lists {
+        if files.is_empty() {
+            continue;
+        }
+        faraday.push(Section {
+            label: Some(Shown::plain(label)),
+            body: Section_::Tiles(files.iter().map(|f| face(state, view, f)).collect()),
+        });
+    }
+    if faraday.len() == before {
+        faraday.push(Section {
+            label: None,
+            body: Section_::Tiles(vec![Face {
+                mark: Mark::None,
+                name: Shown::plain(EN.files_area_nothing),
+                line: Shown::plain(""),
+                warn: false,
+                tags: Vec::new(),
+                offered: Offered::No,
+            }]),
+        });
+    }
+}
+
+/// The Files page: In Faraday as its own pane and On the stick as its sections, placed by the
+/// menu page template side by side, or under their tabs on one column, the one the area keeps
+/// shown.
+fn files_page<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    faraday: Vec<Section<'s, Press>>,
+    stick: Vec<Section<'s, Press>>,
+) -> Body<'s> {
+    let own = OwnPane {
+        sections: faraday,
+        tab: (
+            Shown::plain(EN.visit_in_faraday),
+            Press::Files(FilesPress::Tab(false)),
+        ),
+        tile_tab: (
+            Shown::made(faraday_stick_visit::on_the_stick(
+                &state.stick_visit,
+                view,
+                show,
+            )),
+            Press::Files(FilesPress::Tab(true)),
+        ),
+        tile_shown: state.stick_tab,
+    };
     Body::Files(Box::new(Model {
-        page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
+        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes()).with_own(own),
     }))
 }
 

@@ -58,6 +58,9 @@ counts.
     measured at the column's width and laid out by column (§6; Settings);
   - `Block(Content)`: something drawn across the page's width (Home's lead
     on the small panel, a line saying a search found nothing);
+  - `Child(Child)`: a child's content in the child's own press, drawn
+    across the page as a block is and its presses lifted into the page's
+    (`Child::new(content, lift)`; Files' stick visit cards);
   - no body holds the box of what is loaded on the one-column layouts: that
     box is the session pane organism's compact mode, which the session owner
     fills and the template places (§7, `docs/SESSION-PANE.md` §3).
@@ -421,13 +424,17 @@ template's), what the page puts above the search row, the row full width
   About) as a `Cards` section of at most two columns, the one search's
   results in place of them where words are typed, and on a compact window
   the list (§7).
-- **Files** (`faraday-files-area`) draws its one column on the template:
-  the Found panel's tiles, In Faraday's lists, and the stick visit's
-  cards (In Faraday with a stick in, On the stick always) as `Child`
-  sections, a child's content in its own press that the template draws
-  and lifts into the page's press (`Child::new(content, lift)`); its pair
-  (In Faraday beside the stick, `Tile::Equal`) is the pane container's
-  (`docs/HUB-LAYOUT.md`).
+- **Files** (`faraday-files-area`) declares In Faraday as its own pane
+  (`with_own(OwnPane)`: the Found panel's tiles, then In Faraday's lists,
+  or the stick visit's In Faraday card as a `Child` with a stick in) and
+  On the stick, the visit's card as a `Child`, as its sections. The
+  template draws the pane at the pair's left, beside the tile
+  (`Tile::Equal`, `docs/HUB-LAYOUT.md`); on one column (a compact
+  window, or a room that does not hold the pair) it draws Material's
+  primary tabs, In Faraday and On {stick}, over the shown one's sections
+  alone, a tab's press the page's, and Files keeps which is shown (a
+  stick arriving and the boot import's list going up bring On the stick
+  forward, the last stick going In Faraday).
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
 `MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_MAX`,

@@ -47,6 +47,27 @@ fn visit(is: impl Fn(&Visit) -> bool) -> impl Fn(&Press) -> bool {
     files_press_visit(is)
 }
 
+/// One column's tab: On the stick, else In Faraday.
+fn tab(run: &mut Run, stick: bool) {
+    run.touch_where(files_press(|f| *f == FilesPress::Tab(stick)));
+    run.rest();
+}
+
+/// Whether a control of `is` is drawn.
+fn drawn_where(run: &Run, is: impl Fn(&Press) -> bool) -> bool {
+    run.runtime.hits().iter().any(|h| is(&h.press))
+}
+
+/// The drawn rects of the controls of `is`, by their left and right edges.
+fn spans(run: &Run, is: impl Fn(&Press) -> bool) -> Vec<(i32, i32)> {
+    run.runtime
+        .hits()
+        .iter()
+        .filter(|h| is(&h.press))
+        .map(|h| (h.rect.x, h.rect.x + h.rect.w))
+        .collect()
+}
+
 /// Whether the drawn text holds every fixed part of `line`, whatever fills its `{}`.
 fn says(run: &Run, line: &str) -> bool {
     run.texts()
@@ -65,6 +86,7 @@ fn with_the_stick_in_a_files_menu_reaches_decode() {
     let mut run = on_files(&kit);
     run.touch_where(visit(|p| matches!(p, Visit::Copy)));
     run.rest();
+    tab(&mut run, false);
     run.touch_where(visit(|p| matches!(p, Visit::FileMenu(_))));
     run.touch_where(files_press(|f| {
         matches!(f, FilesPress::Offer(Offer::Decode(_)))
@@ -102,7 +124,7 @@ fn a_stick_attached_and_not_readable_is_said_on_files() {
     assert!(!says(&run, unreadable), "{:?}", run.texts());
 }
 
-/// Invariant: A file's ⋮ on the stick opens its menu as a sheet over Files; Delete from the stick opens Delete files with that file alone ticked, and its Delete removes that file and leaves the other.
+/// Invariant: A file's ⋮ on the stick opens that file's menu as a sheet over Files; Delete from the stick opens Delete files with that file alone ticked, and its Delete removes the pressed file and leaves the other.
 /// Regression: The stick's files had no menu, so deleting one file took the Delete files sheet's ticks by hand.
 /// Owner: app
 #[test]
@@ -115,15 +137,11 @@ fn delete_from_the_stick_deletes_that_file_alone() {
         ],
     );
     let mut run = on_files(&kit);
-    let names = ["first.txt", "second.txt"];
-    let drawn = |run: &Run| {
-        names
-            .iter()
-            .filter(|n| run.texts().iter().any(|t| t == *n))
-            .count()
-    };
-    assert_eq!(drawn(&run), 2, "{:?}", run.texts());
-    run.touch_where(visit(|p| matches!(p, Visit::Menu(_))));
+    let drawn = |run: &Run, name: &str| run.texts().iter().any(|t| t == name);
+    assert!(drawn(&run, "first.txt") && drawn(&run, "second.txt"));
+    run.touch_where(visit(
+        |p| matches!(p, Visit::Menu(_, n) if n.as_str() == "first.txt"),
+    ));
     assert_eq!(run.sheets(), 1, "the file's menu is a sheet over Files");
     run.touch_where(visit(|p| matches!(p, Visit::DeleteOne)));
     run.rest();
@@ -139,7 +157,8 @@ fn delete_from_the_stick_deletes_that_file_alone() {
         run.rest();
     }
     open_files(&mut run);
-    assert_eq!(drawn(&run), 1, "one file deleted: {:?}", run.texts());
+    assert!(!drawn(&run, "first.txt"), "{:?}", run.texts());
+    assert!(drawn(&run, "second.txt"), "{:?}", run.texts());
 }
 
 /// Invariant: A stick file's menu, a sheet of the visit's, takes its Cancel press through the sheets over the page and closes; Escape closes it as well, and so does pulling the stick.
@@ -150,7 +169,7 @@ fn a_stick_files_menu_closes_by_cancel_escape_and_the_pull() {
     let kit = kit("menu", &[("note.txt", b"note".to_vec())]);
     let mut run = on_files(&kit);
     let open = |run: &mut Run| {
-        run.touch_where(visit(|p| matches!(p, Visit::Menu(_))));
+        run.touch_where(visit(|p| matches!(p, Visit::Menu(..))));
         assert_eq!(run.sheets(), 1, "the menu is up");
     };
     open(&mut run);
@@ -165,4 +184,79 @@ fn a_stick_files_menu_closes_by_cancel_escape_and_the_pull() {
     run.settle();
     run.rest();
     assert_eq!(run.sheets(), 0, "the pull takes it down");
+}
+
+/// Invariant: On the small panel In Faraday and On the stick stand under their tabs, one shown: with a stick in, On the stick is shown and In Faraday is one press away; a tab's press shows its card alone; the tab shown is kept while Files is left and come back to; the last stick going brings In Faraday and a stick arriving brings On the stick forward.
+/// Regression: The stick's card stood under In Faraday on the small panel with no tabs, so a stick put in showed In Faraday's files and the stick's were a scroll away.
+/// Owner: app
+#[test]
+fn the_small_panel_shows_one_card_under_its_tabs() {
+    let kit = kit("tabs", &[("note.txt", b"note".to_vec())]);
+    let mut run = on_files(&kit);
+    let on_stick = visit(|p| matches!(p, Visit::Menu(..)));
+    let in_faraday = visit(|p| matches!(p, Visit::FileMenu(_)));
+    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.rest();
+    assert!(drawn_where(&run, &on_stick) && !drawn_where(&run, &in_faraday));
+    tab(&mut run, false);
+    assert!(drawn_where(&run, &in_faraday) && !drawn_where(&run, &on_stick));
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    run.rest();
+    open_files(&mut run);
+    assert!(drawn_where(&run, &in_faraday), "In Faraday is kept");
+    tab(&mut run, true);
+    assert!(drawn_where(&run, &on_stick) && !drawn_where(&run, &in_faraday));
+    let id = StickId(Text::of("stick"));
+    run.fixtures.input(&[Scripted::Stick(id.clone(), false)]);
+    run.settle();
+    run.rest();
+    open_files(&mut run);
+    let files_rows = files_press(|f| matches!(f, FilesPress::Menu(_)));
+    assert!(drawn_where(&run, &files_rows), "no stick: In Faraday");
+    run.fixtures.input(&[Scripted::Stick(id, true)]);
+    run.settle();
+    run.rest();
+    open_files(&mut run);
+    assert!(
+        drawn_where(&run, &on_stick),
+        "a stick arriving: On the stick"
+    );
+}
+
+/// Invariant: On a wide window with a stick in, In Faraday stands in the pair's left pane and On the stick at its right, both drawn with no tabs, and a press on each reaches its own: In Faraday's ⋮ opens Files' file menu, the stick file's ⋮ the visit's.
+/// Regression: Both cards stood one under the other in the right column with the left pane empty.
+/// Owner: app
+#[test]
+fn a_wide_window_holds_in_faraday_left_of_the_stick() {
+    let kit = kit("wide", &[("note.txt", b"note".to_vec())]);
+    let mut run = Run::start_kit(&kit.0, 1400, 900, 96);
+    run.watch_text();
+    open_files(&mut run);
+    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.rest();
+    let in_faraday = visit(|p| matches!(p, Visit::FileMenu(_)));
+    let on_stick = visit(|p| matches!(p, Visit::Menu(..)));
+    let left = spans(&run, &in_faraday);
+    let right = spans(&run, &on_stick);
+    assert!(!left.is_empty() && !right.is_empty());
+    let left_end = left.iter().map(|s| s.1).max().unwrap_or(i32::MAX);
+    let right_start = right.iter().map(|s| s.0).min().unwrap_or(0);
+    assert!(left_end <= right_start, "{left:?} left of {right:?}");
+    assert!(!drawn_where(
+        &run,
+        files_press(|f| matches!(f, FilesPress::Tab(_)))
+    ));
+    run.touch_where(&in_faraday);
+    assert!(drawn_where(
+        &run,
+        files_press(|f| matches!(f, FilesPress::Details(_)))
+    ));
+    key(&mut run, Key::Escape);
+    assert_eq!(run.sheets(), 0);
+    run.touch_where(&on_stick);
+    assert!(drawn_where(&run, visit(|p| matches!(p, Visit::DeleteOne))));
 }

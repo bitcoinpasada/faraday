@@ -39,6 +39,7 @@ pub use model::Model;
 pub use msg::{Kept, Msg, Out, Press, Wrote};
 pub use names::free_name;
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
+pub use present::on_the_stick;
 pub use same::{Mark, SameFiles};
 pub use state::{
     Answer, Ask, Logged, NameTaken, Origin, Receipt, Receipted, Send, Sending, Sent, Sheet, State,

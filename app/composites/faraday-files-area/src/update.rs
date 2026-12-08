@@ -65,7 +65,8 @@ pub enum Refusal {
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
-        B::Scan(_) | B::Reveal(_) | B::Listed | B::Later | B::Ended => Route::Drop,
+        B::Listed => Route::To(Msg::ImportListed),
+        B::Scan(_) | B::Reveal(_) | B::Later | B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -211,6 +212,10 @@ impl Feature for Files {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
+            Msg::ImportListed => {
+                state.stick_tab = true;
+                Effects::none()
+            }
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
@@ -248,6 +253,7 @@ impl Feature for Files {
             // Another page is shown or a lock is under way: nothing of the popups stays, and a
             // rename answered later is dropped.
             Notice::Left => state.menus.close(),
+            Notice::Facts(_) => state.follow_sticks(&cx.view),
             Notice::Hide | Notice::LockStopped => {}
             Notice::Shared(Changed::Session(session::Changed::FileGone(id))) => {
                 if state.menus.is_for(*id) {
@@ -266,8 +272,7 @@ impl Feature for Files {
                 )
                 | Changed::Vaults(_)
                 | Changed::Settings(_),
-            )
-            | Notice::Facts(_) => {}
+            ) => {}
         }
         // The boot import, the visit and zeroing hear every notice: a stick arriving or going is a
         // fact they read.
@@ -332,7 +337,10 @@ impl Feature for Files {
                         .then_some(Refusal::KeyPending),
                     _ => Some(Refusal::Gone),
                 },
-                FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
+                FilesPress::Close
+                | FilesPress::Field
+                | FilesPress::RenameGo
+                | FilesPress::Tab(_) => None,
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
@@ -361,6 +369,7 @@ impl Feature for Files {
             | Msg::Brought(_)
             | Msg::AfterPull(_)
             | Msg::VisitPulled
+            | Msg::ImportListed
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
@@ -398,6 +407,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             });
         }
         FilesPress::Field => {}
+        FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();

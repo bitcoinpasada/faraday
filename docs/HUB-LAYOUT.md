@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow. A page's own pane, Guide's pane and the tile's foot still reach the container as closures, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
+**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -41,8 +41,9 @@ its own pane), built only through `new` and `with_*`; the template builds `Parts
 
 **Open:** `Parts` is public and takes the page's own pane (`own`, `OwnPane`), Guide's pane
 (`guide`, `GuidePane`) and the tile's foot (`foot`, `FootPane`) as closures drawn at the place
-given (`kit/faraday-templates/src/panes.rs:81-111`), and a menu page gives its own pane as one
-(`MenuPageModel::with_own`, `OwnFn`); the open row's details come through the page's model
+given (`kit/faraday-templates/src/panes.rs:83-115`); a menu page declares its own pane as data
+(`MenuPageModel::with_own`, `menu_page::OwnPane`, sections) and the template makes the closure
+it gives; the open row's details come through the page's model
 (`Parts::details`, `MenuPageModel::with_details` and `fill_details`, filled by the frame
 through Home's, Tools', Check's and Wallets' models). The session pane's glide is the container's own: it keys its anchor and times the move.
 
@@ -71,11 +72,15 @@ page acts on, never a page's own `Content` of the session's rows.
 **Open:** three pages' own panes still list what the session holds: Explore's keys
 (`app/features/faraday-addresses/src/explore/present.rs:162`, `:225`, `:347`), Lightning's keys
 (`app/features/faraday-lightning/src/present.rs:564`) and Files' In Faraday, declared
-`Left::Own` (`app/composites/faraday-files-area/src/present.rs:20`) and listed from the session's
-Inbox and Outbox (`present.rs:181-182`); the session pane has no supporting role filtered to a
-page's items.
+`Left::Own` (`app/composites/faraday-files-area/src/present.rs:22`), a page listing the session's
+files: Files' own lists of the session's Outbox and Inbox without a stick (`present.rs:203-204`),
+and with one the stick visit's In Faraday card, listed from the same
+(`app/features/faraday-stick-visit/src/present.rs:144`, `:199`); the session pane has no
+supporting role filtered to a page's items.
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn: In Faraday and On the stick (the stick visit's cards, `menu_page::Body::Child`) stand in the tile, one under the other; the small panel's tabs (F328 point 1) are not drawn, the two cards standing in its one column, In Faraday over On the stick, for the menu page template has no tabs.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' In Faraday is its own pane, declared as sections (`menu_page::OwnPane`: the Found panel, then Files' lists or the stick visit's In Faraday card as a `menu_page::Body::Child`), which the menu page template draws at the pair's left beside On the stick (the visit's card) in the `Equal` tile; on one column the template draws Material's primary tabs over the shown card (F328 point 1, DESIGN §5's Files row), Files keeping which is shown.
+
+**Open:** Files in a room under the pair's least does not keep the two columns it had: the template draws its tabs there, as on the small panel.
 
 ## 2. What it answers
 

@@ -309,6 +309,20 @@ pub(crate) fn faraday(
     Content(blocks)
 }
 
+/// The name of On the stick's tab on one column (DESIGN §5, Files): "On {stick}" with the
+/// stick shown, else "On the stick", or "On the card or stick" where the medium is a card's.
+#[must_use]
+pub fn on_the_stick(state: &State, view: &View<'_>, show: &Show<'_>) -> Text {
+    let s = show.strings();
+    let listed = &view.facts.sticks.listed;
+    listed
+        .get(state.shown.min(listed.len().saturating_sub(1)))
+        .map_or_else(
+            || Text::of(words::on_box(s, view.facts.medium)),
+            |st| Text::fill(s.backups_on_stick, &[&st.label]),
+        )
+}
+
 /// The stick's column: its chips, its files and what Import does; or why there is no stick to use.
 fn stick_column(
     state: &State,
@@ -412,7 +426,7 @@ fn stick_column(
                     state.inn.contains(name),
                     pick.then_some(Press::In(i as u16)),
                 ),
-                more: menu.map(|i| more(s, Press::Menu(i))),
+                more: menu.map(|i| more(s, Press::Menu(i, name.clone()))),
             }
         })
         .collect();
