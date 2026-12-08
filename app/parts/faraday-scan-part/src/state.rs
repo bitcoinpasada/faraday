@@ -149,6 +149,8 @@ fn secrets_of(ask: ScanFor) -> Secrets {
     match ask {
         ScanFor::File
         | ScanFor::Psbt
+        | ScanFor::CheckSent
+        | ScanFor::CheckReturned
         | ScanFor::Wallet
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)

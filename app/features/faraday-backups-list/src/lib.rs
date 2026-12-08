@@ -62,6 +62,11 @@ pub struct BackupsList;
 pub const JOBS: &[JobKind] = &[];
 /// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[KEPT];
+/// Where the page's scroll stands on a small panel.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "backups_list.Scroll",
+    n: 0,
+};
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "backups_list.Backups",

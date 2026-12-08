@@ -12,3 +12,67 @@
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
 # in fixes.md, or a `held` of another kind, is a failure.
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "21755fca8"
+held = "gone: next refuses to sign a PSBT or a message with a key held for its backup (SignRefusal::BackupFirst, MessageRefusal::Held, the hold read again when a message job ends: app/owners/faraday-session/src/signing.rs) and holds a key made here as soon as it joins, so no signed file of a held key exists and there is no signed-file hold to outlast a lock"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "4bddaaca1"
+held = "gone: next keeps no signer beside a signed file to hold it by, since a key held for its backup is refused for signing PSBTs and messages (app/owners/faraday-session/src/signing.rs); no signed file of a held key is made to be held"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "9c881c4b2"
+held = "gone: next has no hold on a signed file for a key to release, by fingerprint or by id: a key held for its backup signs nothing (SignRefusal::BackupFirst, MessageRefusal::Held, app/owners/faraday-session/src/signing.rs)"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "b3c39b886"
+held = "gone: next refuses to sign a message with a key held for its backup, also when the key became held while the job ran (MessageRefusal::Held, app/owners/faraday-session/src/signing.rs), so no signed message file of a held key reaches Files to be kept from a stick or a code"
+
+# lock: signed files of a key held for its backup
+[[fix]]
+commit = "e258c6ee9"
+held = "gone: next has no signed-file hold for a picture to share: a key held for its backup signs nothing, and a key made here is held as soon as its own AddKey is answered (the Hold change of faraday-keygen, faraday-create, faraday-codex-shares and faraday-vanity), so no code is signed before its key is held"
+
+[[fix]]
+commit = "1628a33c7"
+held = "gone: the hub app (faraday-hub) left main before d89dde5de and has no crate on next; next's pages lay out through the pane container to the window they are given (dims::Window), with no fixed design canvas"
+
+[[fix]]
+commit = "f3616aba7"
+held = "lint: lint-touch-targets (the sidebar's rows, press faraday-device-product.Open, are walked at 1280x800 on every top-level page the built tours reach, and tools/touch-targets.counts holds no line for them, so a row under 48 dp fails the walk)"
+
+[[fix]]
+commit = "5c63181a9"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/pi3/boot.cmdline requires rng_core.default_quality=0, so a Pi image whose command line credits bcm2835-rng fails its build)"
+
+[[fix]]
+commit = "8a2acd279"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/pi3/kernel.required requires CPU_FREQ_DEFAULT_GOV_SCHEDUTIL, so a Pi kernel left on the powersave governor fails its build)"
+
+[[fix]]
+commit = "bab40ada2"
+held = "lint: build/image/check-kernel-config.sh (build/image/common/kernel.forbidden refuses EEPROM_93CX6, which the Exar serial driver selects; the PC board's linux.fragment leaves SERIAL_8250_EXAR unset)"
+
+[[fix]]
+commit = "a08c26305"
+held = "compiler: faraday-stick is a workspace member built by just check and just clippy, so a call to a method its refresh measure's type no longer has does not compile"
+
+[[fix]]
+commit = "2a04b0600"
+held = "device: the check and open-tools tours at 240x320, 480x640, 1024x600 and 1280x800 picture Check's and Tools' tiles, both drawn by the one menu_page template, side by side in width and height"
+
+[[fix]]
+commit = "50b5534de"
+held = "device: the check tour at 240x320 and 480x640 pictures every card of the Check page at the narrowest windows, where a title or line that does not fit shows wrapped or cut"
+
+# Secrets: the plain-save keeper line no longer warns in a build without Faraday Demo. The
+# clippy recipe runs over faraday-stick alone (no demo features) with -D warnings, so the
+# never-read warning cannot come back without failing that run.
+[[fix]]
+commit = "d9cfc24f7"
+held = "lint: the clippy recipe's -D warnings run over faraday-stick alone, without Faraday Demo, fails on any warning, the never-read keeper warning included"

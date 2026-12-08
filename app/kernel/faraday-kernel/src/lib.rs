@@ -32,7 +32,8 @@ pub mod __private {
 
 pub use cx::{
     Clock, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode, Modes, NoteUp,
-    PracticeSamples, Running, SelfTest, Show, Slot, Started, Sticks, SystemFacts, View,
+    PracticeSamples, Running, SelfTest, Show, SignerSamples, Slot, Started, Sticks, SystemFacts,
+    View,
 };
 pub use effects::{
     AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,

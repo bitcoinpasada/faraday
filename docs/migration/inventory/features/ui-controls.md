@@ -156,6 +156,7 @@ Named in this file but called by no app module (`ui.` method calls and imported 
 - Appearance rows: label in a column of `label_w` beside the control, or above it (`faraday/faraday-ui/src/appearance.rs:~149-163`, `faraday/faraday-ui/src/appearance.rs:~199-209`).
 - Switch: on is a Primary track with OnPrimary handle at right; off is a SurfaceContainerHighest track with Outline edge and Outline handle at left; the handle grows when pressed (`faraday/faraday-ui/src/appearance.rs:~220-278`).
 - Chosen chip keeps its check and shows whole; card ranks wrap into equal rows wide enough for a chosen rank, so choosing moves none (history, 92de21c46).
+- Bound: a hold's label wraps to whole words, one word a line at worst; a hold is given at least its padding (32) of room, or it draws nothing.
 
 ## Domain calls
 
@@ -182,6 +183,6 @@ None.
 
 - Of the fix rows, only 7ac5cd6a0 and 10a89d54d were checked against git by the inventory; the others are as given.
 
-- Negative wrap width in `hold_layout` when `room < 2*BUTTON_PAD` was raised and not settled (`faraday/faraday-ui/src/hold.rs:~53-64`).
+- Settled against the code at `d89dde5de`: no panic or hang at any width. `hold_layout` (`faraday/faraday-ui/src/hold.rs:53-64`) wraps at `room - 2 * BUTTON_PAD`; `text::wrap` floors the width at 0 and splits words only at a positive width (`core/faraday-draw/src/text.rs:191`, `:236`), and empty rects are not drawn. Not settled: whether any of the hold's callers passes less than 32 of room, and what the press area is then.
 - `button_icon_width`, `button_width`, `chip_width` are measures only (`faraday/faraday-ui/src/lib.rs:~2156-2165`, `faraday/faraday-ui/src/lib.rs:~2223-2238`, `faraday/faraday-ui/src/lib.rs:~2483-2488`).
 - `pill` is described as a Material assist chip in its own comment; `chip`, `tag`, `pips`, `badge`, `word_pill`, the stepper and the hold are Faraday's own, not Material kinds.

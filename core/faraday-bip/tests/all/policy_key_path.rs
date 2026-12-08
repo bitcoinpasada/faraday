@@ -43,6 +43,9 @@ fn nums_xpub() -> String {
     format!("{xpub}/<0;1>/*")
 }
 
+/// Invariant: A `tr()` multisig over BIP 341's NUMS point reads as k of n with no key path, sorted or not.
+/// Regression: The NUMS point is not recognised, so a tapscript multisig shows a key path someone holds and no quorum.
+/// Owner: domain
 #[test]
 fn a_nums_internal_key_reads_as_k_of_n_with_no_key_path() {
     for sorted in [false, true] {
@@ -53,6 +56,9 @@ fn a_nums_internal_key_reads_as_k_of_n_with_no_key_path() {
     }
 }
 
+/// Invariant: A `tr()` wallet whose internal key is none of its keys is read, names that key as its key path and states no k of n, its tree's ways listed.
+/// Regression: A key path over a key that is not the wallet's is refused, or the tree's quorum is stated as the wallet's (main eecf2bfae)
+/// Owner: domain
 #[test]
 fn another_internal_key_is_stated_and_has_no_quorum() {
     for sorted in [false, true] {
@@ -76,6 +82,9 @@ fn another_internal_key_is_stated_and_has_no_quorum() {
     }
 }
 
+/// Invariant: A `tr()` wallet whose internal key is one of its keys names that key as able to spend alone.
+/// Regression: The key path is left out of the ways to spend, so a wallet one key spends alone reads as k of n.
+/// Owner: domain
 #[test]
 fn a_wallet_key_as_internal_key_spends_alone_and_has_no_quorum() {
     let policy = read(&multi_a(A, false));
@@ -90,6 +99,9 @@ fn a_wallet_key_as_internal_key_spends_alone_and_has_no_quorum() {
     );
 }
 
+/// Invariant: The NUMS point, another key and one of the wallet's keys as internal key each give another key path.
+/// Regression: Who holds the key path is worked out from the tree alone, so changing the internal key changes nothing shown.
+/// Owner: domain
 #[test]
 fn changing_the_internal_key_changes_who_spends_by_the_key_path() {
     let nums = read(&multi_a(NUMS, false));
@@ -100,12 +112,18 @@ fn changing_the_internal_key_changes_who_spends_by_the_key_path() {
     assert_ne!(other.key_path(), own.key_path());
 }
 
+/// Invariant: An extended internal key whose public key is the NUMS point reads as a key path nobody can spend.
+/// Regression: Only the bare NUMS point is read as unspendable, so Liana's extended key over it reads as a key path someone holds (main 06c054868)
+/// Owner: domain
 #[test]
 fn an_extended_internal_key_over_nums_is_unspendable() {
     let policy = read(&multi_a(&nums_xpub(), false));
     assert_eq!(policy.key_path(), Some(&KeyPath::Unspendable));
 }
 
+/// Invariant: A sorted leaf over fewer keys than the wallet holds states no k of n.
+/// Regression: The leaf's count is taken as the wallet's, so a wallet of four keys reads as 2 of 3.
+/// Owner: domain
 #[test]
 fn a_sorted_leaf_over_fewer_keys_than_the_wallet_has_no_quorum() {
     // The extended internal key is one of the wallet's four keys and
@@ -115,6 +133,9 @@ fn a_sorted_leaf_over_fewer_keys_than_the_wallet_has_no_quorum() {
     assert_eq!(policy.tapscript_quorum(), None);
 }
 
+/// Invariant: A taproot key with no origin is refused, both as an internal key over another point and as a leaf's key under the NUMS point.
+/// Regression: The origin rule is relaxed for every taproot key, so a key of unknown master is taken into a tree.
+/// Owner: domain
 #[test]
 fn a_key_with_no_origin_is_refused_but_as_the_internal_key_over_nums() {
     let bare = "tpubD6NzVbkrYhZ4XgHkCEtfpuZPJDLaLPxu5ZBEtAbub9GcUX1mTS2t3eCnBaYxKDfyvecpxgGsf4MtTC3gyZz9FD4qq6Km68VSDnpD5vpWm3e/<0;1>/*";
@@ -132,6 +153,9 @@ fn a_key_with_no_origin_is_refused_but_as_the_internal_key_over_nums() {
     );
 }
 
+/// Invariant: A `tr()` tree of one multisig leaf states the leaf's own k of n whoever holds the key path.
+/// Regression: The leaf's quorum is withheld whenever the key path is spendable, so the tree's script is not shown.
+/// Owner: domain
 #[test]
 fn a_leaf_states_its_quorum_whoever_holds_the_key_path() {
     assert_eq!(read(&multi_a(OTHER, false)).leaf_quorum(), Some((2, 3)));
@@ -139,12 +163,18 @@ fn a_leaf_states_its_quorum_whoever_holds_the_key_path() {
     assert_eq!(read(&multi_a(NUMS, false)).leaf_quorum(), Some((2, 3)));
 }
 
+/// Invariant: A wallet that is not a `tr()` tree has no key path to state.
+/// Regression: A key path is worked out for a segwit multisig, so its card states a key path that does not exist.
+/// Owner: domain
 #[test]
 fn a_single_key_or_segwit_policy_has_no_key_path_line() {
     let policy = read(&format!("wsh(sortedmulti(2,{A},{B},{C}))"));
     assert_eq!(policy.key_path(), None);
 }
 
+/// Invariant: The timelocked tree sample names its first key, of its own fingerprint, as the key path's holder.
+/// Regression: The key path holder is looked up by place in the tree, so another key is named.
+/// Owner: domain
 #[test]
 fn the_timelocked_tree_sample_names_its_key_path_holder() {
     let policy = read(

@@ -1,6 +1,6 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
 use faraday_plan::Item;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -80,6 +80,11 @@ pub enum Own {
         /// Each string with its share index.
         strings: Vec<(usize, SecretText)>,
     },
+    /// Place `place`'s name is to be typed (a press on the name while a vault is open).
+    Rename(usize),
+    /// A message of the open place name's field: a key, a press on its box.
+    #[withheld]
+    NameField(faraday_text_field::Msg),
     /// String `j` of the open codex32 item is to be typed back.
     OpenString(usize),
     /// A key of the codex32 keyboard on the open string.
@@ -179,6 +184,12 @@ pub enum Press {
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// Place `p`'s name is to be typed.
+    Rename(usize),
+    /// A press on the open name's box.
+    NameBox(faraday_text_field::Press),
+    /// A key typed while a name is open.
+    NameKey(Typed),
     /// String `j` of the codex32 item is to be typed back.
     OpenString(usize),
     /// Continue on the open string.
@@ -227,6 +238,9 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
+            Press::Rename(p) => Own::Rename(p),
+            Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
+            Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),
             Press::OpenString(j) => Own::OpenString(j),
             Press::StringNext => Own::StringNext,
             Press::StringSkip => Own::StringSkip,

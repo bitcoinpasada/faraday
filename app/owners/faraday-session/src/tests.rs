@@ -613,6 +613,7 @@ fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
         handouts: &[],
         public: &[],
         nodes: &[],
+        signer: None,
     }));
     let demo = TestView::demo().with_selftest_passed().with_samples(set);
     let mut state = started(&demo);
@@ -668,6 +669,7 @@ fn practice_takes_only_the_published_samples() {
         handouts: &[],
         public: public.leak(),
         nodes: &[],
+        signer: None,
     }));
     let view = TestView::demo().with_selftest_passed().with_samples(set);
     let cx = view.ctx();
@@ -6964,6 +6966,7 @@ mod search {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let view = TestView::demo().with_selftest_passed().with_samples(set);
         let cx = view.ctx();
@@ -7138,6 +7141,7 @@ mod add_found {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let demo = TestView::demo().with_selftest_passed().with_samples(set);
         let dcx = demo.ctx();

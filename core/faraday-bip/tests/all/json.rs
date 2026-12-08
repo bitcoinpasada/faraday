@@ -44,6 +44,9 @@ const RFC_ARRAY: &str = r#"[
   }
 ]"#;
 
+/// Invariant: RFC 8259's two examples read as the objects, arrays, numbers, strings and booleans they write.
+/// Regression: The JSON reader misreads a nested object, an array or a number, so a wallet file's fields are read wrong.
+/// Owner: domain
 #[test]
 fn the_rfcs_examples_read_as_the_values_they_write() {
     let v = json::parse(RFC_OBJECT).unwrap();
@@ -75,6 +78,9 @@ fn the_rfcs_examples_read_as_the_values_they_write() {
     assert_eq!(first.get("Latitude").and_then(Value::as_u64), None);
 }
 
+/// Invariant: A JSON number reads as the decimal text of its value, and only a whole number that is not negative reads as an integer.
+/// Regression: A number's text is kept as written, so `1e3` and `1000` read as two values.
+/// Owner: domain
 #[test]
 fn a_number_reads_as_the_decimal_text_of_its_value() {
     let v = json::parse(r#"[1e3,-0.5,12,-7,1.0]"#).unwrap();
@@ -92,6 +98,9 @@ fn a_number_reads_as_the_decimal_text_of_its_value() {
     assert_eq!(v.as_array().unwrap()[1].as_u64(), None);
 }
 
+/// Invariant: A large JSON number reads as one value whether it is written with an exponent or in full.
+/// Regression: A number is read through a float, so `5e111` reads one step from its value (main 6d64494fe)
+/// Owner: domain
 #[test]
 fn a_large_number_reads_the_same_written_either_way() {
     let digits = format!("5{}", "0".repeat(111));
@@ -105,6 +114,9 @@ fn a_large_number_reads_the_same_written_either_way() {
     );
 }
 
+/// Invariant: A JSON number outside the range of a 64-bit float is refused.
+/// Regression: A number out of range is read as infinity or as the largest float.
+/// Owner: domain
 #[test]
 fn a_number_out_of_the_f64_range_is_refused() {
     for bad in ["1e400", "-1e400", "[1e309]", r#"{"a":1e999}"#] {
@@ -113,6 +125,9 @@ fn a_number_out_of_the_f64_range_is_refused() {
     assert!(json::parse("[1e308]").is_ok());
 }
 
+/// Invariant: An object that names a key twice is refused when one of the two is written with an escape or the object sits in an array, and so is an object nested past the depth limit.
+/// Regression: Keys are compared before their escapes are undone, so a wallet file names one field twice and the reader takes either.
+/// Owner: domain
 #[test]
 fn a_key_written_two_ways_is_still_named_twice() {
     assert_eq!(
@@ -131,6 +146,9 @@ fn a_key_written_two_ways_is_still_named_twice() {
     assert_eq!(json::parse(&deep_object), Err(Error::TooDeep));
 }
 
+/// Invariant: Every JSON escape reads as the character it names, and a string quoted by the reader's own writer reads back as itself.
+/// Regression: An escape such as a surrogate pair is read as other characters, or a control character is written unescaped.
+/// Owner: domain
 #[test]
 fn every_escape_is_undone_and_quote_writes_it_back() {
     let v = json::parse(r#""a\"b\\c\/d\b\f\n\r\t\u00e9\ud83d\ude00""#).unwrap();
@@ -140,6 +158,9 @@ fn every_escape_is_undone_and_quote_writes_it_back() {
     assert_eq!(json::quote("x\u{1}"), "\"x\\u0001\"");
 }
 
+/// Invariant: Text that RFC 8259's grammar does not allow is refused as a syntax error.
+/// Regression: The reader takes trailing commas, single quotes, leading zeros or bare words, so a broken file is read as a wallet.
+/// Owner: domain
 #[test]
 fn text_the_grammar_does_not_allow_is_refused() {
     for bad in [
@@ -175,6 +196,9 @@ fn text_the_grammar_does_not_allow_is_refused() {
     }
 }
 
+/// Invariant: A JSON text that names a key twice in one object, nests past the depth limit or runs past the size limit is refused, and one key in two objects is not.
+/// Regression: A limit is checked one step late, or keys are compared across objects, so a crafted file is read or a good one refused.
+/// Owner: domain
 #[test]
 fn a_key_named_twice_too_deep_or_too_long_is_refused() {
     assert_eq!(json::parse(r#"{"a":1,"a":2}"#), Err(Error::DuplicateKey));
@@ -187,6 +211,9 @@ fn a_key_named_twice_too_deep_or_too_long_is_refused() {
     assert!(json::parse("\u{feff} {} \n").is_ok());
 }
 
+/// Invariant: The JSON files other wallets write read as JSON, with their writer's fields where each file puts them.
+/// Regression: The reader refuses a form another wallet writes, such as a field nested in a list, so that wallet's file is not read.
+/// Owner: domain
 /// Every JSON file other wallets wrote, among the interop vectors, reads
 /// as JSON, and its writer's fields are where the file puts them.
 #[test]
@@ -209,6 +236,9 @@ fn other_wallets_files_read_as_json() {
     }
 }
 
+/// Invariant: An object of many members is checked for repeated keys in a time that grows no faster than its size.
+/// Regression: Each key is compared with every key before it, so a crafted wallet file of many members stalls the device.
+/// Owner: domain
 #[test]
 fn an_object_of_many_members_is_checked_for_repeats_in_little_time() {
     let mut text = String::from("{");

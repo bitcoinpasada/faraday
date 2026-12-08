@@ -27,6 +27,8 @@ fn title(ask: ScanFor) -> Text {
     }
     Text::of(match ask {
         ScanFor::Psbt => EN.scan_title_psbt,
+        ScanFor::CheckSent => EN.signer_scan_sent,
+        ScanFor::CheckReturned => EN.signer_scan_returned,
         ScanFor::Key => EN.scan_scan_a_seedqr,
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,
@@ -251,6 +253,15 @@ impl Present for Scan {
                         // Paste only where the shell has a clipboard.
                         if state.pastes() && view.facts.abilities.clipboard {
                             foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));
+                        }
+                        // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
+                        for (elsewhere, label) in [
+                            (false, EN.scan_sample_psbt),
+                            (true, EN.scan_sample_signed_elsewhere),
+                        ] {
+                            if state.sample(elsewhere, view).is_some() {
+                                foot.push(on(label, Style::Outlined, Press::Sample(elsewhere)));
+                            }
                         }
                         foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
                         foot

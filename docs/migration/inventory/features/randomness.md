@@ -106,6 +106,7 @@ Rollers
 Create a vault dice (`faraday/faraday-core/src/dice_entry/mod.rs`)
 - A passphrase from dice counts as strong at 77 bits, six words of the EFF long list (`STRONG_BITS`).
 - `use_words` returns `Used` even when no word was made; changing the list clears the rolls (`faraday/faraday-core/src/dice_entry/mod.rs:204-213`, `241-252`).
+- Bound: a die's face is 1 to 6, a card's rank 0 to 12 and its suit 0 to 3; anything else is refused before it enters a batch.
 
 ## Domain calls
 
@@ -130,5 +131,5 @@ None.
 
 ## Doubts
 
-- `Skip`, `Another` and `Area` of Add randomness fall to `_ => {}` in `act()`; `Act::Roll(f)` and the card `Rank`/`Suit` are not range-checked in the page. Unconfirmed whether this is reachable.
+- Settled against the code at `d89dde5de`: not reachable as a fault. `Open` and `Skip` are handled before the page (`faraday/faraday-core/src/fresh.rs:682-707`), and `Another` and `Area` do nothing in the page's `act` by design (`faraday/faraday-core/src/fresh/page.rs:333`). A die outside 1 to 6 is refused by `faraday-entropy` (`core/faraday-entropy/src/dice.rs:125`), and a card's rank and suit by `card_index` and `CardDraws::push` (`cards.rs:82-85`, `:194`).
 - The Spend open steps 5, 6 and 9 are bare numbers with no names.

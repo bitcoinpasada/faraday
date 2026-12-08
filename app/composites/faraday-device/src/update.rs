@@ -83,6 +83,21 @@ impl Feature for Device {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+            // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
+            // mode change's sheet is its own question and stays.
+            Msg::StickPulled => {
+                if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                    && state.power.mode_change().is_none()
+                {
+                    Self::update(
+                        state,
+                        Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
@@ -624,6 +639,11 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+        // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
+        S::LoadKey { fingerprint, seed } => Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor {
+            fingerprint,
+            seed,
+        })),
     }
 }
 
@@ -713,6 +733,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::CheckMessage,
             )));
         }
+        // Check a signer is told it is shown: a kept flow reopens, else Files is read for it.
+        T::SignerCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::SignerCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -738,7 +764,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
         T::NonceCheck
-        | T::SignerCheck
         | T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
@@ -785,9 +810,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
-        // `main` took the person back to the page saved on the visit or unlocked a vault sealed
-        // for it; no page or vault is kept here, so nothing waits for the pull.
-        F::Pulled => Route::Drop,
+        // `main` also took the person back to the page saved on the visit and unlocked a vault
+        // sealed for it; no page or vault is kept here (the Open line of the manifest).
+        F::Pulled => Route::To(Msg::StickPulled),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
         F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(
@@ -815,7 +840,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
+            Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

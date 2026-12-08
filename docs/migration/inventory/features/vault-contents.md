@@ -162,6 +162,7 @@ from the backup and signing flows that open a vault's item.
 - Codes from the contents page: `open_codes`, `open_code_row`, `codes_add_entry`, `codes_act` (`faraday/faraday-core/src/vault/mod.rs:~3003-3036`); see `totp-codes`.
 - Touch targets: wrapped rows at the foot of an item page and vault kind and add rows keep a full touch target (fixes a3b064b37, 113e59c56).
 - `identity_is` (`faraday/faraday-core/src/vault/screen.rs:1666-1668`) compares two values the device worked out from keys it holds: the fingerprint and the 32-byte master id. It decides the Loaded mark and Load button (`faraday/faraday-core/src/vault/screen.rs:3026`), whether a vault holds a key the secret sheet would save (`faraday/faraday-core/src/screens/sheets.rs:2432`) and whether a seed counts as kept (`faraday/faraday-core/src/backups/mod.rs:2287-2302`). It gates no unlock, reveal or signature.
+- Bound: a GPG file's hash is a SHA-256 (32 bytes), and its QR and PNG are named by its first 8.
 
 ## Domain calls
 
@@ -221,6 +222,6 @@ None.
 - Rows left out: 6c31117e4 (the Access layers card's wording; not this cluster), 599d0cb5b (a KeePass file parser refactor; its commit says the display does not change).
 - 6004da064 may be only a compile repair after a rebase. 46ea72627 is largely a behaviour change. 113e59c56 is lint-driven.
 - The many `faraday/faraday-core/src/vault/mod.rs` action lines, the Load sheet card logic in `faraday/faraday-core/src/vault/load.rs`, the judge in `faraday/faraday-core/src/vault/copy.rs` and `faraday/faraday-core/src/vault/screen.rs` lines are not inventory-verified (hence `~`).
-- `faraday/faraday-core/src/vault/screen.rs:2753` slices `f.hash[..8]`; a hash shorter than 8 bytes would panic (it is probably always 32). `~2967` the GPG revoke hold uses `room - hx`, which could go negative on narrow panels.
+- Settled against the code at `d89dde5de`: `f.hash` is `[u8; 32]` (`faraday/faraday-core/src/gpg.rs:185`), so `f.hash[..8]` (`faraday/faraday-core/src/vault/screen.rs:2753`) cannot fail. `room - hx` at the GPG revoke hold (`faraday/faraday-core/src/vault/screen.rs:2964-2973`) is `f32` and cannot panic: it is either at least the label's width plus 32, beside Delete, or the whole pane's width. Not settled: whether a pane can be under 32 wide at large text sizes.
 - Category indices are hard-coded (2 = Entries, 4 = GPG; `add_full`/`add_short` match 0-5) and coupled to the order of `CATEGORIES`; the 7th slot of `item: [usize; 7]` has no named meaning.
 - The KeePass export is built in a BIP-85 module (`crate::bip85::kdbx_out`); why is not stated.

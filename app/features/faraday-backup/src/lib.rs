@@ -23,6 +23,8 @@ mod tests;
 #[cfg(test)]
 mod tests_codex32;
 #[cfg(test)]
+mod tests_names;
+#[cfg(test)]
 mod tests_plan;
 mod update;
 
