@@ -69,6 +69,14 @@ lint:
     python3 -I -B tools/lint-guide.py --self-test
     python3 -I -B docs/crypto/verified.py --self-test
     python3 -I -B docs/crypto/check.py --self-test
+    # The user guide against the app: its bold names are en/ strings, its links resolve, its keys and the Starter's
+    # pages are the code's, and its pages keep their lengths (docs/GUIDE-IN-APP.md).
+    python3 -I -B tools/lint-guide.py
+    # STANDARDS §0 against the tree and the crypto inventory: coverage, what stays out of the app, the holds, cautions
+    # and ways past, each listed with its decision (tools/lint-standards.toml).
+    python3 -I -B tools/lint-standards.py
+    # build/builds.toml against the recipes, the board and panel directories and what a release publishes.
+    python3 -I -B tools/lint-builds.py
     just lint-tests
 
 # Renders one tour of one product at one size (07 §5.1; 09 §9): `just tour 480x640 spend`, or `just product=demo tour 480x640`; no TOUR runs the default tour. The pictures go to out/tours/<product>/<SIZE>/<tour>/. The size's dpi is the ratchet's (07 §5.2): 240x320, 480x640, 1024x600 and 1280x800.
@@ -105,13 +113,10 @@ lint-parity:
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
     bash tools/lint-secrets.sh
-    python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
-    python3 -I -B tools/lint-guide.py
     python3 -I -B tools/lint-docs.py
     cargo run -q --locked -p costs-lint
     python3 -I -B tools/lint-upstream.py
-    python3 -I -B tools/lint-builds.py
     python3 -I -B tools/crosscheck/judges.py harness
     # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
     python3 -I -B tools/lint-fuzz-parsers.py

@@ -612,7 +612,7 @@ changed = ["`faraday/build/` and `faraday/image/` are `build/` and `build/image/
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
-changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`"]
+changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`"]
 
 [[module]]
 main = "faraday/release-key.asc"
@@ -901,7 +901,7 @@ changed = []
 main = "tools/lint-builds.py"
 fate = "copy"
 next = ["tools/lint-builds.py"]
-changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`"]
+changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`", "a planned image's board and panel directories count as named, and it may name the boards it starts"]
 
 [[module]]
 main = "tools/lint-crosscheck.sh"
@@ -925,13 +925,13 @@ changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.t
 main = "tools/lint-guide.allow"
 fate = "copy"
 next = ["tools/lint-guide.allow"]
-changed = ["the strings path in its comment"]
+changed = ["the strings path in its comment", "`starter-page:` lines for the pages of main's Starter not on next yet"]
 
 [[module]]
 main = "tools/lint-guide.py"
 fate = "copy"
 next = ["tools/lint-guide.py"]
-changed = ["the strings, the starter page enum and the guide-key source are at their next paths (`core/faraday-strings/src/en`, `app/composites/faraday-starter/src/lib.rs`, `core/faraday-guide/src/guide.rs`)"]
+changed = ["the strings, the starter page enum and the guide-key source are at their next paths (`core/faraday-strings/src/en`, `app/composites/faraday-starter/src/lib.rs`, `core/faraday-guide/src/guide.rs`)", "the Starter's pages include the feature `Page`s its variants carry; Transfer and Demo have no starter page; a page of main's Starter is a `starter-page:` line of the allow list"]
 
 [[module]]
 main = "tools/lint-keys-tests.sh"
@@ -955,13 +955,13 @@ changed = ["the header names next's crates; `src_files` and `type_files` read `c
 main = "tools/lint-standards.py"
 fate = "copy"
 next = ["tools/lint-standards.py"]
-changed = ["`in_app` (the crates that were under `faraday/` on `main`, by `MAIN_CORE_CRATES`) replaces the `faraday/` prefix in check 2 and its `unnamed` scan; the guide's `how.rs` is at `core/faraday-guide/`"]
+changed = ["`in_app` (the crates that were under `faraday/` on `main`, by `MAIN_CORE_CRATES`) replaces the `faraday/` prefix in check 2 and its `unnamed` scan; the guide's `how.rs` is at `core/faraday-guide/`", "check 3 reads the app's holds from the hold blocks it draws (`blocks`, with `helpers`), as next has no `is_hold`"]
 
 [[module]]
 main = "tools/lint-standards.toml"
 fate = "copy"
 next = ["tools/lint-standards.toml"]
-changed = ["every `crate` and path of a crate at its next directory; `faraday/image/` is `build/image/`; the per-file entries of `faraday-core` are left at their `main` paths (the crate is split; they fail until re-pointed)"]
+changed = ["every `crate` and path of a crate at its next directory; `faraday/image/` is `build/image/`; the per-file entries of `faraday-core` give way to one entry for each next crate that depends on faraday-crypto; the app's holds are named by crate and press; the ways past are at their next files; the Starter's holds and its rescue-disk way past wait for its pages"]
 
 [[module]]
 main = "tools/lint-strings.sh"
