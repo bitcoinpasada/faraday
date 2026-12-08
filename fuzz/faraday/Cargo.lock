@@ -544,6 +544,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-nonce-check",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -761,6 +762,17 @@ dependencies = [
  "faraday-strings",
  "faraday-text",
  "faraday-tokens",
+]
+
+[[package]]
+name = "faraday-nonce-check"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-kernel",
+ "faraday-psbt",
+ "faraday-text",
 ]
 
 [[package]]
