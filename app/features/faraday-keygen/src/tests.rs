@@ -575,6 +575,7 @@ fn a_stick_arriving_empties_the_passphrase() {
         vaults: Vec::new(),
         make: Default::default(),
     }]);
+    faraday_kernel::AtLock::stick_arrived(&mut kg);
     let _ = StepFlow::notice(
         &mut kg,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),

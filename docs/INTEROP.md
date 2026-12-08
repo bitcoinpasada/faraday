@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Tested on `main`; §2 lists what works there; §5 is built; of Electrum seed words, Add a key takes them on `next` and **Load its Electrum wallet** is built
-**Open:** of Electrum seed words (§5), Check's backup menu does not read their words back and Faraday Demo has no test of typing them (`docs/KEY-FORMS.md` §8); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** of Electrum seed words (§5), no page of Check's backup menu draws the read-back of their words yet (`docs/KEY-FORMS.md` §8); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 Faraday is a signer. Other wallets hand it a wallet description, a
 cosigner's key or a PSBT, and take back a signed PSBT, a finished

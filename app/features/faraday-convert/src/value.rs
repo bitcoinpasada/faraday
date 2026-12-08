@@ -19,6 +19,9 @@ pub(crate) enum Value {
 }
 
 impl AtLock for Value {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(true)
     }
@@ -97,6 +100,9 @@ pub(crate) enum Eye {
 }
 
 impl AtLock for Eye {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(matches!(self, Eye::Open(_)))
     }

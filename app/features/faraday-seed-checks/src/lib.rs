@@ -23,7 +23,8 @@ use faraday_port::values::Anchor;
 
 pub use account::{ACCOUNTS, Account, coin};
 pub use copy_check::{
-    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, pin_on, seedqr_side,
+    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, electrum_copy_matches,
+    pin_on, seedqr_side,
 };
 pub use flow::{Answer, Flow, Step};
 pub use made::Made;

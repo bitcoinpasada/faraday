@@ -19,13 +19,15 @@ pub enum Body<'s> {
 /// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which
 /// are never up together; the stick visit's sheet; and the Delete files or Zeroing sheet of
 /// zeroing. The boot import's list is the page's, in On the stick's place; its passphrase and
-/// picture steps are drawn nowhere yet (the manifest's Open line).
+/// picture steps are its sheet over the page.
 pub enum Over<'s> {
     /// The file sheet's model.
     File(DialogModel<'s, Press>),
     /// The stick visit's sheet (Already on the stick, a vault's name taken, Write out, Pull, a
     /// stick file's menu), in the visit's own press.
     Visit(DialogModel<'static, faraday_stick_visit::Press>),
+    /// The boot import's passphrase or picture step, drawn by the import.
+    Import(faraday_boot_import::Model<'s>),
     /// The zeroing sheet's model.
     Zeroing(faraday_zeroing::Model<'s>),
 }
