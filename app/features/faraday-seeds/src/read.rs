@@ -57,6 +57,9 @@ pub struct Opening {
     pub read_as: Option<ReadAs>,
     /// The code read is also this Krux encrypted code: the sheet offers it.
     pub kef: Option<Envelope>,
+    /// The seed came out of a Krux encrypted code with this id in its header, which the sheet
+    /// shows beside the key's fingerprint (`docs/KEF.md` §7.3). Public.
+    pub code_id: Option<Vec<u8>>,
 }
 
 /// Why the last choice did not load: what the sheet says under its fields.
@@ -101,6 +104,8 @@ pub struct Sheet {
     /// Twelve, 18 or 24 words read, on a plain sheet: it offers Seed XOR.
     pub(crate) xor: bool,
     pub(crate) kef: Option<Envelope>,
+    /// The id of the Krux code the seed came out of.
+    pub(crate) code_id: Option<Vec<u8>>,
     /// The ticket of the job running for this sheet; an answer of another is stale.
     pub(crate) job: Option<u32>,
     /// The passphrase that job hashes: a choice loads under it and no other, whatever the fields
@@ -142,6 +147,7 @@ impl Sheet {
             read_as: o.read_as,
             key_of: None,
             kef: o.kef,
+            code_id: o.code_id,
             job: None,
             job_pass: None,
             add_out: false,
@@ -203,6 +209,12 @@ impl Sheet {
     #[must_use]
     pub fn kef(&self) -> bool {
         self.kef.is_some()
+    }
+
+    /// The id of the Krux code the seed came out of, if it did.
+    #[must_use]
+    pub fn code_id(&self) -> Option<&[u8]> {
+        self.code_id.as_deref()
     }
 
     /// The form it was read in.

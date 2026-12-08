@@ -1183,6 +1183,21 @@ fn pack(bytes: &[u8]) -> Option<[u64; CHUNKS]> {
 }
 
 #[cfg(test)]
+mod leak {
+    use super::Padded;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: a word padded for the constant-time compare wipes its bytes when it drops.
+    /// Regression: `Padded`'s `Drop` stopped zeroizing its chunks, so a typed seed word stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_padded_word_wipes_its_bytes() {
+        let word = b"qzvkxjwplmrt";
+        assert!(Leak::wiped(word, || Padded::new(word).expect("a word that fits")));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

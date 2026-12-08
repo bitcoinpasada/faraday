@@ -283,6 +283,29 @@ impl Krux {
                 if read.retried {
                     blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
                 }
+                // A note may be a passphrase, and one of 16 or 32 bytes may be a seed that reads
+                // as text (`docs/KEF.md` §6); bytes go no further.
+                if !bytes {
+                    let mut uses = vec![button(
+                        self,
+                        view,
+                        s.kef_use_passphrase,
+                        Style::Tonal,
+                        Press::UsePassphrase,
+                        false,
+                    )];
+                    if read.note_seed_sized() {
+                        uses.push(button(
+                            self,
+                            view,
+                            s.kef_read_as_seed,
+                            Style::Tonal,
+                            Press::ReadAsSeed,
+                            false,
+                        ));
+                    }
+                    blocks.push(Block::Buttons(uses));
+                }
             }
         }
         blocks
