@@ -66,6 +66,7 @@ pub mod compile;
 pub mod core_import;
 pub mod descriptor;
 pub mod diceware;
+pub mod electrum;
 pub mod hangul;
 pub mod hashes;
 pub mod json;

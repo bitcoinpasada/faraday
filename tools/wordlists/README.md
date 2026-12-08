@@ -53,3 +53,11 @@ Then run `just test`: `core/faraday-bip/tests/all/wordlists.rs` re-hashes the
 embedded words and compares against `SHA256`, `tests/all/crosscheck.rs`
 compares every word against the `bip39` crate, and `tests/all/readings.rs`
 checks the readings and the composed forms.
+
+## Electrum's old seed words
+
+`gen-electrum-old.py` takes the 1626 words of Electrum's pre-2.0 seeds
+from `electrum/old_mnemonic.py` at a pinned commit (MIT licence) and writes
+`core/faraday-bip/src/wordlists/electrum_old.rs`. Faraday reads no old
+seed; the list is how one is told apart and refused, as Electrum's
+`is_old_seed` tells it.
