@@ -1,7 +1,7 @@
 //! Backing up a key: what each card draws, and that every control drawn does what it says.
 
 use faraday_app_test::{TestView, seen, with_show};
-use faraday_kernel::{StepFlow, View};
+use faraday_kernel::{Onward, StepFlow, View};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_present::{FlowPress, ShowFlow};
@@ -294,6 +294,43 @@ fn the_cards_that_wait_for_another_feature_draw_continue_refused() {
         ));
         assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
     }
+}
+
+/// Invariant: In Practice the Make card of a GPG key or of Secure Boot keys draws its Make dimmed with Practice's refusal and a press on it makes nothing; a wallet's Make is not Practice's to refuse.
+/// Regression: Practice refused the Secure Boot keys tile instead of Make (DEMO §4), or Make was refused only as waiting, so Practice would make the key once Make is wired.
+/// Owner: app
+#[test]
+fn practice_refuses_make_for_a_gpg_key_and_secure_boot_keys() {
+    let v = TestView::demo();
+    let cx = v.ctx();
+    for kind in [Kind::Gpg, Kind::SecureBoot] {
+        let mut f = flow(Step::Make, 2);
+        f.kind = kind;
+        assert!(matches!(
+            offers(&f, &cx.view).last(),
+            Some(Offered::Refused(FlowPress::Forward(_), _))
+        ));
+        assert!(matches!(
+            f.onward(&cx.view),
+            Onward::Refused(Refusal::Practice)
+        ));
+        assert!(matches!(f.forward(&cx), Err(Refusal::Practice)), "{kind:?}");
+        assert_eq!(f.step, Step::Make, "nothing made");
+        assert!(f.subject.is_none(), "no key");
+    }
+    let mut f = flow(Step::Make, 2);
+    f.kind = Kind::Wallet;
+    assert!(!matches!(
+        f.onward(&cx.view),
+        Onward::Refused(Refusal::Practice)
+    ));
+    assert!(!matches!(f.forward(&cx), Err(Refusal::Practice)));
+    // Outside Practice the Make card is not refused for Practice.
+    let device = TestView::device();
+    let dcx = device.ctx();
+    let mut f = flow(Step::Make, 2);
+    f.kind = Kind::SecureBoot;
+    assert!(!matches!(f.forward(&dcx), Err(Refusal::Practice)));
 }
 
 /// Invariant: A vault of the plan with no file chosen draws the other choice, **An existing vault** or **A new vault**, and a press on it makes the vault the other and back; a vault with a file chosen or known draws no such press and takes none.

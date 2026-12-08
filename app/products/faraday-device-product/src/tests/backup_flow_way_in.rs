@@ -59,8 +59,9 @@ fn press_the_tile(run: &mut Run) {
         faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SecureBoot),
     )));
     run.scroll_to(&tile);
-    // A tile just come into view stands clipped at the window's foot, where a touch does not
-    // reach it: the wheel brings it whole, clear of the foot.
+    // A tile just come into view can stand partly below the window's foot, its centre, where the
+    // touch lands, off the screen; the wheel brings it whole, and the run rests, for the page
+    // still glides.
     let (w, h) = (i32::from(run.size.0), i32::from(run.size.1));
     for _ in 0..12 {
         let clipped = run
@@ -233,17 +234,46 @@ fn every_stick_put_off_reaches_the_vaults_card() {
     }
 }
 
-/// Invariant: Check it later's dialog closed by its Cancel or by Escape puts nothing off: the stick still waits and Continue moves nothing.
-/// Regression: Closing the dialog sent its action, putting the stick off unasked.
+/// Invariant: Check it later's dialog says what the stick must pass at the write step, with the room its new vault takes (33,153 bytes); closed by its Cancel or by Escape it puts nothing off: the stick still waits and Continue moves nothing.
+/// Regression: The dialog left out the stick's conditions and its room, or closing it sent its action, putting the stick off unasked.
 /// Owner: app
 #[test]
 fn check_it_later_closed_leaves_the_stick_waiting() {
-    let mut run = at_where(SIZES[0]);
+    for size in SIZES {
+        closing_leaves_the_stick_waiting(size);
+    }
+}
+
+fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
+    let mut run = at_where(size);
     forward(&mut run);
+    let checks = EN.backup_flow_later_checks.split("{}").next().unwrap_or("");
     for close in [Some(own(B::LaterCancel)), None] {
         run.touch_where(is_own(|b| matches!(b, B::AskLater(_))));
         run.rest();
         assert!(drawn(&run, EN.backup_flow_later_cancel), "the dialog asks");
+        assert!(
+            drawn(&run, checks),
+            "the dialog says what the stick must pass"
+        );
+        // The dialog's body scrolls where it is taller than the window.
+        let (w, h) = (i32::from(size.0), i32::from(size.1));
+        for _ in 0..8 {
+            if run.texts().join(" ").contains("33.2 KB") {
+                break;
+            }
+            run.input(Input::Wheel {
+                at: faraday_port::values::Point { x: w / 2, y: h / 2 },
+                dx: 0,
+                dy: 40,
+            });
+            run.rest();
+        }
+        assert!(
+            run.texts().join(" ").contains("33.2 KB"),
+            "and the room its new vault takes: {:?}",
+            run.texts()
+        );
         match &close {
             Some(press) => run.touch(press),
             None => run.input(Input::Key(Key::Escape)),

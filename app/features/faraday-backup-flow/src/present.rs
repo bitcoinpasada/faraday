@@ -4,7 +4,7 @@ use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowMode
 use faraday_port::values::Medium;
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, refused};
 use faraday_strings::Strings;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
 use crate::edit;
 use crate::kind::Kind;
@@ -582,7 +582,8 @@ impl ShowFlow for BackupFlow {
     /// Check it later's dialog (BACKUP-FLOW §4.2), over the card while a figure's ask stands.
     fn question(&self, view: &View<'_>, show: &Show<'_>) -> Option<Question<Press>> {
         let s = show.strings();
-        let slot = self.slots.get(self.live.later_ask?)?;
+        let slot_n = self.live.later_ask?;
+        let slot = self.slots.get(slot_n)?;
         let m = noun(s, view.facts.medium);
         let name = self.target_name(s, view.facts.medium, &slot.target);
         Some(Question {
@@ -590,6 +591,10 @@ impl ShowFlow for BackupFlow {
             lines: vec![
                 Text::fill(s.backup_flow_later_when, &[m, m]),
                 Text::fill(s.backup_flow_later_sealed, &[m]),
+                Text::fill(
+                    s.backup_flow_later_checks,
+                    &[m, &size_text(s, self.later_room(slot_n))],
+                ),
                 Text::fill(s.backup_flow_later_fails, &[m]),
             ],
             answers: vec![
@@ -603,5 +608,19 @@ impl ShowFlow for BackupFlow {
     /// The kind of key the flow backs up, before the step count.
     fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
         Some(kind_name(show.strings(), self.kind))
+    }
+}
+
+/// A size as Faraday writes one: decimal units, one decimal from KB up.
+fn size_text(s: &Strings, bytes: u64) -> Text {
+    let one = |unit: f64| text!("{:.1}", bytes as f64 / unit);
+    if bytes >= 1_000_000_000 {
+        Text::fill(s.kind_line_gb, &[&one(1e9)])
+    } else if bytes >= 1_000_000 {
+        Text::fill(s.kind_line_mb, &[&one(1e6)])
+    } else if bytes >= 1000 {
+        Text::fill(s.kind_line_kb, &[&one(1e3)])
+    } else {
+        Text::fill(s.stick_visit_size_bytes, &[&text!("{bytes}")])
     }
 }

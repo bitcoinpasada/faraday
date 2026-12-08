@@ -1486,7 +1486,8 @@ which the composite routes by and every feature draws by.
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
   name, not Spend. Nonce check and Check a signer each open their own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
-  Lock and write card is the flow container's Continue.
+  plan-edit presses make `faraday_backup_flow::Out::Dropped`, which `faraday-wallets-area` drops
+  (`backup_flow_out`).
 
 #### 12.6.5 Back over a sheet
 

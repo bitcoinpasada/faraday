@@ -207,6 +207,8 @@ impl StepFlow for BackupFlow {
             // The Lock card of the step itself locks; one looked at again has none.
             Step::Lock if self.step == Step::Lock => Onward::Ready,
             Step::Lock => Onward::Hidden,
+            // Practice makes no GPG or Secure Boot key: Make is drawn dimmed (A32, DEMO §4).
+            Step::Make if makes_none(self.kind, view) => Onward::Refused(Refusal::Practice),
             // Not wired to the session yet: drawn refused.
             Step::Vaults | Step::Make | Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
@@ -239,6 +241,8 @@ impl StepFlow for BackupFlow {
             Step::Lock if self.step == Step::Lock => Ok(fx.out(Out::LockAndWrite)),
             Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),
+            // Practice makes no GPG or Secure Boot key (A32): Make does nothing.
+            Step::Make if makes_none(self.kind, &cx.view) => Err(Refusal::Practice),
             // The vault, make and write cards are the vault feature's, the key making's and the
             // writing's: until they move the flow on, Continue waits.
             Step::Vaults | Step::Make | Step::Write => Err(Refusal::Waiting),
@@ -372,10 +376,10 @@ impl StepFlow for BackupFlow {
         self.on_screen = false;
     }
 
-    /// Practice makes no Secure Boot key: the tile opens no flow there.
-    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
-        (matches!(m, Own::Begin(Kind::SecureBoot)) && view.mode.practice)
-            .then_some(Refusal::Practice)
+    /// No press of the flow's own is refused at the gate: in Practice the flow opens and its Make
+    /// is refused (`onward`, `forward`; DEMO §4).
+    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
+        None
     }
 
     /// The flow cancelled is gone: the flows beside it and the holds stay, and its way in begins
@@ -414,4 +418,10 @@ impl BackupFlow {
             .copied()
             .unwrap_or(Step::Done)
     }
+}
+
+/// Practice makes no key of `kind` a person could take away: a GPG key or Secure Boot keys (A32).
+/// A wallet's keys are Make a new wallet's.
+fn makes_none(kind: Kind, view: &View<'_>) -> bool {
+    view.mode.practice && !kind.is_wallet()
 }

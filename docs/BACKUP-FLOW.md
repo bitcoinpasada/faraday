@@ -455,8 +455,9 @@ inserted before step 2.
   centred, the hold at the bottom with **Use another stick** beside it);
   Writing is the Progress bar; Done is a Result.
 - **On the Pi** "stick" is "card or stick" by `app.medium` (F216). **A developer
-  build of Faraday Demo** (F30) uses its stick folders as sticks; the
-  demo makes none of these keys (F30) and never shows the flow.
+  build of Faraday Demo** (F30) uses its stick folders as sticks. In Practice
+  the flow opens and its Make is dimmed (`docs/DEMO.md` §4): the demo makes none of these keys
+  (F30).
 - **Never the stick visit**, at any step, 2 and 6 included. While the
   flow is on screen and not left, a stick arriving is the flow's:
   `stick_arrived` neither moves to `Screen::Visit` nor sets the visit's
