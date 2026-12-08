@@ -4,8 +4,8 @@ use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_present::{
-    ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, Take, TakeCode, TakeFile, TakeState, TakeWrite,
-    WriteState,
+    ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, Take, TakeCode, TakeFile,
+    TakeState, TakeWrite, WriteState,
 };
 use faraday_strings::Strings;
 
