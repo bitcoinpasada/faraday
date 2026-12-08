@@ -34,6 +34,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
         D::Files => Route::Up(Out::Files),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
+        D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
     }
 }
 
@@ -57,6 +58,11 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::Decode => {
             Signing::update(state, Msg::Decode(faraday_decode::Msg::scanned(text)), cx)
         }
+        Asker::Signer => Signing::update(
+            state,
+            Msg::Decode(faraday_decode::Msg::signer_scanned(text)),
+            cx,
+        ),
         Asker::Message => Signing::update(
             state,
             Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
@@ -119,7 +125,12 @@ impl Feature for Signing {
             Msg::Messages(m) => route::<faraday_messages::Messages>(&mut state.messages, m, cx)
                 .lift(Msg::Messages, messages_out),
             Msg::DecodeAsked(scan) => {
-                state.scan = Some(Asker::Decode);
+                state.scan = Some(match scan {
+                    faraday_kernel::ScanFor::CheckSent | faraday_kernel::ScanFor::CheckReturned => {
+                        Asker::Signer
+                    }
+                    _ => Asker::Decode,
+                });
                 Effects::none().out(Out::Scan(scan))
             }
             // A message's scan is remembered by the page that asked: Sign's or Check's.
@@ -135,12 +146,17 @@ impl Feature for Signing {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // A binary code: Decode's scan takes one (a PSBT); a message's scan takes text, so
-            // its ask is done with and the code dropped.
+            // A binary code: Decode's and Check a signer's scans take one (a PSBT); a message's
+            // scan takes text, so its ask is done with and the code dropped.
             Msg::ScannedCode(code) => match state.scan.take() {
                 Some(Asker::Decode) => Self::update(
                     state,
                     Msg::Decode(faraday_decode::Msg::scanned_code(code)),
+                    cx,
+                ),
+                Some(Asker::Signer) => Self::update(
+                    state,
+                    Msg::Decode(faraday_decode::Msg::signer_scanned_code(code)),
                     cx,
                 ),
                 Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
@@ -170,9 +186,12 @@ impl Feature for Signing {
                     )),
                     cx,
                 ),
-                Page::Spend | Page::Decode | Page::NonceCheck | Page::SignerCheck => {
-                    Effects::none()
+                // Check a signer opens as it was kept, else on the default pair Files holds.
+                Page::SignerCheck => {
+                    Self::update(state, Msg::Decode(faraday_decode::Msg::signer_open()), cx)
+                        .out(Out::Open(Page::SignerCheck))
                 }
+                Page::Spend | Page::Decode | Page::NonceCheck => Effects::none(),
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),

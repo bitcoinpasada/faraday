@@ -91,6 +91,9 @@ Screen
 
 - The Exist stepper and the set actions only when `k >= 2` (`faraday/faraday-core/src/codex32_backup/screen.rs:~227`, `~259`); the keyboard is shown only while the string is being written, hidden once it holds (`~326-336`); MakeNew only when `held.len() >= need`, and it waits for randomness (`~386-394`); Leave is always offered (`~433`).
 - A set action's typing is not a string on show (fix 0376eaab4).
+- Bound: a codex32 form on the plan has a threshold of 0 or 2 to 9 and at most 31 known indices, known and unknown together at most 31 (`MAX_SHARES`, `core/faraday-bip/src/codex32/mod.rs:96`).
+- Bound: a codex32 share index is a value 0 to 31, and a Codex32QR copy grid has at most 29 rows or 36 blocks; both fit a byte.
+- Bound: the session key the codex32 item acts on is looked up from the live key list in the same press; an index kept from an earlier frame is never used.
 
 ## Domain calls
 
@@ -114,8 +117,8 @@ None.
 
 ## Doubts
 
-- `c32_exist`'s `clamp` would panic if its lower bound exceeded `MAX_SHARES`; not verified whether that can happen.
-- `next_index` (`faraday/faraday-core/src/codex32_backup/mod.rs:~738`) has no caller in the code read. Narrowing `unwrap_or(0)` conversions are silent (`faraday/faraday-core/src/codex32_backup/screen.rs:~222`, `~307-313`, `~404`, `~513`, `~537`).
-- Possible panics with unverified callers: `session.keys[key]` at `faraday/faraday-core/src/backups/mod.rs:~3306`, `~3309`.
+- Settled against the code at `d89dde5de`: `c32_exist`'s `clamp(lo, MAX_SHARES)` (`faraday/faraday-core/src/backups/mod.rs:2736-2738`) is not reachable with `lo` over 31. Every codex32 form comes from facts that pass `SetFacts::is_sound` (threshold 0 or 2 to 9, distinct indices, strings plus unknown at most 31; `faraday/faraday-vault/src/codex32.rs:94-111`) or from a split that refuses a threshold over 9 or more than 31 shares (`core/faraday-bip/src/codex32/mod.rs:521`, `:593`).
+- Settled against the code at `d89dde5de`: `next_index` (`faraday/faraday-core/src/codex32_backup/mod.rs:738`) has a caller, Add a share (`faraday/faraday-core/src/backups/mod.rs:3131`); `None` shows the set as full. The narrowing conversions in `faraday/faraday-core/src/codex32_backup/screen.rs` (`:222`, `:307`, `:404`, `:513`, `:537`) never take their fallback: share indices are bech32 values 0 to 31 (`faraday/faraday-plan/src/codex32.rs:34-36`), and a Codex32QR grid is at most 29 rows or 36 blocks (QR version 3 or below, `core/faraday-codec/src/qr.rs:223-230`). Still open: `next_index` does not count a set's unknown strings, so Add may offer one string past 31.
+- Settled against the code at `d89dde5de`: `session.keys[key]` (`faraday/faraday-core/src/backups/mod.rs:3306`; `:3309` does not index) is not reachable out of range: every `key` is looked up in the same press from the live key list (`backup_seed_list_now`, `:2649`, `:3361`, over `session.keys.all().enumerate()`, `faraday/faraday-core/src/wallet_backup.rs:4051-4071`), and no key is removed in between.
 - Fix 2cb7a68a4's code change is in `faraday/faraday-core/src/backups/mod.rs`; it fits this feature or `backups-list`.
 - Test modules were not read; no fixture is named for this feature.

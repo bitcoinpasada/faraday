@@ -62,6 +62,12 @@ pub enum Refusal {
     Stick,
     /// Practice takes no set's shares: a set typed in is a key typed in.
     Practice,
+    /// A step of codex32's shares needed past BIP-93's: 0 (the secret alone), else 2 to 9.
+    Needed,
+    /// A step of codex32's shares made past the shares needed or 31.
+    Made,
+    /// A step of codex32's shares made while the secret alone is asked for: one string.
+    Alone,
 }
 
 /// The value an answered step shows in Your choices.
@@ -1263,9 +1269,26 @@ impl StepFlow for Convert {
                     Some(_) => None,
                     None => Some(Refusal::NotOffered),
                 },
-                // The split is passed the identifiers other sets carry; the steppers are not drawn
-                // (09, Open).
-                Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
+                // BIP-93's shapes: shares needed 0 (the secret alone, one string) or 2 to 9, shares
+                // made from that to 31. A step past them is drawn and refused with why.
+                Press::K(_) | Press::N(_) if !self.codex32_settings() => Some(Refusal::NotOffered),
+                Press::K(by) => {
+                    let past = match by.signum() {
+                        -1 => self.k == 0,
+                        1 => self.k >= 9,
+                        _ => true,
+                    };
+                    past.then_some(Refusal::Needed)
+                }
+                Press::N(_) if self.k == 0 => Some(Refusal::Alone),
+                Press::N(by) => {
+                    let past = match by.signum() {
+                        -1 => self.n <= self.k,
+                        1 => self.n >= 31,
+                        _ => true,
+                    };
+                    past.then_some(Refusal::Made)
+                }
                 Press::Parts(_) => {
                     (self.at != Step::Settings || !self.settings || self.set.is_some())
                         .then_some(Refusal::NotOffered)
@@ -1313,5 +1336,14 @@ impl Convert {
     /// shows the button disabled otherwise.
     pub fn slip_offered(&self, view: &View<'_>, by: Slip) -> bool {
         slip_fits(self.seed_len(view), self.slip_t, &self.slip, by)
+    }
+
+    /// Whether the Settings card open is a codex32 split's, which draws its shares needed and
+    /// made.
+    pub(crate) fn codex32_settings(&self) -> bool {
+        self.at == Step::Settings
+            && self.settings
+            && self.set.is_none()
+            && self.target == Some(Target::Codex32)
     }
 }

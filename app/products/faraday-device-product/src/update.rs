@@ -28,7 +28,7 @@ impl Feature for App {
         if state.frame().nav().shown() != shown {
             state.put_keyboard_away();
         }
-        effects
+        effects.and(tell_on_top(state, cx))
     }
 
     /// Every notice goes to the device composite, which tells its children.
@@ -54,6 +54,18 @@ impl Feature for App {
             _ => None,
         }
     }
+}
+
+/// The device check times the New input sheet's quiet Enter only while that sheet is the top one
+/// (F202, 06 §7): it is told each time that changes, so the idle warning, a LockAsk or a Lock
+/// over the sheet ends the wait, which starts afresh when the sheet is on top again.
+fn tell_on_top(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    let on = state.frame().sheets().first() == Some(&FrameSheet::NewInput);
+    if on == state.device().devices().on_top() {
+        return Effects::none();
+    }
+    let told = faraday_device::Msg::Devices(faraday_devices::Msg::OnTop(on));
+    route::<faraday_device::Device>(state.parts().0, told, cx).lift(Msg::Device, out)
 }
 
 /// What a message does to the app, before the keyboard button's state follows the page shown.

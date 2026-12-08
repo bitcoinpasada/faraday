@@ -326,7 +326,7 @@ impl StepFlow for BackUp {
             Own::MakeParts { seed } => self.parts_refusal(*seed),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
-            Own::Board(_) | Own::PastLock(_) => None,
+            Own::Board(_) | Own::PastLock(_) | Own::Rename(_) | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
                 BackUp::c32_refusal(m, view, self.other_order())
             }
@@ -427,10 +427,43 @@ impl BackUp {
                 }
                 fx
             }
-            Own::Board(press) => match self.board_press(press, cx) {
-                Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
-                None => FlowFx::<BackUp>::none(),
-            },
+            Own::Board(press) => {
+                // A press elsewhere on the board leaves the name as typed.
+                self.name_close(true);
+                match self.board_press(press, cx) {
+                    Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
+                    None => FlowFx::<BackUp>::none(),
+                }
+            }
+            Own::Rename(p) => {
+                let places = self.view().map_or(0, |v| v.places.len());
+                if p < places && !self.past_lock() && crate::state::vault_open(&cx.view) {
+                    self.name_close(true);
+                    self.name_open(p, cx);
+                }
+                self.board_refresh(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::NameField(m) => {
+                use faraday_text_field::Last;
+                let Some((_, field)) = self.naming_mut() else {
+                    return FlowFx::<BackUp>::none();
+                };
+                let _ = faraday_text_field::update(field, m, cx);
+                match field.last() {
+                    Last::Enter => {
+                        self.name_close(true);
+                        self.board_refresh(cx);
+                        return self.plan_fx(cx);
+                    }
+                    Last::Escape => {
+                        self.name_close(false);
+                        self.board_refresh(cx);
+                    }
+                    _ => {}
+                }
+                FlowFx::<BackUp>::none()
+            }
             Own::PastLock(past) => {
                 if self.begun() {
                     self.set_past_lock(past);

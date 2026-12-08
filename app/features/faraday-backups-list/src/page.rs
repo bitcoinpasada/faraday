@@ -9,7 +9,7 @@ use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
 };
-use faraday_templates::menu_page::page_span;
+use faraday_templates::menu_page::draw_content;
 use faraday_templates::panes::list_detail;
 use faraday_templates::screen::page_room;
 use faraday_text::text;
@@ -17,7 +17,7 @@ use faraday_text::text;
 use crate::entries::Entry;
 use crate::lines::{Line, Tone};
 use crate::model::Words;
-use crate::{BackupsList, Model, Press, Ways};
+use crate::{BackupsList, Model, Press, SCROLL, Ways};
 
 /// A line's state colour.
 fn tone(t: Tone) -> Paint {
@@ -166,8 +166,7 @@ impl faraday_present::Page for BackupsList {
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         let (cw, _) = page_room(ui);
         let Some(e) = model.entries.get(model.at) else {
-            let (x, w) = page_span(ui.compact, 0.0, cw);
-            content::draw(&none_known(&model.words, model.ways), ui, (x, 0.0, w));
+            draw_content(&none_known(&model.words, model.ways), ui, SCROLL);
             return;
         };
         match list_detail(cw).filter(|_| !ui.compact) {
@@ -184,9 +183,8 @@ impl faraday_present::Page for BackupsList {
                 );
             }
             None => {
-                let (x, w) = page_span(ui.compact, 0.0, cw);
                 let turn = (model.entries.len() > 1).then_some((model.entries.len(), model.at));
-                content::draw(&detail(e, &model.words, turn), ui, (x, 0.0, w));
+                draw_content(&detail(e, &model.words, turn), ui, SCROLL);
             }
         }
     }

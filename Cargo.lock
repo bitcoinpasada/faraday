@@ -850,6 +850,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
 ]
 
@@ -1177,6 +1178,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-nonce-check",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -1296,7 +1298,9 @@ dependencies = [
  "faraday-bip85",
  "faraday-checks-area",
  "faraday-codex-shares",
+ "faraday-convert",
  "faraday-create",
+ "faraday-decode",
  "faraday-device",
  "faraday-devices",
  "faraday-files-area",
