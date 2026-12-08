@@ -201,7 +201,7 @@ fn a_child_seed_record_that_does_not_fit_its_key_is_refused() {
 }
 
 /// Invariant: a vault is sealed only if its document reads back as written.
-/// Regression: a document that read back differently was sealed and the vault held other text than was put in.
+/// Regression: a document that read back differently was sealed and the vault held other text than was put in (main adc81817d)
 /// Owner: domain
 ///
 /// The document a seal writes is read back before the file is made: an

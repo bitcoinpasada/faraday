@@ -208,6 +208,10 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         {
             Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
         }
+        // Back over the open Sweep sheet closes it and erases its key: the page stays.
+        None if state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
         None => {
             let left = state.parts().2.nav_mut().back();
             left_settings(left, state)
@@ -220,7 +224,15 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// (06 §4.4).
 fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
     let shown = state.frame().nav().shown();
-    match left {
+    // Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it
+    // over whatever page is shown, so the sheet goes with that page, key and all (03 A13).
+    let sweep = match left {
+        Some(page) if page != shown && state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
+        _ => Effects::none(),
+    };
+    let fx = match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
         }
@@ -235,7 +247,8 @@ fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
             }
         }
         _ => Effects::none(),
-    }
+    };
+    fx.and(sweep)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own

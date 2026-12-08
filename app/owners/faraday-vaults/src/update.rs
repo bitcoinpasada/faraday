@@ -84,6 +84,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Key(key) => {
                 let to = if state.unlock.picked().is_some() {
                     Msg::Unlock(faraday_vault_unlock::Msg::Key(key))
+                } else if state.list.inner().creating() {
+                    // Make a new vault stands over the page it was begun from.
+                    Msg::List(faraday_vault_list::Msg::Key(key))
                 } else if state.gpg.is_restoring() {
                     Msg::Gpg(faraday_gpg::Msg::Key(key))
                 } else if state.totp.is_up() {
@@ -1270,9 +1273,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // A copy or a move waits for a vault: its unlock, or a vault made for it.
         faraday_vault_contents::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),
-        faraday_vault_contents::Out::Create => Route::To(Msg::List(
-            faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create),
-        )),
+        faraday_vault_contents::Out::Create(title) => {
+            Route::To(Msg::List(faraday_vault_list::Msg::CreateThen(title)))
+        }
         // The codes screen's way in from the entries list or an entry's page: its Show asks the
         // device check itself, as the frame's `Msg::Codes` does.
         faraday_vault_contents::Out::OpenCodes => Route::To(Msg::Codes),

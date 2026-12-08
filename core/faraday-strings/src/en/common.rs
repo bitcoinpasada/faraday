@@ -1562,6 +1562,8 @@ macro_rules! words_common {
     flow_loss_spend: "the spend in progress",
     /// A loss: a key made in a backup and not yet written.
     flow_loss_backup_key: "a key made and not yet written",
+    /// A loss: the passphrases typed in Make a new vault.
+    flow_loss_vault_typed: "the passphrases typed for this vault",
     /// One line of the Lock sheet. `{}`: what the lock would lose.
     lock_sheet_loses: "Lock loses {}",
     /// The note when a step flow's Cancel is pressed where the flow offers none.

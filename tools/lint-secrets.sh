@@ -357,9 +357,19 @@ in_code() {
 #   5b. reach faraday-core only through its counts of costly work
 #       (faraday_core::work, whose vault notes carry a cost and an
 #       outcome and nothing else) and its fade counts (FadeCounts).
-REPORT_FILES="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/costly.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
-REPORT_FILES=$(for f in $REPORT_FILES; do [ -f "$f" ] && echo "$f"; done)
-REPORT_FILES=$(echo $REPORT_FILES)
+# A writer named here and not in the tree is a failure, as on main: a
+# renamed or moved writer would otherwise leave rule 5 holding nothing. The
+# rules then read the writers that are there.
+REPORT_LIST="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
+REPORT_FILES=""
+for f in $REPORT_LIST; do
+    if [ -f "$f" ]; then
+        REPORT_FILES="$REPORT_FILES $f"
+    else
+        echo "lint-secrets: missing $f (update REPORT_FILES)"
+        status=1
+    fi
+done
 # shellcheck disable=SC2086 # the list is split on purpose
 report "the app's state in a dev report's writer (rule 5a)" \
     "$(in_code '\bFaraday\b|\bStorage(Command|Event)\b|\bfaraday_(shell_api|keys|vault)\b' $REPORT_FILES)"

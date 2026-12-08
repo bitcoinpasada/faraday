@@ -1251,6 +1251,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-checks-area",
+ "faraday-codec",
  "faraday-decode",
  "faraday-devices",
  "faraday-files-area",
@@ -1266,9 +1267,11 @@ dependencies = [
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-qr",
  "faraday-scan",
  "faraday-secrets",
  "faraday-seed-checks",
+ "faraday-seeds",
  "faraday-signing-area",
  "faraday-spend",
  "faraday-strings",
@@ -1312,6 +1315,7 @@ dependencies = [
  "faraday-power",
  "faraday-present",
  "faraday-psbt",
+ "faraday-public-files",
  "faraday-runtime",
  "faraday-scan",
  "faraday-seed-checks",
@@ -1463,7 +1467,8 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
- "faraday-draw",
+ "faraday-organisms",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -2144,6 +2149,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
@@ -2748,6 +2754,7 @@ name = "faraday-testkit-sticks"
 version = "0.0.0"
 dependencies = [
  "faraday-backup",
+ "faraday-bip",
  "faraday-testkit",
 ]
 
@@ -4679,6 +4686,12 @@ name = "tracing-core"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "typenum"

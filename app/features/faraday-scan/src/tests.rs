@@ -43,7 +43,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords => None,
+        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed => None,
     })
 }
 
@@ -232,8 +232,8 @@ fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
     assert!(!s.open());
 }
 
-/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
-/// Regression: A press on the card does nothing, the code stays held after a way, or Scan again keeps the first scan's stream.
+/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off and tells the asker the scan closed; while a stick is in, Scan again is refused and says why.
+/// Regression: A press on the card does nothing, the code stays held after a way, Scan again keeps the first scan's stream, or Cancel leaves the asker's sheet waiting for a code.
 /// Owner: app
 #[test]
 fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
@@ -269,7 +269,7 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     // Cancel.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
     let outs = send(&mut s, &view, Msg::Press(Press::Cancel));
-    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    assert!(matches!(outs.as_slice(), [Out::Camera(false), Out::Closed]));
     assert!(!s.open() && s.read().card().is_none());
     // A stick in the way of Scan again.
     let stuck = TestView::device()

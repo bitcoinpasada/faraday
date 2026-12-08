@@ -1835,25 +1835,24 @@ and §17.14 item 2's colours. Built in F2c.
    place. A row is as tall as its tallest box. **+ place** is a row of
    its own after the last place; the software place is last. In the
    narrow column the parts of a place stack instead.
-2. **One hue per kind of box**, pale fills and strong edges, colour
-   carried by edges and header bands, never by colour alone:
+2. **One family of roles per kind of box**, colour carried by edges and
+   header bands, never by colour alone (owner, 2026-12-07: a place is
+   neutral, as `docs/THEMES.md` §6 has it; green is for what is done):
 
    | Box | Fill | Edge | Header | Glyph |
    |---|---|---|---|---|
-   | Place | a pale green | green, with a thick left stripe | a green band, the name in dark green | ⌂ |
-   | Stick | a cool slate grey | slate | "Stick n" in slate | ▭ |
+   | Place | `surface-container-low` | `outline`, with a thick left stripe | a `surface-container-high` band, the name in `on-surface` | ⌂ |
+   | Stick | `surface-container-highest` | `outline` | "Stick n" in `on-surface-variant` | ▭ |
    | **+ stick** | the stick's fill | the stick's edge, dashed | "+ stick" | |
-   | Vault | a pale accent tint | the accent, 2 dp | a solid accent band, "Vault n · sealed" on it | ▣ |
-   | Paper | a warm cream | brown | "Paper" in brown | ✎ |
-   | Chip | the surface, a faint shadow | a stronger neutral | | |
+   | Files | `secondary-container` | `secondary` | "Files · not sealed" | ▯ |
+   | Vault | `surface-container-lowest` | `primary`, 2 dp | a solid `primary` band, "Vault n · sealed" in `on-primary` | ▣ |
+   | Paper | `surface-container-lowest` | `tertiary` | "Paper" in `tertiary` | ✎ |
+   | Chip | `surface`, a faint shadow | `outline` | | |
 
    Every box's edge is at least 3:1 against the fill around it and all
-   text at least 4.5:1 on its fill, in every theme. The light theme's
-   values are the mockup's (place #EDF6EF / band #DCEEE1 / edge #5E9A73
-   / text #1E5B35; stick #E3E8ED / #7D8B98 / #36424D; vault #D3EAF3 /
-   #0B7A9E, band #0B7A9E with white; paper #FBF5E6 / #977A36 / #6A501A);
-   each other theme has its own, by the same rules, named colours in
-   the palette and DESIGN §4.17.
+   text at least 4.5:1 on its fill, in every theme, mode and contrast
+   level: the roles are the scheme's, with no colour values of the
+   board's own (DESIGN §4.17).
 
 ### 17.16 + stick, and a vault kept at no place (owner, 2026-10-16)
 

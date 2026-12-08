@@ -43,6 +43,9 @@ impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Over::Seeds(m) => ui.within(Press::Seeds, |ui| faraday_seeds::Seeds::draw(m, ui)),
+            Over::PublicFiles(m) => ui.within(Press::PublicFiles, |ui| {
+                faraday_public_files::PublicFiles::draw(m, ui)
+            }),
         }
     }
 }

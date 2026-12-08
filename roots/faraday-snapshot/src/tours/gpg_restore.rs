@@ -1,7 +1,7 @@
 //! The `gpg-restore` tour: a scripted walk, one picture at each named step.
 
-use crate::runner::Tour;
+use crate::runner::{NOT_BUILT, Tour};
 
 pub fn run(_t: &mut Tour) -> Result<(), String> {
-    todo!()
+    Err(String::from(NOT_BUILT))
 }

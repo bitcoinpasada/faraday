@@ -97,6 +97,10 @@ macro_rules! words_vault {
     vault_home: "Home",
     /// Text in `create`.
     vault_create_a_vault: "Make a new vault",
+    /// Make a new vault's Name and passphrase row of Your choices, for a vault given no name.
+    vault_no_name: "No name",
+    /// The item Make a new vault's "Then:" chip goes back to, where it has no public title.
+    vault_the_item: "the item",
     /// Under Create a vault's passphrase fields.
     vault_passphrase_no_reset: "A vault cannot be opened without this passphrase. Nobody can reset it.",
     /// Text in `create_summaries`.

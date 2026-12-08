@@ -1315,6 +1315,9 @@ impl<R: Root> Runtime<R> {
         }
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
         notes.refused_still_shown(&out);
+        // Whether a step flow is on screen, as the flow template marked the frame: the idle
+        // power-off reads it (05 §1.1).
+        facts.facts.flow_shown = out.step.is_some();
         frame.out = Some(out);
         if frame.carry_focus() {
             frame.want();
@@ -2074,6 +2077,7 @@ impl<R: Root> Runtime<R> {
         self.frame.touch_from = None;
         self.frame.calls = None;
         self.frame.out = None;
+        self.facts.facts.flow_shown = false;
         self.frame.changed.clear();
         self.frame.orders.clear();
         self.frame.sent.clear();

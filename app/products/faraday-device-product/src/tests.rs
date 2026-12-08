@@ -1,6 +1,8 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod address_field;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,11 +17,16 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod codes;
+mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
 mod held;
+mod lock_truth;
+mod new_vault;
+mod public_files;
 mod remove_keys;
+mod sweep_left;
 
 struct NoWake;
 
@@ -695,19 +702,33 @@ fn typed_characters_reach_the_vault_pages() {
     assert_ne!(run.last, before);
 }
 
-/// Invariant: Leaving the vault pages by Back tells the vault owner, so Create's form is gone when Vaults is opened again.
+/// Invariant: Leaving the vault pages by the sidebar while Make a new vault is up, a passphrase typed, tells the vault owner, so the flow is gone when Vaults is opened again.
 /// Regression: The frame never sent the vault owner Notice::Left, so a vault page's secrets and codes stayed held and came back on screen with no new device check.
 /// Owner: app
 #[test]
-fn back_from_a_vault_page_tells_the_vault_owner() {
-    let mut run = at_create();
+fn leaving_the_vault_pages_tells_the_vault_owner() {
+    let mut run = Run::start_at(1366, 768, 96);
+    let vaults = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
+    run.touch(&vaults);
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Create,
+    )));
     assert!(create_is_up(&run));
-    run.input(Input::Back);
-    let home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (home.scope, home.n));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Flow(faraday_present::FlowPress::Own(
+            faraday_vault_list::CreatePress::Pass(
+                0,
+                faraday_pass_field::Press::Box(faraday_pass_field::Which::First),
+            ),
+        )),
+    )));
+    run.input(Input::Key(Key::Char('a')));
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    assert!(run.draws_where(|p| *p == home), "the sidebar's Home");
+    run.touch(&home);
+    let at_home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (at_home.scope, at_home.n));
+    run.touch(&vaults);
     assert_eq!(run.page(), vaults_list_page());
     assert!(!create_is_up(&run));
 }
@@ -2151,6 +2172,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
+        flow_shown: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

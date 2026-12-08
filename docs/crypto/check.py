@@ -18,22 +18,41 @@ Schema 5 (docs/ESTABLISHED.md §2.2): each `written_here` piece gives one of the
 names its decision; each library the actions name is established (a trusted publisher or an
 imported audit) or has a `[[not_established]]` entry; both counts only fall.
 
+Schema 6 (docs/spec/10-migration.md §8): what an action names on `main` and `next` does not yet
+hold sits in its `[action.on_main]` table (`functions`, `tests`, `screens`). Rule MG10: a path
+there is checked at the tag `history/main-2026-11` (it must peel to d89dde5de, MG1) and refused
+when it also resolves on `next` or, for a function or a screen, when its file's mapping row
+(docs/migration/mapping.toml) is done; a test there is refused when its row is a copy that is
+done, since `main`'s tests are not ported (TS4) and their drop rows are done once written. Every
+other path is checked on `next`, and coverage is over `next`'s tree only. `code` may name an
+`on_main` function, which the generated places write as "on `main`".
+
+A screen on `next` is a crate of the application whose role is `feature` or `composite` (a
+page, a flow or a sheet declares itself there, section 04 K22), by its package name; a screen
+of `on_main.screens` is a `Screen` variant of `faraday/faraday-core/src/lib.rs` at the tag, or a
+Starter page.
+
 Checked places (§3.2): docs/AUDIT.md §1's and §4's crate rows and §1's "written here"
 claims against `implementation.written_here`,
 every `Reveal` variant named by an action and the count in words (AUDIT, KEYS,
-CLAUDE.md), docs/COMPUTE.md §2.3's roots, the Tools tiles' tags, and the
+CLAUDE.md), docs/COMPUTE.md §2.3's roots (read at the tag while `next`'s COMPUTE.md has no such
+table), the Tools tiles' tags (`app/composites/faraday-tools-area/src/catalog.rs`), and the
 ratchet in tools/lint-crypto.counts. A tile's tag and COMPUTE's table are read
 from their text; a function that takes `&Compute` counting a `Work` kind is not
 checked (the inventory does not record parameters).
 
 The screens list (§9.2) is checked by `gen_how.screens_check`; the Learn pages a screen
-opens (§9.1) by a test in faraday-core.
+opens (§9.1) by a test that is not on `next` yet.
 The generated places of §3.1 are written by `docs/crypto/gen.py`; `gen.py check` holds them.
 
     check.py inventory
         the inventory the manifest's roots ask for, to a file for --inventory
+    check.py release
+        MG10 before a release: no action has an `on_main` table (docs/spec/10-migration.md §8);
+        tools/lint-crosscheck.sh runs it, as `just lint-release` does
 """
 
+import importlib.util
 import json
 import pathlib
 import re
@@ -54,12 +73,25 @@ KINDS = {"Conservative", "Neutral", "Novel"}
 CFG_OK = {"cfg(test)", 'cfg(target_pointer_width = "64")', "cfg(unix)",
           'cfg(target_os = "linux")', 'cfg(target_arch = "x86_64")'}
 
+# `main` is read only at this tag, which must peel to FROZEN (docs/spec/10-migration.md §1, MG1).
+TAG = "history/main-2026-11"
+FROZEN = "d89dde5de"
+MAPPING_TOOL = "tools/migration.py"
+# What an action names on `main` and `next` does not yet hold (schema 6, 10 §8).
+ON_MAIN_KEYS = {"functions", "tests", "screens"}
+SESSION = "core/faraday-keys/src/session.rs"
+MAIN_SCREENS = "faraday/faraday-core/src/lib.rs"     # at the tag: the Screen enum and its code map
+MAIN_STARTER = "faraday/faraday-starter/src/lib.rs"  # at the tag: the Starter's pages
+CATALOG = "app/composites/faraday-tools-area/src/catalog.rs"
+SCREEN_ROLES = {"feature", "composite"}
+
 TOP_KEYS = {"schema", "standard", "row", "action", "not_crypto", "vector_no_action", "hold",
             "tag_no_standard", "construction", "name_with_digits", "open_item", "library",
             "vector", "not_established"}
 # Schema 5 (ESTABLISHED §2): `implementation.written_here` is an array of tables, one per piece
 # Faraday writes itself, and `[[not_established]]` lists the libraries that are not established.
-SCHEMA = 5
+# Schema 6 (10 §8): `[action.on_main]`, what an action names on `main` and `next` does not yet hold.
+SCHEMA = 6
 WHY_VALUES = ("own-specification", "none-established", "does-not-fit", "only-part-used")
 WRITTEN_KEYS = {"what", "why", "note", "unfit", "tier", "decision"}
 NOT_ESTABLISHED_KEYS = {"crate", "reason", "decision"}
@@ -96,13 +128,15 @@ ROW_KEYS = {"id", "section", "what", "completeness", "standard_note", "uses", "n
 ROW_TEXTS = ("standard", "verified", "own")
 STARTER_PAGES = {"write", "confirm", "writing", "done", "start"}
 ACTION_KEYS = {"id", "name", "screens_not", "action", "row", "standards", "screens", "functions", "code",
-               "novel_rank", "implementation", "checked", "secrets", "limits", "own", "review", "label", "from_step"}
+               "novel_rank", "implementation", "checked", "secrets", "limits", "own", "review", "label", "from_step",
+               "on_main"}
 IMPL_KEYS = {"crate", "libraries", "through", "adds", "written_here"}
 CHECKED_KEYS = {"vectors", "tests", "crosscheck", "not_crosschecked", "selftest", "fuzz",
                 "fuzz_none", "other", "independence", "against"}
 SECRETS_KEYS = {"reveal", "constant_time", "wiped"}
 OWN_KEYS = {"text", "kind", "decision"}
-# Crates whose closures stop at glue (§4.4): faraday-core's screens and state.
+# Crates whose closures stop at glue (§4.4): faraday-core's screens and state. On `next` no crate
+# has that name, so the rule holds nothing until a crate of `next` needs it.
 GLUE_CRATES = {"faraday-core"}
 
 
@@ -209,10 +243,76 @@ def read_inventory(root, path):
 
 # ---------------------------------------------------------------- context
 
+class MainTree:
+    """`main` as the tag `history/main-2026-11` holds it, and the rows of docs/migration/mapping.toml,
+    both read through tools/migration.py (MG1, MG10). Read only when an action has an `on_main`
+    table; the self-test gives its own tree with the same four calls."""
+
+    def __init__(self, root):
+        self.root = pathlib.Path(root)
+        self._mig = None
+        self._files = None
+        self._dirs = None
+        self._by_main = {}
+        self._done = {}
+        self._text = {}
+        self.problem = None
+
+    def _load(self):
+        if self._mig is not None or self.problem:
+            return
+        spec = importlib.util.spec_from_file_location("faraday_migration", self.root / MAPPING_TOOL)
+        if spec is None or not (self.root / MAPPING_TOOL).exists():
+            self.problem = f"{MAPPING_TOOL} does not exist"
+            return
+        mig = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mig)
+        try:
+            files = mig.main_files(self.root)
+        except mig.Stop as err:
+            self.problem = str(err)
+            return
+        fails = []
+        rows = mig.load_rows(self.root, fails)
+        if fails:
+            self.problem = "; ".join(fails)
+            return
+        self._mig, self._files = mig, files
+        self._fileset = set(files)
+        self._dirs = {f.rsplit("/", n)[0] for f in files for n in range(1, f.count("/") + 1)}
+        self._by_main = mig.index(rows)
+
+    def exists(self, path):
+        """A file or a folder of `main` at the tag."""
+        self._load()
+        return bool(self._files) and (path in self._fileset or path.rstrip("/") in self._dirs)
+
+    def text(self, path):
+        self._load()
+        if not self._files or path not in self._fileset:
+            return None
+        if path not in self._text:
+            self._text[path] = self._mig.main_blob(self.root, path).decode("utf-8", "replace")
+        return self._text[path]
+
+    def row(self, path):
+        """(row's `main`, fate, done) of the row that owns a path of `main`, or None."""
+        self._load()
+        if not self._files:
+            return None
+        r = self._mig.owner_fast(self._by_main, path)
+        if r is None:
+            return None
+        if r.i not in self._done:
+            self._done[r.i] = self._mig.row_state(self.root, r, self._files, self._by_main)[0]
+        return r.main, r.fate, self._done[r.i]
+
+
 class Ctx:
-    def __init__(self, root, inv, manifest_text=None):
+    def __init__(self, root, inv, manifest_text=None, main=None):
         self.root = pathlib.Path(root)
         self.inv = inv
+        self.main = main if main is not None else MainTree(root)
         self.errors = Errors()
         self.notes = []
         self.text = manifest_text if manifest_text is not None else self.read(MANIFEST)
@@ -587,16 +687,30 @@ def schema_action(c, a, i):
         if (not str_ok(f.get("screen")) or not isinstance(f.get("step"), int)
                 or isinstance(f.get("step"), bool) or not 0 <= f["step"] <= 255):
             bad("from_step: `screen` and a `step` from 0 to 255 are required")
-        elif f["screen"] not in as_list(a.get("screens")):
-            bad(f"from_step: {f['screen']} is not in `screens`")
+        elif f["screen"] not in as_list(a.get("screens")) + as_list(
+                (a.get("on_main") or {}).get("screens") if isinstance(a.get("on_main"), dict) else []):
+            bad(f"from_step: {f['screen']} is not in `screens` or `on_main.screens`")
     for k in ("standards", "screens", "functions", "code"):
         if not isinstance(a.get(k), list) or not all(str_ok(x) for x in a[k]):
             bad(f"`{k}` is not a list of strings")
-    if not a.get("functions"):
+    om = a.get("on_main", {})
+    if not isinstance(om, dict):
+        bad("`on_main` is not a table (schema 6, 10 §8)")
+        om = {}
+    unknown(e, f"action {i}.on_main", om, ON_MAIN_KEYS, i)
+    for k in ON_MAIN_KEYS & set(om):
+        if not (isinstance(om[k], list) and om[k] and all(str_ok(x) for x in om[k])):
+            bad(f"on_main.{k} is not a list of strings, or is empty")
+    if "on_main" in a and not om:
+        bad("`on_main` is empty: leave the table out")
+    main_fns = as_list(om.get("functions"))
+    if not a.get("functions") and not main_fns:
         bad("`functions` is empty")
+    for f in set(as_list(a.get("functions"))) & set(main_fns):
+        bad(f"{f} is in `functions` and `on_main.functions`")
     for f in as_list(a.get("code")):
-        if f not in as_list(a.get("functions")):
-            bad(f"`code` names {f}, which is not in `functions`")
+        if f not in as_list(a.get("functions")) and f not in main_fns:
+            bad(f"`code` names {f}, which is not in `functions` or `on_main.functions`")
     if not a.get("code"):
         bad("`code` is empty")
     if "novel_rank" in a and not isinstance(a["novel_rank"], int):
@@ -711,15 +825,132 @@ def enum_variants(text, name):
     return set(re.findall(r"^    ([A-Z]\w*)\b", m.group(1), re.M))
 
 
+# The two fuzz workspaces on `next`, and where `main` held each. A copy row brings them (10 §2); while
+# one is not on `next`, its targets are read at the tag.
+FUZZ = (("fuzz/Cargo.toml", "fuzz/Cargo.toml"), ("fuzz/faraday/Cargo.toml", "faraday/fuzz/Cargo.toml"))
+
+
 def fuzz_targets(c):
     out = set()
-    for rel in ("fuzz/Cargo.toml", "faraday/fuzz/Cargo.toml"):
+    for rel, at_main in FUZZ:
+        text = c.read(rel) if c.exists(rel) else (c.main.text(at_main) or "")
         try:
-            d = tomllib.loads(c.read(rel))
+            d = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             continue
         out.update(b.get("name") for b in d.get("bin", []))
     return out
+
+
+def screen_crates(c):
+    """The screens of `next`: each crate of the application whose role is `feature` or
+    `composite`, by package name, and its folder (04 K22)."""
+    out = {}
+    for toml in sorted((c.root / "app").glob("*/*/Cargo.toml")):
+        try:
+            d = tomllib.loads(toml.read_text())
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        meta = d.get("package", {}).get("metadata", {}).get("faraday", {})
+        if meta.get("role") in SCREEN_ROLES:
+            out[d["package"]["name"]] = toml.parent.relative_to(c.root).as_posix()
+    return out
+
+
+def main_screens(c):
+    """`main`'s Screen variants at the tag, and the file of `main` its code map gives each."""
+    text = c.main.text(MAIN_SCREENS) or ""
+    variants = enum_variants(text, "Screen") or set()
+    files = {}
+    for name, rel in re.findall(r"^//! \| `(\w+)` \| `([^`]+)` \|", text, re.M):
+        files[name] = "faraday/faraday-core/src/" + rel
+    return variants, files
+
+
+def split_fn(spec):
+    """(file, type or None, name) of a function id `file::Type::name` or `file::name`."""
+    file, _, rest = spec.partition("::")
+    parts = rest.split("::")
+    return file, (parts[-2] if len(parts) > 1 else None), parts[-1]
+
+
+def check_on_main(c):
+    """MG10: what an action names on `main` is there at the tag, is not on `next`, and its
+    file's mapping row is not done."""
+    e, inv = c.errors, c.inv
+    tables = [(a.get("id"), a["on_main"]) for a in c.actions
+              if isinstance(a.get("on_main"), dict) and a["on_main"]]
+    if not tables:
+        return
+    m = c.main
+    m.exists("")
+    if m.problem:
+        e.add("on_main", f"MG10: `main` cannot be read: {m.problem}")
+        return
+    variants, code_map = main_screens(c)
+
+    def done_row(path, i, what):
+        r = m.row(path)
+        if r is None:
+            e.add("on_main", f"MG10: {what}: no mapping row owns {path}", i)
+            return None
+        return r
+
+    for i, om in tables:
+        for f in as_list(om.get("functions")):
+            file, ty, name = split_fn(f)
+            if f in inv.fns or c.exists(file):
+                e.add("on_main", f"MG10: on_main function {f} resolves on `next`: name it in "
+                      "`functions`", i)
+                continue
+            text = m.text(file)
+            if text is None:
+                e.add("on_main", f"MG10: on_main function {f}: {file} is not a file at {TAG}", i)
+                continue
+            if not re.search(rf"\bfn {re.escape(name)}\b", text) or (
+                    ty and not re.search(rf"\b{re.escape(ty)}\b", text)):
+                e.add("on_main", f"MG10: on_main function {f} is not in {file} at {TAG}", i)
+                continue
+            r = done_row(file, i, f)
+            if r and r[2]:
+                e.add("on_main", f"MG10: on_main function {f}: its row ({r[0]}, {r[1]}) is done, so "
+                      "the function is on `next` or gone: name it there or drop it", i)
+        for t in as_list(om.get("tests")):
+            file, _, name = split_fn(t)
+            if inv.find_test(t) is not None or c.exists(file):
+                e.add("on_main", f"MG10: on_main test {t} resolves on `next`: name it in "
+                      "`checked.tests`", i)
+                continue
+            text = m.text(file)
+            if text is None or not re.search(rf"\bfn {re.escape(name)}\b", text):
+                e.add("on_main", f"MG10: on_main test {t} is not a test of {file} at {TAG}", i)
+                continue
+            r = done_row(file, i, t)
+            # `main`'s tests are not ported (TS4): a drop row is done once written and keeps
+            # them here; a copy row that is done has brought the file to `next`.
+            if r and r[2] and r[1] == "copy":
+                e.add("on_main", f"MG10: on_main test {t}: its row ({r[0]}, copy) is done, so the "
+                      "test is on `next`: name it in `checked.tests`", i)
+        screens = as_list(c.by_id.get(i, {}).get("screens"))
+        for s in as_list(om.get("screens")):
+            if s in screens:
+                e.add("on_main", f"MG10: screen {s} is in `screens` and `on_main.screens`", i)
+            if s.startswith("starter:"):
+                if s[8:] not in STARTER_PAGES:
+                    e.add("on_main", f"MG10: on_main screen {s} is not a Starter page", i)
+                continue
+            if s not in variants:
+                e.add("on_main", f"MG10: on_main screen {s} is not a Screen variant of "
+                      f"{MAIN_SCREENS} at {TAG}", i)
+                continue
+            file = code_map.get(s)
+            if file is None:
+                e.add("on_main", f"MG10: on_main screen {s} has no row in {MAIN_SCREENS}'s code map", i)
+                continue
+            r = done_row(file, i, s)
+            if r and r[2]:
+                e.add("on_main", f"MG10: on_main screen {s}: its row ({r[0]}, {r[1]}) is done: name "
+                      "the screen crate it became in `screens`", i)
 
 
 def selftest_checks(c):
@@ -734,8 +965,8 @@ def areas_present(c):
 
 def check_truth(c):
     e, inv = c.errors, c.inv
-    reveals = enum_variants(c.read("faraday/faraday-keys/src/session.rs"), "Reveal")
-    screens = enum_variants(c.read("faraday/faraday-core/src/lib.rs"), "Screen")
+    reveals = enum_variants(c.read(SESSION), "Reveal")
+    screens = set(screen_crates(c))
     fuzz = fuzz_targets(c)
     selftest = selftest_checks(c)
     areas = areas_present(c)
@@ -745,12 +976,16 @@ def check_truth(c):
         i = a.get("id")
         if not str_ok(i):
             continue
-        for f in as_list(a.get("functions")) + as_list(a.get("code")):
+        om = a.get("on_main") if isinstance(a.get("on_main"), dict) else {}
+        main_fns = as_list(om.get("functions"))
+        for f in as_list(a.get("functions")) + [x for x in as_list(a.get("code")) if x not in main_fns]:
             if f not in inv.fns:
                 e.add("untrue", f"{f} is not a function the inventory finds", i)
         crate = a.get("implementation", {}).get("crate")
         if crate and not (c.root / crate).is_dir():
-            e.add("untrue", f"implementation.crate {crate} does not exist", i)
+            # An action all of whose functions are still on `main` names its crate there (MG10).
+            if as_list(a.get("functions")) or not main_fns or not c.main.exists(crate):
+                e.add("untrue", f"implementation.crate {crate} does not exist", i)
         for lib in as_list(a.get("implementation", {}).get("libraries")):
             if lib not in c.cargo_lock():
                 e.add("untrue", f"library {lib} is not in Cargo.lock", i)
@@ -777,7 +1012,7 @@ def check_truth(c):
                   "does not exist", i)
         for t in as_list(chk.get("fuzz")):
             if t not in fuzz:
-                e.add("untrue", f"fuzz target {t} is not a [[bin]] of fuzz/ or faraday/fuzz/", i)
+                e.add("untrue", f"fuzz target {t} is not a [[bin]] of fuzz/ or fuzz/faraday/", i)
         for t in as_list(chk.get("selftest")):
             if t not in selftest:
                 e.add("untrue", f"self-test check {t} is not in core/faraday-selftest/src/lib.rs", i)
@@ -787,12 +1022,9 @@ def check_truth(c):
             if not m or reveals is None or m.group(1) not in reveals:
                 e.add("untrue", f"reveal {r} is not a variant of Reveal", i)
         for s in as_list(a.get("screens")) + [n.get("screen") for n in as_list(a.get("screens_not"))]:
-            if s.startswith("starter:"):
-                ok = s[8:] in STARTER_PAGES
-            else:
-                ok = screens is not None and s in screens
-            if not ok:
-                e.add("untrue", f"screen {s} is not a Screen variant or a Starter page", i)
+            if s not in screens and s not in as_list(om.get("screens")):
+                e.add("untrue", f"screen {s} is not a screen crate of `next` (an app crate whose "
+                      "role is feature or composite)", i)
         for n in as_list(a.get("screens_not")):
             if n.get("screen") in as_list(a.get("screens")):
                 e.add("untrue", f"screen {n.get('screen')} is in `screens` and `screens_not`", i)
@@ -883,28 +1115,39 @@ REVEAL_COUNT_FILES = ("docs/AUDIT.md", "docs/KEYS.md", "CLAUDE.md", "README.md",
 # The Work kinds of COMPUTE §2.3 whose roots an action must cover.
 COMPUTE_KINDS = {"WordsParse", "Kdf", "MasterKey", "KeyDerive", "DescriptorParse", "Address",
                  "PsbtParse", "PsbtInspect", "Sign", "QrEncode", "QrDecode", "FileHash"}
-# The screen(s) a Tools tile (`Go::…` in faraday-core's catalog.rs) leads to.
+# The screen crate(s) a Tools tile (`Tool::…` in the tools area's catalog.rs) leads to: the page
+# faraday-device's `go` opens for it, or, for a tool that is a step of a flow, the flow's page.
 TILE_SCREENS = {
-    "NewKey": ("KeyGen",), "NewShares": ("KeyGen",), "AddKey": ("KeyGen",),
-    "LoadKey": ("Entry",), "NewCodex32": ("KeyGen",), "MakeXor": ("Convert",),
-    "CreateWallet": ("Create",), "Check": ("Check",), "SpendBackup": ("SpendBackup",),
-    "SeedQr": ("Entry",), "Explore": ("Explore",), "Bip85": ("Bip85",),
-    "Convert": ("Convert",), "SignerCheck": ("SignerCheck",),
-    "Vanity": ("Vanity",), "Silent": ("Silent",), "Lightning": ("Lightning",),
-    "Invoice": ("Invoice",), "CheckTimestamp": ("OtsCheck",), "ReadCoreWallet": ("CoreWallet",),
-    "Create": ("Create",), "Restore": ("Restore",), "Backup": ("BackupFlow", "Backup"),
-    "Sign": ("Spend",), "NonceCheck": ("Spend",), "Decode": ("Decode",),
-    "CheckAddress": ("Files",), "Scan": ("Files",), "SignMessage": ("Message",),
-    "CheckMessage": ("CheckMessage",),
+    "Sign": ("faraday-spend",), "NonceCheck": ("faraday-decode", "faraday-spend"),
+    "SignerCheck": ("faraday-decode", "faraday-spend"), "Decode": ("faraday-decode",),
+    "CreateWallet": ("faraday-create",), "SingleKey": ("faraday-create",),
+    "Multisig": ("faraday-create",), "TaprootMultisig": ("faraday-create",),
+    "Musig2": ("faraday-create",), "RestoreWallet": ("faraday-restore",),
+    "BackUpWallet": ("faraday-backup-flow", "faraday-backup"), "ReadCoreWallet": ("faraday-core-import",),
+    "SpendBackup": ("faraday-spend-backup",), "Silent": ("faraday-silent",),
+    "Explore": ("faraday-addresses",), "CheckAddress": ("faraday-addresses",),
+    "AddKey": ("faraday-add-key",), "SeedQr": ("faraday-add-key",),
+    "RestoreSlip39": ("faraday-add-key",), "SeedXor": ("faraday-add-key",),
+    "NewKey": ("faraday-keygen",), "NewShares": ("faraday-keygen",),
+    "Codex32": ("faraday-codex-shares",), "MakeCodex32": ("faraday-codex-shares",),
+    "MakeSeedXor": ("faraday-convert",), "Convert": ("faraday-convert",),
+    "Bip85": ("faraday-bip85",), "KruxCode": ("faraday-krux",), "Vanity": ("faraday-vanity",),
+    "Sweep": ("faraday-seeds",), "Check": ("faraday-checks-area",),
+    "SeedCheck": ("faraday-seed-checks",), "MultisigCheck": ("faraday-seed-checks",),
+    "SignMessage": ("faraday-messages",), "CheckMessage": ("faraday-messages",),
+    "LightningNode": ("faraday-lightning",), "Invoice": ("faraday-lightning",),
+    "CheckTimestamp": ("faraday-ots-check",),
     # The vault list's two ways in: Create a vault and Unlock.
-    "Vaults": ("Vaults", "CreateVault", "Unlock"), "Codes": ("Codes",),
-    "CreateVault": ("CreateVault",), "VaultCategory": ("VaultContents",),
-    "SeedCheck": ("SeedCheck",), "MultisigCheck": ("MultisigCheck",), "Compare": ("Compare",), "Calculator": ("Tools",), "WordList": ("Tools",),
-    # The Sweep sheet, over Tools.
-    "Sweep": ("Tools",),
-    # Krux code, the tool that makes one.
-    "KefCode": ("KefTool",),
+    "Vaults": ("faraday-vault-list", "faraday-vault-unlock"), "Codes": ("faraday-totp",),
+    "KeepassExport": ("faraday-vault-contents",), "GpgKey": ("faraday-gpg",),
+    "SecureBoot": ("faraday-secure-boot",), "Scan": ("faraday-scan",),
+    # The calculators and word lists, on the Tools page itself.
+    **{t: ("faraday-calculators",) for t in ("Hashes", "Encodings", "Descriptor", "ConvertXpub",
+                                             "Units", "Miniscript", "Diceware", "Bip39Words",
+                                             "EffLarge", "EffShort1", "EffShort2")},
 }
+# The Tools page: the catalog, and the calculators' page (06 §3.3).
+TOOLS_PAGE = {"faraday-tools-area", "faraday-calculators"}
 
 
 def audit_section(text, n):
@@ -1105,7 +1348,8 @@ def lock_packages(c):
 def versions_named(c, lib, crate_dirs):
     """The versions of `lib` the crates `crate_dirs` depend on, read from Cargo.lock's dependency
     edges ("name" when the lock holds one version, "name version" when it holds several); when no
-    such crate has an edge, the lock's version if it holds one, else nothing."""
+    such crate has an edge, the lock's version if it holds one, else the one version this
+    workspace's own crates take, else nothing."""
     pk = lock_packages(c)
     found = set()
     for d in crate_dirs:
@@ -1116,6 +1360,20 @@ def versions_named(c, lib, crate_dirs):
                     found.add(t[1] if len(t) > 1 else pk[lib][0]["version"])
     if not found and len(pk.get(lib, [])) == 1:
         found.add(pk[lib][0]["version"])
+    if not found:
+        # A crate still on `main` (MG10) is not in this lock: the version this workspace's own
+        # crates take, when they all take one.
+        own = set()
+        for ps in pk.values():
+            for p in ps:
+                if "source" in p:
+                    continue
+                for dep in p.get("dependencies", []):
+                    t = dep.split(" ")
+                    if t[0] == lib:
+                        own.add(t[1] if len(t) > 1 else pk[lib][0]["version"])
+        if len(own) == 1:
+            found = own
     return found
 
 
@@ -1223,9 +1481,9 @@ def count_word(n):
 def check_reveals(c):
     """Every Reveal variant is named by an action; the count in words is the variants' count."""
     e = c.errors
-    variants = enum_variants(c.read("faraday/faraday-keys/src/session.rs"), "Reveal")
+    variants = enum_variants(c.read(SESSION), "Reveal")
     if variants is None:
-        e.add("reveal", "faraday/faraday-keys/src/session.rs has no `pub enum Reveal`")
+        e.add("reveal", f"{SESSION} has no `pub enum Reveal`")
         return
     named = set()
     for a in c.actions:
@@ -1242,7 +1500,9 @@ def check_reveals(c):
         text = c.read(rel)
         for m in re.finditer(r"\b([A-Za-z][A-Za-z-]*) (?:named (?:reasons|reveals)|`Reveal` variants)",
                              text):
-            if m.group(1).lower() != word:
+            # Only a count is held: "its named reveals" names none.
+            said = m.group(1).lower()
+            if (said in NUMBER_WORDS or said.isdigit()) and said != word:
                 line = text.count("\n", 0, m.start()) + 1
                 e.add("reveal", f"{rel}:{line} says `{m.group(0)}`, and Reveal has {len(variants)} "
                       f"variants: write `{word}`")
@@ -1263,9 +1523,17 @@ def strip_parens(s):
     return "".join(out)
 
 
+def compute_text(c):
+    """docs/COMPUTE.md, or `main`'s at the tag while `next`'s has no table of roots in §2.3."""
+    text = c.read("docs/COMPUTE.md")
+    if re.search(r"^### 2\.3", text, re.M):
+        return text
+    return c.main.text("docs/COMPUTE.md") or text
+
+
 def compute_roots(c):
     """[(kind-cell, token, crate hint, path tail, bare)] from the table of COMPUTE §2.3."""
-    m = re.search(r"^### 2\.3.*?(?=^## )", c.read("docs/COMPUTE.md"), re.S | re.M)
+    m = re.search(r"^### 2\.3.*?(?=^## )", compute_text(c), re.S | re.M)
     out = []
     for ln in (m.group(0) if m else "").split("\n"):
         cells = ln.split("|")
@@ -1342,12 +1610,13 @@ def check_compute(c):
 
 
 def tile_tags(c):
-    """[(tag, Go variant)] for every tile of the Tools page."""
-    text = c.read("faraday/faraday-core/src/catalog.rs")
+    """[(tag, Tool variant)] for every tile of the Tools page."""
+    text = c.read(CATALOG)
     out = []
-    for m in re.finditer(r"tags:\s*&\[(.*?)\],\s*go:\s*Go::(\w+)", text, re.S):
-        for t in re.findall(r'"([^"]*)"', m.group(1)):
-            out.append((t, m.group(2)))
+    for m in re.finditer(r"Tool::(\w+)\s*=>\s*def\((.*?)\)\s*,", text, re.S):
+        lists = re.findall(r"&\[(.*?)\]", m.group(2), re.S)
+        for t in re.findall(r'"([^"]*)"', lists[-1] if lists else ""):
+            out.append((t, m.group(1)))
     return out
 
 
@@ -1377,7 +1646,7 @@ def check_tiles(c):
     e = c.errors
     tags = tile_tags(c)
     if not tags:
-        e.add("tiles", "faraday/faraday-core/src/catalog.rs has no tile with tags")
+        e.add("tiles", f"{CATALOG} has no tile with tags")
         return
     standards = c.data.get("standard", {})
     no_standard = {n.get("tag") for n in c.data.get("tag_no_standard", [])}
@@ -1390,19 +1659,19 @@ def check_tiles(c):
         seen.add((tag, go))
         screens = TILE_SCREENS.get(go)
         if screens is None:
-            e.add("tiles", f"catalog.rs: a tile leads to Go::{go}, which check.py's TILE_SCREENS "
+            e.add("tiles", f"catalog.rs: a tile leads to Tool::{go}, which check.py's TILE_SCREENS "
                   "does not know: add the screens it opens")
             continue
         std = tag_standard(tag, standards)
         if std is None:
-            e.add("tiles", f"catalog.rs: the tag \"{tag}\" on a Go::{go} tile is no standard of the "
+            e.add("tiles", f"catalog.rs: the tag \"{tag}\" on a Tool::{go} tile is no standard of the "
                   "manifest: remove the tag, or add its [standard] and an action")
             continue
         # A tile is on the Tools page and opens its flow's screen: an action on either backs it.
-        want = set(screens) | {"Tools"}
+        want = set(screens) | TOOLS_PAGE
         if not any(std in as_list(a.get("standards")) and want & set(as_list(a.get("screens")))
                    for a in c.actions):
-            e.add("tiles", f"catalog.rs: the tag \"{tag}\" ({std}) on a Go::{go} tile: no action "
+            e.add("tiles", f"catalog.rs: the tag \"{tag}\" ({std}) on a Tool::{go} tile: no action "
                   f"with {std} has {' or '.join(sorted(want))} among its screens: remove the "
                   "tag, or back the standard with an action on that screen")
 
@@ -1686,6 +1955,7 @@ def check_learn_actions(c):
 
 def run_checks(c):
     check_screens(c)
+    check_on_main(c)
     check_deps(c)
     check_schema(c)
     check_not_established(c)
@@ -1717,6 +1987,20 @@ def report(errors, show_all=False, out=sys.stdout):
             print(f"  {a + ': ' if a else ''}{msg}", file=out)
         if len(items) > 15 and not show_all:
             print(f"  … {len(items) - 15} more (--all lists them)", file=out)
+
+
+def release_problems(text):
+    """The actions that still name code on `main`: a release refuses any (MG10)."""
+    return [a.get("id", f"action {i}") for i, a in enumerate(tomllib.loads(text).get("action", []))
+            if "on_main" in a]
+
+
+def cmd_release(root):
+    left = release_problems((root / MANIFEST).read_text())
+    for i in left:
+        print(f"MG10: action {i} has an `on_main` table: its code is not ported yet")
+    print(f"{len(left)} actions name code on `main`")
+    return 1 if left else 0
 
 
 def cmd_inventory(root):
@@ -1751,7 +2035,7 @@ def fn_rec(file, name, rules=(3,), callees=(), cross=(), crate="c"):
             "cross": list(cross)}
 
 
-FIXTURE_MANIFEST = '''schema = 5
+FIXTURE_MANIFEST = '''schema = 6
 
 [standard."BIP 1"]
 name = "A standard"
@@ -1771,7 +2055,7 @@ name = "Do one"
 action = "Does one."
 row = "row-one"
 standards = ["BIP 1"]
-screens = ["Spend"]
+screens = ["faraday-spend"]
 functions = ["src/a.rs::f"]
 code = ["src/a.rs::f"]
 
@@ -1871,12 +2155,14 @@ FIXTURE_FILES = {
                             "### Signing\n\n| Id | Action |\n|---|---|\n| two | y |\n\n## 13. Other\n",
     "docs/KEYS.md": "- it leaves through these one named reasons;\n",
     "CLAUDE.md": "its one named reveals (F70)\n",
-    "faraday/faraday-keys/src/session.rs": "pub enum Reveal {\n    Words,\n}\n",
-    "faraday/faraday-core/src/lib.rs": "pub enum Screen {\n    Spend,\n}\n",
+    "core/faraday-keys/src/session.rs": "pub enum Reveal {\n    Words,\n}\n",
+    "app/features/faraday-spend/Cargo.toml": "[package]\nname = \"faraday-spend\"\n\n"
+                                             "[package.metadata.faraday]\nrole = \"feature\"\n",
     "docs/COMPUTE.md": "### 2.3 What takes a token\n\n| Kind | Roots |\n|---|---|\n"
                        "| `Sign` | `a::g` |\n| Faraday's own | `plan::map` |\n\n## 3. Who\n",
-    "faraday/faraday-core/src/catalog.rs": "pub const TILES: &[Tile] = &[\n    Tile {\n"
-                                           "        tags: &[\"BIP-1\"],\n        go: Go::Sign,\n    },\n];\n",
+    CATALOG: "fn tile(tool: Tool) -> Tile {\n    match tool {\n        Tool::Sign => def(\n"
+             "            s.common,\n            s.sign,\n            s.line,\n            s.words,\n"
+             "            &[\"BIP-1\"],\n        ),\n    }\n}\n",
     "tools/lint-crypto.counts": "not_crypto 0\nscreens_not 0\nwritten_here 1\nnot_established 0\n",
     "docs/decisions/F1.md": "# F1 A decision\n\n**Kind:** Record\n**Status:** Active\n",
     "docs/decisions/F2.md": "# F2 Another\n\n**Kind:** Record\n**Status:** Amended by F3\n",
@@ -1926,6 +2212,24 @@ name = "lib1"
 version = "1.0.0"
 checksum = "abc"
 '''
+
+
+class FakeMain:
+    """A `main` for the self-test: {path: text} at the tag and {row's `main`: (main, fate, done)}."""
+
+    def __init__(self, files, rows, problem=None):
+        self.files, self.rows, self.problem = files, rows, problem
+
+    def exists(self, path):
+        p = path.rstrip("/")
+        return not self.problem and (p in self.files or any(f.startswith(p + "/") for f in self.files))
+
+    def text(self, path):
+        return None if self.problem else self.files.get(path)
+
+    def row(self, path):
+        hits = [k for k in self.rows if path == k or path.startswith(k + "/")]
+        return self.rows[max(hits, key=len)] if hits else None
 
 
 def fixture_inventory(moved=False, extra=False,
@@ -2015,6 +2319,71 @@ def self_test():
         (root / "tools/vectors/v2").rename(root / "tools/vectors/v1")
         (root / "tools/vectors/v1/other.txt").rename(root / "tools/vectors/v1/data.txt")
 
+        print("what is still on main (schema 6, MG10):")
+        on_main = ('code = ["src/a.rs::f"]\n\n[action.on_main]\n'
+                   'functions = ["faraday/x/src/old.rs::T::run"]\n'
+                   'tests = ["faraday/x/tests/all/t.rs::holds"]\nscreens = ["Check"]\n')
+        main_files = {
+            "faraday/x/src/old.rs": "impl T {\n    fn run() {}\n}\n",
+            "faraday/x/tests/all/t.rs": "#[test]\nfn holds() {}\n",
+            MAIN_SCREENS: "//! | `Check` | `screens/check.rs` |\npub enum Screen {\n    Check,\n}\n",
+        }
+        main_rows = {"faraday/x/src": ("faraday/x/src", "port", False),
+                     "faraday/x/tests": ("faraday/x/tests", "drop", True),
+                     "faraday/faraday-core/src/screens": ("faraday/faraday-core/src/screens", "port",
+                                                          False)}
+
+        def mg10(old, new, files=None, rows=None, problem=None, extra=None):
+            """The fixture with `on_main` added, `old` replaced by `new`, read against a `main`
+            of `files` and `rows`: the failures of every category."""
+            path = root / MANIFEST
+            before = path.read_text()
+            text = before.replace('code = ["src/a.rs::f"]\n', on_main, 1).replace(old, new, 1)
+            path.write_text(text)
+            made = root / extra if extra else None
+            if made:
+                made.parent.mkdir(parents=True, exist_ok=True)
+                made.write_text("fn run() {}\n")
+            try:
+                c = Ctx(root, base, main=FakeMain(main_files if files is None else files,
+                                                  main_rows if rows is None else rows, problem))
+                run_checks(c)
+            finally:
+                path.write_text(before)
+                if made:
+                    made.unlink()
+            return msgs(c)
+
+        m = mg10("", "")
+        expect(not m, f"a function, a test and a screen still on main pass {m}")
+        m = mg10('code = ["src/a.rs::f"]', 'code = ["src/a.rs::f", "faraday/x/src/old.rs::T::run"]')
+        expect(not m, f"`code` may name a function on main {m}")
+        m = mg10('code = ["src/a.rs::f"]', 'code = ["src/a.rs::f", "faraday/x/src/old.rs::T::gone"]')
+        expect(any("which is not in `functions` or `on_main.functions`" in x for x in m),
+               "`code` names only a function the action names")
+        m = mg10("", "", rows=dict(main_rows, **{"faraday/x/src": ("faraday/x/src", "port", True)}))
+        expect(any("T::run: its row (faraday/x/src, port) is done" in x for x in m),
+               "a function whose row is done fails")
+        m = mg10("T::run", "T::walk")
+        expect(any("T::walk is not in faraday/x/src/old.rs" in x for x in m),
+               "a function that is not in its file at the tag fails")
+        m = mg10("", "", extra="faraday/x/src/old.rs")
+        expect(any("resolves on `next`" in x for x in m), "a path that also resolves on next fails")
+        m = mg10("", "", rows=dict(main_rows, **{"faraday/x/tests": ("faraday/x/tests", "copy", True)}))
+        expect(any("holds: its row (faraday/x/tests, copy) is done" in x for x in m),
+               "a test whose copy row is done fails; a drop row's never moves (TS4)")
+        m = mg10('screens = ["Check"]', 'screens = ["Gone"]')
+        expect(any("Gone is not a Screen variant" in x for x in m), "a screen that was not on main fails")
+        m = mg10("", "", rows=dict(main_rows, **{"faraday/faraday-core/src/screens": (
+            "faraday/faraday-core/src/screens", "port", True)}))
+        expect(any("screen Check: its row" in x for x in m), "a screen whose row is done fails")
+        m = mg10('screens = ["Check"]', 'screens = ["starter:write"]')
+        expect(not m, f"a Starter page is a screen on main {m}")
+        m = mg10("", "", problem="MG1: the tag is missing")
+        expect(any("MG10: `main` cannot be read: MG1" in x for x in m), "a missing tag fails")
+        m = mg10('[action.on_main]\n', '[action.on_main]\nfuzz = ["x"]\n')
+        expect(any("fuzz" in x for x in m), "on_main holds functions, tests and screens only")
+
         print("the checked places (§3.2), each broken in turn:")
 
         def broken(rel, old, new, cat, needle, inv=None):
@@ -2065,13 +2434,15 @@ def self_test():
         ok, _ = broken("docs/CRYPTO-LEARN.md", "## 12. The actions", "## 12. The things",
                        "learn-list", "no `## 12.")
         expect(ok, "CRYPTO-LEARN §12: a missing heading fails")
-        ok, _ = broken("faraday/faraday-keys/src/session.rs", "    Words,\n", "    Words,\n    Seed,\n",
+        ok, _ = broken(SESSION, "    Words,\n", "    Words,\n    Seed,\n",
                        "reveal", "Reveal::Seed is named by no action")
         expect(ok, "a Reveal variant no action names fails")
         ok, _ = broken("docs/KEYS.md", "one named", "fourteen named", "reveal", "write `one`")
         expect(ok, "the count of reveals in words must be the variants' count")
-        ok, _ = broken("CLAUDE.md", "one named reveals", "N named reveals", "reveal", "CLAUDE.md:1")
+        ok, _ = broken("CLAUDE.md", "one named reveals", "two named reveals", "reveal", "CLAUDE.md:1")
         expect(ok, "and in CLAUDE.md")
+        ok, _ = broken("CLAUDE.md", "its one named reveals", "its named reveals", "reveal", "CLAUDE.md")
+        expect(not ok, "a phrase with no count in it holds none")
         ok, _ = broken("docs/COMPUTE.md", "| Faraday's own", "| `Kdf` | `a::zzz` |\n| Faraday's own",
                        "compute", "names `a::zzz`")
         expect(ok, "COMPUTE §2.3: a root the inventory does not find fails")
@@ -2081,16 +2452,16 @@ def self_test():
         ok, _ = broken("docs/COMPUTE.md", "| Faraday's own", "| `Other` | `a::zzz` |\n| Faraday's own",
                        "compute", "zzz")
         expect(not ok, "COMPUTE §2.3: a kind outside the list is not checked")
-        ok, _ = broken("faraday/faraday-core/src/catalog.rs", '"BIP-1"', '"BIP-1", "BIP-370"', "tiles",
+        ok, _ = broken(CATALOG, '"BIP-1"', '"BIP-1", "BIP-370"', "tiles",
                        "\"BIP-370\"")
         expect(ok, "a Tools tag that is no standard of the manifest fails")
-        ok, _ = broken("faraday/faraday-core/src/catalog.rs", '"BIP-1"', '"BIP-1", "sat"', "tiles",
+        ok, _ = broken(CATALOG, '"BIP-1"', '"BIP-1", "sat"', "tiles",
                        '"sat"')
         expect(ok, "a tag that names no standard fails")
         ok, c = broken("docs/crypto/actions.toml", "", '\n[[tag_no_standard]]\ntag = "sat"\n'
                        'reason = "A unit."\n', "tiles", '"sat"')
         expect(not ok, f"and passes once [[tag_no_standard]] gives its reason {msgs(c, 'tiles')}")
-        catalog = root / "faraday/faraday-core/src/catalog.rs"
+        catalog = root / CATALOG
         before = catalog.read_text()
         catalog.write_text(before.replace('"BIP-1"', '"BIP-1", "One"'))
         try:
@@ -2099,10 +2470,10 @@ def self_test():
         finally:
             catalog.write_text(before)
         expect(not ok, f"a tag a standard lists in `tags` names it {msgs(c, 'tiles')}")
-        ok, _ = broken("faraday/faraday-core/src/catalog.rs", "Go::Sign", "Go::Decode", "tiles",
-                       "\"BIP-1\" (BIP 1) on a Go::Decode tile")
+        ok, _ = broken(CATALOG, "Tool::Sign", "Tool::Decode", "tiles",
+                       "\"BIP-1\" (BIP 1) on a Tool::Decode tile")
         expect(ok, "a Tools tag no action on the tile's screen backs fails")
-        ok, _ = broken("faraday/faraday-core/src/catalog.rs", "Go::Sign", "Go::Mystery", "tiles",
+        ok, _ = broken(CATALOG, "Tool::Sign", "Tool::Mystery", "tiles",
                        "TILE_SCREENS")
         expect(ok, "a tile that leads somewhere check.py does not know fails")
         ok, c = broken("docs/crypto/actions.toml", "", '\n[[not_crypto]]\nfunction = "src/a.rs::h"\n'
@@ -2360,6 +2731,9 @@ def self_test():
            "every root and not_crypto function, once, in any crate")
     expect({"Proposed Standard", "Internet Standard", "Best Current Practice"} <= STATUSES,
            "the RFC statuses are accepted")
+    expect(release_problems('[[action]]\nid = "a"\n[action.on_main]\ntests = ["t"]\n'
+                            '[[action]]\nid = "b"\n') == ["a"],
+           "a release refuses the action with an on_main table, and only it (MG10)")
     if failures:
         print(f"\n{len(failures)} self-test checks failed")
         return 1
@@ -2383,6 +2757,8 @@ def main(argv):
         return cmd_check(ROOT, inv_path, show_all)
     if rest[:1] == ["inventory"] and len(rest) == 1:
         return cmd_inventory(ROOT)
+    if rest[:1] == ["release"] and len(rest) == 1:
+        return cmd_release(ROOT)
     print(__doc__)
     return 2
 

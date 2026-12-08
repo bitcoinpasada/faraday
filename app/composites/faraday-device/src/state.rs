@@ -114,6 +114,13 @@ impl State {
         self.secrets.out().is_some() || self.secrets.plain().is_some()
     }
 
+    /// Whether the wallets area's Sweep sheet is up: a carded key's Sweep way opens it over any
+    /// page.
+    #[must_use]
+    pub fn sweep_open(&self) -> bool {
+        self.wallets.sweep_open()
+    }
+
     /// The power feature's state.
     #[must_use]
     pub fn power(&self) -> &faraday_power::State {

@@ -1,14 +1,23 @@
 [package]
 name = "faraday-fontbake"
 version = "0.0.0"
+description = "Build-time glyph outline baker for faraday-draw; never runs on a device"
 edition.workspace = true
 license.workspace = true
 publish = false
 
+[[bin]]
+name = "faraday-fontbake"
+path = "src/main.rs"
+
 [dependencies]
+# The glyph set is computed from the wordlists and the keyboards' keycaps
+# themselves, so it cannot drift from them; `faraday-crypto` checks the
+# downloaded fonts. It writes into faraday-draw's tree and links none of it.
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-crypto = { path = "../../core/faraday-crypto" }
-faraday-draw = { path = "../../kit/faraday-draw" }
+faraday-organisms = { path = "../../kit/faraday-organisms" }
+ttf-parser.workspace = true
 
 [lints]
 workspace = true

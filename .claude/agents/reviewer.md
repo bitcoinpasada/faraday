@@ -51,6 +51,7 @@ Read for the area a change is in; no trailer attests it.
 - Key material lives in `faraday-keys` and leaves only through its named reveals (01 §8, rule K-1).
 - A dependency has its `docs/deps/` page and passes `cargo vet --locked`; builds and checks pass `--locked`.
 - A parser of untrusted input has its fuzz target in the same change.
+- No shipped program installs a global allocator; installing one is a new decision, made with its timings, peak memory, the suite run with it, Miri and a fuzz target. A test binary's counting or leak allocator (`faraday-alloc-count`, `faraday-leak-scan`) ships in none.
 
 **Standards, cryptography and KEF** (main's items, at next's crates: 09's crate table says where each went)
 
@@ -65,7 +66,7 @@ Read for the area a change is in; no trailer attests it.
 
 - A key form is a row of the forms registry (`faraday-forms`) and of `docs/KEY-FORMS.md`, a way in to a key is `faraday-ways-in`, and a typed passphrase is held and filtered only by `faraday-pass-field`, with no field or key filter of its own.
 - A crate that starts to hold secrets is under `lint-secrets` (K-2); one it cannot name is added to its exceptions with why.
-- An entry in the leak crate's list, or a form its flows look for, is added only in a commit that says why, with the flow, form, place, reason and the fix it waits for; a copy live after Lock has no entry (TS18, TS19).
+- The leak tests keep no list: no flow scans freed memory, and no leak test has an entry or any other way through (F336, 07 §6.1). A copy live after Lock or after its screen is left is a failure to fix, never one to list; a form the flows look for is added only in a commit that says why (TS18, TS19).
 - A change to how a secret is held in a local, indexed by or compared is read for the stack temporaries and secret-indexed loads the leak tests cannot see.
 - That a seed is a BIP-85 child of another is kept only in a vault, and only when recorded; nothing written outside one says so, nor of a BIP-85 password.
 - A kind any scanner or form takes by QR, Home's Scan takes too and routes to its flow, scanned and pasted alike; a precondition is said in one line, or on the read card for a TOTP setup code with no vault open.
@@ -78,6 +79,7 @@ Read for the area a change is in; no trailer attests it.
 - A field a signer adds to a returned PSBT (`faraday-spend`, `faraday-decode`, `faraday-psbt`) is stated only when its content is checked in full against the unchanged transaction or Sent, never Returned's own copy, and is a finding otherwise; the words state it without "change" or "mine".
 - A fee bump is said only when every rule of COMPARE §3.2 holds, a rule that cannot be worked out is Cannot tell, the result never stops signing, and the comparison's differences carry no tone; a change to a rule is a decision.
 - A page that shows a secret the person chose to show holds it while shown, wipes it when hidden, on leaving the page and at a lock.
+- The vault features are separate crates under one vault composite, and every decrypted vault byte stays in `faraday-keys` behind its reveals, so a vault's audit reads `faraday-keys` and `faraday-vault`; a vault feature that holds a decrypted byte of its own is the finding (F344, which replaced F170).
 
 **The layers** (`docs/spec/01-layers.md`; `lint-layers` holds the edges, the rest is read)
 
