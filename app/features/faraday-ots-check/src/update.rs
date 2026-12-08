@@ -649,9 +649,9 @@ impl StepFlow for OtsCheck {
                 let Some(f) = self.typing else {
                     return Effects::none();
                 };
-                let before = self.typed_in(f).to_owned();
+                let before = Text::of(self.typed_in(f));
                 let _ = faraday_text_field::update(self.field_mut(f), m, cx);
-                if self.typed_in(f) != before {
+                if before != self.typed_in(f) {
                     match f {
                         Field::Hash => {
                             self.file = None;

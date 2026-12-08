@@ -406,7 +406,9 @@ impl Silent {
         self.refresh(cx);
         let receiver = self.work(cx).1;
         let checked = answer(&spending, receiver.as_ref(), self.handed(&cx.view));
-        let needs = spending.waiting_for().map(|t| Text::of(&t.to_string()));
+        let needs = spending
+            .waiting_for()
+            .map(|t| Text::formatted(format_args!("{}", t)));
         self.answered = Some(Verdict {
             name: gather.name.clone(),
             checked,

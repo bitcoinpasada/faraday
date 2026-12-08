@@ -2158,6 +2158,9 @@ impl Bits {
 mod tests {
     use super::*;
 
+    /// Invariant: A long name's short name is upper case and numbered past the short names already in its folder.
+    /// Regression: Two long names that start alike get the same short name, so one file's entry hides the other.
+    /// Owner: domain
     #[test]
     fn short_names_are_unique_and_upper_case() {
         let (s, l) = short_name("vault.kdbx", &[]).unwrap();
@@ -2173,6 +2176,9 @@ mod tests {
         assert_eq!(&s, b"SAVING~2PSB");
     }
 
+    /// Invariant: A FAT16 volume that claims more clusters than FAT16 can number is refused as not FAT.
+    /// Regression: A cluster count past FAT16's range is taken as given, so cluster numbers are cut short when written and files are cross-linked (main 466494b01).
+    /// Owner: domain
     #[test]
     fn a_stick_whose_fat16_claims_more_clusters_than_fat16_holds_is_not_offered() {
         // 70000 one-sector clusters under a 16-bit FAT.

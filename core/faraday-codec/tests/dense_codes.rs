@@ -131,6 +131,9 @@ fn blur(img: &mut [f32], w: usize, h: usize, sigma: f32) {
     }
 }
 
+/// Invariant: A dense code reads in a blurred, noisy frame at each module size a camera gives.
+/// Regression: The finder misjudges a dense code at small module sizes in a high-resolution frame (main 3ee74aeb9).
+/// Owner: domain
 #[test]
 fn a_dense_code_reads_at_the_module_sizes_a_camera_gives() {
     let c = Compute::unchecked();
@@ -174,6 +177,9 @@ fn a_dense_code_reads_at_the_module_sizes_a_camera_gives() {
     assert!(missed.is_empty(), "not read: {missed:?}");
 }
 
+/// Invariant: A dense code held close and turned 35 degrees reads in most of eight frames.
+/// Regression: The corner squares are judged by a parallelogram alone, so a tilted code reads in half the frames or fewer (main b94b31e0c).
+/// Owner: domain
 /// Held close and turned 35 degrees about the vertical axis, a dense code
 /// is hard: it reads in most of eight frames, where judging the capstones
 /// by a parallelogram alone read half.

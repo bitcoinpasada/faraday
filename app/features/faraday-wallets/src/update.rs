@@ -68,7 +68,7 @@ fn rename_commit(state: &mut State) -> Effects<Msg, Out> {
     let Some((wallet, typed)) = state.renaming() else {
         return Effects::none();
     };
-    let name = typed.lines().next().unwrap_or("").trim().to_owned();
+    let name = typed.lines().next().unwrap_or("").trim().to_owned(); // public text: a wallet's name, fingerprint and checksum
     state.rename_cancel();
     if name.is_empty() {
         return Effects::none();

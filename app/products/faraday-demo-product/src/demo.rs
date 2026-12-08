@@ -164,6 +164,13 @@ impl Root for Demo {
         let set_time = no_sheet
             && matches!(shown, Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
+        // The guide's keys (06 section 4.4): the sheet over the page takes keys first, then the
+        // pane beside it.
+        if let Some(msg) =
+            faraday_device::frame::guide_keys(app.device(), app.frame().sheets(), input)
+        {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         match input {
             // The window gained or lost the keyboard: the focus border follows.
             Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),
@@ -213,6 +220,19 @@ impl Root for Demo {
 
     /// Every device fact goes to the device check; the camera, host and system facts have no
     /// feature here yet.
+    /// An open guide follows the page, the step and the window (06 section 4.4), as the device
+    /// product's does: the place is the one the ? names.
+    fn follows(&self, tops: &Tops<'_, Self>, view: &View<'_>) -> Vec<Addr<Self>> {
+        let Some(app) = tops.app() else {
+            return Vec::new();
+        };
+        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view));
+        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
+            .map(|m| Addr::App(Msg::Device(m)))
+            .into_iter()
+            .collect()
+    }
+
     fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         match fact {
             Stream::Devices(fact) => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
