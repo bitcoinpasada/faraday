@@ -55,7 +55,8 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
 ) -> Vec<Block<'s, A>> {
     let language = read.language();
     let mut blocks = Vec::new();
-    let counts = faraday_word_grid::COUNTS
+    let counts = read
+        .counts()
         .iter()
         .map(|&n| ButtonModel {
             label: Shown::made(Text::fill(g.count_label, &[&Text::num(u64::from(n))])),

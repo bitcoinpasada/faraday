@@ -206,17 +206,11 @@ fn child_keys_eye() {
     harness::add_key(&mut run, WORDS);
     harness::open_tool(&mut run, faraday_kernel::Tool::Bip85);
     run.ink(true);
-    run.touch_where(harness::keys(|k| {
-        matches!(
-            k,
-            faraday_keys_area::Press::Bip85(FlowPress::Own(P::Pick(_)))
-        )
-    }));
     let forward =
         harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward(_))));
     let show =
         harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Show))));
-    // Picking the key is the step's one choice and goes on to the App step by itself.
+    // With one key loaded, the flow opens on Application with that key (09-manifest, bip85).
     run.touch_where(harness::keys(|k| {
         matches!(
             k,

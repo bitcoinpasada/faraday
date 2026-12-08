@@ -930,3 +930,74 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     typed(&mut state, Page::Vanity, 'x');
     assert_eq!(state.vanity.inner().prefix_text(), format!("{fixed}x"));
 }
+
+/// Add a key begun for Restore's open slot, as the device composite begins it.
+fn for_a_slot() -> Msg {
+    Msg::ForSlot(
+        faraday_add_key::Begin {
+            opening: faraday_ways_in::Opening::RestoreSlot,
+            wanted: None,
+            wants: faraday_ways_in::Wants::Seeds {
+                taken: vec![],
+                room: true,
+            },
+            wallet: None,
+            back: faraday_add_key::Back::Restore,
+            on_keys: false,
+        },
+        None,
+    )
+}
+
+/// The words typed and Enter pressed on Add a key, and the session's answer that the seed is
+/// loaded already: what goes up.
+fn added_again(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    loaded: faraday_bip::keys::Fingerprint,
+) -> Vec<Out> {
+    for c in ABANDON.chars() {
+        let _ = Keys::update(
+            state,
+            Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c))),
+            cx,
+        );
+    }
+    let _ = Keys::update(
+        state,
+        Msg::AddKey(faraday_add_key::Msg::Key(Key::Enter)),
+        cx,
+    );
+    let fx = Keys::update(
+        state,
+        Msg::AddKey(faraday_add_key::Msg::Added(Err(
+            faraday_keys::Refusal::Duplicate(loaded),
+        ))),
+        cx,
+    );
+    seen(fx).outs
+}
+
+/// Invariant: Add a key begun for Restore's slot opens its page and sends the key it adds back up for the slot; once its page is left, a key added on it ends the page as Add a key's own and goes to no slot.
+/// Regression: Add a key keeps a slot's begin after it was left, so a key added later for itself is taken into Restore's slot.
+/// Owner: app
+#[test]
+fn add_a_key_for_a_slot_sends_its_key_back_until_it_is_left() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let loaded = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let opened = seen(Keys::update(&mut state, for_a_slot(), &cx));
+    assert!(matches!(opened.outs.as_slice(), [Out::Open(Page::Entry)]));
+    let outs = added_again(&mut state, &cx, loaded);
+    assert!(
+        matches!(outs.as_slice(), [Out::Took(a)] if a.fingerprint == loaded),
+        "the key goes back to the slot"
+    );
+    let _ = Keys::update(&mut state, Msg::Left, &cx);
+    let outs = added_again(&mut state, &cx, loaded);
+    assert!(
+        matches!(outs.as_slice(), [Out::Leave(Ending::Finished)]),
+        "after Left the key is Add a key's own"
+    );
+}

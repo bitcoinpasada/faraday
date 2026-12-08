@@ -1,8 +1,13 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{AtLock, Flow, Holds};
+use faraday_kernel::session::Confirm;
+use faraday_kernel::{AtLock, Flow, Holds, WalletId};
+use faraday_text::Text;
 use faraday_ways_in::{SlotRefusal, Wants};
 
 use crate::{Kind, Step};
+
+/// The highest account a seed's keys are taken at: a hardened step's index.
+pub(crate) const MOST_ACCOUNT: u32 = u32::MAX >> 1;
 
 /// The steps, in order, with Quorum for a multisig alone.
 const SINGLE: [Step; 5] = [
@@ -41,6 +46,31 @@ pub struct Restore {
     pub(crate) slot_forms: bool,
     /// The last key the slot refused.
     pub(crate) problem: Option<SlotRefusal>,
+    /// The account the seeds' keys are taken at.
+    pub(crate) account: u32,
+    /// The Account row's Change is pressed: its stepper stands in its place.
+    pub(crate) account_open: bool,
+    /// The wallet made from the seeds, once the session holds it.
+    pub(crate) made: Option<Made>,
+    /// The wallet waits for the person's confirmation (F254): Make the wallet confirms it.
+    pub(crate) confirm: Option<Confirm>,
+    /// Why the last make or mark was refused.
+    pub(crate) failed: Option<crate::Refusal>,
+    /// A change asked of the session and not yet answered.
+    pub(crate) asking: bool,
+}
+
+/// The wallet Make the wallet put in the session: what Check shows of it, worked out once.
+pub(crate) struct Made {
+    /// The wallet's handle.
+    pub(crate) wallet: WalletId,
+    /// The path its keys were taken at.
+    pub(crate) path: Text,
+    /// Its first receive addresses.
+    pub(crate) addresses: Vec<Text>,
+    /// Check was answered: `Some(true)` where the wallet matches and is marked checked,
+    /// `Some(false)` where there was nothing to compare.
+    pub(crate) checked: Option<bool>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -59,6 +89,12 @@ impl Restore {
             more_kinds: false,
             slot_forms: false,
             problem: None,
+            account: 0,
+            account_open: false,
+            made: None,
+            confirm: None,
+            failed: None,
+            asking: false,
         }
     }
 

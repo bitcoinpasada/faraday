@@ -58,7 +58,7 @@ impl Feature for Decode {
     }
 }
 
-fn file_name(cx: &Ctx<'_>, id: FileId) -> Option<faraday_text::Text> {
+pub(crate) fn file_name(cx: &Ctx<'_>, id: FileId) -> Option<faraday_text::Text> {
     let s = cx.view.session;
     s.inbox()
         .iter()

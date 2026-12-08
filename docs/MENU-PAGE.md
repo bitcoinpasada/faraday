@@ -412,7 +412,10 @@ template's), what the page puts above the search row, the row full width
   new vault, at the list's foot where it fits and pinned at the tile's foot
   where it scrolls (the ways' row of Wallets start; not shown in a vault
   made from another flow). The phone-size window and the Pi keep their
-  list.
+  list. Built on the template (`MenuPageModel` with these panes, the one search
+  and the pane's rows' presses filled by the frame): a card for each vault file that opens it
+  (the card's own View contents and Lock or Unlock buttons, the sample offer, the vault marks and
+  Save under the pane's rows are not built).
 - **Settings** (`faraday-settings`, `present.rs`): its sections' cards
   (Mode, Appearance, Lock and power, Time, Display, What is remembered,
   About) as a `Cards` section of at most two columns, the one search's

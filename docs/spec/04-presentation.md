@@ -393,7 +393,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on every one-column window and a full-width step |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
-| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism |
+| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism; else `ShowFlow::question()`, a question the flow waits on, as a basic dialog: its head, its line, its answers alike as text buttons, and its close beside it |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
 | `reach` | `StepFlow::REACH` with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
@@ -1129,7 +1129,7 @@ template says where (K8).
   `Laid::Placed` where the model asks (§7.3).
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; what fills the panes comes in `Parts`, not in `Panes`.
   **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane, Guide's pane and the tile's foot as closures (`OwnPane`, `GuidePane`, `FootPane`, `panes.rs:81-85`), and the menu page passes on a closure the page gives (`MenuPageModel::with_own`, `OwnFn`, `kit/faraday-templates/src/menu_page.rs:306`, `:367`); no page gives a `Content` as its own pane, and Files declares `Left::Own` with no pane (`app/composites/faraday-files-area/src/present.rs:20`). Guide's pane beside a page is not built: nothing fills `Parts::guide`.
-  **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`) and Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`). The details go with the session pane's model the frame fills, and those calls go.
+  **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`.
   Built (`session_pane.rs`, `lead.rs`, `menu_page.rs`): the session pane organism's compact mode, the small panel's and the phone's one tinted box of what is loaded (`SessionPaneModel::compact`, `draw_compact`): the session owner fills its rows (the files line, each wallet that needs something, Backups, the keys no wallet uses with Make a wallet, All keys) from the same state as the card, and the menu-page template places it, above the search row on the phone and under the head on the Pi, where the page's panes say `Left::Session(Mode::Home)`; the lead is Home's, one row (`Block::Lead`) the template places under the box, and the box holds no lead.
   **Open:** the session pane organism's compact mode, its first rows, the flows in progress with Resume (from the flows' `begun()`), and the jobs the lead and the Waiting rows read that their owners hold nothing for on next yet (a write after nothing was loaded, a locked vault file with Unlock, a vault changed since written, an import put off, a spend under way, a stick waiting, an Outbox file's share button).
@@ -1448,9 +1448,8 @@ which the composite routes by and every feature draws by.
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
   name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
-  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the press of
-  Restore's open slot (Add a key) is drawn and not pressable, and the backup flow's Lock and write
-  card is the flow container's Continue.
+  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
+  Lock and write card is the flow container's Continue.
 
 #### 12.6.5 Back over a sheet
 

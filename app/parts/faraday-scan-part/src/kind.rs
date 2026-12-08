@@ -186,6 +186,9 @@ impl Kind {
             // A hex seed has no kind (hex text is any text), and nothing is a part of an xprv or
             // a hex seed.
             (Form::Xprv, Piece::Part) | (Form::HexSeed, _) => Route::Other,
+            // Electrum's words have no scan kind: a scanned run of words is BIP-39's
+            // (`docs/KEY-FORMS.md` §8.1).
+            (Form::Electrum, _) => Route::Other,
         }
     }
 

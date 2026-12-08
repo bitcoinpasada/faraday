@@ -146,6 +146,10 @@ pub struct AezeedRead {
     found: Found,
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one job's answer, taken at once: a box would copy the held seed once more"
+)]
 enum Found {
     Node(Result<Node, Text>),
     Seed(Result<(HeldAezeed, [u8; 33]), Text>),
@@ -204,6 +208,7 @@ fn seed_from_aezeed(
         child_of: None,
         xor: None,
         slip39: None,
+        electrum: None,
     };
     Ok((
         HeldAezeed {
@@ -383,6 +388,7 @@ mod leak {
                 child_of: None,
                 xor: None,
                 slip39: None,
+                electrum: None,
             };
             HeldAezeed {
                 entropy: Zeroizing::new(entropy),

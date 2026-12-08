@@ -16,7 +16,6 @@ adapters/faraday-stick-adapter/src/pace.rs
 adapters/faraday-stick-adapter/src/panel.rs
 adapters/faraday-stick-adapter/src/refresh.rs
 adapters/faraday-stick-adapter/src/touch.rs
-adapters/faraday-stick-adapter/src/wakechan.rs
 adapters/faraday-stick-adapter/src/writer.rs
 core/faraday-bip/src/aezeed.rs
 core/faraday-bip/src/base64.rs
@@ -191,7 +190,6 @@ core/faraday-vault/tests/reader_memory.rs
 core/faraday-vault/tests/sizes.rs
 core/faraday-vault/tests/split_facts.rs
 core/faraday-vault/tests/vectors.rs
-core/faraday-forms/src/lib.rs
 core/faraday-core-wallet/src/normal.rs
 core/faraday-intake/tests/all/arrival.rs
 core/faraday-intake/tests/all/secret_buf.rs
@@ -200,8 +198,6 @@ core/faraday-intake/tests/all/seed_codes.rs
 core/faraday-intake/tests/all/split_seed.rs
 core/faraday-intake/tests/all/wallet_bare_xpub.rs
 core/faraday-intake/tests/all/wallet_files.rs
-core/faraday-plan/src/copies.rs
-core/faraday-plan/src/lib.rs
 core/faraday-plan/src/sets.rs
 core/faraday-plan/src/slip39.rs
 core/faraday-plan/src/xor.rs

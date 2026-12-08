@@ -258,6 +258,12 @@ impl Open {
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
     /// of every update and notice, so that a power off right after a save or a note reads them.
     /// It costs a look-up of each open vault's label record, and works nothing else out.
+    /// The name open vault `vault` shows, as `refresh_unsealed` last read it.
+    pub(crate) fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        let i = self.each.iter().position(|o| o.id == vault)?;
+        self.names.get(i)
+    }
+
     pub(crate) fn refresh_unsealed(&mut self) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.sources = self.each.iter().map(|o| o.source).collect();
@@ -758,6 +764,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.names
     }
 
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
+    }
+
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
         &self.open.sources
     }
@@ -842,6 +852,10 @@ impl vaults::Read for State {
 
     fn open_names(&self) -> &[Text] {
         &self.open.names
+    }
+
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
     }
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {

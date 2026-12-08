@@ -323,6 +323,11 @@ pub fn gpg_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::gpg_vault()?)
 }
 
+/// A GPG key no test vault holds: its armoured public certificate and its paperkey's text.
+pub fn gpg_to_restore() -> Result<(Vec<u8>, String), KitError> {
+    Ok(vault::gpg_to_restore()?)
+}
+
 /// A vault under the test vault's passphrase holding one GPG key.
 pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_gpg()?)

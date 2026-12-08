@@ -148,6 +148,10 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   on the compact layouts Cancel is the ⋮'s first row only where the product draws a ⋮; otherwise it
   stays on the bar. Over Cancel's asking dialog, Back and Escape are its **Keep going**
   (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
+  A question the flow itself waits on (`ShowFlow::question`: Child keys' "Record it as a child
+  seed?") is placed by the template in the same place, as a basic dialog over the step: its answers
+  stand alike as text buttons, a press beside it sends the flow's own close, and Back and Escape
+  reach the flow's `back`, which puts the question away and keeps the step.
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 
@@ -438,7 +442,7 @@ its crate, not on the step-flow template.
 | Hashes, Encodings (Tools), on a window that is not compact | `faraday-calculators` | Input, Result | none | none |
 | Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none; on the pair the held files and Scan are not yet the pick at the left, but rows and a button in the Input card |
 | Decode a Lightning invoice, on a window that is not compact | `faraday-lightning` (`InvoiceFlow`) | Input, Result | none | none |
-| Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files with none held, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
+| Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
 | Check a signed message, on a window wide enough for the pair | `faraday-messages` (`CheckFlow`) | Message (the pick at the left, then Result in the card) | none | none |
 | Check an address, on a window that is not compact, but not while its scanner stands in the pane | `faraday-addresses` (`Check`) | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none; on the pair Scan, Paste and the held files are not yet the pick at the left, but buttons and rows in the Address card |
 | Nonce check, on a window wide enough for the pair | not ported (`faraday-decode`'s Open line) | Nonce check (the file and one row per input at the left, the check in the card; with nothing to check, the ways in at the left) | none | none |
