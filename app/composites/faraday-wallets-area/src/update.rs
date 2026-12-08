@@ -54,10 +54,12 @@ impl Feature for Wallets {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, flow_fx, create_fx) = State::start(carried, cx);
-        let effects = flow_fx
+        let (state, starts) = State::start(carried, cx);
+        let effects = starts
+            .flow
             .lift(Msg::BackupFlow, backup_flow_out)
-            .and(create_fx.lift(Msg::Create, create_out));
+            .and(starts.create.lift(Msg::Create, create_out))
+            .and(starts.restore.lift(Msg::Restore, restore_out));
         (state, effects)
     }
 
@@ -642,6 +644,8 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
     match out {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
+        // After a move, the description it carried: Restore's page shows.
+        R::Open => Route::Up(Out::Open(Page::Restore)),
         R::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Restore, scan))),
         R::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Restore, gate))),
         // Add a key belongs to the keys area: the parent opens it for the slot, and carries its

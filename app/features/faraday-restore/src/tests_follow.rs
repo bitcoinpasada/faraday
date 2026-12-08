@@ -1,0 +1,173 @@
+//! Restore's description from Files, and a whole description of another network followed and
+//! carried over a move (03 §7.4, A36).
+
+use faraday_app_test::{Seen, TestView, changed, seen};
+use faraday_bip::keys::Network;
+use faraday_kernel::session::{Done, Follow, Followed};
+use faraday_kernel::shared::{AnyChange, Done as Reply};
+use faraday_kernel::{Carried, CarryValue, Feature, FileId, route, session};
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+
+use crate::follow::{Kept, WALLET};
+use crate::tests::{DESCRIPTION, noted, row_heads, say, scanned, started};
+use crate::{Msg, Out, Own, State, Step};
+
+/// ORDINARY's Testnet account key at m/84'/1'/0', as Python's reference reads it: a whole
+/// description of a single key on Testnet.
+const TESTNET: &str = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
+
+/// The session's answer to the first change `fx` asks, given to the flow: what was asked, and
+/// what the flow did with the answer.
+fn answer(
+    flow: &mut State,
+    tv: &TestView,
+    fx: &mut Seen<Msg, Out>,
+    given: Done,
+) -> (AnyChange, Seen<Msg, Out>) {
+    let (change, reply) = changed(fx.changes.remove(0));
+    let (msg, _) = reply(Reply::Session(given));
+    (change, seen(route::<crate::Restore>(flow, msg, &tv.ctx())))
+}
+
+fn carried_now(flow: &mut State) -> Option<Kept> {
+    let mut into = Carried::empty();
+    <crate::Restore as Feature>::carry(flow, &mut into);
+    into.take::<Kept>(WALLET)
+}
+
+fn network_said() -> Vec<String> {
+    vec![faraday_strings::EN.restore_scan_network.to_owned()]
+}
+
+/// Invariant: A whole description of another network than the session's is not refused at once: the session is asked to follow its network, with nothing the move would lose; on `Moves` no slot opens here and the next lock carries the description's public descriptor and name once, and a lock with no `Moves` carries nothing; a session that refuses the move, or answers `Same` and still differs, has the description refused as another network's, asked once.
+/// Regression: Restore refused every wallet of another network, so a testnet description could never move an empty session to Testnet (rule A36); or the move dropped the wallet the person scanned, or a plain lock carried it.
+/// Owner: app
+#[test]
+fn a_whole_description_of_another_network_asks_to_follow_and_a_move_carries_it() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let mut asked = scanned(&mut flow, &tv, TESTNET);
+    assert!(asked.notes.is_empty(), "{:?}", noted(&tv, &asked));
+    assert!(carried_now(&mut flow).is_none(), "nothing before Moves");
+    let (change, moved) = answer(
+        &mut flow,
+        &tv,
+        &mut asked,
+        Done::Follow(Ok(Followed::Moves(Network::Testnet))),
+    );
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::Follow(Follow(Network::Testnet, losses)))
+            if losses.iter().next().is_none()
+    ));
+    assert!(moved.notes.is_empty() && moved.changes.is_empty());
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
+    let kept = carried_now(&mut flow).expect("the move carries the description");
+    let back = Kept::decode(kept.encode().expose()).expect("the entry reads back");
+    assert!(back == kept);
+    let policy = faraday_intake::wallet::read_wallet(tv.ctx().compute, &kept.descriptor)
+        .expect("the carried descriptor is the wallet");
+    let same = faraday_intake::wallet::read_wallet(tv.ctx().compute, TESTNET).expect("a wallet");
+    assert_eq!(policy.same_text(), same.same_text());
+    assert!(carried_now(&mut flow).is_none(), "carried once");
+    // Refused by the session, or `Same` on a session still of another network: refused, once.
+    for given in [
+        Done::Follow(Err(faraday_keys::Refusal::Moving)),
+        Done::Follow(Ok(Followed::Same)),
+    ] {
+        let mut flow = started(&tv);
+        let mut asked = scanned(&mut flow, &tv, TESTNET);
+        let (_, after) = answer(&mut flow, &tv, &mut asked, given);
+        assert_eq!(noted(&tv, &after), network_said());
+        assert!(after.changes.is_empty(), "asked once");
+        assert!(flow.inner().described.is_none());
+        assert!(carried_now(&mut flow).is_none());
+    }
+}
+
+/// Invariant: The build after a move shows Restore's page with the carried description read on the session's network: its slots open on Seeds under the name it carried; an entry that does not read whole starts a new flow and shows nothing.
+/// Regression: The carried description was taken in but the page never shown, so the person ended on Home in the new mode with their wallet gone; or a torn entry brought back half a wallet.
+/// Owner: app
+#[test]
+fn a_carried_description_reopens_restore_on_its_slots() {
+    let tv = TestView::device_on(Network::Testnet);
+    let descriptor = faraday_intake::wallet::read_wallet(tv.ctx().compute, TESTNET)
+        .expect("a wallet")
+        .to_descriptor_checksummed();
+    let mut carried = Carried::empty();
+    carried.put(
+        WALLET,
+        &Kept {
+            descriptor,
+            name: Some(Text::of("Spending")),
+        },
+    );
+    let (flow, fx) = <crate::Restore as Feature>::start(&mut carried, &tv.ctx());
+    let fx = seen(fx);
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+    assert!(fx.notes.is_empty());
+    assert_eq!(flow.inner().at, Step::Seeds);
+    let d = flow.inner().described.as_ref().expect("the description");
+    assert_eq!(d.name.as_ref().map(Text::as_str), Some("Spending"));
+    assert_eq!(row_heads(&flow, &tv), ["Key 1 of the wallet | Empty"]);
+    // A torn entry: the descriptor could not be written, so nothing comes back.
+    let mut torn = Carried::empty();
+    torn.put(
+        WALLET,
+        &Kept {
+            descriptor: Text::of("wpkh(\tx)"),
+            name: None,
+        },
+    );
+    let (flow, fx) = <crate::Restore as Feature>::start(&mut torn, &tv.ctx());
+    assert!(seen(fx).outs.is_empty());
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
+}
+
+/// Invariant: Files' Load the wallet begins Restore again wherever it stood and reads the file's own bytes as a scanned description: its slots open on Seeds; an answer to an earlier ask is dropped, and a file gone is no description and leaves the flow on Kind.
+/// Regression: Load the wallet kept the seeds and the kind of the flow it interrupted, read the wrong file's late answer, or did nothing for a file that went.
+/// Owner: app
+#[test]
+fn load_the_wallet_reads_the_files_description() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let _ = say(&mut flow, &tv, Own::Kind(0));
+    let id = FileId::minted(100);
+    let mut first = say(&mut flow, &tv, Own::File(id));
+    assert_eq!(flow.inner().at, Step::Kind, "the flow begins again");
+    assert!(!flow.inner().done.iter().any(|d| *d));
+    let mut second = say(&mut flow, &tv, Own::File(id));
+    let bytes = || Bytes::new(DESCRIPTION.as_bytes().to_vec());
+    let (_, late) = answer(&mut flow, &tv, &mut first, Done::ReadFile(Ok(bytes())));
+    assert!(late.notes.is_empty());
+    assert_eq!(
+        flow.inner().at,
+        Step::Kind,
+        "the earlier ask's answer is dropped"
+    );
+    let (change, read) = answer(&mut flow, &tv, &mut second, Done::ReadFile(Ok(bytes())));
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::ReadFile(session::ReadFile(f))) if f == id
+    ));
+    assert!(read.notes.is_empty(), "{:?}", noted(&tv, &read));
+    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(row_heads(&flow, &tv).len(), 3);
+    // The file went before its bytes came.
+    let mut asked = say(&mut flow, &tv, Own::File(id));
+    let (_, gone) = answer(
+        &mut flow,
+        &tv,
+        &mut asked,
+        Done::ReadFile(Err(faraday_keys::Refusal::NoSuchFile)),
+    );
+    assert_eq!(
+        noted(&tv, &gone),
+        [faraday_strings::EN.restore_scan_not_description]
+    );
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
+}
