@@ -104,6 +104,9 @@ pub enum Press {
     Pass(faraday_pass_field::Press),
     /// A file of Files chosen as the key file; the one chosen already is taken away.
     KeyPick(FileId, Text),
+    /// Fill the passphrase with the sample's: Practice's **Use faraday**, handed to the host
+    /// strip.
+    UseFaraday,
     /// Unlock the vault.
     Unlock,
     /// Leave Unlock.

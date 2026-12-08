@@ -22,6 +22,8 @@ mod aids;
 mod electrum_words;
 mod host;
 mod invoice_paste;
+#[cfg(test)]
+mod vault_aids;
 
 struct NoWake;
 

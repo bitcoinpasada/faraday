@@ -19,7 +19,7 @@ pub use faraday_device::frame::FrameSheetModel;
 pub use faraday_organisms_online::strip::above as above_strip;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
-pub use present::{body, frame_model, guide_spot, over, shown};
+pub use present::{body, frame_model, guide_spot, over, shown, strip};
 pub use state::{OnlineApp, State};
 pub use update::Refusal;
 

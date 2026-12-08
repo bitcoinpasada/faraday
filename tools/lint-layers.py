@@ -1228,6 +1228,16 @@ def _in_aids_impl(toks, encl, i):
                for o in _ancestors(encl, i))
 
 
+def _stmt_mentions(toks, i, word):
+    """Whether the statement ending at token `i` names `word` in the 40 tokens before it."""
+    for k in range(i - 1, max(-1, i - 40), -1):
+        if toks[k].text in (";", "{", "}"):
+            return False
+        if toks[k].kind == "id" and toks[k].text == word:
+            return True
+    return False
+
+
 def check_aids(crates, root, r):
     for c in sorted(crates.values(), key=lambda x: x.name):
         if c.layer != "app":
@@ -1243,8 +1253,23 @@ def check_aids(crates, root, r):
             encl = _enclosing(toks)
             for i, t in enumerate(toks):
                 if (t.kind == "id" and t.text == "Aids" and i + 2 < len(toks) and toks[i + 1].text == "::"
-                        and toks[i + 2].text == "none" and _in_impl_of(toks, encl, i, {"Hands"})):
-                    r.add("AIDS", f"{sf.where}:{t.line}", "`Aids::none()` in a composite's `Hands`: an arm that holds a page hands that page's `Present::aids`, one that holds none `Aids::of_no_page`")
+                        and toks[i + 2].text in ("none", "new", "default") and _in_impl_of(toks, encl, i, {"Hands"})):
+                    r.add("AIDS", f"{sf.where}:{t.line}", f"`Aids::{toks[i + 2].text}` in a composite's `Hands`: an arm that holds a page hands that page's `Present::aids`, one that holds none `Aids::of_no_page`")
+                    continue
+                # The strip is built in one place, faraday-online's `strip`, from the aids of what the
+                # product's root shows; a product calls that, and nothing else builds one.
+                if (c.name not in ("faraday-online", "faraday-strip") and t.kind == "id" and t.text == "Strip"
+                        and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text == "present"):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "`Strip::present(` outside faraday-online: the strip is built by `faraday_online::strip` from the aids of what the root shows")
+                    continue
+                if (c.name not in ("faraday-online", "faraday-strip") and t.text == "host" and i > 0
+                        and toks[i - 1].text == "." and i + 1 < len(toks) and toks[i + 1].text == "("
+                        and _stmt_mentions(toks, i, "Strip")):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "the strip's `.host(` outside faraday-online: the strip is built by `faraday_online::strip`")
+                    continue
+                if (c.role != "product" and t.kind == "id" and t.text == "faraday_online" and i + 3 < len(toks)
+                        and toks[i + 1].text == "::" and toks[i + 2].text == "strip" and toks[i + 3].text == "("):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "`faraday_online::strip(` outside a product: only a product's root builds the strip")
                     continue
                 if t.kind != "id" or t.text not in AID_WORDS or i == 0 or toks[i - 1].text != ".":
                     continue

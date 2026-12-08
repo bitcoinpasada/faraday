@@ -385,12 +385,11 @@ and what a press puts in, stands.
   chip, at least the touch floor's height on compact and the field's
   height on wide. The field's caret and placeholder are not drawn while
   the chip shows.
-- **Shown** while the field is empty and the person has not pressed in
-  it or typed this visit. A press elsewhere in the field focuses it and
-  hides the chip for that visit, so a person can type and watch the
-  field behave; emptying the field again does not bring it back until
-  the step is left and opened again. A chip press fills the field and
-  hides the chip.
+- **Shown** while the field is empty and the person has not typed in it
+  this visit; a press in the field focuses it and leaves the aid
+  standing; emptying the field again does not bring it back until the
+  step is left and opened again. Pressing the aid fills the field and
+  the aid goes.
 - **A secret filled by a sample** (a seed's words, a share) is drawn
   unmasked in Practice: samples are public. Typing into the field masks it
   again as the field does today.

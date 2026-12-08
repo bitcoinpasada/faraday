@@ -210,8 +210,10 @@ controls use `std` (`Rc`, collections); one crate would force a rewrite of one o
 Turned down: one atoms crate made `no_std`, which rewrites `faraday-ui`'s copied code. **Decision:
 the host strip's organism is a crate of its own, `online = true`**, so that no drawing of the strip
 reaches the device's graph (S8). What a page offers only in Practice is no card in the page: the
-page declares it (`faraday_present::Present::aids`, none by default), each composite hands
-that of every page it holds (`Hands`) and the strip stands it. Both need same-level edges (asked of section 01, K1).
+page declares it (`faraday_present::Present::aids`, none by default), each composite and owner hands
+that of every page it holds (`Hands`), the product's root hands that of what it shows (its top
+sheet, else its page, an owner's included), and `faraday_online::strip` builds the strip with it,
+the one place it is built (held by `lint-layers`' AIDS rule). Faraday Demo's Unlock hands **Use faraday**. Both need same-level edges (asked of section 01, K1).
 
 ### 3.2 Modules and what each crate exports
 

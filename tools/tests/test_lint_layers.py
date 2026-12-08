@@ -797,6 +797,20 @@ class Aids(Base):
         self.clean(self.ws("src/present.rs", hands.format(arm="Body::A(m) => A::aids(m).lifted(Press::A),"), role="composite"))
         self.clean(self.ws("src/present.rs", "impl Present for P {\n    fn aids() -> Aids { Aids::none() }\n}\n"))
 
+    def test_the_strip_is_built_in_one_place(self):
+        """Invariant: The strip is built only by faraday-online's `strip`, which a product's root calls; nothing else calls `Strip::present` or the strip's `.host(`, a composite does not call `faraday_online::strip`, and an arm of a `Hands` never hands a bare `Aids::new` or `Aids::none`.
+        Regression: A product or composite builds its own strip from the aids of one level, so the pages of another level never reach it and nothing fails.
+        Owner: tool"""
+        build = "fn f() { let s = Strip::present(a, v, w).host(aids, lift); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", build, role="product"))
+        self.clean([self.KERNEL, app("faraday-online", "composite", deps=["faraday-kernel"], files={"src/present.rs": build})])
+        call = "fn f() { faraday_online::strip(a, b, c, v, w); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", call, role="composite"))
+        self.clean(self.ws("src/present.rs", call, role="product"))
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ {arm} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::new(view)"), role="product"))
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::none()"), role="product"))
+
 
 if __name__ == "__main__":
     unittest.main()

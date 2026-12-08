@@ -20,6 +20,7 @@ impl Drawn<Press> for Body<'_> {
 impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
+            Over::Strip(strip) => strip.draw(ui),
             Over::Online(sheet) => ui.within(Press::App, |ui| sheet.draw(ui)),
             // A vault page's sheet: a dialog on a wide panel, the small panel's sheet on a small
             // one, as the frame's own sheets are drawn.

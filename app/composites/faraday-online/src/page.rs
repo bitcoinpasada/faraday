@@ -30,7 +30,6 @@ impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Over::Device(sheet) => ui.within(device_press, |ui| sheet.draw(ui)),
-            Over::Strip(model) => model.draw(ui),
             Over::Frame(FrameSheetModel::Power(model)) => ui.within(
                 |p| device_press(faraday_device::Press::Power(p)),
                 |ui| Power::draw(model, ui),

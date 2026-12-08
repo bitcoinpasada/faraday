@@ -406,9 +406,10 @@ impl Root for Demo {
         }
         // The strip rests along the foot, drawn after the page; with its Samples sheet open it
         // stays a sheet of the screen.
-        let at = screen.over.iter().position(
-            |(_, o)| matches!(o, Over::Online(faraday_online::Over::Strip(m)) if !m.sheet_open()),
-        );
+        let at = screen
+            .over
+            .iter()
+            .position(|(_, o)| matches!(o, Over::Strip(m) if !m.sheet_open()));
         let strip = at.map(|at| screen.over.remove(at));
         // The page is drawn in the window less the strip, which stands along the foot.
         faraday_online::above_strip(ui, |ui| {

@@ -16,9 +16,6 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The device sheet's model.
     Device(faraday_device::Over<'s>),
-    /// The strip along the window's foot, holding the aids of the page or sheet on show, and the
-    /// Samples sheet over the page while it is open.
-    Strip(Box<faraday_strip::Hosted<'s, crate::Press>>),
     /// The frame sheet's model.
     Frame(faraday_device::frame::FrameSheetModel<'s>),
 }

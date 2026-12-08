@@ -413,16 +413,10 @@ pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<
     }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first. The strip is the last: its
-/// model is always there, holding the aids of what is on show (the top sheet, else `page`, the
-/// app's page where it is the one shown), and the product draws it along the foot and over it
-/// the Samples sheet where one is open.
-pub fn over<'s>(
-    app: &'s OnlineApp,
-    page: Option<&Body<'s>>,
-    view: &View<'s>,
-    show: &Show<'s>,
-) -> Vec<(Anchor, Over<'s>)> {
+/// The sheets over the page, each with its anchor, the lowest first. The strip is not among
+/// them: the product that roots the app builds it with `strip` from the aids of what its root
+/// shows.
+pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     // A failed self-test draws its page alone: no sheet, the strip's included.
     if self_test_failed(view) {
         return Vec::new();
@@ -436,16 +430,24 @@ pub fn over<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    // The aids are read each frame from what is on show, so a sheet's or a page's are gone with
-    // it.
-    let aids = match (over.last(), page) {
-        (Some((_, top)), _) => top.aids(view, show),
-        (None, Some(page)) => page.aids(view, show),
-        (None, None) => Aids::none(),
-    };
-    let strip = Strip::present(app.strip(), view, show).host(aids, Press::Strip);
-    over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
     over
+}
+
+/// The strip along the window's foot, the one place it is built: it holds `aids`, those of what
+/// the product's root shows (its top sheet, else its page, an owner's included), and the
+/// strip's own presses are lifted into the root's by `lift`. `None` when the self-test failed,
+/// which draws its page alone.
+pub fn strip<'s, R: Pressed>(
+    app: &'s OnlineApp,
+    aids: Aids<'s, R>,
+    lift: fn(faraday_strip::Press) -> R,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<faraday_strip::Hosted<'s, R>> {
+    if self_test_failed(view) {
+        return None;
+    }
+    Some(Strip::present(app.strip(), view, show).host(aids, lift))
 }
 
 impl<'s> Hands<'s, Press> for Body<'s> {
@@ -466,8 +468,6 @@ impl<'s> Hands<'s, Press> for Over<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Over::Device(sheet) => sheet.aids(view, show).lifted(Press::Device),
-            // The strip holds the aids of what is on show and hands none of its own.
-            Over::Strip(model) => Aids::of_no_page(&**model),
             Over::Frame(faraday_device::frame::FrameSheetModel::Power(model)) => {
                 <faraday_power::Power as faraday_present::Present>::aids(model, view, show)
                     .lifted(|p| Press::Device(faraday_device::Press::Power(p)))

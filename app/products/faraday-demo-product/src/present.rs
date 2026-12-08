@@ -1,6 +1,7 @@
 use faraday_kernel::{Show, View};
 use faraday_online::OnlineApp;
 use faraday_port::values::Anchor;
+use faraday_present::aids::Hands;
 use faraday_present::{Present, ScreenModel};
 
 use crate::{Body, Over, Press};
@@ -54,16 +55,26 @@ pub(crate) fn screen<'s>(
                 .map(|(anchor, sheet)| (anchor, Over::Vaults(sheet))),
         );
     }
-    // The strip holds the aids of the app's top sheet, else of its page where that is shown.
-    let page_of_app = match &body {
-        Body::Online(page) => Some(page),
-        Body::Settings(_) | Body::Vaults(_) => None,
-    };
     over.extend(
-        faraday_online::over(app, page_of_app, view, show)
+        faraday_online::over(app, view, show)
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Online(sheet))),
     );
+    // The strip holds the aids of what the root shows, its top sheet else its page: the one
+    // place they are read, whichever page it is.
+    let aids = match over.last() {
+        Some((_, top)) => top.aids(view, show),
+        None => body.aids(view, show),
+    };
+    if let Some(strip) = faraday_online::strip(
+        app,
+        aids,
+        |p| Press::App(faraday_online::Press::Strip(p)),
+        view,
+        show,
+    ) {
+        over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
+    }
     // The menu pages have the one search; Set the time, the vaults and the flows have none.
     let find = faraday_device::find_model(
         app.device(),
@@ -79,7 +90,7 @@ pub(crate) fn screen<'s>(
     };
     // The strip stands along the foot always: only its Samples sheet is a sheet up.
     let sheet_up = over.iter().any(|(_, o)| match o {
-        Over::Online(faraday_online::Over::Strip(strip)) => strip.sheet_open(),
+        Over::Strip(strip) => strip.sheet_open(),
         _ => true,
     });
     Some(ScreenModel {
