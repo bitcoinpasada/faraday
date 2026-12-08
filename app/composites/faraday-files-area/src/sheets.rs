@@ -5,7 +5,7 @@ use faraday_kernel::View;
 use faraday_kernel::session::FileKind;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Shown, Style};
+use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, KeyFn, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::file_sheet::Sha;
 use faraday_strings::EN;
@@ -62,7 +62,7 @@ fn dialog<'s>(
 
 /// The sheet that is up, if one is: its file's menu, its Rename popup, its Details, its Add to
 /// vault or its Delete.
-pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s, Press>> {
+pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel<'s, Press>> {
     let menus = &state.menus;
     let file_of = |id| held(view, id);
     if let Some(r) = &menus.rename {
@@ -76,9 +76,11 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
         };
         let blocks = faraday_present::file_sheet::rename(
             file.name.as_str(),
-            r.stem.as_str(),
+            &r.stem.read(0),
             error,
             gate(state, view, FilesPress::Field),
+            |p| Press::Files(FilesPress::Name(p)),
+            KeyFn::new(|t| Press::Files(FilesPress::NameKey(t))),
         );
         let go = if matches!(made, Ok(Some(_))) {
             Style::Filled

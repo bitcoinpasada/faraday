@@ -1,6 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
-use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -159,17 +159,16 @@ impl Present for Totp {
         let p = &state.place;
         let shown = state.visible();
         // The search box is there only with rows or a query.
-        if !state.held.rows.is_empty() || !p.query.is_empty() {
-            blocks.push(Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
-                edit: None,
-                label: Some(Shown::plain(s.codes_search)),
-                text: Shown::plain(&p.query),
-                focused: p.typing,
-                error: None,
-                offered: gate(state, view, Press::Search),
-            }));
-            if !p.query.is_empty() {
+        if !state.held.rows.is_empty() || !p.query_text().is_empty() {
+            blocks.push(Block::Field(faraday_present::text_field_model(
+                &p.query.read(0),
+                Some(Shown::plain(s.codes_search)),
+                p.typing,
+                gate(state, view, Press::Search),
+                Press::SearchAt,
+                faraday_organisms::KeyFn::new(Press::SearchKey),
+            )));
+            if !p.query_text().is_empty() {
                 blocks.push(Block::Buttons(vec![button(
                     state,
                     view,
@@ -221,7 +220,7 @@ impl Present for Totp {
                 Press::Add,
             )]));
         }
-        let open = state.place.typing || !state.place.query.as_str().is_empty();
+        let open = state.place.typing || !state.place.query_text().is_empty();
         Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }

@@ -3,7 +3,7 @@
 
 use faraday_kernel::View;
 use faraday_organisms::content::Block;
-use faraday_organisms::{ButtonModel, FieldModel, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_vault::records::{field, kind};
@@ -72,17 +72,17 @@ pub(crate) fn page<'s>(
         } else {
             Offered::No
         };
-        let keys = faraday_organisms::KeyFn::root();
+        // One route for every field; Tab and Shift-Tab are the form's own walk through them.
+        let keys = faraday_organisms::KeyFn::new(Press::FormKey).tab(true);
         blocks.push(Block::Field(match &f.slot {
-            Slot::Plain(t) => FieldModel {
-                keys,
-                edit: None,
-                label: Some(label),
-                text: Shown::plain(t),
+            Slot::Plain(t) => faraday_present::text_field_model(
+                &t.read(0),
+                Some(label),
                 focused,
-                error: None,
                 offered,
-            },
+                move |p| Press::FormName(i, p),
+                keys,
+            ),
             // A secret field, its caret and its dots are the part's, built by `present`.
             Slot::Secret(p) => faraday_present::pass_field_model(
                 p.read(Form::WHICH, typing, view),

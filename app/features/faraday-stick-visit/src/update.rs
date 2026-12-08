@@ -337,6 +337,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::Rename => file_menu::open_rename(state, cx),
         Press::RenameField => Effects::none(),
+        Press::RenameName(p) => {
+            if let Some(r) = state.rename.as_mut() {
+                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
+            }
+            Effects::none()
+        }
+        Press::RenameKey(t) => file_menu::typed(state, t.key, cx),
         Press::RenameGo => file_menu::go(state, cx),
         Press::StickName => stick_name::open(state, cx),
         Press::StickNameField => Effects::none(),

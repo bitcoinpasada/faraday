@@ -272,3 +272,46 @@ fn a_press_on_the_extended_key_ticks_it() {
         "{rows:?}"
     );
 }
+
+/// The name the register sheet's field draws now.
+fn field_text(s: &Spend, tv: &TestView) -> String {
+    tv.showing(|view, show| {
+        ShowFlow::card(s, view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Field(f) => Some(f.text.as_str().to_owned()),
+                _ => None,
+            })
+            .expect("the sheet draws its name field")
+    })
+}
+
+fn typed(s: &mut Spend, tv: &TestView, key: faraday_port::event::Key) {
+    let typed = faraday_port::event::Typed {
+        key,
+        by: faraday_port::event::KeyBy::Hardware,
+    };
+    let _ = s.own(Own::Press(Press::RegisterKey(typed)), &tv.ctx());
+}
+
+/// Invariant: The register sheet's wallet name is a plain field of the text-field part: pressed it takes the typing, Left and Delete work at the caret, a press on its words places the caret, and what it draws is what the wallet is named.
+/// Regression: The name was a string the sheet pushed characters onto, so a caret key did nothing and a press on the words only focused the field.
+/// Owner: app
+#[test]
+fn the_register_sheets_name_takes_a_caret_a_delete_and_a_press() {
+    use faraday_port::event::Key;
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let _ = press(&mut s, &tv, Press::RegisterOpen);
+    assert_eq!(field_text(&s, &tv), "Savings Unsigned");
+    let _ = press(&mut s, &tv, Press::RegisterField);
+    typed(&mut s, &tv, Key::Left);
+    typed(&mut s, &tv, Key::Left);
+    typed(&mut s, &tv, Key::Delete);
+    assert_eq!(field_text(&s, &tv), "Savings Unsignd");
+    let at_start = faraday_text_field::Press::placed(0, false, false);
+    let _ = s.own(Own::Press(Press::RegisterName(at_start)), &tv.ctx());
+    typed(&mut s, &tv, Key::Char('Z'));
+    assert_eq!(field_text(&s, &tv), "ZSavings Unsignd");
+}

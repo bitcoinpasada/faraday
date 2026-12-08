@@ -5,12 +5,21 @@
 
 use faraday_keys::gpg::{Restore, Restored};
 use faraday_pgp::{Certificate, fingerprint_text};
+use faraday_kernel::Ctx;
 use faraday_port::Text;
+use faraday_port::event::Key;
+use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 
 use crate::fault::Fault;
 
 /// The bytes a line holds at paperkey's default width.
 const LINE_BYTES: usize = 22;
+
+/// An empty line to type: the text-field part's field, so the caret, the selection, Delete and a
+/// press that places the caret are the part's.
+fn fresh() -> Field {
+    Field::new(Rules::any())
+}
 
 /// The hex digits after a line's colon, or in all of it without one.
 fn digits(typed: &str) -> usize {
@@ -26,7 +35,7 @@ pub(crate) struct Live {
     pub(crate) user_id: Text,
     set: Restore,
     /// The line being typed.
-    pub(crate) typed: Text,
+    pub(crate) typed: Field,
     /// Why the line typed was not taken.
     pub(crate) error: Option<Fault>,
     /// Why the key was not restored.
@@ -52,7 +61,7 @@ impl Live {
                 .map(Text::duplicate)
                 .unwrap_or_default(),
             set: Restore::new(cert),
-            typed: Text::new(),
+            typed: fresh(),
             error: None,
             refused: None,
             named: None,
@@ -87,41 +96,53 @@ impl Live {
         self.set.left().map_or(LINE_BYTES, |l| l.min(LINE_BYTES))
     }
 
-    /// A character typed: a hex digit, a space or the one colon goes into the line; any other is
-    /// refused and the line kept. A line whole and right ends by itself.
-    pub(crate) fn push(&mut self, c: char) {
+    /// A key typed in the line. A character is a hex digit, a space or the one colon, shown in
+    /// capitals; any other is refused and the line kept. A line whole and right ends by itself.
+    /// Enter hands the line in; every other key is the text-field part's.
+    pub(crate) fn key(&mut self, key: Key, cx: &Ctx<'_>) {
+        match key {
+            Key::Char(c) if c.is_control() => {}
+            Key::Char(c) => self.push(c, cx),
+            Key::Enter => self.hand_in(false),
+            k => {
+                let _ = faraday_text_field::update(&mut self.typed, FieldMsg::Key(k), cx);
+                if matches!(k, Key::Backspace | Key::Delete) {
+                    self.error = None;
+                }
+            }
+        }
+    }
+
+    fn push(&mut self, c: char, cx: &Ctx<'_>) {
         if self.set.complete() {
             return;
         }
         if !(c.is_ascii_hexdigit() || c == ' ' || c == ':')
-            || (c == ':' && self.typed.contains(':'))
+            || (c == ':' && self.typed.secret().as_str().contains(':'))
         {
             self.error = Some(Fault::Chars);
             return;
         }
-        self.typed.push(c.to_ascii_uppercase());
+        let key = Key::Char(c.to_ascii_uppercase());
+        let _ = faraday_text_field::update(&mut self.typed, FieldMsg::Key(key), cx);
         self.error = None;
-        if c.is_ascii_hexdigit() && digits(&self.typed) == 2 * self.expected() + 6 {
+        if c.is_ascii_hexdigit()
+            && digits(self.typed.secret().as_str()) == 2 * self.expected() + 6
+        {
             self.hand_in(true);
         }
-    }
-
-    /// Backspace: the last character of the line goes; a checked line is not reopened by a key.
-    pub(crate) fn back(&mut self) {
-        self.typed.pop();
-        self.error = None;
     }
 
     /// The line handed to the restore set: taken and cleared, or kept with why. `quiet` is a line
     /// that ended by itself: a CRC that does not match then only means the line runs on.
     pub(crate) fn hand_in(&mut self, quiet: bool) {
         let n = self.set.next();
-        if self.typed.trim().is_empty() {
+        if self.typed.secret().as_str().trim().is_empty() {
             return;
         }
-        match self.set.line(n, &self.typed) {
+        match self.set.line(n, self.typed.secret().as_str()) {
             Ok(()) => {
-                self.typed = Text::new();
+                self.typed = fresh();
                 self.error = None;
                 self.sync_named();
             }
@@ -137,7 +158,7 @@ impl Live {
         match self.set.paperkey_code(bytes) {
             Ok(()) => {
                 self.sync_named();
-                self.typed = Text::new();
+                self.typed = fresh();
                 self.error = None;
                 self.refused = None;
             }
@@ -149,7 +170,7 @@ impl Live {
     pub(crate) fn again(&mut self, n: u32) {
         self.set.again(n);
         self.sync_named();
-        self.typed = Text::new();
+        self.typed = fresh();
         self.error = None;
         self.refused = None;
     }
@@ -158,7 +179,7 @@ impl Live {
     pub(crate) fn wipe(&mut self) {
         self.set.wipe();
         self.named = None;
-        self.typed = Text::new();
+        self.typed = fresh();
         self.error = None;
         self.refused = None;
         self.scanning = false;

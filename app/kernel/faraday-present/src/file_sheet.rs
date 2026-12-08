@@ -3,7 +3,7 @@
 //! gives what it knows and its own presses, and these say how the sheet reads.
 
 use faraday_organisms::content::Block;
-use faraday_organisms::{FieldModel, KeyFn, Offered, Shown};
+use faraday_organisms::{FieldModel, KeyFn, Offered, Pressed, Shown};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -60,26 +60,23 @@ pub fn details<'s, P>(
 }
 
 /// The Rename popup's blocks: "Rename {name}" and the focused field holding the name before its
-/// extension, with the line that says why the name is not used, where one does. A key typed goes
-/// to the root, which gives it to the page that holds the popup.
+/// extension, with the line that says why the name is not used, where one does. The field is the
+/// text-field part's, so its caret, selection and Delete work as in every plain field: a key
+/// typed goes by `keys`, the page's own route, and a press on it places the caret through `to`.
 #[must_use]
-pub fn rename<'s, P: 'static>(
+pub fn rename<'s, P: Pressed>(
     name: &str,
-    stem: &str,
+    stem: &faraday_text_field::Read<'s>,
     line: Option<Text>,
     field: Offered<P>,
+    to: fn(faraday_text_field::Press) -> P,
+    keys: KeyFn<P>,
 ) -> Vec<Block<'s, P>> {
+    let mut model = crate::text_field_model(stem, None, true, field, to, keys);
+    model.error = line.map(Shown::made);
     vec![
         Block::Headline(Shown::made(Text::fill(EN.rename_title, &[name]))),
-        Block::Field(FieldModel {
-            keys: KeyFn::root(),
-            edit: None,
-            label: None,
-            text: Shown::made(Text::of(stem)),
-            focused: true,
-            error: line.map(Shown::made),
-            offered: field,
-        }),
+        Block::Field(model),
     ]
 }
 

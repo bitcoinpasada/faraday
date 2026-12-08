@@ -254,7 +254,7 @@ fn leave(state: &mut State) {
     let p = &mut state.place;
     p.up = false;
     p.item = None;
-    p.query.clear();
+    p.forget_query();
     p.typing = false;
     p.aside = false;
 }
@@ -287,7 +287,7 @@ fn shown(state: &mut State, at: usize) {
     p.up = true;
     p.category = 0;
     p.item = None;
-    p.query.clear();
+    p.forget_query();
     p.typing = false;
     p.aside = false;
 }
@@ -418,11 +418,22 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.place.typing = true;
             }
         }
+        Press::SearchAt(p) => {
+            if kinds::searchable(state.place.category) {
+                state.place.typing = true;
+                let _ = faraday_text_field::update(
+                    &mut state.place.query,
+                    faraday_text_field::Msg::Press(p),
+                    cx,
+                );
+            }
+        }
+        Press::SearchKey(t) | Press::FormKey(t) => return typed(state, t.key, cx),
         away @ (Press::SearchClear | Press::SearchAway) => {
             if away == Press::SearchAway {
                 state.place.typing = false;
             }
-            state.place.query.clear();
+            state.place.forget_query();
             state.place.item = None;
             state.hide_secrets();
             state.loads.drop_prompt();
@@ -463,6 +474,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::Edit
         | Press::Rename
         | Press::FormFocus(_)
+        | Press::FormName(..)
         | Press::FormEye
         | Press::FormSave
         | Press::FormCancel
@@ -659,16 +671,18 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     let changed = match key {
-        Key::Char(c) if !c.is_control() => {
-            state.place.query.push(c);
-            true
-        }
-        Key::Backspace => state.place.query.pop().is_some(),
         Key::Enter | Key::Escape => {
             state.place.typing = false;
             false
         }
-        _ => false,
+        key => {
+            let _ = faraday_text_field::update(
+                &mut state.place.query,
+                faraday_text_field::Msg::Key(key),
+                cx,
+            );
+            state.place.query.last() == faraday_text_field::Last::Typed
+        }
     };
     if changed {
         state.place.item = None;

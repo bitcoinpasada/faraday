@@ -422,6 +422,8 @@ impl Feature for Files {
                 },
                 FilesPress::Close
                 | FilesPress::Field
+                | FilesPress::Name(_)
+                | FilesPress::NameKey(_)
                 | FilesPress::RenameGo
                 | FilesPress::Tab(_) => None,
             },
@@ -507,7 +509,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             let (stem, ext) = names::split(file.name.as_str());
-            let (stem, ext) = (Text::of(stem), Text::of(ext));
+            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+            let ext = Text::of(ext);
             menus.close();
             menus.rename = Some(Renaming {
                 file: id,
@@ -518,6 +521,12 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             });
         }
         FilesPress::Field => {}
+        FilesPress::Name(p) => {
+            if let Some(r) = menus.rename.as_mut() {
+                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
+            }
+        }
+        FilesPress::NameKey(t) => return typed(state, t.key, cx),
         FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
@@ -653,34 +662,18 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match key {
         Key::Enter => return rename_go(state, cx),
         Key::Escape => state.menus.close(),
-        Key::Char(c) => edit(state, |s| s.push(c)),
-        Key::Backspace => edit(state, |s| {
-            s.pop();
-        }),
-        Key::Delete
-        | Key::Up
-        | Key::Down
-        | Key::Left
-        | Key::Right
-        | Key::Tab
-        | Key::BackTab
-        | Key::Home
-        | Key::End
-        | Key::PageUp
-        | Key::PageDown
-        | Key::SelectAll
-        | Key::Paste => {}
+        // Every other key is the name field's: its characters at the caret, the caret's moves,
+        // Backspace and Delete. The session's words for the last try go with a changed name.
+        key => {
+            if let Some(r) = state.menus.rename.as_mut() {
+                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Key(key), cx);
+                if r.stem.last() == faraday_text_field::Last::Typed {
+                    r.refused = None;
+                }
+            }
+        }
     }
     Effects::none()
-}
-
-/// Changes the typed name; the session's words for the last try go with it.
-fn edit(state: &mut State, f: impl FnOnce(&mut Text)) {
-    let Some(r) = state.menus.rename.as_mut() else {
-        return;
-    };
-    f(&mut r.stem);
-    r.refused = None;
 }
 
 /// What zeroing said, as the visit's log keeps it: the same facts, as the visit words them.

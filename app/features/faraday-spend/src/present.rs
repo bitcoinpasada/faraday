@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    AddressModel, ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered,
-    Role, RowModel, Shown, Style, TableColumn, TableModel, TableRow,
+    AddressModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, Role,
+    RowModel, Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
@@ -650,15 +650,16 @@ impl Spend {
                 pick(1, s.register_reading_in_order),
             ]));
         }
-        blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            label: Some(Shown::plain(s.register_name)),
-            text: Shown::made(Text::of(&ask.name)),
-            focused: ask.typing,
-            error: ask.refused.as_ref().map(|why| Shown::made(why.words(s))),
-            offered: self.offered(view, Press::RegisterField),
-            edit: None,
-        }));
+        let mut name = faraday_present::text_field_model(
+            &ask.name.read(0),
+            Some(Shown::plain(s.register_name)),
+            ask.typing,
+            self.offered(view, Press::RegisterField),
+            |p| FlowPress::Own(Press::RegisterName(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::RegisterKey(t))),
+        );
+        name.error = ask.refused.as_ref().map(|why| Shown::made(why.words(s)));
+        blocks.push(Block::Field(name));
         if let Some(rows) = &ask.rows {
             let list = rows
                 .keys

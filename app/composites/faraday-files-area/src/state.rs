@@ -8,7 +8,7 @@ pub(crate) struct Renaming {
     #[lock(public)]
     pub(crate) file: FileId,
     #[lock(session)]
-    pub(crate) stem: Text,
+    pub(crate) stem: faraday_text_field::Plain,
     #[lock(public)]
     pub(crate) ext: Text,
     /// The session's words for why it did not take the name, until the name changes.
