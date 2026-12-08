@@ -7,6 +7,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod guide_key;
 mod l1;
 mod model;
 mod msg;

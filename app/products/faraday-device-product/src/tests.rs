@@ -2,6 +2,8 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+#[cfg(test)]
+mod backup_flow_way_in;
 mod bip85;
 
 use std::path::Path;
@@ -39,7 +41,9 @@ mod electrum_words;
 mod explore_wheel;
 mod files_stick;
 mod gpg_restore;
+mod gpg_sign_time;
 mod guide_beside;
+mod guide_key;
 mod held;
 mod invoice_no_paste;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
@@ -49,7 +53,9 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+mod multisig_setup;
 mod new_vault;
+mod no_randomness;
 mod nonce_page;
 mod public_files;
 mod remove_keys;

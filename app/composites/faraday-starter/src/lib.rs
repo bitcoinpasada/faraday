@@ -16,7 +16,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::{Body, Model, Over};
-pub use msg::{Msg, Out, Press};
+pub use msg::{Msg, Out, Press, Tool};
 pub use present::{body, over};
 pub use state::State;
 pub use update::Refusal;
@@ -55,5 +55,10 @@ pub enum Page {
 pub const JOBS: &[JobKind] = &[];
 /// What the area keeps across a lock: nothing.
 pub const CARRY: &[CarryName] = &[];
-/// The anchors the area declares: none.
-pub const ANCHORS: &[Anchor] = &[];
+/// Where the Tools destination's scroll stands.
+pub(crate) const TOOLS: Anchor = Anchor {
+    scope: "starter.Tools",
+    n: 0,
+};
+/// The anchors the area declares: the Tools destination's.
+pub const ANCHORS: &[Anchor] = &[TOOLS];

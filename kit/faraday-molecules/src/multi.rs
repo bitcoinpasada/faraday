@@ -44,6 +44,10 @@ pub fn draw<A: Pressed>(
     let rh = ui.row_height(token, lines, LIST_PAD_V);
     for (i, r) in m.rows.iter().enumerate() {
         let ry = y + i as f32 * rh;
+        // A row of a long list out of view is passed over, its height alone counted.
+        if !ui.shows(ry, rh) {
+            continue;
+        }
         ui.showing(&r.label, |ui| {
             ui.showing(&r.value, |ui| {
                 ui.offered(&r.offered, |ui, press, dimmed| {
@@ -135,5 +139,47 @@ mod tests {
         assert_eq!(hits[0].press, P(1));
         assert_eq!(hits[0].rect.w, 300);
         assert!(h > 0.0);
+    }
+
+    /// Invariant: A long list passes over the rows out of the view and still takes a press on a row scrolled into it, and its height counts every row.
+    /// Regression: Every row of a long list is drawn and given a press each frame, or a row scrolled into view takes none, or the list's height falls short by the rows passed over.
+    /// Owner: kit
+    #[test]
+    fn a_long_list_draws_the_rows_in_view_and_a_row_scrolled_into_view_takes_a_press() {
+        let rows = |n: u8| MultiModel {
+            rows: (0..n)
+                .map(|i| MultiRow {
+                    label: Shown::plain("Word"),
+                    value: Shown::plain(""),
+                    on: false,
+                    offered: Offered::Yes(P(i)),
+                })
+                .collect::<Vec<_>>(),
+        };
+        let drawn = |y: f32| {
+            let mut c = canvas(160);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> =
+                Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+            let h = draw(&rows(250), &mut ui, (0.0, y, 300.0));
+            (
+                h,
+                ui.finish().hits.iter().map(|h| h.press).collect::<Vec<_>>(),
+            )
+        };
+        let (h, top) = drawn(0.0);
+        assert!(
+            top.contains(&P(0)) && !top.contains(&P(249)),
+            "the top rows only"
+        );
+        assert!(top.len() < 100, "rows out of view are passed over");
+        let (h_scrolled, bottom) = drawn(-(h - 100.0));
+        assert!(
+            bottom.contains(&P(249)),
+            "the last row takes a press once in view"
+        );
+        assert!(!bottom.contains(&P(0)));
+        assert_eq!(h, h_scrolled, "every row is counted in the height");
     }
 }

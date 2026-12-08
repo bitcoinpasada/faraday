@@ -66,6 +66,9 @@ pub struct Desktop {
     resend: Arc<AtomicBool>,
     /// Where PDFs are saved.
     print: Arc<Mutex<PathBuf>>,
+    /// The settings file, while the Starter is installed (STARTER §5.2); none otherwise, and
+    /// then no setting is kept.
+    settings: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 }
 
@@ -130,8 +133,18 @@ impl Desktop {
             reset,
             resend,
             print,
+            settings: None,
             stop,
         }
+    }
+
+    /// Keeps the app's settings in the file `file` (the Starter's `settings.txt`, STARTER §5.2),
+    /// which the root gives only while the Starter is installed. Without it a setting is not
+    /// kept and `Ask::Settings` answers `Failure::Unsupported`.
+    #[must_use]
+    pub fn keep_settings_in(mut self, file: Text) -> Self {
+        self.settings = Some(PathBuf::from(file.as_str()));
+        self
     }
 
     /// Where PDFs are saved, in place of `faraday-print` in the home folder.
@@ -192,12 +205,15 @@ impl Adapters for Desktop {
                     Answer::System(SystemAnswer::PrepareDemoSticks(made)),
                 ));
             }
-            // The desktop changes no setting of the machine.
-            Effect::Ask(id, Ask::Settings(_)) => {
-                self.ready.push_back(Event::Answer(
-                    id,
-                    Answer::Settings(Err(Failure::Unsupported)),
-                ));
+            // The app's settings, kept in the settings file while installed; the machine's own
+            // settings are never changed.
+            Effect::Ask(id, Ask::Settings(text)) => {
+                let kept = match &self.settings {
+                    Some(file) => keep_settings(file, text.as_str()),
+                    None => Err(Failure::Unsupported),
+                };
+                self.ready
+                    .push_back(Event::Answer(id, Answer::Settings(kept)));
             }
             Effect::Order(Order::ToggleStick(StickId(name))) => self.toggle(name.as_str()),
             Effect::Order(Order::Exit(faraday_port::order::Exit::Reset(generation))) => {
@@ -229,6 +245,32 @@ impl Adapters for Desktop {
             return Some(event);
         }
         self.storage.poll()
+    }
+}
+
+/// Writes the app's settings text as the whole settings file, one line, by a file beside it
+/// renamed over it, so the file is never left half written. Only the settings lines the app
+/// knows are written (`text=standard|large|larger`); anything else is refused unwritten.
+fn keep_settings(file: &Path, text: &str) -> Result<(), Failure> {
+    let line = text.trim();
+    let known = matches!(line, "text=standard" | "text=large" | "text=larger");
+    if !known {
+        return Err(Failure::Unsupported);
+    }
+    let Some(dir) = file.parent() else {
+        return Err(Failure::Unavailable);
+    };
+    fs::create_dir_all(dir).map_err(|_| Failure::Unavailable)?;
+    let beside = file.with_extension("txt.new");
+    let written = fs::File::create(&beside).and_then(|mut f| {
+        f.write_all(line.as_bytes())?;
+        f.write_all(b"\n")?;
+        f.sync_all()
+    });
+    match written.and_then(|()| fs::rename(&beside, file)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => Err(Failure::NoRoom),
+        Err(_) => Err(Failure::Unavailable),
     }
 }
 

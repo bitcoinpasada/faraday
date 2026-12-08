@@ -66,6 +66,9 @@ fn key_of(
     Some((*derived.secret_key(), true))
 }
 
+/// Invariant: Trezor's and Electrum's published BIP-137 signatures each verify for the address they name, a changed message does not, and signing the same message with the same key here gives the same bytes.
+/// Regression: Message signing or checking drifts from BIP-137 as Trezor and Electrum write it: another header byte, hash or nonce.
+/// Owner: domain
 /// Trezor's and Electrum's published BIP-137 signatures: every one of
 /// them verifies against the address it names, and this crate signing
 /// the same message with the same key produces the same bytes.
@@ -147,6 +150,9 @@ fn bip137_vectors() {
     }
 }
 
+/// Invariant: BIP-322's message hash and the to_spend and to_sign transaction ids of its three tabulated messages are those the BIP publishes.
+/// Regression: The tagged message hash or the virtual transactions BIP-322 commits to are built otherwise than the BIP says.
+/// Owner: domain
 /// BIP-322's message hash and the two transactions it commits to, for
 /// the three messages the BIP tabulates.
 #[test]
@@ -176,6 +182,9 @@ fn bip322_transaction_vectors() {
     }
 }
 
+/// Invariant: Each of BIP-322's published simple signatures verifies for its address and not for another message, a signature made here for the same key and message is one of them, and a p2wsh signature is refused as an address the simple variant cannot express.
+/// Regression: A BIP-322 simple signature is checked or made otherwise than the BIP's vectors, or a script address's signature is called invalid instead of unsupported.
+/// Owner: domain
 /// BIP-322's "simple" signatures: each published one verifies, this
 /// crate's own signature for the same key and message is one of them,
 /// and the script address the variant cannot express is refused rather
@@ -268,6 +277,9 @@ fn bip322_simple_vectors() {
     assert_eq!(signed_here, 3);
 }
 
+/// Invariant: Every signature BIP-322 lists as one that must not be accepted is refused.
+/// Regression: The BIP-322 check accepts a signature the BIP says to refuse.
+/// Owner: domain
 /// The signatures BIP-322 says must not be accepted are not accepted.
 #[test]
 fn bip322_error_vectors() {
@@ -286,6 +298,9 @@ fn bip322_error_vectors() {
     }
 }
 
+/// Invariant: A BIP-322 taproot signature of 65 bytes whose sighash byte is 0 is malformed, as BIP-341 makes it, while the published 64-byte signature stays valid.
+/// Regression: The taproot witness check takes a 65-byte signature with sighash byte 0 as the default sighash.
+/// Owner: domain
 /// BIP-341 makes a 65-byte taproot signature with sighash byte 0 invalid,
 /// so a BIP-322 signature for a p2tr address that carries one is refused;
 /// the published 64-byte signature stays valid.
@@ -315,6 +330,9 @@ fn bip322_taproot_signature_with_sighash_byte_zero_is_refused() {
     );
 }
 
+/// Invariant: A message signed here verifies here for every script type, every format that type has, both nonce choices and an address past the first, and only for that message.
+/// Regression: Signing writes an address, header byte or witness that the check does not read back for some script type, format or index.
+/// Owner: domain
 /// A message signed on this device verifies here for every script type,
 /// every format that type has, and an address that is not the first.
 #[test]
@@ -373,6 +391,9 @@ fn sign_then_verify_round_trip() {
     }
 }
 
+/// Invariant: A message signature does not verify for an address it was not made for.
+/// Regression: The check verifies the signature without binding it to the address given.
+/// Owner: domain
 /// A signature does not verify for an address it was not made for.
 #[test]
 fn a_signature_belongs_to_one_address() {
@@ -400,6 +421,9 @@ fn a_signature_belongs_to_one_address() {
     );
 }
 
+/// Invariant: A BIP-322 witness signature that is not strict BIP-66 DER is malformed, as Bitcoin Core's script check reads it, and the same numbers written as DER are a well-formed signature that does not hold.
+/// Regression: BIP-322 verification accepted a witness signature that is not strict BIP-66 DER (main 7d0e9cdd7)
+/// Owner: domain
 /// A BIP-322 witness whose signature is not BIP-66 DER (its `s` written
 /// as a negative integer, from the cross-check's seed 17af375c…) is
 /// malformed, as Bitcoin Core's script check reads it; the same numbers
@@ -428,6 +452,9 @@ fn a_witness_signature_that_is_not_der_is_malformed() {
 const SIG: &str =
     "H9L5yLFjti0QTHhPyFrZCT1V/MMnBtXKmoiKDZ78NDBjERki6ZTQZdSMCtkgoNmp17By9ItJr8o7ChX0XxY91nk=";
 
+/// Invariant: A message ending in one or more newlines reads back from the file Faraday wrote for it as the same message, and another tool's file whose last newline is the file's own reads as before.
+/// Regression: The file's last newline is taken as the message's, or the message's own last newline is dropped, so a signed message no longer checks from its file.
+/// Owner: domain
 /// A message that ends in a newline is read back from the file Faraday
 /// wrote for it as the same message, and a file from another tool, whose
 /// last newline is the file's own, still reads as before.
@@ -444,6 +471,9 @@ fn a_message_ending_in_a_newline_reads_back_from_its_file() {
     assert_eq!(bare.message.as_str(), "hello");
 }
 
+/// Invariant: A file whose second line is not one base64 token, such as seed words under an address title, is not a signed message.
+/// Regression: A seed file with an address title over seed words was read as a signed message (main aee93f731)
+/// Owner: domain
 /// A signature is one base64 token: a second line of words is not one.
 #[test]
 fn a_second_line_that_is_not_one_base64_token_is_not_a_signed_message() {
@@ -452,6 +482,9 @@ fn a_second_line_that_is_not_one_base64_token_is_not_a_signed_message() {
     assert!(message::parse_signed(&format!("bc1qaddress\n{SIG}\nhello\n")).is_some());
 }
 
+/// Invariant: A second line that decodes to fewer bytes than a signature, such as one seed word that is valid base64, is not a signature, so the file is not a signed message.
+/// Regression: A one-word-per-line seed under an address title read as a signed message (main e329d6ff1)
+/// Owner: domain
 /// A signature is at least 65 bytes once decoded: a single seed word that happens to be valid
 /// base64 (`army`) is not one.
 #[test]
@@ -460,6 +493,9 @@ fn a_short_base64_line_is_not_a_signature() {
     assert!(message::parse_signed("bc1qaddress\nc2ln\nhello\n").is_none());
 }
 
+/// Invariant: A signed message file whose signature line carries a BIP-322 variant prefix reads as the verify step reads it: a simple one verifies, a full one reads and is told unsupported, and a prefix over what is not a signature is not one.
+/// Regression: A BIP-322 signature with a variant prefix on line 2 was refused by the file parser though verify reads it (main 315094b62)
+/// Owner: domain
 /// A BIP-322 variant prefix on the signature line is read: the published
 /// `smp` simple signature in a three-line file is a signed message that
 /// verifies, a `ful` one is read and `verify` says it is unsupported, and

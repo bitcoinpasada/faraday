@@ -874,6 +874,9 @@ pub mod session {
         /// a published key, on Mainnet with no demo, not kept; `None` for a reader with no keys.
         fn published_pending(&self) -> Option<KeyId>;
         fn seeded(&self) -> bool;
+        /// The system gives no randomness: the seed was still missing a minute after the
+        /// session began, as the last tick found it (F102); never once seeded.
+        fn gives_none(&self) -> bool;
         /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
         /// no more than that, as the pool refills while the seals draw.
@@ -1131,7 +1134,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
 
-- Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
+- Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up), or, where GPG's **Sign with {key}** opened it, back to that vault page: every way out of Set the time (Back, Escape, Set, Enter, Keep this time) sends `Top::SetTimeDone`, and the app shows again the page it kept at `Top::SetTimeAndBack` (F63). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 
 ### 7.3 Changing: `ChangeFor<M>`
 
@@ -2171,7 +2174,10 @@ every one of them.
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
   gives one `Fx::Refused` and nothing else, and `present` draws the control dimmed, or as usual
-  for an eye or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
+  for an eye or a Show button (`Drawn::AsUsual`). A step flow's onward press (the container's
+  Continue, `FlowMsg::Forward`) is no feature press, so `refuses` cannot see it: the flow refuses
+  it in `onward` and `forward` with the same `Refusal::Practice`, before any state changes (the
+  backup flow's Make). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
   out; Silent payments' scan-key and descriptor outputs; Convert's source; a vault opened from
