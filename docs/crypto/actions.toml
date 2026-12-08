@@ -3397,6 +3397,7 @@ standards = []
 screens = [
   "faraday-keygen",
   "faraday-randomness",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/coins.rs::CoinFlips::commitment",
@@ -3468,6 +3469,7 @@ standards = []
 screens = [
   "faraday-keygen",
   "faraday-randomness",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/cards.rs::CardDraws::commitment",
@@ -3669,6 +3671,7 @@ label = "own specification, not yet reviewed outside Faraday"
 standards = []
 screens = [
   "faraday-keygen",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/mix.rs::Mixed::push",
@@ -3733,6 +3736,7 @@ row = "device-random"
 standards = []
 screens = [
   "faraday-keygen",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/device.rs::DeviceRandom::commitment",

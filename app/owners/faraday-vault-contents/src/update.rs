@@ -75,6 +75,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => return typed(state, key, cx),
             Msg::Cleared(gate) => return cleared(state, gate, cx),
+            Msg::Answered(answer) => return crate::seedqr::answered(state, answer, cx),
             Msg::Memory(free) => {
                 if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
                     m.free = free;
@@ -337,6 +338,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     }
     let mut keys = Vec::new();
     let mut with_wallet = Vec::new();
+    let mut seedqr = Vec::new();
     // The fingerprints the vault's wallets name, parsed once for this version of the vault.
     let wallets: Vec<_> = store
         .records(id)
@@ -357,16 +359,19 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         if wallets.contains(&fp) {
             with_wallet.push(i);
         }
-        keys.push((
-            i,
-            Text::formatted(format_args!("{fp}")),
-            store.record_word_count(cx.compute, r),
-        ));
+        let words = store.record_word_count(cx.compute, r);
+        if matches!(words, Some(12 | 24))
+            && store.record_language(cx.compute, r) == Some(faraday_bip::bip39::Language::English)
+        {
+            seedqr.push(i);
+        }
+        keys.push((i, Text::formatted(format_args!("{fp}")), words));
     }
     state.place.found = Found {
         vault: Some((id, version)),
         keys,
         with_wallet,
+        seedqr,
     };
 }
 
@@ -402,6 +407,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.place.item = None;
         }
         Press::Eye(which) => return eye(state, which),
+        Press::SeedQr => return crate::seedqr::press(state, cx),
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
         Press::RestoreGpg => return Effects::none().out(Out::RestoreGpg),
