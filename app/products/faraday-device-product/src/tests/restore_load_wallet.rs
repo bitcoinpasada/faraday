@@ -156,7 +156,7 @@ fn load_the_wallet_of_another_network_moves_and_reopens_restore() {
     let view = faraday_app_test::TestView::device();
     let mode = Device.mode(
         &mut Carried::from_carry(again(&kept), false),
-        &view.ctx().view.facts,
+        view.ctx().view.facts,
     );
     assert_eq!(mode.network, Network::Testnet, "the move kept Testnet");
     // The next process, started from what the lock kept.
