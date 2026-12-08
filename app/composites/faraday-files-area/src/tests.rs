@@ -10,6 +10,8 @@ use faraday_present::Drawn;
 use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
+mod vault_offers;
+
 type Fx = faraday_app_test::Seen<Msg, Out>;
 
 fn start(view: &TestView) -> State {

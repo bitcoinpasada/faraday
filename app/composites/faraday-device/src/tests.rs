@@ -12,6 +12,7 @@ use crate::{Device, Msg, Out, State};
 mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
+mod vault_offers;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -1269,8 +1270,15 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::ShowQr(id),
         Offer::BackUp(id),
         Offer::MakeWallet(id),
+        Offer::Unlock(id),
+        Offer::ViewContents(id),
+        Offer::LoadWithKeys(id, 2),
+        Offer::Lock(id),
     ] {
-        assert_eq!(offer.routed(), offer_route(offer).is_some());
+        // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
+        let up = crate::update::vault_ask(offer).is_some();
+        assert!(!(up && offer_route(offer).is_some()));
+        assert_eq!(offer.routed(), offer_route(offer).is_some() || up);
     }
 }
 

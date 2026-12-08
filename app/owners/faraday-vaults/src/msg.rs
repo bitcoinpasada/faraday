@@ -59,6 +59,9 @@ pub enum Msg {
     ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
+    /// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`): the file,
+    /// the name Files shows it under, and what is asked.
+    FileAsked(FileId, Text, faraday_kernel::feature::VaultAsk),
     /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
     /// it was marked with, into the one open vault.
     SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),

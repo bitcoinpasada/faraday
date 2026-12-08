@@ -131,13 +131,28 @@ pub(crate) fn kind_name(kind: FileKind) -> &'static str {
     }
 }
 
+/// What a file's row says it is: a vault file that an open vault came from reads open, as the
+/// vault owner's read says (`file_is`, which compares only).
+fn kind_line(view: &View<'_>, file: &FileView) -> &'static str {
+    let open = file.kind == FileKind::Vault
+        && matches!(
+            view.vaults.file_is(file.id),
+            faraday_kernel::vaults::FileIs::Open { .. }
+        );
+    if open {
+        EN.kind_name_vault_open
+    } else {
+        kind_name(file.kind)
+    }
+}
+
 /// A file's row: its name, what it is, and a tag where it is held as a secret; a press opens its
 /// menu.
 fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> {
     Face {
         mark: Mark::Beside(Icon::File.into()),
         name: Shown::made(Text::of(file.name.as_str())),
-        line: Shown::plain(kind_name(file.kind)),
+        line: Shown::plain(kind_line(view, file)),
         warn: file.secret,
         tags: if file.secret {
             vec![Shown::plain(EN.visit_inbox_tag_secret)]

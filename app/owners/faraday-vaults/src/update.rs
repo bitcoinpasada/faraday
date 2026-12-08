@@ -200,6 +200,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
+            Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::Contents(m) => {
                 let seen = Seen::of(&m);
                 // The form that Add an entry opened on the codes screen's behalf ends with its
@@ -1322,6 +1323,39 @@ fn open_file(
         )),
         cx,
     )
+}
+
+/// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`), each ask its
+/// own arm. Unlock and View contents open the file as the list's Open does: the contents of the
+/// vault open from that very file, else Unlock on it. Load wallet with keys shows the contents of
+/// the vault open from that file and offers its Load sheet again; for a file no vault is open
+/// from it does nothing (the line is drawn only for an open vault's file).
+fn file_asked(
+    state: &mut State,
+    file: faraday_kernel::FileId,
+    name: faraday_text::Text,
+    ask: faraday_kernel::feature::VaultAsk,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::feature::VaultAsk;
+    match ask {
+        VaultAsk::Unlock | VaultAsk::ViewContents => open_file(state, file, name, cx),
+        VaultAsk::LoadWithKeys => {
+            let Some(id) = state.open.from_file(file).map(|o| o.id) else {
+                return Effects::none();
+            };
+            let shown = Vaults::update(
+                state,
+                Msg::Contents(faraday_vault_contents::Msg::Show(id)),
+                cx,
+            );
+            shown.and(Vaults::update(
+                state,
+                Msg::Contents(faraday_vault_contents::Msg::Offer(id)),
+                cx,
+            ))
+        }
+    }
 }
 
 /// What the contents page tells its parent: a press that would show a secret.
