@@ -194,6 +194,14 @@ pub enum Top {
     /// each message of `Root::set_time_asked` in turn, the app's page and the settings owner's
     /// Set the time.
     SetTime,
+    /// GPG's **Sign with {key}** asks for Set the time and to be shown again when it is done
+    /// (F63): the runtime gives each message of `Root::set_time_and_back` in turn, the app's,
+    /// which remembers the page shown, and the settings owner's Set the time.
+    SetTimeAndBack,
+    /// The settings owner's Set the time was left by its Back, Set or Keep this time: the runtime
+    /// gives `Root::set_time_done`'s message to the app, which shows again the page that asked
+    /// with `SetTimeAndBack`, if one did.
+    SetTimeDone,
     /// A search found one of Settings' cards, by its place in Settings' list: the runtime gives
     /// each message of `Root::settings_found` in turn, the app's page and the settings owner's
     /// found card.

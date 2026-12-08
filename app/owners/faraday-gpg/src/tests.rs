@@ -1506,3 +1506,24 @@ fn a_public_key_chosen_from_files_begins_the_restore_it_names() {
         Some(Refusal::Practice)
     );
 }
+
+/// Invariant: the signature time reads in the person's zone, date, time of day and `UTC` with its offset, the date moving over midnight with the zone; with no zone chosen it reads in UTC and says so.
+/// Regression: the sheet showed the UTC date alone, so a person east of UTC near midnight signed a key's file with a date other than the one on their wall.
+/// Owner: app
+#[test]
+fn the_signature_time_reads_in_the_zone_chosen() {
+    // 2026-12-08 23:30:05 UTC.
+    let at = 1_796_772_605;
+    assert_eq!(
+        rules::clock_reading(at, None).as_str(),
+        "2026-12-08 23:30:05 UTC"
+    );
+    assert_eq!(
+        rules::clock_reading(at, Some(150)).as_str(),
+        "2026-12-09 02:00:05 UTC+02:30"
+    );
+    assert_eq!(
+        rules::clock_reading(at, Some(-90)).as_str(),
+        "2026-12-08 22:00:05 UTC-01:30"
+    );
+}

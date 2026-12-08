@@ -81,6 +81,9 @@ pub enum Msg {
     /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
     /// with the name each open vault shows.
     RestoreGpg,
+    /// A GPG key's record was opened on the contents: the key's own page is shown.
+    #[withheld]
+    OpenGpg(faraday_keys::vault::VaultId, usize),
     /// A row of the codes screen opened: the entry, in its vault, on its own page.
     #[withheld]
     OpenEntry(faraday_keys::vault::VaultId, usize),
