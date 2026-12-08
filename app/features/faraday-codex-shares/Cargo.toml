@@ -21,6 +21,8 @@ faraday-text = { path = "../../../core/faraday-text" }
 faraday-dice = { path = "../../parts/faraday-dice" }
 
 [dev-dependencies]
+# The leak allocator for the in-crate wipe tests of its private secret types (07 §6.2).
+faraday-leak-scan = { path = "../../../tools/faraday-leak-scan" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 
 [lints]

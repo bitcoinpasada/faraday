@@ -923,6 +923,7 @@ fn use_loaded(state: &mut State, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out>
                 spend: None,
                 read_as: None,
                 kef: None,
+                code_id: None,
             },
             cx,
         );

@@ -398,7 +398,7 @@ case = "Hold to save without encryption, a vault's key file saved out: the perso
 
 [[hold]]
 where = "app"
-hold = "faraday-vault-list Press::GoHold"
+hold = "faraday-vault-list CreatePress::GoHold"
 decision = "F129"
 case = "Hold to save without encryption, a new vault's secret saved out: the person's own destructive act"
 
