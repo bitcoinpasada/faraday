@@ -394,7 +394,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 }
             }
         }
-        Press::Item(i) => choose(state, i, cx),
+        Press::Item(i) => {
+            if let Some((vault, record)) = choose(state, i, cx) {
+                return Effects::none().out(Out::OpenGpg(vault, record));
+            }
+        }
         Press::ItemBack => {
             state.drop_form(Some(cx));
             state.hide_secrets();
@@ -498,9 +502,10 @@ fn ask_notes(state: &mut State) -> Effects<Msg, Out> {
     Effects::none().out(Out::Reveal(gate))
 }
 
-/// A record's page, only for a record of the kind shown.
-fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
-    let Some(id) = state.current() else { return };
+/// A record's page, only for a record of the kind shown. Returns the vault and record when the
+/// page opened is a GPG key's, whose own page the parent shows (`Out::OpenGpg`).
+fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, usize)> {
+    let id = state.current()?;
     let store = cx.view.vaults.open();
     let fits = store
         .records(id)
@@ -508,7 +513,7 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
         .and_then(|r| kinds::kind_of(r.kind()))
         == Some(state.place.category);
     if !fits {
-        return;
+        return None;
     }
     // Another record's page: nothing of the last is kept on show.
     state.hide_secrets();
@@ -516,6 +521,11 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
     state.drop_form(Some(cx));
     state.place.item = Some(i);
     state.place.typing = false;
+    let is_key = store
+        .records(id)
+        .get(i)
+        .is_some_and(|r| r.kind() == faraday_vault::records::kind::GPG);
+    is_key.then_some((id, i))
 }
 
 /// The eye of one secret: hidden at once where it is on show; otherwise the press waits for the

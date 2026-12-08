@@ -260,6 +260,7 @@ impl Feature for Gpg {
                 | Press::SignSheet
                 | Press::SignCancel
                 | Press::SignHold
+                | Press::SetTime
                 | Press::Reason(_)
                 | Press::RevocationCancel
                 | Press::Key(_),
@@ -380,6 +381,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::SignHold => sign_hold(state, cx),
+        Press::SetTime => Effects::none().out(Out::SetTime),
         Press::Next => {
             if let Some(live) = state.restore.as_mut() {
                 live.hand_in(false);

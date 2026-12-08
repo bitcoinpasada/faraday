@@ -119,6 +119,8 @@ pub enum Press {
     SignCancel,
     /// The hold on **Sign with {key}**: signs the ticked files.
     SignHold,
+    /// **Set the time** on **Sign with {key}**: the settings owner's page, as the clock reads.
+    SetTime,
     /// The paperkey line typed so far ends here.
     Next,
     /// Line `n` of the paperkey and those after it are typed again.

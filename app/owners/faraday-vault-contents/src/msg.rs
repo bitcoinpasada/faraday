@@ -137,6 +137,9 @@ pub enum Out {
     /// "TOTP codes": the codes screen, from the entries list or an entry's page. It asks the
     /// device check itself.
     OpenCodes,
+    /// A GPG key's record was chosen and its page opened: the key's own page (signing, renewing,
+    /// revoking, the paperkey) is shown by the feature that holds it.
+    OpenGpg(VaultId, usize),
     /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
     RestoreGpg,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
