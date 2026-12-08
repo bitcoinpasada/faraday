@@ -1112,6 +1112,7 @@ screens = [
   "faraday-backup",
   "faraday-seeds",
   "faraday-session",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-bip/src/bip39.rs::Mnemonic::to_seed",
@@ -1183,10 +1184,6 @@ places = [
   "core/faraday-bip/README.md",
   "docs/KEYS.md",
 ]
-
-[[action.screens_not]]
-screen = "faraday-vaults"
-reason = "only its save tests add a seed, to have a key to save; the screens add none"
 
 [[action]]
 id = "master"
@@ -4724,6 +4721,17 @@ standards = [
 ]
 screens = [
   "faraday-add-key",
+  "faraday-addresses",
+  "faraday-backup",
+  "faraday-backup-flow",
+  "faraday-boot-import",
+  "faraday-calculators",
+  "faraday-create",
+  "faraday-device",
+  "faraday-krux",
+  "faraday-scan",
+  "faraday-session",
+  "faraday-vault-contents",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -4756,7 +4764,7 @@ tests = [
   "core/faraday-keys/tests/electrum_key.rs::an_electrum_seed_loads_as_electrums_wallet_key",
   "core/faraday-keys/tests/electrum_key.rs::a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused",
 ]
-independence = { class = "outside", author = "Electrum's test suite (`tests/test_mnemonic.py`, `tests/test_wallet_vertical.py`), by the Electrum developers, read by a script into the vectors" }
+not_crosschecked = "The values are Electrum's own test suite's, read into the vectors by a script; no cross-check area runs another implementation over them."
 fuzz_none = "The words are read by the BIP-39 words parser's list lookup, which has its own fuzz target (bip39_words); the rest is a hash of the text."
 
 [action.secrets]

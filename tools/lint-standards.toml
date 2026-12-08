@@ -329,6 +329,7 @@ helpers = [
   { file = "app/features/faraday-power/src/present.rs", name = "held" },
   { file = "app/features/faraday-secure-boot/src/present.rs", name = "hold" },
   { file = "app/kernel/faraday-present/src/help.rs", name = "plain_hold", anywhere = true },
+  { file = "app/kernel/faraday-present/src/confirm.rs", name = "dialog" },
 ]
 
 [[hold_source]]
@@ -660,8 +661,8 @@ pattern = 'EN\.codex32_skip, Style::Outlined, Press::StringSkip'
 what = "The device's own generator"
 decision = "F136"
 case = "The person's own choice of randomness: the Start card offers the device's generator beside dice, coins and cards, and its Draw goes on to the words with nothing of the person's added"
-file = "app/features/faraday-keygen/src/present.rs"
-pattern = 'Source::Device => blocks\.push\(Block::Buttons\(vec!\[self\.button\('
+file = "app/kernel/faraday-present/src/making.rs"
+pattern = 'Way::Device => blocks\.push\(Block::Buttons\(vec!\[button\('
 
 [[way_past]]
 what = "The signed-amount memory's seal setting"
