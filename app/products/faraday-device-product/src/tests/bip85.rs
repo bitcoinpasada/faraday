@@ -1,14 +1,17 @@
-//! Child keys' ways on, driven as a person drives them on the small panel: the key it opens on,
+//! Child keys' ways on, driven as a person drives them (on the small panel, and on a large one
+//! where a page's readings are to be read whole): the key it opens on,
 //! Add a key on the Key card, "Record it as a child seed?" over the card, what the card offers once
 //! child words are loaded as a key, Save as a file and the way to a vault where none is open.
 
 use faraday_bip85::Press as P;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
+use faraday_present::Pressed as _;
 
 use super::{
-    KeysPress, ORDINARY_TOO, Run, at_child_key_result, in_make_a_wallet, key_typed_on, keys_press,
-    open_keys_page, vaults_list_page, with_the_key_loaded,
+    KeysPress, ORDINARY, ORDINARY_TOO, Run, at_child_key_result, at_child_value, go_to,
+    in_make_a_wallet, key_typed_on, keys_press, open_keys_page, vaults_list_page,
+    with_the_key_loaded, with_typed_at,
 };
 use crate::{AppPress, Press};
 
@@ -114,6 +117,144 @@ fn record_it_as_a_child_seed_is_a_sheet_and_the_loaded_key_leads_on() {
         )),
         "begun on the loaded key"
     );
+}
+
+/// Child keys on child words' Value card with the words recorded as a key (the session's second
+/// key, after the parent), the text record on; with the child's fingerprint as the card draws it.
+fn recorded_child(size: (u16, u16, u16)) -> (Run, String) {
+    let mut run = at_child_key_result(size);
+    asked_to_record(&mut run);
+    run.touch_where(own(|p| *p == P::Record(false)));
+    run.watch_text();
+    let (before, after) = faraday_strings::EN
+        .bip85_key_added
+        .split_once("{}")
+        .unwrap_or_default();
+    let child = run
+        .texts()
+        .iter()
+        .find_map(|t| {
+            t.strip_prefix(before)
+                .and_then(|r| r.strip_suffix(after))
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| panic!("the card names the key added: {:?}", run.texts()));
+    (run, child)
+}
+
+/// Explore's drawn readings: the address and the extended key at the path.
+fn readings(run: &Run) -> Vec<String> {
+    run.texts()
+        .into_iter()
+        .filter(|t| t.starts_with("bc1") || t.starts_with("xpub"))
+        .collect()
+}
+
+fn explore(p: faraday_addresses::ExplorePress) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(p)),
+    )))
+}
+
+/// Invariant: Explore pressed on the card of child words loaded as a key opens Explore on the child key, the session's second, not on the parent the flow derived it from.
+/// Regression: Explore opened on whatever key it last stood on, the parent, and read the parent's addresses for the child's.
+/// Owner: app
+#[test]
+fn explore_on_the_loaded_child_stands_on_the_child() {
+    use faraday_addresses::ExplorePress as E;
+    let (mut run, _) = recorded_child((1600, 1100, 160));
+    run.touch_where(own(|p| *p == P::Explore));
+    run.rest();
+    run.touch(&explore(E::Preset(0)));
+    run.rest();
+    let opened = readings(&run);
+    assert!(
+        !opened.is_empty(),
+        "Explore reads the path: {:?}",
+        run.texts()
+    );
+    run.touch(&explore(E::Key(0)));
+    run.rest();
+    assert_ne!(readings(&run), opened, "opened on the parent");
+    run.touch(&explore(E::Key(1)));
+    run.rest();
+    assert_eq!(readings(&run), opened, "opened on the child");
+}
+
+/// Invariant: Make a wallet pressed on the card of child words loaded as a key begins Make a new wallet with the child key in its slot, not the parent.
+/// Regression: The card's Make a wallet was held only by the page it opened, so a Create begun on another key passed.
+/// Owner: app
+#[test]
+fn make_a_wallet_on_the_loaded_child_begins_on_the_child() {
+    let (mut run, child) = recorded_child((1600, 1100, 160));
+    run.touch_where(own(|p| *p == P::Wallet));
+    run.rest();
+    assert!(in_make_a_wallet(&mut run), "Make a wallet opens Create");
+    let slot = faraday_strings::EN.create_loaded_here;
+    let here: Vec<String> = run
+        .texts()
+        .into_iter()
+        .filter(|t| t.ends_with(slot.rsplit("{}").next().unwrap_or_default()))
+        .collect();
+    assert!(
+        !here.is_empty() && here.iter().all(|t| t.contains(&child)),
+        "the slot holds the child {child}: {here:?}"
+    );
+}
+
+/// Invariant: Two child passwords saved as files on the Value card's Save as a file both wait in the Outbox: the second is numbered beside the first rather than over it.
+/// Regression: Both took the one name F172 gives a password's file, and the Outbox replaced the first with the second.
+/// Owner: app
+#[test]
+fn a_second_password_saved_as_a_file_goes_beside_the_first() {
+    // The Secret out sheet's presses, by their name: the sheet is the device composite's.
+    let drawn_of = |run: &Run, name: &str| {
+        run.runtime
+            .hits()
+            .iter()
+            .find(|h| {
+                matches!(
+                    &h.press,
+                    Press::App(AppPress::Device(faraday_device::Press::Secrets(p)))
+                        if format!("{p:?}") == name
+                )
+            })
+            .map(|h| h.press.clone())
+            .unwrap_or_else(|| {
+                let drawn: Vec<_> = run.runtime.hits().iter().map(|h| h.press.kind()).collect();
+                panic!("{name} is not drawn: {drawn:?}")
+            })
+    };
+    let mut run = with_typed_at((1600, 1100, 160), ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+    // Base64 then Base85: two passwords, both a file of the one name.
+    for (n, app) in [4u8, 5].into_iter().enumerate() {
+        if n > 0 {
+            run.touch_where(own(|p| *p == P::Another));
+            run.rest();
+        }
+        at_child_value(&mut run, app);
+        run.touch_where(own(|p| *p == P::File));
+        run.rest();
+        let unprotected = drawn_of(&run, "Unprotected");
+        run.touch(&unprotected);
+        run.rest();
+        let hold = drawn_of(&run, "Hold");
+        run.hold(&hold);
+    }
+    go_to(
+        &mut run,
+        faraday_device::Page::Files(faraday_files_area::Page::Files),
+        faraday_home::Place::Files,
+    );
+    run.watch_text();
+    let drawn = run.texts();
+    for name in ["password.txt", "password-2.txt"] {
+        assert!(
+            drawn.iter().any(|t| t.contains(name)),
+            "{name} waits in the Outbox: {drawn:?}"
+        );
+    }
 }
 
 /// Invariant: Save as a file on the Value card opens the Secret out sheet over the page, which Back puts away; with no vault open the way to a vault stands beside Save and opens the vault list.

@@ -1,3 +1,4 @@
+use faraday_kernel::session::VaultFiles;
 use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
@@ -9,7 +10,7 @@ use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow};
 use faraday_strings::Strings;
 
-use crate::state::{To, VaultWay};
+use crate::state::To;
 use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
 
 impl Worded for Refusal {
@@ -336,12 +337,13 @@ impl Bip85 {
     }
 }
 
-/// The way to a vault where none is open, worded (`main`'s `vault_way`).
+/// The way to a vault where none is open, worded from the session's read of its vault files
+/// (`main`'s `vault_way`).
 fn vault_way(view: &View<'_>, s: &'static Strings) -> Text {
-    match crate::state::vault_way(view) {
-        VaultWay::Make => Text::of(s.vaults_make_a_vault),
-        VaultWay::Unlock(name) => Text::fill(s.vaults_unlock, &[&name]),
-        VaultWay::Several => Text::of(s.vaults_unlock_way),
+    match view.session.vault_files() {
+        VaultFiles::None => Text::of(s.vaults_make_a_vault),
+        VaultFiles::One(name) => Text::fill(s.vaults_unlock, &[name.as_str()]),
+        VaultFiles::Several => Text::of(s.vaults_unlock_way),
     }
 }
 

@@ -5550,14 +5550,20 @@ fn the_chosen_scheme_holds_on_home() {
 /// Child keys on its result: the key typed in (the flow opens on it), the first app picked,
 /// Forward on the Index card with its index as it stands.
 fn at_child_key_result(size: (u16, u16, u16)) -> Run {
-    use faraday_bip85::Press as P;
-    use faraday_present::FlowPress;
     let mut run = with_typed_at(size, ORDINARY);
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
     // The only loaded key is the key: the flow opens on Application.
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
-    }));
+    at_child_value(&mut run, 0);
+    run
+}
+
+/// Child keys, on Application, at the Value card of the application at `app`.
+fn at_child_value(run: &mut Run, app: u8) {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(a))) if *a == app),
+    ));
     for _ in 0..2 {
         let forward = keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Forward(_))));
         if run.draws_where(&forward) {
@@ -5565,7 +5571,6 @@ fn at_child_key_result(size: (u16, u16, u16)) -> Run {
             run.rest();
         }
     }
-    run
 }
 
 fn child_key_save(p: &Press) -> bool {

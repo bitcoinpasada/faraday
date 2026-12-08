@@ -24,7 +24,8 @@ impl Bip85 {
     /// elliptic-curve multiplication. The value as the Secret out sheet takes it. Child words go
     /// as a seed's words file, named by their own fingerprint and holding the words alone:
     /// nothing in it says they are a child seed or of which key (F166). A password goes as a file
-    /// of its own, named by nothing of the key or the index, holding itself alone (F172). Any
+    /// of its own, named by nothing of the key or the index, holding itself alone, numbered
+    /// beside another waiting in the Outbox (F172). Any
     /// other value goes with its path, named by the key, the application and the index. `None`
     /// where nothing is derived (Practice, no key, an index BIP-85 does not take).
     pub(crate) fn secret_out(&self, cx: &Ctx<'_>) -> Option<SecretOut> {
@@ -42,11 +43,16 @@ impl Bip85 {
                     lines(&[value.as_str()]),
                 )
             }
+            // Beside any other password waiting in the Outbox rather than over it: the name
+            // says nothing to tell two apart (F172).
             App::Base64 | App::Base85 => (
-                Text::formatted(format_args!(
-                    "{}.txt",
-                    Text::lowercase(EN.bip85_password_out).as_str()
-                )),
+                cx.view.session.outbox_free_name(
+                    Text::formatted(format_args!(
+                        "{}.txt",
+                        Text::lowercase(EN.bip85_password_out).as_str()
+                    ))
+                    .as_str(),
+                ),
                 lines(&[value.as_str()]),
             ),
             App::Wif | App::Xprv | App::Hex => {

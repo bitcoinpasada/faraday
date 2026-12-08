@@ -184,28 +184,3 @@ pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
         .filter(|l| !l.is_empty())
         .map(Text::of)
 }
-
-/// The way to a vault where none is open (`main`'s `vault_way`).
-pub(crate) enum VaultWay {
-    /// No vault file in the Inbox or the Outbox: make one.
-    Make,
-    /// One vault file: unlock it, by its name.
-    Unlock(Text),
-    /// Several: unlock one.
-    Several,
-}
-
-/// Which way to a vault the card offers: by the vault files the session holds.
-pub(crate) fn vault_way(view: &View<'_>) -> VaultWay {
-    let mut files = view
-        .session
-        .inbox()
-        .iter()
-        .chain(view.session.outbox())
-        .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault);
-    match (files.next(), files.next()) {
-        (None, _) => VaultWay::Make,
-        (Some(one), None) => VaultWay::Unlock(one.name.clone()),
-        (Some(_), Some(_)) => VaultWay::Several,
-    }
-}

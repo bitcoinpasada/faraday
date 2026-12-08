@@ -108,6 +108,15 @@ fn session() -> (Session, [u8; 4]) {
     (Session { keys }, fp.0)
 }
 
+/// BIP-85's published child extended private key, a key of its own.
+fn xprv_case() -> &'static str {
+    CASES
+        .iter()
+        .find(|c| c.0 == "xprv")
+        .map(|c| c.3)
+        .expect("the xprv vector")
+}
+
 /// The same, the key noted as made on an online computer.
 fn session_made_online() -> (Session, [u8; 4]) {
     let (mut s, fp) = session();
@@ -907,12 +916,18 @@ fn the_only_loaded_key_is_the_key() {
     });
 }
 
-/// Invariant: Once child words are loaded as a key, Make a wallet asks for a wallet begun on that key and Explore for Explore set on that key, by its place in the session; with nothing loaded neither asks anything.
+/// Invariant: Once child words are loaded as a key, Make a wallet asks for a wallet begun on that key and Explore for Explore set on that key, by its place in the session (the second of two here); with nothing loaded neither asks anything.
 /// Regression: Make a wallet opened Make a new wallet with no key chosen, or Explore opened on whatever key it stood on before.
 /// Owner: app
 #[test]
 fn the_loaded_keys_offers_ask_for_that_key() {
-    let (s, fp) = session();
+    // Two keys: the loaded one is the second, so a place taken for the first fails.
+    let (mut s, _) = session();
+    let fp = s
+        .keys
+        .add_xprv(test_compute(), xprv_case(), "child")
+        .expect("the published child xprv loads")
+        .0;
     let tv = TestView::device_on(Network::Mainnet);
     with_cx(&s, &tv, |cx| {
         let mut flow = Bip85::new();
@@ -937,7 +952,7 @@ fn the_loaded_keys_offers_ask_for_that_key() {
         assert!(
             matches!(
                 outs.as_slice(),
-                [Out::Explore(0), Out::Go(faraday_kernel::Tool::Explore)]
+                [Out::Explore(1), Out::Go(faraday_kernel::Tool::Explore)]
             ),
             "Explore set on the loaded key"
         );
