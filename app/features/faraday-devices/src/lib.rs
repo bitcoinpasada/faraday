@@ -23,8 +23,8 @@ use faraday_port::values::Anchor;
 
 pub use check::DeviceCheck;
 pub use inputs::{
-    BESIDE_LIMIT, CODE_LEN, CODE_TRIES, Counts, Hit, Inputs, KEPT_OUT_LIMIT, TAP_TRIES,
-    TARGETS_MAX, WRONG_LETTERS_LIMIT, target_count,
+    BESIDE_LIMIT, CODE_LEN, CODE_TRIES, Counts, ENTER_QUIET_MS, Hit, Inputs, KEPT_OUT_LIMIT,
+    TAP_TRIES, TARGETS_MAX, WRONG_LETTERS_LIMIT, target_count,
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Said};

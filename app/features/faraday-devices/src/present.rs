@@ -201,6 +201,11 @@ impl Devices {
         )];
         if by_target {
             target_lines(state, d, view, &mut blocks);
+            // A pointer's sheet says Enter on a trusted keyboard lets it in, whether a target
+            // fits or not: on a small panel it is the one way in.
+            if inputs.enter_lets_in() {
+                blocks.push(Block::Heading(Shown::plain(EN.new_input_enter_also)));
+            }
             // A device let in by targets has Ignore and the target only, which the kit's target
             // block draws at its place where the room holds the room its count assumed.
             if let Some(block) = target_block(d, view) {

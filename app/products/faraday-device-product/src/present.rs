@@ -244,20 +244,21 @@ fn ways<'s>(
             view,
         )
     };
-    let button = |icon: Icon, label: &'static str, p: H| ButtonModel {
+    // The bar's pills are text only (F323).
+    let button = |label: &'static str, p: H| ButtonModel {
         label: Shown::plain(label),
         style: Style::Tonal,
         offered: offered(p),
         chosen: false,
-        icon: Some(icon),
+        icon: None,
     };
     WaysModel {
         pills: [
-            Some(button(Icon::Flag, s.home_ways_new_short, H::Make)),
-            Some(button(Icon::Wallet, s.home_ways_restore_short, H::Restore)),
+            Some(button(s.home_ways_new_short, H::Make)),
+            Some(button(s.home_ways_restore_short, H::Restore)),
             // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
             faraday_kernel::wired::SPEND_BACKUP
-                .then(|| button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup)),
+                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
         ]
         .into_iter()
         .flatten()
@@ -521,6 +522,18 @@ pub(crate) fn frame_model<'s>(
             })
             .collect(),
         keyboard_button: None,
+        // The Pi's Home's head stands in the top app bar's place; its mode pill opens Settings at
+        // the Mode card until the mode sheet takes it over.
+        head: (small && home).then(|| {
+            faraday_present::help::head(
+                view,
+                show,
+                NameSuffix::Offline,
+                Press::App(AppPress::Device(faraday_device::Press::Find(
+                    SearchPress::Setting(faraday_present::help::MODE_CARD),
+                ))),
+            )
+        }),
         held: None,
     }
 }

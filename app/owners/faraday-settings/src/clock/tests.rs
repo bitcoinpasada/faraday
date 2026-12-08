@@ -9,6 +9,7 @@ fn clock(unix_secs: u64, offset_secs: i64, now_ms: u64) -> Clock {
         offset_secs,
         set: false,
         last_input_ms: 0,
+        prev_key_ms: 0,
     }
 }
 

@@ -385,6 +385,7 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             )),
             faraday_addresses::Tab::Addresses => return Effects::none(),
         },
+        // The DNS boxes take their keys by their own route, not by page.
         Page::WalletsStart
         | Page::Restore
         | Page::Silent
@@ -574,6 +575,11 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::AddKey if Tool::AddKey.wired() => Route::Up(Out::Go(Tool::AddKey)),
         W::NewKey if Tool::NewKey.wired() => Route::Up(Out::Go(Tool::NewKey)),
         W::AddKey | W::NewKey => Route::Drop,
+        // A silent payments wallet's page: Silent payments begins on the wallet and opens it.
+        W::Silent(id) if built::SILENT => Route::To(Msg::Silent(faraday_kernel::FlowMsg::Own(
+            faraday_silent::Own::Wallet(id),
+        ))),
+        W::Silent(_) => Route::Drop,
     }
 }
 
@@ -680,6 +686,8 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
     match out {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Silent, scan))),
+        S::Open => Route::Up(Out::Open(Page::Silent)),
+        S::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
 }
 

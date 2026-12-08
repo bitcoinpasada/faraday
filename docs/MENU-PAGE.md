@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); the box of what is loaded is still a body of the template's (`Body::Box`, §1), and a page's own pane is still a closure (`with_own`) and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); a page's own pane is still a closure (`with_own`) and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -61,20 +61,17 @@ counts.
   - no body holds the box of what is loaded on the one-column layouts: that
     box is the session pane organism's compact mode, which the session owner
     fills and the template places (§7, `docs/SESSION-PANE.md` §3).
-
-  **Open:** the template still has the box as a body of its own
-  (`Body::Box(RowsBox)`, `kit/faraday-templates/src/menu_page.rs:70`,
-  `:75`: a heading, the lead, session rows, then as many key rows as the
-  room holds), which a page would fill with session rows; nothing fills it,
-  and the session pane organism has no compact mode.
 - **The most columns it takes** (`most_columns`), where fewer than the
   grid's: Settings takes two at most (§6). `fixed_columns` is the Pi's
-  panel's: a page that sets it holds one column (§7).
-- **What stands above the search row** on a one-column layout
-  (`above: Option<Content>`): Home's lead on the Pi's panel; on the
-  phone-size window the box of what is loaded, the session pane in its
-  compact mode, which the template places there itself, not through
-  `above` (§7).
+  panel's: a page that sets it holds its cards in one column and their tiles
+  that many to a line (Home: two, §7).
+- **Home's lead** on a one-column layout (`with_lead(Option<LeadModel>)`,
+  drawn as `Block::Lead`: one row, 44 dp): the template places it under
+  the box of what is loaded on the Pi's panel and under the search row on
+  the phone-size window. The box, the session pane in its compact mode,
+  is placed by the template itself above the search row (on the Pi under
+  the head), where the page's panes say `Left::Session(Mode::Home)`; no
+  body holds it (§7).
 - **Its panes on the wide layout** (`panes: Option<Panes>`, the pane
   container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
   (`Left::Session(Mode)`: the page names its mode, and `fill_session` keeps
@@ -330,16 +327,17 @@ template's), what the page puts above the search row, the row full width
 
 - **Home** on the one-column layouts is drawn by the template too: its
   places are a tiles section. The Pi's panel menu (the screen template's
-  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places in
-  one column of rows, as the panel's navigation, in the panel's order
-  (Wallets, Check, Files, Vaults, Tools, Guide, Settings, each with what it
-  holds), its mark and name and the mode pill above, Lock and Power off at
-  its foot (the panel's ⋮ holds them on every other page, 06 §4.5) and
+  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places two to a
+  line, in the panel's order (Wallets, Check, Backups while a wallet is
+  known, Files, Vaults, Tools, Guide, Settings, each with what it holds),
+  its mark and name and the mode pill above (the frame's head), Lock and
+  Power off at its foot (a section of two buttons) (the panel's ⋮ holds them on every other page, 06 §4.5) and
   Scan with room for it under the page's foot. On the phone-size window
   the box of what is loaded (the session pane in its compact mode, which
-  the template places) stands above the search row; on the rail's windows
-  the box takes the room under the fixed part and scrolls within itself.
-  Home declares nothing about the box but its `Left::Session(Mode::Home)`.
+  the template places) stands above the search row, the lead under the row
+  and, while nothing is loaded, the first actions stacked under the lead; the
+  rail's windows draw the card, not the box. Home declares nothing about the
+  box but its `Left::Session(Mode::Home)`.
 - **Settings** keeps Material's list and detail one pane at a time on a
   compact window: the list is a section of list items, and a section
   opened is its card alone on the page, the top app bar naming it, Back
@@ -385,7 +383,7 @@ template's), what the page puts above the search row, the row full width
   `docs/WORKSPACE.md` §7 on `main`). On the one-column layouts: the box of
   what is loaded above the row (the phone-size window), the row with the
   three first actions, the lead as a block, the places as a tiles section;
-  on the Pi's panel its places in one column (§7).
+  on the Pi's panel its places two to a line (§7).
 - **Wallets start** (`faraday-wallets`, `Page::WalletsStart`): its name,
   the five ways in as a tiles section (Make a new wallet, Restore an
   existing wallet, Spend from a backup, Add a key, Make a new key), its
