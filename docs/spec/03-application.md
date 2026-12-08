@@ -750,8 +750,9 @@ composite is the one place the hand-over is written, and its test is one routing
   (`Reveal::SeedQr`) and kept in its guard, the ruled grid to copy by hand, its fixed squares in
   grey, gone as the words go; another word list reads that SeedQR is for English words only. The
   checks are `CopyForms::checks`: with a camera listed, a SeedQR copy is checked by **Scan my
-  copy** (the code's bytes, a Standard SeedQR's digits as text or a Compact SeedQR's entropy as
-  the wallets area's `ScannedCode` for Back up, read by the copy-check part's `copy_indices` and
+  copy** (a scan for a copy, `ScanFor::CheckCopy`, which gives the code up as read: a Standard
+  SeedQR's digits as text, a Compact SeedQR's entropy as its bytes, the wallets area's
+  `ScannedCode` for Back up; read by the copy-check part's `copy_indices` and
   compared in the key store by `Keys::words_match`, naming the first word that differs and
   counting the scans without a match), else by its typed words; the item is done once every check
   the current plan's forms ask has matched, worked out again at every rebuild, so a SeedQR a
@@ -792,7 +793,10 @@ composite is the one place the hand-over is written, and its test is one routing
   order. Make the checklist asks the owner to save the plan, and what changes the plan after that
   (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
   the owner as a notes change.
-- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
+- **Open:** Scan my copy reads no code on the device or in Faraday Demo yet: the products drop the
+  scan's camera hold and the camera's stream (`Device::fact`, `Out::Camera`), so the path from the
+  scan's read onward is built and no camera feeds it; the Backups record's seals line is not
+  written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39

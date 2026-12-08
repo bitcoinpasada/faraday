@@ -21,6 +21,7 @@ use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
 mod backup_copy;
+mod backup_copy_scan;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

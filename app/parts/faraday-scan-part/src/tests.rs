@@ -748,3 +748,47 @@ fn only_add_a_keys_scan_takes_electrums_words() {
     assert!(!asked(ScanFor::Key, w.kind()));
     assert!(!asked(ScanFor::File, w.kind()));
 }
+
+/// Invariant: A backup copy's scan (`CheckCopy`) gives a Compact SeedQR up as the bytes the camera read, taken as a seed's copy, and takes only a seed's words, SeedQR or Compact SeedQR; a text scan given the same bytes still files them as their text, as before.
+/// Regression: Scan my copy asked for text, so a Compact SeedQR's 32 bytes (no UTF-8) went up as lossy text that never matched the seed; or keeping the bytes for a copy check changed what a text scan gives up.
+/// Owner: app
+#[test]
+fn a_copy_check_keeps_a_compact_seedqr_as_read() {
+    // "bacon" twenty-four times, as a Compact SeedQR: 32 bytes of entropy, no UTF-8.
+    let compact: Vec<u8> = (0..32)
+        .map(|k| {
+            let hex = "1142284508a1142284508a1142284508a1142284508a1142284508a114228450";
+            u8::from_str_radix(&hex[2 * k..2 * k + 2], 16).expect("hex")
+        })
+        .collect();
+    assert!(core::str::from_utf8(&compact).is_err());
+    let mut s = State::new();
+    let w = whole(s.feed(test_compute(), ScanFor::CheckCopy, &compact));
+    assert_eq!(w.kind(), Kind::CompactSeedQr);
+    assert_eq!(w.bytes(), compact.as_slice(), "the code goes up as read");
+    assert!(asked(ScanFor::CheckCopy, w.kind()));
+    // A 12-word seed's Compact SeedQR: 16 bytes, no UTF-8, worked out from the BIP-39 word list
+    // outside Faraday ("leader kingdom glass bitter cart office mammal goose muscle enlist again
+    // crucial").
+    let sixteen = [
+        0x7e, 0x8f, 0x55, 0x8b, 0x8b, 0x62, 0x31, 0x33, 0x21, 0xab, 0x24, 0x91, 0x89, 0x58, 0x12,
+        0x9a,
+    ];
+    let w = whole(s.feed(test_compute(), ScanFor::CheckCopy, &sixteen));
+    assert_eq!(w.kind(), Kind::CompactSeedQr);
+    assert_eq!(w.bytes(), sixteen.as_slice(), "the code goes up as read");
+    for (text, kind) in [(WORDS, Kind::SeedWords), (SEEDQR, Kind::SeedQr)] {
+        let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
+        assert_eq!(w.kind(), kind);
+        assert_eq!(w.bytes(), text.as_bytes());
+        assert!(asked(ScanFor::CheckCopy, w.kind()), "{text}");
+    }
+    for text in [XPRV, WIF, XPUB, "a note"] {
+        let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
+        assert!(!asked(ScanFor::CheckCopy, w.kind()), "{text} is no copy");
+    }
+    // A text scan given the same bytes files them as their text, unchanged.
+    let w = whole(s.feed(test_compute(), ScanFor::Text, &compact));
+    let lossy = String::from_utf8_lossy(&compact);
+    assert_eq!(w.bytes(), lossy.trim().as_bytes());
+}

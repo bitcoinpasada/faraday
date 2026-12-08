@@ -702,7 +702,7 @@ impl BackUp {
             // Only a seed copied as a SeedQR has a drawn copy to scan.
             Own::CopyScan => {
                 if self.copy_scan_offered(&cx.view) {
-                    FlowFx::<BackUp>::none().out(Out::Scan(ScanFor::Text))
+                    FlowFx::<BackUp>::none().out(Out::Scan(ScanFor::CheckCopy))
                 } else {
                     FlowFx::<BackUp>::none()
                 }
