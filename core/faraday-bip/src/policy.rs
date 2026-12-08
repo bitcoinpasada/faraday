@@ -604,6 +604,16 @@ impl WalletPolicy {
         self.silent.as_ref()
     }
 
+    /// Whether this is a plain single key (`main`'s `Kind::Single`): one key in one of the four
+    /// single-key templates and nothing more, the only wallet a message is signed with.
+    /// Read from the template's kind and the key count, never from a written descriptor.
+    pub fn single_key(&self) -> bool {
+        self.silent.is_none()
+            && self.script.is_none()
+            && self.keys.len() == 1
+            && matches!(self.template, Template::Single { .. })
+    }
+
     /// What the template pays to.
     pub fn template(&self) -> Template {
         self.template

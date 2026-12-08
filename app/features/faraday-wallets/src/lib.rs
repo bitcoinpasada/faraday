@@ -15,6 +15,7 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod sheet;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -25,8 +26,9 @@ use faraday_port::values::Anchor;
 
 pub use chart::{Field, NoteChange};
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Act, Msg, Out, Press};
 pub use present::page;
+pub use sheet::{Sheet, chart_sheet};
 pub use state::State;
 pub use update::Refusal;
 
@@ -44,6 +46,16 @@ pub struct Ways {
     pub add_key: bool,
     /// Whether Make a new key is built.
     pub new_key: bool,
+    /// Whether Back up is built: the card's Back up.
+    pub backup: bool,
+    /// Whether Check an address is built: the card's Check an address.
+    pub check_address: bool,
+    /// Whether Sign a message is built: the card's Sign a message.
+    pub sign_message: bool,
+    /// Whether Explore is built: the card's Explore its keys.
+    pub explore: bool,
+    /// Whether Spend is built: the card's Spend from this wallet.
+    pub spend: bool,
 }
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
@@ -83,5 +95,9 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "wallets.Wallets",
         n: 1,
+    },
+    Anchor {
+        scope: "wallets.Chart",
+        n: 4,
     },
 ];

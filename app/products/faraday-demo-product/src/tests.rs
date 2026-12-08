@@ -27,6 +27,7 @@ mod invoice_paste;
 mod nav_badges;
 #[cfg(test)]
 mod vault_aids;
+mod wallet_card;
 
 struct NoWake;
 

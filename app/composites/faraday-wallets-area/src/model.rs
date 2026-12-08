@@ -35,6 +35,8 @@ pub enum Over<'s> {
     Seeds(faraday_seeds::Model<'s>),
     /// A wallet's Public files sheet.
     PublicFiles(faraday_public_files::Model<'s>),
+    /// The chart's sheet: a holder's or a vault's name typed.
+    Chart(faraday_wallets::Sheet<'s>),
 }
 
 impl<'s> Body<'s> {
