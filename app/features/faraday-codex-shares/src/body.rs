@@ -318,7 +318,10 @@ pub(crate) fn strings<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block
         pad_typed(out);
     }
     if ask {
-        out.push(para(Shown::plain(EN.codex32_skip_caution)));
+        out.push(Block::Caution(CautionModel {
+            text: Shown::plain(EN.codex32_skip_caution),
+            size: CautionSize::Body,
+        }));
     }
     note(n, out);
     out.push(Block::Buttons(vec![

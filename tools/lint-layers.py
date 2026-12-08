@@ -1199,11 +1199,12 @@ K9_RULES = {
     "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
     "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
+    "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1577,11 +1578,29 @@ def _k9_gh(c, sfs):
     return out
 
 
+# Rule k reads every app crate but the guide's own, whose paragraphs are the guide's text.
+K9_GUIDE_CRATES = ("faraday-guide-sheet", "faraday-starter-guide")
+
+
+def _k9_k(c, sfs):
+    """Rule k: a `Block::Para` named in an app crate outside the guide's."""
+    out = []
+    if c.name in K9_GUIDE_CRATES:
+        return out
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if _seq(toks, i, ("Block", "::", "Para")):
+                out.append(("k", f"{sf.where}:{t.line}"))
+    return out
+
+
 def _k9_hits(c, sfs):
     """(rule letter, where) for each K9 hit in one crate's library code."""
     out = _k9_de(c, sfs)
     if c.layer == "app":
         out += _k9_f(c, sfs)
+        out += _k9_k(c, sfs)
         if c.role in K9_REVEAL_ROLES:
             out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
