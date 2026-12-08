@@ -71,7 +71,6 @@ fn input_sheet(state: &mut State) -> Fx {
     } else if !shown && state.input_up() {
         state.set_input_up(false);
         state.set_target_drawn(false);
-        state.set_room_fits(true);
         fx = fx.out(Out::Away(FrameSheet::NewInput));
     }
     if aims != state.aimed() {
@@ -211,8 +210,10 @@ fn press(state: &mut State, press: Press) -> Fx {
             state.set_boot(None);
             Effects::none()
         }
-        // Only a trusted device's press reaches here (a held one's is the root's `Msg::Hit`):
-        // it lets the device whose target it pressed in at once (F202).
+        // Only a trusted pointer's or touch's press reaches here: a held device's is the root's
+        // `Msg::Hit`, and the target has no place in the Tab order, so no key presses it (the
+        // keyboard's way in is `enter_key`, after a quiet keyboard). It lets the device whose
+        // target it pressed in at once (F202).
         Press::Target { id, .. } => {
             let inputs = state.inputs();
             if inputs
@@ -223,10 +224,6 @@ fn press(state: &mut State, press: Press) -> Fx {
             } else {
                 Effects::none()
             }
-        }
-        Press::Room(fits) => {
-            state.set_room_fits(fits);
-            Effects::none()
         }
         Press::Aimed(drawn) => {
             state.set_target_drawn(drawn);
@@ -437,10 +434,6 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
             }
             let t = state.inputs_mut().tapped(id, hit);
             tried(state, t, true, id)
-        }
-        Msg::Room(fits) => {
-            state.set_room_fits(fits);
-            Effects::none()
         }
         Msg::Aimed(drawn) => {
             state.set_target_drawn(drawn);
