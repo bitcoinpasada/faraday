@@ -1040,6 +1040,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
+ "faraday-kef",
  "faraday-keys",
  "faraday-psbt",
  "faraday-qr",
@@ -1234,6 +1235,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-port",
  "faraday-text",
+ "zeroize",
 ]
 
 [[package]]
