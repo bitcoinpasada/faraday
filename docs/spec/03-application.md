@@ -2143,7 +2143,10 @@ every one of them.
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
   gives one `Fx::Refused` and nothing else, and `present` draws the control dimmed, or as usual
-  for an eye or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
+  for an eye or a Show button (`Drawn::AsUsual`). A step flow's onward press (the container's
+  Continue, `FlowMsg::Forward`) is no feature press, so `refuses` cannot see it: the flow refuses
+  it in `onward` and `forward` with the same `Refusal::Practice`, before any state changes (the
+  backup flow's Make). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
   out; Silent payments' scan-key and descriptor outputs; Convert's source; a vault opened from

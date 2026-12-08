@@ -416,7 +416,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on every one-column window and a full-width step |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
-| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism; else `ShowFlow::question()`, a question the flow waits on, as a basic dialog: its head, its line, its answers alike as text buttons, and its close beside it |
+| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism; else `ShowFlow::question()`, a question the flow waits on, as a basic dialog: its head (filled with what it is about where it names it), its lines, its answers alike as text buttons, and its close beside it |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
 | `reach` | `StepFlow::REACH` with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
@@ -1490,7 +1490,8 @@ which the composite routes by and every feature draws by.
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
   name, not Spend. Nonce check and Check a signer each open their own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
-  Lock and write card is the flow container's Continue.
+  plan-edit presses make `faraday_backup_flow::Out::Dropped`, which `faraday-wallets-area` drops
+  (`backup_flow_out`).
 
 #### 12.6.5 Back over a sheet
 

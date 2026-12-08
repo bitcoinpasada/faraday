@@ -663,6 +663,9 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Go(tool) => go(tool),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
+        // asks first; the lock is Power's, as every lock is (05 R6).
+        W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         // Restore's open slot: Add a key, which the keys area holds, begins for it.
         W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
             faraday_add_key::Begin {
@@ -832,6 +835,13 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
             Page::Tools(faraday_tools_area::Page::Tools)
         }
         T::Vaults => return Route::Up(Out::Vaults),
+        // Secure Boot keys asks for no vault first: it begins the backup flow, or resumes one,
+        // and the flow opens its page (FLOWS "Secure Boot"); Practice refuses it there.
+        T::SecureBoot => {
+            return Route::To(Msg::Wallets(
+                faraday_wallets_area::Msg::back_up_secure_boot(),
+            ));
+        }
         // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
@@ -850,7 +860,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         | T::Codes
         | T::Diceware
         | T::GpgKey
-        | T::SecureBoot
         | T::KeepassExport
         | T::Bip39Words
         | T::EffLarge

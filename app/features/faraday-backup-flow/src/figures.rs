@@ -72,6 +72,18 @@ impl BackupFlow {
                 .all(|&v| self.plan.vaults.get(v).is_some_and(|p| !p.existing))
     }
 
+    /// The room slot `k`'s vaults take on its stick, as the write step needs it: each vault's
+    /// length, a new vault's file length where none is known yet (`main`'s `later_room`).
+    pub(crate) fn later_room(&self, k: usize) -> u64 {
+        self.vaults_of(k)
+            .iter()
+            .map(|&v| match self.plan.vaults.get(v).map_or(0, |p| p.len) {
+                0 => faraday_vault::file::file_len(faraday_vault::file::STEP) as u64,
+                n => n as u64,
+            })
+            .sum()
+    }
+
     /// Slot `k`'s stick is put off: not read now, checked when written.
     pub(crate) fn is_later(&self, k: usize) -> bool {
         self.slots
