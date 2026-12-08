@@ -4534,6 +4534,9 @@ fn without_shares(m: &[Spot]) -> Vec<Spot> {
 mod sticks_of_tests {
     use super::*;
 
+    /// Invariant: A vault stick kept at several places, given out of order, lists each place once.
+    /// Regression: A place is listed twice or dropped, so the plan says a stick is somewhere it is not.
+    /// Owner: domain
     #[test]
     fn a_vault_stick_kept_at_places_out_of_order_lists_each_place_once() {
         let spot = |at| Spot {

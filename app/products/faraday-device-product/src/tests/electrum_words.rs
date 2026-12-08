@@ -93,18 +93,20 @@ fn names(run: &Run, fingerprint: &str) -> bool {
     run.texts().iter().any(|t| t.contains(fingerprint))
 }
 
-/// Invariant: On the small panel, Electrum's segwit seed words typed on Add a key's Electrum form with Electrum's own Unicode extension load the key Electrum's wallet for them is made from; the grid offers 13 words.
+/// Invariant: Electrum's segwit seed words typed on Add a key's Electrum form with Electrum's own Unicode extension in both passphrase boxes load the key Electrum's wallet for them is made from; the grid offers 13 words, on the small panel too.
 /// Regression: The extension is put through no normalisation, or normalised key by key, or the words are read as BIP-39's, so another key loads and its Electrum wallet's addresses are not the person's.
 /// Owner: app
 #[test]
 fn electrum_words_with_their_extension_load_electrums_key() {
-    let mut run = on_the_electrum_form(Run::start_at(480, 640, 286));
+    let small = on_the_electrum_form(Run::start_at(480, 640, 286));
     let thirteen = fill(EN.entry_words_n, &["13"]);
     assert!(
-        run.texts().iter().any(|t| *t == thirteen),
-        "the grid offers Electrum's 13 words: {:?}",
-        run.texts()
+        small.texts().iter().any(|t| *t == thirteen),
+        "the small panel's grid offers Electrum's 13 words: {:?}",
+        small.texts()
     );
+    // The key loaded is named in the session pane, which a wide window draws beside the page.
+    let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
     add(&mut run, SEGWIT, HORROR);
     assert!(
         names(&run, HORROR_KEY),
@@ -124,8 +126,10 @@ fn a_2fa_an_old_and_a_bip39_phrase_are_refused_with_their_lines() {
             "science dawn member doll dutch real can brick knife deny drive list",
             EN.forms_electrum_two_factor,
         ),
+        // Twelve words all on Electrum's old list and on BIP-39's: a pre-2.0 seed by Electrum's
+        // `is_old_seed` (none of Electrum's own old cases is typed on the English list alone).
         (
-            "hurry idiot prefer sunset mention mist jaw inhale impossible kingdom rare squeeze",
+            "hurry prefer sunset mention inhale kingdom rare squeeze early garden curtain random",
             EN.forms_electrum_old,
         ),
         (
