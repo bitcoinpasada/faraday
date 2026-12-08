@@ -42,16 +42,6 @@ impl Run {
     }
 }
 
-/// Wallets start, the list of the wallets held, opened from the rail.
-fn open_wallets_start(run: &mut Run) {
-    run.touch_where(&|p| {
-        *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
-            faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
-        )))
-    });
-    run.rest();
-}
-
 /// The page wheeled to its foot.
 fn to_the_foot(run: &mut Run) {
     for _ in 0..12 {
@@ -133,12 +123,11 @@ fn a_sample_wallets_card_removes_it_in_the_demo() {
     );
 }
 
-/// The test vault with a plan kept for Savings opened in the Demo, everything its Load sheet
-/// offers loaded, and the Savings card open: its first key is held here, the other two are
-/// cosigners'; where the Demo refuses the sample key (it is never kept), all three are. How many
-/// keys of it are cosigners'.
-fn savings_from_a_vault() -> (Run, usize) {
-    let mut run = Run::with_a_vault(faraday_testkit::test_vault_with_plan().unwrap_or_default());
+/// The Savings vault (test key 1, the Savings wallet and a plan kept for it) opened in the Demo,
+/// all its Load sheet offers loaded, and the Savings card open from Wallets start: its first key
+/// is held here, the other two are a cosigner's.
+fn savings_from_a_vault() -> Run {
+    let mut run = Run::with_a_vault(faraday_testkit::savings_vault().unwrap_or_default());
     run.touch(&Press::App(faraday_online::Press::Open(
         faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
     )));
@@ -159,50 +148,20 @@ fn savings_from_a_vault() -> (Run, usize) {
             ))
         )
     });
-    for n in 0..64 {
-        let tick = contents(move |c| {
-            matches!(c, faraday_vault_contents::Press::LoadTick(i) if *i == n)
-        });
-        run.touch_if_drawn(&tick);
-    }
+    // Load ticked, with every record the sheet ticks at first.
     run.touch_where(&contents(|c| {
         matches!(c, faraday_vault_contents::Press::LoadTicked)
     }));
     run.rest();
-    // The sample key's caution, where the Demo raises one: only Remove takes it.
-    let remove = |p: &Press| {
-        *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Published(
-            faraday_device::PublishedPress::Remove,
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
+            faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
         )))
-    };
-    let cosigners = if run.draws_where(&remove) {
-        run.touch_where(&remove);
-        run.rest();
-        3
-    } else {
-        2
-    };
-    open_wallets_start(&mut run);
-    // Each wallet's card in turn, until the Savings card is open.
-    let opens: Vec<Press> = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|h| wallets(|w| matches!(w, faraday_wallets::Press::Open(_)))(&h.press))
-        .map(|h| h.press.clone())
-        .collect();
-    let start = (opens.len(), run.page(), run.texts_now());
-    for open in opens {
-        if !run.on_screen(&open) {
-            open_wallets_start(&mut run);
-        }
-        run.touch_where(&|p| *p == open);
-        run.rest();
-        if run.texts_now().iter().any(|t| t == "Savings") {
-            return (run, cosigners);
-        }
-    }
-    panic!("no wallet is Savings: {start:?}")
+    });
+    run.rest();
+    run.touch_where(&wallets(|w| matches!(w, faraday_wallets::Press::Open(_))));
+    run.rest();
+    run
 }
 
 fn holder(p: &Press) -> bool {
@@ -222,14 +181,29 @@ fn holder(p: &Press) -> bool {
 /// Owner: app
 #[test]
 fn name_its_holder_on_a_cosigners_key_is_kept_by_the_vault() {
-    let (mut run, cosigners) = savings_from_a_vault();
+    let mut run = savings_from_a_vault();
+    // The chart is under the card: wheeled to.
+    for _ in 0..20 {
+        if run.draws_where(&holder) {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 600, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+        run.rest();
+    }
+    // Up off the strip at the window's foot.
+    to_the_foot(&mut run);
     let holders = run
         .runtime
         .hits()
         .iter()
         .filter(|h| holder(&h.press))
         .count();
-    assert_eq!(holders, cosigners, "the cosigners' keys, not a key held here");
+    // Of Savings' three keys, test key 1 is held here: it has none.
+    assert_eq!(holders, 2, "the two cosigners' keys");
     let save = wallets(|w| matches!(w, faraday_wallets::Press::ChartSave));
     let cancel = wallets(|w| matches!(w, faraday_wallets::Press::ChartCancel));
     for escape in [true, false] {

@@ -326,9 +326,10 @@ pub fn test_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::test_vault()?)
 }
 
-/// The test vault with a backup plan record kept for the Savings wallet, which holds no notes yet.
-pub fn test_vault_with_plan() -> Result<Vec<u8>, KitError> {
-    Ok(vault::test_vault_with_plan()?)
+/// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
+/// plan record kept for it, which holds no notes yet.
+pub fn savings_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::savings_vault()?)
 }
 
 /// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.
