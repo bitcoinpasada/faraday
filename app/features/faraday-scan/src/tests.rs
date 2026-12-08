@@ -466,6 +466,68 @@ fn a_scan_of_a_seed_offers_typing_the_words_instead() {
     assert!(foot_presses(&s, &view).is_empty(), "the scan is over");
 }
 
+/// Invariant: Check a signer's scanners offer Load sample PSBT and Load sample PSBT, signed elsewhere only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read (a base64 PSBT as text, a binary one as a PSBT's code); no other scan offers them (`docs/MODES.md` §5.3).
+/// Regression: The device, which carries no samples, offered a sample button that did nothing, the Returned scanner handed over the Sent sample, or a binary sample (Practice's own pair) went nowhere.
+/// Owner: app
+#[test]
+fn check_a_signers_scanners_offer_practices_sample_pairs() {
+    static SIGNER: faraday_kernel::SignerSamples = faraday_kernel::SignerSamples {
+        sent: b"psbt\xff\x01",
+        returned: b"returned",
+        elsewhere_sent: b"elsewhere-sent",
+        elsewhere_returned: b"elsewhere-returned",
+    };
+    static SET: faraday_kernel::PracticeSamples = faraday_kernel::PracticeSamples {
+        handouts: &[],
+        public: &[],
+        nodes: &[],
+        signer: Some(&SIGNER),
+    };
+    let practice = TestView::demo().with_selftest_passed().with_samples(&SET);
+    let device = TestView::device().with_selftest_passed();
+    for (view, ask, drawn) in [
+        (&practice, ScanFor::CheckSent, true),
+        (&practice, ScanFor::CheckReturned, true),
+        (&practice, ScanFor::Psbt, false),
+        (&device, ScanFor::CheckSent, false),
+    ] {
+        let mut s = started(view);
+        let _ = send(&mut s, view, Msg::Ask(ask));
+        let foot = foot_presses(&s, view);
+        for elsewhere in [false, true] {
+            assert_eq!(
+                foot.contains(&Press::Sample(elsewhere)),
+                drawn,
+                "{ask:?} {elsewhere}"
+            );
+        }
+    }
+    for (ask, elsewhere, want) in [
+        (ScanFor::CheckSent, true, "elsewhere-sent"),
+        (ScanFor::CheckReturned, true, "elsewhere-returned"),
+        (ScanFor::CheckReturned, false, "returned"),
+    ] {
+        let mut s = started(&practice);
+        let _ = send(&mut s, &practice, Msg::Ask(ask));
+        let outs = send(&mut s, &practice, Msg::Press(Press::Sample(elsewhere)));
+        assert_eq!(read_text(&outs), Some(want), "{ask:?} {elsewhere}");
+        assert!(foot_presses(&s, &practice).is_empty(), "the scan is over");
+    }
+    let mut s = started(&practice);
+    let _ = send(&mut s, &practice, Msg::Ask(ScanFor::CheckSent));
+    let outs = send(&mut s, &practice, Msg::Press(Press::Sample(false)));
+    assert!(
+        outs.iter()
+            .any(|o| matches!(o, Out::Code(faraday_scan_part::Kind::Psbt, b)
+            if b.expose() == b"psbt\xff\x01")),
+        "a binary sample goes up as a PSBT's code"
+    );
+    let mut s = started(&device);
+    let _ = send(&mut s, &device, Msg::Ask(ScanFor::CheckSent));
+    let outs = send(&mut s, &device, Msg::Press(Press::Sample(true)));
+    assert!(read_text(&outs).is_none(), "no sample on the device");
+}
+
 /// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.
 /// Regression: The words stay under the picture until the next code, where `main` showed them a short while.
 /// Owner: app
@@ -607,6 +669,24 @@ fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
     assert!(!card);
     let (outs, card) = read_for(ScanFor::Sweep, WORDS);
     assert!(outs.is_empty() && !card);
+}
+
+/// Invariant: Electrum's seed words read by Add a key's own Scan go up to it as text and the camera goes off; read by any other key scan (Check my copy's, New key's, Make a wallet's, Wallets' Scan a key) they go up nowhere and the read card names them as Electrum seed words.
+/// Regression: Every key scan hands Electrum's words up, so Check my copy refuses them as a mistyped BIP-39 seed and New key, Make a wallet and Wallets drop them with nothing said; or Add a key's Scan cards them with no way over.
+/// Owner: app
+#[test]
+fn only_add_a_keys_scan_hands_up_electrums_words() {
+    const ELECTRUM: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let (outs, card) = read_for(ScanFor::AddKey, ELECTRUM);
+    assert_eq!(read_text(&outs), Some(ELECTRUM));
+    assert!(!card);
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::Key, ELECTRUM);
+    assert_eq!(
+        s.read().card().map(faraday_scan_part::Card::kind),
+        Some(faraday_scan_part::Kind::ElectrumSeed)
+    );
 }
 
 /// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
@@ -1000,4 +1080,43 @@ fn a_secret_code_is_one_plain_marked_code_and_a_long_one_makes_none() {
     let mut s = started(&view);
     let _ = <Scan as Feature>::update(&mut s, show(long_text()), &cx);
     assert!(s.qr().is_none());
+}
+
+/// Electrum's `test_electrum_seed_segwit` words: English words whose BIP-39 checksum fails.
+const ELECTRUM_SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+/// Invariant: Home's Scan names English words whose BIP-39 checksum fails and that are a standard or segwit Electrum seed as Electrum's words, pointing to their form, and hands nothing up; words that are no seed of either kind keep the checksum line.
+/// Regression: An Electrum seed scanned is called mistyped BIP-39 words, so the person never learns that Add a key takes it as Electrum seed words.
+/// Owner: app
+#[test]
+fn home_scan_names_electrums_words_and_points_to_their_form() {
+    let line = |text: &str| {
+        let view = TestView::device().with_selftest_passed();
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ScanFor::Any));
+        let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+        let outs = send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(text),
+            },
+        );
+        assert!(outs.is_empty() && s.read().card().is_none(), "{text}");
+        view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+            Model::Scan(sheet) => sheet.state.as_str().to_owned(),
+            Model::Closed | Model::Qr(_) => String::new(),
+        })
+    };
+    let en = &faraday_strings::EN;
+    assert_eq!(line(ELECTRUM_SEGWIT), en.secret_text_electrum);
+    assert_eq!(
+        line(&ELECTRUM_SEGWIT.to_uppercase()),
+        en.secret_text_electrum
+    );
+    // The same words with one changed are no Electrum seed either.
+    let changed = ELECTRUM_SEGWIT.replace("silver", "zoo");
+    assert_eq!(line(&changed), en.secret_text_not_a_seed);
 }

@@ -130,8 +130,8 @@ pub fn side(options: &Options, plaintext_len: usize) -> Option<usize> {
         .map(|v| 17 + 4 * usize::from(v))
 }
 
-/// The sides of the Krux code sheets the Starter prints (`docs/KEF.md` §15.5), in modules.
-pub const SHEET_SIDES: [usize; 4] = [25, 29, 33, 37];
+/// The sheet sides and the largest a code is copied by hand to, as both makers of a code read them.
+pub use faraday_present::kef_code::{BY_HAND_MAX_SIDE, SHEET_SIDES};
 
 /// For each sheet side the contents of `plaintext_len` bytes can take, the preferred options
 /// giving exactly that side (`worker/kef_make.rs:155-194`): `base` itself where it already

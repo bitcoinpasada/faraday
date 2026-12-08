@@ -218,7 +218,7 @@ is not affected; the arrow keys move as the screen shows.
 
 | Screen | Rotation |
 |---|---|
-| A stick on a panel whose EDID diagonal is 6 to 11 inches, or whose framebuffer is taller than wide | offered: the shell sends `Event::RotationOffered` (§6) |
+| A stick on a panel whose EDID diagonal is 6 to 11 inches, or whose framebuffer is taller than wide | offered: the shell's `Display` says it offers Rotation (§6) |
 | A stick on a laptop's screen or a monitor (wider than tall, over 11 inches or no EDID) | not offered; drawn as now |
 | An HDMI screen on the Pi (`build/image/panels/any/screens/hdmi`) | as a stick's screen, by its framebuffer and its EDID (the rows above) |
 | The Pi's 2.8-inch panel | not offered: it is a handheld portrait panel, compact either way (480 × 640 at 286 dpi is laid out at 359 × 479 dp, F342; turned, 479 × 359, compact and short). It stays as it is |
@@ -231,13 +231,12 @@ is not affected; the arrow keys move as the screen shows.
 - **Type.** `faraday_shell_api::Orientation`: `Landscape`, `Portrait`,
   with `id()` (`landscape`, `portrait`) and `from_id`. The default is
   `Landscape` (F100).
-- **Shell to core.** `Event::RotationOffered { native: Orientation }`,
-  sent after `Event::Display` by a shell that can turn its frame (§5).
-  A shell that cannot never sends it, and Settings shows no Rotation
-  row.
-- **Core to shell.** `Command::Orientation(Orientation)`, sent when the
-  setting changes and once after `RotationOffered` with the kept
-  choice. The shell works out the turn from the native orientation and
+- **Shell to core.** `Display::rotation_offered: Some(native)`, set in
+  the `Display` of a shell that can turn its frame (§5). A shell that
+  cannot leaves it `None`, and Settings shows no Rotation row.
+- **Core to shell.** `Order::Turn(Orientation)`, sent by the settings
+  owner when the setting changes and again whenever the shell offers
+  Rotation with a kept choice that is not the screen's orientation. The shell works out the turn from the native orientation and
   the mounting: the chosen orientation equal to the native one is 0,
   the other the mounting's quarter turn. 180 and the quarter turn
   opposite the mounting's are drawn by the same code and tested, and
@@ -268,7 +267,7 @@ is not affected; the arrow keys move as the screen shows.
 
 A press on a segment:
 
-1. sets the setting and sends `Command::Orientation`;
+1. sets the setting and sends `Order::Turn`;
 2. the shell sets its turn, marks the panel stale (the next frame is
    written whole), sets the touch parser's and the arrow's bounds to the
    turned size, and sends `Event::Display` with the turned width and
@@ -292,9 +291,10 @@ in progress at the press ends with the press.
   natively), so the first frame is landscape (F100).
 - The settings file is read with the theme and scale, before the
   passphrase screen. A kept `rotation=portrait` turns the screen once
-  there, as §7 does. The core answers `RotationOffered` with the
-  choice it holds then (Landscape at a cold start), and the boot
-  stick's file, read after, asks again only when it says Portrait.
+  there, as §7 does. The settings owner sends `Order::Turn` whenever
+  the offered display's orientation differs from the choice it holds
+  (Landscape at a cold start, so nothing), and the boot stick's file,
+  read after, turns it only when it says Portrait.
 - The kernel's boot logo is drawn by the framebuffer console before the
   app, at the panel's native orientation: on a panel portrait natively
   its centred mark shows a quarter turned until the app's first frame.
@@ -322,12 +322,14 @@ map's, the conversion's and the calibration's own in `orient.rs`,
    axes are swapped and reversed (`TOUCH_SWAP`, `TOUCH_INVERT_X`).
 3. A mouse moved right moves the arrow right on the panel at each turn,
    and the arrow is drawn where the core's hover is.
-4. After `Command::Orientation`, the shell reports the turned size and
+4. After `Order::Turn`, the shell reports the turned size and
    writes the whole panel once; a frame drawn again with nothing changed
    writes nothing.
 5. A caret's blink at 90 writes only the band of columns it covers.
 
-In `faraday/faraday-core/tests/all/orientation.rs`, and
+In the device product's `tests/rotation_turns.rs` (tests 6 and 9 as built:
+a press on Rotation turns the screen and keeps Settings; a kept Portrait on
+the boot stick turns it at start; tests 7 and 8 are not yet written), and
 `edid_size.rs` for the EDID read against a captured base block:
 
 6. **The setting survives a restart.** Portrait chosen, the settings

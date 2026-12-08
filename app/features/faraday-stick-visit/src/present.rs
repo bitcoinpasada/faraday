@@ -2,7 +2,7 @@ use core::marker::PhantomData;
 
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, MoreRow};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style,
 };
@@ -11,16 +11,37 @@ use faraday_present::{Present, offer};
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
 
-use crate::model::Page;
 use crate::words;
 use crate::{Model, Msg, Press, Refusal, State, StickVisit, Unprotected};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        Line::Fixed(match self {
-            Refusal::NoStick => EN.stick_visit_no_stick,
-            Refusal::SecretHeld => EN.stick_visit_secret_held,
-        })
+        match self {
+            Refusal::NoStick => Line::Fixed(EN.stick_visit_no_stick),
+            Refusal::SecretHeld => Line::Fixed(EN.stick_visit_secret_held),
+            Refusal::Removed { card, keys } => {
+                let medium = if *card {
+                    EN.medium_card_or_stick
+                } else {
+                    EN.medium_stick
+                };
+                Line::Filled(match *keys {
+                    0 => Text::fill(EN.sticks_changed_removed_only, &[medium]),
+                    n => Text::fill(
+                        EN.sticks_changed_removed,
+                        &[
+                            medium,
+                            &Text::num(n as u64),
+                            if n == 1 {
+                                EN.sticks_changed_key
+                            } else {
+                                EN.sticks_changed_keys
+                            },
+                        ],
+                    ),
+                })
+            }
+        }
     }
 }
 
@@ -104,6 +125,11 @@ fn notice_line(s: &'static Strings, u: &Unprotected) -> Text {
     }
 }
 
+/// A row's ⋮: its press and its tooltip.
+fn more(s: &'static Strings, press: Press) -> (Press, Shown<'static>) {
+    (press, Shown::plain(s.tip_more))
+}
+
 /// In Faraday's column: the Outbox by who may read it, the Inbox's files to copy out, Write, and
 /// the last write's receipt.
 pub(crate) fn faraday(
@@ -126,7 +152,7 @@ pub(crate) fn faraday(
         (Exposure::Sealed, s.files_written_sealed),
         (Exposure::Secret, s.files_unprotected_secrets),
     ] {
-        let rows: Vec<RowModel<'static, Press>> = outbox
+        let rows: Vec<MoreRow<'static, Press>> = outbox
             .iter()
             .enumerate()
             .filter(|(_, f)| exposure(f.kind, f.secret) == group)
@@ -141,14 +167,18 @@ pub(crate) fn faraday(
                 } else {
                     (s.files_ready, Role::Ok.paint())
                 };
-                row(
-                    state,
-                    view,
-                    (&f.name, Text::of(words::kind_name(s, f.kind))),
-                    Some(tag),
-                    state.out.contains(&f.name),
-                    (usable && !held && u16::try_from(i).is_ok()).then_some(Press::Out(i as u16)),
-                )
+                MoreRow {
+                    row: row(
+                        state,
+                        view,
+                        (&f.name, Text::of(words::kind_name(s, f.kind))),
+                        Some(tag),
+                        state.out.contains(&f.name),
+                        (usable && !held && u16::try_from(i).is_ok())
+                            .then_some(Press::Out(i as u16)),
+                    ),
+                    more: Some(more(s, Press::FileMenu(f.id))),
+                }
             })
             .collect();
         if rows.is_empty() {
@@ -156,7 +186,7 @@ pub(crate) fn faraday(
         }
         let head = text!("{} · {}", label, rows.len());
         blocks.push(Block::Heading(Shown::made(head)));
-        blocks.push(Block::Rows(rows));
+        blocks.push(Block::MoreRows(rows));
     }
     if outbox.is_empty() {
         blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -185,17 +215,20 @@ pub(crate) fn faraday(
                     (s.visit_inbox_tag_public, Role::OnSurfaceVariant.paint())
                 };
                 let pick = usable && !on_it && !f.secret && u16::try_from(i).is_ok();
-                row(
-                    state,
-                    view,
-                    (&f.name, Text::of(words::kind_name(s, f.kind))),
-                    Some(tag),
-                    state.from_inbox.contains(&f.name),
-                    pick.then_some(Press::Inbox(i as u16)),
-                )
+                MoreRow {
+                    row: row(
+                        state,
+                        view,
+                        (&f.name, Text::of(words::kind_name(s, f.kind))),
+                        Some(tag),
+                        state.from_inbox.contains(&f.name),
+                        pick.then_some(Press::Inbox(i as u16)),
+                    ),
+                    more: Some(more(s, Press::FileMenu(f.id))),
+                }
             })
             .collect();
-        blocks.push(Block::Rows(rows));
+        blocks.push(Block::MoreRows(rows));
     }
     if usable {
         let n = outbox
@@ -274,6 +307,20 @@ pub(crate) fn faraday(
         blocks.push(Block::Rows(rows));
     }
     Content(blocks)
+}
+
+/// The name of On the stick's tab on one column (DESIGN §5, Files): "On {stick}" with the
+/// stick shown, else "On the stick", or "On the card or stick" where the medium is a card's.
+#[must_use]
+pub fn on_the_stick(state: &State, view: &View<'_>, show: &Show<'_>) -> Text {
+    let s = show.strings();
+    let listed = &view.facts.sticks.listed;
+    listed
+        .get(state.shown.min(listed.len().saturating_sub(1)))
+        .map_or_else(
+            || Text::of(words::on_box(s, view.facts.medium)),
+            |st| Text::fill(s.backups_on_stick, &[&st.label]),
+        )
 }
 
 /// The stick's column: its chips, its files and what Import does; or why there is no stick to use.
@@ -368,17 +415,22 @@ fn stick_column(
                 .is_some_and(|k| k.size == *size);
             let tag = held.then_some((s.visit_in_faraday, Role::Ok.paint()));
             let pick = !settings && unread.is_none() && u16::try_from(i).is_ok();
-            row(
-                state,
-                view,
-                (name, line),
-                tag,
-                state.inn.contains(name),
-                pick.then_some(Press::In(i as u16)),
-            )
+            // Every file but the settings file has its ⋮ (F54).
+            let menu = u16::try_from(i).ok().filter(|_| !settings);
+            MoreRow {
+                row: row(
+                    state,
+                    view,
+                    (name, line),
+                    tag,
+                    state.inn.contains(name),
+                    pick.then_some(Press::In(i as u16)),
+                ),
+                more: menu.map(|i| more(s, Press::Menu(i, name.clone()))),
+            }
         })
         .collect();
-    blocks.push(Block::Rows(rows));
+    blocks.push(Block::MoreRows(rows));
     let n = state.inn.len();
     let word = if n == 1 { s.visit_file } else { s.visit_files };
     let import = Text::fill(s.visit_import, &[&Text::num(n as u64), word]);
@@ -433,30 +485,6 @@ impl Present for StickVisit {
         let stick = listed.get(state.shown.min(listed.len().saturating_sub(1)));
         let holds = view.facts.holds;
         let usable = stick.is_some() && view.facts.clean && !(holds.kept || holds.typed);
-        let on = stick.map_or_else(
-            || Text::of(words::on_box(s, m)),
-            |st| Text::fill(s.backups_on_stick, &[&st.label]),
-        );
-        let mut tabs = vec![
-            control(
-                state,
-                view,
-                Shown::plain(s.visit_in_faraday),
-                Style::Outlined,
-                Press::Tab(false),
-                true,
-            ),
-            control(
-                state,
-                view,
-                Shown::made(on),
-                Style::Outlined,
-                Press::Tab(true),
-                true,
-            ),
-        ];
-        tabs[0].chosen = !state.tab_stick;
-        tabs[1].chosen = state.tab_stick;
         let log = state
             .log
             .iter()
@@ -472,14 +500,9 @@ impl Present for StickVisit {
             })
             .collect();
         Model {
-            page: Box::new(Page {
-                tabs: Content(vec![Block::Buttons(tabs)]),
-                tab_stick: state.tab_stick,
-                faraday: faraday(state, view, s, stick, usable),
-                stick: stick_column(state, view, s, stick, usable),
-                log: Content(log),
-            }),
-            sheet: crate::sheets::sheet(state, view, s).map(Box::new),
+            faraday: faraday(state, view, s, stick, usable),
+            stick: stick_column(state, view, s, stick, usable),
+            log: Content(log),
             held: PhantomData,
         }
     }

@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 faraday-kernel = { path = "../faraday-kernel" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-port = { path = "../../../core/faraday-port" }
 faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
@@ -16,8 +17,12 @@ faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-word-grid = { path = "../../parts/faraday-word-grid" }
+faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-vault = { path = "../../../core/faraday-vault" }
+faraday-codec = { path = "../../../core/faraday-codec" }
+faraday-crypto = { path = "../../../core/faraday-crypto" }
+faraday-paper = { path = "../../../core/faraday-paper" }
 
 [features]
 # What only a test of a flow reads (the container's Continue); a dev-dependency turns it on, never a

@@ -53,6 +53,19 @@ pub trait Read {
     fn found(&self) -> &Found {
         &NOTHING_FOUND
     }
+    /// The vault files the Inbox and the Outbox hold, as the way to a vault reads them (`main`'s
+    /// `vault_way`): worked out by the session owner when files change and never while drawing.
+    /// A reader that holds no files has none.
+    fn vault_files(&self) -> &VaultFiles {
+        &NO_VAULT_FILES
+    }
+    /// `name`, or the first of `stem-2.ext`, `stem-3.ext`, ... that no file waiting in the
+    /// Outbox is called in letters of either case (`main`'s `outbox_free_name`): the name a file
+    /// takes to go beside one waiting rather than over it. A reader that holds no files has every
+    /// name free.
+    fn outbox_free_name(&self, name: &str) -> Text {
+        Text::of(name)
+    }
     /// The key the Published words caution waits on (`Keys::published_pending`), by its handle:
     /// a key whose words are published, on Mainnet with no demo, that was not kept. A reader that
     /// holds no keys has none.
@@ -87,6 +100,19 @@ pub struct KeyView<'a> {
     pub sample: bool,
     /// Whether the key was made on an online computer.
     pub made_online: bool,
+}
+
+/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// it was written on an online computer when the key was made online or the app runs online
+/// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
+#[must_use]
+pub fn key_record_flags(held: bool, made_online: bool, mode: crate::Mode) -> Option<u8> {
+    use faraday_vault::records::{BACKUP_PENDING, MADE_ONLINE};
+    let pending = held.then_some(BACKUP_PENDING);
+    match (pending, made_online || mode.online) {
+        (p, true) => Some(p.unwrap_or(0) | MADE_ONLINE),
+        (p, false) => p,
+    }
 }
 
 /// Public data only: `main`'s `Wallet` holds no secret.
@@ -256,6 +282,20 @@ static NOTHING_FOUND: Found = Found {
     xpubs: Vec::new(),
     waiting: Vec::new(),
 };
+
+/// The vault files the Inbox and the Outbox hold, by what the way to a vault needs of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VaultFiles {
+    /// No vault file: the way is to make one.
+    #[default]
+    None,
+    /// One vault file, by its name: the way is to unlock it.
+    One(Text),
+    /// Several: the way is to unlock one.
+    Several,
+}
+
+static NO_VAULT_FILES: VaultFiles = VaultFiles::None;
 
 /// A wallet the Inbox describes, or one the session holds.
 pub struct FoundWallet {
@@ -439,6 +479,9 @@ pub enum KeyInput {
     Seed(Bytes),
     /// A key given as an extended private key.
     Xprv(SecretText),
+    /// A key given as Electrum's seed words, English words one space between; its extension is
+    /// the passphrase that goes with it (`docs/KEY-FORMS.md` §8).
+    Electrum(SecretText),
     /// A key given as shares of a split secret.
     Shares(Vec<SecretText>),
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
@@ -797,6 +840,20 @@ pub struct OpenKef {
     /// The passphrase forms to try, the typed form first (`faraday_keys::kef::reading_passphrases`,
     /// or the hex bytes).
     pub forms: Vec<Bytes>,
+}
+
+/// Opens a Krux code made from a loaded key and says whether it holds that key's seed
+/// (`docs/KEF.md` §15.2, Check my code): the open is [`OpenKef`]'s, under the same job and its
+/// stops, and what opened is compared inside `faraday-keys` with the key's entropy
+/// (`faraday_keys::kef::seed_matches`, `Reveal::KefCode`). The answer is a yes or a no: nothing
+/// that opened, and nothing of the key, reaches the part that asked.
+pub struct CheckKef {
+    /// The envelope to open.
+    pub envelope: faraday_keys::kef::Envelope,
+    /// The passphrase forms to try, the typed form first.
+    pub forms: Vec<Bytes>,
+    /// The loaded key the code was made from.
+    pub key: KeyId,
 }
 
 /// What an open gave: the contents, which wipe, and whether the check passed only after putting
@@ -1483,6 +1540,8 @@ pub enum Change {
     WithPassphrase(WithPassphrase),
     /// Opens an envelope.
     OpenKef(OpenKef),
+    /// Opens an envelope made from a key and compares it with the key's seed.
+    CheckKef(CheckKef),
     /// Seals an envelope.
     SealKef(SealKef),
     /// Stops the envelope work.
@@ -1589,6 +1648,8 @@ pub enum Done {
     WithPassphrase(Result<PassphrasedKey, Refusal>),
     /// The envelope was opened or failed.
     OpenKef(Result<KefOpened, OpenFailure>),
+    /// Whether the envelope opened to the key's seed, or why it did not open.
+    CheckKef(Result<bool, OpenFailure>),
     /// The sealed bytes, or why not.
     SealKef(Result<Vec<u8>, SealFailure>),
     /// The envelope work stopped.
@@ -1671,6 +1732,7 @@ change!(Session, CheckPassphrase => bool, false);
 change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::NoSuchFile)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));
+change!(Session, CheckKef => Result<bool, OpenFailure>, Err(OpenFailure::Stopped));
 change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));
 change!(Session, StopKef => (), ());
 change!(Session, KefTime => Option<u64>, None);

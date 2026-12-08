@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature. The passphrase field's `Electrum` kind and the load of Electrum seed words (`docs/KEY-FORMS.md` §8) are not built.
+**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature. Of an Electrum key (`docs/KEY-FORMS.md` §8), loaded by Add a key, not built are Check's backup menu reading its words back through `electrum_copy_matches`, and a test of typing it in Faraday Demo.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,
@@ -576,8 +576,11 @@ now opaque: its secret is in a private field, it is neither `Clone` nor
     a vault opened, sealed, created or its slot key derived, a KEF code
     opened or sealed, a PSBT signed, a WIF read into a key, BIP-352's
     receiver, an aezeed decoded;
-  - (d) `Held::release` and `into_record`, which no site outside
-    faraday-keys uses now;
+  - (d) `Held::release` and `into_record`, which outside faraday-keys
+    only a key file's document (`Held::release`, for the vault contents'
+    key file) and the GPG restore (`into_record`, the restored key leaving
+    its guard once for the vault owner's Put, `docs/GPG-PAPERKEY.md` §6)
+    use, the test kit aside;
   - (e) a codex32 set made, split or recovered, and a worksheet of its
     strings.
 

@@ -130,9 +130,15 @@ pub struct Made {
     pub removed: Vec<Fingerprint>,
     /// The wallet's derivation paths as Check shows them, worked out once when it is made.
     pub paths: Paths,
+    /// The wallet's first addresses (receive 0/0 and 0/1, change 1/0), worked out once when it
+    /// is made.
+    pub addresses: Vec<Text>,
     /// The first key recorded as a BIP-85 child seed, by fingerprint: what the child notice
     /// names (F166). Set once, when the wallet is made.
     pub child: Option<Fingerprint>,
+    /// The child notice stands over Check until its OK: once for each wallet made over a child
+    /// seed (F166).
+    pub notice: bool,
     /// The person said the wallet matches: it is marked checked this power-on.
     pub checked: bool,
     /// Back up was begun on it: it can no longer be taken back.

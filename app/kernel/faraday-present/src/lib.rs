@@ -6,13 +6,17 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod confirm;
 pub mod flow;
 pub mod help;
+pub mod kef_code;
 pub mod lock_read;
+pub mod making;
 pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod vault_keys;
 pub mod vault_words;
 mod words;
 
@@ -20,7 +24,10 @@ mod words;
 /// (01 §5).
 pub use faraday_organisms::Pressed;
 
-pub use flow::{ChipLine, ChoiceLine, FlowPress, KeyLine, LeadLine, PressOf, ShowFlow, fill};
+pub use flow::{
+    ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, Question,
+    ShowFlow, fill,
+};
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]
 pub fn onward_button<'s, F: ShowFlow>(
@@ -37,7 +44,7 @@ pub use help::{
     Ways, busy, compact_window, foot, line, memory_short, mib, offer, pass_field_model, pass_model,
     pass_model_keyed, plain_hold, refused, small_panel, text_size, ways_model, window_by,
 };
-pub use screen::{Drawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
+pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
 pub use vault_words::{unlock_why, vault_error, vault_stopped};

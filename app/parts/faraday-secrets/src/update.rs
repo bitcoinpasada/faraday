@@ -7,7 +7,7 @@ use faraday_kernel::{Ctx, Effects, Keep, Message, Never, Plain, Public, SecretOu
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_vault::Record;
-use faraday_vault::records::{self, field, kind};
+use faraday_vault::records::{field, kind};
 
 use crate::state::{Answer, Finished, Pending, State};
 
@@ -16,6 +16,9 @@ use crate::state::{Answer, Finished, Pending, State};
 pub enum Press {
     /// Into the open vault.
     Vault,
+    /// Into the open vault with the key's passphrase (a BIP-39 passphrase, or an Electrum key's
+    /// extension), where the key has one (`docs/KEY-FORMS.md` §8.4).
+    VaultWithPassphrase,
     /// Hold to save without encryption: the sheet that asks for the hold.
     Unprotected,
     /// The hold was held to its end.
@@ -92,7 +95,8 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.toggle_left(n);
             Effects::none()
         }
-        Msg::Press(Press::Vault) => to_vault(state, cx),
+        Msg::Press(Press::Vault) => to_vault(state, cx, false),
+        Msg::Press(Press::VaultWithPassphrase) => to_vault(state, cx, true),
         // The owner words the ask for the hold with `UnprotectedOn`.
         Msg::Press(Press::Unprotected) => Effects::none(),
         Msg::Press(Press::Hold) => hold(state, cx),
@@ -137,7 +141,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
 }
 
 /// The secret into the open vault.
-fn to_vault(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+fn to_vault(state: &mut State, cx: &Ctx<'_>, with_passphrase: bool) -> Effects<Msg, Never> {
     if cx.view.vaults.current().is_none() {
         state.answer = Some(Answer::NoVaultOpen);
         return Effects::none();
@@ -149,7 +153,7 @@ fn to_vault(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     };
     let record = match &out.keep {
         Keep::Note => Some(Record::new(kind::NOTE).with(field::NOTE, out.bytes.expose())),
-        Keep::Key { key, fp, left } => key_record(cx, *key, *fp, left),
+        Keep::Key { key, fp, left } => key_record(cx, *key, *fp, left, with_passphrase),
         Keep::None => None,
     };
     let Some(record) = record else {
@@ -170,43 +174,35 @@ fn to_vault(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     )
 }
 
-/// Session key `key` as the vault's key record, when it is still the key whose fingerprint was
-/// offered. The record says its backup is not done while the key is held, and that it was written
+/// Session key `key` as the vault's key record, with its passphrase or extension when
+/// `with_passphrase`, when it is still the key whose fingerprint was offered. The record says its backup is not done while the key is held, and that it was written
 /// on an online computer when the key was made online or the app runs online (`main`'s
 /// `written_online`).
 #[expect(
     clippy::disallowed_methods,
     reason = "a key's vault record leaves its guard here, for the open vault: the reveal named VaultEntry (docs/KEYS.md)"
 )]
-fn key_record(
+pub(crate) fn key_record(
     cx: &Ctx<'_>,
     key: faraday_kernel::KeyId,
     fp: faraday_bip::keys::Fingerprint,
     left: &[u8],
+    with_passphrase: bool,
 ) -> Option<Record> {
     let view = cx.view.session.key(key).filter(|k| k.fingerprint == fp)?;
     let keys = cx.view.session.keys();
     let at = keys.position(fp)?;
-    let flags = key_flags(view.held, view.made_online, cx.view.mode);
+    let flags =
+        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
     keys.key_record(
         cx.compute,
         at,
         flags,
-        false,
+        with_passphrase,
         left,
         faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
     )
     .map(faraday_keys::Held::release)
-}
-
-/// The record's marks: its backup is pending while the key is held, and it was written on an online
-/// computer when the key was made online or the app runs online (`main`'s `written_online`).
-pub(crate) fn key_flags(held: bool, made_online: bool, mode: faraday_kernel::Mode) -> Option<u8> {
-    let pending = held.then_some(records::BACKUP_PENDING);
-    match (pending, made_online || mode.online) {
-        (p, true) => Some(p.unwrap_or(0) | records::MADE_ONLINE),
-        (p, false) => p,
-    }
 }
 
 /// The hold, held to its end: what the sheet asked for is done.

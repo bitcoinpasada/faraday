@@ -3,11 +3,11 @@
 //! nothing out; every press goes through the flow's own gate.
 
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_key_making::{Press as Making, WAYS, Way};
+use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, SegmentedRowModel, Segments, Shown,
-    StepperModel, Style,
+    AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
+    SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -86,6 +86,8 @@ impl Worded for Refusal {
     }
 }
 
+/// Every refusal dims its control, a part not built yet (the existing-vault switch) as well:
+/// pressed, it still says "Not yet" (03 A10, 04 V11).
 impl Refused for Refusal {}
 
 fn kind_name(kind: NewKind, s: &'static Strings) -> &'static str {
@@ -123,19 +125,6 @@ fn backup_words(form: Form, s: &'static Strings) -> (&'static str, &'static str)
         Form::Words => (s.create_backup_words, s.create_backup_words_line),
         Form::Codex32 => (s.create_backup_codex32, s.create_backup_codex32_line),
         other => (other.name(), ""),
-    }
-}
-
-fn way_name(s: &'static Strings, way: Way) -> Text {
-    match way {
-        Way::DiceWords => Text::of(s.keygen_words_chosen),
-        Way::DiceFlips => Text::fill(s.keygen_flip_mode, &[s.create_source_dice]),
-        Way::Coins => Text::of(s.create_source_coins),
-        Way::DiceHashed => Text::of(s.dice_procedure_hashed),
-        Way::DiceSixAsZero => Text::of(s.dice_procedure_six_as_zero),
-        Way::Hex => Text::of(s.create_source_hex),
-        Way::Cards => Text::of(s.create_source_cards),
-        Way::Device => Text::of(s.create_source_device),
     }
 }
 
@@ -219,7 +208,7 @@ impl MakeWallet {
             .collect();
         let more = (!d.more_kinds).then(|| {
             (
-                Shown::plain(s.create_other_ways),
+                Shown::plain(s.kind_rows_more_kinds),
                 FlowPress::Own(Press::MoreKinds),
             )
         });
@@ -432,6 +421,17 @@ impl MakeWallet {
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let mut blocks = self.path_blocks(view, s, Step::Keys);
+        // Keys kept in a vault already on a stick: the switch. Bringing in the stick in this flow
+        // is not built, so it is drawn dimmed and pressed says not yet (and is refused for good
+        // once a key is held); the template says why Continue waits.
+        if !d.built() {
+            let on = d.vault == Some(true);
+            blocks.push(Block::Switch(faraday_organisms::SwitchModel {
+                on,
+                offered: self.gate(view, Press::ExistingVault(!on)),
+                label: Shown::plain(s.create_use_existing_vault),
+            }));
+        }
         for (i, src) in d.slots.iter().enumerate() {
             blocks.push(Block::Fact {
                 label: Shown::made(Text::fill(
@@ -477,13 +477,6 @@ impl MakeWallet {
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(why.text(s))));
-        }
-        if self.confirm.is_some() {
-            blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
-            blocks.push(self.buttons(
-                view,
-                vec![(Shown::plain(s.create_clear), Style::Text, Press::Decline)],
-            ));
         }
         blocks
     }
@@ -535,6 +528,11 @@ impl MakeWallet {
         if !rows.is_empty() {
             blocks.push(self.rows(rows, None));
         }
+        // Each open vault's keys the session does not hold, under the vault's name: a press
+        // loads the key into this slot (WALLETS §14), each row as `refuses` offers it.
+        blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
+            self.gate(view, Press::SlotVault(slot_n, fp))
+        }));
         let list = self
             .ways(slot)
             .into_iter()
@@ -589,7 +587,9 @@ impl MakeWallet {
         blocks
     }
 
-    /// A key made on the card: the generator's way, the entries, then the words and Lock in.
+    /// A key made on the card: the ways and the pad of the way chosen (the key-making part's
+    /// drawing, as New key's), then the words through the reveal part, the passphrase pair and
+    /// Lock in.
     fn making_blocks<'s>(
         &'s self,
         card: &'s crate::state::OnCard,
@@ -599,86 +599,59 @@ impl MakeWallet {
         let making = &card.making;
         let mut blocks = Vec::new();
         if making.made() {
-            let shown = making.shown();
-            for i in 0..making.words() {
-                blocks.push(Block::Fact {
-                    label: Shown::made(num(i + 1)),
-                    value: match (shown, making.word(i)) {
-                        (true, Some(w)) => Shown::secret(w),
-                        _ => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                    },
-                    mono: true,
-                });
-            }
-            let label = if shown {
-                s.keygen_hide_words
-            } else {
-                s.keygen_show_words
-            };
-            let mut list = vec![(
-                Shown::plain(label),
-                Style::Tonal,
-                Press::Making(Making::Show),
-            )];
-            if !making.locked() {
-                list.push((
-                    Shown::plain(s.create_lock_button),
-                    Style::Filled,
-                    Press::Lock,
-                ));
-            }
-            blocks.push(self.buttons(view, list));
-        } else {
-            // Only the way that can be finished is drawn: the pads for dice, coins, cards and
-            // hex are not built here, and a refused way is never drawn live.
-            let rows = WAYS
-                .iter()
-                .filter(|&&way| way == Way::Device)
-                .map(|&way| {
-                    self.row(
-                        Shown::made(way_name(s, way)),
-                        Shown::plain(""),
-                        way == making.way(),
-                        Press::Making(Making::Way(way.index())),
-                    )
-                })
+            let rows = (0..making.words())
+                .map(|i| (Shown::made(num(i + 1)), self.word(i)))
                 .collect();
-            blocks.push(Block::Choose(ChoiceModel {
+            blocks.push(faraday_present::reveal::block(
+                &self.reveal,
+                (),
                 rows,
-                more: None,
-                enabled: !making.locked(),
-            }));
-            let (have, need) = making.progress();
-            blocks.push(Block::Fact {
-                label: Shown::plain(s.keygen_entries),
-                value: Shown::made(Text::fill(s.keygen_entry_count, &[&num(have), &num(need)])),
-                mono: true,
-            });
-            let mut list = vec![
-                (
-                    Shown::plain(s.keygen_undo),
-                    Style::Text,
-                    Press::Making(Making::Undo),
-                ),
-                (
-                    Shown::plain(s.keygen_clear),
-                    Style::Text,
-                    Press::Making(Making::Clear),
-                ),
-            ];
-            if making.way() == Way::Device {
-                list.push((
-                    Shown::plain(s.keygen_generator),
-                    Style::Filled,
-                    Press::Making(Making::Draw),
+                true,
+                RevealForm::Button {
+                    offered: self.gate(view, Press::Making(Making::Show)),
+                    show: Shown::plain(s.keygen_show_words),
+                    hide: Shown::plain(s.keygen_hide_words),
+                },
+            ));
+            if making.asks_passphrase() && !making.locked() {
+                let typing = view.facts.may_load_keys();
+                for which in [
+                    faraday_pass_field::Which::First,
+                    faraday_pass_field::Which::Again,
+                ] {
+                    let mut pass = faraday_present::pass_model_keyed(
+                        making.pass().read(which, typing, view),
+                        |p| FlowPress::Own(Press::Pass(p)),
+                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+                    );
+                    pass.focused &= card.pass_focus;
+                    blocks.push(Block::Pass(pass));
+                }
+            }
+            if !making.locked() {
+                blocks.push(self.buttons(
+                    view,
+                    vec![(
+                        Shown::plain(s.create_lock_button),
+                        Style::Filled,
+                        Press::Lock,
+                    )],
                 ));
             }
-            list.push((
-                Shown::plain(s.keygen_make_the_words),
-                Style::Filled,
-                Press::Making(Making::Finish),
+        } else {
+            let gate = |p: Making| self.gate(view, Press::Making(p));
+            blocks.push(faraday_present::making::ways(making, s, |p| {
+                FlowPress::Own(Press::Making(p))
+            }));
+            blocks.extend(faraday_present::making::pad(making, s, &gate));
+            blocks.push(self.buttons(
+                view,
+                vec![(
+                    Shown::plain(s.keygen_make_the_words),
+                    Style::Filled,
+                    Press::Making(Making::Finish),
+                )],
             ));
-            blocks.push(self.buttons(view, list));
         }
         if let Some(why) = card.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(keys_words(why, s))));
@@ -739,6 +712,26 @@ impl MakeWallet {
                 mono: true,
             });
         }
+        // The first addresses under their own label, so a multisig's rows do not read as one
+        // address per key; each opens its code.
+        if !made.addresses.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.first_addresses_heading)));
+            let labels = [
+                s.first_addresses_receive_0_0,
+                s.first_addresses_receive_0_1,
+                s.first_addresses_change,
+            ];
+            for (i, (label, address)) in labels.into_iter().zip(&made.addresses).enumerate() {
+                let n = u8::try_from(i).unwrap_or(u8::MAX);
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(label),
+                        address: Shown::plain(address),
+                    },
+                    self.gate(view, Press::Address(n)),
+                ));
+            }
+        }
         let mut list = Vec::new();
         if self.can_take_back(view) {
             list.push((
@@ -773,11 +766,48 @@ impl ShowFlow for MakeWallet {
         show.strings().flow_cancel_create
     }
 
+    /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
+    /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let standing = self.confirm.as_ref()?;
+        Some(faraday_present::ConfirmLine {
+            sheet: &standing.sheet,
+            hold: Press::Confirm,
+            cancel: Press::Decline,
+        })
+    }
+
+    /// The BIP-85 child seed notice over Check, once for the wallet made (F166).
+    fn notice_line(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::NoticeLine<Press>> {
+        let s = show.strings();
+        let made = self.draft.made.as_ref().filter(|m| m.notice)?;
+        let fp = made.child?;
+        Some(faraday_present::NoticeLine {
+            head: s.create_child_head,
+            body: Text::fill(
+                s.create_child_body,
+                &[faraday_organisms::fp_text(fp.0).as_str()],
+            ),
+            action: s.create_child_ok,
+            press: Press::NoticeOk,
+        })
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            Step::Keys if self.confirm.is_some() => s.create_continue,
             Step::Keys => s.create_make_the_wallet,
+            Step::Check if self.draft.made.as_ref().is_some_and(|m| m.checked) => {
+                s.wallet_done_back_up_now
+            }
             Step::Check => s.create_it_matches,
             Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,
         }

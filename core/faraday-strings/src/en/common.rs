@@ -96,6 +96,8 @@ macro_rules! words_common {
     secret_text_not_a_seed: "Those are seed words, but not an English BIP-39 seed: the checksum fails",
     /// Scanner note in `secret_text`: 24 words that are an LND aezeed by its own checksum.
     secret_text_aezeed: "That is an LND aezeed. Lightning takes it",
+    /// Scanner note in `secret_text`: 12 English words whose BIP-39 checksum fails that are an Electrum seed.
+    secret_text_electrum: "Those are Electrum seed words. Add a key takes them typed, as Electrum seed words",
     // ----- app (faraday-core/src/lib.rs) -----
     /// Text in `NOT_A_KEY`.
     app_not_wallet_key: "Not a key of this wallet: check the words or the passphrase",

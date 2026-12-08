@@ -1,6 +1,9 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_kernel::session::{NoRandomness, OpenFailure, PlacedPair, SealFailure};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
+use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_plan::Item;
-use faraday_port::event::Key;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -80,6 +83,11 @@ pub enum Own {
         /// Each string with its share index.
         strings: Vec<(usize, SecretText)>,
     },
+    /// Place `place`'s name is to be typed (a press on the name while a vault is open).
+    Rename(usize),
+    /// A message of the open place name's field: a key, a press on its box.
+    #[withheld]
+    NameField(faraday_text_field::Msg),
     /// String `j` of the open codex32 item is to be typed back.
     OpenString(usize),
     /// A key of the codex32 keyboard on the open string.
@@ -136,6 +144,66 @@ pub enum Own {
     BlockAt(usize),
     /// The Codex32QR marked row by row (`true`) or block by block.
     Rows(bool),
+    /// The open Krux code item's: a press, a typed key or a job's answer. Withheld: a key typed
+    /// in its passphrase is a secret.
+    #[withheld]
+    Kef(KefMsg),
+}
+
+/// What the open Krux code item takes (`crate::kef`).
+pub enum KefMsg {
+    /// The passphrase the code is made under, typed twice.
+    Pass(PassMsg),
+    /// The passphrase typed once more for Check my code.
+    CheckPass(PassMsg),
+    /// **Check my code**: the passphrase is asked once more.
+    Check,
+    /// Cancel or Skip in Check my code: the field is wiped.
+    Skip,
+    /// **Copy by hand**, or **Show the code**.
+    Copy,
+    /// A block or a row of the squares to copy by hand.
+    Mark(usize),
+    /// Blocks or Rows.
+    Rows(bool),
+    /// **Scan my copy**.
+    Scan,
+    /// **Not on Paper**.
+    NotOnPaper,
+    /// **Make another**.
+    Another,
+    /// The draw for the IV and the count's change answered.
+    Drawn {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<Bytes, NoRandomness>,
+    },
+    /// The seal answered: the code's bytes.
+    Sealed {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<Vec<u8>, SealFailure>,
+    },
+    /// The Outbox answered the pair.
+    Saved {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<PlacedPair, faraday_keys::Refusal>,
+    },
+    /// Check my code's open answered: whether the code holds the seed's words.
+    Compared {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<bool, OpenFailure>,
+    },
+    /// The drawn copy, scanned.
+    Scanned(SecretText),
+    /// A job stopped as the page was left.
+    Ended,
 }
 
 /// Where a backup was begun from (03 §6.1).
@@ -179,6 +247,12 @@ pub enum Press {
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// Place `p`'s name is to be typed.
+    Rename(usize),
+    /// A press on the open name's box.
+    NameBox(faraday_text_field::Press),
+    /// A key typed while a name is open.
+    NameKey(Typed),
     /// String `j` of the codex32 item is to be typed back.
     OpenString(usize),
     /// Continue on the open string.
@@ -219,6 +293,30 @@ pub enum Press {
     BlockAt(usize),
     /// The Codex32QR marked by rows or blocks.
     Rows(bool),
+    /// The Krux code's passphrase, typed twice: a press on its field.
+    KefPass(PassPress),
+    /// A key typed in it, from the route the runtime sends keys through (04 §12.6.7).
+    KefKey(Typed),
+    /// Check my code's passphrase: a press on its field.
+    KefCheckPass(PassPress),
+    /// A key typed in it.
+    KefCheckKey(Typed),
+    /// **Check my code**.
+    KefCheck,
+    /// Cancel or Skip in Check my code.
+    KefSkip,
+    /// **Copy by hand**, or **Show the code**.
+    KefCopy,
+    /// A block or a row of the code's squares.
+    KefMark(usize),
+    /// Blocks or Rows.
+    KefRows(bool),
+    /// **Scan my copy**.
+    KefScan,
+    /// **Not on Paper**.
+    KefNotOnPaper,
+    /// **Make another**.
+    KefAnother,
 }
 
 impl core::convert::From<Press> for Own {
@@ -227,6 +325,9 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
+            Press::Rename(p) => Own::Rename(p),
+            Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
+            Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),
             Press::OpenString(j) => Own::OpenString(j),
             Press::StringNext => Own::StringNext,
             Press::StringSkip => Own::StringSkip,
@@ -247,6 +348,19 @@ impl core::convert::From<Press> for Own {
             Press::Qr => Own::Qr,
             Press::BlockAt(b) => Own::BlockAt(b),
             Press::Rows(r) => Own::Rows(r),
+            Press::KefPass(p) => Own::Kef(KefMsg::Pass(PassMsg::Press(p))),
+            // A typed key can be a secret: it becomes the part's withheld message.
+            Press::KefKey(t) => Own::Kef(KefMsg::Pass(PassMsg::Key(t.key, t.by.into()))),
+            Press::KefCheckPass(p) => Own::Kef(KefMsg::CheckPass(PassMsg::Press(p))),
+            Press::KefCheckKey(t) => Own::Kef(KefMsg::CheckPass(PassMsg::Key(t.key, t.by.into()))),
+            Press::KefCheck => Own::Kef(KefMsg::Check),
+            Press::KefSkip => Own::Kef(KefMsg::Skip),
+            Press::KefCopy => Own::Kef(KefMsg::Copy),
+            Press::KefMark(b) => Own::Kef(KefMsg::Mark(b)),
+            Press::KefRows(r) => Own::Kef(KefMsg::Rows(r)),
+            Press::KefScan => Own::Kef(KefMsg::Scan),
+            Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
+            Press::KefAnother => Own::Kef(KefMsg::Another),
         }
     }
 }

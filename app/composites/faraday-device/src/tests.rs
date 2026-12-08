@@ -163,7 +163,7 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         open_form(state);
         let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
             faraday_keys_area::Asker::AddKey,
-            faraday_kernel::ScanFor::Key,
+            faraday_kernel::ScanFor::AddKey,
         )));
         let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
@@ -792,10 +792,7 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
         Route::To(msg) => msg,
         _ => panic!("the out is a message of the device's"),
     };
-    assert!(matches!(
-        files_out(F::Show),
-        Route::Up(Out::Open(p)) if p == crate::Page::FILES
-    ));
+    assert!(matches!(files_out(F::Show), Route::Up(Out::Visit)));
 
     let view = TestView::device();
     let cx = view.ctx();
@@ -1304,10 +1301,7 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
     let quiet = TestView::device();
     let with = TestView::device().with_sticks(vec![stick]);
     let mut state = Device::start(&mut Carried::empty(), &quiet.ctx()).0;
-    let opened = |outs: &[Out]| {
-        outs.iter()
-            .any(|o| matches!(o, Out::Open(p) if *p == crate::Page::FILES))
-    };
+    let opened = |outs: &[Out]| outs.iter().any(|o| matches!(o, Out::Visit));
     let on = settle(&mut state, Msg::Camera(true), &quiet.ctx());
     assert!(on.iter().any(|o| matches!(o, Out::Camera(true))));
     let fx = seen(Device::notice(
@@ -1338,7 +1332,7 @@ fn the_scan_sheet_draws_through_the_device_composite() {
     let _ = settle(&mut state, keys(form), &cx);
     let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
         faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::Key,
+        faraday_kernel::ScanFor::AddKey,
     )));
     let _ = settle(&mut state, ask, &cx);
     let drawn = with_show(|show| {

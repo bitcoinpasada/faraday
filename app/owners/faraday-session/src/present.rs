@@ -48,10 +48,159 @@ impl Present for Session {
                 });
             }
         }
-        Model {
-            pane: pane.holding(groups),
+        let mut pane = pane.holding(groups);
+        // The small panel's and the phone's box of what is loaded, from the same state.
+        if compact_window(view) {
+            let (rows, keys, all) = compact_rows(state, show);
+            pane = pane.compact(rows, keys, all);
         }
+        Model { pane }
     }
+}
+
+/// The compact box's rows, keys and All keys row.
+type CompactRows<'s> = (
+    Vec<SessionRow<'s, Press>>,
+    Vec<SessionRow<'s, Press>>,
+    Option<SessionRow<'s, Press>>,
+);
+
+/// The compact box's rows (`docs/SESSION-PANE.md` §3), one line each and one press each, in
+/// `main`'s order: the files line while the Outbox holds files, each wallet that needs something
+/// (its need as its line), Backups while a key waits for its backup, then the keys no wallet
+/// uses, each with Make a wallet, and All keys with the count at its end while any key is held.
+/// The lead is not here: it is Home's.
+fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
+    use faraday_kernel::session::{Read, WaitingItem};
+    let s = show.strings();
+    let plain = |icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press| SessionRow {
+        wrap: false,
+        ..row(icon, head, sub, press)
+    };
+    let mut rows = Vec::new();
+    let to_write = state.outbox().len();
+    if to_write > 0 {
+        let noun = if to_write == 1 {
+            s.compact_file_count_one
+        } else {
+            s.compact_file_count_many
+        };
+        rows.push(plain(
+            Icon::File,
+            Shown::made(Text::fill(
+                s.session_files_count,
+                &[
+                    &to_write.to_string(),
+                    noun,
+                    s.medium_to_write_to_the_stick_inline,
+                ],
+            )),
+            Shown::plain(""),
+            Press::Files,
+        ));
+    }
+    let held = held_fingerprints(state);
+    let waiting = state.waiting();
+    rows.extend(state.wallets.views().iter().filter_map(|w| {
+        wallet_need(w, waiting, &held, s).map(|line| {
+            plain(
+                Icon::Warning,
+                Shown::made(named(w, show)),
+                Shown::plain(line),
+                Press::Wallet(w.id),
+            )
+        })
+    }));
+    let unbacked = waiting
+        .iter()
+        .filter(|item| matches!(item, WaitingItem::Held(_)))
+        .count();
+    if unbacked > 0 {
+        rows.push(plain(
+            Icon::Shield,
+            Shown::plain(s.home_ways_backups),
+            Shown::made(Text::fill(s.home_ways_not_backed, &[&unbacked.to_string()])),
+            Press::Backups,
+        ));
+    }
+    let keys = state
+        .store
+        .infos()
+        .filter(|(_, k)| !used(state, k))
+        .map(|(_, k)| SessionRow {
+            trailing: Shown::plain(s.home_btn_make_a_wallet),
+            accent: true,
+            ..plain(
+                Icon::Keys,
+                Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
+                Shown::made(key_line(state, k, show)),
+                Press::MakeWallet(k.fingerprint.0),
+            )
+        })
+        .collect();
+    let held_keys = state.store.infos().count();
+    let all = (held_keys > 0).then(|| SessionRow {
+        trailing: Shown::made(Text::of(&Text::num(held_keys as u64))),
+        ..plain(
+            Icon::Keys,
+            Shown::plain(s.home_all_keys),
+            Shown::plain(""),
+            Press::AllKeys,
+        )
+    });
+    (rows, keys, all)
+}
+
+/// The fingerprints of the keys held for their backup (a key made here whose backup is not
+/// written).
+fn held_fingerprints(state: &State) -> Vec<faraday_bip::keys::Fingerprint> {
+    use faraday_kernel::session::{Read, WaitingItem};
+    state
+        .waiting()
+        .iter()
+        .filter_map(|item| match item {
+            WaitingItem::Held(id) => state
+                .store
+                .infos()
+                .find(|(key, _)| key == id)
+                .map(|(_, k)| k.fingerprint),
+            WaitingItem::Psbt(_) => None,
+        })
+        .collect()
+}
+
+/// What a wallet needs that the session holds: a PSBT waiting for it, else one of its keys held
+/// until its backup is written (`main`'s `wallet_card`); none for a wallet that needs nothing.
+fn wallet_need(
+    w: &WalletView,
+    waiting: &[faraday_kernel::session::WaitingItem],
+    held: &[faraday_bip::keys::Fingerprint],
+    s: &'static faraday_strings::Strings,
+) -> Option<&'static str> {
+    use faraday_kernel::session::WaitingItem;
+    let psbt = waiting
+        .iter()
+        .any(|item| matches!(item, WaitingItem::Psbt(id) if *id == w.id));
+    if psbt {
+        Some(s.home_card_a_psbt_to_sign)
+    } else if faraday_kernel::session::seeds_of(&w.policy)
+        .iter()
+        .any(|f| held.contains(f))
+    {
+        Some(s.home_card_not_backed_up)
+    } else {
+        None
+    }
+}
+
+/// Whether a wallet uses the key.
+fn used(state: &State, k: &faraday_keys::KeyInfo) -> bool {
+    state.wallets.views().iter().any(|w| {
+        w.policy
+            .keys()
+            .iter()
+            .any(|key| key.fingerprint() == Some(k.fingerprint))
+    })
 }
 
 /// A row of the card: its second line wraps.
@@ -134,7 +283,7 @@ pub fn details<'s>(
     let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
     let s = show.strings();
     let fp = k.fingerprint.0;
-    let offers = KEY_OFFERS
+    let mut offers: Vec<OfferModel<'s, Press>> = KEY_OFFERS
         .iter()
         .map(|&tool| OfferModel {
             label: Shown::plain(match tool {
@@ -148,6 +297,17 @@ pub fn details<'s>(
             danger: false,
         })
         .collect();
+    // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
+    // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).
+    if k.electrum.is_some() {
+        offers.push(OfferModel {
+            label: Shown::plain(s.forms_electrum_load_wallet),
+            icon: None,
+            press: Press::ElectrumWallet(fp),
+            opens: true,
+            danger: false,
+        });
+    }
     Some(RowDetailsModel::new(
         Shown::plain(s.wallets_what_you_can_do),
         offers,
@@ -180,20 +340,10 @@ fn wallet_rows<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> Vec<SessionRow<'s, Press>> {
-    use faraday_kernel::session::{Read, WaitingItem};
+    use faraday_kernel::session::Read;
     let s = show.strings();
     let waiting = state.waiting();
-    let held: Vec<_> = waiting
-        .iter()
-        .filter_map(|item| match item {
-            WaitingItem::Held(id) => state
-                .store
-                .infos()
-                .find(|(key, _)| key == id)
-                .map(|(_, k)| k.fingerprint),
-            WaitingItem::Psbt(_) => None,
-        })
-        .collect();
+    let held = held_fingerprints(state);
     let here: Vec<_> = state.store.infos().map(|(_, k)| k.fingerprint).collect();
     let backups = (!held.is_empty()).then(|| {
         row(
@@ -208,23 +358,12 @@ fn wallet_rows<'s>(
         .views()
         .iter()
         .map(|w| {
-            let psbt = waiting
-                .iter()
-                .any(|item| matches!(item, WaitingItem::Psbt(id) if *id == w.id));
-            let unbacked = || {
-                faraday_kernel::session::seeds_of(&w.policy)
-                    .iter()
-                    .any(|f| held.contains(f))
-            };
-            let (icon, line) = if psbt {
-                (Icon::Warning, Shown::plain(s.home_card_a_psbt_to_sign))
-            } else if unbacked() {
-                (Icon::Warning, Shown::plain(s.home_card_not_backed_up))
-            } else {
-                (
+            let (icon, line) = match wallet_need(w, waiting, &held, s) {
+                Some(need) => (Icon::Warning, Shown::plain(need)),
+                None => (
                     Icon::Wallet,
                     Shown::made(faraday_kernel::session::shape(&w.policy, s)),
-                )
+                ),
             };
             let mut r = row(icon, Shown::made(named(w, show)), line, Press::Wallet(w.id));
             if short_of_keys(w, &here) {

@@ -613,6 +613,7 @@ fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
         handouts: &[],
         public: &[],
         nodes: &[],
+        signer: None,
     }));
     let demo = TestView::demo().with_selftest_passed().with_samples(set);
     let mut state = started(&demo);
@@ -668,6 +669,7 @@ fn practice_takes_only_the_published_samples() {
         handouts: &[],
         public: public.leak(),
         nodes: &[],
+        signer: None,
     }));
     let view = TestView::demo().with_selftest_passed().with_samples(set);
     let cx = view.ctx();
@@ -1502,6 +1504,45 @@ fn vault_bytes() -> faraday_port::bytes::Bytes {
         )
         .to_vec(),
     )
+}
+
+/// Invariant: The session's read of its vault files follows the Inbox and the Outbox as they change: one vault file by its name, several, none once they are removed, and none after a lock.
+/// Regression: The way to a vault read a stale count and offered to unlock a vault file that was gone, or to make one beside one waiting.
+/// Owner: app
+#[test]
+fn the_vault_files_read_follows_the_files() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut carried = Carried::empty();
+    carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
+    let mut state = Session::start(&mut carried, &cx).0;
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("vault.kdbx"))
+    );
+    let _ = give(
+        &mut state,
+        &cx,
+        1,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of("other.kdbx"),
+            bytes: vault_bytes(),
+        }),
+    );
+    assert_eq!(*state.vault_files(), session::VaultFiles::Several);
+    let outbox = state.outbox()[0].id;
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::RemoveFile(session::RemoveFile(outbox)),
+    );
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("other.kdbx"))
+    );
+    state.at_lock();
+    assert_eq!(*state.vault_files(), session::VaultFiles::None);
 }
 
 /// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
@@ -5686,8 +5727,8 @@ mod kef {
     use faraday_app_test::{work, work_stopped};
     use faraday_kernel::FactsChanged;
     use faraday_kernel::session::{
-        KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom, SealKef,
-        StopKef,
+        CheckKef, KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom,
+        SealKef, StopKef,
     };
     use faraday_keys::kef::{Envelope, SealError};
     use faraday_port::bytes::Bytes;
@@ -5814,6 +5855,84 @@ mod kef {
         let fx = give(&mut state, &cx, 3, open_of(&krux, &[PASS]));
         let got = opened(run(&mut state, &cx, fx)).expect("it opens");
         assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
+    }
+
+    fn checked(fx: seen_type::Seen) -> Result<bool, OpenFailure> {
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::CheckKef(done)))) => done,
+            _ => panic!("the check was not answered"),
+        }
+    }
+
+    fn check_of(code: &[u8], forms: &[&str], key: KeyId) -> Change {
+        let Change::OpenKef(OpenKef { envelope, forms }) = open_of(code, forms) else {
+            unreachable!()
+        };
+        Change::CheckKef(CheckKef {
+            envelope,
+            forms,
+            key,
+        })
+    }
+
+    /// Invariant: Check my code on a code made from a loaded key answers yes only when the code opens to that key's own seed: a code of another 12-word seed reads no, a wrong passphrase a failure, a key not loaded a refusal with no job, and a stop answers the check itself as stopped.
+    /// Regression: The check compared only the length of what opened, so the code of another 12-word seed read Checked; or a stopped check was answered as a plain open and its wait never ended.
+    /// Owner: app
+    #[test]
+    fn a_code_is_checked_against_its_own_keys_seed_inside_the_key_store() {
+        const OTHER: &str =
+            "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let ours = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(OTHER)),
+                passphrase: None,
+            }),
+        );
+        let theirs = match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => key,
+            _ => panic!("the key was refused"),
+        };
+        let fx = give(
+            &mut state,
+            &cx,
+            3,
+            seal_of(SealFrom::Key(theirs), KefId::WordsFingerprint, PASS),
+        );
+        let made = sealed(run(&mut state, &cx, fx)).expect("a code");
+        let fx = give(&mut state, &cx, 4, check_of(&made, &[PASS], theirs));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Ok(true));
+        let fx = give(&mut state, &cx, 5, check_of(&made, &[PASS], ours));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Ok(false));
+        let fx = give(&mut state, &cx, 6, check_of(&made, &["wrong"], theirs));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Err(OpenFailure::Failed));
+        let fx = give(
+            &mut state,
+            &cx,
+            7,
+            check_of(&made, &[PASS], KeyId::minted(99)),
+        );
+        assert!(fx.jobs.is_empty());
+        assert_eq!(checked(fx), Err(OpenFailure::Refused(KefRefusal::NoKey)));
+        let mut fx = give(&mut state, &cx, 8, check_of(&made, &[PASS], theirs));
+        let (_, late) = work(fx.jobs.remove(0));
+        let fx = give(&mut state, &cx, 9, Change::StopKef(StopKef(KefJob::Open)));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::CheckKef(Err(OpenFailure::Stopped)))), _]
+                if *i == id(8)
+        ));
+        assert!(
+            seen(Session::update(&mut state, late, &cx))
+                .dones
+                .is_empty()
+        );
     }
 
     /// Invariant: A loaded key sealed as a code gives its seed entropy under the id of its words' fingerprint, and a key that is not loaded or a plaintext asked for a fingerprint id is refused with no job, while a passphrase the kef does not write is answered as the kef says, after its job.
@@ -6964,6 +7083,7 @@ mod search {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let view = TestView::demo().with_selftest_passed().with_samples(set);
         let cx = view.ctx();
@@ -7138,6 +7258,7 @@ mod add_found {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let demo = TestView::demo().with_selftest_passed().with_samples(set);
         let dcx = demo.ctx();

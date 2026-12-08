@@ -25,6 +25,9 @@ pub struct Hit<R> {
     /// 0 for the page, then 1 for the lowest sheet over it and up; only the top layer drawn
     /// takes presses.
     pub layer: u8,
+    /// Whether it is the screen beside a sheet (its way out), not a control: no touch floor
+    /// applies, it is as large as the screen leaves it.
+    pub beside: bool,
 }
 
 /// The hit a press at pixel (x, y) takes: of the top layer drawn, the last drawn first, the one
@@ -382,13 +385,21 @@ impl<A: Pressed> Ui<'_, A> {
     /// Keeps where the hit at `at`, just offered (pixels, clipped), is taken: grown to the touch
     /// floor inside `clip`, sharing any overlap with the targets before it.
     fn reach_for(&mut self, at: usize, clip: Rect) {
+        let before = self.tab.clone();
+        self.grow(at, clip, &before);
+        self.tab.push(at);
+    }
+
+    /// Grows the target of the hit at `at` to the touch floor inside `clip`, sharing any overlap
+    /// with the targets of the hits `before`.
+    fn grow(&mut self, at: usize, clip: Rect, before: &[usize]) {
         let drawn = self.hits[at].rect;
         let floor = self.px(self.touch);
         let gw = (floor - drawn.w).max(0);
         let gh = (floor - drawn.h).max(0);
         let mut target = self.grown(drawn, clip);
         if gw > 0 || gh > 0 {
-            for &i in &self.tab {
+            for &i in before {
                 let before = &mut self.hits[i];
                 if before.target.intersect(&target).is_empty() {
                     continue;
@@ -399,7 +410,6 @@ impl<A: Pressed> Ui<'_, A> {
             }
         }
         self.hits[at].target = target;
-        self.tab.push(at);
     }
 
     /// `drawn` grown to the touch floor, centred, inside `clip`: what the clip alone leaves of
@@ -418,7 +428,8 @@ impl<A: Pressed> Ui<'_, A> {
     }
 
     /// Records the press region of a dimmed control the app answers: no layer, no ring and no
-    /// place in the keyboard's order, only a target for the press.
+    /// place in the keyboard's order, only a target for the press, grown to the touch floor as a
+    /// live control's is and sharing any overlap with the targets before it.
     pub fn answer_hit(&mut self, (x, y, w, h): (f32, f32, f32, f32), action: A) {
         if self.around || !self.answering {
             return;
@@ -432,7 +443,11 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
             });
+            let at = self.hits.len() - 1;
+            let before: Vec<usize> = (0..at).collect();
+            self.grow(at, clip, &before);
         }
     }
 
@@ -479,6 +494,7 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
             });
             if !self.around {
                 self.reach_for(at, clip);

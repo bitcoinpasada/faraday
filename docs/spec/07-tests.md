@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table and the tours not yet written (§5.1). The test support, the kinds and the header lint are built.
+**Open:** the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -346,8 +346,8 @@ This answers section 08's question.
 **Decision: `lint-touch-targets` carries, as a lint over the tours, not a test.** The tour root
 walks every tour at the four sizes of `docs/M3-CHECKS.md` §2.3 on `main` with no pictures, reads
 each frame's hit targets from the runtime's output, and counts the press targets under the
-Material 3 floor (48 dp, and 44 dp on the compact and short layout, scaled by the display's
-density) by the rules of M3-CHECKS §2.2: a target cut by its own clip is not counted, a side a
+Material 3 floor (48 dp, and 44 dp on the compact and short layout, at the density the display is laid out at, F342)
+by the rules of M3-CHECKS §2.2: a target cut by its own clip is not counted, a side a
 neighbour trimmed is. The exceptions of M3-CHECKS §3 are named by message kind. The counts per
 size, screen and message kind are held to `tools/touch-targets.counts`, which only falls; a raise
 is a commit that says why, and the impact rule `structure.ratchet-raised` keeps these counts.
@@ -430,8 +430,9 @@ drop frees. So `faraday-leak-scan` keeps its allocator; it reads a freed block o
 `Leak::drop_checked`, which drops one value and reports a form in a block that drop freed, and
 otherwise scans live blocks on request (`Leak::live`). Held by `drop_checked`'s shape: it takes
 the one value it drops, so it checks that value's blocks and no other. A secret type's test calls
-`Leak::wiped`, which builds the value on an armed thread, boxes it, fails unless a live block holds
-the planted form, and drops it through `drop_checked`. Reason:
+`Leak::wiped`, which watches the planted form alone while it runs (so a second call in one test
+checks its own form), builds the value on an armed thread, boxes it, fails unless a live block
+holds that form, and drops it through `drop_checked`. Reason:
 with the freed check reachable only around one drop, no flow can scan freed memory by mistake,
 and the live scan, the in-scope rule, keeps `main`'s mechanism. Turned down: a live scan without an
 allocator of its own, which has no list of a thread's blocks to read: the system allocator
@@ -478,7 +479,9 @@ idle or ended.
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.
   `lint-leak-reveals`, re-pointed, fails on an arm with no flow or a flow that is no running test,
-  as on `main`. Held by the compiler and that lint.
+  as on `main`, save the reveals its own list names with why none is written yet (a reveal
+  nothing on `next` asks, or one whose route or fixture the leak crate lacks); it prints that list
+  on every run and fails once one of them has a flow. Held by the compiler and that lint.
 - The test secrets are published vectors, long and unusual, as on `main` (SECRET-LEAKS §3); a
   PIN is looked for only in its own tests.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a

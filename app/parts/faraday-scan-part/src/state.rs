@@ -149,6 +149,8 @@ fn secrets_of(ask: ScanFor) -> Secrets {
     match ask {
         ScanFor::File
         | ScanFor::Psbt
+        | ScanFor::CheckSent
+        | ScanFor::CheckReturned
         | ScanFor::Wallet
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
@@ -157,7 +159,9 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         ScanFor::Message | ScanFor::CheckMessage => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
-        ScanFor::Key | ScanFor::Text | ScanFor::Entries | ScanFor::Paperkey => Secrets::Whole,
+        ScanFor::Key | ScanFor::AddKey | ScanFor::Text | ScanFor::Entries | ScanFor::Paperkey => {
+            Secrets::Whole
+        }
     }
 }
 
@@ -174,6 +178,7 @@ fn names(how: Secrets, kind: Kind) -> bool {
             | Kind::SpendKey
             | Kind::Nostr
             | Kind::BadChecksum
+            | Kind::ElectrumSeed
             | Kind::Aezeed
     );
     match how {
@@ -486,7 +491,7 @@ impl State {
             self.note = Some(Note::NothingToPaste);
             return Fed::Waiting;
         }
-        let seeds = matches!(ask, ScanFor::Key | ScanFor::Any);
+        let seeds = matches!(ask, ScanFor::Key | ScanFor::AddKey | ScanFor::Any);
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
         }

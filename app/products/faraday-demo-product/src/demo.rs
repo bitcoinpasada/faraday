@@ -118,6 +118,10 @@ impl Root for Demo {
             Press::Settings(faraday_settings::Press::Session(
                 faraday_present::SessionPress::Search(p),
             )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            // The same for Vaults' list: its search is the frame's.
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -133,6 +137,7 @@ impl Root for Demo {
             && match shown {
                 Page::Device(page) => page.has_search(),
                 Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
                 _ => false,
             };
         let vaults_shown = no_sheet && matches!(shown, Page::Vaults(_));
@@ -160,6 +165,8 @@ impl Root for Demo {
             && matches!(shown, Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
         match input {
+            // The window gained or lost the keyboard: the focus border follows.
+            Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),
             Input::Key(Key::Char(c)) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
             }
@@ -183,10 +190,12 @@ impl Root for Demo {
             }
             Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
             // Typing on a vault page goes to the vault owner; Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown => {
+            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+            Input::Key(k @ (Key::Backspace | Key::Enter))
+                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+            {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search before the field was pressed; once it
@@ -209,6 +218,10 @@ impl Root for Demo {
             Stream::Devices(fact) => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
                 fact.into(),
             )))),
+            // A file dragged over the window edges the app's frame.
+            Stream::Host(faraday_port::event::HostFact::Hovered(on)) => {
+                Some(Addr::App(Msg::file_dragged(on)))
+            }
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => None,
         }
     }
@@ -270,6 +283,14 @@ impl Root for Demo {
     ) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
             title, text,
+        ))))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
         ))))
     }
 

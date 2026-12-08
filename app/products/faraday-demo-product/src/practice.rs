@@ -4,7 +4,7 @@
 
 use std::sync::OnceLock;
 
-use faraday_kernel::{Handout, PracticeSamples};
+use faraday_kernel::{Handout, PracticeSamples, SignerSamples};
 use faraday_samples::SAMPLES;
 
 /// The samples Practice takes, worked out once and kept for the process.
@@ -41,6 +41,13 @@ pub fn practice_samples() -> &'static PracticeSamples {
             handouts: handouts.leak(),
             public: public.leak(),
             nodes: nodes.leak(),
+            // Check a signer's sample pairs, which both its scanners offer (`docs/MODES.md` §5.3).
+            signer: Some(Box::leak(Box::new(SignerSamples {
+                sent: SAMPLES.inputs.signer_sent,
+                returned: SAMPLES.inputs.signer_returned,
+                elsewhere_sent: SAMPLES.inputs.signer_elsewhere_sent,
+                elsewhere_returned: SAMPLES.inputs.signer_elsewhere_returned,
+            }))),
         }
     })
 }

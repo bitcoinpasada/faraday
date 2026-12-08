@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); the box of what is loaded is still a body of the template's (`Body::Box`, §1), and a page's own pane is still a closure (`with_own`) and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); a page declares its own pane as data (`with_own(OwnPane)`), from which the template makes the closure, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -58,23 +58,23 @@ counts.
     measured at the column's width and laid out by column (§6; Settings);
   - `Block(Content)`: something drawn across the page's width (Home's lead
     on the small panel, a line saying a search found nothing);
+  - `Child(Child)`: a child's content in the child's own press, drawn
+    across the page as a block is and its presses lifted into the page's
+    (`Child::new(content, lift)`; Files' stick visit cards);
   - no body holds the box of what is loaded on the one-column layouts: that
     box is the session pane organism's compact mode, which the session owner
     fills and the template places (§7, `docs/SESSION-PANE.md` §3).
-
-  **Open:** the template still has the box as a body of its own
-  (`Body::Box(RowsBox)`, `kit/faraday-templates/src/menu_page.rs:70`,
-  `:75`: a heading, the lead, session rows, then as many key rows as the
-  room holds), which a page would fill with session rows; nothing fills it,
-  and the session pane organism has no compact mode.
 - **The most columns it takes** (`most_columns`), where fewer than the
   grid's: Settings takes two at most (§6). `fixed_columns` is the Pi's
-  panel's: a page that sets it holds one column (§7).
-- **What stands above the search row** on a one-column layout
-  (`above: Option<Content>`): Home's lead on the Pi's panel; on the
-  phone-size window the box of what is loaded, the session pane in its
-  compact mode, which the template places there itself, not through
-  `above` (§7).
+  panel's: a page that sets it holds its cards in one column and their tiles
+  that many to a line (Home: two, §7).
+- **Home's lead** on a one-column layout (`with_lead(Option<LeadModel>)`,
+  drawn as `Block::Lead`: one row, 44 dp): the template places it under
+  the box of what is loaded on the Pi's panel and under the search row on
+  the phone-size window. The box, the session pane in its compact mode,
+  is placed by the template itself above the search row (on the Pi under
+  the head), where the page's panes say `Left::Session(Mode::Home)`; no
+  body holds it (§7).
 - **Its panes on the wide layout** (`panes: Option<Panes>`, the pane
   container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
   (`Left::Session(Mode)`: the page names its mode, and `fill_session` keeps
@@ -330,16 +330,17 @@ template's), what the page puts above the search row, the row full width
 
 - **Home** on the one-column layouts is drawn by the template too: its
   places are a tiles section. The Pi's panel menu (the screen template's
-  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places in
-  one column of rows, as the panel's navigation, in the panel's order
-  (Wallets, Check, Files, Vaults, Tools, Guide, Settings, each with what it
-  holds), its mark and name and the mode pill above, Lock and Power off at
-  its foot (the panel's ⋮ holds them on every other page, 06 §4.5) and
+  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places two to a
+  line, in the panel's order (Wallets, Check, Backups while a wallet is
+  known, Files, Vaults, Tools, Guide, Settings, each with what it holds),
+  its mark and name and the mode pill above (the frame's head), Lock and
+  Power off at its foot (a section of two buttons) (the panel's ⋮ holds them on every other page, 06 §4.5) and
   Scan with room for it under the page's foot. On the phone-size window
   the box of what is loaded (the session pane in its compact mode, which
-  the template places) stands above the search row; on the rail's windows
-  the box takes the room under the fixed part and scrolls within itself.
-  Home declares nothing about the box but its `Left::Session(Mode::Home)`.
+  the template places) stands above the search row, the lead under the row
+  and, while nothing is loaded, the first actions stacked under the lead; the
+  rail's windows draw the card, not the box. Home declares nothing about the
+  box but its `Left::Session(Mode::Home)`.
 - **Settings** keeps Material's list and detail one pane at a time on a
   compact window: the list is a section of list items, and a section
   opened is its card alone on the page, the top app bar naming it, Back
@@ -385,7 +386,7 @@ template's), what the page puts above the search row, the row full width
   `docs/WORKSPACE.md` §7 on `main`). On the one-column layouts: the box of
   what is loaded above the row (the phone-size window), the row with the
   three first actions, the lead as a block, the places as a tiles section;
-  on the Pi's panel its places in one column (§7).
+  on the Pi's panel its places two to a line (§7).
 - **Wallets start** (`faraday-wallets`, `Page::WalletsStart`): its name,
   the five ways in as a tiles section (Make a new wallet, Restore an
   existing wallet, Spend from a backup, Add a key, Make a new key), its
@@ -414,15 +415,28 @@ template's), what the page puts above the search row, the row full width
   new vault, at the list's foot where it fits and pinned at the tile's foot
   where it scrolls (the ways' row of Wallets start; not shown in a vault
   made from another flow). The phone-size window and the Pi keep their
-  list.
+  list. Built on the template (`MenuPageModel` with these panes, the one search
+  and the pane's rows' presses filled by the frame): in the tile a card for each vault file
+  (`Body::Cards`) with its name, Open or Locked, and View contents or Unlock, in one column a
+  row for each, and the vault marks and Save under a
+  key's row of the pane (the card's Lock, the sample offer and Save under a wallet's row are not
+  built).
 - **Settings** (`faraday-settings`, `present.rs`): its sections' cards
   (Mode, Appearance, Lock and power, Time, Display, What is remembered,
   About) as a `Cards` section of at most two columns, the one search's
   results in place of them where words are typed, and on a compact window
   the list (§7).
-- **Files** (`faraday-files-area`) draws its one column on the template;
-  its pair (In Faraday beside the stick, `Tile::Equal`) is the pane
-  container's (`docs/HUB-LAYOUT.md`).
+- **Files** (`faraday-files-area`) declares In Faraday as its own pane
+  (`with_own(OwnPane)`: the Found panel's tiles, then In Faraday's lists,
+  or the stick visit's In Faraday card as a `Child` with a stick in) and
+  On the stick, the visit's card as a `Child`, as its sections. The
+  template draws the pane at the pair's left, beside the tile
+  (`Tile::Equal`, `docs/HUB-LAYOUT.md`); on one column (a compact
+  window, or a room that does not hold the pair) it draws Material's
+  primary tabs, In Faraday and On {stick}, over the shown one's sections
+  alone, a tab's press the page's, and Files keeps which is shown (a
+  stick arriving and the boot import's list going up bring On the stick
+  forward, the last stick going In Faraday).
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
 `MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_MAX`,

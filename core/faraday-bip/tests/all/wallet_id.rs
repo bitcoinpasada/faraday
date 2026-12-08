@@ -41,6 +41,9 @@ fn read(text: &str) -> WalletPolicy {
     WalletPolicy::parse_any(&Compute::unchecked(), text).expect("the descriptor reads")
 }
 
+/// Invariant: Two different wallets that share an eight-character descriptor checksum have different wallet ids.
+/// Regression: A wallet is known by its descriptor checksum again, so two wallets of one checksum share their checks, addresses and records (main aba412739)
+/// Owner: domain
 #[test]
 fn wallets_of_one_checksum_have_two_ids() {
     let (first, twin, alias) = (read(FIRST), read(TWIN), read(ALIAS));
@@ -52,6 +55,9 @@ fn wallets_of_one_checksum_have_two_ids() {
     assert_ne!(twin.id(), alias.id());
 }
 
+/// Invariant: A wallet has one id whether its descriptor is read with its checksum, without it, or as Faraday writes it back.
+/// Regression: The id is worked out over the text as it arrived, so the same wallet read twice gets two ids and its records are not found.
+/// Owner: domain
 #[test]
 fn a_wallet_has_one_id_however_it_is_read() {
     let bare = FIRST.split_once('#').unwrap().0;
@@ -61,6 +67,9 @@ fn a_wallet_has_one_id_however_it_is_read() {
     assert_eq!(first.clone().id(), first.id());
 }
 
+/// Invariant: A kept wallet id reads back only from its own 64 lower-case hex digits, never from a checksum or a text of another length.
+/// Regression: A checksum or a cut id is taken as a wallet id, so a kept record names another wallet.
+/// Owner: domain
 #[test]
 fn an_id_is_kept_as_64_hex_and_nothing_else_names_one() {
     let id = read(FIRST).id();

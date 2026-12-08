@@ -43,6 +43,12 @@ impl<'s> Read<'s> {
         self.state.boxes(self.state.filled())
     }
 
+    /// The word counts offered, each a chip.
+    #[must_use]
+    pub fn counts(&self) -> &'static [u8] {
+        self.state.counts()
+    }
+
     /// The count chosen.
     #[must_use]
     pub fn chosen(&self) -> usize {

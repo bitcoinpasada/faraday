@@ -100,6 +100,10 @@ pub struct KeyInfo {
     /// made, never a share. One set per key ([`Keys::set_slip39`]). Read
     /// from its vault record's field 8. `None` for a key with no set known.
     pub slip39: Option<faraday_vault::slip39::Slip39Facts>,
+    /// The type of the Electrum seed the key was loaded from, standard or
+    /// segwit (`docs/KEY-FORMS.md` §8.3): a public fact of the key, which
+    /// gives its Electrum wallet. `None` for a key of any other form.
+    pub electrum: Option<faraday_bip::electrum::SeedType>,
 }
 
 impl KeyInfo {
@@ -341,6 +345,10 @@ pub(crate) struct Key {
     /// change of the facts ([`Keys::set_codex32`]) drops those that no
     /// longer are.
     codex32: Vec<Text>,
+    /// The words and the extension as typed of the Electrum seed the key
+    /// was loaded from (`docs/KEY-FORMS.md` §8.3), never its BIP-39
+    /// words: [`Key::words`] stays `None`. Wiped with the key.
+    electrum: Option<crate::electrum::Kept>,
 }
 
 /// A key's secrets as the operations of this crate use them, lent.
@@ -1174,6 +1182,9 @@ impl Keys {
             if item.slip39.is_some() {
                 self.set_slip39(at, item.slip39);
             }
+            if let Some((seed_type, kept)) = item.electrum {
+                self.set_electrum(at, seed_type, kept);
+            }
             if item.online {
                 self.note_made_online(fp);
             }
@@ -1605,8 +1616,10 @@ impl Keys {
     /// when given, its BIP-39 passphrase when `with_passphrase`, and its
     /// codex32 set's plain facts when it has a set (`docs/CODEX32.md`
     /// §9.4, no string) and its BIP-85 origin when it has one, except the
-    /// fields numbered in `without`, which the person left out. `None` for
-    /// a key with neither words nor a seed.
+    /// fields numbered in `without`, which the person left out; for a key
+    /// loaded from Electrum's words, those words, with its extension when
+    /// `with_passphrase` (the words only where the extension is empty or
+    /// kept). `None` for a key with neither words nor a seed.
     pub fn key_record(
         &self,
         c: &Compute,
@@ -1669,6 +1682,18 @@ impl Keys {
         {
             record.push(field::KEY_SLIP39, &set);
         }
+        // Electrum's words go with the seed they make, and its extension
+        // only when the person keeps it: a seed an extension not kept
+        // makes is kept as the seed alone, since its words without it
+        // make another one (`docs/VAULT.md` §7).
+        if let Some(kept) = e.key.electrum.as_ref()
+            && (with_passphrase || kept.extension().is_empty())
+        {
+            record.push(field::KEY_ELECTRUM, kept.words().as_bytes());
+            if !kept.extension().is_empty() {
+                record.push(field::KEY_EXTENSION, kept.extension().as_bytes());
+            }
+        }
         Some(Held(record))
     }
 
@@ -1724,6 +1749,26 @@ impl Keys {
             .seed_id
             .get_or_init(|| self.seed_record_id(i).map(Zeroizing::new))
             .as_deref()
+    }
+
+    /// Marks key `i` as loaded from an Electrum seed of `seed_type`,
+    /// keeping its words and extension (`docs/KEY-FORMS.md` §8.3).
+    pub(crate) fn set_electrum(
+        &mut self,
+        i: usize,
+        seed_type: faraday_bip::electrum::SeedType,
+        kept: crate::electrum::Kept,
+    ) {
+        if let Some(e) = self.entries.get_mut(i) {
+            e.info.electrum = Some(seed_type);
+            e.key.electrum = Some(kept);
+        }
+    }
+
+    /// The Electrum words and extension key `i` keeps, lent inside the
+    /// crate. `None` for a key of any other form.
+    pub(crate) fn electrum_kept(&self, i: usize) -> Option<&crate::electrum::Kept> {
+        self.entries.get(i)?.key.electrum.as_ref()
     }
 
     /// Sets what is known of key `i`'s codex32 set, or that none is
@@ -2407,6 +2452,7 @@ impl Keys {
                     words_id: std::cell::OnceCell::new(),
                     seed_id: std::cell::OnceCell::new(),
                     codex32: Vec::new(),
+                    electrum: None,
                 },
                 info: e.info.clone(),
                 owes_blind: false,
@@ -2444,6 +2490,7 @@ impl Keys {
                         words_id: std::cell::OnceCell::new(),
                         seed_id: std::cell::OnceCell::new(),
                         codex32: Vec::new(),
+                        electrum: None,
                     },
                     info: e.info.clone(),
                     owes_blind: false,
@@ -2477,6 +2524,7 @@ impl Keys {
                 words_id: std::cell::OnceCell::new(),
                 seed_id: std::cell::OnceCell::new(),
                 codex32: Vec::new(),
+                electrum: None,
             },
             info: e.info.clone(),
             owes_blind: false,
@@ -2621,6 +2669,7 @@ impl Entry {
             child_of: None,
             xor: None,
             slip39: None,
+            electrum: None,
         };
         Entry {
             key: Key {
@@ -2632,6 +2681,7 @@ impl Entry {
                 words_id: std::cell::OnceCell::new(),
                 seed_id: std::cell::OnceCell::new(),
                 codex32: Vec::new(),
+                electrum: None,
             },
             info,
             owes_blind: false,

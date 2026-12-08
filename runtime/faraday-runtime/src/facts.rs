@@ -136,6 +136,7 @@ pub(crate) fn build_view<'a>(
             offset_secs: lent.settings.offset_secs,
             set: lent.settings.checked || mode.online,
             last_input_ms: clock.last_input_ms,
+            prev_key_ms: clock.prev_key_ms,
         },
         running,
         started,

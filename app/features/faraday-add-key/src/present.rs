@@ -9,7 +9,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::Way;
 
-use crate::state::{Problem, XprvRead};
+use crate::state::{Back, Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
 /// What a key added says.
@@ -138,6 +138,11 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             }
             _ => Text::of(s.wallet_not_a_valid),
         },
+        Problem::Electrum(why) => Text::of(match why {
+            faraday_bip::electrum::Error::Old => s.forms_electrum_old,
+            faraday_bip::electrum::Error::TwoFactor => s.forms_electrum_two_factor,
+            faraday_bip::electrum::Error::NotElectrum => s.forms_electrum_not_a_seed,
+        }),
         Problem::Pass(why) => Text::of(match why {
             faraday_pass_field::Refused::Ascii => s.passphrase_ascii_only,
             faraday_pass_field::Refused::TooLong => s.passphrase_too_long,
@@ -210,7 +215,20 @@ impl Present for AddKey {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut blocks = Vec::new();
-        blocks.push(Block::Heading(Shown::plain(s.entry_add_a_key)));
+        // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12).
+        blocks.push(Block::Heading(
+            match state
+                .begun
+                .wanted
+                .filter(|_| state.begun.back == Back::SignerCheck)
+            {
+                Some(fp) => Shown::made(Text::fill(
+                    s.signer_seed_of,
+                    &[&Text::formatted(format_args!("{fp}"))],
+                )),
+                None => Shown::plain(s.entry_add_a_key),
+            },
+        ));
         // The ways in: the forms the opener shows first, then Other forms. The Krux code form and
         // the scan of a SeedQR are not built: no way is drawn that cannot be finished.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
@@ -231,7 +249,7 @@ impl Present for AddKey {
             })));
         }
         if state.typed() {
-            let words = if form == Form::Words {
+            let words = if matches!(form, Form::Words | Form::Electrum) {
                 state.ways.grid().filled()
             } else {
                 state.line.split_whitespace().count()
@@ -276,7 +294,7 @@ impl Present for AddKey {
         if let Some(p) = &state.problem {
             blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
-        if form == Form::Words {
+        if matches!(form, Form::Words | Form::Electrum) {
             let count = |n: u8| {
                 gate(
                     state,
@@ -300,12 +318,16 @@ impl Present for AddKey {
                 },
             ));
         }
-        if matches!(form, Form::Words | Form::Slip39 | Form::Xor) {
+        if matches!(
+            form,
+            Form::Words | Form::Slip39 | Form::Xor | Form::Electrum
+        ) {
             let which = faraday_pass_field::Which::First;
             let typing = view.facts.may_load_keys();
             // The words form's grid has the keys until the passphrase is pressed: the
             // passphrase is pressable all the while but drawn focused only where it has them.
-            let grid_has_keys = form == Form::Words && !state.on_passphrase;
+            let grid_has_keys =
+                matches!(form, Form::Words | Form::Electrum) && !state.on_passphrase;
             let mut first = pass_model(state.pass.read(which, typing, view), Press::Pass);
             first.focused &= !grid_has_keys;
             blocks.push(Block::Pass(first));
@@ -320,7 +342,7 @@ impl Present for AddKey {
                 blocks.push(Block::Pass(again));
             }
         }
-        let (primary, press) = if form == Form::Words {
+        let (primary, press) = if matches!(form, Form::Words | Form::Electrum) {
             (s.entry_finish_add_key, Press::Add)
         } else {
             (s.entry_finish_add_key, Press::Recover)

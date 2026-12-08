@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). Electrum seed words (§8) are not built: the form is not in the registry's table, and neither its reader, its extension's field nor its load is written; and no vault record yet keeps an Electrum key's words, extension and seed type, so a key read back from a vault is a hex seed's key (§8.4). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). Of Electrum seed words (§8), Add a key takes them typed and from its own Scan's answer, a vault keeps them (§8.4) with the extension by the secret sheet's **Save with its passphrase**, a key's details offer **Load its Electrum wallet** (`docs/INTEROP.md` §5), and Home's Scan and the scanners that name a secret name them (§8.1); not built are Check's backup menu reading their words back (§3.4), a save of a session key into a vault a person can press on next (nothing offers a key to the secret sheet yet, and the Vaults pane's Save does not offer the extension), and a test of typing them in Faraday Demo. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, by F300 an
@@ -391,10 +391,11 @@ computes (the seed version, the stretch and the paths of its wallets) is
   refused with its own line (`docs/INTEROP.md` §5). Words that are BIP-39
   words and no Electrum seed are refused here; words that are both are read
   as Electrum's, since the person chose this form.
-- **No scan kind.** Electrum shows its words as text, never as a code, and
-  a scanned run of words is BIP-39's (§3.3). A scanned run that fails its
-  BIP-39 checksum and is an Electrum seed is named so (`docs/SCANNING.md`
-  §4.2) and is taken only typed on this form. The Inbox lists no file as
+- **Only Add a key's own Scan takes them.** Electrum shows its words as text, never as
+  a code, and a scanned run of words is BIP-39's (§3.3). A scanned run that
+  fails its BIP-39 checksum and is an Electrum seed is named so
+  (`docs/SCANNING.md` §4.2); Add a key's own Scan opens this form with the
+  words in, to be added as typed ones are. The Inbox lists no file as
   this form: a file of words is BIP-39 words.
 
 ### 8.2 The extension
@@ -427,7 +428,7 @@ computes (the seed version, the stretch and the paths of its wallets) is
   words, its extension as typed and its seed type (standard or segwit, from
   the seed version). The words and the extension are secret, wiped as a
   passphrase is, and leave only as a paper form (`Reveal::PaperForm`), as a
-  codex32 key's strings do; the seed type is a public fact of the key,
+  codex32 key's strings do, and in its vault record (§8.4); the seed type is a public fact of the key,
   which gives its Electrum wallet (`docs/INTEROP.md` §5).
 - **Never BIP-39 words.** The key has no BIP-39 words, so nothing offers
   it a writing of them: no SeedQR, no Seed XOR, no word list's other
@@ -441,12 +442,15 @@ computes (the seed version, the stretch and the paths of its wallets) is
   by typing it back against the extension the key keeps, both put through
   Electrum's normalisation first, so a copy in capitals matches.
 - **In a vault** it is saved as its master seed (`docs/VAULT.md` §7, a
-  `seed` record's `hex`), never as words: a `seed` record's words are read
-  as BIP-39's, and one Electrum seed in sixteen passes their checksum as
-  another key. No record yet keeps its words, extension and seed type, so
-  read back from a vault it is a hex seed's key, and that loses three
-  things: its words copy and passphrase line cannot be checked, Convert
-  offers it a hex seed's targets (codex32 among them) rather
-  than §8.3's two, and it no longer offers its Electrum wallet. A wallet
-  of its saved as a wallet record keeps its paths and signs. A record of
-  its own in VAULT §7 closes this.
+  `seed` record's `hex`), never as BIP-39 words (one Electrum seed in
+  sixteen passes their checksum as another key), with its words beside it
+  (`electrum`) and its extension as typed (`extension`) when the person
+  keeps the passphrase with the seed, as a BIP-39 key's passphrase is
+  kept. Read back, the key has its words, its extension and its seed
+  type again. A key whose extension is not kept is saved as its master
+  seed alone, since its words without the extension make another seed:
+  read back it is a hex seed's key, its words copy and passphrase line
+  cannot be checked, Convert offers it a hex seed's targets (codex32
+  among them) rather than §8.3's two, and it no longer offers its
+  Electrum wallet. A wallet of its saved as a wallet record keeps its
+  paths and signs.

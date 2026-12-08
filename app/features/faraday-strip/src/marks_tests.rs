@@ -14,6 +14,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     handouts: &[],
     public: &[],
     nodes: &[],
+    signer: None,
 };
 
 fn stick(folder: &str) -> StickInfo {

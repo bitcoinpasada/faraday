@@ -91,6 +91,15 @@ impl Root for Device {
             Press::Settings(faraday_settings::Press::Session(
                 p @ faraday_present::SessionPress::Wallet(_),
             )) => Addr::App(Msg::Device(faraday_device::Msg::Session(p))),
+            // The session pane and the one search beside Vaults' list are the frame's: the
+            // search's field and results go to it, every row to the device (a key's opens its
+            // details, a wallet's its page).
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(p))) => {
+                Addr::App(Msg::Device(faraday_device::Msg::Session(p)))
+            }
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -110,6 +119,7 @@ impl Root for Device {
             && match app.frame().nav().shown() {
                 Page::Device(page) => page.has_search(),
                 Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
                 _ => false,
             };
         let search = |key| {
@@ -125,6 +135,22 @@ impl Root for Device {
         if warning_takes(app.frame().sheets().first(), input) {
             return Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
                 faraday_power::Msg::Press(faraday_power::Press::Away),
+            ))));
+        }
+        // Over the New input sheet every key that reaches the root stays on it and goes to the
+        // device check, which lets a quiet Enter in (F202): the frame took a focused control's
+        // Enter, Escape (the sheet is held), a scroll and a pan first. Tab and Back-tab stay the
+        // frame's, which moves the focus only where the root takes nothing. The quiet is judged
+        // from the runtime's time of the key before (`Clock::prev_key_ms`), so every key restarts
+        // the wait, these included.
+        if app.frame().sheets().first() == Some(&FrameSheet::NewInput)
+            && let Input::Key(k) = input
+            && !matches!(k, Key::Tab | Key::BackTab)
+        {
+            return Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+                faraday_devices::Msg::SheetKey {
+                    enter: *k == Key::Enter,
+                },
             ))));
         }
         // Typing on Set the time goes to its fields (06 §4.3), and Back to Settings: while no
@@ -157,10 +183,13 @@ impl Root for Device {
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
             // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
             // field); Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown => {
+            // On the list of vault files the typing goes to the one search instead.
+            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+            Input::Key(k @ (Key::Backspace | Key::Enter))
+                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+            {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search (06 §4.3) before the field was
@@ -255,6 +284,14 @@ impl Root for Device {
     ) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
             title, text,
+        ))))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
         ))))
     }
 

@@ -20,14 +20,15 @@ use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
-    WaysModel,
+    self, BackLink, BarTool, HeadModel, NavModel, RailModel, SearchBarModel, SidebarModel,
+    TopBarModel, WaysModel,
 };
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
-    KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W, SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
+    SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -102,6 +103,34 @@ pub fn nav_of(width: u16, height: u16, dpi: u16, by: f32) -> Nav {
         Nav::Bar
     } else {
         Nav::Rail
+    }
+}
+
+/// How a display holds Guide when it opens (`docs/LAYOUT.md` §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuideFit {
+    /// The page area beside the navigation holds the pane next to a flow's pair at its narrowest.
+    Pane,
+    /// The wide layout, too narrow for the pane: the strip at the window's foot.
+    Strip,
+    /// The small panel and the phone: the sheet.
+    Sheet,
+}
+
+/// What a display of `width` x `height` pixels at `dpi`, times `by` (as [`nav_of`]), holds of
+/// Guide: the area beside the sidebar or the rail against [`crate::panes::holds_guide`].
+pub fn guide_fit(width: u16, height: u16, dpi: u16, by: f32) -> GuideFit {
+    use faraday_tokens::dims::Window;
+    let side = match nav_of(width, height, dpi, by) {
+        Nav::Menu | Nav::Bar => return GuideFit::Sheet,
+        Nav::Rail => RAIL_W,
+        Nav::Sidebar => SIDEBAR_W,
+    };
+    let window = Window::of_px(width, height, dpi, by);
+    if crate::panes::holds_guide(window.width - side) {
+        GuideFit::Pane
+    } else {
+        GuideFit::Strip
     }
 }
 
@@ -218,6 +247,9 @@ pub struct FrameModel<'s, R> {
     pub notices: Vec<Notice<'s, R>>,
     /// The keyboard button of a wide window where a sheet has a field of its own.
     pub keyboard_button: Option<KeyboardButton<'s, R>>,
+    /// The Pi's Home's head, drawn in the top app bar's place: the mark, the name and, off
+    /// mainnet, the mode pill.
+    pub head: Option<HeadModel<'s, R>>,
     /// A held app's frame (the holder draws the top app bar and the way in): no sidebar, rail,
     /// navigation bar or top app bar of its own, the page the whole window; the press is the
     /// holder's way back, the one Back and Escape take.
@@ -257,6 +289,7 @@ impl<'s, R> FrameModel<'s, R> {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         }
     }
@@ -352,6 +385,61 @@ pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {
     (c.w as f32 / ui.f, c.h as f32 / ui.f)
 }
 
+/// How Guide stands beside the page: the pane at the area's right edge, or, in a window too
+/// narrow for the pane, the strip at the window's foot that opens to the sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuideKind {
+    /// The supporting pane (`docs/LAYOUT.md` §6) at the place [`crate::panes::guide_place`]
+    /// gives it; the page's panes stand left of its room.
+    Pane,
+    /// The strip pinned at the window's foot, `GUIDE_STRIP_H` tall across the page area.
+    Strip,
+}
+
+/// What draws Guide in the form and the box `(x, y, w, h)` the screen template gives it, in the
+/// page's own coordinates for the pane and the area's for the strip.
+pub type GuideDraw<'a, R> = &'a dyn Fn(&mut Ui<'_, R>, GuideKind, (f32, f32, f32, f32));
+
+/// Guide's form where the page area `area_w` wide stands it: the pane where the area holds it
+/// with the pair at its narrowest, the strip at the foot where it does not, neither on the small
+/// panel or in a held app (`narrow`).
+fn stand_guide<'a, R: Pressed>(
+    guide: Option<(GuideKind, GuideDraw<'a, R>)>,
+    area_w: f32,
+    narrow: bool,
+) -> Option<(GuideKind, GuideDraw<'a, R>)> {
+    let (kind, draw) = guide.filter(|_| !narrow)?;
+    if kind == GuideKind::Pane && !crate::panes::holds_guide(area_w) {
+        return Some((GuideKind::Strip, draw));
+    }
+    Some((kind, draw))
+}
+
+/// Draws Guide in the box `at` in its form; the strip takes the presses of what it covers.
+fn draw_guide<R: Pressed>(
+    ui: &mut Ui<'_, R>,
+    guide: Option<(GuideKind, GuideDraw<'_, R>)>,
+    at: (f32, f32, f32, f32),
+) {
+    let Some((kind, draw)) = guide else {
+        return;
+    };
+    if kind == GuideKind::Strip {
+        let band = ui.rect(at.0, at.1, at.2, at.3);
+        ui.cover_presses(band);
+    }
+    draw(ui, kind, at);
+}
+
+/// The height the strip takes from the page area's foot; none for the pane.
+fn guide_strip_h(kind: GuideKind) -> f32 {
+    if kind == GuideKind::Strip {
+        GUIDE_STRIP_H
+    } else {
+        0.0
+    }
+}
+
 /// Draws the frame: the page's anchor, the page under the sheets, the sheets over it (each with
 /// its anchor, the lowest first), the keyboard, the note on show and the tooltip. A sheet's
 /// presses are the only ones taken: what is under it is frosted and its hits are cleared.
@@ -368,6 +456,7 @@ pub fn draw<'s, R: Pressed, O>(
     draw_over: impl Fn(&O, &mut Ui<'_, R>),
     note: Option<(&SnackbarModel<'s>, OnShow<R>)>,
     refused: Option<Refusal>,
+    guide: Option<(GuideKind, GuideDraw<'_, R>)>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     ui.set_page(page);
@@ -420,7 +509,10 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map_or(0.0, |_| status::busy_height(ui) + MENU_GAP);
     let top = if held { 0.0 } else { APP_BAR_H };
-    let page_h = (h - strip - kb_foot - bar_h - busy_h - top).max(0.0);
+    let guide = stand_guide(guide, area_w, ui.compact || held);
+    let pane = guide.filter(|(kind, _)| *kind == GuideKind::Pane);
+    let strip_h = guide.map_or(0.0, |(kind, _)| guide_strip_h(kind));
+    let page_h = (h - strip - kb_foot - bar_h - busy_h - strip_h - top).max(0.0);
 
     // The page, under the top app bar, which the page scrolls under, beside the rail or sidebar.
     let (ox, oy) = (ui.ox, ui.oy);
@@ -431,7 +523,10 @@ pub fn draw<'s, R: Pressed, O>(
     ui.c.push_clip(clip);
     ui.oy += top - if ui.compact { 0.0 } else { lift };
     ui.anchor(page);
+    ui.stand_guide(pane.is_some());
     body(ui);
+    ui.stand_guide(false);
+    draw_guide(ui, pane, crate::panes::guide_place((0.0, area_w, page_h)));
     ui.c.pop_clip();
     // A step flow drawn hands its Back and Cancel to the bar, and the mouse's forward button to
     // the step Back left (`docs/FLOW-CONTAINER.md` §2).
@@ -474,6 +569,15 @@ pub fn draw<'s, R: Pressed, O>(
         ui.oy = oy + strip;
         status::draw_busy(busy, ui, (MARGIN_COMPACT, y, area_w - 2.0 * MARGIN_COMPACT));
     }
+    // The strip stands over the foot of the page area, above the busy line and the navigation
+    // bar, and takes the presses of what it covers.
+    ui.oy = oy + strip;
+    let y = h - strip - kb_foot - bar_h - busy_h - strip_h;
+    draw_guide(
+        ui,
+        guide.filter(|(kind, _)| *kind == GuideKind::Strip),
+        (0.0, y, area_w, strip_h),
+    );
     ui.ox = ox;
     ui.oy = oy + strip;
     if let Some(back) = &frame.held {
@@ -493,7 +597,10 @@ pub fn draw<'s, R: Pressed, O>(
     // they stand there.
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
-    if !held {
+    if let (false, Some(head)) = (held, &frame.head) {
+        nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
+        nav::draw_head(head, ui, (nav::HEAD_Y, area_w));
+    } else if !held {
         nav::draw_top_less(bar, ui, area_w, taken);
     }
     if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
@@ -737,6 +844,7 @@ mod tests {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         }
     }
@@ -806,6 +914,7 @@ mod tests {
                 },
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );
@@ -886,6 +995,7 @@ mod tests {
                 },
                 None,
                 None,
+                None,
             );
         });
         let presses: Vec<P> = out.hits.iter().map(|h| h.press).collect();
@@ -911,6 +1021,7 @@ mod tests {
                 |ui| room = page_room(ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );
@@ -945,6 +1056,7 @@ mod tests {
                 |_, _| {},
                 None,
                 refused,
+                None,
             );
         });
         (ink_text_at(&c, "Not now"), out)
@@ -1014,6 +1126,7 @@ mod tests {
                 |_, _| {},
                 None,
                 Some(line),
+                None,
             );
         });
         let (_, y, _, _) = ink_text_at(&c, "Not now").expect("the reason is drawn");
@@ -1051,6 +1164,7 @@ mod tests {
                 |ui| room = page_room(ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );

@@ -172,6 +172,7 @@ Checking (`check_message`, `faraday/faraday-core/src/wallet.rs:~4388-4411`):
   malformed.
 - The index steppers' labels "-" and "+" (screens/message.rs:322, 331) and the signed message's file name `message-<last 6 characters of the address>.txt` (message.rs:511-514) are literals; the strings lint allows both (no letter; a file name with an extension).
 A change address can be signed when Sign a message is opened from an address check's find: a loaded key's account address on the change chain, or a single-key wallet's change address (`MessageAt` with `change` true, signed at its full path); Sign a message's own wallet and index choice signs only the receive chain, and no signing is offered for a multi-key wallet's address (faraday/faraday-core/src/address_find/look.rs:175-257, faraday/faraday-core/src/wallet.rs:4295-4385, faraday/faraday-core/src/state.rs:2039-2058).
+- Bound: Sign a message's step bodies are drawn only while its state is open.
 
 ## Domain calls
 
@@ -209,7 +210,6 @@ None.
   `check-page`.
 - The State and lock lines for `MessageState` and `MessageArea` were read
   from the code by the inventory, not by its earlier accounts.
-- `expect` at `faraday/faraday-core/src/screens/message.rs:~249` relies on
-  the dispatcher checking first.
+- Settled against the code at `d89dde5de`: the `expect` at `faraday/faraday-core/src/screens/message.rs:249` is not reachable. The dispatcher checks only the screen (`faraday/faraday-core/src/screens/mod.rs:724`); `message::draw` returns when the state is closed (`faraday/faraday-core/src/screens/message.rs:216-218`).
 - 38a890f28 also changes fonts and `faraday/faraday-core/src/scan_key.rs`;
   4598a2dca's other faults are Vanity and Units (see `tools`).

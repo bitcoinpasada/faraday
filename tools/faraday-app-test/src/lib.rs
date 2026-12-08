@@ -199,6 +199,10 @@ pub struct TestView {
     aezeed: Option<&'static str>,
     /// The SLIP-39 shares `with_slip39_set` has the session hold as Convert's source.
     slip39: Vec<&'static str>,
+    /// The codex32 strings of each set `with_codex32_key` loads a key from, after the passphrased.
+    codex32: Vec<Vec<&'static str>>,
+    /// The words and extension of each Electrum key `with_electrum_key` loads, after the codex32.
+    electrum: Vec<(&'static str, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -309,10 +313,13 @@ impl TestView {
                 offset_secs: 0,
                 set: false,
                 last_input_ms: 0,
+                prev_key_ms: 0,
             },
             seeds: Vec::new(),
             aezeed: None,
             slip39: Vec::new(),
+            codex32: Vec::new(),
+            electrum: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -387,6 +394,27 @@ impl TestView {
         self
     }
 
+    /// The key of these Electrum seed words and extension (`Keys::add_electrum`), as Add a key's
+    /// Electrum form loads it: its place is after the codex32 keys. Panics on words the keys
+    /// refuse.
+    #[must_use]
+    pub fn with_electrum_key(mut self, words: &'static str, extension: &'static str) -> Self {
+        self.electrum.push((words, extension));
+        self.rebuild_session();
+        self
+    }
+
+    /// The key these codex32 strings recover (exactly the set's threshold of them), loaded with
+    /// its set's facts as a set typed in on Add a key leaves it (`Keys::add_codex32`), one more
+    /// string made: its place is after the seeds, the passphrased keys and the codex32 keys added
+    /// before it. Panics on strings the keys refuse.
+    #[must_use]
+    pub fn with_codex32_key(mut self, strings: &[&'static str]) -> Self {
+        self.codex32.push(strings.to_vec());
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -403,6 +431,25 @@ impl TestView {
         for (i, pass) in &self.passphrased {
             keys.add_with_passphrase(test_compute(), *i, pass, "passphrased")
                 .expect("a test passphrase key");
+        }
+        for set in &self.codex32 {
+            let typed: Vec<faraday_bip::codex32::Codex32> = set
+                .iter()
+                .map(|s| faraday_bip::codex32::Codex32::parse(s).expect("a test string"))
+                .collect();
+            let more = u8::try_from(typed.len() + 1).expect("a test set's size");
+            let work = faraday_keys::WorkSet::given(
+                test_compute(),
+                &typed,
+                faraday_keys::Making::Rest(more),
+            )
+            .expect("a test set");
+            keys.add_codex32(test_compute(), &work, "codex32")
+                .expect("a test codex32 key");
+        }
+        for (words, extension) in &self.electrum {
+            keys.add_electrum(test_compute(), words, extension, "electrum")
+                .expect("a test Electrum key");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
@@ -911,6 +958,7 @@ impl TestView {
                     offset_secs: self.clock.offset_secs,
                     set: self.clock.set,
                     last_input_ms: self.clock.last_input_ms,
+                    prev_key_ms: self.clock.prev_key_ms,
                 },
                 running: &self.running,
                 started: self.started,
@@ -1264,6 +1312,30 @@ pub fn ink_text_at(
         faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => Some(i.rect),
         _ => None,
     })
+}
+
+/// What the ink record drew wholly inside the box (x, y, w, h): its lines of text and the number
+/// of icon glyphs.
+pub fn ink_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> (Vec<String>, usize) {
+    let mut texts = Vec::new();
+    let mut icons = 0;
+    for i in ink.map(|k| k.0.as_slice()).unwrap_or_default() {
+        let r = i.rect;
+        if r.x < x || r.y < y || r.x + r.w > x + w || r.y + r.h > y + h {
+            continue;
+        }
+        match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => {
+                texts.push(text.as_str().to_string())
+            }
+            faraday_draw::canvas::InkKind::Icon(_) => icons += 1,
+            _ => {}
+        }
+    }
+    (texts, icons)
 }
 
 /// Where the ink record drew the line of text `text`: x, y, width and height in pixels.

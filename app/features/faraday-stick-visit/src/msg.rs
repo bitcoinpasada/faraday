@@ -92,6 +92,13 @@ pub enum Msg {
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
+    /// The last stick went and what its pull loaded is counted: "Stick removed", with the keys
+    /// that loaded once it was out (`main`'s `sticks_changed_removed`). Sent by the parent, which
+    /// holds the loads the pull let go on.
+    Removed {
+        /// The keys the pull loaded.
+        keys: usize,
+    },
 }
 
 /// What the Inbox did with a file the visit put there.
@@ -141,8 +148,11 @@ pub enum Out {
     Pulled,
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
-    /// Delete files: the Delete sheet opens on this stick, nothing ticked.
-    DeleteFiles(StickId),
+    /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
+    /// the card's Delete files, the one file from its menu's Delete from the stick).
+    DeleteFiles(StickId, Vec<Text>),
+    /// The ⋮ of a file In Faraday: the parent opens that file's own menu.
+    FileMenu(FileId),
 }
 
 /// What a press on this feature's page sends.
@@ -170,8 +180,6 @@ pub enum Press {
     Cancel,
     /// Show this stick, by its place in the listing.
     Stick(u8),
-    /// A small panel's tab: the stick's (true), or In Faraday's.
-    Tab(bool),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
     /// Tick or untick the Inbox's file in this row.
@@ -182,4 +190,11 @@ pub enum Press {
     Lock,
     /// **Delete files** of the stick shown, drawn on its card while it is usable.
     DeleteFiles,
+    /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
+    FileMenu(FileId),
+    /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
+    /// place the listing has since given another file opens nothing).
+    Menu(u16, Text),
+    /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
+    DeleteOne,
 }

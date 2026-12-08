@@ -312,7 +312,30 @@ where
     /// the step takes nothing loaded. The flow declares; the fill builds the rows.
     fn pick<'s>(&'s self, at: Self::Step, view: &View<'s>, show: &Show<'s>)
         -> Option<PickDecl<'s, <Self as ShowFlow>::Press>> { None }
+    /// A notice over the card with its one action (Create's BIP-85 child seed notice, F166):
+    /// its head, text, action word and the flow's own press the action and closing it send. The
+    /// fill places it as the flow's dialog where Cancel's question does not stand.
+    fn notice_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
+    /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
+    /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
+    /// the wallet is held (`confirm::WalletConfirm::of`); the fill places the sheet (the keys,
+    /// the checksum, the compare line, Hold to add this wallet, error-toned where a key not of
+    /// its own spends it alone, and Cancel) as the flow's dialog where Cancel's question does
+    /// not stand. The flow refuses every other press while it stands.
+    fn confirm_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> { None }
 }
+
+/// In the presentation kernel (`vault_keys`). The open vaults' key rows: each key record of an
+/// open vault that the session does not hold, under its vault's name, the record's label (or
+/// "Seed") over its fingerprint. `rows` is the lookup a flow checks a press against; `blocks`
+/// draws them, each row as the flow's gate offers its own press for the fingerprint (its
+/// refusal, 03 A10): a row refused dimmed dims its vault's list. No screen lists an open vault's
+/// keys itself, nor builds the wallet confirmation sheet itself (`lint-layers` K9 rules i and j, 01 §6.4).
+pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow>;
+pub fn blocks<'s, A>(view: &View<'_>, s: &'static Strings,
+    offer: impl Fn(Fingerprint) -> Offered<A>) -> Vec<Block<'s, A>>;
 
 /// In the presentation kernel (`flow`). A step's pick as the flow declares it: the question,
 /// which kinds it takes and, for each item the fill hands it, what it takes; and its ways in.
@@ -393,7 +416,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on every one-column window and a full-width step |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
-| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism |
+| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism; else `ShowFlow::question()`, a question the flow waits on, as a basic dialog: its head, its line, its answers alike as text buttons, and its close beside it |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
 | `reach` | `StepFlow::REACH` with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
@@ -577,7 +600,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
                pointer: &'f Pointer<A>, ink: bool) -> Self;
     pub fn finish(self) -> FrameOut<A>;       // the runtime's only
     /// A child page draws here; its presses are lifted to this one's.
-    pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>));
+    pub fn within<B: Pressed, R>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>) -> R) -> R;
     /// A place a later Reveal or glide names (§8). Stable across frames.
     pub fn anchor(&mut self, id: Anchor);
     /// A layout fact an update reads (§7.3).
@@ -903,7 +926,10 @@ note reaches the runtime from the top state it came out of.
   is removed the feature sends `Fx::DropNotes(fingerprint)`: the notes that name it, the one up
   and those waiting, are withdrawn, and if the one up goes the next waiting comes up at once.
   Every other note keeps its turn: a key that is gone is no longer news. A refused press's
-  reason is not a note and is never in this queue (§12.6.2).
+  reason is not a note and is never in this queue (§12.6.2). An owner's answer refusing work
+  the gate let through is a note: the press was not refused, and what refuses it is known only
+  by doing the work (a vault with no room for a Save's record, memory short, the vault sealing
+  in a race with a lock, a silent payments record a loaded key contradicts).
 
 **Decision: notes are words at the root, from a queue the runtime keeps.** Reason: a note's
 timing is the runtime's clock (V18), and wording it in `present` keeps V8. Turned down: the
@@ -1111,13 +1137,15 @@ template says where (K8).
     and the product frame fills it (06 §4.4); with it come the open row's details, which the
     session pane organism draws from the session's own state and the container places in the
     tile's place. The page gives nothing for either.
-  - the page's own pane where it declares `Left::Own`: a `Content` (§12.3) the page's model holds
-    as data (a menu page's `MenuPageModel`), drawn by the content organism; a pane no plain block
+  - the page's own pane where it declares `Left::Own`: sections the page's model holds as data (a
+    menu page's `OwnPane`: tiles, a `Content` (§12.3) block, a child's content with its press
+    map), drawn by the template as it draws its tile's, and on one column under the tabs the
+    template draws; a pane no plain block
     draws (Check an address' viewfinder, the backup board's list) is a `Block::Part` of its
     organism. Never a closure.
-  - Guide's pane beside a page: a `Content` the Guide feature presents (its pages a `Block::Part`
-    of the guide organism) and the product frame fills in while Guide stands as a pane, as it
-    fills the session pane; the page gives nothing.
+  - Guide's pane beside a page: the Guide feature's model, which the product frame gives to
+    `ScreenModel::guide` while Guide stands as the pane or the strip; the screen template draws
+    it and the page gives nothing.
   - the tile's content, `on_placed` and the tile's scroll, and the tile's foot (data the menu
     page takes from its `PairTile`).
 
@@ -1127,11 +1155,14 @@ template says where (K8).
   It owns where the pair stands, the stack under This session's card, the level ends and the
   dividers; a change of page is the runtime's (§8.3). It reports
   `Laid::Placed` where the model asks (§7.3).
+  Built (`screen.rs`, `panes.rs`, `faraday-guide-sheet`): Guide beside the page. `ScreenModel::guide` (`faraday-present`) holds the Guide feature's model through `GuideDrawn`; the screen template stands it as the pane at `panes::guide_place` where the page area holds a flow's pair at its narrowest and the pane (`guide_fit`, 1536 dp of window beside the sidebar), else as the strip `GUIDE_STRIP_H` tall at the window's foot (`GuideKind`), and tells the page through `Ui::stand_guide`, which the pane container (`draw_with`) and the step-flow template read, so the pair stands left of the pane's room: the left pane stays and the card ends left of the pane where that leaves `FLOW_CARD_MIN`, else the pair moves left only as far as the pane needs (a card at the navigation's edge narrows). The ? on the bar (`guide_tool`) carries the window's room (`Opens`), and a page that keeps the supporting pane's place for its own (the backup flow's board) sends `place_free: false`, so Guide is the sheet there. The strip opens the sheet over the page (`Press::Expand`), Done returns to it, and its close puts Guide away. The small panel has the sheet.
+  **Open:** Guide beside the page follows no change of page, step or window yet: nothing sends `Msg::Follow` from the root, so the pane shows the page it was opened at and a window resized across 1536 dp keeps the form it opened in; the ? names a destination's page of the guide, not the page's or the step's own section; Make codex32 shares' dice column does not yet send `place_free: false`; the pair does not slide as the pane comes or goes.
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; what fills the panes comes in `Parts`, not in `Panes`.
-  **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane, Guide's pane and the tile's foot as closures (`OwnPane`, `GuidePane`, `FootPane`, `panes.rs:81-85`), and the menu page passes on a closure the page gives (`MenuPageModel::with_own`, `OwnFn`, `kit/faraday-templates/src/menu_page.rs:306`, `:367`); no page gives a `Content` as its own pane, and Files declares `Left::Own` with no pane (`app/composites/faraday-files-area/src/present.rs:20`). Guide's pane beside a page is not built: nothing fills `Parts::guide`.
-  **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`) and Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`). The details go with the session pane's model the frame fills, and those calls go.
+  **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane and the tile's foot as closures (`OwnPane`, `FootPane`), and a menu page declares its own pane as data (`MenuPageModel::with_own`, `menu_page::OwnPane`: its sections), from which the template makes the closure; Files is the one page that declares one (`Left::Own`, `app/composites/faraday-files-area/src/present.rs`). Guide's pane is not in `Parts`: the screen template draws it (below).
+  **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`.
-  **Open:** the session pane organism's compact mode, the small panel's and the phone's one tinted box of what is loaded (`main`'s `compact_rows`): its rows, the lead, then as many key rows as the room holds, scrolling within itself where it takes the room. It is the organism's, filled by the session owner and placed by the menu-page template above the search row; Home declares nothing about it but its `Left::Session(Mode::Home)`. Today the menu-page template holds the box itself (`menu_page::Body::Box`, `RowsBox`, `menu_page.rs:70`, `:75`), with session rows a page would fill, and nothing fills it.
+  Built (`session_pane.rs`, `lead.rs`, `menu_page.rs`): the session pane organism's compact mode, the small panel's and the phone's one tinted box of what is loaded (`SessionPaneModel::compact`, `draw_compact`): the session owner fills its rows (the files line, each wallet that needs something, Backups, the keys no wallet uses with Make a wallet, All keys) from the same state as the card, and the menu-page template places it, above the search row on the phone and under the head on the Pi, where the page's panes say `Left::Session(Mode::Home)`; the lead is Home's, one row (`Block::Lead`) the template places under the box, and the box holds no lead.
+  **Open:** the session pane organism's compact mode, its first rows, the flows in progress with Resume (from the flows' `begun()`), and the jobs the lead and the Waiting rows read that their owners hold nothing for on next yet (a write after nothing was loaded, a locked vault file with Unlock, a vault changed since written, an import put off, a spend under way, a stick waiting, an Outbox file's share button).
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.
   Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), each of a kind (`Stays`): `Closed`, a × and nothing else closes it (the keyboards held); `Escaped`, a × and Back or Escape close it before any sheet, dialog or menu, its close recorded after every layer so it is the top layer's (V29; while it shows, Up and Down do not move an open menu's focus and the mouse's Forward button does nothing) (the list of what was plugged in at start); `Warns`, no ×, in the warning-container pair ("Remove the stick to keep working"); they stand from the foot up as the start-up list, the keyboards held, the stick's warning. Also built: the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (a closure today, the first Open line above) (a typed search's results stand in the tile beside the page's pane: every menu page declares its panes). Not built: `drop_edge` (Demo's drop target).
 - **The step-flow template** (`docs/FLOW-CONTAINER.md` on `main`, `features/flow-container.md`):
@@ -1301,9 +1332,10 @@ is built and finds none on a screen the walk does not reach.
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
+| The wallet confirmation sheet (F254, F132) and the open vaults' key rows (WALLETS §14) | `faraday-present`'s `confirm` (placed by the step-flow fill as the flow's dialog) and `vault_keys` | `ShowFlow::confirm_line`; for the rows, each row's press as the flow's gate offers it | `lint-layers` K9 rules i (the sheet's hold named outside `faraday-present`) and j (`.vault_keys()` read outside it), ceilings per crate in `tools/lint-layers-k9.json` (01 §6.4) | Make a new wallet; not Core import's sheet, Spend's register offer or Convert's key list |
 | The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand, and its own pane as a `Content` where it declares `Left::Own` | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside; `Parts` is the templates' own and takes no closure | the declaration on Home, Tools, Check, Files, Wallets and Settings; not the `Content` (§12.4) |
-| Guide's pane beside a page | the Guide feature presents it, the product frame fills it as it fills the session pane, the pane container places it | nothing | no `with_*` call of a template's model takes it: only the frame's fill does | no |
-| The session pane, and on the small panel and the phone its compact mode, one tinted box of what is loaded | the session owner presents it; the product frame fills it; the session pane organism draws every mode | nothing but `Left::Session(mode)` | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | on every page that declares its panes; the frame fills it; not the compact mode (§12.4) |
+| Guide's pane beside a page | the Guide feature presents it, the product frame gives it to `ScreenModel::guide`, the screen template places it (`panes::guide_place`) and the pane container and the flow template stand the page left of it | nothing | no `with_*` call of a template's model takes it, and `Parts` has no closure for it | no |
+| The session pane, and on the small panel and the phone its compact mode, one tinted box of what is loaded | the session owner presents it; the product frame fills it; the session pane organism draws every mode | nothing but `Left::Session(mode)` | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | on every page that declares its panes; the frame fills it; the compact mode is built (§12.4) |
 | A session row's details | the session pane organism, from the session's own state; the open row kept by the frame; the pane container places them in the tile's place | nothing | no page's model has a field for them; `RowDetailsModel` built only by the session owner | the organism; not their path (they still come through the page's `MenuPageModel`, §12.4) |
 | A page's drawing | the screen template: one template call for every page | its model, a template's | `Page` has no `draw` (§2); a `lint-layers` ratchet counts the pages that still define it | no |
 | Destination badges | the product frame, from the session and the flows' `begun()` | nothing | the navigation's model is the frame's alone | no |
@@ -1446,10 +1478,9 @@ which the composite routes by and every feature draws by.
   pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
-  name, not Spend. Check a signer and Nonce check open Decode's landing, so `wired` says false for
-  both. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the press of
-  Restore's open slot (Add a key) is drawn and not pressable, and the backup flow's Lock and write
-  card is the flow container's Continue.
+  name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
+  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
+  Lock and write card is the flow container's Continue.
 
 #### 12.6.5 Back over a sheet
 
@@ -1702,9 +1733,10 @@ How `main`'s cases land (inventory file in brackets):
   and the address list are `Derived` on Explore's state, keyed by the key's handle, path, script,
   network and the session's `Edits`, and by the account and the count derived; worked out on the
   press and on `Notice::Shared`. A private key it shows is the wiping field above.
-- **Silent payments** (`silent-payments.md`): what the page shows of its key (two derivations and
-  an address) is `Derived`, keyed by the key's handle, label, wallet, record, the session's
-  `Edits` and the network.
+- **Silent payments** (`silent-payments.md`): what the page shows of its key (two derivations, an
+  address and the DNS record made of it) is `Derived`, keyed by the key's handle, label, wallet,
+  record, the loaded keys, whether the key waits for its backup, the network and the typed DNS
+  name and domain.
 - **Restore** (`restore-wallet.md`): the pool of shares and its merge are `Derived` by the chosen
   shares, the session's and the vaults' `Edits`.
 - **`public_qr`** (`public-files.md`, `scanner-qr.md`): each public file's codes are `Derived` by

@@ -50,8 +50,8 @@ pub fn bare_xprv(text: &str) -> bool {
     !t.is_empty() && !t.contains(|c: char| c.is_whitespace() || matches!(c, '(' | '[' | ']' | '/'))
 }
 
-/// Costs what [`secret_kind`] costs but the paperkey's CRC. The secret kind a code's text is, if
-/// it is one.
+/// Costs what [`secret_kind`] costs but the paperkey's CRC, and an HMAC-SHA512 for English words
+/// whose BIP-39 checksum fails. The secret kind a code's text is, if it is one.
 pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
     let t = text.trim();
     if t.is_empty() {
@@ -83,8 +83,14 @@ pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
         }
         // 24 words whose BIP-39 checksum fails may be an aezeed, which has its own
         // (`docs/SCANNING.md` §4.2).
-        return Some(if is_aezeed(&words) {
-            Kind::Aezeed
+        if is_aezeed(&words) {
+            return Some(Kind::Aezeed);
+        }
+        // 12 English words whose BIP-39 checksum fails may be an Electrum seed: Add a key's own
+        // Scan opens its form with them in, every other scanner names them
+        // (`docs/KEY-FORMS.md` §8.1).
+        return Some(if lang == Language::English && is_electrum(&words) {
+            Kind::ElectrumSeed
         } else {
             Kind::BadChecksum
         });
@@ -115,6 +121,20 @@ pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
         });
     }
     None
+}
+
+/// A lookup per word and an HMAC-SHA512. Whether the words are a standard or segwit Electrum
+/// seed of a count Electrum's form takes, each word as the English list spells it in any case.
+fn is_electrum(words: &[&str]) -> bool {
+    use faraday_bip::electrum;
+    if !electrum::WORD_COUNTS
+        .iter()
+        .any(|&n| usize::from(n) == words.len())
+    {
+        return false;
+    }
+    let joined = Text::lowercase(&Text::joined(words, " "));
+    electrum::sentence(&joined).is_some_and(|s| electrum::seed_type(s.as_str()).is_ok())
 }
 
 /// A lookup per word and a CRC-32C over 29 bytes. Whether the words are an LND aezeed: 24 words

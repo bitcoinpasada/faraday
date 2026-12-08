@@ -8,6 +8,14 @@ use crate::codex32::Codex;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 use crate::{From, Out};
 
+/// The longest place name, in bytes.
+const NAME_MOST: usize = 40;
+
+/// Whether a vault is open: a place's name is typed only while one is, to be kept in it.
+pub(crate) fn vault_open(view: &View<'_>) -> bool {
+    view.vaults.open().ids().next().is_some()
+}
+
 /// What a backup under way holds that a lock loses and that is no secret: it is "something a
 /// lock loses" (`Holds::session`) from its first change until the lock, and a lock puts back
 /// what it started as.
@@ -130,6 +138,9 @@ pub struct BackUp {
     /// writes empty names over kept ones.
     #[lock(session)]
     names: Lost<Vec<String>>,
+    /// The place whose name is being typed, and its field.
+    #[lock(session)]
+    naming: Lost<Option<(usize, faraday_text_field::State)>>,
     /// A vault holds this backup's plan, saved at Make the checklist: later changes to it are
     /// saved too, as `main` saved them.
     #[lock(session)]
@@ -166,6 +177,9 @@ pub struct BackUp {
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
+    /// The Krux code items: the codes made and the open item's passphrases, wiped at a lock.
+    #[lock(typed)]
+    kef: crate::kef::Kef,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -198,6 +212,7 @@ impl BackUp {
     /// The codex32 strings made or typed back are wiped (the page is left, A13).
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
+        self.kef.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -216,6 +231,7 @@ impl BackUp {
             board: Lost::new(BoardState::default),
             other_order: Lost::new(|| false),
             names: Lost::new(Vec::new),
+            naming: Lost::new(|| None),
             saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
             edits: Lost::new(Vec::new),
@@ -226,6 +242,7 @@ impl BackUp {
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
             codex: Codex::default(),
+            kef: crate::kef::Kef::default(),
         }
     }
 
@@ -246,6 +263,50 @@ impl BackUp {
 
     pub(crate) fn set_other_order(&mut self, on: bool) {
         self.other_order.set(on);
+    }
+
+    /// Where the places' names can be typed, and the field of the one being typed.
+    pub(crate) fn naming<'s>(&'s self, view: &View<'_>) -> crate::board::screen::Naming<'s> {
+        crate::board::screen::Naming {
+            open: vault_open(view),
+            field: self.naming.as_ref().map(|(p, f)| (*p, f)),
+        }
+    }
+
+    /// The field of the name being typed, with its place.
+    pub(crate) fn naming_mut(&mut self) -> Option<&mut (usize, faraday_text_field::State)> {
+        self.naming.as_mut()
+    }
+
+    /// The place's name is typed: its field holds the name it has.
+    pub(crate) fn name_open(&mut self, p: usize, cx: &Ctx<'_>) {
+        use faraday_text_field::{Msg, Rules, State, update};
+        let now = self.names.get(p).cloned().unwrap_or_default();
+        let mut field = State::new(Rules {
+            most: Some(NAME_MOST),
+            ..Rules::any()
+        });
+        let _ = update(
+            &mut field,
+            Msg::Fill(faraday_text::secret::SecretText::of(&now)),
+            cx,
+        );
+        self.naming.set(Some((p, field)));
+    }
+
+    /// The name typing is over: with `keep`, the typed name is the place's.
+    pub(crate) fn name_close(&mut self, keep: bool) {
+        let Some((p, field)) = self.naming.take() else {
+            return;
+        };
+        if keep {
+            let mut names = self.names.to_vec();
+            if names.len() <= p {
+                names.resize(p + 1, String::new());
+            }
+            names[p] = field.read(0).text().trim().to_owned();
+            self.names.set(names);
+        }
     }
 
     /// The places' names the saved plan kept.
@@ -462,6 +523,7 @@ impl BackUp {
         if *self.open != item {
             self.codex.put_away();
         }
+        self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
     }
 
@@ -667,6 +729,14 @@ impl BackUp {
 
     pub(crate) fn codex_mut(&mut self) -> &mut Codex {
         &mut self.codex
+    }
+
+    pub(crate) fn kef(&self) -> &crate::kef::Kef {
+        &self.kef
+    }
+
+    pub(crate) fn kef_mut(&mut self) -> &mut crate::kef::Kef {
+        &mut self.kef
     }
 
     /// The codex32 item whose card is open, by its seed.

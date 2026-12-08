@@ -1,7 +1,7 @@
 use faraday_organisms::Ui;
 use faraday_templates::{flow, menu_page};
 
-use crate::{Model, Press, SCROLL, VaultList};
+use crate::{Model, Press, VaultList};
 
 impl faraday_present::Page for VaultList {
     type Press = Press;
@@ -10,7 +10,7 @@ impl faraday_present::Page for VaultList {
     /// presses lifted into the list's.
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         match model {
-            Model::List(content) => menu_page::draw_content(content, ui, SCROLL),
+            Model::List(page, _) => menu_page::draw(page, ui),
             Model::Create(m) => ui.within(Press::Flow, |ui| flow::draw(m, ui)),
         }
     }

@@ -22,6 +22,11 @@ pub struct DeviceApp {
     /// (04 §12.6.7, K20); it is put away by leaving that page.
     #[lock(session)]
     keyboard_up: KeyboardUp,
+    /// The flow page a stick's visit left for Files, shown again when the stick is pulled with
+    /// Files still shown (FLOWS, "Pulling the stick"); forgotten when Files is left. A lock
+    /// builds the app again without it.
+    #[lock(public)]
+    after_visit: Option<Page>,
 }
 
 /// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
@@ -79,6 +84,29 @@ impl DeviceApp {
             osk_symbols: false,
             open_row: OpenRow::default(),
             keyboard_up: KeyboardUp::default(),
+            after_visit: None,
+        }
+    }
+
+    /// A stick's visit leaves `shown` for Files: a flow page is kept to go back to. A visit that
+    /// comes while Files is already shown (a second stick) keeps what was kept.
+    pub(crate) fn visit_from(&mut self, shown: Page) {
+        if shown != Page::Device(faraday_device::Page::FILES) {
+            self.after_visit =
+                Some(shown).filter(|p| matches!(p, Page::Device(d) if d.returns_after_visit()));
+        }
+    }
+
+    /// The page kept at the visit, taken: none once Files has been left.
+    pub(crate) fn take_after_visit(&mut self) -> Option<Page> {
+        self.after_visit.take()
+    }
+
+    /// Files is no longer shown: the page kept at the visit is forgotten (`main`'s
+    /// `leave_visit_return`).
+    pub(crate) fn forget_after_visit(&mut self) {
+        if self.frame.nav().shown() != Page::Device(faraday_device::Page::FILES) {
+            self.after_visit = None;
         }
     }
 

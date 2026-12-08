@@ -5,7 +5,7 @@ use faraday_app_test::{TestView, hits_of};
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Feature, route};
 use faraday_port::storage::{StickId, StickInfo, StickMake};
-use faraday_present::{Page, Present};
+use faraday_present::Present;
 use faraday_text::Text;
 
 use crate::state::{NameTaken, Sheet, Taken};
@@ -41,11 +41,21 @@ fn arrived(view: &TestView) -> State {
     state
 }
 
-/// The presses of the top layer drawn, at this size.
+/// The presses of the top layer drawn, at this size: the sheet on show, else the two cards one
+/// under the other, as the Files page stands them on a small panel.
 fn drawn(state: &State, view: &TestView, size: (u16, u16)) -> Vec<Press> {
     view.showing(|v, show| {
-        let model = StickVisit::present(state, v, show);
-        let hits = hits_of(size, |ui| StickVisit::draw(&model, ui));
+        let sheet = crate::sheet(state, v, show);
+        let (faraday, stick) = StickVisit::present(state, v, show).into_cards();
+        let hits = hits_of(size, |ui| {
+            let w = f32::from(size.0);
+            if let Some((_, dialog)) = &sheet {
+                faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, f32::from(size.1)));
+            } else {
+                let y = faraday_organisms::content::draw(&faraday, ui, (0.0, 0.0, w));
+                faraday_organisms::content::draw(&stick, ui, (0.0, y, w));
+            }
+        });
         let top = hits.iter().map(|h| h.layer).max().unwrap_or(0);
         hits.into_iter()
             .filter(|h| h.layer == top)
@@ -54,7 +64,14 @@ fn drawn(state: &State, view: &TestView, size: (u16, u16)) -> Vec<Press> {
     })
 }
 
-type Snap = (Vec<Text>, Vec<Text>, Vec<Text>, usize, bool, Option<Sheet>);
+type Snap = (
+    Vec<Text>,
+    Vec<Text>,
+    Vec<Text>,
+    usize,
+    Option<(StickId, Text)>,
+    Option<Sheet>,
+);
 
 fn snap(s: &State) -> Snap {
     (
@@ -62,12 +79,12 @@ fn snap(s: &State) -> Snap {
         s.inn.clone(),
         s.from_inbox.clone(),
         s.shown,
-        s.tab_stick,
+        s.menu.clone(),
         s.sheet,
     )
 }
 
-/// Invariant: Every control the visit's page draws, on a wide panel and a small one, does what its label says: it changes what is ticked, the stick or tab shown or the sheet, or it asks the session or the disk process.
+/// Invariant: Every control the visit's two cards draw, on a wide panel and a small one, does what its label says: it changes what is ticked, the stick shown, the menu or the sheet, or it asks the session or the disk process.
 /// Regression: A button was drawn whose press the feature ignored, so a tap did nothing.
 /// Owner: app
 #[test]
@@ -189,10 +206,11 @@ fn outbox_rows(state: &State, view: &TestView) -> Vec<(String, String, bool)> {
             .0
             .iter()
             .filter_map(|b| match b {
-                faraday_organisms::content::Block::Rows(rows) => Some(rows),
+                faraday_organisms::content::Block::MoreRows(rows) => Some(rows),
                 _ => None,
             })
             .flatten()
+            .map(|r| &r.row)
             .map(|r| {
                 (
                     r.headline.as_str().to_owned(),

@@ -26,6 +26,10 @@
 //! Its words are lowercase ASCII, four to eight letters, each identified
 //! by its first four.
 //!
+//! `electrum_old` is the 1626-word list of Electrum's pre-2.0 seeds, from
+//! Electrum's `old_mnemonic.py`: Faraday reads no such seed, and the list
+//! only tells one apart so it is refused (`crate::electrum`).
+//!
 //! `readings` is generated from the Unicode Han Database and holds every
 //! Mandarin reading of every character in the two Chinese lists, which is
 //! what the pinyin and 注音 keyboards look words up by.
@@ -33,6 +37,7 @@
 pub mod chinese_simplified;
 pub mod chinese_traditional;
 pub mod czech;
+pub mod electrum_old;
 pub mod english;
 pub mod french;
 pub mod italian;

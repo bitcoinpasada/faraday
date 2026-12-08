@@ -137,6 +137,8 @@ pub enum Out {
     /// "TOTP codes": the codes screen, from the entries list or an entry's page. It asks the
     /// device check itself.
     OpenCodes,
+    /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
+    RestoreGpg,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]
@@ -234,6 +236,8 @@ pub enum Press {
     Add,
     /// Add an item of this kind (an index of the kinds), as the empty vault's buttons do.
     AddKind(usize),
+    /// **Restore from a paperkey**, under the GPG keys: the sheet of Files' public keys.
+    RestoreGpg,
     /// Edit the entry or note shown.
     Edit,
     /// Rename the vault.

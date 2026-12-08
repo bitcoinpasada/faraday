@@ -97,8 +97,15 @@ impl crate::lock::AtLock for Waiting {
 pub enum ScanFor {
     /// A PSBT to sign.
     Psbt,
+    /// Check a signer's Sent card: a PSBT or a finished transaction.
+    CheckSent,
+    /// Check a signer's Returned card: a PSBT or a finished transaction.
+    CheckReturned,
     /// The scan was opened for a key.
     Key,
+    /// Add a key's own Scan: what a key scan takes, and Electrum's seed words, which open its
+    /// Electrum form (`docs/KEY-FORMS.md` §8.1).
+    AddKey,
     /// The scan was opened for a wallet.
     Wallet,
     /// The scan was opened for an address.

@@ -72,6 +72,8 @@ pub struct Fixtures {
     usb: Vec<UsbDevice>,
     /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
     randomness: Option<[u8; 32]>,
+    /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
+    unreadable: bool,
 }
 
 impl Fixtures {
@@ -142,6 +144,7 @@ impl Fixtures {
             watching: false,
             usb: Vec::new(),
             randomness: None,
+            unreadable: false,
         }
     }
 
@@ -231,12 +234,23 @@ impl Fixtures {
             (1280, 800)
         };
         let (width, height, dpi) = self.size.unwrap_or((width, height, 96));
+        // The device shell offers Rotation on the panels of `docs/ORIENTATION.md` §10, at either
+        // turn; the panel is landscape natively. Faraday Demo and the Starter never offer it.
+        let panel = matches!(
+            (width.max(height), width.min(height), dpi),
+            (1024, 600, 170) | (1280, 800, 150)
+        );
         Display {
             width,
             height,
             dpi,
-            orientation: Orientation::Landscape,
-            rotation_offered: None,
+            orientation: if width >= height {
+                Orientation::Landscape
+            } else {
+                Orientation::Portrait
+            },
+            rotation_offered: (self.product == Product::Device && panel)
+                .then_some(Orientation::Landscape),
             external: self.external,
             preview: None,
         }
@@ -298,8 +312,9 @@ impl Fixtures {
             .filter(|s| s.attached)
             .map(Stick::info)
             .collect();
-        self.events
-            .push_back(Event::Sticks(SticksFact::Attached(!attached.is_empty())));
+        self.events.push_back(Event::Sticks(SticksFact::Attached(
+            !attached.is_empty() || self.unreadable,
+        )));
         self.events
             .push_back(Event::Sticks(SticksFact::Listed(attached)));
     }
@@ -340,6 +355,11 @@ impl Fixtures {
                         self.listed();
                         return self.events.pop_front();
                     }
+                }
+                Scripted::Unreadable(attached) => {
+                    self.unreadable = attached;
+                    self.listed();
+                    return self.events.pop_front();
                 }
                 Scripted::Wait(ms) => {
                     self.now_ms += ms;
@@ -513,7 +533,8 @@ impl Stick {
         StickInfo {
             id: self.id.clone(),
             label: self.id.0.clone(),
-            boot: false,
+            // A kit folder named `boot` is the stick the computer started from.
+            boot: self.id.0.as_str() == "boot",
             serial: None,
             files: self
                 .files
@@ -612,6 +633,15 @@ impl Adapters for Fixtures {
                         }
                         self.listed();
                     }
+                    // A turn the shell offers: the frame's sides swap and the display is told.
+                    Order::Turn(chosen) => {
+                        let shown = self.display();
+                        if shown.rotation_offered.is_some() && shown.orientation != *chosen {
+                            self.size = Some((shown.height, shown.width, shown.dpi));
+                            let display = self.display();
+                            self.events.push_back(Event::Display(display));
+                        }
+                    }
                     Order::Exit(Exit::End) => self.ended = true,
                     // Every `true` is a check told nothing: the first look tells the list.
                     Order::WatchDevices(on) => {
@@ -652,6 +682,9 @@ pub enum Scripted {
     Text(Text),
     /// A stick plugged in or pulled out.
     Stick(StickId, bool),
+    /// A stick the disk process cannot list (one with no file system it reads) plugged in or
+    /// pulled out: the kernel shows storage attached, and nothing more is listed.
+    Unreadable(bool),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
     /// The USB devices attached now, told while the device check watches.

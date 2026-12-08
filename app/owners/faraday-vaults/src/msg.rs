@@ -59,6 +59,12 @@ pub enum Msg {
     ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
+    /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
+    /// it was marked with, into the one open vault.
+    SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),
+    /// Save under a wallet's row of Vaults' pane: the session wallet, by its handle, into the one
+    /// open vault.
+    SaveWallet(faraday_kernel::WalletId),
     /// A vault Unlock opened, to be kept.
     #[withheld]
     Opened(Box<faraday_vault_unlock::Opened>),
@@ -72,6 +78,9 @@ pub enum Msg {
     /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
     #[withheld]
     Codes,
+    /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
+    /// with the name each open vault shows.
+    RestoreGpg,
     /// A row of the codes screen opened: the entry, in its vault, on its own page.
     #[withheld]
     OpenEntry(faraday_keys::vault::VaultId, usize),

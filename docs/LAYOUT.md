@@ -266,11 +266,15 @@ entry, the backup board) takes no pane for Your choices (§6).
 
 ## 6. The supporting pane
 
-On extra-large, Guide opens as a pane at the right, `SUPPORT_PANE`
+From 1536 dp of window, Guide opens as a pane at the right, `SUPPORT_PANE`
 (400 dp) wide, beside the page it explains, instead of the Guide
 sheet over it; it follows the page's steps as the person moves on,
-stays open across pages and flows, and its close button puts it away. Below extra-large, Guide stays the
-sheet it is today.
+stays open across pages and flows, and its close button puts it away. On the wide layout below that
+(the rail's and the sidebar's windows too narrow for the pane) Guide opens as a strip
+at the window's foot, `GUIDE_STRIP_H` tall, naming the page on show, which opens
+the whole guide as the sheet over the page when it is pressed and has its own
+close button; Done on the sheet returns to the strip. The small panel and the
+phone have the sheet.
 
 A supporting pane holds its place (owner, 2026-10-24): it does not
 scroll with the page, which scrolls beside it, and a pane taller than
@@ -286,12 +290,12 @@ and for Guide (`screens/guide_pane.rs`). The "Demo only" card that stood here is
 Faraday Demo's host strip now, outside the app (F118,
 `docs/DESKTOP-HOST.md`).
 
-Guide's pane, from 1600 dp: the ? and the
+Guide's pane, from 1536 dp of window (the page area beside the sidebar holds a flow's pair at its narrowest and the pane): the ? and the
 bar's Cryptography, open it beside the page, so nothing of the page is
 under it and the page takes presses as before. A pair (a menu page's,
 Files', Wallets', Vaults', and Check an address's, Explore's and
-Lightning's where they stand as one) is placed in the whole room and
-moves left only as far as the pane needs; Tools' and Check's wide tile
+Lightning's where they stand as one) is placed in the whole room, its
+left pane staying and its card ending left of the pane's room where that leaves the card `FLOW_CARD_MIN`, else moving left only as far as the pane needs; Tools' and Check's wide tile
 takes its narrower form where it does not fit beside the pane. A stacked
 or one-column page is laid out in the room left of the pane. That is so in
 the Centred and Full height looks; in Fill the window (F341) Guide's pane is
@@ -336,7 +340,7 @@ the top app bar's Your choices button opens (`docs/DESIGN.md` §4.1). On
 the wide layout the card and Your choices stand as one unit, centred in the
 room beside the navigation (Centred and Full height; Fill the window places
 it as §5 says, F341), and Guide's pane stands at the window's right
-beside the unit, which moves left only as far as it needs, when the room
+beside the unit, whose left pane stays and whose card ends left of the pane's room where that leaves `FLOW_CARD_MIN`, else the unit moves left only as far as it needs, when the room
 holds both (the unit's narrowest, 560 dp for the card and 240 for Your
 choices, and the pane: 1536 dp of window); below that Guide is the sheet.
 Your choices scrolls within its pane, by one
@@ -511,7 +515,7 @@ each at the text size the person's system asks for.
   On a low window that is not compact (the 7-inch panel, 1024 × 600),
   a note, `BODY_S` regular or monospaced, is set one step up, as
   `BODY_M` in the same face: `Ui::stepped`, which every `_as` method
-  applies (`Ui::note_up`, from `Faraday::note_up`). The compact panels
+  applies (`Ui::note_up`, set by `Ui::size_class`). The compact panels
   and every taller window keep `BODY_S`.
 
 ## 9. Tokens

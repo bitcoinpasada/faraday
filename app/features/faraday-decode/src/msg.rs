@@ -3,7 +3,7 @@ use faraday_port::event::Key;
 use faraday_present::{PressOf, Pressed};
 use faraday_text::secret::SecretText;
 
-use crate::{DecodeFlow, DecodeOwn, DecodeStep};
+use crate::{DecodeFlow, DecodeOwn, DecodeStep, SignerFlow, SignerOwn, SignerStep};
 
 /// What the feature is told: its flow's messages.
 #[derive(Message)]
@@ -12,6 +12,9 @@ pub enum Msg {
     /// fill may be a mistyped secret.
     #[withheld]
     Flow(FlowMsg<DecodeStep, DecodeOwn>),
+    /// A message of Check a signer's flow. Withheld whole: a file's bytes and a scan's text.
+    #[withheld]
+    Signer(FlowMsg<SignerStep, SignerOwn>),
 }
 
 impl Msg {
@@ -33,6 +36,30 @@ impl Msg {
     #[must_use]
     pub fn scanned(text: SecretText) -> Msg {
         Msg::Flow(FlowMsg::Own(DecodeOwn::Scanned(text)))
+    }
+
+    /// Check a signer opens: a kept flow as it was, else on the default pair Files holds.
+    #[must_use]
+    pub fn signer_open() -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::Open))
+    }
+
+    /// Files' ⋮ **Check a signer**: the flow opens afresh with this file as Returned.
+    #[must_use]
+    pub fn signer_file(id: FileId) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::File(id)))
+    }
+
+    /// A scan's answer for Check a signer's card that asked.
+    #[must_use]
+    pub fn signer_scanned(text: SecretText) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::Scanned(text)))
+    }
+
+    /// A scan's answer for Check a signer's card that asked, as a binary PSBT's bytes.
+    #[must_use]
+    pub fn signer_scanned_code(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::ScannedCode(code)))
     }
 
     /// A scan's answer that is no UTF-8 (a binary PSBT), read as a PSBT.
@@ -61,8 +88,19 @@ pub enum Out {
     Scan(ScanFor),
     /// Open Files, where a transaction is brought in.
     Files,
+    /// Load a wallet, from a transaction taken apart while none is loaded: Restore opens.
+    LoadWallet,
     /// The flow ended.
     Leave(Ending),
+    /// Check a signer's Result asks for a key by its fingerprint: **Load the seed** on a key that
+    /// signed (`seed`), whose seed must make that fingerprint, or **Load {fp}** on a key only the
+    /// fee bump names, which any form of the key answers (`docs/SIGNER-CHECK.md` §12, §11.5).
+    LoadKey {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed, checked against the fingerprint.
+        seed: bool,
+    },
 }
 
 impl From<Ending> for Out {
@@ -71,8 +109,17 @@ impl From<Ending> for Out {
     }
 }
 
-/// What a press on this feature's page sends: the flow's.
+/// What a press on Decode's page sends: the flow's.
 pub type Press = PressOf<DecodeFlow>;
+
+/// What a press on Check a signer's page sends: its flow's.
+pub type SignerOf = PressOf<SignerFlow>;
+
+impl From<SignerOf> for Msg {
+    fn from(press: SignerOf) -> Msg {
+        Msg::Signer(press.into())
+    }
+}
 
 /// What a press on Decode's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
@@ -93,6 +140,8 @@ pub enum DecodePress {
     Scan,
     /// Open Files.
     Files,
+    /// Load a wallet.
+    LoadWallet,
 }
 
 impl From<DecodePress> for DecodeOwn {
@@ -106,6 +155,7 @@ impl From<DecodePress> for DecodeOwn {
             DecodePress::File(id) => DecodeOwn::File(id),
             DecodePress::Scan => DecodeOwn::Scan,
             DecodePress::Files => DecodeOwn::Files,
+            DecodePress::LoadWallet => DecodeOwn::LoadWallet,
         }
     }
 }

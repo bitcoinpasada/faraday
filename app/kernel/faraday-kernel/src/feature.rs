@@ -214,6 +214,11 @@ pub enum Top {
     /// text is dropped, and wiped. Withheld: the text is a secret.
     #[withheld]
     SecretCode(CodeTitle, ScanText),
+    /// The vault owner offers a secret it made to the app's Secret out sheet (a GPG key's
+    /// revocation certificate): the runtime gives `Root::secret_offered`'s message to the app;
+    /// with no such message the secret is dropped, and wiped. Withheld: it is a secret.
+    #[withheld]
+    SecretOffered(Box<crate::SecretOut>),
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the file the
     /// Inbox holds (with the name it keeps it under) and its passphrase. The runtime gives
     /// `Root::unlock_asked`'s message to the vault owner, which answers with `UnlockAnswered` and

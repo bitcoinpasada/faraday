@@ -1,8 +1,8 @@
 # Interoperability with other wallets
 
 **Kind:** Spec
-**Status:** Tested on `main`; §2 lists what works there; §5 is built except Electrum seed words
-**Open:** Electrum seed words (§5, Electrum seed words) are not built; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Tested on `main`; §2 lists what works there; §5 is built; of Electrum seed words, Add a key takes them on `next` and **Load its Electrum wallet** is built
+**Open:** of Electrum seed words (§5), Check's backup menu does not read their words back and Faraday Demo has no test of typing them (`docs/KEY-FORMS.md` §8); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 Faraday is a signer. Other wallets hand it a wallet description, a
 cosigner's key or a PSBT, and take back a signed PSBT, a finished
@@ -100,11 +100,11 @@ only words its refusals.
 ## 4. Not read or not written yet
 
 In the order they would matter to a person bringing files from those
-wallets. Items 1 to 4, 6 and 7 are built (§2, §5), and of item
+wallets. Items 1 to 7 are built (§2, §5), and of item
 8 Specter DIY's `addwallet` and BIP-392 `sp()` (§5).
 
-5. **Electrum's own seeds** (not BIP-39): an Electrum wallet's words do not
-   load (§5, Electrum seed words).
+5. **Electrum's own seeds** (not BIP-39): an Electrum wallet's words load
+   and its wallet is offered (§5, Electrum seed words).
 8. PSBT version 2 is read and written (§5, PSBT version 2). A single WIF private key
    is swept, never loaded (§5, Sweeping a private key). BIP-329 label files and Coldcard's
    encrypted backup file are left out (§5, "Left out").
@@ -302,9 +302,11 @@ kept of it are a row of the key forms' registry (`docs/KEY-FORMS.md` §8);
 this is what the scheme computes, Electrum 2.0 and later. Words and
 extension are each normalised as Electrum's `normalize_text` does
 (KEY-FORMS §8.2). The seed version is the hex of HMAC-SHA512(key "Seed
-version", the words): prefix `01` standard, `100` segwit; `101`/`102`
-(2FA) and pre-2.0 seeds are refused with their own lines; anything else
-"These words are not an Electrum seed". The seed is
+version", the words): prefix `01` standard, `100` segwit; a pre-2.0
+seed, and a 2FA seed (`102`, or `101` at 12 words or 20 and more, as
+Electrum's `calc_seed_type`), are refused with their own lines; anything
+else, `101` at 13 to 19 words among it, "These words are not an Electrum
+seed". The seed is
 PBKDF2-HMAC-SHA512(words, "electrum" + extension, 2048 rounds, 64 bytes),
 taken as BIP-32's seed. Paths: standard `pkh([fp]xpub/<0;1>/*)` at the
 master; segwit `wpkh([fp/0h]…)`; as a multisig cosigner (from an Electrum
@@ -313,7 +315,13 @@ offers **Load its Electrum wallet**, the singlesig wallet its seed type
 gives. Tests: Electrum's `test_mnemonic.py` English seed cases (seed
 version and seed bytes, with and without an extension);
 `test_wallet_vertical.py` standard and segwit (xpub/zpub, first receive
-and change addresses); 2FA and pre-2.0 seeds refused with their lines.
+and change addresses); the first receive and change addresses of the
+wallet **Load its Electrum wallet** adds, standard and segwit, with and
+without an extension, against Electrum 4.5.8's own (`tools/vectors/electrum/`);
+2FA and pre-2.0 seeds refused with their lines.
+Built in `core/faraday-bip/src/electrum.rs` (the scheme, tested against
+Electrum's own cases in `tools/vectors/electrum/`) and
+`core/faraday-keys/src/electrum.rs` (the load).
 
 ### Specter DIY addwallet
 

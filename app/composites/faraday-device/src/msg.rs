@@ -52,6 +52,8 @@ pub enum Msg {
     /// Tools or Check stood side by side (the pane container's report): it goes up to the
     /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
     StoodBeside,
+    /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
+    StickPulled,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -195,7 +197,16 @@ fn session_of(press: &Press) -> Option<SessionPress> {
         Press::Wallets(p) => p.session()?,
         _ => return None,
     };
-    matches!(p, S::Key(_) | S::Wallet(_) | S::Use(..)).then(|| p.clone())
+    matches!(
+        p,
+        S::Key(_)
+            | S::Wallet(_)
+            | S::Use(..)
+            | S::MakeWallet(_)
+            | S::ElectrumWallet(_)
+            | S::AllKeys
+    )
+    .then(|| p.clone())
 }
 
 /// Whether the press is a menu page's report that it stood side by side: the frame's, as the
@@ -264,6 +275,12 @@ pub enum Out {
     /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
     /// or closes them where they stand open.
     Row(faraday_kernel::KeyId),
+    /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
+    /// (`Page::returns_after_visit`) and opens Files.
+    Visit,
+    /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
+    /// still shown (FLOWS, "Pulling the stick").
+    Pulled,
     /// A lock, an end, a broadcast.
     Top(Top),
 }

@@ -287,6 +287,12 @@ macro_rules! words_bip85 {
     convert_codex32_k: "Shares needed (0: the secret alone)",
     /// Settings: how many codex32 shares are made, on a stepper.
     convert_codex32_n: "Shares made",
+    /// Settings: a step of the codex32 threshold BIP-93 does not take, refused.
+    convert_codex32_k_bounds: "Shares needed is 0, the secret alone, or 2 to 9",
+    /// Settings: a step of the codex32 count past its bounds, refused.
+    convert_codex32_n_bounds: "Shares made runs from the shares needed to 31",
+    /// Settings: a step of the codex32 count while the threshold is 0, refused.
+    convert_codex32_n_alone: "The secret alone is one string",
     /// A fact on Settings where the target draws randomness: its label.
     convert_fresh: "Fresh randomness",
     /// The value of `convert_fresh`.
@@ -386,6 +392,8 @@ macro_rules! words_bip85 {
     bip85_is_in_the_vault: "{} is in the vault",
     /// Line in `card`, once the child words are loaded as a key. `{}`: `fp_text(fp)`.
     bip85_key_added: "Key {} added",
+    /// The Key card's way to another key: Add a key's page.
+    bip85_add_a_key: "Add a key",
     /// Text in `bip85_out`.
     bip85_a_child_seed: "A child seed's words",
     /// Text in `bip85_out`.

@@ -69,7 +69,9 @@ impl Feature for Keys {
                     .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::AddKey(m) => when(built::ADD_KEY, || {
-                route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, add_key_out)
+                // Begun for Restore's slot, the key added goes back to the slot.
+                let out = add_key_outs(state);
+                route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, out)
             }),
             Msg::Krux(m) => when(built::KRUX, || {
                 route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out)
@@ -123,12 +125,15 @@ impl Feature for Keys {
             },
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    route::<AddKey>(
-                        &mut state.add_key,
-                        faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
-                        cx,
-                    )
-                    .lift(Msg::AddKey, add_key_out)
+                    let words = faraday_forms::Form::Words.code();
+                    // A form chosen by its press keeps a Restore slot's begin.
+                    let msg = if state.add_key.for_restore() {
+                        faraday_add_key::Msg::FormKept(words)
+                    } else {
+                        faraday_add_key::Msg::Form(words)
+                    };
+                    let out = add_key_outs(state);
+                    route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out)
                 }),
                 _ => Effects::none(),
             },
@@ -179,6 +184,15 @@ impl Feature for Keys {
                 left.and(chose).out(Out::Open(Page::Vanity))
             }),
             Msg::OpenOn(..) => Effects::none(),
+            Msg::ForSlot(begun, form) => when(built::ADD_KEY, || {
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                // A form chosen by its press keeps the slot's begin (`Msg::Form` would drop it).
+                if let Some(code) = form {
+                    let choose = faraday_add_key::Msg::FormKept(code);
+                    let _ = route::<AddKey>(&mut state.add_key, choose, cx);
+                }
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -192,6 +206,20 @@ impl Feature for Keys {
                 // page opens.
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
                 Effects::none().out(Out::Open(Page::Entry))
+            }),
+            // Add a key begins for the key Check a signer names, then its page opens: the page
+            // the Result stands on is the one the key loaded goes back to.
+            Msg::LoadFor { fingerprint, seed } => when(built::ADD_KEY, || {
+                route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Begin(faraday_add_key::Begin::for_signer_check(
+                        fingerprint,
+                        seed,
+                    )),
+                    cx,
+                )
+                .lift(Msg::AddKey, add_key_out)
+                .out(Out::Open(Page::Entry))
             }),
         }
     }
@@ -309,6 +337,8 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::TypeWords
             | Msg::OpenAddKey(_)
+            | Msg::ForSlot(..)
+            | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
             | Msg::OpenCodex32
@@ -423,8 +453,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
         Asker::AddKey => when(built::ADD_KEY, || {
+            let out = add_key_outs(state);
             route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Scanned(text), cx)
-                .lift(Msg::AddKey, add_key_out)
+                .lift(Msg::AddKey, out)
         }),
         Asker::Krux => when(built::KRUX, || {
             route::<Krux>(
@@ -516,6 +547,24 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     }
 }
 
+/// Where what Add a key asks goes: back to Restore's slot where it was begun for one.
+fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
+    if state.add_key.for_restore() {
+        slot_key_out
+    } else {
+        add_key_out
+    }
+}
+
+/// What Add a key, begun for Restore's open slot, asks of the composite: its scan and reveal as
+/// for itself, and the key added goes back to the slot.
+pub(crate) fn slot_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::Up(Out::Took(added)),
+        other => add_key_out(other),
+    }
+}
+
 /// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.
 fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
     use faraday_krux::Out as K;
@@ -547,13 +596,19 @@ fn seed_opening(seed: faraday_krux::Seed) -> faraday_seeds::Opening {
     }
 }
 
-/// What the BIP-85 flow asks of the composite: its ending, scan and reveal go up.
+/// What the BIP-85 flow asks of the composite: its ending, scan, reveal, secret and the tools it
+/// opens go up.
 fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
     use faraday_bip85::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Bip85, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Bip85, gate))),
+        B::Secret(secret) => Route::Up(Out::Secret(secret)),
+        B::Go(tool) => Route::Up(Out::Go(tool)),
+        B::Explore(place) => Route::Up(Out::Explore(place)),
+        B::MakeWallet(fp) => Route::Up(Out::MakeWallet(fp)),
+        B::AddKey => Route::Up(Out::Open(Page::Entry)),
     }
 }
 

@@ -11,6 +11,7 @@ mod cost;
 mod dice;
 mod flow;
 mod form;
+mod marks;
 mod model;
 mod msg;
 mod name;
@@ -30,6 +31,7 @@ use faraday_port::values::Anchor;
 pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
 pub use flow::{Answer, CreateRefusal};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
+pub use marks::{Marks, VaultMark};
 pub use model::Model;
 pub use msg::{CreatePress, Made, Msg, Out, Own, Press};
 pub use name::{LABEL_MAX, NAME_MAX, free_vault_name, vault_stem};
@@ -55,6 +57,11 @@ pub const CARRY: &[CarryName] = &[];
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Vaults",
     n: 1,
+};
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "vaults.Vaults",
+    n: 3,
 };
 /// The hold that makes a vault with a key file drawn for it.
 pub const CREATE_HOLD: Anchor = Anchor {
