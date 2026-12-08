@@ -48,7 +48,6 @@ core/faraday-bip/tests/all/miniscript.rs
 core/faraday-bip/tests/all/musig.rs
 core/faraday-bip/tests/all/readings.rs
 core/faraday-bip/tests/all/repeated_keys.rs
-core/faraday-bip/tests/all/silent.rs
 core/faraday-bip/tests/all/slip39.rs
 core/faraday-bip/tests/all/vanity.rs
 core/faraday-bip/tests/all/vectors.rs
@@ -91,13 +90,11 @@ core/faraday-entropy/src/mix.rs
 core/faraday-entropy/src/pointer_keys.rs
 core/faraday-entropy/tests/dice_vectors.rs
 core/faraday-entropy/tests/xor.rs
-core/faraday-psbt/tests/all/bump.rs
 core/faraday-psbt/tests/all/diff.rs
 core/faraday-psbt/tests/all/finalize_checks.rs
 core/faraday-psbt/tests/all/fixtures.rs
 core/faraday-psbt/tests/all/inspection_pinned.rs
 core/faraday-psbt/tests/all/inspect.rs
-core/faraday-psbt/tests/all/message.rs
 core/faraday-psbt/tests/all/miniscript.rs
 core/faraday-psbt/tests/all/musig.rs
 core/faraday-psbt/tests/all/nonce.rs
@@ -156,10 +153,8 @@ core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs
 core/faraday-payload/tests/payload.rs
 core/faraday-payload/tests/stage_release.rs
-core/faraday-pgp/tests/gnupg.rs
 core/faraday-pgp/tests/lengths.rs
 core/faraday-pgp/tests/paperkey.rs
-core/faraday-pgp/tests/read.rs
 core/faraday-pgp/tests/secret.rs
 core/faraday-pgp/tests/sequoia.rs
 core/faraday-pgp/tests/verify_refusals.rs
@@ -168,11 +163,8 @@ core/faraday-qr/tests/cbor_declared_counts.rs
 core/faraday-qr/tests/formats.rs
 core/faraday-qr/tests/interop.rs
 core/faraday-sb/tests/certificates.rs
-core/faraday-sb/tests/firmware_reading.rs
 core/faraday-sb/tests/golden.rs
-core/faraday-sb/tests/judged.rs
 core/faraday-sb/tests/release.rs
-core/faraday-sb/tests/signed_attributes.rs
 core/faraday-sqlite/tests/sqlite.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
