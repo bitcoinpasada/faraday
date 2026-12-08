@@ -642,7 +642,9 @@ fn the_target_count_comes_from_the_whole_window_as_laid_out() {
                 dialog.sheet.body.0.iter().find_map(|b| match b {
                     Block::Part(Organism::Target(t)) => {
                         let line = t.lines.step.as_str();
-                        line.rsplit(' ').next().and_then(|n| n.parse::<usize>().ok())
+                        line.rsplit(' ')
+                            .next()
+                            .and_then(|n| n.parse::<usize>().ok())
                     }
                     _ => None,
                 })

@@ -336,7 +336,7 @@ fn no_target_words<'s>(d: &NewInput) -> Shown<'s> {
 /// line, what to press and the row of the step and the tries, about seven lines. Four touches
 /// hold them at the Standard and Large text sizes; where they take more, the target block is not
 /// wholly on show and says no target fits.
-const ROWS_ABOVE: f32 = 4.0;
+const ROWS_ABOVE: u16 = 4;
 
 /// The room, `(width, height)` in units, the count of targets assumes for the target's place:
 /// the least the full-screen dialog leaves in the window as it is laid out (the kit's
@@ -346,14 +346,12 @@ const ROWS_ABOVE: f32 = 4.0;
 #[must_use]
 pub fn assumed_room(view: &View<'_>) -> (f32, f32) {
     let d = &view.facts.display;
-    let (w, h) = faraday_templates::screen::laid_window(
-        (d.width, d.height, d.dpi),
-        f32::from(view.settings.scale_pct) / 100.0,
-    );
+    let (w, h) =
+        faraday_templates::screen::laid_window((d.width, d.height, d.dpi), view.settings.scale_pct);
     let (iw, ih) = full_screen_room_least(w, h);
     (
         (iw - TOUCH).max(0.0),
-        (ih - ROWS_ABOVE * TOUCH - TOUCH).max(0.0),
+        (ih - f32::from(ROWS_ABOVE) * TOUCH - TOUCH).max(0.0),
     )
 }
 

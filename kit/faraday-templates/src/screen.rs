@@ -53,11 +53,12 @@ pub fn compact_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
 }
 
 /// The window, `(width, height)` in the units the frame lays it out in, of a display `width` by
-/// `height` pixels at `dpi` at the person's Display scale `scale` (1.0 at 100 %): the size a sheet
+/// `height` pixels at `dpi` at the person's Display scale `scale_pct` percent: the size a sheet
 /// over the whole window is drawn at, for an owner that has to know it before the frame is drawn.
 #[must_use]
-pub fn laid_window((width, height, dpi): (u16, u16, u16), scale: f32) -> (f32, f32) {
-    let window = faraday_tokens::dims::Window::of_px(width, height, dpi, scale);
+pub fn laid_window((width, height, dpi): (u16, u16, u16), scale_pct: u16) -> (f32, f32) {
+    use faraday_tokens::dims::{Window, percent};
+    let window = Window::of_px(width, height, dpi, percent(scale_pct));
     (window.width, window.height)
 }
 

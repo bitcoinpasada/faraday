@@ -64,20 +64,33 @@ fn lines_height<A: Pressed>(l: &TargetLines<'_>, ui: &Ui<'_, A>, w: f32) -> f32 
 
 /// Draws the lines from (x, y), `w` wide: what to do and the row of the step and the tries where
 /// a target is drawn, else that no target fits.
-fn draw_lines<A: Pressed>(l: &TargetLines<'_>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32), drawn: bool) {
+fn draw_lines<A: Pressed>(
+    l: &TargetLines<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    drawn: bool,
+) {
     let paint = Role::OnSurfaceVariant;
     if !drawn {
-        ui.showing(&l.none, |ui| ui.wrap_as((x, y, w), BODY_S, paint, l.none.as_str()));
+        ui.showing(&l.none, |ui| {
+            ui.wrap_as((x, y, w), BODY_S, paint, l.none.as_str())
+        });
         return;
     }
     let line = ui.line_as(BODY_S);
     let mut cy = y + ui
-        .showing(&l.aim, |ui| ui.wrap_as((x, y, w), BODY_S, paint, l.aim.as_str()))
+        .showing(&l.aim, |ui| {
+            ui.wrap_as((x, y, w), BODY_S, paint, l.aim.as_str())
+        })
         .max(line);
-    let step = ui.showing(&l.step, |ui| ui.wrap_as((x, cy, w), BODY_S, paint, l.step.as_str()));
+    let step = ui.showing(&l.step, |ui| {
+        ui.wrap_as((x, cy, w), BODY_S, paint, l.step.as_str())
+    });
     if let Some(t) = &l.tries {
         if ui.measure_as(BODY_S, l.step.as_str()) + GAP + ui.measure_as(BODY_S, t.as_str()) <= w {
-            ui.showing(t, |ui| ui.text_right_as((x + w, cy, line), BODY_S, paint, t.as_str()));
+            ui.showing(t, |ui| {
+                ui.text_right_as((x + w, cy, line), BODY_S, paint, t.as_str())
+            });
         } else {
             cy += step.max(line);
             ui.showing(t, |ui| ui.wrap_as((x, cy, w), BODY_S, paint, t.as_str()));
@@ -90,7 +103,11 @@ fn draw_lines<A: Pressed>(l: &TargetLines<'_>, ui: &mut Ui<'_, A>, (x, y, w): (f
 /// show (scrolled into view), and it reports that (`Laid::Room`); the target is drawn only then,
 /// and only at its spot, else the room is empty and the lines say no target fits, and it reports
 /// whether it drew it (`Laid::Fits`). Returns the height it took, which neither answer changes.
-pub fn draw<A: Pressed>(m: &TargetModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+pub fn draw<A: Pressed>(
+    m: &TargetModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
     let (room_w, room_h) = m.assumed;
     let lines = lines_height(&m.lines, ui, w);
     let h = lines + room_h + TOUCH;

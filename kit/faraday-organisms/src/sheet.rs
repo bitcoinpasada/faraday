@@ -114,7 +114,13 @@ pub fn scroll_sheet<A: Pressed>(
     place: (f32, f32),
     frame: (f32, f32, f32),
 ) {
-    framed(m, ui, place, frame, (false, Role::SurfaceContainerLow, Tall::Held));
+    framed(
+        m,
+        ui,
+        place,
+        frame,
+        (false, Role::SurfaceContainerLow, Tall::Held),
+    );
 }
 
 /// The least room, `(width, height)` in units, a dialog leaves inside its padding on a display `w`

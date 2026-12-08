@@ -300,7 +300,10 @@ fn on_the_small_panel_a_target_out_of_view_is_not_offered() {
             )))
         )
     });
-    assert!(run.target_of(8).is_some(), "scrolled into view, the target is drawn");
+    assert!(
+        run.target_of(8).is_some(),
+        "scrolled into view, the target is drawn"
+    );
     assert!(says_step(&run), "{:?}", run.texts());
     assert!(press_targets(&mut run, 8) > 0);
     assert_eq!(run.decided(8), Some(true));
