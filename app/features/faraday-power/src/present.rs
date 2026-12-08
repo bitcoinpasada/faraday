@@ -286,7 +286,7 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
     {
         blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
     }
-    // Once the system is found to give none, the seals no longer wait: the line says so
+    // Once the system is found to give none, the seals cannot be made: the line says so
     // (F102, `main`'s `randomness_gives_none` on the Lock sheet).
     if seal_waits(view) {
         blocks.push(line(Text::of(if view.session.gives_none() {
