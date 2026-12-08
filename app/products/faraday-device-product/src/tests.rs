@@ -49,6 +49,7 @@ mod public_files;
 mod remove_keys;
 #[cfg(test)]
 mod restore_load_wallet;
+#[cfg(test)]
 mod restore_slot;
 mod rotation_turns;
 mod signer_check;
