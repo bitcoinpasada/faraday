@@ -103,21 +103,23 @@ fn section_label<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, label: &Shown<'
 /// The "What you can do" group at (x, y), `w` wide: the heading, then a row a touch target tall
 /// for each offer, the whole row its press. The first row's icon is in the primary accent.
 /// Returns its height.
-fn offers<A: Pressed>(
-    m: &RowDetailsModel<'_, A>,
+/// A wallet's card draws the same group (`docs/DESIGN.md` §5, Wallets).
+pub fn offers<A: Pressed>(
+    heading: &Shown<'_>,
+    list: &[OfferModel<'_, A>],
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
-    section_label(ui, x, y, &m.offers_heading);
+    section_label(ui, x, y, heading);
     let mut cy = y + ui.line_as(TITLE_S) + GRID;
     // A group none of whose offers has an icon leaves no gap for one.
-    let lead = if m.offers.iter().any(|o| o.icon.is_some()) {
+    let lead = if list.iter().any(|o| o.icon.is_some()) {
         2.0 * LIST_PAD + ICON_SMALL
     } else {
         LIST_PAD
     };
     let room = w - lead - LIST_PAD - ICON_SMALL - GRID;
-    for (i, o) in m.offers.iter().enumerate() {
+    for (i, o) in list.iter().enumerate() {
         let ink = if o.danger {
             Role::Error
         } else {
@@ -183,7 +185,7 @@ fn body<A: Pressed>(
 ) -> f32 {
     let mut cy = y;
     if !m.offers.is_empty() {
-        cy += offers(m, ui, (x, cy, w)) + ACTIONS_UNDER;
+        cy += offers(&m.offers_heading, &m.offers, ui, (x, cy, w)) + ACTIONS_UNDER;
     }
     if let Some(f) = &m.facts {
         section_label(ui, x, cy, &m.facts_heading);

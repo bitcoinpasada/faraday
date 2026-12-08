@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's ticks and refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -423,11 +423,13 @@ choices again. No sheet opens by itself. Every other size keeps the card as it w
 uses it; the other flows' ends are not built on `main` either. For Sign a message the button asks to
 lock first (signing leaves keys in memory) and the flow ends with the lock, so "Written and checked"
 (a file of the same name and bytes read back) is not reached in the flow; that state reached in a
-flow, the next steps in the pane, the pane settling back after a write, the ticks kept through the
+flow, the pane settling back after a write, the ticks kept through the
 lock and the button writing only the files of its own rows are not built on `main`. On next the
 template draws the take-away a flow gives through `ShowFlow::take` (04 §12.3): Sign a message
-(`faraday-messages`) fills its own, and Sign a transaction's Finish fills it through
-`faraday-present`'s `take_away::files`, which words the rows and the Write in its four states.
+(`faraday-messages`) fills its own, and Sign a transaction's Finish, the Krux code tool and Silent
+payments fill it through `faraday-present`'s `take_away::files`, which words the rows and the Write
+in its four states; the next steps (`TakeNext`) stand under Write, and the flow's own Another and
+Done stay the flow's.
 
 ## 8. The flows and how each maps
 
@@ -447,14 +449,14 @@ its crate, not on the step-flow template.
 | Sign a message | `faraday-messages` (`SignFlow`) | its steps | none | the take-away at its end (§7) |
 | Derive with BIP-85 | `faraday-bip85` | its steps | none | none |
 | Convert a seed | `faraday-convert` | From, To, Settings where asked, Result | none | none |
-| Silent payments | `faraday-silent` | its steps | none | none |
+| Silent payments | `faraday-silent` | its steps | none | the take-away at its last step, when the record file was put in the Outbox |
 | Vanity address | `faraday-vanity` | its steps | none | none |
 | Check a signer | `faraday-decode` (`SignerFlow`) | Sent, Returned (each the held PSBTs and transactions as rows, Scan, Open Files with none held), Result; no Cancel | none | none |
 | Check a multisig setup | `faraday-seed-checks` (`multisig_check`) | its steps | none | none |
 | My seed makes my wallet | `faraday-seed-checks` | its steps, a foot ending the last card | none | none |
 | Read a Bitcoin Core wallet | `faraday-core-import` | its steps, a foot ending the last card | none | none |
 | Check a timestamp | `faraday-ots-check` | its steps | none | none |
-| Krux code | `faraday-krux` | its steps | none | none |
+| Krux code | `faraday-krux` | its steps | none | the take-away at its Code step |
 | Lightning node key | `faraday-lightning` (`LightningFlow`) | its steps | none | none; the sources as the pick on the pair (§4) |
 | Hashes, Encodings (Tools), on a window that is not compact | `faraday-calculators` | Input, Result | none | none |
 | Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none; on the pair the held files and Scan are not yet the pick at the left, but rows and a button in the Input card |

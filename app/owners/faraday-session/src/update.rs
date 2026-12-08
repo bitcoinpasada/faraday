@@ -445,14 +445,20 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
+        // A wallet no longer held is not renamed, and the answer says so.
         Change::RenameWallet(rename) => {
             if state
                 .wallets
                 .rename(cx.compute, rename.wallet, &rename.name)
             {
                 state.changed();
+                answer(id, session::Done::RenameWallet(Ok(())))
+            } else {
+                answer(
+                    id,
+                    session::Done::RenameWallet(Err(faraday_keys::Refusal::NoSuchFile)),
+                )
             }
-            answer(id, session::Done::RenameWallet(Ok(())))
         }
         Change::CheckPassphrase(check) => {
             // A key not loaded, or whose words are not held, compares as different: no job.

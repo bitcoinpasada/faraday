@@ -55,6 +55,7 @@ mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
 mod multisig_setup;
+mod nav_badges;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
@@ -82,10 +83,12 @@ mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod take_away;
 mod vault_file_offers;
 mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
+mod wallet_card;
 
 struct NoWake;
 
@@ -4660,11 +4663,23 @@ fn selected_at_first_start(press: &Press) -> bool {
 }
 
 fn walk_menu_page(size: (u16, u16, u16), place: Option<faraday_home::Place>) {
+    walk_menu_page_part(size, place, 0, 1);
+}
+
+/// The walk over every `of`-th drawn press from the `part`-th, so a long walk runs in parts side by
+/// side: each press starts again from the page (a choice from a fresh run), so the parts hold what
+/// the whole walk holds.
+fn walk_menu_page_part(
+    size: (u16, u16, u16),
+    place: Option<faraday_home::Place>,
+    part: usize,
+    of: usize,
+) {
     let (mut run, here) = run_at_place(size.0, size.1, size.2, place);
     let page = run.page();
     let presses = drawn_presses(&mut run);
     assert!(!presses.is_empty(), "{size:?} {place:?}: nothing drawn");
-    for press in presses {
+    for press in presses.into_iter().skip(part).step_by(of) {
         // The navigation entry of the page already open has nowhere to go.
         if press == here {
             continue;
@@ -4812,12 +4827,36 @@ fn menu_page_presses_do_something_wide_wallets() {
     walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Wallets));
 }
 
-/// Invariant: Every tile, button and way the Settings page draws, and every control of the sheet, menu or expanded list one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Invariant: Every tile, button and way the Settings page draws (the first of four parts of its drawn presses), and every control of the sheet, menu or expanded list one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
 /// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
 /// Owner: app
 #[test]
-fn menu_page_presses_do_something_wide_settings() {
-    walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Settings));
+fn menu_page_presses_do_something_wide_settings_part_1() {
+    walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 0, 4);
+}
+
+/// Invariant: Every tile, button and way the Settings page draws (the second of four parts of its drawn presses), and every control of the sheet, menu or expanded list one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_settings_part_2() {
+    walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 1, 4);
+}
+
+/// Invariant: Every tile, button and way the Settings page draws (the third of four parts of its drawn presses), and every control of the sheet, menu or expanded list one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_settings_part_3() {
+    walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 2, 4);
+}
+
+/// Invariant: Every tile, button and way the Settings page draws (the fourth of four parts of its drawn presses), and every control of the sheet, menu or expanded list one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_settings_part_4() {
+    walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 3, 4);
 }
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row

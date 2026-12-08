@@ -46,6 +46,7 @@ impl Drawn<Press> for Over<'_> {
             Over::PublicFiles(m) => ui.within(Press::PublicFiles, |ui| {
                 faraday_public_files::PublicFiles::draw(m, ui)
             }),
+            Over::Chart(m) => ui.within(Press::Wallets, |ui| m.draw(ui)),
         }
     }
 }

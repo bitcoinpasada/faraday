@@ -144,6 +144,18 @@ pub struct Silent {
     /// The field typing goes to, if one.
     #[lock(public)]
     pub(crate) focus: Option<DnsField>,
+    /// The record file the Outbox took, for the take-away.
+    #[lock(public)]
+    pub(crate) record: Option<RecordFile>,
+}
+
+/// The record file the Outbox took, which the take-away offers to write: its name is public.
+#[derive(Public, PartialEq, Eq)]
+pub struct RecordFile {
+    /// The name the record was put under.
+    pub(crate) name: Text,
+    /// The take-away's Write was pressed: a file that leaves the Outbox is then written.
+    pub(crate) wrote: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -169,7 +181,19 @@ impl Silent {
             name: Field::new(Rules::any().capped(DNS_MAX)),
             domain: Field::new(Rules::any().capped(DNS_MAX)),
             focus: None,
+            record: None,
         }
+    }
+
+    /// Make another record: the flow begins again at its key. What this session's pages handed
+    /// out stays, as `handed_out`, `told` and `pending` say what the vaults were sent.
+    pub(crate) fn another(&mut self) {
+        *self = Silent {
+            handed_out: core::mem::take(&mut self.handed_out),
+            told: core::mem::take(&mut self.told),
+            pending: core::mem::take(&mut self.pending),
+            ..Silent::new()
+        };
     }
 
     /// The most labels handed out for `rec`'s record in this session.

@@ -82,6 +82,24 @@ pub struct Dropped {
 }
 
 impl BackupFlow {
+    /// How many flows in progress this one and those beside it are, a wallet's apart from a GPG
+    /// key's or Secure Boot keys' (a destination's count, `docs/FLOWS.md`, "Flows in progress"): the first
+    /// number under Wallets, the second under Tools.
+    #[must_use]
+    pub fn begun_by_tab(&self) -> (usize, usize) {
+        use faraday_kernel::StepFlow;
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .filter(|f| f.begun())
+            .fold((0, 0), |(wallet, tool), f| {
+                if f.kind.is_wallet() {
+                    (wallet + 1, tool)
+                } else {
+                    (wallet, tool + 1)
+                }
+            })
+    }
+
     /// The codex32 string offered to be typed in place is wiped, in this flow and in the flows
     /// beside it (the page is left, A13).
     pub(crate) fn forget_typed(&mut self) {
