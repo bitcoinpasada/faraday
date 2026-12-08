@@ -47,6 +47,9 @@ impl Rounds {
 /// while the count is not the default (a lock loses it) and never typed, and the lock wipes the part
 /// and puts back the default count. No field mark can say this of a part that marks itself typed.
 impl AtLock for Rounds {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             session: self.count() != DEFAULT_COUNT,

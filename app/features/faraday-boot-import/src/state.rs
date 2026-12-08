@@ -342,7 +342,7 @@ impl State {
             looked: false,
             tile: false,
             round: 0,
-            pass: pass::State::new(pass::Kind::Vault),
+            pass: pass::State::new(pass::Kind::Vault, pass::Where::BootImport),
         }
     }
 

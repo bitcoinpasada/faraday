@@ -605,6 +605,9 @@ impl Open {
 }
 
 impl AtLock for Open {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: !self.each.is_empty(),

@@ -481,7 +481,7 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
         .is_some_and(|r| r.has(field::KEY_PASSPHRASE));
     if reads && !stored {
         state.loads.prompt = Some(Prompt {
-            pass: PassField::new(Kind::Bip39),
+            pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
             vault,
             record,
             for_wallet: false,
@@ -543,7 +543,7 @@ fn pick_seed(state: &mut State, k: usize) {
     };
     p.picked = Some(k);
     state.loads.prompt = Some(Prompt {
-        pass: PassField::new(Kind::Bip39),
+        pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
         vault: seed.vault,
         record: seed.record,
         for_wallet: true,

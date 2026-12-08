@@ -178,8 +178,6 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             // A stick arriving empties a passphrase typed for a load, as Unlock's.
             Notice::Facts(FactsChanged::Sticks) => {
                 if !loading::takes_typing(&cx.view) {
-                    state.loads.stick_arrived(cx);
-                    state.export.stick_arrived(cx);
                     // No field of an entry or a note keeps what was typed with a stick in: the
                     // form is given up whole, never left half empty to be saved over the record.
                     if state.forms.form.as_ref().is_some_and(|f| f.holds_secrets()) {

@@ -120,6 +120,9 @@ impl Two {
 }
 
 impl AtLock for Two {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }
@@ -847,7 +850,10 @@ fn a_stick_is_in_when_attached_or_listed() {
 
 /// The lines a passphrase field draws for `view`, typing as the owner's screen gives it.
 fn pass_field_lines(view: &TestView) -> Vec<String> {
-    let state = faraday_pass_field::State::new(faraday_pass_field::Kind::Vault);
+    let state = faraday_pass_field::State::new(
+        faraday_pass_field::Kind::Vault,
+        faraday_pass_field::Where::Unlock,
+    );
     let v = view.ctx().view;
     let read = state.read(
         faraday_pass_field::Which::First,

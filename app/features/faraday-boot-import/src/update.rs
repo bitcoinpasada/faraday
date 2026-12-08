@@ -220,10 +220,6 @@ fn end(state: &mut State, cx: &Ctx<'_>) -> Fx {
 fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let view = &cx.view;
     let mut fx = Effects::none();
-    // A stick's arrival empties the passphrase, and none is typed while one is in (KEYS.md §2).
-    if view.facts.stick_in() {
-        clear_pass(state, cx);
-    }
     // The list comes back only when every stick in is a boot stick; with another in, the stick
     // is visited and the import waits (`main`'s `import_keeps_home`).
     let boots = view.facts.sticks.listed.iter().all(|s| s.boot);

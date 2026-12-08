@@ -24,6 +24,9 @@ impl Recording {
 }
 
 impl AtLock for Recording {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }

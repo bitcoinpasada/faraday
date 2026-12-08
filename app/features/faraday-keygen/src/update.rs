@@ -1,8 +1,8 @@
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Loss,
-    Notice, Onward, Public, StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
+    Public, StepFlow, Steps, View,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
@@ -401,16 +401,8 @@ impl StepFlow for KeyGen {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
-            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
-                let _ = faraday_pass_field::update(
-                    self.making.pass_mut(),
-                    faraday_pass_field::Msg::Clear,
-                    cx,
-                );
-            }
             Notice::Left
             | Notice::Hide
             | Notice::Shared(_)

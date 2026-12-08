@@ -69,6 +69,9 @@ pub struct Vanity {
 pub type State = Flow<Vanity>;
 
 impl AtLock for Vanity {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             typed: self.found.as_ref().is_some_and(|f| !f.suffix.is_empty()),
