@@ -254,8 +254,8 @@ class Edges(Base):
         Regression: The strip is added to the device composite instead of the online one.
         Owner: tool"""
         strip = app("faraday-strip", "feature", online=True)
-        self.refused("S10", [app("faraday-device", "composite", deps=["faraday-strip"]), strip])
-        self.clean([app("faraday-device", "composite", deps=["f"]), app("f", "feature")])
+        self.refused("S10", [app("faraday-device", "feature", deps=["faraday-strip"]), strip])
+        self.clean([app("faraday-device", "feature", deps=["f"]), app("f", "feature")])
 
 
 class Sources(Base):
@@ -446,6 +446,7 @@ class K8(Base):
             "d": ("present", "impl StepFlow for X {}\nfn f(view: V) { for k in view.session.keys().iter() {} }\n"),
             "e": ("present", "fn f() { let _ = B { press: FlowPress::Forward }; }\n"),
             "f": ("page", "fn f(ui: &mut Ui) { ui.clear_hits(); }\n"),
+            "g": ("present", "fn f() { let _ = Dest { badge: Badge::Count(3), flows: 0 }; }\n"),
         }
         for k, (module, src) in cases.items():
             items, _ = self.k8({f"src/{module}.rs": src})
@@ -469,6 +470,34 @@ class K8(Base):
         self.addCleanup(ws.close)
         _, items = ll.run(ws.meta, ws.root)
         self.assertEqual([i for i in items if i[0] == "K8"], [])
+
+    def test_a_destination_badge_is_the_frames_alone(self):
+        """Invariant: A destination badge, a `NavModel` or a `Dest` literal built in a feature is refused as rule g; the product frames and the device composite's badges module build them, and an enum named `Dest` is no literal.
+        Regression: A page fills its own destination badge or navigation model beside the frame's, so a count differs from page to page.
+        Owner: tool"""
+        for src in (
+            "fn f() { let _ = Badge::Dot; }\n",
+            "fn f() { let _ = NavModel { dests: d, many: m }; }\n",
+        ):
+            items, _ = self.k8({"src/present.rs": src})
+            self.assertTrue(any("rule g:" in i[2] for i in items), f"{src}: {items}")
+        items, _ = self.k8({"src/copy.rs": "pub(crate) enum Dest { Open }\nfn f() { let _ = Dest::Open; }\n"})
+        self.assertEqual(items, [])
+        for name, file in (
+            ("faraday-device-product", "src/present.rs"),
+            ("faraday-online", "src/present.rs"),
+            ("faraday-device", "src/badges.rs"),
+        ):
+            crates = [self.KERNEL, app(name, "feature", deps=["faraday-kernel"], files={file: "fn f() { let _ = Badge::Count(1); }\n"})]
+            ws = Workspace(crates)
+            self.addCleanup(ws.close)
+            _, items = ll.run(ws.meta, ws.root)
+            self.assertEqual([i for i in items if i[0] == "K8"], [], name)
+        crates = [self.KERNEL, app("faraday-device", "feature", deps=["faraday-kernel"], files={"src/frame.rs": "fn f() { let _ = Badge::Dot; }\n"})]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertTrue([i for i in items if i[0] == "K8"], "the device composite outside its badges module is refused")
 
     def test_clean_page_passes(self):
         """Invariant: A page that draws only through `ui.within` and a template passes.

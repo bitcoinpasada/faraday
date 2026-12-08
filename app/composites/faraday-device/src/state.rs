@@ -56,6 +56,13 @@ pub struct State {
     /// stick arriving then does not take the person to Files.
     #[lock(public)]
     pub(crate) backup_flow_shown: bool,
+    /// The sticks listed that Files has been shown for since they came (the Files badge's dot
+    /// stands while one is not here).
+    #[lock(public)]
+    pub(crate) sticks_seen: Vec<faraday_port::storage::StickId>,
+    /// A stick has been listed since the app started: the boot stick's first look is past.
+    #[lock(public)]
+    pub(crate) sticks_looked: bool,
 }
 
 impl State {
@@ -85,6 +92,8 @@ impl State {
             find: crate::find::Find::new(),
             find_focused: false,
             backup_flow_shown: false,
+            sticks_seen: Vec::new(),
+            sticks_looked: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -138,9 +147,10 @@ impl State {
     }
 
     /// Tell the composite which page is shown, so a stick's visit is not taken over the backup
-    /// flow.
-    pub fn set_shown(&mut self, page: &crate::Page) {
+    /// flow, and which sticks the person has visited (Files shown with them in).
+    pub fn set_shown(&mut self, page: &crate::Page, view: &faraday_kernel::View<'_>) {
         self.backup_flow_shown = page.takes_stick();
+        self.follow_sticks(matches!(page, crate::Page::Files(_)), view);
     }
 
     /// The Secret out sheet's state.

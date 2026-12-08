@@ -53,6 +53,20 @@ enum Dest_ {
     Settings,
 }
 
+impl Dest_ {
+    /// The destination's place in the badges the device composite fills, if it has one.
+    fn tab(self) -> Option<faraday_device::Tab> {
+        use faraday_device::Tab;
+        match self {
+            Dest_::Wallets => Some(Tab::Wallets),
+            Dest_::Files => Some(Tab::Files),
+            Dest_::Vaults => Some(Tab::Vaults),
+            Dest_::Tools => Some(Tab::Tools),
+            Dest_::Home | Dest_::Check | Dest_::Settings => None,
+        }
+    }
+}
+
 /// The page a destination opens.
 fn dest_page(dest: Dest_) -> Page {
     use faraday_device::Page as D;
@@ -227,15 +241,20 @@ pub fn frame_model<'s, R: Pressed>(
     let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
     // The small panel (compact and short) is the one the Pi's menu serves.
     let small = nav == Nav::Menu;
+    // What waits on each destination, filled by the device composite for both products. The
+    // flows in progress are the expanded rail's second badge alone.
+    let badges = app.device().badges(view);
+    let wide = nav == Nav::Sidebar;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::Open(dest_page(dest));
+        let (badge, flows) = dest.tab().map_or((Badge::None, 0), |tab| badges.of(tab));
         Dest {
             icon: icon.into(),
             label: Shown::plain(label),
             offered: offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view),
             current: here == Some(dest),
-            badge: Badge::None,
-            flows: 0,
+            badge,
+            flows: if wide { flows } else { 0 },
             // The bar keeps five destinations; Check and Settings are the rail's.
             bar: !matches!(dest, Dest_::Check | Dest_::Settings),
         }
