@@ -73,7 +73,9 @@ fn locked<T>(then: impl FnOnce() -> T) -> T {
 }
 
 fn home(ptr: usize) -> usize {
-    (ptr >> 4).wrapping_mul(0x9E37_79B9_7F4A_7C15) % SLOTS
+    // Fibonacci hashing in 64 bits on every target: the constant does not fit a 32-bit `usize`.
+    let h = ((ptr as u64) >> 4).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (h % SLOTS as u64) as usize
 }
 
 fn record(ptr: usize, size: usize, owner: usize) {

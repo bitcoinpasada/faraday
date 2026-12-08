@@ -1201,6 +1201,9 @@ mod leak {
 mod tests {
     use super::*;
 
+    /// Invariant: Folding a typed word drops only its combining marks, and refuses a non-Latin letter or a word too long to fold.
+    /// Regression: folding dropped or changed a base letter, so a typed Spanish or Czech word matched the wrong word of its list.
+    /// Owner: domain
     #[test]
     fn folding_strips_combining_marks_only() {
         assert_eq!(
@@ -1216,6 +1219,10 @@ mod tests {
         assert!(fold("abandonabandonabc").is_none(), "too long");
     }
 
+    /// Invariant: Every word of every list a keyboard types is reached by typing its own keys and is the only candidate left at the end.
+    /// Regression: a word's typed form lost a letter or two words folded alike, so a seed word could not be typed or typed another.
+    /// Owner: domain
+    ///
     /// Every word of every list a keyboard can type is reachable by
     /// typing its keys, and is the only candidate left at the end.
     #[test]
@@ -1241,6 +1248,9 @@ mod tests {
         }
     }
 
+    /// Invariant: Typed candidates match an accented word by its unaccented keys, and English's typed candidates are its published ones.
+    /// Regression: typed matching compared against the published accented form, so Spanish's first word was not offered for "ab".
+    /// Owner: domain
     #[test]
     fn typed_candidates_match_accented_words() {
         // Spanish "ábaco" is word 0; its typed form starts with "ab", the

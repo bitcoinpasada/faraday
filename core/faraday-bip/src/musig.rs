@@ -1516,6 +1516,10 @@ mod tests {
         ]
     }
 
+    /// Invariant: MuSig2's public scalar sum, product and negation mod the curve order are libsecp256k1's at every pair of edge values.
+    /// Regression: a carry or a reduction at the order's edge went wrong, so a MuSig2 partial signature came out different from another signer's.
+    /// Owner: domain
+    ///
     /// The sum, product and negation of scalars mod `n` are what
     /// libsecp256k1's own secret-key arithmetic gives, at every pair of
     /// edge values; where libsecp256k1 has no answer (a zero key or
@@ -1545,6 +1549,10 @@ mod tests {
         }
     }
 
+    /// Invariant: A secret scalar's sum, public-factor product and negation equal the public arithmetic's at every edge pair, zero included.
+    /// Regression: the secret arithmetic special-cased zero differently from the public one, so a sum of zero gave a nonzero key.
+    /// Owner: domain
+    ///
     /// A secret scalar's sum, product by a public factor and negation
     /// give the values mod `n` at every pair of edge values, a zero on
     /// either side or a sum of zero (`n − 1` plus one) included.
@@ -1564,6 +1572,10 @@ mod tests {
         }
     }
 
+    /// Invariant: A 256-bit value at or above the curve order is reduced by one subtraction of it, and one below is kept.
+    /// Regression: the reduction subtracted the order from a value below it, or not at all from one above, so a hashed coefficient was out of range.
+    /// Owner: domain
+    ///
     /// A 256-bit value at or above `n` is reduced by one subtraction,
     /// and one below it is kept.
     #[test]

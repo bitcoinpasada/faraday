@@ -22,21 +22,25 @@ pub enum Going {
     Backup,
 }
 
+/// Whether the display gets the phone's Home (`Nav::Bar`: compact and tall), its size divided by
+/// `by`: the search row, the lead and the first actions in one column.
+pub fn phone(display: &Display, by: f32) -> bool {
+    nav_of(display.width, display.height, display.dpi, by) == Nav::Bar
+}
+
 /// Whether the display gets the Pi's menu for Home: a compact window that is short, as `main`'s
 /// `Nav::Menu` (04 V10), its size divided by `by`, the Display scale times the text size's factor.
 pub fn small_panel(display: &Display, by: f32) -> bool {
     nav_of(display.width, display.height, display.dpi, by) == Nav::Menu
 }
 
-/// The job Home leads with: its icon, its line, the line under it, the label of the button it
-/// ends in and what a press does.
+/// The job Home leads with: its icon, its line (the one-column Homes' lead is one row, never the
+/// line under it or a button, `docs/HOME.md` §2) and what a press does.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Lead {
     pub going: Going,
     pub icon: Icon,
     pub line: Text,
-    pub under: Text,
-    pub button: &'static str,
     pub press: Press,
 }
 
@@ -54,8 +58,6 @@ pub(crate) fn make(s: &Strings) -> Lead {
         going: Going::Create,
         icon: Icon::Wallet,
         line: Text::of(s.home_lead_make_a_new),
-        under: Text::of(s.home_lead_single_key),
-        button: s.home_btn_make_a_wallet,
         press: Press::Make,
     }
 }
@@ -74,8 +76,6 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings) -> Vec<Lead> {
                 going: Going::Backup,
                 icon: Icon::Lock,
                 line: Text::fill(s.backup_flow_home_lead, &[key.name.as_str()]),
-                under: Text::of(s.home_card_backup_not_finished),
-                button: s.home_btn_finish,
                 press: Press::FinishBackup(*id),
             });
             break;
@@ -91,8 +91,6 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings) -> Vec<Lead> {
             going: Going::Spend,
             icon: Icon::Sign,
             line: Text::fill(s.home_job_sign, &[file.name.as_str()]),
-            under: Text::of(s.home_job_from_files),
-            button: s.home_btn_sign,
             press: Press::Sign(file.id),
         });
     }
@@ -108,8 +106,6 @@ mod tests {
             going,
             icon: Icon::Wallet,
             line: Text::of("x"),
-            under: Text::of(""),
-            button: "",
             press: Press::Make,
         }
     }
