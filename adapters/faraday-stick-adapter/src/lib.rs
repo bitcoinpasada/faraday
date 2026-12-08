@@ -19,6 +19,10 @@
               caller is the runtime's pass"
 )]
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 mod attached;
 mod bootreport;
 mod clock;

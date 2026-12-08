@@ -16,7 +16,6 @@ adapters/faraday-stick-adapter/src/pace.rs
 adapters/faraday-stick-adapter/src/panel.rs
 adapters/faraday-stick-adapter/src/refresh.rs
 adapters/faraday-stick-adapter/src/touch.rs
-adapters/faraday-stick-adapter/src/wakechan.rs
 adapters/faraday-stick-adapter/src/writer.rs
 core/faraday-bip/src/aezeed.rs
 core/faraday-bip/src/base64.rs

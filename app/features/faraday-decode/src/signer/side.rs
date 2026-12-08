@@ -112,6 +112,9 @@ pub(crate) struct Seen {
     pub txid: Txid,
     /// The outpoints it spends, sorted.
     pub outpoints: Vec<OutPoint>,
+    /// The PSBT itself, kept for a finished transaction's amounts (`docs/COMPARE.md` §2.2);
+    /// `None` for a finished transaction.
+    pub psbt: Option<Psbt>,
 }
 
 impl Seen {
@@ -119,13 +122,17 @@ impl Seen {
     /// it; `None` where it is no PSBT and no transaction.
     pub(crate) fn of(c: &Compute, id: FileId, name: Text, bytes: &[u8]) -> Option<Seen> {
         let (psbt, version, _) = read(c, bytes)?;
+        let sigs = version.map(|_| faraday_psbt::verify::count_signatures(&psbt));
+        let txid = psbt.unsigned_tx().compute_txid();
+        let outpoints = spent(&psbt);
         Some(Seen {
             id,
             name,
             bytes: bytes.to_vec(),
-            sigs: version.map(|_| faraday_psbt::verify::count_signatures(&psbt)),
-            txid: psbt.unsigned_tx().compute_txid(),
-            outpoints: spent(&psbt),
+            sigs,
+            txid,
+            outpoints,
+            psbt: version.map(|_| psbt),
         })
     }
 }
