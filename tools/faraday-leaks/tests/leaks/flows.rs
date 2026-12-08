@@ -634,6 +634,39 @@ fn vault_key_words_eye() {
     harness::nothing_live("the vault key's words after a lock");
 }
 
+/// Invariant: The SeedQR of a key held in a vault, shown behind Show SeedQR once the device check clears, is not live in any block after a lock.
+/// Regression: The code or its digits were kept by the page after the lock.
+/// Owner: app
+#[test]
+fn vault_key_seedqr() {
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    run.ink(true);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(0))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    let hide = faraday_strings::EN.vault_hide_seedqr;
+    run.bring_where(contents(|c| matches!(c, Contents::SeedQr)));
+    harness::understood(&mut run);
+    run.rest();
+    if !run.shows(hide) {
+        run.bring_where(contents(|c| matches!(c, Contents::SeedQr)));
+        run.rest();
+    }
+    assert!(
+        run.shows(hide),
+        "Show SeedQR drew no code: the flow does not reach the reveal"
+    );
+    // The test vault's key is "bacon" 24 times, word 138 of the English list: its SeedQR digits.
+    let digits = "0138".repeat(24);
+    harness::watch(&[digits.as_bytes()]);
+    drop(digits);
+    run.ink(false);
+    // The open vault keeps its records for the session: only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the vault key's SeedQR after a lock");
+}
+
 /// Invariant: The one-time code secret of an entry held in a vault, shown behind the entry's eye, is not live in any block after a lock.
 /// Regression: The secret shown was kept in a string the page held after the lock.
 /// Owner: app
