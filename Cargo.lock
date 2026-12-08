@@ -1213,6 +1213,7 @@ name = "faraday-demo-product"
 version = "0.0.0"
 dependencies = [
  "faraday-add-key",
+ "faraday-addresses",
  "faraday-app-test",
  "faraday-backup-flow",
  "faraday-bip",

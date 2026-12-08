@@ -79,7 +79,8 @@ pub struct Panes {
     pub tile_scroll: Anchor,
 }
 
-/// The template's drawing of a page's declared own pane, at `(x, y, w)`; returns its height.
+/// The template's drawing of a page's declared own pane's content, at `(x, y, w)`; returns its
+/// height. The container draws the pane's surface and scrolls the content within it.
 pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
 pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
@@ -89,9 +90,11 @@ pub type OnPlaced<A> = (Anchor, fn(Laid) -> A);
 /// What a page gives the container besides its [`Panes`]: all of it optional, none by default
 /// ([`Parts::none`]).
 pub struct Parts<'a, 's, A: Pressed> {
-    /// The template's drawing of the page's declared own pane, at the place it is given,
-    /// `(x, y, w)`; returns its height.
+    /// The template's drawing of the page's declared own pane's content, at the place it is
+    /// given, `(x, y, w)`; returns its height. The container raises the pane and scrolls it.
     pub own: Option<OwnPane<'a, A>>,
+    /// The scroll of the own pane where its content is taller than the pair's height.
+    pub own_scroll: Option<Anchor>,
     /// The open row's details, which stand in the tile's place: under the card where they fit,
     /// else beside it.
     pub details: Option<&'a RowDetailsModel<'s, A>>,
@@ -114,6 +117,7 @@ impl<A: Pressed> Parts<'_, '_, A> {
     pub fn none() -> Self {
         Parts {
             own: None,
+            own_scroll: None,
             details: None,
             on_placed: None,
             scroll: None,
@@ -178,6 +182,12 @@ pub fn guide_place_at(x: f32, h: f32) -> (f32, f32, f32, f32) {
 /// choices pane's least and most.
 pub fn side_panel_w(cw: f32) -> f32 {
     (cw * CHOICES_PANE_SHARE).clamp(CHOICES_PANE_MIN, CHOICES_PANE_MAX)
+}
+
+/// The pane's width at the right of content that fills an area `area_w` wide (a flow's wide
+/// content, the backup board's list): the side panel's.
+pub fn pane_beside_work(area_w: f32) -> f32 {
+    side_panel_w(area_w)
 }
 
 /// The widest side panel a page's column can have beside it.
@@ -441,11 +451,6 @@ impl Panes {
         let under = top + card_h + SPACER;
         (self.stacks && under + tile_h + MARGIN_WIDE <= h).then_some(under)
     }
-
-    /// The pane's width at the right of content that fills an area `area_w` wide.
-    pub fn pane_beside_work(&self, area_w: f32) -> f32 {
-        side_panel_w(area_w)
-    }
 }
 
 // ---- the lines of a pair ----
@@ -626,9 +631,7 @@ pub fn draw_with<A: Pressed>(
                 }
             }
             Left::Own => {
-                if let Some(own) = parts.own.as_deref_mut() {
-                    own(ui, (x0 + p.pane_x, y, p.pane_w));
-                }
+                own_pane(ui, &mut parts, (x0 + p.pane_x, y, p.pane_w, avail));
             }
         }
         row_details::draw(d, ui, (tx, y, p.card_w, avail));
@@ -650,11 +653,22 @@ pub fn draw_with<A: Pressed>(
             both
         }
         Left::Own => {
-            let own_h = parts
-                .own
-                .as_deref_mut()
-                .map_or(0.0, |own| own(ui, (x0 + p.pane_x, y, p.pane_w)));
-            own_h.max(tile_need)
+            // Two equal columns stand level from under the bar to a page margin above the
+            // foot (F290); a pair of another width ends where its taller side does.
+            let both = if m.tile == Tile::Equal {
+                avail
+            } else {
+                let own_h = parts
+                    .own
+                    .as_deref_mut()
+                    .map_or(0.0, |own| ui.measured(|ui| own(ui, (0.0, 0.0, p.pane_w))));
+                own_h.max(tile_need)
+            };
+            own_pane(ui, &mut parts, (x0 + p.pane_x, y, p.pane_w, both));
+            if m.tile == Tile::Equal {
+                tile_surface(ui, (tx, y, p.card_w, both));
+            }
+            both
         }
     };
     match (parts.scroll, foot) {
@@ -684,6 +698,33 @@ pub fn draw_with<A: Pressed>(
         }
     }
     both
+}
+
+/// The page's own pane `(x, y, w, h)`: raised as the tile is, its content scrolling within it by
+/// the anchor the page gives where it is taller.
+fn own_pane<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    parts: &mut Parts<'_, '_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+) {
+    tile_surface(ui, (x, y, w, h));
+    let scroll = parts.own_scroll;
+    let Some(own) = parts.own.as_deref_mut() else {
+        return;
+    };
+    let need = ui.measured(|ui| own(ui, (0.0, 0.0, w)));
+    match scroll {
+        Some(id) if need > h => {
+            let clip = ui.rect(x, y, w, h);
+            ui.region(Region::new(id, clip), |ui| {
+                own(ui, (x, y, w));
+                need - h
+            });
+        }
+        _ => {
+            own(ui, (x, y, w));
+        }
+    }
 }
 
 /// The span `x`, `w` of a pane on its way from where it stood to its new place, under the
@@ -756,6 +797,7 @@ fn one_column<A: Pressed>(
         (0.0, room)
     };
     let above = match &m.left {
+        Left::Session(Mode::Keys) => supporting_above(m, session, ui, (x0 + ox, y, w)),
         Left::Session(_) => {
             session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w)))
         }
@@ -764,6 +806,26 @@ fn one_column<A: Pressed>(
         Left::Own => 0.0,
     };
     above + tile(ui, (x0 + ox, y + above, w))
+}
+
+/// The session pane in a supporting role (the keys a page acts on) over the page's one column, in
+/// the pane's own mode and no taller than its rows: only where the pane offers a choice among
+/// them, and so never for a page whose pane stands in another mode. Returns the height it takes
+/// with the gap under it, `0.0` for none.
+pub fn supporting_above<A: Pressed>(
+    m: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let Some(left) =
+        session.filter(|s| matches!(m.left, Left::Session(Mode::Keys)) && s.offers_choice())
+    else {
+        return 0.0;
+    };
+    let h = session_pane::page_content_h(left, ui, w);
+    session_pane::draw_page(left, ui, (x, y, w, h));
+    h + SPACER
 }
 
 /// How long a change of a flow's step takes to fade through (`docs/FLOW-CONTAINER.md` §3):

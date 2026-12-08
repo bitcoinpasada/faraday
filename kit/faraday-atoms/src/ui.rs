@@ -214,6 +214,9 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) forward: Option<A>,
     /// Guide's pane stands at the page area's right edge this frame ([`Ui::guide_stands`]).
     pub(crate) guide: bool,
+    /// The width of the pane that stands at the right of the content being drawn, which the step-flow
+    /// template sets where a step's wide content fills the room ([`Ui::pane_beside`]).
+    pub(crate) beside: Option<f32>,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
@@ -327,6 +330,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             flow_way: None,
             forward: None,
             guide: false,
+            beside: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
@@ -610,6 +614,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             flow_way: None,
             forward: None,
             guide: self.guide,
+            beside: self.beside,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
@@ -828,6 +833,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// template place the page's panes left of its room.
     pub fn stand_guide(&mut self, on: bool) {
         self.guide = on;
+    }
+
+    /// Records the width of the pane that stands at the right of the content drawn from now on
+    /// (`None` for none): the step-flow template sets it where a step's wide content fills the
+    /// room, and the content's list stands in it (the backup board's).
+    pub fn set_pane_beside(&mut self, w: Option<f32>) {
+        self.beside = w;
+    }
+
+    /// The width of the pane that stands at the right of the content being drawn, where the
+    /// template that placed it gave one.
+    #[must_use]
+    pub fn pane_beside(&self) -> Option<f32> {
+        self.beside
     }
 
     /// Whether Guide's pane stands at the page area's right edge this frame.

@@ -21,6 +21,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod backup_list_beside;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -39,7 +40,9 @@ mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
+mod explore_keys;
 mod explore_wheel;
+mod files_foot;
 mod files_stick;
 mod gpg_restore;
 mod gpg_sign_time;

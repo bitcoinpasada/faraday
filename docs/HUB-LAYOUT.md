@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: the panes of every page but Tools, Check, Home, Wallets, Files and Settings, the drawing of Files' own pane (declared only), a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page and a flow's pair as the container's one raised card. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
+**Open:** Not built: the panes of every page but Tools, Check, Home, Wallets, Files, Settings and Explore, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page and a flow's pair as the container's one raised card. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -60,7 +60,7 @@ through Home's, Tools', Check's and Wallets' models). The session pane's glide i
 | List and detail (`faraday-backups-list`) | `Own`: the list | `Detail` | no | `OneColumn` |
 | Wallets and a wallet's page (`faraday-wallets`) | `Session(Mode::Wallets)`: Wallets' mode | `Card` | no | `OneColumn` |
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
-| A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
+| A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work`: the flow template gives a full-width step's content that pane (`Ui::set_pane_beside`) and the board's list stands in it, under the places where none is given |
 
 Settings declares `Session(Mode::Page)` with `Fill` (its cards are the tile); Files declares its row's `Session` (In Faraday, the session pane filtered to the files Faraday holds) with `Equal`, with or without a stick (today `Own`, below). On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
@@ -69,8 +69,7 @@ A page never lists what the session holds (`docs/SESSION-PANE.md`; spec 01 K8 ru
 page acts on some of it, its pane is the session pane in a supporting role, filtered to what the
 page acts on, never a page's own `Content` of the session's rows.
 
-**Open:** three pages' own panes still list what the session holds: Explore's keys
-(`app/features/faraday-addresses/src/explore/present.rs:162`, `:225`, `:347`), Lightning's keys
+**Open:** two pages' own panes still list what the session holds: Lightning's keys
 (`app/features/faraday-lightning/src/present.rs:564`) and Files' In Faraday, declared
 `Left::Own` (`app/composites/faraday-files-area/src/present.rs:22`), a page listing the session's
 files: Files' own lists of the session's Outbox and Inbox without a stick (`present.rs:206-207`, `in_faraday_lists`),
@@ -78,7 +77,7 @@ and with one the stick visit's In Faraday card, listed from the same
 (`app/features/faraday-stick-visit/src/present.rs:144`, `:199`); the session pane has no
 supporting role filtered to a page's items.
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' In Faraday is its own pane, declared as sections (`menu_page::OwnPane`: the Found panel, then Files' lists or the stick visit's In Faraday card as a `menu_page::Body::Child`), which the menu page template draws at the pair's left beside On the stick (the visit's card) in the `Equal` tile; on one column the template draws Material's primary tabs over the shown card (F328 point 1, DESIGN §5's Files row), Files keeping which is shown.
+Built: Tools, Check, Home, Wallets, Files, Settings and Explore declare theirs (Explore: `Left::Session(Mode::Keys)`, the session pane filtered to the keys, beside a `Card` tile through the menu page template's `draw_beside`; on one column, the compact window included, the keys stand over the card as rows where the session holds more than one key, `supporting_above`); Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' In Faraday is its own pane, declared as sections (`menu_page::OwnPane`: the Found panel, then Files' lists or the stick visit's In Faraday card as a `menu_page::Body::Child`), which the menu page template draws at the pair's left beside On the stick (the visit's card) in the `Equal` tile; on one column the template draws Material's primary tabs over the shown card (F328 point 1, DESIGN §5's Files row), Files keeping which is shown.
 
 **Open:** Files in a room under the pair's least does not keep the two columns it had: the template draws its tabs there, as on the small panel.
 
@@ -105,8 +104,9 @@ window places it differently and never stacks.
   far as the pane needs; where it cannot, the pair is placed beside the pane in the whole room.
 - `Panes::stack(top, card_h, tile_h, h)`: the tile's top under This session's card where both fit
   the window `h` tall with a margin under them, or none; always none in Fill the window.
-- `Panes::pane_beside_work(area_w)`: the pane's width at the right of content that fills the room
-  (a flow's wide content, the backup board).
+- `pane_beside_work(area_w)`: the pane's width at the right of content that fills the room (a
+  flow's full-width step, the backup board's list); the step-flow template hands it to the content
+  it draws (`Ui::set_pane_beside`).
 - `at_edge(room)`: a wide flow's place: the card from `MARGIN_WIDE` to the pane at the right edge,
   the work width between them.
 - `level(a, b, most)`: where the pair ends, level: in Centred the longer of the two, at most
@@ -181,7 +181,8 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   level. In Centred the pair, a menu page's and Home's alike, ends at the height its taller side's
   content needs, at most a `MARGIN_WIDE` above the window's foot; in Full height and Fill the
   window every pane (Home's card, a menu page's pair, a flow's pair) ends a `MARGIN_WIDE` above the
-  window's foot. Content longer than its pane scrolls inside it: the tile in its own region
+  window's foot. Files' two equal cards (F290) end there in every look, each scrolling its own content
+  (`Parts::own_scroll`, `Parts::scroll`). Content longer than its pane scrolls inside it: the tile in its own region
   (`Parts::scroll`), the session pane in its organism's.
 - **Content at the top.** In every pane content starts at the pane's top and the room below it
   stays empty; a list with nothing in it (the empty state, `docs/DESIGN.md` §4.14), "Nothing

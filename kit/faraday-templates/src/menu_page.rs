@@ -130,6 +130,8 @@ pub struct OwnPane<'s, A> {
     pub tile_tab: (Shown<'s>, A),
     /// On one column the tile's sections are shown, else the pane's.
     pub tile_shown: bool,
+    /// Where the pane's own scroll stands where its content is taller than the pair.
+    pub scroll: Anchor,
 }
 
 /// What the tile of a pair lists where it differs from the one-column page: its own sections
@@ -1028,6 +1030,46 @@ pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scrol
     ui.region_close(open, used + MARGIN_WIDE - h);
 }
 
+/// Draws a page of one card of content beside the session pane the page declares in `panes`
+/// (Explore: the keys it acts on at the left, its content in the card at the right, up to a
+/// card's width), in the room the screen template left it. Where the room holds one column, and
+/// on a compact window, the pane stands over the content where it offers a choice. The page
+/// scrolls as one body under the top bar by the wheel and by Tab; the card within the pair's
+/// height as the pane container says (`Panes::tile_scroll`).
+pub fn draw_beside<A: Pressed>(
+    panes: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
+    body: &Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+) {
+    let (cw, h) = page_room(ui);
+    let compact = ui.compact;
+    let (x, width) = page_span(compact, 0.0, cw);
+    let clip = ui.rect(0.0, 0.0, cw, h);
+    let open = ui.region_open(Region::new(scroll, clip).moves());
+    let used = if compact {
+        let above = crate::panes::supporting_above(panes, session, ui, (x, 0.0, width));
+        above + content::draw(body, ui, (x, above, width))
+    } else {
+        let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
+            let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
+                content::draw(body, ui, (x + PAD, y + PAD, tw - 2.0 * PAD)) + 2.0 * PAD
+            };
+            let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
+            tile_surface(ui, (tx, ty, tw, th));
+            inner(ui, tx, ty)
+        };
+        let parts = Parts {
+            scroll: Some(panes.tile_scroll),
+            session,
+            ..Parts::none()
+        };
+        PANE_TOP_BAR + crate::panes::draw_with(panes, ui, (0.0, cw), PANE_TOP_BAR, parts, tile)
+    };
+    ui.region_close(open, used + MARGIN_WIDE - h);
+}
+
 /// A search view open over a page of content (04 §12.6.5, V29): on a compact window it is
 /// Material's search view, which Back and Escape put away before the page is left, so its `close`
 /// is recorded as the frame's way out; on a wide one the search is a bar in the page and Back is
@@ -1136,7 +1178,8 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
                     sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD) + under
                 };
-                if foot.is_none() {
+                // Two equal columns are raised by the container, to the page's foot.
+                if foot.is_none() && panes.tile != crate::panes::Tile::Equal {
                     let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
                     tile_surface(ui, (tx, ty, tw, th));
                 }
@@ -1151,16 +1194,12 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             // The page's own pane at the pair's left, raised and padded as the tile is.
             let mut own_pane = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
                 own.map_or(0.0, |o| {
-                    let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                        sections(m, &o.sections, ui, (x + PAD, y + PAD), ow - 2.0 * PAD) + 2.0 * PAD
-                    };
-                    let oh = ui.measured(|ui| inner(ui, 0.0, 0.0));
-                    tile_surface(ui, (ox, oy, ow, oh));
-                    inner(ui, ox, oy)
+                    sections(m, &o.sections, ui, (ox + PAD, oy + PAD), ow - 2.0 * PAD) + 2.0 * PAD
                 })
             };
             let parts = Parts {
                 own: Some(&mut own_pane),
+                own_scroll: own.map(|o| o.scroll),
                 details: m.details.as_ref(),
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
@@ -1613,6 +1652,10 @@ mod tests {
                 tab: (Shown::plain("Own"), P(90)),
                 tile_tab: (Shown::plain("Tile"), P(91)),
                 tile_shown,
+                scroll: Anchor {
+                    scope: "menu_page.test",
+                    n: 9,
+                },
             })
         };
         let wide = presses_at(&page_of(false), false);

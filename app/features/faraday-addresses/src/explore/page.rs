@@ -6,7 +6,7 @@ use faraday_organisms::{
     AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
     ProgressLineModel, Shown, Style, TableColumn, TableModel, TableRow, Ui,
 };
-use faraday_templates::menu_page::draw_content;
+use faraday_templates::menu_page::draw_beside;
 
 use super::ExplorePress;
 use super::SCROLL;
@@ -152,6 +152,6 @@ impl Addresses {
                 })),
             }
         }
-        draw_content(&Content(blocks), ui, SCROLL);
+        draw_beside(&m.panes, m.session.as_ref(), &Content(blocks), ui, SCROLL);
     }
 }

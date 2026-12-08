@@ -1055,7 +1055,12 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     });
     let pinned =
         foot_h > 0.0 && clip_end - PAD - content_top - foot_h >= CHOICES_FOOT_ROWS * CHOICES_ROW;
+    // A full-width step's content fills the room, and its list (the backup board's) stands in a
+    // pane at its right.
+    let beside = (full && is_wide).then(|| panes::pane_beside_work(w));
+    ui.set_pane_beside(beside);
     let column_need = ui.measured(|ui| column(m, ui, (x, 0.0, w), (false, under, !pinned)));
+    ui.set_pane_beside(None);
     let pane_need = pair.map_or(0.0, |p| {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
         let rows = ui.measured(|ui| choices(m, ui, (px, 0.0, pw), (true, true, pinned)));
@@ -1098,7 +1103,9 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     });
     let clip = ui.rect(from, content_top, to - from, view_end - content_top);
     let open = ui.region_open(on_card(Region::new(card_scroll(m.step), clip)));
+    ui.set_pane_beside(beside);
     let used = column(m, ui, (x, content_top, w), (false, under, !pinned));
+    ui.set_pane_beside(None);
     ui.region_close(open, content_top + used + FLOW_END_PAD - clip_end);
     if let Some(p) = pair {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);

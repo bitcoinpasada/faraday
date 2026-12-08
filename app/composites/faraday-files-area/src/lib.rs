@@ -66,6 +66,13 @@ pub(crate) const TILE_SCROLL: Anchor = Anchor {
     n: 3,
 };
 
+/// Where In Faraday's scroll stands within its card, beside the stick's, where its content is
+/// taller than the page.
+pub(crate) const OWN_SCROLL: Anchor = Anchor {
+    scope: "files.Files",
+    n: 4,
+};
+
 /// Where the Files page's scroll stands, keyed in the motion store beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "files.Files",

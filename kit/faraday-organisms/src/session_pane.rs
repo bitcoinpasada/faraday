@@ -48,6 +48,8 @@ pub enum Mode {
     Wallets,
     /// Vaults': Keys, Wallets, and the band without the jobs only Home shows.
     Vaults,
+    /// A supporting role (Explore): the keys the page acts on, nothing else.
+    Keys,
 }
 
 /// What a group holds: the pane's modes keep or leave a group by it.
@@ -273,6 +275,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             .groups
             .iter()
             .filter(|g| !(mode == Mode::Wallets && g.kind == Kind::Wallets))
+            .filter(|g| mode != Mode::Keys || g.kind == Kind::Keys)
             .map(|g| Group {
                 rows: g.rows.iter().filter(|r| !r.home).cloned().collect(),
                 ..g.clone()
@@ -337,6 +340,16 @@ impl<'s, A> SessionPaneModel<'s, A> {
     /// Every row of the card's groups, in order: what a test of a fill reads.
     pub fn rows(&self) -> impl Iterator<Item = &SessionRow<'s, A>> {
         self.groups.iter().flat_map(|g| g.rows.iter())
+    }
+
+    /// Whether the pane beside a page holds more than one row: a page's one column draws it for
+    /// the choice among them, and not where there is none to make.
+    pub fn offers_choice(&self) -> bool {
+        self.page_groups()
+            .iter()
+            .map(|g| g.rows.len())
+            .sum::<usize>()
+            > 1
     }
 
     /// Whether a scan stands in the pane's place.
