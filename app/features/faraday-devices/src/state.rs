@@ -48,6 +48,10 @@ pub struct State {
     /// came: Enter lets it in only [`crate::ENTER_QUIET_MS`] after.
     #[lock(public)]
     enter_since: Option<(u32, u64)>,
+    /// The New input sheet is the top sheet of the frame's stack, as the product last told
+    /// (`Msg::OnTop`): the Enter line's wait runs only while it is.
+    #[lock(public)]
+    on_top: bool,
 }
 
 impl State {
@@ -65,6 +69,7 @@ impl State {
             asked: Vec::new(),
             boot: None,
             enter_since: None,
+            on_top: false,
         }
     }
 
@@ -185,12 +190,21 @@ impl State {
         }
     }
 
-    /// The Enter line of the device whose sheet shows was drawn at `now`: its wait starts, unless
-    /// it is already that device's; with no Enter line it ends.
+    /// Whether the New input sheet is the top sheet, as the product last told.
+    #[must_use]
+    pub fn on_top(&self) -> bool {
+        self.on_top
+    }
+
+    pub(crate) fn set_on_top(&mut self, on: bool) {
+        self.on_top = on;
+    }
+
+    /// The Enter line of the device whose sheet shows was drawn at `now` with the sheet on top: its
+    /// wait starts, unless it is already that device's; with no Enter line, or another sheet over
+    /// it, it ends.
     pub(crate) fn enter_drawn(&mut self, now: u64) {
-        let id = self
-            .inputs
-            .enter_lets_in()
+        let id = (self.on_top && self.inputs.enter_lets_in())
             .then(|| self.inputs.shown().map(|d| d.id))
             .flatten();
         self.enter_since = match id {
@@ -200,16 +214,17 @@ impl State {
         };
     }
 
-    /// A trusted key came at `now` while the Enter line showed: whether the line had shown and the
-    /// keyboard been quiet [`crate::ENTER_QUIET_MS`]; the wait starts again. `None` with no line.
-    pub(crate) fn enter_key(&mut self, now: u64) -> Option<(u32, bool)> {
+    /// A trusted key came at `now` while the Enter line showed, the key before it (whoever took
+    /// it) at `prev_key`: whether the line had shown on top and the keyboard been quiet
+    /// [`crate::ENTER_QUIET_MS`] since both; the wait starts again. `None` with no line.
+    pub(crate) fn enter_key(&mut self, now: u64, prev_key: u64) -> Option<(u32, bool)> {
         let id = self.inputs.shown().map(|d| d.id)?;
         if !self.inputs.enter_lets_in() {
             return None;
         }
         match self.enter_since.as_mut() {
             Some((at, since)) if *at == id => {
-                let quiet = now.saturating_sub(*since) >= crate::ENTER_QUIET_MS;
+                let quiet = now.saturating_sub((*since).max(prev_key)) >= crate::ENTER_QUIET_MS;
                 *since = now;
                 Some((id, quiet))
             }

@@ -448,11 +448,19 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         }
         // Enter from a trusted keyboard lets in the pointer whose Enter line shows, as Use this
         // pointer does, once the line has shown and the keyboard been quiet for
-        // `ENTER_QUIET_MS`; an earlier Enter does nothing, and every key starts the wait again.
-        Msg::SheetKey { enter } => match state.enter_key(cx.view.clock.now_ms) {
-            Some((id, true)) if enter => believe(state, id),
-            _ => Effects::none(),
-        },
+        // `ENTER_QUIET_MS` since the line came on top and since the key before (any key the
+        // runtime received); an earlier Enter does nothing, and every key starts the wait again.
+        Msg::SheetKey { enter } => {
+            match state.enter_key(cx.view.clock.now_ms, cx.view.clock.prev_key_ms) {
+                Some((id, true)) if enter => believe(state, id),
+                _ => Effects::none(),
+            }
+        }
+        // `update` starts or ends the Enter line's wait after this, by what it was told.
+        Msg::OnTop(on) => {
+            state.set_on_top(on);
+            Effects::none()
+        }
         Msg::Used(id) => used(state, id).and(draw(state, id)),
         Msg::Gone(id) => {
             state.inputs_mut().gone(id);

@@ -363,6 +363,7 @@ pub(crate) fn reading<'a>(
                 offset_secs: v.clock.offset_secs,
                 set: v.clock.set,
                 last_input_ms: v.clock.last_input_ms,
+                prev_key_ms: v.clock.prev_key_ms,
             },
             running: v.running,
             started: v.started,

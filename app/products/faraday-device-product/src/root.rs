@@ -128,9 +128,11 @@ impl Root for Device {
             ))));
         }
         // Over the New input sheet every key that reaches the root stays on it and goes to the
-        // device check, which times the quiet Enter (F202): the frame took a focused control's
-        // Enter, Escape (the sheet is held) and a scroll first. Tab and Back-tab stay the
-        // frame's, which moves the focus only where the root takes nothing.
+        // device check, which lets a quiet Enter in (F202): the frame took a focused control's
+        // Enter, Escape (the sheet is held), a scroll and a pan first. Tab and Back-tab stay the
+        // frame's, which moves the focus only where the root takes nothing. The quiet is judged
+        // from the runtime's time of the key before (`Clock::prev_key_ms`), so every key restarts
+        // the wait, these included.
         if app.frame().sheets().first() == Some(&FrameSheet::NewInput)
             && let Input::Key(k) = input
             && !matches!(k, Key::Tab | Key::BackTab)

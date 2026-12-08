@@ -74,6 +74,10 @@ pub enum Msg {
         /// Whether the key was Enter.
         enter: bool,
     },
+    /// Whether the New input sheet is now the top sheet of the frame's stack (the product tells
+    /// each change): while another sheet covers it the Enter line's wait does not run, and it
+    /// starts afresh when the sheet is on top again.
+    OnTop(bool),
     /// A held-back device acted.
     Used(u32),
     /// A held-back device was unplugged.
