@@ -77,15 +77,24 @@ fn shown(view: &TestView, state: &State) -> Vec<(String, String)> {
         let m = Addresses::present_explore(state, v, s);
         m.items
             .iter()
-            .filter_map(|i| match i {
+            .flat_map(|i| match i {
                 crate::explore::present::Item::Fact { label, value, .. }
                 | crate::explore::present::Item::Address { label, value, .. } => {
-                    Some(((*label).to_owned(), value.as_str().replace(' ', "")))
+                    vec![((*label).to_owned(), value.as_str().replace(' ', ""))]
                 }
+                crate::explore::present::Item::Table { lines, .. } => lines
+                    .iter()
+                    .map(|l| {
+                        (
+                            l.index.as_str().to_owned(),
+                            l.address.as_str().replace(' ', ""),
+                        )
+                    })
+                    .collect(),
                 crate::explore::present::Item::Secret { label, value } => {
-                    Some((label.as_str().to_owned(), value.as_str().to_owned()))
+                    vec![(label.as_str().to_owned(), value.as_str().to_owned())]
                 }
-                _ => None,
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -577,4 +586,44 @@ fn a_search_draws_a_bar_filled_by_how_far_it_has_looked() {
     run_all(&mut state, &view, fx);
     let end = counted(&state);
     assert!(end >= early && (end - 1.0).abs() < 1e-6, "{early} {end}");
+}
+
+/// Invariant: On the addresses page every address of the list is drawn with its index, and a press on its row opens that address's private key and a second press closes it.
+/// Regression: The list drawn as facts with a button each, then as a table whose rows take no press, so a key could no longer be opened from the list.
+/// Owner: app
+#[test]
+fn a_press_on_an_addresses_row_opens_and_closes_its_key() {
+    let view = view();
+    let mut state = opened(&view);
+    let _ = press(&mut state, &view, X::Page(Tab::Addresses));
+    let texts: Vec<String> = view.showing(|v, s| {
+        let m = Addresses::present_explore(&state, v, s);
+        faraday_app_test::texts_of((480, 4000), |ui| Addresses::draw_explore(&m, ui))
+    });
+    let drawn = texts.join("").replace(' ', "");
+    assert!(drawn.contains(FIRST) && drawn.contains(SECOND), "{texts:?}");
+    let row = drawn_row_press(&view, &state, 0);
+    let _ = deliver(&mut state, &view, Msg::Press(row.clone()));
+    assert!(
+        shown(&view, &state)
+            .iter()
+            .any(|(l, _)| l.ends_with("Private key (WIF)")),
+        "{:?}",
+        shown(&view, &state)
+    );
+    let _ = deliver(&mut state, &view, Msg::Press(row));
+    assert!(
+        !shown(&view, &state)
+            .iter()
+            .any(|(l, _)| l.ends_with("Private key (WIF)"))
+    );
+}
+
+/// The press of the `n`th row of the addresses table the page draws.
+fn drawn_row_press(view: &TestView, state: &State, n: u32) -> Press {
+    drawn(view, state)
+        .into_iter()
+        .filter(|p| matches!(p, Press::Explore(X::Eye(Eye::Row(..)))))
+        .nth(n as usize)
+        .expect("a row press")
 }

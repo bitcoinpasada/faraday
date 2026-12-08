@@ -68,11 +68,25 @@ pub enum Item<'s> {
         value: Text,
         of: CodeOf,
     },
+    /// The addresses of a chain as a table: an index and an address on each row, a press on the
+    /// row opening or closing that address's private key.
+    Table {
+        /// The headings of the index and address columns.
+        heads: (&'static str, &'static str),
+        lines: Vec<TableLine>,
+    },
     Buttons(Vec<Btn>),
     Good(Text),
     Lost(Text),
     /// A line of work with its count: the words and the share done, 0 to 1.
     Progress(Text, f32),
+}
+
+/// One row of the addresses table.
+pub struct TableLine {
+    pub index: Text,
+    pub address: Text,
+    pub press: ExplorePress,
 }
 
 /// What Explore's page draws.
@@ -472,36 +486,26 @@ fn addresses_page<'s>(
         return;
     };
     let account: Option<DerivationPath> = of.account.as_str().parse().ok();
-    for (index, address) in rows {
-        items.push(Item::Fact {
-            label: if e.change() {
-                s.explore_change
-            } else {
-                s.explore_receive
-            },
-            value: Text::fill(
-                "{}  {}",
-                &[
-                    num(u64::from(*index)).as_str(),
-                    grouped(address.as_str()).as_str(),
-                ],
-            ),
-            mono: true,
-        });
+    items.push(Item::Table {
+        heads: (s.explore_index, s.explore_address),
+        lines: rows
+            .iter()
+            .map(|(index, address)| TableLine {
+                index: num(u64::from(*index)),
+                address: grouped(address.as_str()),
+                press: ExplorePress::Eye(super::Eye::Row(e.change(), *index)),
+            })
+            .collect(),
+    });
+    for (index, _) in rows {
         let at = account
             .as_ref()
             .map(|a| address_path(a, e.change(), *index));
-        let open = at.as_ref().is_some_and(|p| e.shown().wif(p).is_some());
-        items.push(Item::Buttons(vec![btn(
-            s.explore_wif,
-            ExplorePress::Eye(super::Eye::Row(e.change(), *index)),
-            open,
-        )]));
         if let Some(p) = &at
             && let Some(w) = e.shown().wif(p)
         {
             items.push(Item::Secret {
-                label: Text::of(s.explore_wif),
+                label: Text::of(&format!("{} · {}", index, s.explore_wif)),
                 value: Lent::Held(w),
             });
         }
