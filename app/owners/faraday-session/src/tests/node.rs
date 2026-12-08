@@ -16,6 +16,9 @@ use crate::{Session, State};
 /// test and the samples list use; its node is a published sample's, which Mainnet refuses.
 const LND: &str = "above judge emerge veteran reform crunch system all snap please shoulder vault \
     hurt city quarter cover enlist swear success suggest drink wagon enrich body";
+/// That aezeed's node id on the test network (coin type 1), as LND's own keychain gives it
+/// (`tools/reference/aezeed/README.md` §3).
+const LND_TESTNET_ID: &str = "0226594d21c0862a11168ab07cdbc15e7c7af5ee561b741259e311f1614f4df3b7";
 /// The plain `hsm_secret` of 32 0x01 bytes, as Core Lightning's own test of `lightning-hsmtool
 /// encrypt` writes it, and its node id.
 const ONES_ID: &str = "026f61d7ee82f937f9697f4f3e44bfaaa25849cc4f526b3a57326130eba6346002";
@@ -163,7 +166,10 @@ fn an_aezeed_is_read_into_a_node_and_its_sample_refused_on_mainnet() {
     let view = device(Network::Testnet);
     let cx = view.ctx();
     let mut state = started(&view);
-    assert!(answered(&mut state, &cx, 1, aezeed(LND, "")).is_ok());
+    match answered(&mut state, &cx, 1, aezeed(LND, "")) {
+        Ok(node) => assert_eq!(id_of(&node), LND_TESTNET_ID),
+        Err(_) => panic!("LND's aezeed was refused on the test network"),
+    }
     let short = LND.rsplit_once(' ').map_or(LND, |(a, _)| a);
     assert!(matches!(
         answered(&mut state, &cx, 2, aezeed(short, "")),
@@ -181,6 +187,35 @@ fn an_aezeed_is_read_into_a_node_and_its_sample_refused_on_mainnet() {
         answered(&mut state, &cx, 4, aezeed(LND, "")),
         Err(NodeRefusal::Aezeed(_))
     ));
+}
+
+/// The worded line of an aezeed that does not read: `EN.lightning_not_an_aezeed`'s text before
+/// its slot.
+fn not_an_aezeed(r: Result<Node, NodeRefusal>) -> bool {
+    let head = faraday_strings::EN
+        .lightning_not_an_aezeed
+        .split("{}")
+        .next()
+        .unwrap_or_default();
+    matches!(r, Err(NodeRefusal::Aezeed(line)) if line.as_str().starts_with(head))
+}
+
+/// Invariant: LND's aezeed with a passphrase other than its own, or with one word swapped for another on the list, is refused with the worded line that it is not an aezeed for this passphrase.
+/// Regression: A wrong passphrase or a mistyped word gives a node, or its refusal reaches the card as the decoder's bare error name.
+/// Owner: app
+#[test]
+fn an_aezeed_with_a_wrong_passphrase_or_word_is_refused_in_words() {
+    let view = device(Network::Testnet);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    assert!(not_an_aezeed(answered(
+        &mut state,
+        &cx,
+        1,
+        aezeed(LND, "not its passphrase")
+    )));
+    let swapped = LND.replacen("judge", "juice", 1);
+    assert!(not_an_aezeed(answered(&mut state, &cx, 2, aezeed(&swapped, ""))));
 }
 
 /// Invariant: A newer read answers the one out `Stopped` and the older job's late node is dropped; a lock that stops answers the read out `Stopped`, and after a lock a late result answers nothing.

@@ -72,7 +72,8 @@ fn replaced(state: &mut State) -> Effects<Msg, Out> {
     }
 }
 
-/// A lock that stops or a stick arriving: the read out is answered `Stopped`.
+/// A lock that stops: the read out is answered `Stopped`. A stick arriving does not stop it here;
+/// the page forgets its ticket and drops the late answer.
 pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
     replaced(state)
 }

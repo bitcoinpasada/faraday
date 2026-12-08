@@ -335,6 +335,50 @@ fn lightning_node_key() {
     harness::nothing_live("the node key after a lock");
 }
 
+/// Invariant: The Lightning node's private key saved into an open vault as a note is not live in any block after a lock.
+/// Regression: The note's text or the key it was made from was kept on the page or in the vaults' state after the lock.
+/// Owner: app
+#[test]
+fn lightning_node_key_saved() {
+    use faraday_lightning::{LightningPress as L, NodeSource};
+    use faraday_present::FlowPress;
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    harness::add_key(&mut run, WORDS);
+    harness::open_tool(&mut run, faraday_kernel::Tool::LightningNode);
+    run.ink(true);
+    let own = |f: fn(&L) -> bool| {
+        tools(
+            move |t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(l))) if f(l)),
+        )
+    };
+    run.touch_where(own(|l| matches!(l, L::Pick(NodeSource::Key(_)))));
+    run.rest();
+    let before = lines(&run);
+    run.touch_where(own(|l| matches!(l, L::Show)));
+    harness::understood(&mut run);
+    run.rest();
+    let shown = fresh(&run, &before);
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the node key"
+    );
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    run.touch_where(own(|l| matches!(l, L::Show)));
+    run.rest();
+    run.touch_where(own(|l| matches!(l, L::Save)));
+    for _ in 0..4 {
+        run.rest();
+    }
+    // The open vault keeps the note for the session: only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the node key saved into a vault after a lock");
+}
+
 /// Invariant: The words Convert wrote for paper are not live in any block once the page is left, beyond the copy the session keeps of the key, nor after a lock.
 /// Regression: The words made were kept in the page's state or a string drawn from it after the page was left for Home.
 /// Owner: app

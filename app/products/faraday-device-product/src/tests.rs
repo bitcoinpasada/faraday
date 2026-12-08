@@ -27,6 +27,7 @@ mod device_own;
 mod explore_wheel;
 mod held;
 mod krux_reads;
+mod invoice_no_paste;
 mod lightning_out;
 mod lock_truth;
 mod new_vault;

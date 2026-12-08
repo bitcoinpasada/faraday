@@ -223,6 +223,25 @@ fn save_and_out_carry_the_node_key_only_where_they_may() {
         .with_vaults(Box::new(Shelf(store, id)));
     let cx = open.ctx();
     assert!(flow.refuses(&LightningOwn::Save, &cx.view).is_none());
-    let save = own(&mut flow, LightningOwn::Save, &cx);
-    assert_eq!(save.changes.len(), 1);
+    let mut save = own(&mut flow, LightningOwn::Save, &cx);
+    assert_eq!(save.changes.len(), 1, "one note put");
+    let record = match faraday_app_test::changed(save.changes.remove(0)).0 {
+        AnyChange::Vaults(vaults::Change::Put(put)) => put.record,
+        _ => panic!("the node key goes into the vault as a record"),
+    };
+    assert_eq!(record.kind, faraday_vault::records::kind::NOTE);
+    let note = String::from_utf8_lossy(
+        record
+            .field(faraday_vault::records::field::NOTE)
+            .expect("the note's text"),
+    )
+    .to_string();
+    assert!(note.contains(
+        "\nnode id 026f61d7ee82f937f9697f4f3e44bfaaa25849cc4f526b3a57326130eba6346002\n"
+    ));
+    let private = note
+        .lines()
+        .find_map(|l| l.strip_prefix("private key "))
+        .expect("the private key's line");
+    assert!(private.len() == 64 && private.bytes().all(|b| b.is_ascii_hexdigit()));
 }

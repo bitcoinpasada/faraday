@@ -12,6 +12,8 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Demo, DemoOptions, Press};
 
+mod invoice_paste;
+
 struct NoWake;
 
 impl Waker for NoWake {

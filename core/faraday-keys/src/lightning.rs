@@ -268,7 +268,8 @@ impl crate::Keys {
         let Found::Node(found) = read.found else {
             return Err(Text::new());
         };
-        let node = found?;
+        let node =
+            found.map_err(|e| Text::fill(faraday_strings::EN.lightning_not_an_aezeed, &[&e]))?;
         if self.is_sample_node(node.public()) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));
         }
