@@ -2907,6 +2907,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-qr",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
