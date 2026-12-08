@@ -82,11 +82,11 @@ pub trait Root: Sized + 'static {
     fn set_time_and_back(&self) -> Vec<Addr<Self>> {
         self.set_time_asked()
     }
-    /// Set the time was left by its Back, Set or Keep this time (`Top::SetTimeDone`): the message
-    /// that shows again the page that asked with `Top::SetTimeAndBack`. Default `None`: the
-    /// person stays on Settings.
-    fn set_time_done(&self) -> Option<Addr<Self>> {
-        None
+    /// Set the time was left by its Back, Set or Keep this time (`Top::SetTimeDone`): the
+    /// messages that show again the page that asked with `Top::SetTimeAndBack` and tell its owner
+    /// it is back, in order. Default none: the person stays on Settings.
+    fn set_time_done(&self) -> Vec<Addr<Self>> {
+        Vec::new()
     }
     /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
     /// list: the messages that show the settings page and give the owner the found card, in

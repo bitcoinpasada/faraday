@@ -113,6 +113,7 @@ impl Feature for Gpg {
             Msg::Listed(ticket, id, read) => listed(state, ticket, id, read, cx),
             Msg::Read(ticket, name, hash, read) => signed_read(state, ticket, name, hash, read, cx),
             Msg::Put(ticket, went) => put(state, ticket, went, cx),
+            Msg::TimeBack => time_back(state),
         }
     }
 
@@ -282,7 +283,8 @@ impl Feature for Gpg {
             | Msg::Put(..)
             | Msg::Sheet(_)
             | Msg::Peeked(..)
-            | Msg::Kept(..) => None,
+            | Msg::Kept(..)
+            | Msg::TimeBack => None,
         }
     }
 }
@@ -657,8 +659,9 @@ fn read_listed(listing: Ticket, id: FileId) -> Effects<Msg, Out> {
 }
 
 /// **Sign with {key}** goes to Set the time and back (F63): the key, its files by name and
-/// hash, the ticks and the sheet stay; the files' text, the text shown and the files still being
-/// read go. False, and nothing kept, where there is no sheet up or a signing is under way.
+/// hash, the ticks and the sheet stay; the files' text and the text shown go, and the files still
+/// being read are kept by handle alone, to be asked for again on the way back (`time_back`).
+/// False, and nothing kept, where there is no sheet up or a signing is under way.
 fn set_aside(state: &mut State) -> bool {
     let Some(page) = state.sign.as_mut() else {
         return false;
@@ -670,11 +673,34 @@ fn set_aside(state: &mut State) -> bool {
         file.text = None;
     }
     page.shown.clear();
-    page.pending.clear();
+    for id in std::mem::take(&mut page.pending) {
+        if !page.dropped.contains(&id) {
+            page.dropped.push(id);
+        }
+    }
     // The ticks made stay: no default tick replaces them on the way back.
     page.defaults = false;
     state.reads.forget();
     true
+}
+
+/// The way back from Set the time (F63): each file whose read the trip dropped is asked for
+/// again, as a file newly come to the Inbox is, so it is listed with the ticks unchanged. Nothing
+/// where the trip ended the page.
+fn time_back(state: &mut State) -> Effects<Msg, Out> {
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    let listing = page.listing;
+    std::mem::take(&mut page.dropped)
+        .into_iter()
+        .fold(Effects::none(), |fx, id| {
+            if page.pending.contains(&id) || page.files.iter().any(|f| f.id == id) {
+                return fx;
+            }
+            page.pending.push(id);
+            fx.and(read_listed(listing, id))
+        })
 }
 
 fn end_sign(state: &mut State) {

@@ -118,6 +118,15 @@ pub enum Msg {
     ),
 }
 
+impl Msg {
+    /// Set the time is done and the vault page that asked for it shown again (F63): GPG asks
+    /// again for the files whose read the trip dropped.
+    #[must_use]
+    pub fn set_time_done() -> Msg {
+        Msg::Gpg(faraday_gpg::Msg::TimeBack)
+    }
+}
+
 impl From<Press> for Msg {
     /// The other children's pages press nothing yet; the ticket that fills one routes its press
     /// here as the list's is.

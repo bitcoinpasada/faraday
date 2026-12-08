@@ -364,9 +364,13 @@ impl Root for Device {
         ]
     }
 
-    /// Set the time is done: the app shows again the page that asked with its way back.
-    fn set_time_done(&self) -> Option<Addr<Self>> {
-        Some(Addr::App(Msg::SetTimeDone))
+    /// Set the time is done: the app shows again the page that asked with its way back, and GPG
+    /// asks again for the files whose read the trip dropped.
+    fn set_time_done(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::SetTimeDone),
+            Addr::Vaults(faraday_vaults::Msg::set_time_done()),
+        ]
     }
 
     /// A card a search found: the frame shows Settings, whose owner then opens or focuses it.

@@ -199,8 +199,9 @@ pub enum Top {
     /// which remembers the page shown, and the settings owner's Set the time.
     SetTimeAndBack,
     /// The settings owner's Set the time was left by its Back, Set or Keep this time: the runtime
-    /// gives `Root::set_time_done`'s message to the app, which shows again the page that asked
-    /// with `SetTimeAndBack`, if one did.
+    /// gives each message of `Root::set_time_done` in turn: the app's, which shows again the page
+    /// that asked with `SetTimeAndBack`, if one did, and the asking owner's, which takes up again
+    /// what the trip set aside.
     SetTimeDone,
     /// A search found one of Settings' cards, by its place in Settings' list: the runtime gives
     /// each message of `Root::settings_found` in turn, the app's page and the settings owner's

@@ -429,7 +429,7 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::SetTimeDone => {
-                if let Some(addr) = self.root.set_time_done() {
+                for addr in self.root.set_time_done() {
                     self.queue.push(Item::Msg(addr));
                 }
             }

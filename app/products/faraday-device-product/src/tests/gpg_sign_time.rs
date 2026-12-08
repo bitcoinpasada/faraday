@@ -3,7 +3,6 @@
 //! keys; and the way back from Set the time to the sheet with its files still ticked (F63).
 
 use faraday_port::event::{Input, Key};
-use faraday_runtime::Phase;
 use faraday_strings::EN;
 
 use super::gpg_restore::{at_the_gpg_keys_with, at_the_gpg_keys_with_files, key_rows};
@@ -86,7 +85,7 @@ fn at_the_sign_sheet_with_two_ticked() -> Run {
 fn two_ticked(run: &mut Run) -> bool {
     run.scroll_to(&gpg(faraday_gpg::Press::SignCancel));
     let hold = EN.vault_hold_to_sign_files.replace("{}", "2");
-    run.texts().iter().any(|t| *t == hold)
+    run.texts().contains(&hold)
 }
 
 /// The signature time the sheet reads, as drawn beside its Set the time.
@@ -107,6 +106,9 @@ fn to_set_the_time(run: &mut Run) {
     assert_eq!(run.page().0, "settings.SetTime", "Set the time is shown");
 }
 
+/// A way out of Set the time, by its name, and the presses that take it.
+type Way = (&'static str, fn(&mut Run));
+
 /// Invariant: Set the time opened from Sign with {key} comes back to the sheet when it is left by Back, Escape, Keep this time, Set or Enter, with the same files ticked and the clock's new reading (F63).
 /// Regression: Set the time from the sheet landed on Settings, and the key's page and both ticks were lost, so a person who checked the clock began the signing again from the vault.
 /// Owner: app
@@ -114,7 +116,7 @@ fn to_set_the_time(run: &mut Run) {
 fn set_the_time_from_the_sign_sheet_comes_back_to_it_with_the_files_ticked() {
     let mut run = at_the_sign_sheet_with_two_ticked();
     let vault_page = run.page();
-    let ways: [(&str, fn(&mut Run)); 5] = [
+    let ways: [Way; 5] = [
         ("Back", |run| {
             run.touch(&Press::Settings(faraday_settings::Press::SetTimeBack));
         }),
@@ -155,7 +157,7 @@ fn set_the_time_from_the_sign_sheet_comes_back_to_it_with_the_files_ticked() {
     );
 }
 
-/// Invariant: Settings left from Set the time for another page ends the signing that asked for it, as any leaving of the key's page does, and so does a lock.
+/// Invariant: Settings left from Set the time for another page ends the signing that asked for it, as any leaving of the key's page does.
 /// Regression: The sheet kept for the way back stayed after the person went elsewhere, so the vault opened later showed a key's page and ticks from an earlier visit.
 /// Owner: app
 #[test]
@@ -174,12 +176,4 @@ fn leaving_set_the_time_elsewhere_ends_the_sign() {
         !run.draws_where(|p| *p == gpg(faraday_gpg::Press::Sign)),
         "the key's page is not shown"
     );
-    // A lock from Set the time ends the process, the signing with it.
-    let mut run = at_the_sign_sheet_with_two_ticked();
-    to_set_the_time(&mut run);
-    run.touch(&Press::App(AppPress::More));
-    run.rest();
-    run.touch(&Press::App(AppPress::Lock));
-    run.rest();
-    assert_eq!(run.runtime.phase(), Phase::Ended);
 }

@@ -77,9 +77,10 @@ pub trait Root: Sized + 'static {
     /// (`Top::SetTimeAndBack`, F63): the messages that keep the page shown, show Settings and open
     /// Set the time, in order. Default: `set_time_asked`'s.
     fn set_time_and_back(&self) -> Vec<Addr<Self>> { self.set_time_asked() }
-    /// Set the time was left by its Back, Set or Keep this time (`Top::SetTimeDone`): the message
-    /// that shows again the page kept by `set_time_and_back`. Default `None`.
-    fn set_time_done(&self) -> Option<Addr<Self>> { None }
+    /// Set the time was left by its Back, Set or Keep this time (`Top::SetTimeDone`): the messages
+    /// that show again the page kept by `set_time_and_back` and tell its owner it is back, in
+    /// order. Default none.
+    fn set_time_done(&self) -> Vec<Addr<Self>> { Vec::new() }
     /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
     /// list: the messages that show Settings and give its owner the card, in order. Default none.
     fn settings_found(&self, at: u8) -> Vec<Addr<Self>> { Vec::new() }
@@ -219,7 +220,8 @@ pub enum Top {
     /// put the settings owner on Set the time.
     SetTimeAndBack,
     /// The settings owner's Set the time was left by its Back, Set or Keep this time:
-    /// `Root::set_time_done`'s message shows again the page kept by `SetTimeAndBack`, if any.
+    /// `Root::set_time_done`'s messages show again the page kept by `SetTimeAndBack`, if any, and
+    /// tell its owner it is back (GPG asks again for the files whose read the trip dropped).
     SetTimeDone,
     /// A search found one of Settings' cards, by its place in Settings' list: the messages of
     /// `Root::settings_found` show Settings and give the settings owner the found card.

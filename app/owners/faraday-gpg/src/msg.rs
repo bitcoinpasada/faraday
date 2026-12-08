@@ -57,6 +57,9 @@ pub enum Msg {
     Read(Ticket, Text, [u8; 32], Result<Bytes, ()>),
     /// A signature was offered to the Outbox, for the ticket that asked; whether it went in.
     Put(Ticket, bool),
+    /// Set the time is done and the page that asked for it is shown again (F63): the files
+    /// whose read the trip dropped are asked for again.
+    TimeBack,
 }
 
 impl From<Press> for Msg {
