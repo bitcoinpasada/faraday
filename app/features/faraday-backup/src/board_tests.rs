@@ -30,7 +30,8 @@ fn opened(cx: &Ctx<'_>) -> BackUp {
 }
 
 /// The controls the plan stage draws for the board, in the order they are drawn: the hits of a
-/// frame of the board's organism.
+/// frame of the board's organism, on a wide window (the list beside the places; the narrow
+/// column's Add is `board_layout_tests`).
 fn drawn(
     cx: &Ctx<'_>,
     flow: &BackUp,
@@ -39,10 +40,10 @@ fn drawn(
     use faraday_present::ShowFlow;
     faraday_app_test::with_show(|show| {
         let blocks = flow.card(&cx.view, show).0;
-        faraday_app_test::hits_of((480, 4000), |ui| {
+        faraday_app_test::hits_of((2400, 6000), |ui| {
             for b in &blocks {
                 if let Block::Part(Organism::Board(m)) = b {
-                    faraday_organisms::board::draw(m, ui, (16.0, 16.0, 448.0));
+                    faraday_organisms::board::draw(m, ui, (16.0, 16.0, 2200.0));
                 }
             }
         })

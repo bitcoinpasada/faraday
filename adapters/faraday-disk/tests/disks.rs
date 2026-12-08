@@ -529,7 +529,7 @@ fn a_stick_not_handed_out_yet_is_listed_as_waiting_not_as_unusable() {
 }
 
 /// Invariant: a locked card that cannot be opened is listed as locked, not as waiting.
-/// Regression: the app would wait for a card that never comes.
+/// Regression: the app would wait for a card that never comes (main 7d69118a0)
 /// Owner: adapter
 #[test]
 fn a_locked_card_that_cannot_be_opened_is_listed_as_locked_not_as_waiting() {
@@ -1020,7 +1020,7 @@ fn a_pieced_write_sent_again_after_a_cut_off_one_lands() {
 }
 
 /// Invariant: an abandoned pieced write leaves nothing for a later write to join.
-/// Regression: held bytes of an abandoned write would reach a later file.
+/// Regression: held bytes of an abandoned write would reach a later file (main f0c7f6145)
 /// Owner: adapter
 ///
 /// A pieced seal abandoned leaves nothing for a later write to join: after
@@ -1064,7 +1064,7 @@ fn an_abandoned_pieced_write_leaves_nothing_to_join() {
 }
 
 /// Invariant: the read-back from a device node returns what was written at any offset and length.
-/// Regression: an unaligned read-back would fail or read the wrong bytes.
+/// Regression: an unaligned read-back would fail or read the wrong bytes (main 535390cc8)
 /// Owner: adapter
 ///
 /// What a node reads after a flush, from the medium: any offset and

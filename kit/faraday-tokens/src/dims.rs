@@ -958,6 +958,8 @@ pub const PREVIEW_SIZES: [(u16, u16); 9] = [
 /// with 8 dp above and below. It is set by the window, never by the
 /// preview size the app is shown at.
 pub const HOST_STRIP_H: f32 = HOST_CONTROL_H + 2.0 * GAP;
+/// The dot in front of a stick pill's label in the host strip.
+pub const HOST_STICK_DOT: f32 = 8.0;
 /// A control's height in the host strip, drawn as tall as its press:
 /// Material's 48 dp touch target, at every window size.
 pub const HOST_CONTROL_H: f32 = TOUCH;

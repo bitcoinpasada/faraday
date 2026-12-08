@@ -254,26 +254,12 @@ are four. The owner's decisions of 2026-10-31 (F180) and 2026-11-05 (F213):
   Piece, Where (the crate), Note, Decision. STANDARDS' header sentence
   that names the generated sections (§1 to §7) names §10 too.
 
-`gen.py check` holds both. The rule `crypto.generated` already covers
-`docs/STANDARDS.md` and `docs/AUDIT.md`.
+`gen.py check` holds both.
 
 The website's /cryptography page (the registry's consumer
 `website.cryptography`) reads `docs/crypto/actions.toml`; its reader
 changes with schema 5 and lists §3's pieces with their notes. That
 change is made in the website's own repository with schema 5.
-
-### 2.4 The rule in `tools/impact.toml`
-
-One rule, `crypto.established`, in the crypto area: written with this
-spec as `planned`, `active` when `crypto-check` holds it.
-
-- when: `docs/crypto/actions.toml`, `supply-chain/audits.toml`,
-  `supply-chain/config.toml`, `supply-chain/imports.lock`,
-  `core/*/Cargo.toml`, `faraday/**/Cargo.toml`, `tools/lint-crypto.counts`
-- kind: held, by `crypto-check`
-- misses: whether a stated reason is true; that a crate of the graph the
-  manifest does not name is established (cargo vet holds that it is
-  vetted, not that it is established)
 
 ## 3. What Faraday writes itself
 

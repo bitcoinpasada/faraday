@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table, the tours' windows, `main`'s tours not yet carried (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
+**Open:** the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -335,7 +335,9 @@ section 03 §3.1, such as `"create.Forward"`), never by a screen position.
 
 Built: the tour table names a window for a tour that needs one (`tours::WINDOWS`), the `settings` tour (Home, ⋮, More menu, Settings) at a 540 by 1200 window at 210 dpi (411 by 914 dp), and the ratchet runs it there alone.
 
-**Open:** the tour table names no window for any tour but `settings`, and `main`'s tours not yet carried to `roots/faraday-snapshot/src/tours/` are not written.
+Built: the tours of Home (`default`, `home-search`), Power, Settings, Tools (`open-tools`), Check (`check`, `check-address`), a step flow (`flow`, Make a new wallet), Restore, Add a key, Make a new key and the Vaults page (`vaultway`), each by the navigation the window has (`tours/nav.rs`: the rail or sidebar's seven destinations, the small panel's five with Check as Home's second place); `just tour SIZE [TOUR]` and `just tours` render them (09 §9) and `just lint-touch-targets`, in `lint`, walks every tour at the four sizes against the counts file. A tour whose feature is not ported answers "not built" (`runner::NOT_BUILT`) and the walk and the test name it and go on; any other stop is a failure.
+
+**Open:** the other tours of the table, each written with the feature it walks and a body that answers "not built" until then; the table names no window for any tour but `settings`; the tours of Faraday Demo and the Starter cannot run, since neither product's model can be built over the fixtures yet (the runner says so).
 
 ### 5.2 The touch-target ratchet carries
 
@@ -353,12 +355,11 @@ Reason: Material's minimum target is an accessibility rule a reviewer cannot mea
 picture, and the hit targets are already the runtime's ordinary output, so the check needs no
 hook. It is a lint because it compares with Material's floor, not a layer's rule, and TS13 keeps
 geometry out of tests. Turned down: dropping it for review of the pictures, which cannot see a
-target 4 dp short; and a test, which TS13 forbids. `next`'s counts file starts empty: every
-target is at the floor unless a commit says why it cannot be.
+target 4 dp short; and a test, which TS13 forbids. `next`'s counts file started empty; it holds, since the tours of the pages that exist were written, the targets of those pages found under the floor, each a count to fall as its page is fixed, and a tour written later names no new line without a commit that says why.
 
 ### 5.3 The screens check carries
 
-The screens check of `docs/SECRET-LEAKS.md` §5 on `main` carries into the tour root, unchanged in
+The screens check of `docs/SECRET-LEAKS.md` §5 carries into the tour root, unchanged in
 what it checks. At the frame after a lock, a hide, leaving a page and leaving a sheet, the frame's
 text is read against every text form of the planted test secrets, and every kept image whose
 frame showed one and that is still kept after the event is a hit. A hit fails the run (TS16).

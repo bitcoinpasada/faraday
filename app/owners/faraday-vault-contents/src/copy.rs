@@ -633,8 +633,15 @@ fn new_for(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !fits(store, cx.compute, &staged) {
         return Effects::none();
     }
+    // The item's public title, for Make a new vault's "Then:" chip; none for an item without one.
+    let title = store
+        .records(from)
+        .get(record)
+        .and_then(crate::kinds::public_title)
+        .filter(|t| !t.is_empty())
+        .map(Text::of);
     hold(state, None, cx);
-    Effects::none().out(Out::Create)
+    Effects::none().out(Out::Create(title))
 }
 
 /// The vault was made: the item goes to it, so its Unlock opens, the vault left locked, and the item

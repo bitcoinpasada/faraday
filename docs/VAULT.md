@@ -1180,7 +1180,11 @@ goes to where Vaults was pressed. A locked vault file in Files, or
 Practice's samples, keep the page.
 
 **Create a vault** on Vaults takes a name, the memory step (§3.1) and a
-passphrase typed twice; it refuses an empty passphrase. It asks for no
+passphrase typed twice; it refuses an empty passphrase. It is the step
+flow Make a new vault (`docs/FLOW-CONTAINER.md` §8): its Create vault is
+the container's Continue on the last card, its Cancel and busy line the
+container's, and Cancel asks first once a passphrase is typed; leaving it
+by any way gives the form up. It asks for no
 size: a file vault starts at 32 KiB and grows by itself (§2). **Add randomness** is offered before the vault is made
 (F190 points 8 and 9, `docs/OWN-RANDOMNESS.md` §2.2). Making it draws the
 identifier and seals the empty database (its custom data alone) as the
