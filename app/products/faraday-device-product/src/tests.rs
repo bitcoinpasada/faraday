@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
 mod bip85;

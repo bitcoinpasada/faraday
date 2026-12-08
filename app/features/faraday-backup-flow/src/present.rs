@@ -34,6 +34,7 @@ impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
+            Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
         }
     }
 }

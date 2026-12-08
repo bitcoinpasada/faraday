@@ -1,5 +1,7 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_port::storage::StickId;
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 use crate::{Kind, Step};
 
@@ -42,6 +44,28 @@ pub enum Own {
     Begin(Kind),
     /// **Use another** on the stick being read.
     UseAnother,
+    /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
+    /// written any more, here and beside.
+    Deleted {
+        /// The stick's id.
+        stick: StickId,
+        /// The stick's label.
+        label: Text,
+        /// The stick's FAT volume serial, if it has one.
+        serial: Option<u32>,
+        /// The file's name.
+        name: Text,
+    },
+    /// A stick's whole partition was emptied, or may have been (zeroing's `Emptied`): every
+    /// slot written to it is not written any more, here and beside.
+    Emptied {
+        /// The stick's id.
+        stick: StickId,
+        /// The stick's label.
+        label: Text,
+        /// The stick's FAT volume serial, if it has one.
+        serial: Option<u32>,
+    },
 }
 
 /// What the flow tells its parent.
@@ -124,4 +148,6 @@ impl core::convert::From<Press> for Own {
 pub enum Said {
     /// A kept backup did not read and was dropped, as `main` said it.
     Dropped,
+    /// A copy the flow wrote was deleted, or its stick emptied: its stick is to be written again.
+    CopyGone,
 }

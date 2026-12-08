@@ -5,7 +5,7 @@ use faraday_text::Text;
 
 use crate::msg::{Said, What, Why};
 use crate::rules::{being_imported, holds, import_reads};
-use crate::state::{Delete, Zero};
+use crate::state::{Delete, Wiping, Zero};
 use crate::{Msg, Out, Press, State, Zeroing};
 
 /// Why a message is refused before `update` sees it.
@@ -204,13 +204,25 @@ fn go(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let Some(d) = state.take_ask() else {
         return Effects::none();
     };
+    let serial = cx
+        .view
+        .facts
+        .sticks
+        .listed
+        .iter()
+        .find(|s| s.id == d.stick)
+        .and_then(|s| s.serial);
     match d.what {
         What::Files => {
             let mut fx = Effects::none();
             for name in d.chosen {
-                state
-                    .wiping_mut()
-                    .push((d.ticket, d.stick.clone(), name.clone()));
+                state.wiping_mut().push(Wiping {
+                    ticket: d.ticket,
+                    stick: d.stick.clone(),
+                    name: name.clone(),
+                    label: d.label.clone(),
+                    serial,
+                });
                 fx = fx.ask(
                     storage::Wipe {
                         stick: d.stick.clone(),
@@ -229,14 +241,6 @@ fn go(state: &mut State, cx: &Ctx<'_>) -> Fx {
         }
         What::Free | What::Whole => {
             let whole = d.what == What::Whole;
-            let serial = cx
-                .view
-                .facts
-                .sticks
-                .listed
-                .iter()
-                .find(|s| s.id == d.stick)
-                .and_then(|s| s.serial);
             state.set_zeroing(Some(Zero {
                 ticket: d.ticket,
                 stick: d.stick.clone(),
@@ -291,11 +295,11 @@ fn wiped(
     let waiting = state
         .wiping_mut()
         .iter()
-        .position(|(t, s, n)| *t == ticket && *s == stick && *n == name);
+        .position(|w| w.ticket == ticket && w.stick == stick && w.name == name);
     let Some(at) = waiting else {
         return Effects::none();
     };
-    state.wiping_mut().remove(at);
+    let Wiping { label, serial, .. } = state.wiping_mut().remove(at);
     match done {
         Ok(how) => {
             let zeroed = matches!(how, Wiped::Zeroed);
@@ -307,6 +311,8 @@ fn wiped(
             Effects::none()
                 .out(Out::Deleted {
                     stick,
+                    label,
+                    serial,
                     name,
                     zeroed,
                 })

@@ -918,7 +918,36 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             unlock.vault,
             unlock.passphrase,
         ))),
+        // A file deleted from a stick, or a stick emptied, is told to the backup flow: a slot
+        // that wrote it is no longer written, and a backup at Done goes back to its Write.
+        F::Deleted {
+            stick,
+            label,
+            serial,
+            name,
+        } => Route::To(backup_flow(faraday_backup_flow::Own::Deleted {
+            stick,
+            label,
+            serial,
+            name,
+        })),
+        F::Emptied {
+            stick,
+            label,
+            serial,
+        } => Route::To(backup_flow(faraday_backup_flow::Own::Emptied {
+            stick,
+            label,
+            serial,
+        })),
     }
+}
+
+/// The backup flow's own message, through the wallets area that holds it.
+fn backup_flow(own: faraday_backup_flow::Own) -> Msg {
+    Msg::Wallets(faraday_wallets_area::Msg::BackupFlow(
+        faraday_kernel::FlowMsg::Own(own),
+    ))
 }
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
