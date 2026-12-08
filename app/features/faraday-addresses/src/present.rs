@@ -82,7 +82,7 @@ fn script_name(s: &Strings, t: Script) -> Text {
     let mut chars = name.chars();
     let mut out = Text::new();
     if let Some(first) = chars.next() {
-        out.extend(first.to_uppercase());
+        out.extend(first.to_uppercase()); // not text: a char's case, pushed into Text
     }
     out.push_str(chars.as_str());
     out

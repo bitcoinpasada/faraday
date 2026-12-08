@@ -90,7 +90,7 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
             Shown::made(Text::fill(
                 s.session_files_count,
                 &[
-                    &to_write.to_string(),
+                    &faraday_text::text!("{}", to_write),
                     noun,
                     s.medium_to_write_to_the_stick_inline,
                 ],
@@ -119,7 +119,10 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
         rows.push(plain(
             Icon::Shield,
             Shown::plain(s.home_ways_backups),
-            Shown::made(Text::fill(s.home_ways_not_backed, &[&unbacked.to_string()])),
+            Shown::made(Text::fill(
+                s.home_ways_not_backed,
+                &[&faraday_text::text!("{}", unbacked)],
+            )),
             Press::Backups,
         ));
     }
@@ -517,6 +520,6 @@ fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
     };
     Some(Text::fill(
         s.session_files_count,
-        &[&n.to_string(), noun, where_],
+        &[&faraday_text::text!("{}", n), noun, where_],
     ))
 }

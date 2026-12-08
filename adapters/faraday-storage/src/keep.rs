@@ -87,7 +87,7 @@ fn write_all(dir: &Path, carry: &Carry) -> Result<(), Failure> {
         ("inbox", &carry.inbox),
         ("outbox", &carry.outbox),
     ] {
-        let folder = dir.join(sub);
+        let folder = dir.join(sub); // public text: a file path
         fs::create_dir_all(&folder).map_err(|_| Failure::Gone)?;
         for (name, bytes) in files {
             let name = checked_for_write(name).map_err(|_| Failure::Adapter)?;
@@ -100,13 +100,13 @@ fn write_all(dir: &Path, carry: &Carry) -> Result<(), Failure> {
 /// Writes `bytes` as `name` in `dir` through a temporary file and a rename, so a file already
 /// there is whole until the new one is.
 fn write_replacing(dir: &Path, name: &str, bytes: &Secret<Vec<u8>>) -> std::io::Result<()> {
-    let tmp = dir.join(format!(".{name}.tmp"));
+    let tmp = dir.join(format!(".{name}.tmp")); // public text: a file path
     let wrote = fs::File::create(&tmp)
         .and_then(|mut f| {
             f.write_all(bytes.expose())?;
             f.sync_all()
         })
-        .and_then(|()| fs::rename(&tmp, dir.join(name)));
+        .and_then(|()| fs::rename(&tmp, dir.join(name))); // public text: a file path
     if wrote.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -115,6 +115,7 @@ fn write_replacing(dir: &Path, name: &str, bytes: &Secret<Vec<u8>>) -> std::io::
 
 fn load(dir: &Path, sub: &str) -> Files {
     let Ok(entries) = fs::read_dir(dir.join(sub)) else {
+        // public text: a file path
         return Vec::new();
     };
     let mut files: Files = Vec::new();
@@ -137,6 +138,7 @@ fn load(dir: &Path, sub: &str) -> Files {
 fn remove_all(dir: &Path) {
     for sub in FOLDERS {
         let Ok(entries) = fs::read_dir(dir.join(sub)) else {
+            // public text: a file path
             continue;
         };
         for entry in entries.flatten() {

@@ -227,12 +227,16 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>, phone: bool) -> S
             if unbacked == 0 {
                 Shown::plain("")
             } else {
-                Shown::made(Text::fill(s.home_ways_not_backed, &[&unbacked.to_string()]))
+                Shown::made(Text::fill(
+                    s.home_ways_not_backed,
+                    &[&faraday_text::text!("{}", unbacked)],
+                ))
             },
             Press::Place(Place::Backups),
         )
     });
     let files = Text::of(&format!(
+        // public text: counts and names
         "{} \u{b7} {}",
         session.inbox().len(),
         session.outbox().len()
@@ -253,9 +257,15 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>, phone: bool) -> S
         Icon::Lock,
         s.compact_vaults,
         if open > 0 {
-            Shown::made(Text::fill(s.compact_open, &[&open.to_string()]))
+            Shown::made(Text::fill(
+                s.compact_open,
+                &[&faraday_text::text!("{}", open)],
+            ))
         } else if locked > 0 {
-            Shown::made(Text::fill(s.compact_locked, &[&locked.to_string()]))
+            Shown::made(Text::fill(
+                s.compact_locked,
+                &[&faraday_text::text!("{}", locked)],
+            ))
         } else {
             Shown::plain("")
         },

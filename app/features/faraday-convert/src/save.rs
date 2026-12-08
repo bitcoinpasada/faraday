@@ -99,10 +99,7 @@ fn set_mark(target: Target, parts: &[Text], made: Option<&SetMade>) -> Text {
             .map_or_else(|_| Text::new(), |sh| text!("{:04x}", sh.identifier())),
         _ => match made {
             Some(SetMade::Xor(f)) => f.parts.first().map_or_else(Text::new, |fp| {
-                Text::lowercase(&format!(
-                    "{:02x}{:02x}{:02x}{:02x}",
-                    fp[0], fp[1], fp[2], fp[3]
-                ))
+                faraday_text::text!("{:02x}{:02x}{:02x}{:02x}", fp[0], fp[1], fp[2], fp[3])
             }),
             _ => Text::new(),
         },
@@ -293,8 +290,11 @@ impl Convert {
 
 /// A fingerprint as eight lower-case hex digits.
 fn file_fp(fp: Fingerprint) -> Text {
-    Text::of(&format!(
+    faraday_text::text!(
         "{:02x}{:02x}{:02x}{:02x}",
-        fp.0[0], fp.0[1], fp.0[2], fp.0[3]
-    ))
+        fp.0[0],
+        fp.0[1],
+        fp.0[2],
+        fp.0[3]
+    )
 }

@@ -91,7 +91,7 @@ fn minutes_text(s: &Strings, ms: u64) -> Text {
         m if m < 90 => Text::fill(s.stick_wipe_about_minutes, &[Text::num(m).as_str()]),
         m => Text::fill(
             s.stick_wipe_about_hours,
-            &[Text::of(&format!("{:.1}", m as f64 / 60.0)).as_str()],
+            &[Text::of(&format!("{:.1}", m as f64 / 60.0)).as_str()], // public text: sizes and percentages
         ),
     }
 }
@@ -99,7 +99,7 @@ fn minutes_text(s: &Strings, ms: u64) -> Text {
 /// A file's or a stick's size, the one way Faraday writes one: decimal units, one decimal from
 /// KB up.
 fn size_text(s: &Strings, bytes: u64) -> Text {
-    let tenths = |unit: f64| Text::of(&format!("{:.1}", bytes as f64 / unit));
+    let tenths = |unit: f64| Text::of(&format!("{:.1}", bytes as f64 / unit)); // public text: sizes and percentages
     if bytes >= 1_000_000_000 {
         Text::fill(s.kind_line_gb, &[tenths(1e9).as_str()])
     } else if bytes >= 1_000_000 {
@@ -107,7 +107,7 @@ fn size_text(s: &Strings, bytes: u64) -> Text {
     } else if bytes >= 1000 {
         Text::fill(s.kind_line_kb, &[tenths(1e3).as_str()])
     } else {
-        Text::of(&format!("{bytes}\u{a0}B"))
+        Text::of(&format!("{bytes}\u{a0}B")) // public text: sizes and percentages
     }
 }
 
@@ -120,7 +120,7 @@ fn files_word(s: &Strings, n: usize) -> &'static str {
 }
 
 fn count(n: usize) -> Text {
-    Text::of(&n.to_string())
+    faraday_text::text!("{}", n)
 }
 
 impl Present for Zeroing {
@@ -377,7 +377,7 @@ fn zeroing_sheet<'s>(
             s.stick_wipe_left,
             &[percent_text.as_str(), minutes_text(s, ms).as_str()],
         ),
-        None => Text::of(&format!("{percent}%")),
+        None => Text::of(&format!("{percent}%")), // public text: sizes and percentages
     };
     let mut blocks = vec![
         Block::Headline(Shown::made(Text::fill(title, &[z.label.as_str()]))),

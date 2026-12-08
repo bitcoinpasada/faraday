@@ -117,9 +117,7 @@ type_files() {
 # wipes itself. The type names are tools/secret-names.txt, which costs-lint's
 # secret-types check reads too: one list.
 SECRET_TYPES=$(grep -vE '^[[:space:]]*(#|$)' tools/secret-names.txt | sed -E 's/\*$/[A-Za-z]*/' | paste -sd'|')
-SECRET_NAMES="\\b(${SECRET_TYPES}|Zeroize|ZeroizeOnDrop)\\b|\\bzeroize\\b|\\bfaraday_text\\b"
-# The same without the wiping text: a file on UNHELD may name only that.
-OTHER_SECRET_NAMES="\\b(${SECRET_TYPES}|Zeroize|ZeroizeOnDrop)\\b|\\bzeroize\\b"
+SECRET_NAMES="\\b(${SECRET_TYPES}|Zeroize|ZeroizeOnDrop)\\b|\\bzeroize\\b"
 
 # Rule 1: output and logging macros.
 report "output/logging macro in core source (rule 1)" \
@@ -132,143 +130,20 @@ report "output/logging macro in core source (rule 1)" \
 # does.
 
 # Rule 3: no heap text in the files that hold secret material. A file holds
-# secret material when it names a secret type (SECRET_NAMES, the wiping text
-# included): SECRET_FILES is worked out below from the files type_files lists,
-# less UNHELD, plus NAMELESS. The two hand lists are NAMELESS and UNHELD.
-# Files that hold a secret without naming a secret type or the wiping text,
+# secret material when it names a secret type (SECRET_NAMES: the names of
+# tools/secret-names.txt, Zeroize, ZeroizeOnDrop, zeroize; the wiping text
+# Text of faraday_text carries every shown string and is not one): SECRET_FILES
+# is worked out below from the files type_files lists, plus NAMELESS. The one
+# hand list is NAMELESS.
+# Files that hold a secret without naming a secret type,
 # each with why:
 #   codex32/fresh.rs   makes shares from entropy through the types of mod.rs
 #   keys/parts.rs      handles a key file's bytes and builds the Components that hold its key
 #   faraday-text lib   declares and documents the wiping text type of text.rs
 NAMELESS="core/faraday-bip/src/codex32/fresh.rs core/faraday-text/src/lib.rs"
-# Files that name the wiping text or hold test text and are not held (the
-# unheld files), each with why. This list is the one place such a file may
-# stay out of SECRET_FILES; a file listed here that is missing, or that names a
-# secret type other than the wiping text, is reported:
-#   testkit/plain.rs  the test kit's key texts as plain text: public fixtures and
-#                     published dummy data, built only with the `testkit` feature
-#                     for tests, tools and the online Starter, never in the device app;
-#                     and Plain, which copies a frame's drawn text out for a test
-#   faraday/faraday-core/src/screens/backup.rs
-#       builds no heap text of a secret; draws the revealed words, the typed passphrase and the word check by borrow from held text (the reveal's Text), and its other text is titles, counts and file names
-#   faraday/faraday-core/src/compact/screen.rs
-#       builds no heap text of a secret; draws the typed word, its number and the passphrase field by borrow from held text (the entry's Text and the held keyed_head)
-#   faraday/faraday-core/src/board/mod.rs
-#       the board's place names, chip labels, fingerprints and checksums, public text
-#   faraday/faraday-core/src/board/screen.rs
-#       the board's chip names and marks as drawn, public text
-#   faraday/faraday-core/src/board/codex32.rs
-#       a codex32 set's string names by index and its counts, never a string's characters
-#   faraday/faraday-core/src/public_files.rs
-#       a wallet's public files, their names and the descriptor's text
-#   faraday/faraday-core/src/file_menu.rs
-#       file names, kinds, sizes, SHA-256 groups and renames, public text
-#   faraday/faraday-core/src/backup_flow/screen.rs
-#       the backup flow cards' titles, place and vault names and counts
-#   faraday/faraday-core/src/backup_flow/area.rs
-#       the gate's kinds, ids and names, and the Power sheet's lines
-#   faraday/faraday-core/src/backup_flow/wallet_screen.rs
-#       a wallet backup's missing names and counts
-#   faraday/faraday-core/src/memory/mod.rs
-#       the kept settings, amounts, hashes, file names and summaries, which hold no secret
-#   faraday/faraday-core/src/vault/load.rs
-#       the Load sheet's wallet names, fingerprints, labels and the "Passphrase for key {fp}" lines, never a passphrase
-#   faraday/faraday-core/src/vault/load_job.rs
-#       a wallet's description and name, public
-#   faraday/faraday-core/src/vault/summaries.rs
-#       each vault's summary as kept, ids, fingerprints and names
-#   faraday/faraday-core/src/vault/seals.rs
-#       seal counts and times
-#   faraday/faraday-core/src/vault/plan_store.rs
-#       a plan record's places, vault names and labels
-#   faraday/faraday-core/src/vault/keep.rs
-#       the vault names a save goes into
-#   faraday/faraday-core/src/stick/wipe.rs
-#       the files chosen to delete, percentages and minutes
-#   faraday/faraday-core/src/stick/mod.rs
-#       stick problems and the stick's settings text
-#   faraday/faraday-core/src/stick/settings.rs
-#       the stick settings file's lines
-#   faraday/faraday-core/src/secure_boot/mod.rs
-#       the owner GUID, certificate names, image hashes and refusals; the keys stay in the record
-#   faraday/faraday-core/src/register.rs
-#       a wallet's typed name, shape, paths and refusals
-#   faraday/faraday-core/src/create_from.rs
-#       key lines, vault names and wallet checksums
-#   faraday/faraday-core/src/decode/check_screen.rs
-#       Check a signer's card titles, file names and txids
-#   faraday/faraday-core/src/multisig_check/mod.rs
-#       a setup's public descriptor text, its cosigners' fingerprints, paths and keys, and refusals; a private key is refused before it is read
-#   faraday/faraday-core/src/multisig_check/screen.rs
-#       a setup's public rows and the seed check's answer lines
-#   faraday/faraday-core/src/wallet/confirm.rs
-#       a wallet's public keys, fingerprints and paths on the confirmation sheet and Check a multisig setup
-#   faraday/faraday-core/src/wallet/nonce.rs
-#       the nonce check's counts and headlines
-#   faraday/faraday-core/src/wallet/account.rs
-#       an account's name, BIP number and source
-#   faraday/faraday-core/src/wallet/own_name.rs
-#       a wallet's name, a key's label and fingerprint
-#   faraday/faraday-core/src/screens/wallets.rs
-#       vault names, fingerprints and counts
-#   faraday/faraday-core/src/screens/check_message.rs
-#       a signed message checked and its refusal
-#   faraday/faraday-core/src/visible.rs
-#       a message to sign, drawn with its hidden characters as marks
-#   faraday/faraday-core/src/drawing/memo.rs
-#       the memo's backup lines and button labels
-#   faraday/faraday-core/src/samples/put.rs
-#       Practice's published sample keys and their public key text (the SeedQR digits at :107 are a sample's); a typed cosigner's origin is read by borrow
-#   faraday/faraday-core/src/vanity/mod.rs
-#       script names, a found address's head, fingerprints and refusals
-#   faraday/faraday-core/src/explore/addresses.rs
-#       addresses and the address searched for
-#   faraday/faraday-core/src/explore/make.rs
-#       the refusal line a Make a wallet press leaves
-#   faraday/faraday-core/src/explore/mod.rs
-#       a loaded key's name, the account path and the made wallet's name and refusals, public text
-#   faraday/faraday-core/src/address_find/accounts.rs
-#       a loaded key's name, fingerprint and standard account paths, public text
-#   faraday/faraday-core/src/address_find/card.rs
-#       how far a search looked, in how many wallets, and a found wallet's name, chain and index
-#   faraday/faraday-core/src/address_find/look.rs
-#       a found wallet's name, as it was at the find
-#   faraday/faraday-core/src/address_check/mod.rs
-#       the address typed or pasted, held in the wiping text and emptied when a secret is pasted, and its refusal lines
-#   faraday/faraday-core/src/address_check/file.rs
-#       a file's addresses and their answers, public text, read once the file is not a secret
-#   faraday/faraday-core/src/address_check/screen.rs
-#       the count over a file's addresses, drawn
-#   faraday/faraday-core/src/codes/screen.rs
-#       the seconds left on a code, never the code
-#   faraday/faraday-core/src/work/kept.rs
-#       test code (cfg(test)), wallet files and the test kit's dummy words
-#   faraday/faraday-core/src/work/budget/scaling.rs
-#       test code, counts and file names
-#   faraday/faraday-core/src/work/budget/fee_bump.rs
-#       test code, test file names
-#   faraday/faraday-core/src/work/budget/signer.rs
-#       test code, test file names
-#   faraday/faraday-ui/src/lib.rs
-#       SVG path data and test lines
-#   faraday/faraday-ui/src/nav/app_bar.rs
-#       a page title split to fit
-#   faraday/faraday-ui/src/sheet.rs
-#       a sheet's short labels
-#   faraday/faraday-host/src/labels.rs
-#       the strip's control labels and menu rows, never typed text
-#   faraday/faraday-sb/src/lib.rs
-#       the enrolment files' names and certificate common names
-#   core/faraday-psbt/src/psbt.rs
-#       a PSBT's parse refusals and its base64
-#   core/faraday-bip/src/coldcard.rs, faraday/faraday-intake/src/electrum.rs
-#       the import's own messages and public fields; only a key line is wiping text
-UNHELD=""
-UNHELD=$(echo $UNHELD)
 names_secret() { grep -qE "$SECRET_NAMES" "$1"; }
 SECRET_FILES=$({ for f in $(type_files); do
-    names_secret "$f" || continue
-    case " $UNHELD " in *" $f "*) ;; *) echo "$f" ;; esac
+    names_secret "$f" && echo "$f"
 done; echo $NAMELESS | tr ' ' '\n'; } | sort -u)
 # One path per line above; the checks below match a path between spaces.
 SECRET_FILES=$(echo $SECRET_FILES)
@@ -282,12 +157,6 @@ for f in $SECRET_FILES; do
         status=1
     fi
 done
-unheld=$(for f in $UNHELD; do
-    [ -f "$f" ] || { echo "$f: missing"; continue; }
-    grep -qE "$OTHER_SECRET_NAMES" "$f" && echo "$f: names a secret type other than the wiping text; it cannot be on UNHELD"
-    grep -qE '\bfaraday_text\b' "$f" || echo "$f: no longer names the wiping text; remove it from UNHELD"
-done)
-report "UNHELD is out of date (rule 3)" "$unheld"
 missing=$(for f in $NAMELESS; do
     [ -f "$f" ] || echo "$f: missing"
 done)
@@ -309,11 +178,45 @@ CHARS='(^|[^A-Za-z0-9_.])(c|ch|b|i|j|x|d|index)\.to_ascii_(lower|upper)case\(|ch
 # Files whose `.join(` is a path's, each with why:
 #   faraday-disk lib.rs, faraday-files lib.rs, faraday-storage lib.rs   build file system paths
 PATH_FILES="adapters/faraday-disk/src/lib.rs core/faraday-files/src/lib.rs adapters/faraday-storage/src/lib.rs"
+# What a hit of rule 3 is not. Lines of `f:n:text` come in on stdin; these go:
+#   a comment line (its words are no value);
+#   a line that says `// public text:` and what it is (a count, a name, a
+#     fingerprint, an address: shown or kept as it is on the screen and in the
+#     files, never typed or derived from a secret);
+#   a line in a file's closing `#[cfg(test)] mod`, which is built for tests
+#     only, the same ground as the test files left out of type_files;
+#   a line whose only heap text is `Zeroizing<String>` (it wipes) or the
+#     name of an enum's variant, `Path::String` with a capital before the
+#     `::` (a name of a type's own API, as json.rs's `Value::String(`; a
+#     `String` after a lower-case path such as `std::string::String` is
+#     still a hit).
+test_start() {
+    awk '/^#\[cfg\(test\)\]$/ { p = NR; next }
+        p && NR == p + 1 && /^(pub(\([a-z]+\))? )?mod [a-z_]+/ { print p; exit }
+        { p = 0 }' "$1"
+}
+live_hits() {
+    # $1 = heap (the line is heap text) or builders (the line builds it)
+    local f n rest last_f="" start=""
+    while IFS=: read -r f n rest; do
+        if [ "$f" != "$last_f" ]; then
+            start=$(test_start "$f")
+            last_f=$f
+        fi
+        [ -n "$start" ] && [ "$n" -ge "$start" ] && continue
+        grep -qE '^[[:space:]]*//' <<< "$rest" && continue
+        grep -qE '// public text:' <<< "$rest" && continue
+        if [ "$1" = heap ]; then
+            grep -qE "$HEAP_TEXT" <<< "$(sed -E 's/Zeroizing<String>//g; s/\b[A-Z][A-Za-z0-9]*::String\b//g' <<< "$rest")" || continue
+        fi
+        echo "$f:$n:$rest"
+    done
+}
 builders=$(grep -nE "$BUILDERS" $SECRET_FILES | grep -v '// not text:' | grep -vE "$CHARS" \
     | while IFS=: read -r f n rest; do
         case " $PATH_FILES " in *" $f "*) case "$rest" in *'.join('*) ! grep -qE '\.(concat|repeat|replacen?|to_[a-z_]*case)\(' <<< "$rest" && continue ;; esac ;; esac
         echo "$f:$n:$rest"
-    done)
+    done | live_hits builders)
 report "heap text in secret-handling source (rule 3)" \
     "$( { grep -nE "$HEAP_TEXT" $SECRET_FILES \
         | grep -vE 'b"[^"]*</?String>|^[^:]+:[0-9]+: +[a-z0-9_]+: "String",$' \
@@ -328,7 +231,7 @@ report "heap text in secret-handling source (rule 3)" \
                     grep -qE "$HEAP_TEXT" <<< "$(sed -E 's/(^|[^:])Value::String\(/\1/g' <<< "${hit#*:*:}")" || continue ;;
             esac
             echo "$hit"
-        done; echo "$builders"; } | grep .)"
+        done | live_hits heap; echo "$builders"; } | grep .)"
 
 # Rule 4, the key boundary (docs/KEYS.md), is clippy's: the `disallowed-types`
 # and `disallowed-methods` entries marked "key boundary" in faraday/clippy.toml

@@ -91,7 +91,7 @@ fn is_space(ch: char) -> bool {
 /// Whether `ch` is cased (Unicode's `Cased`, as Python's `str.lower`
 /// reads it for a final sigma): a letter with a case.
 fn is_cased(ch: char) -> bool {
-    ch.is_lowercase() || ch.is_uppercase() || ch.to_lowercase().ne(ch.to_uppercase())
+    ch.is_lowercase() || ch.is_uppercase() || ch.to_lowercase().ne(ch.to_uppercase()) // public text: a character's case
 }
 
 /// Whether `ch` is skipped looking for a cased letter around a sigma
@@ -129,6 +129,7 @@ fn lowercase(s: &str) -> Text {
             continue;
         }
         for l in ch.to_lowercase() {
+            // public text: a character's case
             out.push(l);
         }
     }

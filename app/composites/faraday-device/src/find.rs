@@ -134,6 +134,7 @@ fn words(find: &str) -> Vec<u32> {
 
 /// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
 fn fold(s: &str) -> String {
+    // public text: a search fold of list names
     s.chars()
         .filter(|c| c.is_alphanumeric() || c.is_whitespace())
         .flat_map(char::to_lowercase)

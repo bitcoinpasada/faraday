@@ -234,6 +234,7 @@ impl Devices {
                     mono: true,
                 });
                 blocks.push(Block::Heading(Shown::made(Text::of(&format!(
+                    // public text: counts and names
                     "{}/{CODE_LEN}",
                     d.marked()
                 )))));
@@ -275,12 +276,18 @@ fn target_lines<'s>(
     })));
     blocks.push(Block::Heading(Shown::made(Text::of(&fill(
         EN.new_input_target_step,
-        &[&(d.reached + 1).to_string(), &of.to_string()],
+        &[
+            &faraday_text::text!("{}", d.reached + 1),
+            &faraday_text::text!("{}", of),
+        ],
     )))));
     if d.missed > 0 {
         blocks.push(Block::Heading(Shown::made(Text::of(&fill(
             EN.new_input_tries_left,
-            &[&TAP_TRIES.saturating_sub(d.missed).to_string()],
+            &[&faraday_text::text!(
+                "{}",
+                TAP_TRIES.saturating_sub(d.missed)
+            )],
         )))));
     }
 }

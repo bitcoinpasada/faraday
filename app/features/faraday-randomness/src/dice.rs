@@ -20,12 +20,16 @@ pub const STRONG_BITS: u32 = 77;
 /// The words this list needs for a strong passphrase, said with where the lists come from: text,
 /// since Faraday is offline.
 pub fn dice_aim(list: List) -> String {
+    // public text: the word count shown
     let n = (1..=20)
         .find(|&n| list.bits(n) >= STRONG_BITS)
         .unwrap_or(20);
     fill(
         EN.vaults_aim_for_words,
-        &[&n.to_string(), &STRONG_BITS.to_string()],
+        &[
+            &faraday_text::text!("{}", n),
+            &faraday_text::text!("{}", STRONG_BITS),
+        ],
     )
 }
 

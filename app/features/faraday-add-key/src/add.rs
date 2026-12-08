@@ -289,18 +289,13 @@ fn part_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// string just completed the key (it is the key already).
 fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
     let form = state.form();
-    let text: String = state
-        .line
-        .trim()
-        .chars()
-        .flat_map(char::to_lowercase)
-        .collect();
+    let text = faraday_text::Text::lowercase(state.line.trim());
     let result: Result<bool, Problem> = match form {
         Form::Slip39 => state.parts.add_slip39(&text).map(|()| false),
         Form::Xor => state.parts.add_xor(cx, &text).map(|()| false),
         Form::Codex32 => {
             // Read as typed: BIP 93 refuses mixed case.
-            let given = state.line.trim().to_owned();
+            let given = faraday_text::Text::of(state.line.trim());
             state.already = false;
             match state.parts.add_codex32(&given) {
                 Ok(PartAdded::New) => Ok(state.parts.ready(Form::Codex32)),

@@ -41,7 +41,10 @@ fn mark_line<'s>(mark: &Mark, waits: bool, s: &'s Strings) -> (Shown<'s>, Role) 
         Mark::Wrong { fingerprint, path } => (
             Shown::made(Text::fill(
                 s.mscheck_wrong_key,
-                &[&fingerprint.to_string(), &path.to_string()],
+                &[
+                    &faraday_text::text!("{}", fingerprint),
+                    &faraday_text::text!("{}", path),
+                ],
             )),
             Role::Error,
         ),
@@ -55,7 +58,10 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
         Count::All => (Shown::plain(s.keycheck_line_all), Role::Ok),
         Count::Unchecked(1) => (Shown::plain(s.keycheck_line_one), Role::Warning),
         Count::Unchecked(n) => (
-            Shown::made(Text::fill(s.keycheck_line_many, &[&n.to_string()])),
+            Shown::made(Text::fill(
+                s.keycheck_line_many,
+                &[&faraday_text::text!("{}", n)],
+            )),
             Role::Warning,
         ),
     };
@@ -122,7 +128,10 @@ fn card<'s>(
             here: here_n,
             line: Shown::made(Text::fill(
                 s.compact_of_signatures,
-                &[&here_n.to_string(), &need_n.to_string()],
+                &[
+                    &faraday_text::text!("{}", here_n),
+                    &faraday_text::text!("{}", need_n),
+                ],
             )),
             signing,
         }),
@@ -140,7 +149,7 @@ fn chart<'s>(
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
     let mut lines = vec![LineModel::body(
-        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))),
+        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))), // public text: a wallet's name, fingerprint and checksum
         Role::OnSurfaceVariant,
     )];
     // While a key is not checked, the wallet's node says how many, in the caution tone.
@@ -150,7 +159,10 @@ fn chart<'s>(
             Role::Warning,
         )),
         Count::Unchecked(n) => lines.push(LineModel::label(
-            Shown::made(Text::fill(s.keycheck_node_many, &[&n.to_string()])),
+            Shown::made(Text::fill(
+                s.keycheck_node_many,
+                &[&faraday_text::text!("{}", n)],
+            )),
             Role::Warning,
         )),
         Count::NoLine | Count::All => {}
@@ -175,7 +187,7 @@ fn chart<'s>(
         .enumerate()
         .map(|(i, key)| {
             let fp = key.fingerprint();
-            let fp_text = fp.map_or_else(String::new, |f| f.to_string());
+            let fp_text = fp.map_or_else(String::new, |f| f.to_string()); // public text: a wallet's name, fingerprint and checksum
             let mut lines = Vec::new();
             let mut tick = None;
             if let Some(row) = rows.get(i) {
@@ -205,7 +217,7 @@ fn chart<'s>(
             NodeModel {
                 title: Shown::made(Text::fill(
                     s.glance_key_fingerprint,
-                    &[&(i + 1).to_string(), &fp_text],
+                    &[&faraday_text::text!("{}", i + 1), &fp_text],
                 )),
                 tag: None,
                 lines,
