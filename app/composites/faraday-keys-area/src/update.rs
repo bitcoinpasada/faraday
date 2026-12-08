@@ -123,6 +123,19 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // Only Convert's Check my copy takes a code that is no text; to any other child it
+            // is dropped, as the scan's text is where nobody asked.
+            Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::Convert) => when(built::CONVERT, || {
+                    route::<Convert>(
+                        &mut state.convert,
+                        FlowMsg::Own(faraday_convert::Own::ScannedCode(code)),
+                        cx,
+                    )
+                    .lift(Msg::Convert, convert_out)
+                }),
+                _ => Effects::none(),
+            },
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
                     let words = faraday_forms::Form::Words.code();
@@ -335,6 +348,7 @@ impl Feature for Keys {
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::TypeWords
             | Msg::OpenAddKey(_)
             | Msg::ForSlot(..)
@@ -465,11 +479,18 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Krux, krux_out)
         }),
+        // Convert's Check my copy compares a SeedQR scanned back with the code made.
+        Asker::Convert => when(built::CONVERT, || {
+            route::<Convert>(
+                &mut state.convert,
+                FlowMsg::Own(faraday_convert::Own::Scanned(text)),
+                cx,
+            )
+            .lift(Msg::Convert, convert_out)
+        }),
         // New key hands a scanned key to Add a key through its own out, which is open work, and
         // the other flows take no scanned text.
-        Asker::KeyGen | Asker::Bip85 | Asker::Convert | Asker::Vanity | Asker::SecureBoot => {
-            Effects::none()
-        }
+        Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot => Effects::none(),
     }
 }
 

@@ -130,44 +130,10 @@ macro_rules! words_starter {
     starter_cannot_start_arm: "This computer cannot start a Faraday stick",
     /// A computer started in legacy BIOS mode.
     starter_cannot_start_bios: "Started in legacy BIOS mode: UEFI has to be on",
-    /// A Mac with 32-bit EFI firmware (docs/history/MAC-LOG.md §1).
-    starter_cannot_start_mac_firmware: "This Mac's firmware cannot start Faraday",
-    /// A Mac with Apple silicon, until its image exists (docs/history/MAC-LOG.md §4).
-    starter_cannot_start_mac_yet: "This Mac cannot start Faraday yet",
-    /// Card line: a Mac with the T2 chip.
-    starter_mac_t2: "Apple T2 Security Chip",
-    /// Checklist item, card button and page, on an Intel Mac.
-    starter_item_start_mac: "Start this Mac from the stick",
-    /// Start this Mac's state: a Mac without the T2 chip.
-    starter_state_mac_option: "Option key at power-on",
-    /// Start this Mac's state: a Mac with the T2 chip.
-    starter_state_mac_t2: "Startup Security, then the Option key",
-    /// Start this Mac's state: a Mac the table does not know.
-    starter_state_mac_unknown: "Option key at power-on · Startup Security on a T2 Mac",
-    /// Over the T2 steps, for a Mac the table does not know.
-    starter_mac_t2_only: "Only on a Mac with the T2 chip",
-    /// Step.
-    starter_mac_lower: "Lower Startup Security",
-    /// Under it.
-    starter_mac_recovery: "macOS Recovery: hold Command-R at power-on",
-    /// Under it.
-    starter_mac_utility_lower: "Utilities, Startup Security Utility: No Security, and Allow booting from external or removable media",
-    /// Under Start from the stick, on a Mac.
-    starter_mac_option: "Shut down. Hold Option at power-on and choose EFI Boot",
-    /// Under it.
-    starter_mac_firmware_password: "A firmware password, when one is set, is asked for first",
-    /// Step.
-    starter_mac_afterwards: "Afterwards: Startup Security back to Full",
-    /// Under it.
-    starter_mac_utility_full: "macOS Recovery, Startup Security Utility: Full Security, and Disallow booting from external or removable media",
-    /// Guide title.
-    starter_start_mac_intel: "Starting an Intel Mac from the stick",
     /// Make a Faraday stick's first choice, once the images found include both stick images (docs/history/MAC-LOG.md §6).
     starter_which_title: "For which computer?",
     /// Row.
-    starter_which_pc: "A PC or an Intel Mac",
-    /// Row.
-    starter_which_apple: "A Mac with M1 or M2",
+    starter_which_pc: "A PC",
     /// Checklist item and its page.
     starter_item_make: "Make a Faraday stick",
     /// Checklist item and its page.
@@ -559,21 +525,8 @@ macro_rules! words_starter {
     starter_notes_bios_key: "Usual BIOS key",
     /// Row: where the Secure Boot setting is in the maker's BIOS.
     starter_notes_setting: "Secure Boot setting",
-    /// Row on an Intel Mac with the T2 chip: the key for macOS Recovery.
-    starter_notes_mac_recovery: "macOS Recovery key",
-    /// Row on an Intel Mac with the T2 chip: where Startup Security is.
-    starter_notes_mac_setting: "Startup Security",
-    /// The Mac's boot menu key.
-    starter_notes_mac_boot_value: "Option, held",
-    /// The Mac's key for macOS Recovery.
-    starter_notes_mac_recovery_value: "Command-R, held",
-    /// Where Startup Security is on a Mac.
-    starter_notes_mac_setting_value: "macOS Recovery → Utilities → Startup Security Utility",
     /// A row's value for a maker without a page.
     starter_notes_not_known: "Not known",
-    /// A row only a T2 Mac has, on a Mac the table does not know: `{}`
-    /// the row's label.
-    starter_notes_t2_only: "{}, only on a Mac with the T2 chip",
     /// Button: the sheet as a PDF, opened in the system's viewer.
     starter_notes_print: "Print",
     /// Tick box beside Print, on Windows with BitLocker on the system

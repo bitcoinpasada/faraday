@@ -656,6 +656,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             press: lift(h.press),
             layer: h.layer,
             beside: h.beside,
+            cut: h.cut,
         }));
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
@@ -1558,6 +1559,7 @@ pub mod testing {
                 family,
                 color,
                 ..
+            // not shown: a Debug impl, for developers
             } if t.as_str() == text => Some((format!("{family:?}"), format!("{color:?}"))),
             _ => None,
         })

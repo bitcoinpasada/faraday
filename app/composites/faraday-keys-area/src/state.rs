@@ -56,6 +56,12 @@ impl State {
         &self.add_key
     }
 
+    /// Convert a seed's state.
+    #[must_use]
+    pub fn convert(&self) -> &faraday_convert::State {
+        &self.convert
+    }
+
     /// The codex32 worksheet's state.
     #[must_use]
     pub fn codex_shares(&self) -> &faraday_codex_shares::State {

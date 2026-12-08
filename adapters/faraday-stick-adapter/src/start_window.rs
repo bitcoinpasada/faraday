@@ -48,6 +48,7 @@ pub struct Window {
 pub const FILE: &str = "start-window";
 
 /// The first line of [`FILE`].
+// not shown: the stick shell's console, log and timing report; no screen shows it
 const HEADER: &str = "faraday start window 1";
 
 impl Window {

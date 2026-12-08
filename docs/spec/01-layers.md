@@ -360,7 +360,7 @@ pub trait Page: Present {
   hit targets in the `FrameOut` it returns to the runtime (section 04 §7.1), and a page cannot
   reach state.
 - **Rule V4.** Every user-facing string a model carries comes from the wording crate. Held by
-  `lint-strings` (as on `main`).
+  `lint-strings` (as on `main`); a string no code reads yet is a ratchet, `tools/strings-unused.counts`: a count only falls (07 §5.2's rule).
 
 **Decision: the stages are modules, not crates.** Reason: a feature's stages share its `Msg` and
 model types, and the signature already keeps `draw` from state; three crates per feature would

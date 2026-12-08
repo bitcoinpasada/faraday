@@ -128,6 +128,7 @@ impl State {
 /// Length only, never the text.
 impl fmt::Debug for State {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // not shown: a Debug impl, for developers
         write!(f, "text_field::State({} bytes)", self.text.len())
     }
 }

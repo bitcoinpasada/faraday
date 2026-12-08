@@ -92,15 +92,22 @@ pub(crate) fn scan_reads(
     let [one] = read.as_slice() else {
         return false;
     };
+    reads_as(keys, c, i, &one.bytes, compact)
+}
+
+/// Costs a parse of the words. Whether a code's payload `bytes` is key `i`'s own SeedQR: a
+/// CompactSeedQR's entropy is written as the words' digits first, and the store answers only
+/// whether the digits are the key's words. Check my copy's scan asks it of the code scanned.
+pub(crate) fn reads_as(keys: &Keys, c: &Compute, i: usize, bytes: &[u8], compact: bool) -> bool {
     let digits;
     let payload: &[u8] = if compact {
-        let Ok(m) = faraday_keys::words::from_compact_seedqr(&one.bytes, Language::English) else {
+        let Ok(m) = faraday_keys::words::from_compact_seedqr(bytes, Language::English) else {
             return false;
         };
         digits = faraday_codec::seedqr::to_digits(&m);
         digits.expose().as_bytes()
     } else {
-        &one.bytes
+        bytes
     };
     keys.seedqr_reads_as(c, i, payload) == Some(true)
 }

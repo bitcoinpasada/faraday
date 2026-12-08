@@ -140,12 +140,16 @@ pub const MACHINES: [(&str, &str, Turn); 19] = [
     ("KD Interactive", "Kurio Smart", Turn::R90),
     ("OrangePi", "NEO-01", Turn::R90),
     (
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         "ONE-NETBOOK TECHNOLOGY CO., LTD.",
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         "ONE XPLAYER",
         Turn::R270,
     ),
     (
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         "SAMSUNG ELECTRONICS CO., LTD.",
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         "Galaxy Book 10.6",
         Turn::R90,
     ),

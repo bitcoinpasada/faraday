@@ -214,6 +214,7 @@ impl fmt::Debug for State {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
+            // not shown: a Debug impl, for developers
             "pass_field::State({:?}, {} bytes, {} again)",
             self.kind,
             self.text.len(),
