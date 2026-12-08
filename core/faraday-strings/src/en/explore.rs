@@ -159,6 +159,8 @@ macro_rules! words_explore {
     explore_script: "Script",
     /// Text in `draw`.
     explore_address: "Address",
+    /// The addresses table's index column heading.
+    explore_index: "Index",
     /// Text in `draw`.
     explore_public_key: "Public key",
     /// Text in `draw`.

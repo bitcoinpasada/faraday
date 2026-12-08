@@ -11,7 +11,7 @@ use faraday_qr::specter::Collector;
 static LEAK: Leak = Leak::new();
 
 /// Invariant: a Specter `Collector` wipes the parts of the animated code it collected when it drops.
-/// Regression: `Collector`'s `Drop` stopped clearing its parts, so a scanned seed's parts stayed in their blocks.
+/// Regression: a `Collector`'s part stopped being a wiping `Text`, so a scanned seed's parts stayed in their blocks.
 /// Owner: domain
 #[test]
 fn a_dropped_specter_collector_wipes_its_parts() {

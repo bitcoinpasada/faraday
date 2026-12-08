@@ -1358,6 +1358,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         faraday_gpg::Out::Restored(_) => Route::Drop,
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(scan)),
+        // A revocation certificate goes to the app's Secret out sheet.
+        faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
 }
 

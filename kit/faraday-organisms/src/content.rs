@@ -35,6 +35,7 @@ use crate::dice_sheet::DiceSheetModel;
 use crate::lead::LeadModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
+use crate::table::TableModel;
 use crate::target::TargetModel;
 use crate::viewfinder::ViewfinderModel;
 use crate::ways_in::WaysInModel;
@@ -98,6 +99,10 @@ pub enum Block<'s, A> {
     /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
     /// time left (`docs/DESIGN.md` §4.14, Progress).
     Counted(Vec<(RowModel<'s, A>, Option<f32>)>),
+    /// A table as wide as its columns, at the column's start: headings over rows of cells, an
+    /// amount or an index at its column's end, an address or a text at its start; a row may
+    /// take a press (`docs/LAYOUT.md` §17).
+    Table(TableModel<'s, A>),
     /// One or several of a list; segmented.
     Choose(ChoiceModel<'s, A>),
     /// Settings' Theme, Mode and Contrast rows.
@@ -233,6 +238,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             }
             cy - y
         }
+        Block::Table(m) => crate::table::draw(m, ui, at),
         Block::Counted(rows) => {
             let mut cy = y;
             for (r, done) in rows {

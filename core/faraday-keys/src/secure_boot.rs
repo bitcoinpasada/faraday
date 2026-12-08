@@ -88,3 +88,36 @@ pub(crate) fn sign_image(
     let mut blind = stream(blind_seed, 0);
     faraday_sb::release::sign(&mut blind, pe, &keys.db, release)
 }
+
+#[cfg(test)]
+mod leak {
+    use super::{Made, MadeKey, Record, f, kind};
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: an owner's Secure Boot keys made here wipe the PK's, KEK's and db's private keys when they drop.
+    /// Regression: `Made`'s record stopped wiping its fields, so a new owner's Secure Boot keys stayed in their blocks.
+    /// Owner: domain
+    #[test]
+    fn dropped_secure_boot_keys_wipe_their_private_keys() {
+        let key = |seed: usize| -> Vec<u8> {
+            (0..48)
+                .map(|i| u8::try_from((i * 41 + seed) % 251).unwrap_or(0))
+                .collect()
+        };
+        let (pk, kek, db) = (key(17), key(83), key(149));
+        let make = || Made {
+            key: MadeKey::of(
+                Record::new(kind::SECURE_BOOT)
+                    .with(f::OWNER, &[5; 16])
+                    .with(f::PK_KEY, &pk)
+                    .with(f::KEK_KEY, &kek)
+                    .with(f::DB_KEY, &db),
+            ),
+            owner: [5; 16],
+            enrolment: Vec::new(),
+        };
+        assert!(Leak::wiped(&pk, make));
+        assert!(Leak::wiped(&kek, make));
+        assert!(Leak::wiped(&db, make));
+    }
+}
