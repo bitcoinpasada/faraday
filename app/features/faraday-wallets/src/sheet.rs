@@ -22,6 +22,9 @@ pub(crate) const SHEET_SCROLL: Anchor = Anchor {
 /// The chart's sheet while a name is typed in it.
 pub struct Sheet<'s>(DialogModel<'s, Press>);
 
+/// A dialog over the page, no page: it hands no aids of its own.
+impl faraday_present::aids::NoPage for Sheet<'_> {}
+
 impl Sheet<'_> {
     /// Draws the sheet as a dialog over the page.
     pub fn draw(&self, ui: &mut Ui<'_, Press>) {
