@@ -1,7 +1,6 @@
 # Start this computer from the stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Start`
 **Key:** starter-start
 

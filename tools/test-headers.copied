@@ -155,7 +155,6 @@ core/faraday-ots/tests/ots.rs
 core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs
 core/faraday-payload/tests/payload.rs
-core/faraday-payload/tests/stage_release.rs
 core/faraday-pgp/tests/gnupg.rs
 core/faraday-pgp/tests/lengths.rs
 core/faraday-pgp/tests/paperkey.rs

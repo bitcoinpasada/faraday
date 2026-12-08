@@ -1,7 +1,6 @@
 # Wallets
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Wallets`
 **Key:** wallets
 **Words:** watch-only, quorum, multisig, fingerprint, session, psbt

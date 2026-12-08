@@ -22,6 +22,10 @@ the app fails `just lint` until the guide follows.
    read after that part and counts as reached. A
    section of a place that shows its parts at once is found from the
    contents and its address, and needs no place to reach it.
+   The `**Starter page:**` lines of docs/guide/starter-*.md name each page
+   of the Starter (its `Page` and the feature `Page`s it carries) once; a
+   page of `main`'s Starter not on `next` yet is a `starter-page:` line of
+   tools/lint-guide.allow, with its reason.
 
 4. Length (docs/GUIDE-IN-APP.md §2). A page's lead is at most two
    sentences, a section at most 150 words and a choice (a sentence that
@@ -292,24 +296,57 @@ def check_keys(root, errors):
             errors.append(f"{KEYS_SRC}: place `{place}` has no page in docs/guide/")
 
 
-def starter_variants(root):
-    """The variants of the Starter's `Page` enum, or None without the source."""
-    src = os.path.join(root, "app/composites/faraday-starter/src/lib.rs")
-    if not os.path.exists(src):
+def enum_variants(path):
+    """[(variant, inner crate or None)] of `pub enum Page` in `path`, or None."""
+    if not os.path.exists(path):
         return None
-    with open(src, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         text = f.read()
     m = re.search(r"pub enum Page \{(.*?)\n\}", text, re.S)
     if not m:
         return None
     body = re.sub(r"//[^\n]*", "", m.group(1))
-    return re.findall(r"^\s{4}([A-Z]\w*)\s*[,{(]", body, re.M)
+    out = []
+    for v, rest in re.findall(r"^\s{4}([A-Z]\w*)\s*([,{(][^\n]*)", body, re.M):
+        inner = re.match(r"\(\s*(\w+)::Page\s*\)", rest)
+        out.append((v, inner.group(1) if inner else None))
+    return out
 
 
-# Starter pages with no guide page of their own: the guide itself, and
-# About, which holds the version, the build's facts and the self-test
-# (docs/GUIDE-IN-APP.md §5.4).
-STARTER_NO_PAGE = {"Guide", "About"}
+def crate_lib(root, lib_name):
+    """The `src/lib.rs` of the app crate whose package is `lib_name` (`faraday_make_stick`)."""
+    package = lib_name.replace("_", "-")
+    for d, _, names in os.walk(os.path.join(root, "app")):
+        if "Cargo.toml" in names and os.path.basename(d) == package:
+            return os.path.join(d, "src", "lib.rs")
+    return None
+
+
+def starter_variants(root):
+    """The Starter's pages, or None without the source: the variants of its `Page` enum and,
+    where a variant carries a feature's own `Page` (`Make(faraday_make_stick::Page)`), that
+    enum's variants too."""
+    top = enum_variants(os.path.join(root, "app/composites/faraday-starter/src/lib.rs"))
+    if top is None:
+        return None
+    pages = []
+    for v, inner in top:
+        pages.append(v)
+        lib = crate_lib(root, inner) if inner else None
+        pages += [w for w, _ in (enum_variants(lib) or [])] if lib else []
+    return list(dict.fromkeys(pages))
+
+
+# Starter pages with no guide page of their own: the guide itself; About,
+# which holds the version, the build's facts and the self-test
+# (docs/GUIDE-IN-APP.md §5.4); Transfer, the app's own Transfer
+# (faraday-transfer), whose page is docs/guide/transfer.md; and Demo, the
+# lock scope's own page, Faraday Demo, whose pages are the app's.
+STARTER_NO_PAGE = {"Guide", "About", "Transfer", "Demo"}
+# A line `starter-page:<Name>  # reason` of tools/lint-guide.allow: a page of
+# `main`'s Starter that a starter-*.md page names and that is not on `next`
+# yet (docs/STARTER.md's Open line). Once the page is a variant, the line fails.
+MAIN_PAGE = "starter-page:"
 
 
 def check_starter_pages(root, errors):
@@ -319,6 +356,9 @@ def check_starter_pages(root, errors):
     variants = starter_variants(root)
     if variants is None:
         return
+    on_main = {a[len(MAIN_PAGE):] for a in load_allow(root) if a.startswith(MAIN_PAGE)}
+    for v in sorted(on_main & set(variants)):
+        errors.append(f"{ALLOW}: `{MAIN_PAGE}{v}` is a page of the Starter now: remove the line")
     folder = os.path.join(root, "docs/guide")
     named = {}
     for n in sorted(os.listdir(folder)):
@@ -340,7 +380,7 @@ def check_starter_pages(root, errors):
         elif len(where) > 1:
             errors.append(f"Starter page `{v}` is named more than once: {', '.join(where)}")
     for v, where in sorted(named.items()):
-        if v not in variants:
+        if v not in variants and v not in on_main:
             errors.append(f"{where[0]}: `{v}` is no variant of the Starter's Page")
 
 

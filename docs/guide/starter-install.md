@@ -1,7 +1,6 @@
 # Install and Installed
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Install`, `Installed`
 **Key:** starter-install
 

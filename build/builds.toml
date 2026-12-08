@@ -9,10 +9,12 @@
 #   group     "app", "image" or "starter"
 #   status    "built": the recipe below builds it today
 #             "untried": it has a recipe, but nobody has built or booted it
-#             "planned": a document plans it (spec); it has no recipe yet
+#             "planned": a document plans it (spec); it has no recipe yet,
+#             or the recipe it names is not on this branch yet
 #   board, panel  for an image: the directories under build/image/boards
 #             and build/image/panels it is built from (the Pi's panel is
-#             "any": one image for every screen)
+#             "any": one image for every screen); a planned image names the
+#             directories its plan builds from
 #   recipe    the just recipe; vars are just variables set before its name
 #             (`just board=pi3 faraday-pi-image`), args its arguments,
 #             env the environment it needs ({version} is the release's)
@@ -26,8 +28,9 @@
 #             for an image, its .img.xz first, then its boot program (.EFI)
 #             if it has one. tools/stage-release.sh publishes every
 #             built image that names its release files (docs/IMAGES.md §4)
-#   starts    for an image a release publishes: the boards it starts, as a
-#             person reads them, for the release's image list (IMAGES §4)
+#   starts    for an image a release publishes, or will once it is built:
+#             the boards it starts, as a person reads them, for the
+#             release's image list (IMAGES §4)
 #   hardware  for an image: the [[hardware]] entry it is offered under
 #   option    for an image: what tells it from another image of the same
 #             hardware, as a person reads it ("Ribbon cable (DSI)")
@@ -67,17 +70,16 @@ label = "Faraday Demo for Linux"
 group = "app"
 status = "built"
 recipe = "faraday-linux-bin"
-dev = true
-outputs = ["out/linux/faraday"]
+outputs = ["out/linux/faraday-demo"]
 
 [[build]]
 id = "demo-windows"
 label = "Faraday Demo for Windows"
 group = "app"
-status = "built"
+status = "untried"
 recipe = "faraday-windows-bin"
-args = ["build", "out/windows", "out/build/run", "faraday-demo", "faraday"]
-outputs = ["out/windows/faraday.exe"]
+args = ["build", "out/windows", "out/build/run", "faraday-demo", "faraday-demo"]
+outputs = ["out/windows/faraday-demo.exe"]
 
 # ---------------------------------------------------------------- images
 
@@ -101,7 +103,8 @@ starts = ["a 64-bit PC with UEFI firmware"]
 id = "pi3-any"
 label = "Raspberry Pi, every screen listed (the 2.8-inch panel, an HDMI screen)"
 group = "image"
-status = "built"
+status = "planned"
+spec = "docs/IMAGES.md"
 board = "pi3"
 panel = "any"
 recipe = "faraday-pi-image"
@@ -114,11 +117,18 @@ starts = ["Pi 3B", "Pi 3B+", "Pi Zero 2 W"]
 
 # ---------------------------------------------------------------- the Starter
 
+# The Starter's root (roots/faraday-starter-shell) is on next with no body
+# yet and no build script for the .exe's resources, so neither Starter build
+# is made yet: both rows stay planned, and their binary and outputs are
+# main's until the root names its own. The recipes' default arguments
+# build Faraday Demo, so each row names the Starter's package itself.
+
 [[build]]
 id = "starter-linux"
 label = "Faraday Starter for Linux"
 group = "starter"
-status = "built"
+status = "planned"
+spec = "docs/STARTER.md"
 recipe = "faraday-linux-bin"
 args = ["out/linux", "out/build/run", "faraday-starter-shell", "faraday-starter"]
 env = { FARADAY_STARTER_IMAGES = "out/release/{version}/IMAGES" }
@@ -130,8 +140,10 @@ release = ["Faraday-Starter-{version}-Linux.tar.gz"]
 id = "starter-windows"
 label = "Faraday Starter for Windows"
 group = "starter"
-status = "built"
+status = "planned"
+spec = "docs/STARTER.md"
 recipe = "faraday-windows-bin"
+args = ["build", "out/windows", "out/build/run", "faraday-starter-shell", "faraday-starter"]
 env = { FARADAY_STARTER_IMAGES = "out/release/{version}/IMAGES" }
 needs = "images"
 outputs = ["out/windows/faraday-starter.exe"]

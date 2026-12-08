@@ -28,8 +28,8 @@ denominator towards zero and the coordinate past the bounds, and the
 assertion — an `assert!`, so release builds too — fires during grid
 detection, before any payload is read. The minimized frames are
 `fuzz/corpus/decode_luma/rqrr-perspective-map.bin` and
-`rqrr-perspective-map-negative.bin`. The vendored version returns `None`
-for a coordinate out of range or not a number, and every caller treats
+`fuzz/corpus/decode_luma/rqrr-perspective-map-negative.bin`. The vendored
+version returns `None` for a coordinate out of range or not a number, and every caller treats
 that as "no such cell":
 
 | Caller | What it does now |

@@ -1,7 +1,6 @@
 # Transfer
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Transfer`
 **Key:** transfer
 **Words:** key, seed

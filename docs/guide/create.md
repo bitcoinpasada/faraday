@@ -1,7 +1,6 @@
 # Make a new wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Create`
 **Key:** create
 **Words:** key, multisig, quorum, descriptor, xpub, vault, share
