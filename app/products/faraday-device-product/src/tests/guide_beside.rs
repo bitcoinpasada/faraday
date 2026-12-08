@@ -5,6 +5,7 @@
 
 use faraday_guide_sheet::Press as G;
 use faraday_organisms::Pressed;
+use faraday_port::Adapters;
 
 use super::Run;
 use crate::{AppPress, Press};
@@ -102,4 +103,143 @@ fn a_narrow_wide_window_holds_the_guide_as_a_strip_that_opens_the_sheet() {
     run.touch_where(guide(dismisses));
     assert!(!run.draws_where(guide(expands)), "the strip is away");
     assert!(!run.draws_where(guide(dismisses)));
+}
+
+/// The window made `width` by `height` at `dpi`, as a person resizes it.
+fn resize(run: &mut Run, width: u16, height: u16, dpi: u16) {
+    let display = faraday_port::values::Display {
+        width,
+        height,
+        dpi,
+        orientation: faraday_port::values::Orientation::Landscape,
+        rotation_offered: None,
+        external: false,
+        preview: None,
+    };
+    for effect in run
+        .runtime
+        .event(faraday_port::event::Event::Display(display))
+    {
+        run.fixtures.carry(effect);
+    }
+    run.settle();
+}
+
+fn focuses(p: &G) -> bool {
+    matches!(p, G::Focus)
+}
+
+fn contents(p: &G) -> bool {
+    matches!(p, G::Contents)
+}
+
+/// Invariant: An open guide follows the window across the width that holds the pane: the pane open on a wide window becomes the strip when the window is made narrower and the pane again when it is made wide, on the same page, with no press.
+/// Regression: Nothing sent the guide a follow, so a window resized across the width kept the form the guide opened in (a pane squeezed into a window that cannot hold it, or a strip left where the pane fits).
+/// Owner: app
+#[test]
+fn a_resized_window_turns_the_open_guide_into_the_strip_and_back() {
+    let mut run = Run::start_at(1920, 1080, 160);
+    run.touch_where(guide(opens));
+    assert!(run.draws_where(guide(closes)), "the pane at 1920 wide");
+    resize(&mut run, 1366, 768, 160);
+    assert!(run.draws_where(guide(expands)), "the strip at 1366 wide");
+    assert!(!run.draws_where(guide(closes)), "no pane in it");
+    resize(&mut run, 1920, 1080, 160);
+    assert!(run.draws_where(guide(closes)), "the pane again");
+    assert!(!run.draws_where(guide(expands)), "no strip beside it");
+}
+
+/// The Pi's Home guide row, as the small panel draws it.
+fn homes_guide_row(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Guide
+        )))
+    )
+}
+
+/// Invariant: On the small panel the guide stays the sheet and no follow turns it into a pane or a strip.
+/// Regression: A follow that read the window as extra-large on the small panel and put the pane over the Pi's Home.
+/// Owner: app
+#[test]
+fn the_small_panel_keeps_the_guide_a_sheet() {
+    let mut run = Run::start();
+    run.touch_where(homes_guide_row);
+    assert_eq!(run.sheets(), 1, "the sheet");
+    assert!(!run.draws_where(guide(expands)), "no strip");
+    resize(&mut run, 240, 320, 286);
+    assert_eq!(run.sheets(), 1, "still the sheet on the smaller panel");
+    assert!(!run.draws_where(guide(expands)), "no strip there either");
+}
+
+/// Invariant: Guide opened from the Pi's Home row stands as the pane at once where the window then holds one, the sheet never standing over the page after the update that made the window wide.
+/// Regression: The row opened with a room that is not extra-large and nothing followed it, so the sheet stood over the wide Home.
+/// Owner: app
+#[test]
+fn homes_guide_row_becomes_the_pane_when_the_window_holds_one() {
+    let mut run = Run::start();
+    run.touch_where(homes_guide_row);
+    assert_eq!(run.sheets(), 1, "the sheet on the small panel");
+    resize(&mut run, 1920, 1080, 160);
+    assert_eq!(run.sheets(), 0, "no sheet over the page");
+    assert!(run.draws_where(guide(closes)), "the pane's close button");
+}
+
+/// Invariant: An open guide moves with the page: the flow Make a new wallet opens its own guide page (through its step's section), as the ? names it, not the page of the destination it was open at.
+/// Regression: The guide stayed at the page it opened at while the flow went on, or the step's key was not the flow's.
+/// Owner: app
+#[test]
+fn a_page_change_moves_the_open_guide_to_the_flows_own_page() {
+    let mut run = Run::start_at(1920, 700, 160);
+    run.watch_text();
+    run.touch_where(guide(opens));
+    run.rest();
+    let create_page = |run: &Run| {
+        run.texts()
+            .iter()
+            .any(|t| t.contains("Make a new wallet is one card per step"))
+    };
+    assert!(!create_page(&run), "Home's guide page first");
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    assert!(run.draws_where(guide(closes)), "the pane stays open");
+    assert!(create_page(&run), "the guide shows the flow's own page");
+}
+
+/// Invariant: With the pane open, typing into Find goes to Find once it is pressed, and Escape clears what is typed before it puts the pane away.
+/// Regression: The root sent the guide no keys, so Find took no typing beside a page and Escape went back a page instead of putting the pane away.
+/// Owner: app
+#[test]
+fn find_takes_typing_beside_the_page_and_escape_clears_then_closes() {
+    use faraday_port::event::{Input, Key};
+    let mut run = Run::start_at(1920, 1080, 160);
+    run.watch_text();
+    run.touch_where(guide(opens));
+    run.touch_where(guide(contents));
+    run.touch_where(guide(focuses));
+    run.typed("zqx");
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t.contains("zqx")),
+        "Find holds the typing"
+    );
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        run.draws_where(guide(closes)),
+        "the first Escape clears Find only"
+    );
+    assert!(
+        !run.texts().iter().any(|t| t.contains("zqx")),
+        "Find is empty"
+    );
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !run.draws_where(guide(closes)),
+        "the second Escape puts the pane away"
+    );
 }

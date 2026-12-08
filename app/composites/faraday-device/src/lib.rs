@@ -63,6 +63,13 @@ impl Page {
         matches!(self, Page::Keys(faraday_keys_area::Page::KeyGen))
     }
 
+    /// Whether a stick arriving while the page is shown is taken by it, never by the stick visit:
+    /// the backup flow, at any step (`main`'s `flow_stick_arrived`). The wallets area's page tells.
+    #[must_use]
+    pub fn takes_stick(&self) -> bool {
+        matches!(self, Page::Wallets(w) if w.takes_stick())
+    }
+
     /// Whether the page is a menu page, which has the one search: Home, Tools, Check, Wallets
     /// start and the wallets page beside it.
     #[must_use]
