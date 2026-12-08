@@ -113,6 +113,7 @@ impl Feature for Feat {
             Msg::Press(
                 Press::Ways(_)
                 | Press::Pass(_)
+                | Press::UseFaraday
                 | Press::Clear
                 | Press::Part
                 | Press::Field

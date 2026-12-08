@@ -3,6 +3,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{
@@ -366,4 +367,33 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         ));
     }
     sheets
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // The Files page is the area's own menu page, no feature's.
+            Body::Files(m) => Aids::of_no_page(&m.page),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // A file's and a stick visit's dialogs are no feature's page.
+            Over::File(dialog) => Aids::of_no_page(dialog),
+            Over::Visit(dialog) => Aids::of_no_page(dialog),
+            Over::Import(model) => {
+                <faraday_boot_import::BootImport as faraday_present::Present>::aids(
+                    model, view, show,
+                )
+                .lifted(Press::BootImport)
+            }
+            Over::Zeroing(model) => {
+                <faraday_zeroing::Zeroing as faraday_present::Present>::aids(model, view, show)
+                    .lifted(Press::Zeroing)
+            }
+        }
+    }
 }

@@ -20,7 +20,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use model::Model;
+pub use model::{Hosted, Model};
 pub use msg::{Msg, Out, Press};
 pub use state::{Menu, Pick, State};
 pub use update::Refusal;

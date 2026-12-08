@@ -5,7 +5,6 @@
 pub mod board;
 pub mod chart;
 pub mod content;
-pub mod demo_only;
 pub mod dice_sheet;
 pub mod guide;
 pub mod how;

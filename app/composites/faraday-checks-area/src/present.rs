@@ -3,6 +3,7 @@ use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -140,5 +141,27 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
             BACKUPS,
             Over::Backups(Box::new(backups(state, view, show, menu))),
         )],
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // The Check page is the area's own menu page, no feature's.
+            Body::Check(m) => Aids::of_no_page(&m.page),
+            Body::SeedCheck(m) | Body::MultisigCheck(m) => {
+                <faraday_seed_checks::SeedChecks as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::SeedChecks)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // Check a backup's forms are a dialog of the area's own.
+            Over::Backups(dialog) => Aids::of_no_page(&**dialog),
+        }
     }
 }

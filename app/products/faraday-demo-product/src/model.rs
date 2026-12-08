@@ -1,3 +1,9 @@
+use faraday_kernel::{Show, View};
+use faraday_present::Present;
+use faraday_present::aids::{Aids, Hands};
+
+use crate::Press;
+
 /// The page under the sheets: the online app's, or an owner's, which the product presents from
 /// `Tops` (06 §4.2).
 pub enum Body<'s> {
@@ -9,12 +15,40 @@ pub enum Body<'s> {
     Settings(faraday_settings::Model<'s>),
 }
 
-/// The sheets over it: the online app's and the vault area's.
+/// The sheets over it: the online app's and the vault area's, and the strip along the foot.
 pub enum Over<'s> {
     /// The online app's sheet.
     Online(faraday_online::Over<'s>),
     /// The vault area's sheet.
     Vaults(faraday_vaults::SheetModel<'s>),
+    /// The strip along the window's foot, holding the aids of what the root shows (its top
+    /// sheet, else its page, an owner's included), and the Samples sheet over the page while it
+    /// is open.
+    Strip(Box<faraday_strip::Hosted<'s, Press>>),
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Online(body) => body.aids(view, show).lifted(Press::App),
+            Body::Vaults(model) => model.aids(view, show).lifted(Press::Vaults),
+            Body::Settings(model) => {
+                <faraday_settings::Settings as Present>::aids(model, view, show)
+                    .lifted(Press::Settings)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Online(sheet) => sheet.aids(view, show).lifted(Press::App),
+            Over::Vaults(sheet) => sheet.aids(view, show).lifted(Press::Vaults),
+            // The strip holds the aids of what is on show and hands none of its own.
+            Over::Strip(strip) => Aids::of_no_page(&**strip),
+        }
+    }
 }
 
 impl<'s> Body<'s> {

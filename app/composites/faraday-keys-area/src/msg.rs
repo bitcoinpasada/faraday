@@ -77,6 +77,12 @@ impl Msg {
     pub fn sheet_back() -> Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
     }
+
+    /// The codex32 sample the worksheet asked for (`SampleAsk::Codex32`), answered.
+    #[must_use]
+    pub fn codex32_sample(set: Vec<faraday_bip::codex32::Codex32>) -> Msg {
+        Msg::CodexShares(faraday_codex_shares::Msg::Sample(set))
+    }
 }
 
 impl From<Press> for Msg {

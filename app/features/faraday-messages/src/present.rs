@@ -1,8 +1,10 @@
+use crate::Press;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
+use faraday_present::aids::Aids;
 use faraday_present::{
     ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, Take, TakeCode, TakeFile,
     TakeState, TakeWrite, WriteState,
@@ -101,6 +103,14 @@ impl Present for Messages {
     /// The page on show: Sign a message, or Check a signed message.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         Messages::present_page(state, state.page, view, show)
+    }
+
+    /// The aids the flow on show handed (`ShowFlow::aids`), lifted as its presses are.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match model {
+            Model::Sign(m) => Aids::flow(m).lifted(Press::Sign),
+            Model::Check(m) => Aids::flow(m).lifted(Press::Check),
+        }
     }
 }
 
