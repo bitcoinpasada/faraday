@@ -1247,8 +1247,8 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
- "faraday-ways-in",
  "faraday-wallets-area",
+ "faraday-ways-in",
 ]
 
 [[package]]
