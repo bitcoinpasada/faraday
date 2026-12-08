@@ -190,6 +190,21 @@ just crosscheck-identity                            the same report under 1 and 
 `docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
 recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
 
+## The test kit's sticks
+
+```
+just testkit-sticks [out] [network]   the test kit's sticks under out (out/testkit by default), one folder each
+just testkit-sticks out/testkit mainnet   the same on Mainnet: xpubs at coin type 0
+```
+
+The test stick (`out/testkit/test/`) holds each test wallet's descriptor and
+unsigned spend, the cosigner's copy where a wallet has one, the three dummy
+seeds' words and the test EFI image, and on a test network the test vault.
+It is made on testnet unless another network is named (`mainnet`, `testnet`,
+`signet` or `regtest`); any other name is refused and nothing is written.
+The backup stick waits for the backup feature to make a wallet's public files
+(`docs/spec/10-migration.md` §6).
+
 ## Trying the image
 
 While working on the stick image, rewrite only the boot partition of a
