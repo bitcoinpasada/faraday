@@ -26,7 +26,6 @@ mod core_wallet;
 mod device_own;
 mod explore_wheel;
 mod held;
-mod krux_made;
 mod krux_reads;
 mod lock_truth;
 mod new_vault;

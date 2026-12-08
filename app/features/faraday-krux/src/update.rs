@@ -1,6 +1,6 @@
 use faraday_kernel::session::{
-    Consent, Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair,
-    PutOutboxPairBeside, SealFailure, SealFrom, SealKef, StopKef, TakeFile,
+    Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair, SealFailure,
+    SealFrom, SealKef, StopKef, TakeFile,
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
@@ -11,9 +11,8 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer, wallet_offer};
+use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer};
 use crate::{Krux, Out, Own, Press, Sealed, Seed};
-use faraday_strings::EN;
 
 /// What Cancel in the Krux flow loses.
 const TYPED: Loss = Loss::new("krux.typed", |s| s.flow_loss_krux_typed);
@@ -48,8 +47,6 @@ pub enum Refusal {
     TooLong,
     /// A key that is not loaded or has no 12 or 24 English words, picked or sent on.
     NoKey,
-    /// A wallet that is not loaded or is a silent payments wallet's, picked or sent on.
-    NoWallet,
     /// The Check my code passphrase is empty or one Faraday does not write.
     Check,
     /// Next on Make with no passphrase, or two that differ.
@@ -65,8 +62,6 @@ pub enum Answer {
     Typed(usize),
     /// A loaded key's words, by its master fingerprint: never the words.
     Key(faraday_text::Text, [u8; 4]),
-    /// A loaded wallet's descriptor, by the wallet's name.
-    Wallet(faraday_text::Text),
 }
 
 /// What a toast says.
@@ -88,7 +83,6 @@ impl Krux {
         match self.source {
             Source::Typed => self.text.bytes(),
             Source::Key(id, _) => key_offer(view, id).map_or(0, |(_, n)| n),
-            Source::Wallet(..) => self.wallet_len,
         }
     }
 
@@ -114,7 +108,7 @@ impl Krux {
             Step::Read => true,
             Step::Contents => match self.source {
                 Source::Typed => self.contents_ok(),
-                Source::Key(..) | Source::Wallet(..) => true,
+                Source::Key(..) => true,
             },
             Step::Make | Step::Code => false,
         }
@@ -199,14 +193,6 @@ impl Krux {
                             return Some(Refusal::NoKey);
                         }
                     }
-                    Source::Wallet(id, fp) => match wallet_offer(view, id) {
-                        Some((d, f)) if f == fp => {
-                            if d.len() > TEXT_MAX {
-                                return Some(Refusal::TooLong);
-                            }
-                        }
-                        Some(_) | None => return Some(Refusal::NoWallet),
-                    },
                 }
                 view.facts.stick_in().then_some(Refusal::Stick)
             }
@@ -392,10 +378,7 @@ impl Krux {
                 }
                 match source {
                     Source::Typed => {
-                        if matches!(
-                            self.options.id,
-                            IdChoice::WordsFingerprint | IdChoice::Fingerprint(_)
-                        ) {
+                        if self.options.id == IdChoice::WordsFingerprint {
                             self.options.id = IdChoice::Random(faraday_keys::kef::DEFAULT_ID_LEN);
                         }
                     }
@@ -408,23 +391,6 @@ impl Krux {
                             self.key_name = k.name.clone();
                         }
                     }
-                    Source::Wallet(id, fp) => {
-                        let Some((descriptor, found)) = wallet_offer(&cx.view, id) else {
-                            return none;
-                        };
-                        if found != fp {
-                            return none;
-                        }
-                        self.wallet_len = descriptor.len();
-                        // The wallet's key is the id where it has one; else a random one.
-                        self.options.id = match fp {
-                            Some(f) => IdChoice::Fingerprint(f),
-                            None => IdChoice::Random(faraday_keys::kef::DEFAULT_ID_LEN),
-                        };
-                        if let Some(w) = cx.view.session.wallet(id) {
-                            self.key_name = w.name.clone();
-                        }
-                    }
                 }
                 self.source = source;
                 none
@@ -433,15 +399,6 @@ impl Krux {
                 if self.at == Step::Make && !self.making() && matches!(self.source, Source::Key(..))
                 {
                     self.options.id = IdChoice::WordsFingerprint;
-                }
-                none
-            }
-            Press::IdWallet => {
-                if self.at == Step::Make
-                    && !self.making()
-                    && let Source::Wallet(_, Some(fp)) = self.source
-                {
-                    self.options.id = IdChoice::Fingerprint(fp);
                 }
                 none
             }
@@ -729,7 +686,7 @@ impl Krux {
                     KefId::WordsFingerprint,
                     faraday_keys::kef::count_with_change(self.options.count, number),
                 ),
-                Source::Typed | Source::Wallet(..) => {
+                Source::Typed => {
                     self.said = Some(Said::Id);
                     return none;
                 }
@@ -740,15 +697,6 @@ impl Krux {
                 self.text.secret().as_str().as_bytes().to_vec(),
             )),
             Source::Key(id, _) => SealFrom::Key(id),
-            Source::Wallet(id, _) => match wallet_offer(&cx.view, id) {
-                Some((d, _)) => {
-                    SealFrom::Plaintext(faraday_port::bytes::Bytes::new(d.into_bytes()))
-                }
-                None => {
-                    self.said = Some(Said::NoKey);
-                    return none;
-                }
-            },
         };
         let ticket = self.seal.begin();
         none.change(
@@ -800,13 +748,13 @@ impl Krux {
                     LARGEST_CODE,
                 )
                 .ok();
-                let put = self.files_of(
+                let put = crate::outbox::pair(
+                    matches!(self.options.id, IdChoice::Label(_)),
                     sealed.as_ref().ok(),
                     &bytes,
                     qr.as_ref(),
-                    version,
-                    count,
-                    cx,
+                    (version, count),
+                    cx.compute,
                 );
                 self.made = Some(Made::new(qr, version, count, bytes));
                 self.at = Step::Code;
@@ -831,53 +779,6 @@ impl Krux {
             Err(SealFailure::Stopped) => {}
         }
         none
-    }
-
-    /// The code's picture and file as the Outbox is given them (`main`'s `kef_save_files`): the
-    /// names carry the version and the first bytes of the id, the picture is labelled with what is
-    /// on the paper anyway (the version, the rounds and a typed id) and never says what the code
-    /// holds. A code too large for one picture is a file alone. Public: the code is sealed.
-    fn files_of(
-        &self,
-        envelope: Option<&faraday_keys::kef::Envelope>,
-        bytes: &[u8],
-        qr: Option<&faraday_codec::qr::QrMatrix>,
-        version: u8,
-        count: u32,
-        cx: &Ctx<'_>,
-    ) -> PutOutboxPairBeside {
-        let id = envelope.map(|e| e.id.clone()).unwrap_or_default();
-        let hex = faraday_crypto::hex::encode_string(&id[..id.len().min(4)]);
-        let v = faraday_text::Text::num(u64::from(version));
-        let name = |template: &'static str| faraday_text::Text::fill(template, &[&v, &hex]);
-        let png = qr.map(|code| {
-            let version_line = faraday_text::Text::fill(
-                EN.kef_code_label_version,
-                &[&v, &faraday_text::Text::num(u64::from(count))],
-            );
-            let mut lines = vec![version_line];
-            if matches!(self.options.id, IdChoice::Label(_))
-                && let Some(t) = faraday_codec::kef::id_text(&id)
-            {
-                lines.push(faraday_text::Text::fill(
-                    EN.kef_code_label_id,
-                    &[&faraday_text::Text::of(t)],
-                ));
-            }
-            let lines: Vec<&str> = lines.iter().map(faraday_text::Text::as_str).collect();
-            (
-                name(EN.kef_code_png_name),
-                faraday_organisms::labelled_png(cx.compute, code, EN.kef_code_title, &lines),
-            )
-        });
-        PutOutboxPairBeside {
-            png,
-            file: (
-                name(EN.kef_code_file_name),
-                faraday_port::bytes::Bytes::new(bytes.to_vec()),
-            ),
-            secret: Consent::none(),
-        }
     }
 
     /// The put's answer: a toast names the picture's placed name, or the file's where there is
@@ -997,9 +898,6 @@ impl Krux {
                 let plain = opened.plaintext.expose();
                 let same = match self.source {
                     Source::Typed => plain == self.text.secret().as_str().as_bytes(),
-                    Source::Wallet(id, _) => {
-                        wallet_offer(&cx.view, id).is_some_and(|(d, _)| plain == d.as_bytes())
-                    }
                     // The key's words never leave the key store, so the code is known by what it
                     // is: the seed's entropy, as long as the key's.
                     Source::Key(id, _) => {
@@ -1072,7 +970,6 @@ impl StepFlow for Krux {
             Step::Contents => match self.source {
                 Source::Typed if self.contents_ok() => Some(Answer::Typed(self.text.bytes())),
                 Source::Key(_, fp) => Some(Answer::Key(self.key_name.clone(), fp)),
-                Source::Wallet(..) => Some(Answer::Wallet(self.key_name.clone())),
                 Source::Typed => None,
             },
             Step::Read | Step::Make | Step::Code => None,
@@ -1270,11 +1167,6 @@ impl StepFlow for Krux {
                 if key_offer(view, *id).map(|(f, _)| f) != Some(*fp) =>
             {
                 Some(Refusal::NoKey)
-            }
-            Own::Press(Press::Source(Source::Wallet(id, fp)))
-                if wallet_offer(view, *id).map(|(_, f)| f) != Some(*fp) =>
-            {
-                Some(Refusal::NoWallet)
             }
             Own::Press(_)
             | Own::Pass(..)

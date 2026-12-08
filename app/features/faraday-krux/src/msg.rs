@@ -179,11 +179,8 @@ pub enum Press {
     Id(u8),
     /// The id: the fingerprint of the loaded key's words, with a key picked.
     IdKey,
-    /// What the code is made of: the typed text, a loaded key's words or a loaded wallet's
-    /// descriptor.
+    /// What the code is made of: the typed text, or a loaded key's words.
     Source(Source),
-    /// The id: the fingerprint of the wallet's key, with a wallet picked.
-    IdWallet,
     /// The id: a label the person types.
     IdLabel,
     /// Check my code, on the Code card: the passphrase is asked once more.

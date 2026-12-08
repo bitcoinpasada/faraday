@@ -30,8 +30,6 @@ macro_rules! words_krux {
     krux_pair: "{}: {}",
     /// The line for contents no sheet takes. `{}`: the largest sheet's side, as "37 × 37".
     krux_no_sheet: "By hand: No · Largest: {}",
-    /// A loaded wallet's button on the Contents step. `{}`: the wallet's name.
-    krux_wallet_pick: "{} · A loaded wallet",
     /// Continue on the Code card while Check my code asks the passphrase.
     krux_check: "Check",
     /// Skip, on Check my code.

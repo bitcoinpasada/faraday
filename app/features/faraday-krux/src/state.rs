@@ -2,7 +2,7 @@ use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, WalletId, Wiped};
+use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
 use faraday_text_field::{Rules, State as TextField};
@@ -75,21 +75,6 @@ pub enum Check {
     Other,
 }
 
-/// A loaded wallet a code can be made of: its checksummed descriptor, which is public, and the
-/// fingerprint of its one key where it has exactly one (the id a code of it can take). A silent
-/// payments wallet's descriptor is its address and is not offered.
-pub(crate) fn wallet_offer(view: &View<'_>, id: WalletId) -> Option<(String, Option<[u8; 4]>)> {
-    let w = view.session.wallet(id)?;
-    if w.policy.silent().is_some() {
-        return None;
-    }
-    let fp = match faraday_kernel::session::seeds_of(&w.policy).as_slice() {
-        [one] => Some(one.0),
-        _ => None,
-    };
-    Some((w.policy.to_descriptor_checksummed().to_string(), fp))
-}
-
 impl Check {
     /// The passphrase is asked: for the first time, or again after a refusal.
     pub fn asking(self) -> bool {
@@ -100,9 +85,6 @@ impl Check {
 /// What the code is made of.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A loaded wallet's checksummed descriptor, public; with the fingerprint of its one key where
-    /// it has exactly one, for the id.
-    Wallet(WalletId, Option<[u8; 4]>),
     /// The text typed.
     Typed,
     /// A loaded key's seed entropy, read inside the session's key store and never given out.
@@ -156,10 +138,7 @@ pub struct Krux {
     /// What the code is made of.
     #[lock(public)]
     pub(crate) source: Source,
-    /// The bytes of the wallet's descriptor, when a wallet is picked.
-    #[lock(public)]
-    pub(crate) wallet_len: usize,
-    /// The name of the key or wallet picked, carried with the pick for the closed Contents line.
+    /// The name of the key picked, carried with the pick for the closed Contents line.
     #[lock(public)]
     pub(crate) key_name: faraday_text::Text,
     /// The short timed run asked of the session, awaited.
@@ -299,7 +278,6 @@ impl Krux {
             made: None,
             handed: false,
             source: Source::Typed,
-            wallet_len: 0,
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,

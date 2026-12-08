@@ -13,7 +13,7 @@ use faraday_text::Text;
 
 use crate::read::Stage;
 use crate::rules::{BY_HAND_MAX_SIDE, IdChoice, Problem, side, sizes};
-use crate::state::{Check, Field, Said, Source, wallet_offer};
+use crate::state::{Check, Field, Said, Source};
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step, Toast};
 
 type Pressed = FlowPress<Step, Press>;
@@ -24,7 +24,6 @@ impl Worded for Refusal {
         Line::Fixed(match self {
             Refusal::Stick => s.read_need_no_stick,
             Refusal::NoKey => s.kef_tool_not_this_key,
-            Refusal::NoWallet => s.kef_tool_no_wallet,
             Refusal::Check => s.kef_refuse_passphrase,
             Refusal::Empty => s.kef_refuse_empty,
             Refusal::TooLong => s.krux_text_too_long,
@@ -448,15 +447,7 @@ impl Krux {
                 Press::IdKey,
                 o.id == IdChoice::WordsFingerprint,
             )),
-            Source::Wallet(_, Some(fp)) => ids.push(button(
-                self,
-                view,
-                s.kef_opt_id_fingerprint,
-                Style::Tonal,
-                Press::IdWallet,
-                o.id == IdChoice::Fingerprint(fp),
-            )),
-            Source::Wallet(_, None) | Source::Typed => {}
+            Source::Typed => {}
         }
         let labelled = matches!(o.id, IdChoice::Label(_));
         ids.push(button(
@@ -707,8 +698,7 @@ impl Krux {
     ) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
         let keys = view.session.key_ids();
-        let wallets = view.session.wallets();
-        if !keys.is_empty() || !wallets.is_empty() {
+        if !keys.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.kef_tool_which)));
             let mut picks = vec![button(
                 self,
@@ -747,29 +737,8 @@ impl Krux {
                     icon: None,
                 });
             }
-            for w in wallets {
-                let Some((_, fp)) = wallet_offer(view, w.id) else {
-                    continue;
-                };
-                let source = Source::Wallet(w.id, fp);
-                let press = Press::Source(source);
-                let own = Own::from(press.clone());
-                let shown = match <Krux as StepFlow>::refuses(self, &own, view) {
-                    None => Offered::Yes(FlowPress::Own(press)),
-                    Some(why) => {
-                        Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
-                    }
-                };
-                picks.push(ButtonModel {
-                    label: Shown::made(Text::fill(s.krux_wallet_pick, &[&w.name])),
-                    style: Style::Tonal,
-                    offered: shown,
-                    chosen: self.source == source,
-                    icon: None,
-                });
-            }
             blocks.push(Block::Buttons(picks));
-            if !offered && !keys.is_empty() {
+            if !offered {
                 blocks.push(lost(s.kef_tool_no_key));
             }
         }
@@ -778,7 +747,7 @@ impl Krux {
                 blocks.push(Block::Heading(Shown::plain(s.kef_tool_text)));
                 blocks.push(pass(self, Slot::Text, Which::First, view));
             }
-            Source::Key(..) | Source::Wallet(..) => {}
+            Source::Key(..) => {}
         }
         blocks
     }
@@ -818,7 +787,6 @@ impl ShowFlow for Krux {
             Answer::Typed(n) => {
                 Line::Filled(Text::fill(s.kef_tool_typed_sum, &[&Text::num(*n as u64)]))
             }
-            Answer::Wallet(name) => Line::Filled(Text::fill(s.kef_tool_wallet_sum, &[name])),
             Answer::Key(name, fp) => Line::Filled(Text::fill(
                 s.kef_tool_key_sum,
                 &[name, &Text::of(&faraday_crypto::hex::encode_string(fp))],
