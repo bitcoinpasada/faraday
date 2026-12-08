@@ -188,6 +188,7 @@ Drawing (`faraday/faraday-core/src/screens/restore.rs`)
   - wallets only from open vaults.
 - Auto-advancing choices draw no Continue. An unanswered closed row shows no Change (fix ab1d7d6ce).
 - Files' Restore from shares stands for the share files and ticks one wallet's. A scanned share ticks that share. The wallet is made at once when the shares hold every key (fix f863cb34f).
+- Bound: a wallet is split into sheets only with at most 15 keys; a wallet of more keys gets no split sheets, and the sets of sheets tried are never counted with a 32-bit mask past 31.
 
 ## Domain calls
 
@@ -241,7 +242,7 @@ None of its own. The multisig configs and wallet files of `faraday/faraday-core/
   - 2f7768c51 (codex32 worksheet);
   - 67856c674 (GPG key restore).
 - One source gave the key cap as 16. The code says 15 (`core/faraday-bip/src/multisig_config.rs:50`), and 15 is written here.
-- `sheets_rebuild`'s `1 << n` is unbounded for n ≥ 32. In practice `MAX_KEYS` bounds it.
+- Settled against the code at `d89dde5de`: partly reachable, and the inventory's "`MAX_KEYS` bounds it" is wrong. `sheets_rebuild`'s `1 << n` (`faraday/faraday-core/src/restore.rs:474`, `:476`) is safe for a `sortedmulti` wallet, which the policy caps at 15 keys (`core/faraday-bip/src/policy.rs:1929`). `MAX_KEYS` (`core/faraday-bip/src/multisig_config.rs:50`) caps Coldcard config parsing only, not a loaded Taproot `tr(NUMS, sortedmulti_a)` wallet, for which no key cap was found. The shift runs only when choose(n, m) is at most 10, which for n of 16 or more means m = n: n from 16 to 31 scans up to about 2.1 billion masks, and n of 32 or more panics in a debug build and wraps in release (no sets tried, so it answers true and split sheets go out for a wallet `restore::parts` refuses). Whether rust-miniscript takes a `multi_a` of 32 keys or more was not read.
 - Dead or test-only:
   - `restore_share_texts` is used by tests only;
   - `readable` has no caller found;
