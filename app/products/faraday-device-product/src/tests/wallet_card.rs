@@ -2,6 +2,7 @@
 //! row pressed as drawn.
 
 use faraday_port::event::{Input, Key};
+use faraday_strings::EN;
 
 use super::{Run, open_wallets, vanity_press, vanity_searched};
 use crate::{AppPress, Press};
@@ -32,28 +33,61 @@ fn card_open() -> Run {
     run
 }
 
-/// The wallet's name as the card draws it: the line drawn where Rename was pressed.
-fn renamed_to(run: &mut Run, name: &str) -> bool {
+/// Whether `name` is drawn.
+fn drawn(run: &mut Run, name: &str) -> bool {
     run.watch_text();
     run.texts().iter().any(|t| t == name)
 }
 
-/// Invariant: Rename on a wallet's card takes the keyboard: Enter keeps the name typed and the card shows it.
-/// Regression: Rename was drawn dimmed, so a wallet could not be renamed on the device.
-/// Owner: app
-#[test]
-fn rename_on_the_card_keeps_the_name_typed() {
-    let mut run = card_open();
-    let rename = card(|c| matches!(c, faraday_wallets::Press::Rename(_)));
-    run.touch_where(&rename);
+/// Rename pressed on the card, its name taken back to nothing and `name` typed.
+fn rename_typing(run: &mut Run, name: &str) {
+    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Rename(_))));
     run.rest();
     for _ in 0..40 {
         run.input(Input::Key(Key::Backspace));
     }
-    run.typed("Pocket money");
+    for c in name.chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.rest();
+}
+
+/// Invariant: Rename on a wallet's card takes the keyboard: Enter closes the field (Rename is drawn again) and the name typed is the wallet's, on its card and on the Wallets list; Escape, which is Back on the device, leaves the card and the name stays as it was.
+/// Regression: Rename was drawn dimmed, so a wallet could not be renamed on the device; or Enter left the field open, the typed name drawn in it and kept nowhere.
+/// Owner: app
+#[test]
+fn rename_on_the_card_keeps_the_name_typed() {
+    let mut run = card_open();
+    assert!(drawn(&mut run, EN.compact_rename));
+    let before = run.texts();
+    rename_typing(&mut run, "Pocket money");
+    assert!(!drawn(&mut run, EN.compact_rename), "the field is open");
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !drawn(&mut run, "Pocket money"),
+        "Escape keeps nothing: {:?} {:?}",
+        run.page(),
+        run.texts()
+    );
+    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
+    run.rest();
+    assert!(drawn(&mut run, EN.compact_rename), "the field is closed");
+    assert!(!drawn(&mut run, "Pocket money"), "Escape kept nothing");
+    let after = run.texts();
+    assert!(
+        before.iter().all(|t| after.contains(t)),
+        "the old name stays"
+    );
+    rename_typing(&mut run, "Pocket money");
     run.input(Input::Key(Key::Enter));
     run.rest();
-    assert!(renamed_to(&mut run, "Pocket money"), "Enter keeps the name");
+    assert!(drawn(&mut run, EN.compact_rename), "Enter closes the field");
+    assert!(drawn(&mut run, "Pocket money"), "the card shows the name");
+    // The Wallets list, with the card left, names the wallet so too.
+    open_wallets(&mut run);
+    run.rest();
+    assert!(drawn(&mut run, "Pocket money"), "the session keeps the name");
 }
 
 /// Invariant: What you can do on a wallet's card draws Remove from session, and its press takes the wallet out of the session at once: its card and its row on Wallets are gone.
@@ -97,14 +131,8 @@ fn back_up_and_show_wallet_qr_on_the_card_open_their_pages() {
     assert_eq!(run.page().0, "backup.Backup");
 }
 
-/// Invariant: Name its holder on a key of the wallet's chart opens the chart's sheet over the card, and its Cancel and Save each put it away.
-/// Regression: Name its holder was drawn dimmed, so no holder could be named, or the sheet had no way out.
-/// Owner: app
-#[test]
-fn name_its_holder_opens_the_charts_sheet_and_its_buttons_put_it_away() {
-    let mut run = card_open();
-    let sheets = run.sheets();
-    let holder = card(|c| {
+fn holder() -> impl Fn(&Press) -> bool {
+    card(|c| {
         matches!(
             c,
             faraday_wallets::Press::Chart {
@@ -112,19 +140,16 @@ fn name_its_holder_opens_the_charts_sheet_and_its_buttons_put_it_away() {
                 ..
             }
         )
-    });
-    let save = card(|c| matches!(c, faraday_wallets::Press::ChartSave));
-    let cancel = card(|c| matches!(c, faraday_wallets::Press::ChartCancel));
-    for saves in [false, true] {
-        run.touch_where(&holder);
-        run.rest();
-        assert_eq!(run.sheets(), sheets + 1, "the chart's sheet is up");
-        if saves {
-            run.touch_where(&save);
-        } else {
-            run.touch_where(&cancel);
-        }
-        run.rest();
-        assert_eq!(run.sheets(), sheets, "its buttons put it away");
-    }
+    })
+}
+
+/// Invariant: On the card of a wallet whose one key is held here, the chart has no Name its holder and no Open a vault to keep this.
+/// Regression: Name its holder was offered on a key held here, whose holder is the person.
+/// Owner: app
+#[test]
+fn a_key_held_here_has_no_name_its_holder() {
+    let mut run = card_open();
+    assert!(!run.draws_where(holder()));
+    assert!(!drawn(&mut run, EN.glance_sheet_name_holder));
+    assert!(!drawn(&mut run, EN.glance_sheet_open_vault_to_keep));
 }

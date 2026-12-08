@@ -66,6 +66,8 @@ macro_rules! words_screens_wallets {
     wallets_chart_save: "Save",
     /// Button of the chart's sheet: closes it, keeping nothing.
     wallets_chart_cancel: "Cancel",
+    /// Line said when a holder's name was saved and no open vault keeps the wallet's plan.
+    wallets_chart_no_plan: "No open vault keeps this wallet's plan",
     /// Heading in a row's details: what the row says of the item.
     row_details_facts: "Facts",
     /// Text in `wallets`.

@@ -24,7 +24,8 @@ impl Worded for Refusal {
             Refusal::BackupsList(r) => r.words(show),
             Refusal::SpendBackup(r) => r.words(show),
             Refusal::PlanNotSaved(why) => Line::Fixed(match why {
-                PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
+                PlanRefusal::NoVault => EN.wallets_chart_no_plan,
+                PlanRefusal::Unwritable => EN.vaults_cannot_write,
                 PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
                 PlanRefusal::NoRoom => EN.vaults_slot_too_small,
             }),

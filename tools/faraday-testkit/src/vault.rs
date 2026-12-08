@@ -112,6 +112,23 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
 
 /// The test vault, sealed.
 pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
+    test_vault_and(Vec::new())
+}
+
+/// The test vault with a backup plan kept for the first test wallet (the 2-of-3 Savings): the
+/// record names the wallet and holds no answers or notes yet, so the chart's notes are kept in it.
+pub(crate) fn test_vault_with_plan() -> Result<Vec<u8>, Text> {
+    let savings = kits()
+        .into_iter()
+        .next()
+        .ok_or_else(|| Text::of("a test wallet"))?;
+    test_vault_and(vec![
+        Record::new(kind::PLAN).with(field::PLAN_WALLET, savings.descriptor.as_bytes()),
+    ])
+}
+
+/// The test vault, sealed, with `more` records after its own.
+fn test_vault_and(more: Vec<Record>) -> Result<Vec<u8>, Text> {
     let c = compute();
     let seed = test_seeds()[0];
     let words = Text::of(seed.words);
@@ -146,6 +163,7 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
                 .with(field::WALLET_NAME, name.as_bytes()),
         );
     }
+    records.extend(more);
     kdbx_vault("Test vault", VAULT_PASSPHRASE, 0x7a, records)
 }
 

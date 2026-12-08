@@ -156,6 +156,9 @@ pub enum Press {
         /// What the row does.
         act: Act,
     },
+    /// A key typed into the card's new name, on the field's own route (a name is the person's, no
+    /// secret).
+    RenameKey(faraday_port::event::Typed),
     /// A key typed into the chart's sheet's name field, on the field's own route (a name is the
     /// person's, no secret).
     ChartKey(faraday_port::event::Typed),

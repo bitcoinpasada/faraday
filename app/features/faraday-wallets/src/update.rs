@@ -57,6 +57,38 @@ fn read_back(state: &mut State, id: WalletId, policy: &WalletPolicy, view: &View
     }
 }
 
+/// Costs a parse of each plan record of each open vault. The holder's name of key `fp` a plan an
+/// open vault keeps for wallet `id` notes, the last one read; `None` where none does.
+fn kept_holder(view: &View<'_>, c: &Compute, id: WalletId, fp: [u8; 4]) -> Option<Text> {
+    use faraday_plan::Note;
+    use faraday_plan::kept::Described;
+    let w = view.session.wallet(id)?;
+    let store = view.vaults.open();
+    let mut name = None;
+    for vault in store.ids() {
+        for (_, r) in store.records(vault).of(kind::PLAN) {
+            let Some(d) = r
+                .public_text(field::PLAN_WALLET)
+                .and_then(|t| Described::read(c, t))
+            else {
+                continue;
+            };
+            if !d.is_of(&w.policy) {
+                continue;
+            }
+            for line in r.public_all(field::PLAN_NOTE) {
+                let line = Text::from_utf8_lossy(line);
+                if let Some(Note::Holder(f, n)) = Note::from_text(&line, usize::MAX)
+                    && f == fp
+                {
+                    name = Some(n);
+                }
+            }
+        }
+    }
+    name
+}
+
 /// The fingerprints of the keys loaded now.
 fn loaded(view: &View<'_>) -> Vec<Fingerprint> {
     view.session.keys().all().map(|k| k.fingerprint).collect()
@@ -226,9 +258,24 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.rename_begin(wallet, w.name.as_str());
             }
         }
-        Msg::Press(Press::Chart { wallet, field }) => state.chart_open(wallet, field),
+        Msg::Press(Press::Chart { wallet, field }) => {
+            let holder = match &field {
+                Field::Holder(fp) => Some(*fp),
+                Field::VaultName(_) | Field::Passphrase { .. } => None,
+            };
+            state.chart_open(wallet, field);
+            // A holder's name kept already is the name the field opens on.
+            if let Some(fp) = holder
+                && let Some(kept) = kept_holder(&cx.view, cx.compute, wallet, fp)
+                && let Some(open) = state.chart_mut()
+            {
+                open.name = kept;
+            }
+        }
         // The sheet's buttons do what Enter and Escape do in its field.
         Msg::Press(Press::ChartKey(typed)) => return chart_key(state, typed.key, cx),
+        // The new name's own key route: what the keyboard types into it.
+        Msg::Press(Press::RenameKey(typed)) => return step(state, Msg::Key(typed.key), cx),
         Msg::Press(Press::ChartSave) => return chart_key(state, Key::Enter, cx),
         Msg::Press(Press::ChartCancel) => return chart_key(state, Key::Escape, cx),
         Msg::Press(Press::PublicFiles(wallet)) => {
@@ -438,6 +485,7 @@ impl Feature for Wallets {
                 | Press::AddKey
                 | Press::NewKey
                 | Press::ScanKey
+                | Press::RenameKey(_)
                 | Press::ChartKey(_)
                 | Press::ChartSave
                 | Press::ChartCancel

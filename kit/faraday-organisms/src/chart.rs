@@ -8,7 +8,7 @@ use faraday_atoms::tag::Status as Chip;
 use faraday_atoms::{Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_H, CHART_BAND, CHART_BUTTON, CHART_DASHES, CHART_LANE, CHART_NODE_GAP,
-    CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD, FIELD_H,
+    CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD, DISABLED_CONTENT, FIELD_H,
     FIELD_PAD, GAP, GAP_SMALL, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM,
     TITLE_M, TOUCH,
 };
@@ -220,8 +220,14 @@ impl<A: Pressed> NodeModel<'_, A> {
         }
         for l in &self.lines {
             let mw = l.mark_w(ui);
+            // A line whose press is not offered is drawn dimmed, as a dimmed button is.
+            let color = if matches!(l.press, Some(Offered::No)) {
+                Role::OnSurface.at(DISABLED_CONTENT)
+            } else {
+                l.color
+            };
             let lh = ui.showing(&l.text, |ui| {
-                ui.wrap_as((x + pad, cy, inner - mw), l.role, l.color, l.text.as_str())
+                ui.wrap_as((x + pad, cy, inner - mw), l.role, color, l.text.as_str())
             });
             if let Some((m, c)) = &l.mark {
                 let one = ui.line_as(l.role);
@@ -664,6 +670,9 @@ pub enum CardName<'s, A> {
         typed: Shown<'s>,
         /// What a press sends.
         press: A,
+        /// The field's own key route: the keys typed while it is open go to it, not to the page's
+        /// search.
+        keys: faraday_atoms::field::KeyFn<A>,
     },
 }
 
@@ -780,9 +789,10 @@ pub fn draw_card<A: Pressed>(
             });
             cy += name_h.max(TOUCH) + GAP_SMALL;
         }
-        CardName::Typing { typed, press } => {
+        CardName::Typing { typed, press, keys } => {
             ui.field_box((x, cy, w), true, None);
             ui.press_box(x, cy, w, FIELD_H, press.clone());
+            let before = ui.fields.len();
             ui.showing(typed, |ui| {
                 ui.typed(
                     x + FIELD_PAD,
@@ -797,6 +807,10 @@ pub fn draw_card<A: Pressed>(
                     press.clone(),
                 );
             });
+            for f in &mut ui.fields[before..] {
+                f.keys = keys.clone();
+            }
+            ui.focus_keys = Some(keys.clone());
             cy += FIELD_H + GAP;
         }
     }
@@ -1032,6 +1046,7 @@ mod tests {
                 CardName::Typing {
                     typed: Shown::plain("Savings"),
                     press: P(1),
+                    keys: faraday_atoms::field::KeyFn::new(|_| P(1)),
                 }
             } else {
                 CardName::Shown {

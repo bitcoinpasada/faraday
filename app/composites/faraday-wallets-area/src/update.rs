@@ -1,4 +1,3 @@
-use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
     route,
@@ -117,11 +116,10 @@ impl Feature for Wallets {
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
-            // No vault open holds no note, and says nothing (`main`); a vault that refused says so.
-            Msg::Noted(Err(why)) if why != PlanRefusal::NoVault => {
-                Effects::none().note(Refusal::PlanNotSaved(why))
-            }
-            Msg::Noted(_) => Effects::none(),
+            // A note no vault kept is said, a vault that refused it as well: the chart offers a
+            // holder's name only with a vault open, so it is not dropped quietly.
+            Msg::Noted(Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
+            Msg::Noted(Ok(())) => Effects::none(),
             Msg::CreateFrom(id) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::From(id),

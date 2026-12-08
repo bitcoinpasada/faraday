@@ -19,6 +19,7 @@ mod backup_flow_tile;
 mod electrum_words;
 mod host;
 mod invoice_paste;
+mod wallet_card;
 
 struct NoWake;
 
