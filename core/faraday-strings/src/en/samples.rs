@@ -40,6 +40,9 @@ macro_rules! words_samples {
     samples_loaded_pair: "{} and {}",
     /// Where a sample wallet says it came from.
     samples_source: "Sample",
+    /// Faraday Demo's host strip: a practice aid that fills a field (Use a sample, Use
+    /// faraday) where the strip is narrow.
+    samples_aid_short: "Sample",
     /// Key row in Load samples: the key the user guide makes from its
     /// published dice rolls, and its fingerprint.
     sample_guide: "Guide key · 3dca6805",
