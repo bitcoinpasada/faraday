@@ -62,6 +62,10 @@ fn written_label(c: Written) -> Option<&'static str> {
             _ => None,
         },
         KeyForm::Krux => Some(EN.board_kef_code),
+        KeyForm::Electrum => match (c.writing, c.medium) {
+            (Writing::Words, Medium::Paper) => Some(EN.board_words),
+            _ => None,
+        },
         KeyForm::Xor | KeyForm::Slip39 | KeyForm::Xprv | KeyForm::HexSeed => None,
     }
 }

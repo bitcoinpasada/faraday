@@ -111,10 +111,12 @@ pub(crate) fn screen<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    // The menu pages have the one search; Set the time, the vaults and the flows have none.
+    // The menu pages have the one search (Vaults' list too); Set the time, a vault's other pages
+    // and the flows have none.
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => matches!(&body, Body::Vaults(m) if m.is_list()),
         _ => false,
     };
     let find = menu.then(|| {

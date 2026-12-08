@@ -91,6 +91,15 @@ impl Root for Device {
             Press::Settings(faraday_settings::Press::Session(
                 p @ faraday_present::SessionPress::Wallet(_),
             )) => Addr::App(Msg::Device(faraday_device::Msg::Session(p))),
+            // The session pane and the one search beside Vaults' list are the frame's: the
+            // search's field and results go to it, every row to the device (a key's opens its
+            // details, a wallet's its page).
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(p))) => {
+                Addr::App(Msg::Device(faraday_device::Msg::Session(p)))
+            }
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -110,6 +119,7 @@ impl Root for Device {
             && match app.frame().nav().shown() {
                 Page::Device(page) => page.has_search(),
                 Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
                 _ => false,
             };
         let search = |key| {
@@ -173,10 +183,13 @@ impl Root for Device {
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
             // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
             // field); Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown => {
+            // On the list of vault files the typing goes to the one search instead.
+            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+            Input::Key(k @ (Key::Backspace | Key::Enter))
+                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+            {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search (06 §4.3) before the field was

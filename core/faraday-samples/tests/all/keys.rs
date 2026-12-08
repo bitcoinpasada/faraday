@@ -76,7 +76,7 @@ fn load(keys: &mut Keys, sample: &SampleKey, passphrase: &str) -> Result<Fingerp
                 .map_err(|e| format!("{e:?}"))?;
             keys.add_seed(&c, &seed, "").map_err(refused)
         }
-        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv) => {
+        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv | Form::Electrum) => {
             Err("loads no key".to_string())
         }
     }

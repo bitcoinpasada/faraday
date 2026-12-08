@@ -88,6 +88,8 @@ pub enum Out {
     Scan(ScanFor),
     /// Open Files, where a transaction is brought in.
     Files,
+    /// Load a wallet, from a transaction taken apart while none is loaded: Restore opens.
+    LoadWallet,
     /// The flow ended.
     Leave(Ending),
     /// Check a signer's Result asks for a key by its fingerprint: **Load the seed** on a key that
@@ -138,6 +140,8 @@ pub enum DecodePress {
     Scan,
     /// Open Files.
     Files,
+    /// Load a wallet.
+    LoadWallet,
 }
 
 impl From<DecodePress> for DecodeOwn {
@@ -151,6 +155,7 @@ impl From<DecodePress> for DecodeOwn {
             DecodePress::File(id) => DecodeOwn::File(id),
             DecodePress::Scan => DecodeOwn::Scan,
             DecodePress::Files => DecodeOwn::Files,
+            DecodePress::LoadWallet => DecodeOwn::LoadWallet,
         }
     }
 }

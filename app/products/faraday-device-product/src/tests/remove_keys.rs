@@ -42,7 +42,7 @@ fn at_settings_with_a_key() -> Run {
 impl Run {
     /// Holds the top layer's drawn control that sends `press` down until its hold is full, then
     /// lets go.
-    fn hold(&mut self, press: &Press) {
+    pub(super) fn hold(&mut self, press: &Press) {
         self.scroll_to(press);
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let rect = self

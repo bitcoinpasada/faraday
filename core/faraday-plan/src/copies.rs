@@ -47,6 +47,8 @@ const KRUX: [Row; 2] = [
     row(W::KruxCode, Paper, "kefp", EN.plan_kef_code_paper),
     row(W::KruxCode, File, "kef", EN.plan_kef_code),
 ];
+/// Electrum's words on paper, labelled as a seed's words are (`docs/KEY-FORMS.md` §5).
+const ELECTRUM: [Row; 1] = [row(W::Words, Paper, "ew", EN.plan_seed_words)];
 
 /// A form's rows: one for each of its registry outputs.
 fn rows(form: KeyForm) -> &'static [Row] {
@@ -56,6 +58,7 @@ fn rows(form: KeyForm) -> &'static [Row] {
         KeyForm::Codex32 => &CODEX32,
         KeyForm::Xor => &PARTS,
         KeyForm::Krux => &KRUX,
+        KeyForm::Electrum => &ELECTRUM,
         KeyForm::Xprv | KeyForm::HexSeed => &[],
     }
 }
@@ -70,7 +73,9 @@ enum Shape {
 
 fn shape(form: KeyForm) -> Shape {
     match form {
-        KeyForm::Words | KeyForm::Krux | KeyForm::Xprv | KeyForm::HexSeed => Shape::Whole,
+        KeyForm::Words | KeyForm::Krux | KeyForm::Xprv | KeyForm::HexSeed | KeyForm::Electrum => {
+            Shape::Whole
+        }
         KeyForm::Codex32 | KeyForm::Xor => Shape::Part,
         KeyForm::Slip39 => Shape::Member,
     }
@@ -124,7 +129,8 @@ impl Written {
                 | KeyForm::Xor
                 | KeyForm::Krux
                 | KeyForm::Xprv
-                | KeyForm::HexSeed => Text::fill(l, &[seed, &Text::num(j as u64 + 1)]),
+                | KeyForm::HexSeed
+                | KeyForm::Electrum => Text::fill(l, &[seed, &Text::num(j as u64 + 1)]),
             },
             Piece::Member(g, m) => Text::fill(
                 l,
@@ -320,6 +326,9 @@ mod tests {
         ]
     }
 
+    /// Invariant: Every spelling a backup plan's note already holds reads back as the same copy, and that copy is spelled the same again.
+    /// Regression: A spelling changes or reads as another copy, so a plan written before reads its copies wrongly.
+    /// Owner: domain
     #[test]
     fn a_saved_spelling_reads_back_as_the_same_copy() {
         for (code, what) in saved() {
@@ -328,12 +337,18 @@ mod tests {
         }
     }
 
+    /// Invariant: A codex32 string copy whose share index is past the 32 characters of the alphabet is read as no copy.
+    /// Regression: An out-of-range share index is read as another share, so the plan counts a copy that does not exist.
+    /// Owner: domain
     #[test]
     fn a_share_index_past_the_codex32_alphabet_is_refused() {
         assert_eq!(what_read("x0.32"), None);
         assert_eq!(what_read("xq0.40"), None);
     }
 
+    /// Invariant: Each output of each form of the registry (Electrum's words on paper among them) has one spelling, and a copy of it reads back as itself.
+    /// Regression: A form added to the registry has an output with no spelling, so a copy of it is never kept in the plan.
+    /// Owner: domain
     #[test]
     fn every_output_of_every_form_has_a_spelling_that_reads_back() {
         for form in KeyForm::ALL {
@@ -350,6 +365,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A copy of a form and output the registry does not list is not made, so the plan keeps no copy of a writing the form has not.
+    /// Regression: The plan records a copy no form outputs, and counts a backup that cannot be made.
+    /// Owner: domain
     #[test]
     fn a_copy_the_registry_does_not_list_is_refused() {
         assert!(

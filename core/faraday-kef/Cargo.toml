@@ -30,6 +30,8 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# The leak allocator for the in-crate wipe test of its private inflate state (07 §6.2).
+faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 serde_json = { workspace = true }
 
 [lints]

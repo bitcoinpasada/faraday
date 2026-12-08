@@ -120,6 +120,20 @@ impl Feature for Wallets {
                 Effects::none().note(Refusal::PlanNotSaved(why))
             }
             Msg::Noted(_) => Effects::none(),
+            Msg::CreateFrom(id) if built::CREATE => Effects::none()
+                .then(Msg::Create(faraday_kernel::FlowMsg::Own(
+                    faraday_create::Own::From(id),
+                )))
+                .out(Out::Open(Page::Create)),
+            Msg::CreateFrom(_) => Effects::none(),
+            Msg::SlotTook(fp) if built::RESTORE => route::<faraday_restore::Restore>(
+                &mut state.restore,
+                faraday_kernel::FlowMsg::Own(faraday_restore::Own::Took(fp)),
+                cx,
+            )
+            .lift(Msg::Restore, restore_out)
+            .out(Out::Open(Page::Restore)),
+            Msg::SlotTook(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
@@ -349,6 +363,8 @@ impl Feature for Wallets {
             | Msg::SpendBackup(_)
             | Msg::Notes(..)
             | Msg::Noted(_)
+            | Msg::CreateFrom(_)
+            | Msg::SlotTook(_)
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -517,9 +533,17 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Seeds, seeds_out)
         }),
+        // Restore's Scan it: a wallet's description, or a piece of one.
+        Asker::Restore => when(built::RESTORE, || {
+            route::<faraday_restore::Restore>(
+                &mut state.restore,
+                FlowMsg::Own(faraday_restore::Own::Scanned(text)),
+                cx,
+            )
+            .lift(Msg::Restore, restore_out)
+        }),
         Asker::Wallets
         | Asker::Create
-        | Asker::Restore
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow
@@ -597,9 +621,22 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
         R::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Restore, scan))),
         R::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Restore, gate))),
-        // Add a key belongs to the keys area, and the device composite does not yet carry a
-        // page from one area to the other, nor Add a key's answer back to Restore.
-        R::Slot(_) => Route::Drop,
+        // Add a key belongs to the keys area: the parent opens it for the slot, and carries its
+        // answer back as Restore's `Own::Took`.
+        R::Slot(slot) => Route::Up(Out::Slot(slot)),
+        // The descriptor row's code: the QR sheet opens over the flow.
+        R::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // Done's ways on: Back up begins on the wallet, Make a new wallet from it, or its page.
+        R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::Begin {
+                wallet,
+                from: faraday_backup::From::Wallet,
+            },
+        ))),
+        R::Another(wallet) => Route::To(Msg::CreateFrom(wallet)),
+        R::Wallet(wallet) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
+            faraday_wallets::Press::Open(wallet),
+        ))),
     }
 }
 

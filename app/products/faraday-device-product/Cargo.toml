@@ -36,6 +36,7 @@ faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
 faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-krux = { path = "../../features/faraday-krux" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-restore = { path = "../../features/faraday-restore" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-forms = { path = "../../../core/faraday-forms" }

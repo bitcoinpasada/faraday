@@ -69,6 +69,7 @@ pub(crate) fn screen<'s>(
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => vaults.is_some_and(faraday_vaults::on_list),
         _ => false,
     };
     // The strip stands along the foot always: only its Samples sheet is a sheet up.
