@@ -20,7 +20,7 @@ use faraday_vault::records::{field, kind};
 use crate::tests::{Held, begun, on};
 use crate::{BackUp, Own, Refusal};
 
-struct Shelf(OpenVaults, VaultId);
+pub(crate) struct Shelf(OpenVaults, VaultId);
 
 impl vaults::Read for Shelf {
     fn open(&self) -> &OpenVaults {

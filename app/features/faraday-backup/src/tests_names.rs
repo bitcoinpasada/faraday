@@ -38,12 +38,30 @@ fn press(cx: &Ctx<'_>, flow: &mut BackUp, press: Press) {
     drop(seen(flow.own(Own::from(press), cx)));
 }
 
+/// A key typed while the name's box is the keyboard's place: the field the board drew routes it,
+/// as the runtime does, and the press it names is what the flow is sent.
 fn key(cx: &Ctx<'_>, flow: &mut BackUp, k: Key) {
     let typed = Typed {
         key: k,
         by: KeyBy::Hardware,
     };
-    press(cx, flow, Press::NameKey(typed));
+    let routed = faraday_app_test::with_show(|show| {
+        let blocks = flow.card(&cx.view, show).0;
+        let mut keys = None;
+        faraday_app_test::hits_of((2400, 6000), |ui| {
+            for b in &blocks {
+                if let Block::Part(Organism::Board(m)) = b {
+                    faraday_organisms::board::draw(m, ui, (16.0, 16.0, 2200.0));
+                }
+            }
+            keys = ui.focus_keys().cloned();
+        });
+        keys.and_then(|f| f.press(typed))
+    });
+    let Some(FlowPress::Own(p)) = routed else {
+        panic!("the open name's field takes the key");
+    };
+    drop(seen(flow.own(Own::from(p), cx)));
 }
 
 fn rename_drawn(cx: &Ctx<'_>, flow: &BackUp) -> bool {
