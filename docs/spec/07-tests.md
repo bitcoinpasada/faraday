@@ -430,8 +430,9 @@ drop frees. So `faraday-leak-scan` keeps its allocator; it reads a freed block o
 `Leak::drop_checked`, which drops one value and reports a form in a block that drop freed, and
 otherwise scans live blocks on request (`Leak::live`). Held by `drop_checked`'s shape: it takes
 the one value it drops, so it checks that value's blocks and no other. A secret type's test calls
-`Leak::wiped`, which builds the value on an armed thread, boxes it, fails unless a live block holds
-the planted form, and drops it through `drop_checked`. Reason:
+`Leak::wiped`, which watches the planted form alone while it runs (so a second call in one test
+checks its own form), builds the value on an armed thread, boxes it, fails unless a live block
+holds that form, and drops it through `drop_checked`. Reason:
 with the freed check reachable only around one drop, no flow can scan freed memory by mistake,
 and the live scan, the in-scope rule, keeps `main`'s mechanism. Turned down: a live scan without an
 allocator of its own, which has no list of a thread's blocks to read: the system allocator

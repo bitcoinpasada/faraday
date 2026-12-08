@@ -28,6 +28,10 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -621,4 +625,102 @@ pub fn suggest_versions(plaintext: &[u8]) -> Vec<u8> {
         out.push(5);
     }
     out
+}
+
+#[cfg(test)]
+mod leak {
+    use super::WipedState;
+    use alloc::boxed::Box;
+    use alloc::vec::Vec;
+    use faraday_leak_scan::Leak;
+    use miniz_oxide::inflate::TINFLStatus;
+    use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
+
+    /// Bits written least significant first, as deflate reads them.
+    #[derive(Default)]
+    struct Bits {
+        out: Vec<u8>,
+        at: usize,
+    }
+
+    impl Bits {
+        fn put(&mut self, value: u32, n: usize) {
+            for i in 0..n {
+                if self.at % 8 == 0 {
+                    self.out.push(0);
+                }
+                if (value >> i) & 1 == 1 {
+                    let last = self.out.len() - 1;
+                    self.out[last] |= 1 << (self.at % 8);
+                }
+                self.at += 1;
+            }
+        }
+
+        /// A Huffman code, written most significant bit first.
+        fn code(&mut self, code: u32, n: usize) {
+            for i in (0..n).rev() {
+                self.put((code >> i) & 1, 1);
+            }
+        }
+    }
+
+    /// A final dynamic block that holds only its end: literals 0 to 14 have code lengths 1 to
+    /// 15 and the end 15, so the decompressor keeps the run 1, 2, ..., 15 among its lengths.
+    fn block() -> Vec<u8> {
+        let mut b = Bits::default();
+        b.put(1, 1); // the final block
+        b.put(2, 2); // dynamic codes
+        b.put(0, 5); // 257 literal and length codes
+        b.put(1, 5); // two distance codes
+        b.put(15, 4); // 19 code length codes
+        // The code length code's lengths, in deflate's order: 4 bits for 1 to 15 and 18.
+        for sym in [
+            16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+        ] {
+            b.put(
+                if sym == 0 || sym == 16 || sym == 17 {
+                    0
+                } else {
+                    4
+                },
+                3,
+            );
+        }
+        // Canonical codes: 1 to 15 take 0 to 14, and 18 takes 15.
+        for len in 1..=15 {
+            b.code(len - 1, 4);
+        }
+        b.code(15, 4); // 18: zeros for literals 15 to 152
+        b.put(138 - 11, 7);
+        b.code(15, 4); // 18: zeros for literals 153 to 255
+        b.put(103 - 11, 7);
+        b.code(14, 4); // the end, literal 256: 15
+        b.code(0, 4); // the two distance codes: 1
+        b.code(0, 4);
+        b.code(0x7FFF, 15); // the end of the block
+        b.out
+    }
+
+    /// Invariant: the inflate state wipes the code lengths a block gave it when it drops.
+    /// Regression: `WipedState`'s `Drop` stopped writing a fresh state over the old, so a compressed KEF plaintext's code lengths stayed in their block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_inflate_state_wipes_its_code_lengths() {
+        let lengths: Vec<u8> = (1..=15).collect();
+        let data = block();
+        assert!(Leak::wiped(&lengths, || {
+            let mut state = WipedState(Box::<DecompressorOxide>::default());
+            let mut out = [0u8; 16];
+            let (status, _, written) = decompress(
+                &mut state.0,
+                &data,
+                &mut out,
+                0,
+                inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+            );
+            assert_eq!((status, written), (TINFLStatus::Done, 0));
+            state
+        }));
+    }
 }
