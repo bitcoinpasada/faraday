@@ -107,15 +107,9 @@ pub(crate) struct TogetherLoad {
     /// The seed's name, said when it loads.
     #[lock(public)]
     label: Text,
-    /// The words file's words, as read.
+    /// Each file's text as read, with what it holds, until the last read is in.
     #[lock(typed)]
-    words: SecretText,
-    /// The passphrase file's passphrase, as read.
-    #[lock(typed)]
-    passphrase: Option<SecretText>,
-    /// The split seed's parts, as read.
-    #[lock(typed)]
-    shares: Vec<SecretText>,
+    read: Vec<(Part, SecretText)>,
 }
 
 impl TogetherLoad {
@@ -175,11 +169,12 @@ impl TogetherLoad {
             }
         };
         let text = core::str::from_utf8(bytes.expose()).unwrap_or_default();
-        match part {
-            Part::Words => self.words = SecretText::of(faraday_intake::file_words(text).as_str()),
-            Part::Passphrase => self.passphrase = Some(passphrase_of(text)),
-            Part::Share => self.shares.push(share_of(text)),
-        }
+        let held = match part {
+            Part::Words => SecretText::of(faraday_intake::file_words(text).as_str()),
+            Part::Passphrase => passphrase_of(text),
+            Part::Share => share_of(text),
+        };
+        self.read.push((part, held));
         self.next()
     }
 
@@ -187,15 +182,21 @@ impl TogetherLoad {
     /// seed's with no passphrase, as the panel worked out its fingerprint; a codex32 set takes
     /// none). What was read is moved into the ask and nothing of it stays here.
     fn add(&mut self) -> Effects<Msg, Out> {
-        let shares = std::mem::take(&mut self.shares);
+        let mut words = SecretText::new();
+        let mut kept_beside = None;
+        let mut shares = Vec::new();
+        for (part, text) in std::mem::take(&mut self.read) {
+            match part {
+                Part::Words => words = text,
+                Part::Passphrase => kept_beside = Some(text),
+                Part::Share => shares.push(text),
+            }
+        }
         let (key, passphrase) = if shares.is_empty() {
-            (
-                KeyInput::Words(std::mem::take(&mut self.words)),
-                self.passphrase.take(),
-            )
+            (KeyInput::Words(words), kept_beside)
         } else {
-            AtLock::at_lock(&mut self.words);
-            AtLock::at_lock(&mut self.passphrase);
+            AtLock::at_lock(&mut words);
+            AtLock::at_lock(&mut kept_beside);
             (KeyInput::Shares(shares), None)
         };
         let ticket = self.ask.begin();
