@@ -1,7 +1,7 @@
 use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_port::storage::{Codes, NameRefused, Sha256, StickId, Unrenamed};
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -242,6 +242,8 @@ pub enum Press {
     StickName,
     /// The stick name popup's field, pressed.
     StickNameField,
+    /// A key typed while the stick name popup is up.
+    StickNameKey(Typed),
     /// The stick name popup's **Rename**: the disk process is asked to name the stick.
     StickNameGo,
     /// The menu's **Details**: the file's size and SHA-256, hashed by the disk process.

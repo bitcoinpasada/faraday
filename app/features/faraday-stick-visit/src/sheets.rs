@@ -6,7 +6,7 @@ use faraday_kernel::View;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, Offered, RowModel, Shown, Style,
+    ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, KeyFn, Offered, RowModel, Shown, Style,
 };
 use faraday_port::values::Anchor;
 use faraday_present::file_sheet::Sha;
@@ -275,6 +275,7 @@ pub(crate) fn sheet(
                             Press::StickNameField,
                             view,
                         ),
+                        KeyFn::new(Press::StickNameKey),
                     ),
                     vec![
                         button(state, view, s.rename_cancel, Style::Text, Press::Cancel),

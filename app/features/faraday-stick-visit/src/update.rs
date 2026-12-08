@@ -338,6 +338,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::RenameGo => file_menu::go(state, cx),
         Press::StickName => stick_name::open(state, cx),
         Press::StickNameField => Effects::none(),
+        Press::StickNameKey(t) => stick_name::typed(state, t.key, cx),
         Press::StickNameGo => stick_name::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
         Press::Copy => {

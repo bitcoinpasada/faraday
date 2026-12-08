@@ -84,7 +84,8 @@ pub fn rename<'s, P: 'static>(
 }
 
 /// The stick's own Rename popup's blocks: its title, the field holding the label as typed, and the
-/// line under it: why the label is refused (on the field), or how it is written (a heading).
+/// line under it: why the label is refused (on the field), or how it is written (a heading). A key
+/// typed goes by `keys`, the route to the page's own press.
 #[must_use]
 pub fn stick_name<'s, P: 'static>(
     title: Text,
@@ -92,11 +93,12 @@ pub fn stick_name<'s, P: 'static>(
     refused: Option<Text>,
     note: Option<Text>,
     field: Offered<P>,
+    keys: KeyFn<P>,
 ) -> Vec<Block<'s, P>> {
     let mut blocks = vec![
         Block::Headline(Shown::made(title)),
         Block::Field(FieldModel {
-            keys: KeyFn::root(),
+            keys,
             edit: None,
             label: None,
             text: Shown::made(Text::of(typed)),
