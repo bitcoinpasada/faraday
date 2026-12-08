@@ -65,7 +65,7 @@ functions run on a worker thread of the caller's.
   `b33f6d02f1af87a4aff1cecc73368cc2230c2fa68d0eda977a112df437d501cc`.
 - Image clean-up: `recipes/haller-1/evalsim/preprocess.py` at the same haller
   commit.
-- `faraday/faraday-handwriting/tools/weights.py` checks both, and writes `weights/word.bin`,
+- `core/faraday-handwriting/tools/weights.py` checks both, and writes `weights/word.bin`,
   `weights/detector.bin`, `weights/logadd.bin` (the log-add table as f32 bit
   patterns) and `tests/data/*.bin` (the vectors, inflated).
 

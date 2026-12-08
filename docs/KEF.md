@@ -796,7 +796,7 @@ Shared by both. It reads, top to bottom:
   code**. A refusal of §4.1 stands as a line above it and names the version that works.
 - While it works, Material 3's determinate progress indicator from the rounds done, with **Cancel**.
 
-**The pieces.** Three, each with its state in its own folder (`docs/STRUCTURE-PASS.md` §7):
+**The pieces.** Three, each with its state in its own folder (the structure pass on `main`, its section 7):
 
 - `faraday-core/src/dice_entry/` (`mod.rs`, `screen.rs`) is the shared dice entry: `DiceEntry`
   holds the rolls, the list and the roller, and takes a `dice_entry::Press` (a face, the list, Use,
@@ -811,7 +811,7 @@ Shared by both. It reads, top to bottom:
   making, made, scanning, checking, checked), and is wiped when dropped. `BackupState` owns one while a Krux item is open,
   `ToolsArea` one for the tool; one job runs at a time, as the worker does already.
 - `worker/kef_make.rs` stays the backend. No new file holds an `impl Faraday`
-  (`tools/lint-layout.counts`): the glue goes in `compute.rs`, as `kef_make_seed` does.
+  (`main`'s `lint-layout` counts): the glue goes in `compute.rs`, as `kef_make_seed` does.
 
 Drawing reads: the picture is made once by `kef_make::made`, on the press that sees the job end.
 

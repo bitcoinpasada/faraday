@@ -142,7 +142,7 @@ None.
 
 ## Doubts
 
-- c10f56835 (the Starter's stick writer reading the partition table with unaligned O_DIRECT reads, `faraday/shells/hub/src/writer.rs`) is about the Starter's stick writing, not this protocol; left out.
+- c10f56835 (the Starter's stick writer reading the partition table with unaligned O_DIRECT reads, faraday/shells/hub/src/writer.rs) is about the Starter's stick writing, not this protocol; left out.
 - 0cabd576c, 0b18f538c, 4832948a3 and 535390cc8 came with the stick shell's rows and are carried here.
 - b2c70ea9f's files were not inspected; only its message is carried.
 - `(bytes.len() - 1)` in `send_piece` would underflow for an empty file; looks unreachable, not checked.

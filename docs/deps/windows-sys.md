@@ -15,11 +15,11 @@ writer's pipe (`CreateNamedPipeW` with a DACL from
 `ConnectNamedPipe`, `GetNamedPipeClientProcessId`), the account's SID
 (`OpenProcessToken`, `GetTokenInformation`, `ConvertSidToStringSidW`),
 known folders (`SHGetKnownFolderPath`) and the waits on a started
-process. `faraday/shells/starter/src/windows/sys.rs` is the only
-Starter code that calls them, and every `unsafe` block of the Starter is
-there, each with its `SAFETY` note; what the answers mean is read in
-modules with no Win32 call in them, tested on Linux with recorded
-answers. The shared window crate holds its own calls, each `unsafe`
+process. On `main` one module of the Starter's shell (its `windows`
+module's `sys.rs`) is the only Starter code that calls them, and every
+`unsafe` block of the Starter is there, each with its `SAFETY` note; what
+the answers mean is read in modules with no Win32 call in them, tested on
+Linux with recorded answers. `next` has not brought that shell yet. The shared window crate holds its own calls, each `unsafe`
 block with its `SAFETY` note: the clipboard
 (`adapters/faraday-window/src/clipboard.rs`), and
 `SetDefaultDllDirectories` with `GetLastError`

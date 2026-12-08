@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Specified from the owner's ask (2026-10-23); the decision, F88, is the owner's (2026-10-23). SLIP-39's set functions in `faraday-bip` (§8); the fixed 1 of 1 (§4.4) and its cross-checks; the conversions in `faraday-keys`; Seed XOR parts, the SLIP-39 1 of 1 and codex32 on the screen, with the Settings card (§6), a codex32 set's drawn identifier never one another set on this device carries (§6); SLIP-39 k of n and groups on the same card and result (§6); an LND aezeed as a source (§4.5, §6): From's row **An LND aezeed** opens the Lightning screen's entry, read on the worker and held in `faraday-keys` (`Keys::aezeed_hold`), never as a key, with the rows of a 16-byte seed and its Birthday, Paths and channels facts; the flow: the Tools tile, From with the loaded keys and Add a key, To's targets of §4.1 (the words, SeedQR, CompactSeedQR, hex entropy, word numbers and 4-letter starts) with the master seed in hex and xprv, §5's lines, Result with its Check my copy (typed back, or scanned back for a SeedQR and a CompactSeedQR) and Save, and the two ways in, the chart sheet's and Explore's; the SLIP-39 set actions on the screen (§8): From's row **A SLIP-39 set**, shares typed one at a time and held in `faraday-keys` (`Keys::slip39_set_hold`), To's Add a share, Replace a lost share and Rotate the set, their Settings and Result; Practice (§7: a public seed's own spellings, the one-to-one conversions and LND's published aezeed open, every split refused, each with a test), Learn's section on converting (since removed), DESIGN §5's row and the guide's picture of Result (`docs/guide/convert.md`)
-**Open:** on `next`, `faraday-convert` is ported without Save's labelled SeedQR, the From card's Add a key, the typed aezeed's and the SLIP-39 set's entry cards, Check my copy on a SeedQR by the camera, and the codex32 split's steppers (section 09 in `docs/spec/`, the Convert row). The paths this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` are `main`'s at d89dde5de and are not yet rewritten to `next`'s tree (08 section 4.4)
+**Open:** on `next`, `faraday-convert` is ported without Save's labelled SeedQR, the From card's Add a key, the typed aezeed's and the SLIP-39 set's entry cards, Check my copy on a SeedQR by the camera, and the codex32 split's steppers (section 09 in `docs/spec/`, the Convert row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` and `fuzz/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 A tool, **Tools › Convert a seed**, that writes a seed held here in
 another form. It replaces putting conversions in vault items or on the
@@ -88,11 +88,11 @@ checked on the plan, by their recorded fingerprint. A whole Seed XOR set
   Convert reads as a source (below).
 - **The SLIP-39 set actions** (§8): `core/faraday-keys/src/slip39_set.rs`
   holds the typed shares and makes the share or the new set; the screen
-  is `faraday/faraday-core/src/convert/set.rs` and `screen.rs`, From's
+  is `app/features/faraday-convert`, From's
   row **A SLIP-39 set** and To's three actions.
 - **Where they surface**: Add a key reads BIP-39, SeedQR, CompactSeedQR,
-  codex32, SLIP-39 and Seed XOR (`faraday/faraday-core/src/forms.rs`);
-  New key deals SLIP-39 shares (`faraday/faraday-core/src/keygen/mod.rs`,
+  codex32, SLIP-39 and Seed XOR (`app/features/faraday-add-key`);
+  New key deals SLIP-39 shares (`app/features/faraday-keygen`,
   extendable set, iteration exponent 1, a random identifier); a
   backup's copies offer Words, SeedQR, Compact SeedQR and Seed XOR, and
   never codex32 strings for a key of words (F121)
@@ -133,7 +133,7 @@ checked on the plan, by their recorded fingerprint. A whole Seed XOR set
   something that is not a SeedQR are each said so. Words, codex32
   strings, SLIP-39 shares, hex and xprv stay typed only. In Practice the
   scanner offers the sample SeedQR for a SeedQR result.
-- **The conversions** in the tool (`faraday/faraday-core/src/convert/`):
+- **The conversions** in the tool (`app/features/faraday-convert`):
   a codex32 set to a new codex32 set is the codex32 row, a fresh
   identifier on each Make (`codex32_converted`), for a key with a backup
   plan or without; the plan's own set keeps its upkeep in the backup's
@@ -291,7 +291,7 @@ identifier and shares come from the randomness drawn, the passphrase is
 empty, and the set is read back: every share is parsed, then a first and a
 last qualifying subset are recovered. The card offers only shapes the
 randomness one press can be given pays for (the pool's answers,
-`TAKE_MAX` in `faraday/faraday-core/src/fresh.rs`, worked out from the
+`TAKE_MAX` in `app/features/faraday-randomness`, worked out from the
 key's own seed length): a press of a Stepper that would leave a shape
 needing more does nothing, and that plus button shows disabled, so
 "No randomness from the system yet" says only that the system has not

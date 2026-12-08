@@ -84,6 +84,10 @@ lint:
     # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
     # writers read none of the app's state (docs/spec/01-layers.md §8).
     bash tools/lint-secrets.sh
+    # The documents: kinds and headers, paths and recipes that resolve, the indexes as generated (08 section 4.6).
+    python3 -I -B tools/lint-docs.py
+    # No tracked file but LICENSE names the upstream project (F73).
+    python3 -I -B tools/lint-upstream.py
     just lint-tests
 
 # Renders one tour of one product at one size (07 §5.1; 09 §9): `just tour 480x640 spend`, or `just product=demo tour 480x640`; no TOUR runs the default tour. The pictures go to out/tours/<product>/<SIZE>/<tour>/. The size's dpi is the ratchet's (07 §5.2): 240x320, 480x640, 1024x600 and 1280x800.
@@ -101,6 +105,15 @@ lint-touch-targets:
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
 themes:
     node tools/themes/gen.mjs
+
+# Write the PSBT fixtures of tools/vectors/psbt/ from faraday-psbt's examples (tools/vectors/psbt/README.md);
+# the tests check them byte for byte.
+psbt-fixtures:
+    cargo run -p faraday-psbt --release --example warnings -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example wallet -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example musig -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example tapmulti -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --locked --example signer -- tools/vectors/psbt
 
 # The lints' own tests: each rule refused on a fixture tree.
 lint-tests:
@@ -120,9 +133,7 @@ lint-parity:
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
     bash tools/lint-strings.sh
-    python3 -I -B tools/lint-docs.py
     cargo run -q --locked -p costs-lint
-    python3 -I -B tools/lint-upstream.py
     python3 -I -B tools/crosscheck/judges.py harness
     # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
     python3 -I -B tools/lint-fuzz-parsers.py

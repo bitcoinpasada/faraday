@@ -12,7 +12,7 @@ separate export writer made: a KeePass export is now a one-entry vault
 (`docs/VAULT.md` §8), and this file is the proof that the vault's code
 opens it and writes it again byte for byte.
 
-`faraday/faraday-vault/tests/kdbx.rs` (`the_export_vector_opens_and_is_written_again_byte_for_byte`)
+`core/faraday-vault/tests/kdbx.rs` (`the_export_vector_opens_and_is_written_again_byte_for_byte`)
 opens it with its passphrase and seals the same document from the same
 bytes, and compares.
 

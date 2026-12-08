@@ -80,21 +80,21 @@ not yet ported are Specs, and their `**Open:**` lines say what is not built on `
 | How do I build Faraday, check it, reproduce a release, or try it on my own hardware? | `docs/DEVELOPING.md` |
 | What are Practice and the developer builds? | `docs/DEMO.md` |
 | Why is a flow fast or slow, and how is costly work kept out of drawing? | `docs/SPEED.md`, `docs/COMPUTE.md` |
-| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (on `main`) (which lint holds it) |
+| How does Faraday keep a secret from being left behind? | `docs/KEYS.md` (where secrets live and wipe), `docs/SECRET-LEAKS.md` (the tests that find a copy), `tools/README.md` (which lint holds it) |
 | Which thread does costly work run on, and what does a screen do while it runs? | `docs/WORKERS.md` |
 | How does a frame reach the panel at its refresh rate: a scroll step, the cores, the panel's conversion and write? | `docs/FRAMES.md` |
 | What could still make drawing cheaper, how much, and what was looked at and left? | `docs/DRAW-COST.md` |
 | How do the modes, Practice and its samples work? | `docs/MODES.md` |
 | How do scrolling and motion work? | `docs/MOTION.md` |
 | Why is a dependency there? | `docs/deps/<crate>.md`; how they are checked, `docs/deps/README.md`; the policy is DECISIONS F71 |
-| Which tool or lint does what? | `tools/README.md` (on `main`) |
-| What must change with what? | `docs/IMPACT.md` (on `main`); which lint holds what, `tools/README.md` (on `main`) |
-| What is run before a release, and which parsers are fuzzed? | `tools/README.md` (on `main`), "Before a release"; `fuzz/README.md` (on `main`), `faraday/fuzz/README.md` (on `main`) |
+| Which tool or lint does what? | `tools/README.md` |
+| What must change with what? | `docs/IMPACT.md`; which lint holds what, `tools/README.md` |
+| What is run before a release, and which parsers are fuzzed? | `tools/README.md`, "Before a release"; the fuzz targets' READMEs are on `main` until the fuzz crates are brought |
 | For each cryptographic action, which standard, code and checks, and how does a screen show it; what fails `just lint` when one is added or changed? | `docs/CRYPTO-LEARN.md` |
 | Where are keys held, and how do they leave? | `docs/KEYS.md`, then `docs/AUDIT.md` §2 |
 | What is planned and not built? | each Spec's `**Open:**` line (the Specs are listed below) |
 | How do I submit an audit, or an outside review of one of Faraday's own specifications? | `docs/AUDIT-SUBMISSIONS.md`; the own specifications, §10 |
-| How do I report a security problem? | `SECURITY.md` (on `main`) |
+| How do I report a security problem? | `SECURITY.md` |
 | What are the rules for changing this repository, and how do I send a change? | `CLAUDE.md`, `CONTRIBUTING.md` (on `main`) |
 | What did an earlier plan say? | `docs/history/decisions/` for the retired decisions; deleted documents, build logs included, are at the git tag `history/docs-2026-11` |
 
@@ -107,6 +107,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 **Reference**
 
 - `docs/HARDWARE.md`: Hardware: boards, platforms and screens. Built: every platform and screen Faraday is built for, and the boards considered and not supported.
+- `docs/IMPACT.md`: Impact: what a change brings with it.
 - `docs/KEF.md`: KEF: Krux's encrypted code, read in full and written in two versions. Built (F219, amended by F261).
 - `docs/KERNEL-PATCHES.md`: The kernel patches the images carry. Built.
 - `docs/README.md`: Faraday's documents.
@@ -133,14 +134,14 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 - `docs/FLOW-CONTAINER.md`: One flow container: the step-flow template. Open: the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 - `docs/FLOWS.md`: Flows. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/FRAMES.md`: Frames: what the runtime draws, keeps and hands out. Open: The runtime builds `View` and `Show`, calls the root's frame, keeps the hit targets, the Tab order, the pointer state and the laid facts and sends the laid facts once; the painting of the kit's call list into the buffer, the motion store's moves (scrolling, `Fx::View` orders, page offsets), the frames kept for fades and sheets and the hold control's completion are the kit's and wait for it (spec 04 §7, §8).
-- `docs/GPG-PAPERKEY.md`: Restore a GPG key from its paperkey. Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow in faraday-core, `faraday/faraday-core/src/backup_flow/gpg_restore.rs` and its screen; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code.
+- `docs/GPG-PAPERKEY.md`: Restore a GPG key from its paperkey. Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow and its page in `app/owners/faraday-gpg`; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code.
 - `docs/GUIDE-IN-APP.md`: The guide: one guide, in the app, opened where the person is. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/HOME.md`: Home at each layout. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/HUB-LAYOUT.md`: The pane container. Open: Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow.
 - `docs/IMAGES.md`: Images for each piece of hardware. Specified (F185, F186); on `main`, the PC's one build, the Pi's one build, the one Pi image for an HDMI screen and the 2.8-inch (its screen directories, overlays, boot script and kernel options) and the release's files and image list built.
 - `docs/INTEROP.md`: Interoperability with other wallets. Tested on `main`; §2 lists what works there; §5 is built except Electrum seed words.
 - `docs/KEY-FORMS.md`: Key forms: one registry of the forms a key comes in. Open: Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card).
-- `docs/KEYS.md`: The key boundary: faraday-keys. Open: the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+- `docs/KEYS.md`: The key boundary: faraday-keys. Open: its sections about an app screen wait for that feature.
 - `docs/LAYOUT.md`: Layout at every window size. Open: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/M3-CHECKS.md`: Material 3 checks: touch targets and state layers. Open: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/MENU-PAGE.md`: One menu page template. Open: Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); the box of what is loaded is still a body of the template's (`Body::Box`, §1), and a page's own pane is still a closure (`with_own`) and an open row's details still come through the page's model (`with_details`, `fill_details`).

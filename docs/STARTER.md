@@ -95,8 +95,8 @@ The 0.1.1 desktop app needs glibc 2.43 (checked 2026-10-12: `objdump
 Ubuntu 24.04 (2.39) and Debian 12 (2.36) do not have. The Starter is
 built in a pinned container against
 glibc 2.31 (Debian 11), so one x86_64 file runs on Ubuntu 20.04 and
-later, Debian 11 and later, Fedora 32 and later, and Arch. This is the
-`just faraday-linux-bin` the README said was not set up (built:
+later, Debian 11 and later, Fedora 32 and later, and Arch. This is main's
+`faraday-linux-bin` recipe the README said was not set up (built:
 `faraday/build/linux/`; Debian 11 has reached end of life, so the
 container takes its packages from `archive.debian.org`). Every other
 library the apps use at run time (X11 or Wayland, xkbcommon) is loaded
@@ -145,7 +145,7 @@ a temporary file.
 
 **The image list and where it is built** (orchestrator, 2026-10-12;
 changed when the Starter stopped carrying images). A release is staged in
-two passes. The first, `just faraday-release-stage`, stages the plain
+two passes. The first, main's `faraday-release-stage` recipe, stages the plain
 files, `IMAGES` among them, in the folder that is uploaded. `IMAGES` is
 plain text: a first line `# Faraday X.Y.Z images, commit <full hash>`,
 then one line per image, its nine fields separated by one tab

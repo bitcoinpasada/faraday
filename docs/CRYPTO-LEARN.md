@@ -1094,7 +1094,7 @@ checked, or named for review.
 | `fuzz/`, `fuzz/faraday/` | Fuzz targets | Checked |
 | `core/faraday-selftest/src/lib.rs` | Its check names | Checked |
 | `app/composites/faraday-tools-area/src/catalog.rs` | The Tools tiles' standard tags | Checked |
-| `faraday/faraday-core/src/guide.rs` (on `main`) | Which pages each screen opens | Tested (§9.1), on `main` |
+| `app/features/faraday-guide-sheet` | Which pages each screen opens | Tested (§9.1), on `main` |
 | `docs/SECURITY-MODEL.md` | Where keys live, the vault's cryptography | Named for review |
 | `docs/INTEROP.md` | What is read and written, the refusals | Named for review |
 | `docs/VAULT.md`, `docs/CODEX32.md`, `docs/TOTP.md`, `docs/QR.md`, `docs/OWN-RANDOMNESS.md`, `docs/WALLETS.md` §3.3, `docs/SPEND-FROM-BACKUP.md` | Their constructions and refusals | Named for review |

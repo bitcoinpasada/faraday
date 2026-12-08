@@ -5,8 +5,10 @@
 # changes: rule 1 follows 4.1 (a Reference has no Status, a Record has Status, Area and Held by, History
 # has Kind History or a Record header, the Migration folders docs/plan/ and docs/migration/ need none);
 # rule 2 checks a path that does not resolve in next's tree, in a Spec, a Record, a Migration document
-# or a section of docs/spec/, against main's frozen tree (d89dde5de); rule 5 asks a decision numbered
-# above F335 for a `**Held by:**` of 5.6's form.
+# or a section of docs/spec/, against main's frozen tree (d89dde5de), and a path a decision names that
+# was renamed before it landed through RECORD_RENAMES; rule 5 asks a decision numbered above F335 for
+# a `**Held by:**` of 5.6's form; rule 7 lets a decision or a Migration document name a recipe of
+# main's justfiles at the frozen commit, since it says what `main` ran.
 #
 # Six rules, so that a document says what kind it is, cites only what
 # exists, and holds what is true now or still to be built, not how it was
@@ -22,8 +24,9 @@
 #    span that starts with core/, faraday/, tools/, docs/, fuzz/,
 #    third_party/ or supply-chain/, or is a root file
 #    (README.md, CLAUDE.md, Cargo.toml, justfile and the like).
-#    Before the check a trailing `:123`, `#anchor`, ` §...` and trailing
-#    punctuation are stripped. Not checked:
+#    Before the check a trailing `:123` (or `:12,40`), `#anchor`, ` §...`
+#    and trailing punctuation, before and after the line number, are
+#    stripped. Not checked:
 #      - spans containing * < { … or $ (patterns and templates)
 #      - fenced code blocks
 #      - anything under docs/history/ as a source (records)
@@ -330,10 +333,25 @@ def cites_main(f, kind=None):
     return any(re.match(r"\*\*Kind:\*\* (Spec|Record)\s*$", l) for l in head)
 
 
+# A decision is not edited once written (08 5.2), so a path it names that was renamed before it
+# landed resolves through this table to the path that holds it now. One entry per path, with why.
+RECORD_RENAMES = {
+    # The specification's section 01 was drafted under this name; it landed as 01-layers.md and
+    # F343, F344 and F345 cite the draft's name (its §4.3 is 01-layers.md's §4.3).
+    "docs/spec/01-architecture.md": "docs/spec/01-layers.md",
+}
+
+
+def is_record(f):
+    return f.startswith(("docs/decisions/", "docs/history/decisions/"))
+
+
 def resolves(p, f=None):
     global MAIN, reported_frozen
     if p in known or p in dirs:
         return True
+    if f is not None and is_record(f) and p in RECORD_RENAMES:
+        return resolves(RECORD_RENAMES[p])
     if f is None or not cites_main(f):
         return False
     if MAIN == "unread":
@@ -360,7 +378,8 @@ def check_span(f, line, span):
             or re.sub(r"[:#].*$", "", p) in root_files | ROOT_NAMES):
         return
     p = re.sub(r"#.*$", "", p)
-    p = re.sub(r":~?\d+(?:-~?\d+)?$", "", p)
+    p = re.sub(r"[.,;:)\]]+$", "", p)
+    p = re.sub(r":~?\d+(?:-~?\d+)?(?:,~?\d+(?:-~?\d+)?)*$", "", p)
     p = re.sub(r"[.,;:)\]]+$", "", p)
     if p.startswith("out/") or p.endswith("/target"):
         return
@@ -390,32 +409,58 @@ for f in files:
             if re.search(r"(?<![\w/.-])local/", l):
                 fail(f, n, "cites local/, which is private")
 
-# Rule 7: recipes named in docs exist.
+# Rule 7: recipes named in docs exist. A decision or a Migration document, whose text names what
+# `main` ran, may name a recipe of main's justfiles at the frozen commit instead (08 4.6).
+def recipe_names(lines):
+    names = set()
+    for l in lines:
+        m = re.match(r"@?([A-Za-z_][\w-]*)(?![\w-])", l)
+        if (m and m.group(1) not in ("set", "import", "alias", "mod", "export")
+                and not re.match(r"@?[\w-]+\s*(:=|=)", l)
+                and re.search(r":(?!=)", l)):
+            names.add(m.group(1))
+        m = re.match(r"alias\s+([\w-]+)\s*:=", l)
+        if m:
+            names.add(m.group(1))
+    return names
+
+
 def recipes():
     names = set()
     for jf in ["justfile", "build/build.just"] + [
             f for f in files if f.endswith(".just")]:
-        if not os.path.exists(jf):
-            continue
-        for l in open(jf, encoding="utf-8"):
-            m = re.match(r"@?([A-Za-z_][\w-]*)(?![\w-])", l)
-            if (m and m.group(1) not in ("set", "import", "alias", "mod", "export")
-                    and not re.match(r"@?[\w-]+\s*(:=|=)", l)
-                    and re.search(r":(?!=)", l)):
-                names.add(m.group(1))
-            m = re.match(r"alias\s+([\w-]+)\s*:=", l)
-            if m:
-                names.add(m.group(1))
+        if os.path.exists(jf):
+            names |= recipe_names(open(jf, encoding="utf-8"))
     return names
+
+
+MAIN_RECIPES = None
+
+
+def main_recipes():
+    """The recipes of main's justfile and its .just files at the frozen commit (empty when it is not in the clone)."""
+    global MAIN_RECIPES
+    if MAIN_RECIPES is None:
+        MAIN_RECIPES = set()
+        r = subprocess.run(["git", "ls-tree", "-r", "--name-only", FROZEN], capture_output=True, text=True)
+        for jf in r.stdout.split("\n") if not r.returncode else []:
+            if jf == "justfile" or jf.endswith(".just"):
+                body = subprocess.run(["git", "show", f"{FROZEN}:{jf}"], capture_output=True, text=True).stdout
+                MAIN_RECIPES |= recipe_names(body.split("\n"))
+    return MAIN_RECIPES
 
 
 JUST = re.compile(r"^(?:\$ )?just((?: (?:[A-Za-z_][\w-]*=\S*|-\S+))*) ([A-Za-z_][\w-]*)")
 RECIPES = recipes()
 
 
+def cites_main_recipes(f):
+    return is_record(f) or f == "docs/DECISIONS.md" or f.startswith(MIGRATION_DIRS)
+
+
 def check_just(f, n, text):
     m = JUST.match(text.strip())
-    if m and m.group(2) not in RECIPES:
+    if m and m.group(2) not in RECIPES and not (cites_main_recipes(f) and m.group(2) in main_recipes()):
         fail(f, n, f"`just {m.group(2)}` is not a recipe of justfile or "
                    "build/build.just")
 

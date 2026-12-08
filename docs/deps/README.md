@@ -56,6 +56,6 @@ since it matches a published version.
 `rustbus.md` and `ttf-parser.md` are `main`'s pages for crates that are not
 in `next`'s `Cargo.lock` yet: each comes with the code that brings it, and its
 page says which. A page brought from `main` keeps its citations of code not
-yet ported (`faraday/...`, `faraday-core`): they name `main`'s files at
+yet ported (paths under faraday/ and `faraday-core`): they name `main`'s files at
 `d89dde5de` until the code they name is ported
 (`docs/spec/08-conventions.md` §4.4).
