@@ -176,6 +176,7 @@ fn names(how: Secrets, kind: Kind) -> bool {
             | Kind::SpendKey
             | Kind::Nostr
             | Kind::BadChecksum
+            | Kind::ElectrumSeed
             | Kind::Aezeed
     );
     match how {

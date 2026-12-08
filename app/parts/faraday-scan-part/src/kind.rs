@@ -50,6 +50,9 @@ pub enum Kind {
     Slip39Share,
     /// Words of a BIP-39 list that are no BIP-39 seed.
     BadChecksum,
+    /// English words whose BIP-39 checksum fails and that are a standard or segwit Electrum
+    /// seed: taken only typed on its own form (`docs/KEY-FORMS.md` §8.1).
+    ElectrumSeed,
     /// 24 English words that are an LND aezeed by its own checksum.
     Aezeed,
     /// A WIF private key.
@@ -116,6 +119,7 @@ impl Kind {
                 | Kind::Codex32Share
                 | Kind::Slip39Share
                 | Kind::BadChecksum
+                | Kind::ElectrumSeed
                 | Kind::Aezeed
                 | Kind::Wif
                 | Kind::Xprv
@@ -141,6 +145,7 @@ impl Kind {
             // Every xprv: whether it is a master key is the form's to say.
             Kind::Xprv => Some((Form::Xprv, Piece::Whole)),
             Kind::BadChecksum
+            | Kind::ElectrumSeed
             | Kind::Aezeed
             | Kind::Wif
             | Kind::UrSeed

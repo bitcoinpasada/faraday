@@ -2008,3 +2008,135 @@ fn a_policy_and_a_descriptor_wallet_are_written_in_their_own_field_as_before() {
         assert!(!entry.field(name).unwrap().protected());
     }
 }
+
+// --- An Electrum seed's words (docs/VAULT.md §7) ---------------------------
+
+/// Electrum's `test_electrum_seed_segwit` words.
+const ELECTRUM_SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+fn hex_of(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// The hex of the seed Electrum stretches `words` and `extension` to.
+fn electrum_hex(words: &str, extension: &str) -> String {
+    hex_of(faraday_bip::electrum::seed(&compute(), words, extension).expose())
+}
+
+/// A vault of the one entry `e`, written and read back.
+fn read_one(e: Entry) -> Read {
+    let mut doc = Document::new([0xee; 16], "Vault");
+    items::stamp(&mut doc, 1, None).unwrap();
+    let mut g = Group::new([0xdd; 16], "Seeds");
+    g.push_entry(e).unwrap();
+    doc.root_mut().push_group(g).unwrap();
+    read(&doc)
+}
+
+/// What one entry read as: its record, or the field and fault it is
+/// Unreadable at.
+fn one_seed(f: &[(&str, &str, bool)]) -> Result<Record, (String, Fault)> {
+    let read = read_one(bad(90, Some("seed"), f, &[]));
+    match (read.items.first(), read.unreadable.first()) {
+        (Some(item), None) => match &item.body {
+            Body::Record(r) => Ok(r.duplicate()),
+            Body::Gpg(_) => panic!("a GPG key"),
+        },
+        (None, Some(u)) => Err((String::from(&*u.what.at), u.what.fault)),
+        _ => panic!("one item or one Unreadable"),
+    }
+}
+
+/// Invariant: A seed item kept with Electrum's words and its extension writes them protected and reads back to the same record: the master seed, the words and the extension as typed.
+/// Regression: A vault drops Electrum's words or its extension on a seal, or writes them where a KeePass app shows them in the clear.
+/// Owner: domain
+#[test]
+fn electrums_words_and_extension_read_back_with_their_seed() {
+    let c = compute();
+    let extension = "Satoshi Nakamoto";
+    let seed = faraday_bip::electrum::seed(&c, ELECTRUM_SEGWIT, extension);
+    let r = Record::new(kind::KEY)
+        .with(field::KEY, &layouts::seed_payload(seed.expose()).unwrap())
+        .with(field::KEY_LABEL, b"Electrum")
+        .with(field::KEY_ELECTRUM, ELECTRUM_SEGWIT.as_bytes())
+        .with(field::KEY_EXTENSION, extension.as_bytes());
+    let mut doc = Document::new([0xee; 16], "Vault");
+    items::stamp(&mut doc, 1, None).unwrap();
+    items::put(
+        &c,
+        &mut doc,
+        &place(1, "Seeds", ""),
+        &Body::Record(r.duplicate()),
+    )
+    .unwrap();
+    let written = again(&doc);
+    let seed = written
+        .root()
+        .groups()
+        .find(|g| g.name() == "Seeds")
+        .unwrap()
+        .entries()
+        .next()
+        .unwrap();
+    for (name, value) in [("electrum", ELECTRUM_SEGWIT), ("extension", extension)] {
+        let f = seed.field(name).expect(name);
+        assert_eq!((f.value(), f.protected()), (value, true), "{name}");
+    }
+    let read = read(&doc);
+    assert!(read.unreadable.is_empty());
+    assert_eq!(fields(record_of(&read, 1)), fields(&r));
+}
+
+/// Invariant: A seed item whose Electrum words, with its extension or none, do not stretch to its master seed is Unreadable, named at its words: words with the extension left out, another seed, words that are no standard or segwit seed, and words beside BIP-39 words; an extension with no words is Unreadable too.
+/// Regression: An edited or damaged item loads a key whose Electrum words, written down or checked, are not the key's.
+/// Owner: domain
+#[test]
+fn electrum_words_that_do_not_make_the_seed_are_unreadable() {
+    let with_horror = electrum_hex(ELECTRUM_SEGWIT, "horror");
+    let not_electrum = electrum_hex(WORDS, "");
+    let other = hex_of(&[9; 64]);
+    for (hex, words, why) in [
+        (&with_horror, ELECTRUM_SEGWIT, "extension left out"),
+        (&other, ELECTRUM_SEGWIT, "another seed"),
+        (&not_electrum, WORDS, "no Electrum seed"),
+    ] {
+        assert_eq!(
+            one_seed(&[("hex", hex, true), ("electrum", words, true)]).err(),
+            Some(("electrum".to_owned(), Fault::Value)),
+            "{why}"
+        );
+    }
+    assert_eq!(
+        one_seed(&[
+            ("Password", WORDS, true),
+            ("electrum", ELECTRUM_SEGWIT, true)
+        ])
+        .err(),
+        Some(("electrum".to_owned(), Fault::Value)),
+        "beside BIP-39 words"
+    );
+    let plain = electrum_hex(ELECTRUM_SEGWIT, "");
+    assert_eq!(
+        one_seed(&[("hex", &plain, true), ("extension", "horror", true)]).err(),
+        Some(("extension".to_owned(), Fault::Value))
+    );
+    assert!(one_seed(&[("hex", &plain, true), ("electrum", ELECTRUM_SEGWIT, true)]).is_ok());
+}
+
+/// Invariant: A seed item holding a field this Faraday does not know is Unreadable at that field, never read as its words or seed alone: as an older Faraday reads an item a newer one wrote with more of the seed in it.
+/// Regression: An item with Electrum's words is read by an older Faraday as its master seed alone, or its words as BIP-39's, and saved back without them.
+/// Owner: domain
+#[test]
+fn a_seed_item_with_a_field_this_faraday_does_not_know_is_unreadable() {
+    let seed = hex_of(&[9; 64]);
+    for f in [
+        [("Password", WORDS, true), ("seed_type", "segwit", true)],
+        [("hex", seed.as_str(), true), ("seed_type", "segwit", true)],
+    ] {
+        assert_eq!(
+            one_seed(&f).err(),
+            Some(("seed_type".to_owned(), Fault::UnknownField))
+        );
+    }
+}

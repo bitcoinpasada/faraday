@@ -35,6 +35,32 @@ pub(crate) struct Kept {
     extension: Text,
 }
 
+impl Kept {
+    /// The words, one space between each.
+    pub(crate) fn words(&self) -> &str {
+        self.words.as_str()
+    }
+
+    /// The extension as typed; empty for none.
+    pub(crate) fn extension(&self) -> &str {
+        self.extension.as_str()
+    }
+}
+
+/// Costs an HMAC-SHA512 (the seed version). The seed type and the words
+/// and extension a vault key record keeps of its Electrum seed
+/// (`docs/VAULT.md` §7). The vault's reader took the record only where the
+/// words with the extension (or none) stretch to its master seed; `None`
+/// for a record with no Electrum words, or words that are no standard or
+/// segwit seed.
+pub(crate) fn kept_of(r: &faraday_vault::Record) -> Option<(SeedType, Kept)> {
+    use faraday_vault::records::field;
+    let words = electrum::sentence(r.text(field::KEY_ELECTRUM)?)?;
+    let seed_type = electrum::seed_type(words.as_str()).ok()?;
+    let extension = crate::texts::wiped(r.text(field::KEY_EXTENSION).unwrap_or(""));
+    Some((seed_type, Kept { words, extension }))
+}
+
 impl Keys {
     /// Costs an HMAC-SHA512 (the seed version), a PBKDF2-HMAC-SHA512 of
     /// [`electrum::ROUNDS`] rounds (the stretch) and what `add_seed` costs.
