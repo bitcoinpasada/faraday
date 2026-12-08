@@ -2,7 +2,7 @@
 //! in and out and takes presses only while it is open, a tall one scrolls inside it, and the
 //! border changes colour over its fade.
 
-use super::{Role, StripModel, draw};
+use super::{AidsModel, Role, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_point, at_rest, canvas_sized, pixel};
 use faraday_atoms::{FrameOut, Offered, Shown, Style, Theme, Ui, button::ButtonModel};
@@ -30,12 +30,13 @@ fn strip(rows: usize, open: bool) -> StripModel<'static, P> {
         menu: (0..rows).map(|i| one("Row", 10 + i as u8)).collect(),
         menu_at_fold: false,
         scroll: 0,
-        pan: |_| P(2),
+        pan: Box::new(|_| P(2)),
         scroll_key: 0,
         menu_open: open,
         menu_away: Some(P(9)),
         focus: true,
         drop: false,
+        aids: AidsModel::none(),
     }
 }
 

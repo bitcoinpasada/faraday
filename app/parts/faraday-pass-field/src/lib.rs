@@ -22,6 +22,10 @@ mod state;
 mod tests;
 mod update;
 
+/// Practice's sample passphrase (`docs/MODES.md` §6.4): what **Use faraday** fills a field with,
+/// the passphrase every sample key's second fingerprint is made with.
+pub const SAMPLE: &str = "faraday";
+
 pub use kind::{Kind, Refused};
 pub use pair::{differ, ready};
 pub use place::Where;

@@ -110,10 +110,19 @@ impl Feature for Online {
                 cover(state.parts().2, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))
             }
-            // Any other press puts the menu away first, then does what it says (06 §4.5).
+            // Any other press puts the menu away first, then does what it says (06 §4.5). One
+            // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
                 take_out(state.parts().2, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
+                let more = faraday_strip::Menu::More;
+                let chosen =
+                    state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
+                let fx = Self::update(state, Msg::of_press(press), cx);
+                if chosen {
+                    fx.then(Msg::Strip(faraday_strip::Press::Menu(more).into()))
+                } else {
+                    fx
+                }
             }
         };
         // The page the message opened is the one shown now: Files shown is a stick's visit.
@@ -347,10 +356,14 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the strip tells the app: the first wallet a load added is shown.
+/// What the strip tells the app: the first wallet a load added is shown, and a sample asked for
+/// goes to the page that asked.
 pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     match out {
         faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
+        faraday_strip::Out::Codex32(set) => {
+            Route::To(Msg::Device(faraday_device::Msg::codex32_sample(set)))
+        }
     }
 }
 

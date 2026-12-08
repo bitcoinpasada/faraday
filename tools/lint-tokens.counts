@@ -21,7 +21,6 @@ kit/faraday-molecules/src/words.rs 30
 kit/faraday-organisms-online/src/strip.rs 1
 kit/faraday-organisms/src/chart.rs 2
 kit/faraday-organisms/src/content.rs 1
-kit/faraday-organisms/src/demo_only.rs 1
 kit/faraday-organisms/src/guide.rs 22
 kit/faraday-organisms/src/keyboard.rs 16
 kit/faraday-organisms/src/menu.rs 1

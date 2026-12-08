@@ -1250,6 +1250,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-gpg",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

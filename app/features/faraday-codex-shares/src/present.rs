@@ -1,13 +1,14 @@
 use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::Shown;
 use faraday_organisms::content::Content;
+use faraday_organisms::{Offered, Shown};
 use faraday_present::Present;
+use faraday_present::aids::Aids;
 use faraday_text::Text;
 
 use crate::correct::{Correction, Mark};
 use crate::screen;
-use crate::{CodexShares, Model, Note, Place, Refusal, State};
+use crate::{CodexShares, Model, Note, Place, Press, Refusal, State};
 
 impl Worded for Note {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -116,5 +117,21 @@ impl Present for CodexShares {
             blocks: Content(screen::blocks(make, note)),
             cell: crate::cell_view::dialog(make),
         }
+    }
+
+    /// Practice's **Use a sample** ("Sample" where the strip is narrow), while the entry card is
+    /// open and a character is left to enter: it asks for the sample set (`docs/MODES.md` §6.3).
+    /// Handed to the strip, never drawn in the page.
+    fn aids<'s>(model: &Model<'s>, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if model.make.sample_offered_open() {
+            aids.offer(
+                Shown::plain(s.use_a_sample),
+                Shown::plain(s.samples_aid_short),
+                Offered::Yes(Press::Sample),
+            );
+        }
+        aids
     }
 }

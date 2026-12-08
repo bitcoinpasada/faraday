@@ -17,3 +17,6 @@ pub struct FailedModel<'s> {
     pub(crate) check: Shown<'s>,
     pub(crate) exit: ButtonModel<'s, Press>,
 }
+
+/// The failed self-test stands in place of every page and offers no aid of Practice.
+impl faraday_present::aids::NoPage for FailedModel<'_> {}

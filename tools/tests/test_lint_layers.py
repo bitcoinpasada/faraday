@@ -799,5 +799,47 @@ class ModuleRule(Base):
         self.clean(self.feat("update", "#[cfg(test)]\nmod tests { use crate::present::go; }\n"))
 
 
+
+class Aids(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def ws(self, path, src, role="feature"):
+        return [self.KERNEL, app("f", role, deps=["faraday-kernel"], files={path: src})]
+
+    def test_an_aids_words_only_in_present_or_show_flow_aids(self):
+        """Invariant: A Practice aid's words are used only in a `Present::aids` or a `ShowFlow::aids`, never in a page's other code nor a function of its own merely named `aids`.
+        Regression: A page draws its own sample button from a private helper named `aids`, so the aid stands in the page as well as in the strip.
+        Owner: tool"""
+        aid = "fn aids(s: &S) -> u8 { s.use_a_sample }\n"
+        self.refused("AIDS", self.ws("src/page.rs", "fn draw(s: &S) { b(s.use_a_sample) }\n"))
+        self.refused("AIDS", self.ws("src/present.rs", aid))
+        self.refused("AIDS", self.ws("src/present.rs", "impl Shown for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl ShowFlow for P {\n" + aid + "}\n"))
+
+    def test_a_composite_hands_no_none_in_its_hands(self):
+        """Invariant: `Aids::none()` written inside an `impl … Hands` block is refused; elsewhere, as a `Present::aids` of a page with nothing to offer, it passes.
+        Regression: A composite answers `Aids::none()` for a page that declares aids, so the aid never reaches the strip and nothing fails.
+        Owner: tool"""
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ match self {{ {arm} }} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Body::A(_) => Aids::none(),"), role="composite"))
+        self.clean(self.ws("src/present.rs", hands.format(arm="Body::A(m) => A::aids(m).lifted(Press::A),"), role="composite"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n    fn aids() -> Aids { Aids::none() }\n}\n"))
+
+    def test_the_strip_is_built_in_one_place(self):
+        """Invariant: The strip is built only by faraday-online's `strip`, which a product's root calls; nothing else calls `Strip::present` or the strip's `.host(`, a composite does not call `faraday_online::strip`, and an arm of a `Hands` never hands a bare `Aids::new` or `Aids::none`.
+        Regression: A product or composite builds its own strip from the aids of one level, so the pages of another level never reach it and nothing fails.
+        Owner: tool"""
+        build = "fn f() { let s = Strip::present(a, v, w).host(aids, lift); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", build, role="product"))
+        self.clean([self.KERNEL, app("faraday-online", "composite", deps=["faraday-kernel"], files={"src/present.rs": build})])
+        call = "fn f() { faraday_online::strip(a, b, c, v, w); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", call, role="composite"))
+        self.clean(self.ws("src/present.rs", call, role="product"))
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ {arm} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::new(view)"), role="product"))
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::none()"), role="product"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -73,6 +73,9 @@ pub enum Press {
     Ways(ways::Press),
     /// The passphrase's boxes and eye.
     Pass(pass::Press),
+    /// Practice's **Use faraday**, from the host strip: the sample passphrase in the field and
+    /// its repeat.
+    UseFaraday,
     /// Add key on the words form.
     Add,
     /// Clear.

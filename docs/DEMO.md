@@ -116,7 +116,7 @@ public values work; only the actions in the table are disabled.
   (§5.4); **Load samples**,
   the pill beside the Practice pill, which loads ticked sample wallets and
   sample keys in every form, with the wallets' own keys (F81, `docs/MODES.md`
-  §3); **Use a sample**, in the "Demo only" card (§14) of
+  §3); **Use a sample**, in the host strip (§14) on
   every step that takes a key (Add a key, New key's typed key, the Spend
   tab's words, a cosigner's account key) and of the scanner, which puts
   the next public sample in as if typed or scanned (§6 of
@@ -247,9 +247,10 @@ Everything that exists only for Practice stands outside the app, in
 Faraday Demo's host strip at the window's foot, under "Practice", in the
 host's own look (owner, 2026-10-25; F118, `docs/DESKTOP-HOST.md` §3),
 so it never reads as part of the device's screen. The strip shows only
-the aids of the screen or sheet on show. A page hands each item to the
-frame where it would have drawn it (`faraday_ui::demo`), and the host
-takes it into the strip; nothing practice-only is drawn in a page. (Until
+the aids of the screen or sheet on show. A page's or sheet's `present`
+hands each item to the frame (`faraday_present::aids`, `docs/MODES.md`
+§6.3), and the frame stands the aids of the sheet on show, else the page,
+in the strip; nothing practice-only is drawn in a page. (Until
 then, owner 2026-10-24, they stood in an outlined "Demo only" card
 beside the page; the heading keeps its number.)
 

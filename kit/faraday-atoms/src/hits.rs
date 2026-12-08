@@ -340,6 +340,15 @@ impl<A: Pressed> Ui<'_, A> {
         self.remove_hits(&dropped);
     }
 
+    /// Keeps of the presses taken since `mark` only those `keep` takes: what was drawn over a
+    /// layer that shields the rest (the host strip's own controls under a sheet, its aids not).
+    pub fn keep_presses_since(&mut self, mark: PressMark, keep: impl Fn(&A) -> bool) {
+        let dropped: Vec<usize> = (mark.hits..self.hits.len())
+            .filter(|&k| !keep(&self.hits[k].press))
+            .collect();
+        self.remove_hits(&dropped);
+    }
+
     /// Takes away the hits at the indices `gone` (ascending), and from the Tab order.
     fn remove_hits(&mut self, gone: &[usize]) {
         for &i in gone.iter().rev() {

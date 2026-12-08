@@ -9,6 +9,9 @@ pub enum Menu {
     Sticks,
     /// Load samples' sheet: the sample wallets and keys to tick, and Load ticked.
     Samples,
+    /// The screen's practice aids the strip's width left no room for, and Samples where it is
+    /// narrowest (DESKTOP-HOST §3).
+    More,
 }
 
 /// A row of the Samples sheet: a wallet's or a key's place in its list.
