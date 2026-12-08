@@ -108,18 +108,10 @@ tours:
 # The touch-target walk (07 §5.2): every tour at the four sizes, no pictures, the counts under Material 3's floor held to tools/touch-targets.counts, which only falls.
 lint-touch-targets:
     cargo run -q --locked -p faraday-snapshot -- --ratchet tools/touch-targets.counts
+
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
 themes:
     node tools/themes/gen.mjs
-
-# Write the PSBT fixtures of tools/vectors/psbt/ from faraday-psbt's examples (tools/vectors/psbt/README.md);
-# the tests check them byte for byte.
-psbt-fixtures:
-    cargo run -p faraday-psbt --release --example warnings -- tools/vectors/psbt
-    cargo run -p faraday-psbt --release --example wallet -- tools/vectors/psbt
-    cargo run -p faraday-psbt --release --example musig -- tools/vectors/psbt
-    cargo run -p faraday-psbt --release --example tapmulti -- tools/vectors/psbt
-    cargo run -p faraday-psbt --release --locked --example signer -- tools/vectors/psbt
 
 # The lints' own tests: each rule refused on a fixture tree.
 lint-tests:
