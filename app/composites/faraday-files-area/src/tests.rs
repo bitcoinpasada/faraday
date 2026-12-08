@@ -2282,3 +2282,69 @@ fn a_seed_file_the_import_leaves_on_the_stick_is_named_in_the_visits_notice() {
         ["boot holds 1 unprotected secret: words.txt. Do not plug it into an online computer."]
     );
 }
+
+/// Invariant: while the boot import still reads a stick file, that file's Rename, the popup's Rename (button and Enter) and its Details are refused with "Being imported" and nothing is asked or opened; a file already read has them.
+/// Regression: With the import past its list the stick's own card came back and its Rename and Details acted on a file the import still waited to read (`main`'s `file_rename_go` refused it).
+/// Owner: app
+#[test]
+fn a_file_the_boot_import_still_reads_has_no_rename_or_details() {
+    use faraday_port::storage::{StorageAnswer, StorageAsk};
+    use faraday_port::{Answer, Ask};
+    use faraday_stick_visit::{Msg as V, Press as P};
+    let (mut state, view) = boot_listed(&[("a.txt", 3), ("b.txt", 3)]);
+    let menu = |name: &str| {
+        let place = u16::from(name == "b.txt");
+        V::Press(P::Menu(place, faraday_text::Text::of(name)))
+    };
+    // A popup opened on b.txt before the import started to read it.
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Rename)));
+    assert!(state.stick_visit.file_in_play().is_some());
+    let fx = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Go),
+    );
+    let mut read_a = None;
+    for ask in fx.asks {
+        let (request, reply) = faraday_app_test::asked(ask);
+        if let Ask::Storage(StorageAsk::Read { name, .. }) = request
+            && name.as_str() == "a.txt"
+        {
+            let bytes = faraday_port::bytes::Bytes::new(b"abc".to_vec());
+            read_a = Some(reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0);
+        }
+    }
+    for msg in [
+        Msg::Press(Press::StickVisit(P::RenameGo)),
+        Msg::StickVisit(V::Press(P::RenameGo)),
+        Msg::Key(Key::Enter),
+        Msg::StickVisit(V::Key(Key::Enter)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (n, msg) = msg;
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty(), "message {n}");
+    }
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Cancel)));
+    for press in [P::Rename, P::Details] {
+        let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+        let msg = Msg::StickVisit(V::Press(press));
+        assert!(matches!(
+            Files::refuses(&state, &msg, &view.ctx().view),
+            Some(crate::Refusal::BeingImported)
+        ));
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty());
+    }
+    // a.txt's read is answered: its Details goes on.
+    let Some(read_a) = read_a else {
+        panic!("a.txt was not asked for");
+    };
+    let _ = send(&mut state, &view, read_a);
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("a.txt")));
+    let fx = send(&mut state, &view, Msg::StickVisit(V::Press(P::Details)));
+    assert!(!refused(&fx) && !fx.asks.is_empty());
+}
