@@ -86,7 +86,7 @@ impl Feature for Device {
             // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
             // mode change's sheet is its own question and stays.
             Msg::StickPulled => {
-                if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
                     && state.power.mode_change().is_none()
                 {
                     Self::update(
@@ -96,7 +96,8 @@ impl Feature for Device {
                     )
                 } else {
                     Effects::none()
-                }
+                };
+                away.out(Out::Pulled)
             }
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
@@ -801,17 +802,18 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
         // is dropped by this arm but a stale one.
         F::Open(offer) => Route::To(Msg::Offered(offer)),
-        // The stick visit's outs: a stick that came in shows the Files page; one that came in
-        // while a lock would lose something shows the Lock sheet (`main`'s
-        // `lock_sheet_replaces_devices`, through Power's own message, so the sheet under it ends
-        // its ask); the visit's Lock asks the lock as any other Lock does.
-        F::Show => Route::Up(Out::Open(Page::FILES)),
+        // The stick visit's outs: a stick that came in shows the Files page, the parent keeping
+        // the flow it came in during; one that came in while a lock would lose something shows
+        // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
+        // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
+        F::Show => Route::Up(Out::Visit),
         F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
-        // `main` also took the person back to the page saved on the visit and unlocked a vault
-        // sealed for it; no page or vault is kept here (the Open line of the manifest).
+        // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
+        // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
+        // tells which vault file is open (the Open line of the manifest).
         F::Pulled => Route::To(Msg::StickPulled),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.

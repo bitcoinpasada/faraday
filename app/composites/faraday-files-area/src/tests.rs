@@ -1467,8 +1467,10 @@ fn what_zeroing_says_reaches_the_visits_log() {
                     }
                     _ => {}
                 }
+                // The pull's own "Stick removed" is the one note on the way.
+                let removed = matches!(then, Msg::StickVisit(Visit::Removed { .. }));
                 let fx = send(state, view, then);
-                assert!(fx.notes.is_empty());
+                assert!(fx.notes.is_empty() || removed);
                 next.extend(fx.thens);
             }
             queue = next;
@@ -1684,12 +1686,16 @@ fn a_sheet_and_zeroing_end_when_the_page_is_left_or_the_stick_is_pulled() {
 /// The outs a stick coming or going sends up, as the composite lifts them.
 fn visit_outs(state: &mut State, view: &TestView) -> Vec<Out> {
     use faraday_kernel::FactsChanged;
-    seen(Files::notice(
+    let fx = seen(Files::notice(
         state,
         &Notice::Facts(FactsChanged::Sticks),
         &view.ctx(),
-    ))
-    .outs
+    ));
+    let mut outs = fx.outs;
+    for msg in fx.thens {
+        outs.append(&mut pumped(state, view, msg).outs);
+    }
+    outs
 }
 
 /// Invariant: A stick that comes in over a clean process tells the parent to show the Files page, one that comes in over a process holding something a lock loses tells it to show the Lock sheet and shows nothing, and the last one going tells it so.
@@ -1914,6 +1920,88 @@ fn unlock_on_a_vault_the_inbox_refused_ends_the_try_at_once() {
         !state.boot_import.trying(),
         "the try is over: Unlock comes back"
     );
+}
+
+/// The words a note of these effects says.
+fn said(view: &TestView, fx: &Fx) -> Vec<String> {
+    use faraday_kernel::Line;
+    fx.notes
+        .iter()
+        .map(|n| match view.showing(|_, s| n.words(s)) {
+            Line::Fixed(t) => t.to_string(),
+            Line::Filled(t) => t.as_str().to_string(),
+        })
+        .collect()
+}
+
+/// Invariant: A pull that lets a seed Import brought load says "Stick removed · 1 key loaded" once the key is in, and nothing before; a pull with nothing waiting to load says "Stick removed" at once.
+/// Regression: The keys the pull loaded were not said, and "Stick removed" came alone, where `main` said how many keys the pull loaded.
+/// Owner: app
+#[test]
+fn the_pull_says_how_many_keys_it_loaded() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(&[("words.txt", 20)], &["a.txt"], |_| WORDS);
+    let id = inbox(&view)[0];
+    let _ = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("words.txt", Arrival::Listed, "words.txt", id)],
+    );
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    // In the order the runtime takes them: the boot import's load is begun before the visit's
+    // pull is told.
+    let mut queue: std::collections::VecDeque<Msg> = std::mem::take(&mut fx.thens).into();
+    while let Some(msg) = queue.pop_front() {
+        let mut then = send(&mut state, &pulled, msg);
+        queue.extend(std::mem::take(&mut then.thens));
+        fx.changes.append(&mut then.changes);
+        fx.notes.append(&mut then.notes);
+        fx.outs.append(&mut then.outs);
+    }
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(
+        said(&pulled, &fx).is_empty(),
+        "nothing is said while the key loads"
+    );
+    let (_, reply) = changed(fx.changes.remove(0));
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let mut fx = pumped(
+        &mut state,
+        &pulled,
+        reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0,
+    );
+    let (_, reply) = changed(fx.changes.remove(0));
+    let fx = pumped(
+        &mut state,
+        &pulled,
+        reply(Done::Session(session::Done::AddKey(Ok(
+            faraday_kernel::KeyId::minted(1),
+        ))))
+        .0,
+    );
+    assert_eq!(said(&pulled, &fx), ["Stick removed · 1 key loaded"]);
+
+    // Nothing waits: the removal is said at once.
+    let none = TestView::device();
+    let with = TestView::device().with_sticks(vec![a_stick("a", false, &[("x.txt", 1)])]);
+    let mut state = start(&none);
+    sticks_changed(&mut state, &with);
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &none.ctx(),
+    ));
+    for msg in std::mem::take(&mut fx.thens) {
+        fx.notes.append(&mut pumped(&mut state, &none, msg).notes);
+    }
+    assert_eq!(said(&none, &fx), ["Stick removed"]);
 }
 
 /// Invariant: A seed brought in with the stick in loads as the stick is pulled, from the file the Inbox kept it as: Import's name for it is mapped through the name the session gave when another file of that name was in Files.

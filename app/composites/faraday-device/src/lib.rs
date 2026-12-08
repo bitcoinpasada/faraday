@@ -78,6 +78,22 @@ impl Page {
         )
     }
 
+    /// Whether a stick's visit begun on this page goes back to it once the stick is pulled: a
+    /// flow a stick may be brought into midway (Create, Restore, Spend from a backup and Add a
+    /// key, as `main` kept them; FLOWS, "Pulling the stick"). From any other page the person
+    /// stays on Files.
+    #[must_use]
+    pub fn returns_after_visit(&self) -> bool {
+        matches!(
+            self,
+            Page::Wallets(
+                faraday_wallets_area::Page::Create
+                    | faraday_wallets_area::Page::Restore
+                    | faraday_wallets_area::Page::SpendBackup
+            ) | Page::Keys(faraday_keys_area::Page::Entry)
+        )
+    }
+
     /// The page the Check destination opens.
     pub const CHECK: Page = Page::Checks(faraday_checks_area::Page::Check);
     /// The page the Wallets destination opens.

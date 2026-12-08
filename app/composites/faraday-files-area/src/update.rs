@@ -85,7 +85,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
-        V::Pulled => Route::Up(Out::Pulled),
+        V::Pulled => Route::To(Msg::VisitPulled),
         V::Lock => Route::Up(Out::Lock),
     }
 }
@@ -229,6 +229,7 @@ impl Feature for Files {
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names),
+            Msg::VisitPulled => state.loader.pulled().out(Out::Pulled),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
@@ -358,6 +359,7 @@ impl Feature for Files {
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
+            | Msg::VisitPulled
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
