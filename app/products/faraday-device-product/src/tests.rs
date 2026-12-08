@@ -29,6 +29,7 @@ mod device_own;
 #[cfg(test)]
 mod electrum_words;
 mod explore_wheel;
+mod gpg_restore;
 mod held;
 mod krux_reads;
 mod lock_truth;

@@ -30,6 +30,7 @@ impl Worded for Refusal {
                 }],
             )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
             Refusal::Fields(card) => Line::Filled(Text::fill(
                 s.vaults_fields_with_stick,
                 &[if *card {
@@ -346,10 +347,18 @@ fn add_rows<'s>(
     };
     let empty = (0..kinds::KINDS.len()).all(|k| kinds::count(store, id, k) == 0);
     if empty {
-        let each = (0..kinds::KINDS.len())
+        let mut each: Vec<_> = (0..kinds::KINDS.len())
             .filter(|k| !matches!(k, 4 | 5))
             .map(|k| button(state, view, label(k), Style::Tonal, Press::AddKind(k)))
             .collect();
+        // A GPG key comes back from its paperkey into an empty vault too.
+        each.push(button(
+            state,
+            view,
+            s.gpg_restore_action,
+            Style::Tonal,
+            Press::RestoreGpg,
+        ));
         blocks.push(Block::Buttons(each));
         return;
     }
@@ -361,6 +370,16 @@ fn add_rows<'s>(
             label(k),
             Style::Tonal,
             Press::Add,
+        )]));
+    }
+    // A GPG key comes back from its paperkey (`docs/GPG-PAPERKEY.md` §4.1).
+    if k == 4 {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.gpg_restore_action,
+            Style::Tonal,
+            Press::RestoreGpg,
         )]));
     }
     if state.place.saving {

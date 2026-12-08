@@ -1,6 +1,5 @@
-use faraday_kernel::vaults::GpgRefusal;
+use faraday_kernel::vaults::{GpgRefusal, PutRefusal};
 use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
-use faraday_keys::gpg::Restored;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -32,6 +31,16 @@ pub enum Msg {
     /// The chosen public key's file was read, for the ticket that asked.
     #[withheld]
     Chosen(Ticket, Vec<(VaultId, Text)>, Result<Bytes, ()>),
+    /// **Restore from a paperkey**: the sheet of Files' public keys to restore from, with the
+    /// name each open vault shows (`docs/GPG-PAPERKEY.md` §4.1).
+    Sheet(Vec<(VaultId, Text)>),
+    /// A file of Files was read for the sheet's list, for the ticket that asked. Withheld as
+    /// `Listed` is.
+    #[withheld]
+    Peeked(Ticket, FileId, Result<Bytes, ()>),
+    /// The vault owner answered the save of the key restored, for the ticket that asked: the
+    /// lines are wiped once it is kept, and stay when it is not.
+    Kept(Ticket, Result<(), PutRefusal>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
     /// The renewed key's public file was offered to the Outbox; whether it went in.
@@ -64,10 +73,6 @@ pub enum Out {
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,
-    /// The key restored from the paperkey, to be kept where the plan says. Withheld: it holds
-    /// the key's seeds.
-    #[withheld]
-    Restored(Box<Restored>),
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
@@ -120,6 +125,10 @@ pub enum Press {
     Again(u32),
     /// Restore the key from the lines checked.
     Restore,
+    /// The public key listed at this place on the sheet: the restore begins from it.
+    Pick(u32),
+    /// Cancel on the sheet of public keys.
+    PickCancel,
     /// The camera reads the paperkey's code.
     Scan,
     /// The new term, in years (0: never), for Renew.

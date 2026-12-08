@@ -357,8 +357,8 @@ fn certificate_of(key: &Made) -> Vec<u8> {
         .to_vec()
 }
 
-/// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, sent up once Restore the key is pressed.
-/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or its lines stayed held after the key went out and a second press made and sent it again.
+/// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, asked of the vault owner to be kept in the open vault once Restore the key is pressed; the lines are held until it is kept and wiped once it is.
+/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or the restored key was sent where nothing kept it; or its lines stayed held after the key was kept and a second press made and saved it again.
 /// Owner: app
 #[test]
 fn a_typed_paperkey_restores_its_key() {
@@ -374,25 +374,99 @@ fn a_typed_paperkey_restores_its_key() {
     ));
     assert!(state.is_restoring());
     type_lines(&mut state, &empty, &text);
-    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
-    let [Out::Restored(restored)] = fx.outs.as_slice() else {
-        panic!("the key is restored")
-    };
-    // The key is out: no line is held and a second press makes nothing.
+    let (fingerprint, vault, keep) = asked_to_keep(&mut state, &cx);
+    assert_eq!(fingerprint, fingerprint_of(&key));
+    assert_eq!(vault, Some(empty.id));
+    // Asked and not answered: the lines are held, and a second press asks nothing more.
+    assert!(state.is_restoring());
+    let again = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
+    assert!(again.changes.is_empty());
+    // Kept: no line is held, a second press makes nothing, and the page says where it went.
+    drop(route::<Gpg>(&mut state, put_answer(keep, Ok(())), &cx));
     assert!(!state.is_restoring() && !state.holds().typed);
     assert!(secrets(&empty, &state).is_empty());
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Restore), &cx.view),
         Some(Refusal::NoRestore)
     );
-    let original = {
-        let h = held(Some(&key), None);
-        let store = h.view.ctx().view.vaults.open();
-        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
-            .expect("facts")
-            .fingerprint
+    assert!(state.is_up(), "the page says where the key was kept");
+}
+
+/// Invariant: a key the vault owner does not keep leaves every line of its paperkey held, says why under the button, and is asked to be kept again by the next press; an answer that comes after the restore ended is dropped.
+/// Regression: the lines were wiped as the key was sent up, so a vault too full or one that could not be written lost the paperkey typed with nothing kept; or a late answer ended a restore begun since.
+/// Owner: app
+#[test]
+fn a_key_not_kept_keeps_its_lines() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), vec![(empty.id, Text::of("a.kdbx"))]),
+        &cx,
+    ));
+    type_lines(&mut state, &empty, &text);
+    let checked = state.lines_checked();
+    let (_, _, keep) = asked_to_keep(&mut state, &cx);
+    drop(route::<Gpg>(
+        &mut state,
+        put_answer(keep, Err(vaults::PutRefusal::NoRoom)),
+        &cx,
+    ));
+    assert!(state.is_restoring() && state.lines_checked() == checked);
+    assert_eq!(
+        state.restore.as_ref().and_then(|l| l.refused.as_ref()),
+        Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
+    );
+    // Pressed again: asked again. Left before the answer: the answer is dropped.
+    let (_, _, late) = asked_to_keep(&mut state, &cx);
+    drop(Gpg::notice(&mut state, &Notice::Left, &cx));
+    drop(route::<Gpg>(&mut state, put_answer(late, Ok(())), &cx));
+    assert!(!state.is_up(), "a late answer shows nothing");
+}
+
+/// The vault owner's answer to the save of the key, as the page hears it.
+fn put_answer(
+    reply: faraday_kernel::ChangeReply<Msg>,
+    answer: Result<(), vaults::PutRefusal>,
+) -> Msg {
+    reply(faraday_kernel::shared::Done::Vaults(vaults::Done::Put(
+        answer,
+    )))
+    .0
+}
+
+/// The fingerprint of `key` as a vault holds it.
+fn fingerprint_of(key: &Made) -> [u8; 20] {
+    let h = held(Some(key), None);
+    let store = h.view.ctx().view.vaults.open();
+    faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
+        .expect("facts")
+        .fingerprint
+}
+
+/// Restore the key pressed: the one change asked is the save of the key, into the vault named;
+/// its fingerprint, the vault and the change to answer.
+fn asked_to_keep(
+    state: &mut State,
+    cx: &Ctx<'_>,
+) -> ([u8; 20], Option<VaultId>, faraday_kernel::ChangeReply<Msg>) {
+    let mut fx = seen(route::<Gpg>(state, Press::Restore.into(), cx));
+    assert!(fx.outs.is_empty(), "nothing of the key goes up");
+    assert_eq!(fx.changes.len(), 1, "the key is asked to be kept");
+    let (change, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let (fingerprint, vault) = match &change {
+        faraday_kernel::shared::AnyChange::Vaults(vaults::Change::Put(put)) => (
+            faraday_keys::vault::gpg_facts(faraday_keys::vault::RecordView::of(&put.record))
+                .expect("a GPG record")
+                .fingerprint,
+            put.vault,
+        ),
+        _ => panic!("a save of the key"),
     };
-    assert_eq!(restored.made.facts.fingerprint, original);
+    (fingerprint, vault, reply)
 }
 
 /// Invariant: a paperkey read whole by the camera restores the key it was made from, the same fingerprint, with no line typed, and nothing of the code stays held once the key is out.
@@ -420,19 +494,10 @@ fn a_scanned_paperkey_restores_its_key() {
         Msg::Code(SecretText::of(&text)),
         &cx,
     ));
-    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
-    let [Out::Restored(restored)] = fx.outs.as_slice() else {
-        panic!("the scanned key is restored")
-    };
+    let (fingerprint, _, keep) = asked_to_keep(&mut state, &cx);
+    assert_eq!(fingerprint, fingerprint_of(&key));
+    drop(route::<Gpg>(&mut state, put_answer(keep, Ok(())), &cx));
     assert!(!state.is_restoring() && !state.holds().typed);
-    let original = {
-        let h = held(Some(&key), None);
-        let store = h.view.ctx().view.vaults.open();
-        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
-            .expect("facts")
-            .fingerprint
-    };
-    assert_eq!(restored.made.facts.fingerprint, original);
 }
 
 /// Invariant: Restore the key is refused, saying which vault, where an open vault holds the key already, and nothing is sent.
@@ -528,7 +593,7 @@ fn a_lock_wipes_the_lines_of_a_restore() {
     assert!(secrets(&empty, &state).is_empty());
 }
 
-/// Invariant: in Practice no restore begins, and Restore the key with a stick in the way is refused; a public key that is not one Faraday takes is refused with why.
+/// Invariant: in Practice no restore begins, from a public key chosen or picked on the sheet, and Restore the key with a stick in the way is refused; a public key that is not one Faraday takes is refused with why.
 /// Regression: Practice, which makes no secrets, restored a key, and a restore went on with a stick in the way.
 /// Owner: app
 #[test]
@@ -540,6 +605,15 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
         Gpg::refuses(
             &state,
             &Msg::Begin(certificate_of(&key), Vec::new()),
+            &practice.view.ctx().view
+        ),
+        Some(Refusal::Practice)
+    );
+    // A public key picked on the sheet is refused there too.
+    assert_eq!(
+        Gpg::refuses(
+            &state,
+            &Msg::Press(Press::Pick(0)),
             &practice.view.ctx().view
         ),
         Some(Refusal::Practice)

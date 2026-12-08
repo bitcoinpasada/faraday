@@ -576,8 +576,11 @@ now opaque: its secret is in a private field, it is neither `Clone` nor
     a vault opened, sealed, created or its slot key derived, a KEF code
     opened or sealed, a PSBT signed, a WIF read into a key, BIP-352's
     receiver, an aezeed decoded;
-  - (d) `Held::release` and `into_record`, which no site outside
-    faraday-keys uses now;
+  - (d) `Held::release` and `into_record`, which outside faraday-keys
+    only a key file's document (`Held::release`, for the vault contents'
+    key file) and the GPG restore (`into_record`, the restored key leaving
+    its guard once for the vault owner's Put, `docs/GPG-PAPERKEY.md` §6)
+    use, the test kit aside;
   - (e) a codex32 set made, split or recovered, and a worksheet of its
     strings.
 

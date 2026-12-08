@@ -27,6 +27,8 @@ pub enum Refusal {
     /// A stick is attached: no field of an entry or a note takes typing. True where the medium
     /// is a card.
     Fields(bool),
+    /// Practice restores no key: Restore from a paperkey is dimmed (`docs/DEMO.md` §4).
+    Practice,
 }
 
 impl Feature for VaultContents {
@@ -189,6 +191,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
 /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
 fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
     {
+        // Practice restores no GPG key: both ways to the restore sheet are dimmed.
+        if matches!(msg, Msg::Press(Press::RestoreGpg)) {
+            return view.mode.practice.then_some(Refusal::Practice);
+        }
         // An entry's or a note's form takes no typing with a stick in the way (`stick::refuses`).
         let fields = match msg {
             Msg::Press(Press::Edit | Press::AddKind(2 | 3)) => true,
@@ -392,6 +398,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Eye(which) => return eye(state, which),
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
+        Press::RestoreGpg => return Effects::none().out(Out::RestoreGpg),
         Press::Search => {
             if kinds::searchable(state.place.category) {
                 state.place.typing = true;

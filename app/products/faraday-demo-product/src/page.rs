@@ -23,13 +23,10 @@ impl Drawn<Press> for Over<'_> {
             Over::Online(sheet) => ui.within(Press::App, |ui| sheet.draw(ui)),
             // A vault page's sheet: a dialog on a wide panel, the small panel's sheet on a small
             // one, as the frame's own sheets are drawn.
-            Over::Vaults(sheet) => ui.within(
-                |p| Press::Vaults(faraday_vaults::Press::Contents(p)),
-                |ui| {
-                    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-                    faraday_organisms::sheet::dialog(&sheet.0, ui, (0.0, w, h));
-                },
-            ),
+            Over::Vaults(sheet) => ui.within(Press::Vaults, |ui| {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                sheet.draw(ui, (w, h));
+            }),
         }
     }
 }
