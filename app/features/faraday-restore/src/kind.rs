@@ -95,6 +95,23 @@ impl Kind {
         })
     }
 
+    /// The script type a key of this kind's wallet stands in, as SLIP-132 names it: a `Zpub`
+    /// fills a P2WSH multisig's slot and no other (`faraday-create`'s `named_agrees`, on
+    /// Restore's own kinds). A lookup.
+    #[must_use]
+    pub fn script(self) -> faraday_bip::slip132::Script {
+        use faraday_bip::slip132::Script;
+        match self {
+            Kind::NativeSegwit => Script::NativeSegwit,
+            Kind::NestedSegwit => Script::NestedSegwit,
+            Kind::Legacy => Script::Legacy,
+            Kind::Multi => Script::NativeMultisig,
+            Kind::MultiNested => Script::NestedMultisig,
+            Kind::MultiLegacy => Script::LegacyMultisig,
+            Kind::Taproot | Kind::TapMulti | Kind::MuSig => Script::Taproot,
+        }
+    }
+
     /// A described wallet's quorum, `m` of `n` (`faraday-create`'s `quorum_of`). A lookup.
     #[must_use]
     pub fn quorum_of(policy: &WalletPolicy) -> (usize, usize) {

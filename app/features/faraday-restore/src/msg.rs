@@ -193,6 +193,10 @@ pub enum NotRead {
     NotAKey,
     /// Its xpub is at another path than the kind's at the account: its path, the kind's.
     OtherPath(Text, Text),
+    /// Its xpub is a key of another network than the session's.
+    KeyNetwork,
+    /// The key is one a slot already holds, whatever its origin: that slot, counted from 1.
+    InHand(u8),
 }
 
 impl From<Unread> for NotRead {

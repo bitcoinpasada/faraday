@@ -126,6 +126,10 @@ macro_rules! words_screens_restore {
     restore_xpub_not_a_key: "Not an extended public key",
     /// The frame's note: Its xpub is at another path. `{}`: its path, the kind's.
     restore_xpub_other_path: "Its key is at {}, not at {}",
+    /// The frame's note: Its xpub is a key of another network than the session's.
+    restore_xpub_network: "A key of another network",
+    /// The frame's note: the key is one a slot already holds. `{}`: that slot's number.
+    restore_key_in_hand: "Key {} is already in hand",
     // ----- restore_open_slot (faraday-core/src/screens/restore.rs) -----
     /// Text in `restore_open_slot`.
     restore_open_slot_scan: "Scan a SeedQR",

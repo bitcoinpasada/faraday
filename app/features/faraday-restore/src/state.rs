@@ -75,6 +75,8 @@ pub(crate) struct Cosigner {
     pub(crate) fingerprint: Fingerprint,
     /// The key expression.
     pub(crate) key: Text,
+    /// The extended public key itself, which a repeated key is told by whatever its origin.
+    pub(crate) xpub: faraday_bip::bitcoin::bip32::Xpub,
 }
 
 /// A wallet's description read on Kind or Description: its own policy, which Make the wallet

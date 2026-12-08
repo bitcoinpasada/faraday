@@ -59,6 +59,11 @@ impl Worded for NotRead {
             NotRead::OtherPath(its, kinds) => {
                 Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
             }
+            NotRead::KeyNetwork => Line::Fixed(s.restore_xpub_network),
+            NotRead::InHand(slot) => Line::Filled(Text::fill(
+                s.restore_key_in_hand,
+                &[&Text::num(u64::from(*slot))],
+            )),
         }
     }
 }
@@ -425,11 +430,23 @@ impl Restore {
         }
         if let Some(d) = self.described.as_ref() {
             blocks.extend(self.described_slots(d, view, s));
-            if let Some(why) = self.failed.as_ref() {
-                blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
-            }
-            return blocks;
+        } else {
+            self.seed_slots(view, s, &mut blocks);
         }
+        if let Some(why) = self.failed.as_ref() {
+            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
+        }
+        blocks
+    }
+
+    /// The slots of a wallet made from the seeds: a row for each filled slot, the ways in and Its
+    /// xpub while one is empty, and a row for each empty one.
+    fn seed_slots<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        blocks: &mut Vec<Block<'s, Pressed>>,
+    ) {
         let (here, all) = self.filled();
         let row = |k: usize, fp: Option<Fingerprint>, line: &'static str| RowModel {
             headline: Shown::made(match fp {
@@ -478,10 +495,6 @@ impl Restore {
                     .collect(),
             ));
         }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
-        }
-        blocks
     }
 }
 

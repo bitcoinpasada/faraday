@@ -720,3 +720,199 @@ fn a_multisig_slot_takes_its_xpub_with_its_origin() {
         assert_eq!(format!("{got}"), *want, "address {i}");
     }
 }
+
+/// A multisig of `kind` with no description at its Seeds step, every slot open, at account 0.
+fn without_description(tv: &TestView, kind: Kind) -> State {
+    let mut flow = started(tv);
+    let i = Kind::ALL
+        .iter()
+        .position(|k| *k == kind)
+        .and_then(|i| u8::try_from(i).ok())
+        .expect("a kind Restore offers");
+    let _ = say(&mut flow, tv, Own::Kind(i));
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let _ = press(&mut flow, tv, "I do not have it", 0);
+    assert_eq!(flow.inner().at, Step::Seeds);
+    flow
+}
+
+/// `key` as a Testnet key: the same key and chain code, `tpub`.
+fn on_testnet(key: &str) -> String {
+    let mut x: faraday_bip::bitcoin::bip32::Xpub = key.parse().expect("an xpub");
+    x.network = faraday_bip::bitcoin::NetworkKind::Test;
+    x.to_string()
+}
+
+/// Invariant: Its xpub takes a cosigner's key only in a SLIP-132 spelling of the kind's script and on the session's network: a `Ypub` (nested multisig) at a P2WSH multisig's path and a `zpub` (single-key SegWit) at a Taproot multisig's are refused with the key named, the same keys as `Zpub` or `xpub` fill the slot, and a `tpub` on a Bitcoin session is refused as a key of another network.
+/// Regression: Its xpub drops the version a SLIP-132 key names, so a key written for another script than the wallet's fills a slot (Make a new wallet refuses it), or a key of another network is worded as a wallet of another network.
+/// Owner: app
+#[test]
+fn its_xpub_takes_only_the_kinds_script_and_network() {
+    use faraday_bip::slip132::{Script, encode};
+    let tv = TestView::device();
+    let en = &faraday_strings::EN;
+    let wrong = Text::fill(en.restore_scan_wrong_script, &["9a6a2580"]);
+    let wsh = "[9a6a2580/48h/0h/0h/2h]";
+    let mut flow = without_description(&tv, Kind::Multi);
+    let ypub = format!(
+        "{wsh}{}",
+        encode(KEY, Script::NestedMultisig)
+            .expect("a Ypub")
+            .as_str()
+    );
+    let refused = scanned(&mut flow, &tv, &ypub);
+    assert_eq!(noted(&tv, &refused), [wrong.as_str()]);
+    assert_eq!(flow.inner().filled().0, 0);
+    let tpub = format!("{wsh}{}", on_testnet(KEY));
+    let refused = scanned(&mut flow, &tv, &tpub);
+    assert_eq!(noted(&tv, &refused), [en.restore_xpub_network]);
+    assert_eq!(flow.inner().filled().0, 0);
+    let zpub = format!(
+        "{wsh}{}",
+        encode(KEY, Script::NativeMultisig)
+            .expect("a Zpub")
+            .as_str()
+    );
+    let taken = scanned(&mut flow, &tv, &zpub);
+    assert!(taken.notes.is_empty(), "{:?}", noted(&tv, &taken));
+    assert_eq!(flow.inner().filled().0, 1);
+    // A Taproot multisig: `zpub` names single-key SegWit; the plain `xpub` names nothing.
+    let tr = "[9a6a2580/48h/0h/0h/3h]";
+    let mut flow = without_description(&tv, Kind::TapMulti);
+    let zpub = format!(
+        "{tr}{}",
+        encode(KEY, Script::NativeSegwit).expect("a zpub").as_str()
+    );
+    let refused = scanned(&mut flow, &tv, &zpub);
+    assert_eq!(noted(&tv, &refused), [wrong.as_str()]);
+    assert_eq!(flow.inner().filled().0, 0);
+    let taken = scanned(&mut flow, &tv, &format!("{tr}{KEY}"));
+    assert!(taken.notes.is_empty(), "{:?}", noted(&tv, &taken));
+    assert_eq!(flow.inner().filled().0, 1);
+}
+
+/// Invariant: One key never fills two of a wallet's slots, whatever its origin says: a cosigner's key that is a seed's own account key under another fingerprint is refused, and a seed from Add a key whose key a cosigner's key already holds (by its fingerprint, or by its key under another fingerprint) is refused; each refusal names the slot that holds the key, and the slots stay as they were.
+/// Regression: The slots compare a cosigner's fingerprint alone, and with the seeds' only, so one seed fills two slots and Make the wallet fails with no key named.
+/// Owner: app
+#[test]
+fn a_key_already_in_hand_is_refused_whatever_its_origin() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    });
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .next()
+        .expect("the key is loaded");
+    let en = &faraday_strings::EN;
+    let key_1 = Text::fill(en.restore_key_in_hand, &["1"]);
+    // ORDINARY's own account key at m/48'/0'/1'/2', as DESCRIPTION's first key.
+    let own = DESCRIPTION
+        .split([',', ')'])
+        .find(|p| p.starts_with("[bf459b98"))
+        .expect("ORDINARY's key")
+        .to_owned();
+    let elsewhere = own.replace("[bf459b98/", "[0badf00d/");
+    let at_account_1 = |tv: &TestView| {
+        let mut flow = started(tv);
+        let _ = press(&mut flow, tv, MULTI, 0);
+        let _ = say(&mut flow, tv, Own::Account(None));
+        let _ = say(&mut flow, tv, Own::Account(Some(Count::More)));
+        let _ = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+        let _ = press(&mut flow, tv, "I do not have it", 0);
+        flow
+    };
+    // The seed first, then its own key under another fingerprint.
+    let mut flow = at_account_1(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let refused = scanned(&mut flow, &tv, &elsewhere);
+    assert_eq!(noted(&tv, &refused), [key_1.as_str()]);
+    assert_eq!(flow.inner().filled().0, 1);
+    // The cosigner's key first, under its own fingerprint or another; then the seed.
+    for cosigner in [&own, &elsewhere] {
+        let mut flow = at_account_1(&tv);
+        let taken = scanned(&mut flow, &tv, cosigner);
+        assert!(taken.notes.is_empty(), "{:?}", noted(&tv, &taken));
+        let refused = say(&mut flow, &tv, Own::Took(fp));
+        assert_eq!(noted(&tv, &refused), [key_1.as_str()], "{cosigner}");
+        assert_eq!(flow.inner().filled().0, 1, "{cosigner}");
+        assert!(flow.inner().taken.is_empty(), "{cosigner}");
+    }
+}
+
+/// Invariant: A description is dropped by what says it is not the wallet's: a kind chosen on Kind, or "I do not have it" on Description, leaves no description and its slots are the kind's again; a description of a kind Restore does not make (a miniscript wallet) is refused with its words and nothing in hand changes.
+/// Regression: A description read stays after the person chose the seeds alone or another kind, so Make the wallet adds the old description's wallet, or a wallet of another kind is read as the nearest kind Restore makes.
+/// Owner: app
+#[test]
+fn a_description_is_dropped_by_a_kind_or_i_do_not_have_it() {
+    let tv = TestView::device();
+    let back_to = |flow: &mut State, step: Step| {
+        for _ in 0..5 {
+            if flow.inner().at == step {
+                return;
+            }
+            let _ = seen(route::<Restore>(flow, FlowMsg::Back, &tv.ctx()));
+        }
+        assert_eq!(flow.inner().at, step, "Back reaches it");
+    };
+    let mut flow = started(&tv);
+    let _ = scanned(&mut flow, &tv, DESCRIPTION);
+    assert!(flow.inner().described.is_some());
+    back_to(&mut flow, Step::Kind);
+    let _ = press(&mut flow, &tv, MULTI, 0);
+    assert!(flow.inner().described.is_none());
+    let mut flow = started(&tv);
+    let _ = scanned(&mut flow, &tv, DESCRIPTION);
+    back_to(&mut flow, Step::Description);
+    let _ = press(&mut flow, &tv, "I do not have it", 0);
+    assert!(flow.inner().described.is_none());
+    assert_eq!(flow.inner().at, Step::Seeds);
+    assert!(
+        row_heads(&flow, &tv)
+            .iter()
+            .all(|r| !r.contains("of the wallet")),
+        "{:?}",
+        row_heads(&flow, &tv)
+    );
+    // A miniscript wallet: a description, of no kind Restore makes.
+    let keys: Vec<&str> = DESCRIPTION
+        .split([',', ')'])
+        .filter(|p| p.starts_with('['))
+        .collect();
+    let miniscript = format!("wsh(and_v(v:pk({}),pk({})))", keys[0], keys[1]);
+    let mut flow = started(&tv);
+    let refused = scanned(&mut flow, &tv, &miniscript);
+    assert_eq!(
+        noted(&tv, &refused),
+        [faraday_strings::EN.restore_scan_kind]
+    );
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
+}
+
+/// Invariant: A piece of a description of another network than the session's is refused as it arrives with its words, and is not kept: the flow stays where it was, and the session's own pieces that follow are counted alone.
+/// Regression: A piece of another network is kept and counted until the whole wallet is read, so Description says keys are in hand that no wallet of the session can use.
+/// Owner: app
+#[test]
+fn a_piece_of_another_network_is_refused_as_it_arrives() {
+    let tv = TestView::device();
+    let tpub = format!(
+        "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n\nDerivation: m/48'/1'/0'/2'\n9a6a2580: {}\n",
+        on_testnet(KEY)
+    );
+    let mut flow = started(&tv);
+    let refused = scanned(&mut flow, &tv, &tpub);
+    assert_eq!(
+        noted(&tv, &refused),
+        [faraday_strings::EN.restore_scan_network]
+    );
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().pieces.keys().is_empty());
+    let _ = scanned(&mut flow, &tv, &share(&[1]));
+    assert_eq!(flow.inner().pieces.keys().len(), 1);
+}
