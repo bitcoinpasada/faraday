@@ -156,6 +156,7 @@ Check my copy
 - The check field takes at most four digits per seed word. Checks stop at the seed's paper copies (fix 450d7f150).
 - A copy is checked in its own form: words typed back, or SeedQR scanned or typed. A seed copied both ways needs both (fix e38cf0e17).
 - A scan of another whole seed's SeedQR says "This is another seed's SeedQR". The comparison shows neither seed's words (fix e09382590).
+- Bound: a word named wrong in a copy check is numbered from 1.
 
 ## Domain calls
 
@@ -185,6 +186,6 @@ None. Practice uses `demo::PASSPHRASE` and the sample seed from `faraday/faraday
 ## Doubts
 
 - Three rows came to this feature from Restore's history group, where they had been relabelled to My seed makes my wallet: 9d1dd6af2, 48689014d and 7c45ea8d2.
-- `faraday/faraday-core/src/copy_check.rs:~240-243`: `wrong(k, ..)` with k = 0 would underflow. Its callers were not checked.
+- Settled against the code at `d89dde5de`: not reachable. The only caller of `wrong` is `check_wrong`, called with 1 (`faraday/faraday-core/src/wallet_backup.rs:2550`), with a position plus one (`:2603`) and with `compare_words`' answer, which counts from one (`:2698`, `faraday/faraday-keys/src/session.rs:2541-2547`).
 - `still_fits` always returns false (`faraday/faraday-core/src/seed_check/act.rs:~1125`). It looks dead.
 - A comment problem was noted at `faraday/faraday-core/src/copy_check.rs:~189` (cosmetic).

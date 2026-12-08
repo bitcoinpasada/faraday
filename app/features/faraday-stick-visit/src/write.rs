@@ -613,13 +613,18 @@ fn planned(state: &mut State, send: &Send, sha: Sha256, cx: &Ctx<'_>) -> Fx {
     Effects::none()
 }
 
+/// The write kept for a lock is dropped, and so are the hashes asked for it.
+pub(crate) fn drop_wait(state: &mut State) {
+    state.lock_to_write = None;
+    state.plan.clear();
+    state.plan_ticket = state.plan_ticket.wrapping_add(1);
+}
+
 /// What a press that gives up the write waiting for a lock drops: the kept names, the hashes asked
 /// for them (a late answer carries the old batch) and the Already on the stick sheet's hold on
 /// the files.
 pub(crate) fn give_up(state: &mut State) {
-    state.lock_to_write = None;
-    state.plan.clear();
-    state.plan_ticket = state.plan_ticket.wrapping_add(1);
+    drop_wait(state);
     state.scope = None;
     state.expect.clear();
 }

@@ -32,6 +32,11 @@ pub const WRONG_LETTERS_LIMIT: usize = KEPT_OUT_LIMIT * CODE_LEN * CODE_TRIES;
 /// The most targets in a row a sheet draws; a screen needing more shows none.
 pub const TARGETS_MAX: usize = 16;
 
+/// How long a trusted keyboard is quiet, in milliseconds, with the Enter line of a pointer's sheet
+/// drawn, before its Enter lets the pointer in (F202): an Enter typed as the sheet came up, or in
+/// the middle of typing, does nothing.
+pub const ENTER_QUIET_MS: u64 = 1000;
+
 /// The code's letters: no two that look alike.
 const LETTERS: &[u8] = b"acdefhjkmnprtvwxy";
 
@@ -315,6 +320,15 @@ impl Inputs {
     /// touchscreen with no keys of its own, or a pointer with none while no input is trusted.
     pub(crate) fn by_target(&self, d: &NewInput) -> bool {
         !d.keyboard && (d.touch || (d.pointer && self.alone))
+    }
+
+    /// Whether Enter on a trusted keyboard could let in the device whose sheet shows: a pointer,
+    /// not a touchscreen, let in by targets, while a trusted keyboard exists.
+    pub(crate) fn enter_lets_in(&self) -> bool {
+        self.typist
+            && self
+                .shown()
+                .is_some_and(|d| d.pointer && !d.touch && self.by_target(d))
     }
 
     /// The door is closed: too many devices kept out, or too many presses beside a target,

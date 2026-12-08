@@ -483,7 +483,7 @@ pub struct Facts {
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
-pub struct Clock { pub now_ms: u64, pub unix_secs: u64, pub offset_secs: i64, pub set: bool, pub last_input_ms: u64 }
+pub struct Clock { pub now_ms: u64, pub unix_secs: u64, pub offset_secs: i64, pub set: bool, pub last_input_ms: u64, pub prev_key_ms: u64 }
 pub struct Running { pub kind: JobKind, pub began_ms: u64, pub done: u32, pub of: u32 }
 pub struct Sticks { pub attached: bool, pub listed: Vec<port::StickInfo>, pub boot_medium: Option<port::BootMedium>,
                     pub problems: Vec<(port::StickId, bool)> }   // a stick the backup flow cannot use; read-only
@@ -501,7 +501,8 @@ facts included; the runtime replaces a field as its port fact arrives and sends 
 Facts that are a stream (input devices and the device check's `DevicesFact`, camera frames and
 codes, a write's progress) are not in `Facts`: the root maps each to a message for the feature
 that handles it (section 06). `Clock::last_input_ms` is the adapter's time of the person's last
-input, kept by the runtime.
+input, kept by the runtime; `Clock::prev_key_ms` is the time of the key before the one being
+handled, every key the runtime received counted whoever took it (06 §7's quiet Enter).
 
 - **Rule A17.** `Abilities` reach a feature as `view.facts.abilities`. A feature offers a control
   only where its effect is carried (a Paste only with `clipboard`), through `refuses` (A10), and
@@ -681,7 +682,11 @@ composite is the one place the hand-over is written, and its test is one routing
   off) and the Krux row for a 12- or 24-word English seed held here before the lock, a codex32 set's
   warnings (a threshold of 1 stays refused); the board's state is held until the lock and a lock
   leaves nothing of it. A press on a drawn chip, its x, its dots and its forms, and on a box, are the
-  board's presses (`Press::Board`).
+  board's presses (`Press::Board`). A place's name is typed while a vault is open (before the lock):
+  a press on the name opens the text field under the place's header (`Press::Rename`, the field
+  `faraday-text-field`'s, its keys the page's own route `Press::NameKey`), Enter keeps the name into
+  the card and the plan's names (saved with the plan), Escape drops it, any other board press keeps
+  it; with no vault open the name is no control and reads "Place n".
 - **Open:** the codex32 item's: **Add a share**, **Replace** and **Rotate the set** stay refused
   (drawn so, A10) until the typed strings have a sender (a keyboard that draws the typed field,
   the field stays `Offered::No`, and nothing turns a key event into `Own::StringKey`) and the
@@ -725,7 +730,7 @@ composite is the one place the hand-over is written, and its test is one routing
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
   shares or a destroyed share are not saved with the plan; a key's `held` line is never taken out once written (it stays after the key's
   backup is done, so the record says a key still waits: the safe side), until the held keys are
-  sent; the places' names are kept but not yet typed; no refusal is tested with a vault
+  sent; a place's name is typed (below), but its select-all on the first press is not built; no refusal is tested with a vault
   holding the most a vault can (it needs 128 MiB).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
@@ -738,9 +743,12 @@ composite is the one place the hand-over is written, and its test is one routing
   the board's), the Add sheet, the chip's ⋮ sheet and the question sheets over the board (the
   narrow column draws the list in place of the boxes and the menu and questions as cards in the
   board: the flow template has no step-sheet slot, and the wallets area, which carries a page's
-  sheets, is not changed here), the vault's name typed in its box, the place's name as a field,
-  the keyboard's Tab ring over the chips' dots, the sheet-waiting
-  save without encryption, and a tour that reaches the board;
+  sheets, is not changed here), the vault's name typed in its box (the plan record keeps no vault name),
+  the Tab walk limited to the chips' dots (Tab walks every control; the ring on the dots is the atoms' own), the sheet-waiting
+  save without encryption, a tour that reaches the board, and the structure chart's backup row (the
+  chart organism draws a node's last-check line, To check, Older copy, Set the time and a node that
+  opens ending in a chevron, but the wallets area builds the chart and feeds it no backup row, no
+  node's sheet and no open vault's chart: the clock's check and a place's last check are not fed to it);
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
@@ -1030,9 +1038,8 @@ file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`,
 which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
 is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
 **Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
-(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); the Krux code tool sends the second
-(the code's picture and `.kef` file, neither a secret).
-**Open:** Spend's part files and signed copies, the first users of the first, send nothing yet.
+(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); Spend's part files and signed copies
+send the first, and the Krux code tool's picture and `.kef` file the second. **Open:** none.
 
 **The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
 wallets feature's state (`faraday-wallets`), not the session owner's: the ticks no vault holds
@@ -1050,7 +1057,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
-- Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not (`main`'s `keys_kept_nowhere`; a copy checked is not built), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. **Open:** Remove from session and Delete from the stick, which F332 point 6 puts in the error tone too, are not drawn on next yet.
+- Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not (`main`'s `keys_kept_nowhere`; a copy checked is not built), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. **Open:** Remove from session and Delete from the stick, which F332 point 6 puts in the error tone too (`Style::Error`, as Remove every key), are not drawn on next yet: each takes the tone where it is built, Remove from session as the last row of the wallet card's What you can do (`docs/WALLETS.md`), Delete from the stick in a stick file's ⋮ on the visit (F54).
 
 - Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
 
@@ -1145,7 +1152,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `ReadAezeed`, `StopAezeed`, `ForgetAezeed` | `ReadAezeed`: the 24 words as typed (`SecretText`, spaced as the person typed them) and the aezeed's passphrase (`SecretText`, a `pass_field` value moved in), both moved into the job and wiped as it ends. `StopAezeed`, `ForgetAezeed`: none | after the session's job `session.aezeed`, `Result<Fingerprint, AezeedRefusal>`: the fingerprint of the BIP-32 seed the aezeed holds (LND's 16 bytes of entropy), or `Count` (the words are not 24; their number), `NotInList` (the place, from 1, of a word off the list), `Moving`, `Stopped`, `Refused` (the keys' own words: a stick attached, not an aezeed or a wrong passphrase, a published sample node, a node that is a wallet's, the self-test not yet passed); `()` for the stop and the forget. The owner reads the words into word numbers, builds the job through `Keys::aezeed_seed_job` (A35) and joins its read with `Keys::aezeed_hold` on arrival, so the aezeed is the source of a conversion (`Keys::AEZEED_SOURCE`), never a key: the key list does not change, and a read refused leaves an earlier source as it was. A stop, a newer read, a moving session and a lock answer the read out `Stopped` and its late result is dropped (A22, A23); a forget answers the read out `Stopped` and wipes the aezeed held; a lock wipes it with the keys. The owner keeps the id of the read out only. **Built.** `faraday-session` `aezeed.rs`. The owner refuses a read before any work while a stick is attached or the self-test has not passed, as `main` opened the entry only when keys may load. |
 | `HoldShare`, `ForgetSet` | `HoldShare`: one typed share of a SLIP-39 set (`SecretText`, any case and spacing, moved in). `ForgetSet`: none | `Result<(), ShareRefusal>` and `()`: the share is trimmed and lowercased as `main` did and held with the shares before it as Convert's source (`Keys::slip39_set_hold`), never as a key: the key list does not change, an aezeed held as the source is dropped, and the facts of the set (identifier, groups and the members typed, thresholds, whether it recovers) are read from the keys' view, so the answer carries none. Refused as `ShareRefusal::Refused`, in `main`'s words: a stick attached, the self-test not yet passed, Practice, a published sample's set on Mainnet, and SLIP-39's own refusals (a share that does not parse or has a bad checksum, one of another set, a member typed already, a member beyond its group's threshold); what was held stays. `Moving` for a moving session. A forget wipes and drops the set held and a lock wipes it with the keys. No job is run (no stretch or decryption: the shares' EMS is not opened), so the answer is at once, and the owner keeps nothing. **Built.** `faraday-session` `slip39_set.rs`. |
 | `LoadVaultKey` | key record `record` of open vault `vault` and the `fingerprint` it showed when chosen | after the session's job `session.vault_key`, `Result<Fingerprint, VaultKeyRefusal>`: the key's fingerprint, or `Moving`, `Stopped` (a lock came first), `Gone` (no such open vault or key record, the vault closed or edited while the job waited, or the record's key is another than the one chosen), `SelfTest` (the self-test has not passed), `Keys` (the keys' own refusal: a stick attached, Practice, another network, a key held, which answers the held key as loaded). The owner refuses a stick or an early self-test before any work, builds the job over the record (`OpenVaults::load_job`, A35: the words with the passphrase the record stores, else the first one kept alone in an open vault for the words, or the master seed) and joins the key as `AddLoaded` does, so `KeyCame` is told and the keys' refusals stand; the vault is only read and stays open and unchanged. The owner keeps the id, the vault and its version and the fingerprint of the loads out only; a lock answers them `Stopped` and the late result is dropped (A22, A23). **Built.** `faraday-session` `vault_key.rs`. |
-| `RecordSet` | `key` (a fingerprint) and `made` (`SetMade`: `Xor(XorFacts)`, `Slip39(Slip39Facts)` or `Slip39Rotated { old: SetFacts, new }`), the public facts of a set Convert made and saved (`faraday_convert::facts_of` works them out of the parts) | at once, `Result<(), RecordRefusal>`: `Moving`, `NotHeld` (no held key has the fingerprint; for a rotated set none records the set rotated), `Kept` (the key has a set of that kind: the first stays), `Unsound` (facts the vault's layout cannot hold), `SameIdentifier` (a rotated set that kept its identifier). The owner sets the key's record (`Keys::set_xor`, `set_slip39`, `replace_slip39`), as `main` did; a rotated set replaces the record of the held key whose set is the one typed in (identifier, exponent, thresholds, group count), and the fingerprint is not used. Public values only, no part or share. **Built.** `faraday-session` `records.rs`. |
+| `RecordSet` | `key` (a fingerprint) and `made` (`SetMade`: `Xor(XorFacts)`, `Slip39(Slip39Facts)` or `Slip39Rotated { old: Box<SetFacts>, new }`), the public facts of a set Convert made and saved (`faraday_convert::facts_of` works them out of the parts) | at once, `Result<(), RecordRefusal>`: `Moving`, `NotHeld` (no held key has the fingerprint; for a rotated set none records the set rotated), `Kept` (the key has a set of that kind: the first stays), `Unsound` (facts the vault's layout cannot hold), `SameIdentifier` (a rotated set that kept its identifier). The owner sets the key's record (`Keys::set_xor`, `set_slip39`, `replace_slip39`), as `main` did; a rotated set replaces the record of the held key whose set is the one typed in (identifier, exponent, thresholds, group count), and the fingerprint is not used. Public values only, no part or share. **Built.** `faraday-session` `records.rs`. |
 | `Follow(Network, Losses)`: the network, and the asker's own losses, which it carries | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
 | `Sign` | PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`), and `accepted`: the holdable dangers the person held past on Review (`Vec<faraday_psbt::WarningKind>`, F136) | after the session's sign job, `Result<Signed, NotSigned>`: the PSBT and the round, moved back, with what the signing did (`faraday_psbt::SignResult`); on a refusal the round, moved back, and why (`SignRefusal`) |
 | `SignMessage` | where it signs (`MessageAt`: a single-key wallet's receive address by its index, or a loaded key's address at its full path), the message (`Text`, a copy of the feature's) and the format (`faraday_psbt::message::Format`: BIP-137 or BIP-322 simple) | after the session's job `session.sign_message`, `Result<faraday_psbt::message::Signed, MessageRefusal>`: the address, the signature and the format (§7.4) |

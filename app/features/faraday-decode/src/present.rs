@@ -55,15 +55,16 @@ fn why_words(show: &Show<'_>, why: Why) -> &'static str {
 
 /// Satoshis as bitcoin, eight places.
 fn amount(show: &Show<'_>, sats: u64) -> Text {
-    Text::fill(
-        show.strings().decode_btc,
-        &[faraday_organisms::btc(sats).as_str()],
-    )
+    btc_text(show.strings(), sats)
+}
+
+/// Satoshis as bitcoin, eight places, in `s`'s words.
+pub(crate) fn btc_text(s: &Strings, sats: u64) -> Text {
+    Text::fill(s.decode_btc, &[faraday_organisms::btc(sats).as_str()])
 }
 
 /// What a sequence number says.
-fn sequence_text(show: &Show<'_>, n: u32) -> Text {
-    let s = show.strings();
+pub(crate) fn sequence_text(s: &Strings, n: u32) -> Text {
     let what = if n == 0xffff_ffff {
         s.decode_final
     } else if n == 0xffff_fffe {
@@ -79,8 +80,7 @@ fn sequence_text(show: &Show<'_>, n: u32) -> Text {
 }
 
 /// What a locktime says.
-fn locktime_text(show: &Show<'_>, n: u32) -> Text {
-    let s = show.strings();
+pub(crate) fn locktime_text(s: &Strings, n: u32) -> Text {
     match n {
         0 => Text::of(s.decode_0_none),
         n if n < 500_000_000 => {
@@ -138,7 +138,7 @@ fn input_line(show: &Show<'_>, input: &DecodedInput) -> Text {
     Text::fill(
         s.decode_sequence,
         &[
-            sequence_text(show, input.sequence).as_str(),
+            sequence_text(show.strings(), input.sequence).as_str(),
             wit.as_str(),
             script_sig.as_str(),
         ],
@@ -213,7 +213,11 @@ pub(crate) fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> Ap
         (s.decode_transaction, grouped(&d.txid.to_string()), true),
         (s.decode_witness_id, grouped(&d.wtxid.to_string()), true),
         (s.decode_version, text!("{}", d.version), false),
-        (s.decode_locktime, locktime_text(show, d.locktime), false),
+        (
+            s.decode_locktime,
+            locktime_text(show.strings(), d.locktime),
+            false,
+        ),
         (
             s.decode_size,
             Text::fill(
@@ -284,6 +288,22 @@ impl Present for Decode {
     /// The step-flow template's model of Decode's flow.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         Box::new(<DecodeFlow as Present>::present(&state.flow, view, show))
+    }
+}
+
+impl Decode {
+    /// The step-flow template's model of Check a signer's flow.
+    #[must_use]
+    pub fn present_signer<'s>(
+        state: &'s State,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> crate::SignerModel<'s> {
+        Box::new(<crate::SignerFlow as Present>::present(
+            &state.signer,
+            view,
+            show,
+        ))
     }
 }
 

@@ -203,3 +203,65 @@ fn what_decode_is_sent_is_never_public() {
             .is_none()
     );
 }
+
+/// The presses Check a signer's page leaves, as the composite draws it.
+fn signer_hits(view: &TestView, state: &State) -> Vec<faraday_decode::SignerPress> {
+    use faraday_present::Drawn as _;
+    let hits = view.showing(|v, s| {
+        let body = body(state, Page::SignerCheck, v, s);
+        faraday_app_test::hits_of((480, 3000), |ui| body.draw(ui))
+    });
+    hits.into_iter()
+        .filter_map(|h| match h.press {
+            crate::Press::Signer(faraday_present::FlowPress::Own(p)) => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: A PSBT scanned for Check a signer's Sent card, binary as a code, goes to that card and nowhere else: the Returned card opens, Decode shows nothing, and nothing goes to Files or Spend (SIGNER-CHECK §3).
+/// Regression: The composite handed a signer's binary scan to Decode, or dropped it, so the card stayed empty.
+/// Owner: app
+#[test]
+fn a_psbt_scanned_for_check_a_signer_reaches_its_card_only() {
+    use faraday_decode::{SignerPress, Slot};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    let _ = Signing::update(
+        &mut state,
+        Msg::Decode(faraday_decode::Msg::signer_open()),
+        &cx,
+    );
+    assert!(signer_hits(&view, &state).contains(&SignerPress::Scan(Slot::Sent)));
+    let fx = Signing::update(
+        &mut state,
+        Msg::Press(crate::Press::Signer(faraday_present::FlowPress::Own(
+            SignerPress::Scan(Slot::Sent),
+        ))),
+        &cx,
+    );
+    let then = seen(fx).thens;
+    assert!(matches!(
+        then.as_slice(),
+        [Msg::DecodeAsked(ScanFor::CheckSent)]
+    ));
+    let fx = Signing::update(&mut state, Msg::DecodeAsked(ScanFor::CheckSent), &cx);
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Scan(ScanFor::CheckSent)]
+    ));
+    let sent = include_bytes!("../../../../core/faraday-samples/data/signer-sent.psbt");
+    let fx = Signing::update(
+        &mut state,
+        Msg::ScannedCode(faraday_port::bytes::Bytes::new(sent.to_vec())),
+        &cx,
+    );
+    assert!(seen(fx).outs.is_empty(), "the scan went past the card");
+    let hits = signer_hits(&view, &state);
+    assert!(
+        hits.contains(&SignerPress::Scan(Slot::Returned)),
+        "the Sent card did not take the scan"
+    );
+    assert!(!shown(&view, &state), "Decode took the scan");
+}

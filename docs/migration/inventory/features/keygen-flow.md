@@ -123,6 +123,7 @@ On a Create card
 - The first slot only, for a single key backed up as words, or a multisig with no key yet. Typing is on when the window is not compact (`faraday/faraday-core/src/keygen/mod.rs:~2949`).
 - On Tools' New key card, typing is on when the layout is not one-column (`k.typing = !self.compact`, `faraday/faraday-core/src/keygen/mod.rs:~2945-2949`): the expanded rail (1200 dp or wider and not low), or in the Starter 1280 dp or wider (`faraday/faraday-core/src/drawing.rs:389-395`); the comment's 600 dp is stale. Under Reduce motion the rerolled face's drop is 0.0, so the face and its caption stay put until the next roll (`faraday/faraday-core/src/keygen/mod.rs:~1263-1270`, `faraday/faraday-core/src/keygen/dice_strip.rs:~258-285`). With coins by die, keys 1 to 6 are die flips (`faraday/faraday-core/src/keygen/mod.rs:~2822`).
 - `Keys::next_handout` is `None` when no demo is set (stick and any non-Practice run), so a key made is added as made; with the demo it names the next sample of the same word count not loaded, which `keygen_add` and `keygen_lock` add in place of the key just made (`faraday/faraday-keys/src/session.rs:753-768`, `faraday/faraday-core/src/keygen/mod.rs:1966-1971`, `:2048-2054`); the callers are those two, `demo_refuses` for Lock in (`faraday/faraday-core/src/demo.rs:46-51`) and the demo lines (`faraday/faraday-core/src/samples/mod.rs:990`).
+- Bound: the dice strip and a word's sheet are drawn only for a BIP-39 key of 12, 15, 18, 21 or 24 words, so the last word keeps 3 to 7 bits and each word takes 2 to 11 entries.
 
 ## Domain calls
 
@@ -150,5 +151,5 @@ None. Practice's codex32 sample (BIP 93 test vector 2) comes from the shell's sa
 
 - Row 298b5c5f9 left out: outside the inventory's scope.
 - 24a4901f7 is a mixed commit; most of it added behaviour (sources on the card, Skip, the word-list search).
-- No visible zero or overflow guard on the dice strip divisor `need` (`faraday/faraday-core/src/keygen/dice_strip.rs:~181`, `~187`), `k.words - 1` (`~138`), and `[11 - sums..]` (`faraday/faraday-core/src/keygen/words_so_far.rs:~334`, `~361`).
+- Settled against the code at `d89dde5de`: not reachable. Wherever the dice strip or a word's sheet is drawn the key is BIP-39, so its word count is 12, 15, 18, 21 or 24: `need` is at least 2 and an `f32` divisor (`faraday/faraday-core/src/keygen/dice_strip.rs:181`, `:187`), `k.words - 1` is at least 11 (`:138`), and `11 - sums` is 3 to 7 (`faraday/faraday-core/src/keygen/words_so_far.rs:334-361`).
 - The SLIP-39 quiz fix (311d293ea) also touched a cross-check tool; that part is not about this feature.

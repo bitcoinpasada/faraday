@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main` (F233, F270)
-**Open:** on `next`, Compare and Check a signer are not ported: `faraday-decode` and `faraday-nonce-check` do not draw them (section 09 in `docs/spec/`, the Decode and nonce check rows), and the code this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is read on `main` at d89dde5de until they are (08 section 4.4)
+**Open:** on `next`, Sign a transaction's Compare is not ported, and a finished transaction's amounts are taken only from the other card's PSBT, not from the PSBTs of the same unsigned transaction in Files (§2.2; section 09 in `docs/spec/`, the Decode row), and the code this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is read on `main` at d89dde5de until they are (08 section 4.4)
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**
@@ -56,7 +56,7 @@ A finished transaction is read as Decode reads one: as a PSBT whose
 inputs are final with its own scriptSigs and witnesses
 (`raw_as_psbt` in `faraday/faraday-core/src/decode/mod.rs`), the amounts
 it spends taken from the PSBTs of the same unsigned transaction in Files
-(`Faraday::amounts_in`), and, for an input still without one, from the
+(`Faraday::amounts_in`; not built on `next`, which takes them only from the other card), and, for an input still without one, from the
 other card's PSBT for the same outpoint (§3.2, rule I4).
 
 

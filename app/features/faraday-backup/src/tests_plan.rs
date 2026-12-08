@@ -20,7 +20,7 @@ use faraday_vault::records::{field, kind};
 use crate::tests::{Held, begun, on};
 use crate::{BackUp, Own, Refusal};
 
-struct Shelf(OpenVaults, VaultId);
+pub(crate) struct Shelf(OpenVaults, VaultId);
 
 impl vaults::Read for Shelf {
     fn open(&self) -> &OpenVaults {
@@ -36,7 +36,7 @@ impl vaults::Read for Shelf {
 
 /// The testkit's 2 of 3 wallet with its keys in the written order, and with the first and last
 /// swapped (a sorted multisig is the same wallet either way).
-fn wallets() -> (WalletPolicy, WalletPolicy) {
+pub(crate) fn wallets() -> (WalletPolicy, WalletPolicy) {
     let c = test_compute();
     let text = faraday_testkit::savings();
     let bare = text.split('#').next().unwrap_or_default().to_string();
@@ -53,7 +53,7 @@ fn wallets() -> (WalletPolicy, WalletPolicy) {
     )
 }
 
-fn held_of(policy: &WalletPolicy) -> Held {
+pub(crate) fn held_of(policy: &WalletPolicy) -> Held {
     Held::of(
         Keys::on(Network::Testnet),
         vec![WalletView {
@@ -68,7 +68,7 @@ fn held_of(policy: &WalletPolicy) -> Held {
 }
 
 /// An open vault holding one plan record of `policy`, with these answers.
-fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> Shelf {
+pub(crate) fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> Shelf {
     shelf_named(policy, answers, &[])
 }
 
@@ -112,7 +112,7 @@ fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[
 }
 
 /// The answers a begun backup of `policy` starts from, with the files in the other form.
-fn saved_answers(policy: &WalletPolicy, split: bool) -> faraday_plan::Answers {
+pub(crate) fn saved_answers(policy: &WalletPolicy, split: bool) -> faraday_plan::Answers {
     let view = TestView::device().with_selftest_passed();
     let held = held_of(policy);
     let cx = on(&view, &held);

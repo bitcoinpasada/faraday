@@ -304,7 +304,7 @@ fn totp_codes_are_the_ones_rfc_6238_publishes() {
 }
 
 /// Invariant: Keys added from words keep their fingerprint, word count, label and passphrase, give back the words as loaded, refuse the same key twice, tell keys with the same words, and tell the key a passphrase would make before it is added.
-/// Regression: A key added again was held twice, a passphrase compared loosely, or the same entropy on another word list was taken for the same words.
+/// Regression: A key added again was held twice, a passphrase compared loosely, or the same entropy on another word list was taken for the same words (main 259a1eb3f)
 /// Owner: domain
 #[test]
 fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
