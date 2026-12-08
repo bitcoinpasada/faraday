@@ -61,12 +61,20 @@ macro_rules! words_transfer {
     /// Refusal under the field when the text is too long. `{}`: the most
     /// text sent, as `size_text` writes it.
     transfer_text_too_long: "Over {}: send it as a file",
+    /// Button in `send_text` while the text's code is shown: puts the code away.
+    transfer_text_hide: "Hide",
+    /// Line under the buttons in `send_text` when no one code holds the text.
+    transfer_text_unfit: "Too long for one code: send it as a file",
+    /// Why Show as QR is not offered: nothing typed, or the check refused the text.
+    transfer_text_not_shown: "Only text with no secret in it is shown as a code",
     /// Section label in `receive`.
     transfer_receive: "Receive",
     /// Button in `receive`.
     transfer_scan_camera: "Scan with the camera",
     /// Button in `receive`.
     transfer_open_folder: "Open folder",
+    /// Why Open folder is not offered: this computer opens no folder for Faraday.
+    transfer_no_open: "This computer opens no folder from here",
         }
     };
 }

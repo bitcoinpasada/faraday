@@ -238,7 +238,7 @@ fn an_answer_with_no_find_ends_the_search_with_its_reason() {
     ));
     assert!(matches!(
         ended(0, Searched::Practice).inner().error,
-        Some(Refusal::NoWords)
+        Some(Refusal::Practice)
     ));
 }
 
@@ -272,7 +272,7 @@ fn the_passphrase_dial_is_refused_without_a_key_with_words() {
     let state = started(&practice);
     assert!(matches!(
         refused(&state, &practice, Own::Press(Press::Dial(0))),
-        Some(Refusal::NoWords)
+        Some(Refusal::Practice)
     ));
     // A key chosen without words after the dial was chosen: Start is drawn refused.
     let device = TestView::device().with_key(test_seeds()[0]);

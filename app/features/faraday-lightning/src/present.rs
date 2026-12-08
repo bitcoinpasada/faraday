@@ -519,7 +519,9 @@ impl Worded for LightningRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            LightningRefusal::Practice => Line::Fixed(s.practice_refused),
+            LightningRefusal::Practice | LightningRefusal::PracticeKeep => {
+                Line::Fixed(s.practice_refused)
+            }
             LightningRefusal::Stick => {
                 Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
             }
@@ -555,7 +557,8 @@ impl Refused for LightningRefusal {
     fn drawn(&self) -> faraday_kernel::Drawn {
         match self {
             LightningRefusal::Practice => faraday_kernel::Drawn::AsUsual,
-            LightningRefusal::Stick
+            LightningRefusal::PracticeKeep
+            | LightningRefusal::Stick
             | LightningRefusal::NoNode
             | LightningRefusal::ThisKey
             | LightningRefusal::NoFile
