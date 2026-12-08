@@ -56,6 +56,16 @@ fn card(flow: &NonceFlow, tv: &TestView) -> Card {
                         press(&r.offered);
                     }
                 }
+                Block::List { rows, empty } if rows.is_empty() => {
+                    texts.push(empty.line.as_str().to_string());
+                    empty.ways.iter().for_each(|b| press(&b.offered));
+                }
+                Block::List { rows, .. } => {
+                    for r in &rows {
+                        texts.push(r.headline.as_str().to_string());
+                        press(&r.offered);
+                    }
+                }
                 Block::Buttons(list) => list.iter().for_each(|b| press(&b.offered)),
                 _ => {}
             }

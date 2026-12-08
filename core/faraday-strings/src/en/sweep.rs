@@ -484,6 +484,8 @@ macro_rules! words_sweep {
     kef_read_scan: "Scan a Krux code",
     /// Contents and Add a key's Krux code form: From Files with no Krux code in Files.
     kef_read_files: "From Files",
+    /// The empty state of that list.
+    kef_no_file_in_files: "No file in Files",
     /// Contents and Add a key's Krux code form: From Files, one file of Files. `{}`: its name.
     kef_read_file: "From Files · {}",
     /// A file chosen from Files is not a Krux code.

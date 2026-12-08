@@ -969,7 +969,7 @@ fn rows_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
     with_show(|show| {
         let mut out = Vec::new();
         for block in ShowFlow::card(flow, &cx.view, show).0 {
-            if let Block::Rows(rows) = block {
+            if let Block::Rows(rows) | Block::List { rows, .. } = block {
                 for r in rows {
                     let press = match r.offered {
                         Offered::Yes(p) => Some(p),

@@ -73,6 +73,8 @@ pub enum Item<'s> {
     Table {
         /// The headings of the index and address columns.
         heads: (&'static str, &'static str),
+        /// The line of the empty state, where the page has no row to list.
+        none: &'static str,
         lines: Vec<TableLine>,
     },
     Buttons(Vec<Btn>),
@@ -500,6 +502,7 @@ fn addresses_page<'s>(
     let account: Option<DerivationPath> = of.account.as_str().parse().ok();
     items.push(Item::Table {
         heads: (s.explore_index, s.explore_address),
+        none: s.explore_no_addresses,
         lines: rows
             .iter()
             .map(|(index, address)| TableLine {

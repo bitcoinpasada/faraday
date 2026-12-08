@@ -158,6 +158,8 @@ macro_rules! words_explore {
     explore_script: "Script",
     /// Text in `draw`.
     explore_address: "Address",
+    /// The empty state of the addresses table.
+    explore_no_addresses: "No addresses",
     /// The addresses table's index column heading.
     explore_index: "Index",
     /// Text in `draw`.

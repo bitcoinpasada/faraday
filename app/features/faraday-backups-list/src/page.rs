@@ -5,7 +5,7 @@
 //! place's row take no press here (their pages and flows are not reachable from this feature), so
 //! they are drawn dimmed, with no press (the spec's Open line says so).
 
-use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::content::{self, Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
 };
@@ -119,13 +119,13 @@ fn none_known<'a>(w: &'a Words, ways: Ways) -> Content<'a, Press> {
             dimmed(Shown::plain(label), style)
         }
     };
-    Content(vec![
-        Block::Heading(Shown::plain(w.no_wallet)),
-        Block::Buttons(vec![
+    Content(vec![Block::Empty(EmptyModel {
+        line: Shown::plain(w.no_wallet),
+        ways: vec![
             way(w.make, Style::Filled, ways.make, Press::Make),
             way(w.restore, Style::Outlined, ways.restore, Press::Restore),
-        ]),
-    ])
+        ],
+    })])
 }
 
 /// The wallets, one row each, the shown one chosen.

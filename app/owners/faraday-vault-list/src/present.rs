@@ -1,6 +1,6 @@
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, FieldModel, FlowText, Icon, Offered, RowModel, Shown, Style,
 };
@@ -279,9 +279,10 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageMode
     let listed = if held.is_empty() {
         Section {
             label: Some(Shown::plain(s.vault_vaults)),
-            body: Body::Block(Content(vec![Block::Heading(Shown::plain(
-                s.vault_no_vault_in_files,
-            ))])),
+            body: Body::Block(Content(vec![Block::Empty(EmptyModel {
+                line: Shown::plain(s.vault_no_vault_in_files),
+                ways: Vec::new(),
+            })])),
         }
     } else {
         Section {

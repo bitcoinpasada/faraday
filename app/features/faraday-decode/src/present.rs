@@ -1,7 +1,7 @@
 use crate::Press;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused as Refused_, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
 };
@@ -399,19 +399,24 @@ impl DecodeFlow {
                 chevron: true,
             })
             .collect();
-        if files.is_empty() {
-            vec![
-                Block::Heading(Shown::plain(s.decode_no_transaction_waits)),
-                Block::Buttons(vec![
+        let none = files.is_empty();
+        let list = Block::List {
+            rows: files,
+            empty: EmptyModel {
+                line: Shown::plain(s.decode_no_transaction_waits),
+                ways: vec![
                     button(s.compact_scan, Style::Filled, DecodePress::Scan),
                     button(s.parts_open_files, Style::Outlined, DecodePress::Files),
                     button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
-                ]),
-            ]
+                ],
+            },
+        };
+        if none {
+            vec![list]
         } else {
             vec![
                 Block::Heading(Shown::plain(s.decode_choose_transaction)),
-                Block::Rows(files),
+                list,
                 Block::Buttons(vec![
                     button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
                     button(s.compact_scan, Style::Outlined, DecodePress::Scan),
