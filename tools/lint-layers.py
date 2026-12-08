@@ -1718,6 +1718,79 @@ def check_k9(crates, root, r):
 # ---------------------------------------------------------------------------------------------
 
 
+# V28 (04 §12.6.4): no out a press makes is dropped. A `Route::Drop` in an app crate's routing is a
+# hit unless its arm carries a `// quiet: <reason>` comment (a stale press of a control not drawn,
+# or an out no press makes). The rest are held by a ratchet per crate in `tools/lint-layers-v28.json`,
+# each a press of a way not built, to be wired or left out of its page's model.
+V28_FILE = "tools/lint-layers-v28.json"
+
+
+def _v28_arm_start(toks, i):
+    """The index of the first token of the match arm (or block) that holds token i."""
+    depth = 0
+    j = i - 1
+    while j >= 0:
+        t = toks[j].text
+        if t in (")", "]"):
+            depth += 1
+        elif t in ("(", "["):
+            depth -= 1
+            if depth < 0:
+                break
+        elif t == "}":
+            if depth == 0:
+                break
+            depth += 1
+        elif t == "{":
+            if depth == 0:
+                break
+            depth -= 1
+        elif t == "," and depth == 0:
+            break
+        j -= 1
+    return j + 1
+
+
+def check_v28(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            toks = sf.rest
+            try:
+                lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for i, t in enumerate(toks):
+                if not _seq(toks, i, ("Route", "::", "Drop")):
+                    continue
+                if i + 3 < len(toks) and toks[i + 3].text == "=>":
+                    continue
+                first = toks[_v28_arm_start(toks, i)].line
+                lo = first
+                while lo > 1 and lines[lo - 2].strip().startswith("//"):
+                    lo -= 1
+                if any("quiet:" in ln for ln in lines[lo - 1 : t.line]):
+                    continue
+                hits.setdefault(c.name, []).append(f"{sf.where}:{t.line}")
+    try:
+        caps = json.loads((Path(root) / V28_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("V28", where, f"a press's out dropped without a `// quiet: <reason>` ({name}: {len(got)} hits, the ceiling in {V28_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"V28 {name}: {len(got)} hits, below the ceiling {cap}: lower it in {V28_FILE}")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -1730,6 +1803,7 @@ def run(meta, root):
     check_k8(crates, root, r)
     check_v30(crates, root, r)
     check_aids(crates, root, r)
+    check_v28(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

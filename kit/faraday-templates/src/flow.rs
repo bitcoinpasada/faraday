@@ -1088,6 +1088,15 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
             pane_to - pane_from,
             scroll_end - content_top,
         );
+        ui.session_pane_at(
+            (
+                pane_from,
+                content_top,
+                pane_to - pane_from,
+                scroll_end - content_top,
+            ),
+            true,
+        );
         let open = ui.region_open(on_card(Region::new(id, clip)));
         let used = choices(m, ui, (px, content_top, pw), (true, true, pinned));
         ui.region_close(open, content_top + used + CHOICES_INSET - past);

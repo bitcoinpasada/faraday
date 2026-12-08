@@ -368,6 +368,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
+        // quiet: no press: the device app has no strip to load a sample.
         Out::Sample(_) => Route::Drop,
         // A flow that ends lands on the page it was first begun from.
         Out::Leave(_) => Route::To(Msg::Leave),

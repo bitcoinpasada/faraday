@@ -1,6 +1,10 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::AddRefusal;
-use faraday_kernel::{CodeOf, Ending, FlowMsg, Gate, Message, Public, ScanFor, WalletId};
+use faraday_kernel::session::Followed;
+use faraday_kernel::{
+    CodeOf, Ending, FileId, FlowMsg, Gate, Message, Public, ScanFor, Ticket, WalletId,
+};
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -47,6 +51,20 @@ pub enum Own {
     Scan,
     /// The scan's text: a description, or a piece of one.
     Scanned(SecretText),
+    /// Files' Load the wallet: the flow begins again on the description the file holds.
+    File(FileId),
+    /// The session's answer to the file's bytes asked for, under the ticket of the ask: none
+    /// where the file is gone. Withheld: a wallet file may hold private keys.
+    #[withheld]
+    FileRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes, none where the file is gone.
+        got: Option<Bytes>,
+    },
+    /// The session's answer to `Follow` for a whole description of another network: its
+    /// descriptor and name, as the move would carry them.
+    Followed(Text, Option<Text>, Result<Followed, faraday_keys::Refusal>),
     /// Not here: the first empty slot of a description is filled without its seed.
     NotHere,
     /// A slot marked Not here, pressed: it is empty again.
@@ -102,6 +120,8 @@ pub struct Slot {
 pub enum Out {
     /// The flow ended.
     Leave(Ending),
+    /// Show the flow's page: a build after a move takes in again the description it carried.
+    Open,
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
