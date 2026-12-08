@@ -649,17 +649,15 @@ impl Krux {
                 Press::Check,
                 false,
             )])],
-            Check::Comparing => vec![
-                Block::Heading(Shown::plain(s.kef_comparing)),
-                Block::Buttons(vec![button(
-                    self,
-                    view,
-                    s.kef_cancel,
-                    Style::Outlined,
-                    Press::CheckSkip,
-                    false,
-                )]),
-            ],
+            // The container's busy line says the code is opening; the card holds only Cancel.
+            Check::Comparing => vec![Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_cancel,
+                Style::Outlined,
+                Press::CheckSkip,
+                false,
+            )])],
             Check::Checked => vec![Block::Good(CautionModel {
                 text: Shown::plain(s.kef_checked),
                 size: CautionSize::Body,
@@ -671,7 +669,11 @@ impl Krux {
                 ];
                 match self.check {
                     Check::Failed => blocks.push(lost(s.krux_check_failed)),
-                    Check::Other => blocks.push(lost(s.krux_check_other)),
+                    // A key's code that opened to another seed says so, as `main`'s did.
+                    Check::Other => blocks.push(lost(match self.source {
+                        Source::Typed => s.krux_check_other,
+                        Source::Key(..) => s.check_made_other_seed,
+                    })),
                     Check::Idle | Check::Asking | Check::Comparing | Check::Checked => {}
                 }
                 blocks.push(Block::Buttons(vec![button(

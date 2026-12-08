@@ -150,8 +150,10 @@ pub struct Krux {
     /// An open's contents went to a part that is not built: they were dropped, not shown.
     #[lock(public)]
     pub(crate) handed: bool,
-    /// The rounds, as typed.
-    #[lock(typed)]
+    /// The rounds, as the field shows them: a public count, never a typed secret, so the
+    /// process stays clean and a stick that arrives is offered its visit. It shows the count the
+    /// options start with, again whenever the flow is reset, so Make seals what it shows.
+    #[lock(session)]
     pub(crate) rounds: TextField,
     /// The label, as typed: public once the code is made, printed on it.
     #[lock(typed)]
@@ -281,7 +283,10 @@ impl Krux {
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,
-            rounds: TextField::new(Rules::any().capped(ROUNDS_CHARS)),
+            rounds: TextField::public(
+                Rules::digits().capped(ROUNDS_CHARS),
+                &Options::default().count.to_string(),
+            ),
             label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
             check_pass: Pass::new(Kind::KefMake),
             check: Check::Idle,

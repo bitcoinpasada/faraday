@@ -799,6 +799,20 @@ pub struct OpenKef {
     pub forms: Vec<Bytes>,
 }
 
+/// Opens a Krux code made from a loaded key and says whether it holds that key's seed
+/// (`docs/KEF.md` §15.2, Check my code): the open is [`OpenKef`]'s, under the same job and its
+/// stops, and what opened is compared inside `faraday-keys` with the key's entropy
+/// (`faraday_keys::kef::seed_matches`, `Reveal::KefCode`). The answer is a yes or a no: nothing
+/// that opened, and nothing of the key, reaches the part that asked.
+pub struct CheckKef {
+    /// The envelope to open.
+    pub envelope: faraday_keys::kef::Envelope,
+    /// The passphrase forms to try, the typed form first.
+    pub forms: Vec<Bytes>,
+    /// The loaded key the code was made from.
+    pub key: KeyId,
+}
+
 /// What an open gave: the contents, which wipe, and whether the check passed only after putting
 /// NULs back (`docs/KEF.md` §4.2).
 pub struct KefOpened {
@@ -1483,6 +1497,8 @@ pub enum Change {
     WithPassphrase(WithPassphrase),
     /// Opens an envelope.
     OpenKef(OpenKef),
+    /// Opens an envelope made from a key and compares it with the key's seed.
+    CheckKef(CheckKef),
     /// Seals an envelope.
     SealKef(SealKef),
     /// Stops the envelope work.
@@ -1589,6 +1605,8 @@ pub enum Done {
     WithPassphrase(Result<PassphrasedKey, Refusal>),
     /// The envelope was opened or failed.
     OpenKef(Result<KefOpened, OpenFailure>),
+    /// Whether the envelope opened to the key's seed, or why it did not open.
+    CheckKef(Result<bool, OpenFailure>),
     /// The sealed bytes, or why not.
     SealKef(Result<Vec<u8>, SealFailure>),
     /// The envelope work stopped.
@@ -1671,6 +1689,7 @@ change!(Session, CheckPassphrase => bool, false);
 change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::NoSuchFile)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));
+change!(Session, CheckKef => Result<bool, OpenFailure>, Err(OpenFailure::Stopped));
 change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));
 change!(Session, StopKef => (), ());
 change!(Session, KefTime => Option<u64>, None);

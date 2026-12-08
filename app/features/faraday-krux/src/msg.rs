@@ -69,13 +69,13 @@ pub enum Own {
     #[withheld]
     Field(Field, faraday_text_field::Msg),
     /// The session's answer to the open of Check my code, with the ticket of the ask that made
-    /// it. Withheld: the contents are a secret.
+    /// it. Withheld: a typed text's contents are a secret.
     #[withheld]
     Compared {
         /// The ticket of the ask that this answers.
         ticket: Ticket,
-        /// What the code opened as, or why not.
-        got: Result<KefOpened, OpenFailed>,
+        /// What came of it.
+        got: Compared,
     },
     /// The Outbox's answer to the code's picture and file put beside any other, with the ticket of
     /// the put that this answers.
@@ -111,6 +111,15 @@ pub enum Out {
     /// may be a passphrase.
     #[withheld]
     Carry(SecretText),
+}
+
+/// What Check my code's open answered.
+pub enum Compared {
+    /// A code of typed text: what it opened as, compared here with the text, or why not.
+    Text(Result<KefOpened, OpenFailed>),
+    /// A code made from a key: whether it holds that key's seed, compared inside the key store
+    /// (`CheckKef`), or why it did not open. Nothing of the seed is here.
+    Key(Result<bool, OpenFailed>),
 }
 
 /// How the seed an open gave was sealed: the seed sheet's title names the form.

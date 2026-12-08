@@ -18,7 +18,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press, Sealed, Seed};
+pub use msg::{Compared, Msg, Out, Own, Press, Sealed, Seed};
 pub use read::{Landing, OpenFailure, Read, Stage};
 pub use rules::{
     BY_HAND_MAX_SIDE, COUNT_ASKED, Code, DEPTH_MAX, IdChoice, Options, Problem, is_note_text, side,

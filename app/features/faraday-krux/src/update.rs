@@ -1,6 +1,6 @@
 use faraday_kernel::session::{
-    Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair, SealFailure,
-    SealFrom, SealKef, StopKef, TakeFile,
+    CheckKef, Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair,
+    SealFailure, SealFrom, SealKef, StopKef, TakeFile,
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
@@ -12,7 +12,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
 use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer};
-use crate::{Krux, Out, Own, Press, Sealed, Seed};
+use crate::{Compared, Krux, Out, Own, Press, Sealed, Seed};
 
 /// What Cancel in the Krux flow loses.
 const TYPED: Loss = Loss::new("krux.typed", |s| s.flow_loss_krux_typed);
@@ -424,6 +424,8 @@ impl Krux {
                     && !cx.view.facts.stick_in()
                 {
                     self.check = Check::Asking;
+                    // The check's field takes the keys at once, as `main` focused it.
+                    self.typing = None;
                 }
                 none
             }
@@ -758,6 +760,8 @@ impl Krux {
                 );
                 self.made = Some(Made::new(qr, version, count, bytes));
                 self.at = Step::Code;
+                // The Make card's fields are gone: typing goes to the Code card's field.
+                self.typing = None;
                 self.check = Check::Idle;
                 self.copying = false;
                 self.pin = 0;
@@ -877,33 +881,45 @@ impl Krux {
             .collect();
         self.check = Check::Comparing;
         let ticket = self.compare.begin();
-        none.change(OpenKef { envelope, forms }, ticket, |ticket, got| {
-            FlowMsg::Own(Own::Compared { ticket, got })
-        })
+        match self.source {
+            Source::Typed => none.change(OpenKef { envelope, forms }, ticket, |ticket, got| {
+                FlowMsg::Own(Own::Compared {
+                    ticket,
+                    got: Compared::Text(got),
+                })
+            }),
+            // A key's seed never leaves the key store: it opens the code and compares there.
+            Source::Key(key, _) => none.change(
+                CheckKef {
+                    envelope,
+                    forms,
+                    key,
+                },
+                ticket,
+                |ticket, got| {
+                    FlowMsg::Own(Own::Compared {
+                        ticket,
+                        got: Compared::Key(got),
+                    })
+                },
+            ),
+        }
     }
 
     /// The open of Check my code answered. A late one (a Skip, a Back, a stick or a lock) is
     /// dropped. What opened is compared with what the code was made from.
-    fn compared(
-        &mut self,
-        ticket: Ticket,
-        got: Result<KefOpened, faraday_kernel::session::OpenFailure>,
-        cx: &Ctx<'_>,
-    ) {
+    fn compared(&mut self, ticket: Ticket, got: Compared) {
         if !self.compare.take(ticket) || self.check != Check::Comparing {
             return;
         }
-        match got {
-            Ok(opened) => {
-                let plain = opened.plaintext.expose();
-                let same = match self.source {
-                    Source::Typed => plain == self.text.secret().as_str().as_bytes(),
-                    // The key's words never leave the key store, so the code is known by what it
-                    // is: the seed's entropy, as long as the key's.
-                    Source::Key(id, _) => {
-                        key_offer(&cx.view, id).is_some_and(|(_, n)| plain.len() == n)
-                    }
-                };
+        let same = match got {
+            Compared::Text(got) => got.map(|opened| {
+                opened.plaintext.expose().as_slice() == self.text.secret().as_str().as_bytes()
+            }),
+            Compared::Key(got) => got,
+        };
+        match same {
+            Ok(same) => {
                 self.check = if same { Check::Checked } else { Check::Other };
                 if same {
                     self.check_pass =
@@ -1003,17 +1019,8 @@ impl StepFlow for Krux {
         }
     }
 
-    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Krux, FlowFx<Krux>) {
-        let mut flow = Krux::new();
-        // The rounds field starts at Krux's own count, which is also the options' count.
-        let _ = faraday_text_field::update(
-            &mut flow.rounds,
-            faraday_text_field::Msg::Fill(faraday_text::secret::SecretText::of(
-                &flow.options.count.to_string(),
-            )),
-            cx,
-        );
-        (flow, FlowFx::<Krux>::none())
+    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Krux, FlowFx<Krux>) {
+        (Krux::new(), FlowFx::<Krux>::none())
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Krux>, Refusal> {
@@ -1052,6 +1059,7 @@ impl StepFlow for Krux {
                     self.copying = false;
                 }
                 self.at = STEPS[n - 1];
+                self.typing = None;
                 Back::Stepped
             }
         }
@@ -1066,6 +1074,7 @@ impl StepFlow for Krux {
             return false;
         }
         self.at = s;
+        self.typing = None;
         true
     }
 
@@ -1079,7 +1088,7 @@ impl StepFlow for Krux {
             Own::Sealed { ticket, got } => self.sealed(ticket, got, cx),
             Own::Saved { ticket, got } => self.saved(ticket, got),
             Own::Compared { ticket, got } => {
-                self.compared(ticket, got, cx);
+                self.compared(ticket, got);
                 FlowFx::<Krux>::none()
             }
             Own::Field(f, msg) => self.field_msg(f, msg, cx),

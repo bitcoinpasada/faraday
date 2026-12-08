@@ -48,6 +48,8 @@ pub struct State {
     /// The last press was a drag.
     pub(crate) dragged: bool,
     pub(crate) last: Last,
+    /// The field holds a public value (a count): not typed text a lock or a stick waits for.
+    pub(crate) public: bool,
 }
 
 impl State {
@@ -63,7 +65,21 @@ impl State {
             lines: Vec::new(),
             dragged: false,
             last: Last::Nothing,
+            public: false,
         }
+    }
+
+    /// A field of a public value (a count) of `rules`, starting with `text` in it, the caret at
+    /// its end: what is typed in it is no secret, so it holds nothing a lock or a stick waits
+    /// for, and a lock leaves it as it is. A text longer than the rules take gives an empty field.
+    pub fn public(rules: Rules, text: &str) -> State {
+        let mut state = State::new(rules);
+        state.public = true;
+        if rules.most.is_none_or(|m| text.len() <= m) {
+            state.text.set(text);
+            state.relayout();
+        }
+        state
     }
 
     /// What the last key or press did.
@@ -124,7 +140,7 @@ impl AtLock for State {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            typed: !self.text.is_empty(),
+            typed: !self.public && !self.text.is_empty(),
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
@@ -135,6 +151,9 @@ impl AtLock for State {
     fn hide(&mut self) {}
 
     fn at_lock(&mut self) {
+        if self.public {
+            return;
+        }
         self.clear();
     }
 }
