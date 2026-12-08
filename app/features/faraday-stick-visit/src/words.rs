@@ -197,6 +197,22 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
             false,
         ),
         Logged::RenameSameVault(to) => (Text::fill(s.rename_same_vault, &[to, noun(s, m)]), false),
+        Logged::StickNamed(label) => (
+            Text::fill(s.stick_name_done, &[noun(s, m), label.as_str()]),
+            true,
+        ),
+        Logged::StickUnnamed => (Text::fill(s.stick_name_removed, &[noun(s, m)]), true),
+        Logged::StickNameInvalid => (
+            Text::fill(s.stick_name_not_done, &[s.stick_name_character]),
+            false,
+        ),
+        Logged::StickNotNamed(failure) => (
+            Text::fill(
+                s.stick_name_not_done,
+                &[failure_text(show, failure).as_str()],
+            ),
+            false,
+        ),
         Logged::NotRenamed(from, failure) => (
             Text::fill(
                 s.rename_not_done,

@@ -74,6 +74,9 @@ impl Codes {
 }
 
 impl AtLock for Codes {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

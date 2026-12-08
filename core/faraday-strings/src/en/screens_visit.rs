@@ -24,6 +24,8 @@ macro_rules! words_screens_visit {
     take_away_head: "Take with you",
     /// The take-away's button. `{}`: `app.medium.noun()`.
     take_away_write: "Write to {}",
+    /// The take-away's button while its write is under way.
+    take_away_writing: "Writing",
     /// The line of a code row in the take-away.
     take_away_code: "QR code",
     /// The kind in a waiting picture's line in the take-away.

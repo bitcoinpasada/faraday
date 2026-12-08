@@ -236,6 +236,7 @@ fn a_stick_arriving_before_the_bytes_come_stops_the_read() {
     let msg = answer_take(fx, Some(ENCRYPTED));
     let stuck = view().with_stick_attached();
     let cx = ctx(&stuck);
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = <CoreImport as Feature>::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
