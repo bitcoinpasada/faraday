@@ -11,8 +11,6 @@ use faraday_text::secret::SecretText;
 
 use crate::state::{Head, Note, Outcome, Read, Row, Script, Tool, Word};
 
-/// A key's fingerprint and its account key's descriptor text.
-
 fn hex(bytes: &[u8]) -> SecretText {
     SecretText::of(&faraday_crypto::hex::encode_string(bytes))
 }

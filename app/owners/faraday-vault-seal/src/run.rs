@@ -21,8 +21,6 @@ use crate::outcome::{How, Outcome, Why};
 use crate::state::{Run, State, Target};
 use crate::words::Stopped;
 
-/// A vault file's name, lower case.
-
 /// The bytes one draw asks for: the seal's randomness, and 32 more the new entries' UUIDs come
 /// from when the vault has any (`main` drew them in two answers, the second only for new
 /// entries; one answer serves both and is never stored).

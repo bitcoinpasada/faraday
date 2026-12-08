@@ -15,8 +15,6 @@ use crate::{gpg, history, keys_read, labels, save, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
-/// A place's label kept with a plan.
-
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {}
