@@ -5,7 +5,7 @@ use faraday_organisms::nav::BackLink;
 use faraday_organisms::snackbar::{OnShow, SnackbarModel};
 use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
-use faraday_templates::screen::{FrameModel, Refusal};
+use faraday_templates::screen::{FrameModel, GuideKind, Refusal};
 use faraday_text::Text;
 
 /// The root's model for one frame.
@@ -24,6 +24,10 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     /// The last refused press's reason, the layer pressed and what it showed (04 §12.6.2, V26),
     /// worded by [`refused_line`]: the template of that layer draws it at its foot.
     pub refused: Option<Refusal>,
+    /// Guide beside the page while it stands as the pane or the strip, with the model that draws
+    /// it: the screen template places it (`faraday_templates::panes::guide_place`) and the page
+    /// gives nothing.
+    pub guide: Option<(GuideKind, Box<dyn GuideDrawn<R> + 's>)>,
 }
 
 /// The note on show as a frame draws it: its bar, the number its rise is keyed by and its time
@@ -92,11 +96,23 @@ pub trait Drawn<R: Pressed> {
     fn draw(&self, ui: &mut Ui<'_, R>);
 }
 
+/// Guide's model as the root draws it where the screen template places it, its presses lifted
+/// into the root's `R` (`Ui::within`).
+pub trait GuideDrawn<R: Pressed> {
+    /// Draws Guide as `kind` in the box `(x, y, w, h)`.
+    fn draw(&self, ui: &mut Ui<'_, R>, kind: GuideKind, at: (f32, f32, f32, f32));
+}
+
 /// What a root's `frame` calls once it has the model.
 pub fn draw<B: Drawn<R>, O: Drawn<R>, R: Pressed>(
     m: &ScreenModel<'_, B, O, R>,
     ui: &mut Ui<'_, R>,
 ) {
+    let guide = |ui: &mut Ui<'_, R>, kind, at| {
+        if let Some((_, g)) = &m.guide {
+            g.draw(ui, kind, at);
+        }
+    };
     faraday_templates::screen::draw(
         m.page,
         &m.frame,
@@ -118,5 +134,8 @@ pub fn draw<B: Drawn<R>, O: Drawn<R>, R: Pressed>(
             )
         }),
         m.refused.clone(),
+        m.guide
+            .as_ref()
+            .map(|(kind, _)| (*kind, &guide as faraday_templates::screen::GuideDraw<'_, R>)),
     );
 }

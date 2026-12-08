@@ -4,9 +4,6 @@ use faraday_forms::{Form, Typing};
 use faraday_kernel::{AtLock, Holds};
 use faraday_word_grid as grid;
 
-/// The word counts Electrum's words are typed at (`faraday_bip::electrum::WORD_COUNTS`).
-const ELECTRUM_COUNTS: [u8; 2] = [12, 13];
-
 /// Which form of key is being typed, whether the chips of the other forms are shown, and the word
 /// grid the words form types into. The form is a plain fact; the grid holds what is typed.
 pub struct State {
@@ -55,7 +52,9 @@ impl State {
     pub fn choose_form(&mut self, form: Form) {
         let on_keys = self.grid.on_keys();
         self.grid = match form.typing() {
-            Typing::ElectrumWords => grid::State::english_only(on_keys, &ELECTRUM_COUNTS),
+            Typing::ElectrumWords => {
+                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
+            }
             _ => grid::State::new(on_keys),
         };
         self.form = form;

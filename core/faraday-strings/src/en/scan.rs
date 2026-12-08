@@ -117,6 +117,8 @@ macro_rules! words_scan {
     read_bad_checksum: "Words that fail their checksum",
     /// A code read: 24 words that are an LND aezeed by its own checksum.
     read_aezeed: "An LND aezeed",
+    /// A code read: 12 English words whose BIP-39 checksum fails that are an Electrum seed.
+    read_electrum_seed: "Electrum seed words",
     /// A code read: a WIF private key.
     read_private_key: "A private key",
     /// A code read: an extended private key.
