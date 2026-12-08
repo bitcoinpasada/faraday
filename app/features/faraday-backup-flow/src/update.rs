@@ -22,6 +22,8 @@ pub enum Refusal {
     Waiting,
     /// The made key would be left in no vault it was made in.
     KeyLost,
+    /// Practice makes no Secure Boot key a person could take away (A32).
+    Practice,
 }
 
 /// The value an answered step shows in Your choices: counts only.
@@ -169,14 +171,18 @@ impl StepFlow for BackupFlow {
 
     /// The flows a lock carried, the one that was on screen shown and the others beside it; none
     /// carried (or none that reads) is a flow at Where as a GPG key's. A flow that did not read
-    /// is dropped, and one notice says so.
+    /// is dropped, and one notice says so. A begun flow that was on screen, not left, opens on its
+    /// step (BACKUP-FLOW §5, "After a lock").
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
         let (flow, dropped) = carried.take::<Kept>(KEPT).map_or((None, 0), |k| k.flow());
-        let fx = if dropped > 0 {
+        let mut fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
         } else {
             FlowFx::<BackupFlow>::none()
         };
+        if flow.as_ref().is_some_and(|f| f.on_screen && f.begun()) {
+            fx = fx.out(Out::Open);
+        }
         let mut flow = flow.unwrap_or_else(|| BackupFlow::new(Kind::Gpg));
         if let Some(holds) = carried.take::<Holds>(HOLDS) {
             flow.take_holds(holds);
@@ -198,10 +204,13 @@ impl StepFlow for BackupFlow {
             Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
             Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
             Step::Sticks => Onward::of((!self.sticks_ready()).then_some(Refusal::Waiting)),
+            // The Lock card of the step itself locks; one looked at again has none.
+            Step::Lock if self.step == Step::Lock => Onward::Ready,
+            Step::Lock => Onward::Hidden,
+            // Practice makes no GPG or Secure Boot key: Make is drawn dimmed (A32, DEMO §4).
+            Step::Make if makes_none(self.kind, view) => Onward::Refused(Refusal::Practice),
             // Not wired to the session yet: drawn refused.
-            Step::Vaults | Step::Make | Step::Lock | Step::Write => {
-                Onward::Refused(Refusal::Waiting)
-            }
+            Step::Vaults | Step::Make | Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
             Step::Done => Onward::Hidden,
         }
@@ -227,10 +236,13 @@ impl StepFlow for BackupFlow {
                 self.open_card(self.step);
                 Ok(fx)
             }
-            // The lock and the write after it are not wired to the session yet: the press is
-            // drawn refused.
+            // **Lock and write**: the lock is asked of the session; the step does not change
+            // here, the carry moves it on to Write (`reset_for_lock`).
+            Step::Lock if self.step == Step::Lock => Ok(fx.out(Out::LockAndWrite)),
             Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),
+            // Practice makes no GPG or Secure Boot key (A32): Make does nothing.
+            Step::Make if makes_none(self.kind, &cx.view) => Err(Refusal::Practice),
             // The vault, make and write cards are the vault feature's, the key making's and the
             // writing's: until they move the flow on, Continue waits.
             Step::Vaults | Step::Make | Step::Write => Err(Refusal::Waiting),
@@ -238,6 +250,10 @@ impl StepFlow for BackupFlow {
     }
 
     fn back(&mut self) -> Back {
+        // Back and Escape over Check it later's dialog put it away and stay.
+        if self.live.later_ask.take().is_some() {
+            return Back::Stepped;
+        }
         let list = self.steps_list();
         let here = list.iter().position(|s| *s == self.shown());
         match here
@@ -264,10 +280,22 @@ impl StepFlow for BackupFlow {
 
     fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let fx = FlowFx::<BackupFlow>::none();
+        // A way in always shows the page; under a write it changes nothing.
+        if let Own::Begin(kind) = m {
+            if self.live.writing.is_none() {
+                self.begin(kind);
+            }
+            return fx.out(Out::Open);
+        }
         // The plan does not change under a write; nothing of it is acted on until the stick is
         // pulled or the write is done.
         let gated = match m {
-            Own::Want(_) | Own::AskLater(_) | Own::PutOff | Own::UseAnother => Gated::Other,
+            Own::Want(_)
+            | Own::AskLater(_)
+            | Own::PutOff
+            | Own::LaterCancel
+            | Own::UseAnother
+            | Own::Begin(_) => Gated::Other,
             Own::AddPlace
             | Own::RemovePlace(_)
             | Own::Destroyed(_)
@@ -276,7 +304,8 @@ impl StepFlow for BackupFlow {
             | Own::Together(_)
             | Own::PublicAt(_)
             | Own::VaultExisting(_)
-            | Own::Continue => Gated::PlanPress,
+            | Own::Continue
+            | Own::ChangePlan => Gated::PlanPress,
         };
         if edit::ignored_while_writing(self.live.writing.is_some(), gated) {
             return fx;
@@ -315,6 +344,16 @@ impl StepFlow for BackupFlow {
                 self.put_off_asked();
                 Ok(Dropped::default())
             }
+            Own::LaterCancel => {
+                self.live.later_ask = None;
+                Ok(Dropped::default())
+            }
+            Own::ChangePlan => {
+                self.open_card(Step::Where);
+                Ok(Dropped::default())
+            }
+            // Taken above.
+            Own::Begin(_) => Ok(Dropped::default()),
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())
@@ -331,17 +370,23 @@ impl StepFlow for BackupFlow {
     }
 
     /// The page is left: the codex32 string offered to be typed in place goes, here and in the
-    /// flows beside.
+    /// flows beside, and a lock no longer opens the flow (its way in resumes it).
     fn left(&mut self) {
         self.forget_typed();
+        self.on_screen = false;
     }
 
+    /// No press of the flow's own is refused at the gate: in Practice the flow opens and its Make
+    /// is refused (`onward`, `forward`; DEMO §4).
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
         None
     }
 
+    /// The flow cancelled is gone: the flows beside it and the holds stay, and its way in begins
+    /// a new one.
     fn cancelled(&mut self) -> Ending {
         AtLock::at_lock(&mut self.live);
+        self.cancel_shown();
         Ending::Cancelled
     }
 
@@ -353,7 +398,6 @@ impl StepFlow for BackupFlow {
             f.reset_for_lock();
             f.on_screen = false;
         }
-        self.on_screen = true;
         let mut all: Vec<&BackupFlow> = vec![&*self];
         all.extend(self.beside.iter());
         let holds = self.holds_to_carry();
@@ -374,4 +418,10 @@ impl BackupFlow {
             .copied()
             .unwrap_or(Step::Done)
     }
+}
+
+/// Practice makes no key of `kind` a person could take away: a GPG key or Secure Boot keys (A32).
+/// A wallet's keys are Make a new wallet's.
+fn makes_none(kind: Kind, view: &View<'_>) -> bool {
+    view.mode.practice && !kind.is_wallet()
 }

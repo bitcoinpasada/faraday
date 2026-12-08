@@ -368,9 +368,21 @@ opt-level = 3
 # does not vectorise. At 1366 × 768 on the build machine a blend is
 # 2.0 ms at "s" and 0.5 at 3, and the panel conversion 0.8 and 0.5
 # (2026-10-22).
+#
+# The same for the rest of what a frame passes through on the device: the
+# stick adapter (the compare, the conversion and the write of rows), the
+# runtime (the kept frames and fades) and the atoms (layout and text). They
+# are the app's own code on every pass; the parsers and the cryptography
+# stay at "s".
 [profile.release.package.faraday-draw]
 opt-level = 3
 [profile.release.package.faraday-stick]
+opt-level = 3
+[profile.release.package.faraday-stick-adapter]
+opt-level = 3
+[profile.release.package.faraday-runtime]
+opt-level = 3
+[profile.release.package.faraday-atoms]
 opt-level = 3
 
 # The parsers of what the device takes in (a PSBT, a file, a QR code, the

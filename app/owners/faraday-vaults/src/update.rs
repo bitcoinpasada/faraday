@@ -253,6 +253,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     .collect();
                 Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet(names)), cx)
             }
+            Msg::OpenGpg(id, record) => open_gpg(state, id, record, cx),
             Msg::Codes => {
                 // A form left up under the codes screen is no longer the codes screen's to end.
                 state.open.from_codes = false;
@@ -373,7 +374,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             amounts: &state.amounts,
         };
         let reading = reading(cx, &reader);
-        let contents = VaultContents::notice(&mut state.contents, notice, &reading)
+        // **Sign with {key}** gone to Set the time and back (F63): the contents keep their place
+        // under the key's page, with what they show taken off the screen.
+        let contents_notice = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
+            &Notice::Hide
+        } else {
+            notice
+        };
+        let contents = VaultContents::notice(&mut state.contents, contents_notice, &reading)
             .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
@@ -1339,6 +1347,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // The codes screen's way in from the entries list or an entry's page: its Show asks the
         // device check itself, as the frame's `Msg::Codes` does.
         faraday_vault_contents::Out::OpenCodes => Route::To(Msg::Codes),
+        // A GPG key's page was opened: the key's own page (signing, renewing, revoking, the
+        // paperkey) is shown by the GPG feature.
+        faraday_vault_contents::Out::OpenGpg(id, record) => Route::To(Msg::OpenGpg(id, record)),
         // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
@@ -1355,9 +1366,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
 }
 
 /// What a message to the contents page does to the item shown, as far as the GPG key's page is
-/// concerned: a record's page opened, or the item left.
+/// concerned: the item left (a record's page opened is the contents' `Out::OpenGpg`).
 enum Seen {
-    Item(usize),
     Left,
     Neither,
 }
@@ -1366,7 +1376,6 @@ impl Seen {
     fn of(m: &faraday_vault_contents::Msg) -> Seen {
         use faraday_vault_contents::{Msg as C, Press as P};
         match m {
-            C::Press(P::Item(i)) => Seen::Item(*i),
             C::Press(P::ItemBack | P::Back | P::Kind(_) | P::Tab(_)) | C::Show(_) | C::Open(..) => {
                 Seen::Left
             }
@@ -1375,12 +1384,19 @@ impl Seen {
     }
 }
 
-/// A key of an open vault whose page was opened is shown on the GPG page (`main` shows the key's
-/// page where its item is opened); any other page of the contents puts it away.
+/// A page of the contents other than a key's put the key's page away.
 fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !matches!(seen, Seen::Neither) {
         state.scan.forget();
     }
+    match seen {
+        Seen::Neither => Effects::none(),
+        Seen::Left => put_key_away(state, cx),
+    }
+}
+
+/// The key's page is put away, with what it held.
+fn put_key_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let reader = Reader {
         open: &state.open,
         current: state.contents.current(),
@@ -1388,21 +1404,19 @@ fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         amounts: &state.amounts,
     };
     let reading = reading(cx, &reader);
-    match seen {
-        Seen::Neither => Effects::none(),
-        Seen::Left => Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out),
-        Seen::Item(record) => {
-            let Some(id) = state.contents.current() else {
-                return Effects::none();
-            };
-            let left = Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out);
-            left.and(Vaults::update(
-                state,
-                Msg::Gpg(faraday_gpg::Msg::Show(id, record)),
-                cx,
-            ))
-        }
-    }
+    Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out)
+}
+
+/// A key of an open vault whose page was opened on the contents is shown on the GPG page (`main`
+/// shows the key's page where its item is opened); the key shown before it goes with what it held.
+fn open_gpg(state: &mut State, id: VaultId, record: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.scan.forget();
+    let left = put_key_away(state, cx);
+    left.and(Vaults::update(
+        state,
+        Msg::Gpg(faraday_gpg::Msg::Show(id, record)),
+        cx,
+    ))
 }
 
 /// What the codes screen tells its parent: a row opens its entry; Add an entry opens the form of
@@ -1428,6 +1442,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
     match out {
         faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
         faraday_gpg::Out::SetTime => Route::Up(Out::SetTime),
+        // The sign sheet's Set the time: the app shows the page again when it is done (F63).
+        faraday_gpg::Out::SetTimeAndBack => Route::Up(Out::SetTimeAndBack),
         // Back from the key's page: the item's page is shown again.
         faraday_gpg::Out::Back => Route::To(Msg::Contents(faraday_vault_contents::Msg::Press(
             faraday_vault_contents::Press::ItemBack,

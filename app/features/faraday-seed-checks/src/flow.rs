@@ -19,17 +19,21 @@ use crate::path::PathError;
 
 /// The cards of the flow, in order.
 pub mod step {
-    pub const SEED: u8 = 0;
-    pub const PASSPHRASE: u8 = 1;
-    pub const ACCOUNT: u8 = 2;
-    pub const RESULT: u8 = 3;
-    pub const COUNT: usize = 4;
+    /// Check a multisig setup's first card: the setup.
+    pub const SETUP: u8 = 0;
+    pub const SEED: u8 = 1;
+    pub const PASSPHRASE: u8 = 2;
+    pub const ACCOUNT: u8 = 3;
+    pub const RESULT: u8 = 4;
+    pub const COUNT: usize = 5;
 }
 
 /// The cards of the flow as the runner names them (03 §9): `step::` holds the same cards as
 /// numbers, which the flow keeps its open card in.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Check a multisig setup's card for the setup.
+    Setup,
     /// The card for the seed words.
     Seed,
     /// The card for the passphrase.
@@ -43,6 +47,7 @@ pub enum Step {
 impl Step {
     pub(crate) fn number(self) -> u8 {
         match self {
+            Step::Setup => step::SETUP,
             Step::Seed => step::SEED,
             Step::Passphrase => step::PASSPHRASE,
             Step::Account => step::ACCOUNT,
@@ -52,6 +57,7 @@ impl Step {
 
     pub(crate) fn of(k: u8) -> Step {
         match k {
+            step::SETUP => Step::Setup,
             step::SEED => Step::Seed,
             step::PASSPHRASE => Step::Passphrase,
             step::ACCOUNT => Step::Account,
@@ -64,6 +70,8 @@ impl Step {
 /// held here.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Answer {
+    /// The setup is read.
+    Setup,
     /// The words are taken, or the key is read.
     Words,
     /// The key is read, with or without a passphrase.
@@ -94,6 +102,14 @@ pub enum Problem {
     Keys(faraday_keys::Refusal),
     /// The path typed does not read.
     Path(PathError),
+    /// The setup is refused: the line why, which names nothing of it.
+    Setup(Text),
+}
+
+/// The setup Check a multisig setup's Setup card read from a code: public, the wallet it reads as.
+pub(crate) struct Setup {
+    /// The wallet it reads as.
+    pub(crate) policy: faraday_bip::policy::WalletPolicy,
 }
 
 /// One open flow.
@@ -101,8 +117,12 @@ pub struct Flow {
     /// A flow was begun and not yet ended: before that the page is not shown.
     pub(crate) begun: bool,
     pub(crate) open: u8,
-    /// The flow is Check a multisig setup's: only the Seed and Passphrase cards.
+    /// The flow is Check a multisig setup's: the Setup card, then the Seed and Passphrase cards.
     pub(crate) for_check: bool,
+    /// The setup read on the Setup card.
+    pub(crate) setup: Option<Setup>,
+    /// The Setup card's scan was asked for and its answer is waited for: taken once.
+    pub(crate) setup_scan: bool,
     pub(crate) ways: ways::State,
     /// The words are being typed.
     pub(crate) typing: bool,
@@ -139,8 +159,10 @@ impl Flow {
     pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
         Flow {
             begun: true,
-            open: step::SEED,
+            open: if for_check { step::SETUP } else { step::SEED },
             for_check,
+            setup: None,
+            setup_scan: false,
             ways: ways::State::new(on_keys),
             typing: false,
             scanning: false,
@@ -177,7 +199,21 @@ impl Flow {
         AtLock::at_lock(self);
     }
 
-    /// The cards the flow has, in order: Check a multisig setup's has the first two only.
+    /// The flow's first card: Check a multisig setup's Setup card, else the Seed card.
+    pub(crate) fn first(&self) -> u8 {
+        if self.for_check {
+            step::SETUP
+        } else {
+            step::SEED
+        }
+    }
+
+    /// The card open, within the flow's own cards.
+    pub(crate) fn open_card(&self) -> u8 {
+        self.open.clamp(self.first(), self.last())
+    }
+
+    /// The cards the flow has, in order: Check a multisig setup's ends at the Passphrase card.
     pub(crate) fn last(&self) -> u8 {
         if self.for_check {
             step::PASSPHRASE
@@ -189,6 +225,7 @@ impl Flow {
     /// Whether card `k` has its answer.
     pub(crate) fn answered(&self, k: u8) -> bool {
         match k {
+            step::SETUP => self.setup.is_some(),
             step::SEED => self.typed || self.facts.is_some(),
             step::PASSPHRASE => self.facts.is_some(),
             step::ACCOUNT => self.picked.is_some(),
@@ -199,7 +236,8 @@ impl Flow {
     /// Whether card `k` can be opened: the one before it is filled.
     pub(crate) fn reaches(&self, k: u8) -> bool {
         match k {
-            step::SEED => true,
+            step::SETUP => true,
+            step::SEED => !self.for_check || self.setup.is_some(),
             step::PASSPHRASE => self.answered(step::SEED),
             step::ACCOUNT => self.facts.is_some(),
             _ => self.made.is_some(),
@@ -255,6 +293,8 @@ impl AtLock for Flow {
         self.open = step::SEED;
         self.typing = false;
         self.scanning = false;
+        self.setup = None;
+        self.setup_scan = false;
         self.typed = false;
         self.adding = false;
         self.problem = None;

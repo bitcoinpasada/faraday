@@ -274,6 +274,7 @@ fn scan_label(opening: faraday_ways_in::Opening) -> &'static str {
         Opening::CheckSigner => s.keygen_scan_a_seedqr,
         Opening::SpendSign => s.step_scan_a_seedqr,
         Opening::RestoreSlot => s.restore_open_slot_scan,
+        Opening::MultisigSetup => s.mscheck_scan,
         // Convert's From has no scan of its own: a key is scanned in Add a key.
         Opening::ConvertFrom => s.entry_scan_a_seedqr,
     }

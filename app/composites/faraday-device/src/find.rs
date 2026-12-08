@@ -117,7 +117,7 @@ pub(crate) fn pressed(state: &mut State, press: SearchPress, cx: &Ctx<'_>) -> Ef
             Effects::none().out(Out::SettingsAt(at))
         }
         SearchPress::Word(at) => Effects::none().then(Msg::Guide(
-            faraday_guide_sheet::Msg::OpenWord(crate::update::home_place(), at),
+            faraday_guide_sheet::Msg::OpenWord(crate::update::home_place(&cx.view), at),
         )),
     }
 }

@@ -273,13 +273,62 @@ fn a_stick_dims_the_passphrase_button() {
     assert!(matches!(plain, Some(Offered::Yes(_))));
 }
 
-/// Invariant: Check a multisig setup's flow draws the Seed and Passphrase cards only: once the key is read the screen offers Done and no account, and Done leaves.
+/// A 2 of 2 setup of BIP 129's two signers' keys (`tools/vectors/bip129/`).
+const SETUP: &str = "wsh(sortedmulti(2,[1cf0bf7e/48'/0'/0'/2']xpub6FL8FhxNNUVnG64YurPd16AfGyvFLhh7S2uSsDqR3Qfcm6o9jtcMYwh6DvmcBF9qozxNQmTCVvWtxLpKTnhVLN3Pgnu2D3pAoXYFgVyd8Yz/0/*,[4fc1dd4a/48'/0'/0'/2']xpub6EebMbEps7ZcV3FYEnddRsvrFWDrt2tiPmCeM7pPXQEmphvq9ZfJ1LWFUDjf3vxCeBuPrfyGrMazWUsYsetrnHatQZVLJH7LsgCjtMqdzgj/0/*))";
+
+/// The Setup card's Scan pressed, which asks the scanner for a wallet, and `text` read by it.
+fn setup_scanned(s: &mut State, view: &TestView, text: &str) {
+    let found = drawn(s, view)
+        .controls
+        .into_iter()
+        .find(|(l, _)| l == EN.mscheck_scan)
+        .map(|(_, o)| o);
+    let Some(Offered::Yes(p)) = found else {
+        panic!("no Scan on the Setup card");
+    };
+    let fx = seen(<SeedChecks as Feature>::update(
+        s,
+        Msg::from(p),
+        &view.ctx(),
+    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Wallet)]));
+    let _ = seen(<SeedChecks as Feature>::update(
+        s,
+        Msg::Own(Own::Scanned {
+            words: SecretText::of(text),
+            passphrase: SecretText::new(),
+        }),
+        &view.ctx(),
+    ));
+}
+
+/// Invariant: A setup scanned on the Setup card that holds a private key is refused with its line and the Setup card stays open with nothing taken; a setup of several keys scanned is taken and the Seed card opens.
+/// Regression: A scanned private key went on to the Seed card as a setup, or a refused setup left its line nowhere.
+/// Owner: app
+#[test]
+fn a_scanned_setup_is_read_and_a_refused_one_draws_its_line() {
+    let view = TestView::device();
+    let mut s = begun(&view, true);
+    let private = format!(
+        "wsh(sortedmulti(1,{}))",
+        "xprv".to_owned() + &"9".repeat(120)
+    );
+    setup_scanned(&mut s, &view, &private);
+    assert_eq!(s.flow().map(|f| f.open), Some(step::SETUP));
+    assert_eq!(drawn(&s, &view).refused, [EN.mscheck_private]);
+    setup_scanned(&mut s, &view, SETUP);
+    assert_eq!(s.flow().map(|f| f.open), Some(step::SEED));
+    assert!(drawn(&s, &view).refused.is_empty());
+}
+
+/// Invariant: Check a multisig setup's flow draws the Setup card, then the Seed and Passphrase cards only: once the key is read the screen offers Done and no account, and Done leaves.
 /// Regression: The shorter flow shows the Account card, which its page never reads.
 /// Owner: app
 #[test]
 fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
     let view = TestView::device();
     let mut s = begun(&view, true);
+    setup_scanned(&mut s, &view, SETUP);
     assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
@@ -292,6 +341,92 @@ fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
     );
     assert!(tap(&mut s, &view, EN.seed_check_done));
     assert!(s.flow().is_none());
+}
+
+/// The Seed card's Scan pressed, which asks the scanner for a key, and `text` read by it.
+fn seed_scanned(s: &mut State, view: &TestView, text: &str) {
+    let found = drawn(s, view)
+        .controls
+        .into_iter()
+        .find(|(l, _)| l == EN.seed_check_scan)
+        .map(|(_, o)| o);
+    let Some(Offered::Yes(p)) = found else {
+        panic!("no Scan on the Seed card");
+    };
+    let fx = seen(<SeedChecks as Feature>::update(
+        s,
+        Msg::from(p),
+        &view.ctx(),
+    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Key)]));
+    let _ = seen(<SeedChecks as Feature>::update(
+        s,
+        Msg::Own(Own::Scanned {
+            words: SecretText::of(text),
+            passphrase: SecretText::new(),
+        }),
+        &view.ctx(),
+    ));
+}
+
+/// The line Your choices draws for the card answered by `a`.
+fn chosen(s: &State, view: &TestView, a: crate::Answer) -> String {
+    view.showing(|_, show| match ShowFlow::choice(s.inner(), &a, show).line {
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+    })
+}
+
+/// Invariant: A codex32 secret scanned on the Seed card is read as its master seed (BIP 93's first vector), skips the Passphrase card and opens the Account card, the Seed and Passphrase cards closed on the seed's fingerprint; a codex32 share scanned alone is refused with its line, the Seed card stays open and no key is held. In My seed makes my wallet and in Check a multisig setup.
+/// Regression: A codex32 string scanned here was read as seed words and refused, or a share alone was taken as a key.
+/// Owner: app
+#[test]
+fn a_scanned_codex32_secret_is_its_master_seed_and_a_share_alone_is_refused() {
+    // BIP 93's first test vector: the secret, and the master seed it carries.
+    const SECRET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+    const SEED: [u8; 16] = [
+        0x31, 0x8c, 0x63, 0x18, 0xc6, 0x31, 0x8c, 0x63, 0x18, 0xc6, 0x31, 0x8c, 0x63, 0x18, 0xc6,
+        0x31,
+    ];
+    // BIP 93's second vector: share A of a 2-of-n set, too few alone.
+    const SHARE: &str = "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM";
+    let view = TestView::device();
+    let fingerprint =
+        faraday_keys::identity::fingerprint_of_seed(faraday_app_test::test_compute(), &SEED)
+            .expect("a key");
+    let closed = format!("Fingerprint {fingerprint}");
+    for for_check in [false, true] {
+        let mut s = begun(&view, for_check);
+        if for_check {
+            setup_scanned(&mut s, &view, SETUP);
+        }
+        seed_scanned(&mut s, &view, SHARE);
+        assert_eq!(s.flow().map(|f| f.open), Some(step::SEED));
+        assert_eq!(
+            drawn(&s, &view).refused,
+            [format!("Not a valid seed: {}", EN.bip_codex32_share_count)]
+        );
+        assert!(s.flow().is_some_and(|f| f.keys.check_facts().is_none()));
+
+        seed_scanned(&mut s, &view, SECRET);
+        assert_eq!(
+            s.flow()
+                .and_then(|f| f.keys.check_facts())
+                .map(|x| x.fingerprint),
+            Some(fingerprint)
+        );
+        assert_eq!(
+            s.flow().map(|f| f.open_card()),
+            Some(if for_check {
+                step::PASSPHRASE
+            } else {
+                step::ACCOUNT
+            })
+        );
+        assert!(drawn(&s, &view).refused.is_empty());
+        assert_eq!(chosen(&s, &view, crate::Answer::Words), closed);
+        assert_eq!(chosen(&s, &view, crate::Answer::Key), closed);
+    }
 }
 
 /// Invariant: Scan a SeedQR asks for a scan once and its answer is read once: a second answer, or one with no ask waiting, changes nothing.
@@ -599,13 +734,16 @@ fn text_of(core: &serde_json::Value) -> String {
     core["phrase"].as_str().expect("phrase").to_owned()
 }
 
-/// Invariant: The Seed card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: Type the words and Scan a SeedQR, with no Other forms, on My seed makes my wallet and on Check a multisig setup alike.
-/// Regression: The Seed card draws a form whose entry is not built (codex32, Other forms), or its words and scan go back to buttons of its own.
+/// Invariant: The first card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: on My seed makes my wallet's Seed card Type the words and Scan a SeedQR, with no Other forms; on Check a multisig setup's Setup card its Scan alone where no file or wallet is a setup.
+/// Regression: The Seed card draws a form whose entry is not built (codex32, Other forms), its words and scan go back to buttons of its own, or the multisig check opens on the Seed card with no way to bring a setup.
 /// Owner: app
 #[test]
-fn the_seed_card_offers_its_openers_built_ways_and_nothing_else() {
+fn the_first_card_offers_its_openers_built_ways_and_nothing_else() {
     let view = TestView::device();
-    for for_check in [false, true] {
+    for (for_check, want) in [
+        (false, vec![EN.entry_type_the_words, EN.seed_check_scan]),
+        (true, vec![EN.mscheck_scan]),
+    ] {
         let s = begun(&view, for_check);
         let labels: Vec<String> = drawn(&s, &view)
             .controls
@@ -613,11 +751,7 @@ fn the_seed_card_offers_its_openers_built_ways_and_nothing_else() {
             .map(|(l, _)| l)
             .filter(|l| l != EN.seed_check_continue && !l.is_empty())
             .collect();
-        assert_eq!(
-            labels,
-            [EN.entry_type_the_words, EN.seed_check_scan],
-            "for_check {for_check}"
-        );
+        assert_eq!(labels, want, "for_check {for_check}");
         let card = view.showing(|view, show| {
             ShowFlow::card(s.inner(), view, show)
                 .0
