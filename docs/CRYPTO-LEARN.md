@@ -910,7 +910,7 @@ The page reads only what §11 lists; the hash rule above holds it.
 
 ## 12. The actions found in the code
 
-The manifest's 107 actions, each from its entry in `docs/crypto/actions.toml`
+The manifest's 108 actions, each from its entry in `docs/crypto/actions.toml`
 as the review of the generated text left them (2026-10-28): what it does, its roots (the functions
 the entry names, by module), and the `Screen` variants that offer it. The inventory finds 861 cryptographic functions under
 `core/` and `faraday/`, and every one is covered by an action or by one
@@ -924,6 +924,7 @@ an action with no screen is built and offered nowhere in the app.
 | words-read | Reads seed words typed, pasted or scanned, and checks their count and checksum. | `faraday_bip::bip39`: `Mnemonic::parse`, `Mnemonic::from_indices`, `Language::typed`, `Language::candidates_typed`, `Language::candidates_pinyin`, `Language::candidates_zhuyin`, `Language::word_readings`, `fold`; `faraday_keys::words`: `parse`; `faraday_bip::hangul`: `compose`; `faraday_bip::kana`: `compose` | Entry, Restore, Files, Family |
 | words-make | Turns 16 to 32 bytes of entropy into seed words, with the checksum bits BIP 39 adds. | `faraday_bip::bip39`: `Mnemonic::from_entropy` | KeyGen |
 | seed | Makes the 64-byte seed from words and a passphrase by PBKDF2-HMAC-SHA512, 2048 rounds, and adds the key it gives to the session. | `faraday_bip::bip39`: `Mnemonic::to_seed`, `Mnemonic::to_seed_unchecked`; `faraday_keys::session`: `Keys::add_words`, `Keys::add_words_with`, `Keys::add_mnemonic`, `Keys::add_with_passphrase`, `Keys::add_with_suffix` | Entry, KeyGen, Restore, VaultContents, Family |
+| electrum-seed | Reads Electrum's seed words and extension: the seed version says standard or segwit, and PBKDF2-HMAC-SHA512 under the salt "electrum" gives the seed of the key the session then holds. | `faraday_bip::electrum`: `seed_type`, `seed`; `faraday_keys::electrum`: `Keys::add_electrum`, `Keys::electrum_words`, `Keys::electrum_extension` | AddKey |
 | master | Makes a master key and its fingerprint from a seed or an extended private key, by BIP 32. | `faraday_bip::keys`: `MasterKey::from_seed`, `MasterKey::from_seed_bytes`, `MasterKey::from_xpriv`, `MasterKey::decode`, `MasterKey::from_chain_code_and_key`, `MasterKey::for_network`; `faraday_keys::session`: `Keys::add_seed`, `Keys::fingerprint_with`; `faraday_keys::identity`: `master_of`, `fingerprint`, `fingerprint_of_words`, `fingerprint_of_mnemonic`, `fingerprint_of_seed`, `master_id`, `identity`; `faraday_bip::xkey`: `decode_xpriv` | Entry, KeyGen, Restore, Files, VaultContents |
 | derive | Derives a child key and the extended public key of an account, by BIP 32 and the purposes of BIP 44, 49, 84 and 86. | `faraday_bip::keys`: `MasterKey::derive`, `MasterKey::xpub`, `MasterKey::account_xpub`, `DerivedKey::to_xpub`; `faraday_bip::account`: `AccountXpub::xpub`, `AccountXpub::path`, `AccountXpub::slip132_string`, `AccountXpub::descriptor`, `AccountXpub::chain_xpub`; `faraday_keys::operations`: `Keys::xpub_at`; `faraday_keys::identity`: `xpub_at`, `key_text_of_words`; `faraday_keys::session`: `Keys::key_text`; `faraday_keys::texts`: `key_text`, `single_account`, `account_at`; `faraday_core::explore`: `parse_path`, `implied_script`, `ExploreArea::path`, `ExploreArea::reading_now`, `ExploreArea::act`, `Faraday::explore_path`; `faraday_core::explore::addresses`: `account_of`; `faraday_core::create`: `account_of`, `path_spec`; `faraday_core::restore`: `Faraday::restore_refusal_typed`, `Faraday::restore_refusal_of`, `Faraday::restore_took` | Create, Explore, Wallets, Tools, Restore |
 | hold | Holds a key in memory blinded, on pinned pages and sealed under a session key. | `faraday_bip::keys`: `MasterKey::reblind`, `MasterKey::blinded`; `faraday_keys::session`: `Keys::blind_key`, `Keys::reblind`; `faraday_crypto::sealed`: `SessionKey::from_entropy`, `SessionKey::weak`, `SessionKey::rotate`, `SessionKey::derive`, `Sealed::seal`, `Sealed::with`, `Sealed::reseal`; `faraday_crypto::pinned`: `Pinned::new`, `Pinned::new_with`, `Pinned::drop`; `faraday_crypto::secret`: `Secret::drop` | Settings |
@@ -1094,7 +1095,7 @@ checked, or named for review.
 | `fuzz/`, `fuzz/faraday/` | Fuzz targets | Checked |
 | `core/faraday-selftest/src/lib.rs` | Its check names | Checked |
 | `app/composites/faraday-tools-area/src/catalog.rs` | The Tools tiles' standard tags | Checked |
-| `faraday/faraday-core/src/guide.rs` (on `main`) | Which pages each screen opens | Tested (§9.1), on `main` |
+| `app/features/faraday-guide-sheet` | Which pages each screen opens | Tested (§9.1), on `main` |
 | `docs/SECURITY-MODEL.md` | Where keys live, the vault's cryptography | Named for review |
 | `docs/INTEROP.md` | What is read and written, the refusals | Named for review |
 | `docs/VAULT.md`, `docs/CODEX32.md`, `docs/TOTP.md`, `docs/QR.md`, `docs/OWN-RANDOMNESS.md`, `docs/WALLETS.md` §3.3, `docs/SPEND-FROM-BACKUP.md` | Their constructions and refusals | Named for review |

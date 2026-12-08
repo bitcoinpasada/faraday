@@ -150,7 +150,16 @@ it.
   held by review.
 - **`lint-secrets`** (`tools/lint-secrets.sh`) finds a secret file by the types it names and refuses
   heap text in it (rule 3), on every domain, application, kit and runtime crate and the adapters
-  that hold secret state.
+  that hold secret state. The wiping text `Text` of `faraday_text` is no secret type: it carries
+  every shown string, so a file that names only it is not selected; a file that holds a secret and
+  names no secret type is listed in the script's NAMELESS, with why (the list only adds files to the
+  check). A line is not a hit when it is a comment, when it lies in the test module that closes the
+  file (`#[cfg(test)]` then `mod name {`, its closing brace the file's last non-blank line; a `mod
+  name;` line or a module in the middle switches nothing off), when its only heap text is
+  `Zeroizing<String>` or a capitalised variant's name such as `Item::String(` (not serde_json's
+  `Value::String(`), or when it says `// public text: <what>`, the one marker, and what the text or
+  the call makes is (a count, a name, a fingerprint, an address, a file path, bytes: never typed or
+  derived from a secret); a marker with no reason is a hit.
 - **No layer above the domain defines a type that holds a secret**: a feature holds one only in a
   `faraday-keys` type or a wiping type, and a message moves a secret type or carries a handle, never
   a copy (`docs/spec/01-layers.md` §8; `lint-secrets`; the compiler).

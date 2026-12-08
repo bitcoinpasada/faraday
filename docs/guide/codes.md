@@ -1,7 +1,6 @@
 # TOTP codes
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Codes`
 **Key:** codes
 **Words:** vault

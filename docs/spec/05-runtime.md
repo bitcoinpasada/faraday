@@ -413,8 +413,9 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    a step fade's source, emptied when that fade out ends or is cut short (04 V19, F337).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
    `Runtime::seen().kept` while it is read; `Painted::step_fade` begins, runs and ends it in `draw`
-   after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. **Open:** the page
-   turn's kept frames.
+   after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. The
+   page turn's and the theme change's kept frames (`Painted::turn`, `Painted::shade`) are
+   kept the same way and wiped with it.
 
 The frame keeps its hit targets, focus, pointer state and the kit's motion state (K5) until the
 next frame. No model or state holds any of them (V3).

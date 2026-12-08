@@ -1,7 +1,6 @@
 # Make a Faraday stick and a Pi card
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Which`, `Disks`, `Mode`, `Confirm`, `Writing`, `Done`
 **Key:** starter-stick
 

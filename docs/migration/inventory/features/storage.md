@@ -143,7 +143,7 @@ None.
 
 ## Doubts
 
-- c10f56835 (the Starter's stick writer reading the partition table with unaligned O_DIRECT reads, `faraday/shells/hub/src/writer.rs`) is about the Starter's stick writing, not this protocol; left out.
+- c10f56835 (the Starter's stick writer reading the partition table with unaligned O_DIRECT reads, faraday/shells/hub/src/writer.rs) is about the Starter's stick writing, not this protocol; left out.
 - 0cabd576c, 0b18f538c, 4832948a3 and 535390cc8 came with the stick shell's rows and are carried here.
 - b2c70ea9f's files were not inspected; only its message is carried.
 - Settled against the code at `d89dde5de`: not reachable. `send_piece` exists only in `faraday/faraday-storage/src/lib.rs` (`:1555`, the subtraction at `:1588`, as at `:1777`); writes are sent in pieces only for a `.kdbx` file longer than 16 MiB (`lib.rs:2191`), and every other write, an empty file included, goes in one request.

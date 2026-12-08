@@ -86,7 +86,11 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> boo
         return true;
     }
     core::str::from_utf8(bytes).is_err() && {
-        let lossy = String::from_utf8_lossy(bytes).replace('\u{FFFD}', " ");
+        let lossy = faraday_text::Text::replaced(
+            &faraday_text::Text::from_utf8_lossy(bytes),
+            "\u{FFFD}",
+            " ",
+        );
         exposure(classify(c, name, lossy.as_bytes())) == Exposure::Secret
     }
 }
@@ -156,7 +160,7 @@ fn suffixed(name: &str, n: u32) -> Text {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
     };
-    Text::of(&format!("{stem}-{n}{ext}"))
+    Text::of(&format!("{stem}-{n}{ext}")) // public text: a file name
 }
 
 /// Whether the file `v` is not named `taken`, in letters of either case.
@@ -176,7 +180,7 @@ fn free_name(list: &List, name: &str) -> Text {
     };
     let mut n: u32 = 2;
     loop {
-        let candidate = format!("{stem}-{n}{ext}");
+        let candidate = format!("{stem}-{n}{ext}"); // public text: a file name
         if list.named(&candidate).is_none() {
             return Text::of(&candidate);
         }

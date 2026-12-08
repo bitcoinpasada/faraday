@@ -1,7 +1,6 @@
 # Screens and devices that can record
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## A screen that records
 

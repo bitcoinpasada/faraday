@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Specified (F185, F186); on `main`, the PC's one build, the Pi's one build, the one Pi image for an HDMI screen and the 2.8-inch (its screen directories, overlays, boot script and kernel options) and the release's files and image list built
-**Open:** on next, the Pi's build and image recipes (`faraday-pi-bin`, `faraday-pi-image`) and the desktop and Starter builds that `build/builds.toml` marks built; each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** on next, the Pi image built from next and booted, and Faraday Demo for Windows built and tried (their recipes, `faraday-pi-bin`, `faraday-pi-image` and `faraday-windows-bin`, are there, and `build/builds.toml` marks both untried), and the Starter builds, which `build/builds.toml` marks planned; each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A person picks their hardware, and gets the one signed image built for
 it: one for the PC stick, and one for the Pi that finds its screen at
@@ -45,7 +45,7 @@ under `build/image/boards/`; there is no layer between the board and
 the panel. The root filesystem, the app and its checks are the same on
 both platforms.
 
-`just faraday-pi-image` builds the one Pi image into
+Main's `faraday-pi-image` recipe builds the one Pi image into
 `out/pi/faraday-pi3-any.img`, with the boot script that finds the
 screen (§3.4); `just faraday-stick-image` builds the stick's,
 `out/stick/faraday-x86_64-uefi.img`.
@@ -554,7 +554,7 @@ The PC's one build: the command line with
 ### 9.5 The release recipes
 
 The release recipes, `SHA256SUMS` lines and the image list (built:
-`just faraday-release-stage` stages every released image of
+main's `faraday-release-stage` recipe stages every released image of
 `build/builds.toml`, its boot partition's line and `IMAGES`, and
 refuses images of two builds; its second pass adds the Starters,
 built with `IMAGES`). Left: the
@@ -687,7 +687,7 @@ boot medium need, and nothing else (`check-kernel-config.sh`).
 Two devices are built from this directory, and they are the same image
 with different boards:
 
-| | `just faraday-pi-image` | `just faraday-stick-image` |
+| | main's `faraday-pi-image` | `just faraday-stick-image` |
 |---|---|---|
 | The machine | a Raspberry Pi with a 2.8" touch panel, or with an HDMI screen: one image, which finds the screen at boot | any laptop or PC with UEFI firmware |
 | The medium | a microSD card | a USB stick |
@@ -770,7 +770,7 @@ the tree holds a path.
 A directory under `boards/` with three fragments and a `board.conf`:
 
 - `board.conf` — `NAME`, the toolchain
-  `just faraday-pi-bin` builds the shell with (`RUST_TARGET`, `CC`, `CFLAGS`), and
+  main's `faraday-pi-bin` recipe builds the shell with (`RUST_TARGET`, `CC`, `CFLAGS`), and
   how the machine boots:
 
   | Key | Meaning |
@@ -855,13 +855,13 @@ gives its format: `panel.conf`, `probe.conf`, `touch.line` and
 `screens/order`; its kernel drivers are in the board's `linux.fragment`.
 
 Nothing in the shell binary is panel-specific, so a new panel needs no
-Rust. Bring it up with `just dev=1 faraday-pi-image`, read the probe lines on the panel
+Rust. Bring it up with main's `faraday-pi-image` recipe and `dev=1`, read the probe lines on the panel
 itself,
 and only then build the release image.
 
 ### 10.6 The dev variant
 
-The dev variant (`just dev=1 faraday-pi-image`, and the stick's) is
+The dev variant (main's `faraday-pi-image` with `dev=1`, and the stick's) is
 described in `docs/DEVELOPING.md` §6.2: what it adds, the boot report, how
 to collect a run and that it never goes on a card that signs anything. The
 file formats it writes are here.
@@ -948,7 +948,7 @@ clock, the undervoltage alarm where the kernel has the `rpi_volt` sensor
 | C library | musl, static only. BusyBox is the one package Buildroot builds for the target, so there is no shared library in the image at all |
 | Firmware | On a Pi, `rpi-firmware`, the `PI_X` variant, so `start_x.elf` and `fixup_x.dat` are on the card. On the stick, none: the machine's own firmware runs the kernel, and no blob of any kind is in the image |
 | Root filesystem | An initramfs (cpio) linked into the kernel image. BusyBox `init`, one shell, `mdev`, `setpriv`, `setuidgid`, `poweroff`, and `/usr/bin/faraday`; nothing that finds a filesystem by its label or UUID (`findfs`, `blkid`, `volume_id`). No `/lib/*.so` |
-| The binary | Built by `just faraday-pi-bin` in the pinned container `build/device/` with the board's toolchain, as a static executable, and installed by `package/faraday`. Buildroot never builds Rust |
+| The binary | Built by main's `faraday-pi-bin` recipe in the pinned container `build/device/` with the board's toolchain, as a static executable, and installed by `package/faraday`. Buildroot never builds Rust |
 | Overlays | The Pi's screens' overlays are merged at build time by Raspberry Pi's `ovmerge` (`utils`, at a pinned commit and sha256) from the pinned kernel's overlay sources, and compiled by Buildroot's `dtc`; the 2.8-inch's touch overlay is a source file in its screen's directory, compiled by the same `dtc`. `build.sh` builds that `dtc` first. Run on the panel with the pixel clock at 22 MHz: the wait held a measured 16.68 ms, and a run showed no tearing to the eye |
 
 ### 10.8 The kernel is the defconfig with its modules dropped
@@ -1000,7 +1000,7 @@ be settled by whichever ran last.
 
 `package/faraday` installs a file it did not build, so once Buildroot
 has stamped it installed it never copies it again: an image rebuilt after
-`just faraday-pi-bin` would carry the previous binary. `build.sh` therefore runs
+main's `faraday-pi-bin` would carry the previous binary. `build.sh` therefore runs
 `make faraday-reinstall` before every build, and `rpi-firmware-
 reinstall` with it, for the same reason — that package copies the assembled
 `config.txt` and `cmdline.txt` onto the boot partition. Both are a handful
@@ -1008,7 +1008,7 @@ of file copies; the rootfs and the kernel's initramfs re-link follow.
 
 After the build, `build.sh` checks that it worked: it pulls
 `usr/bin/faraday` out of the rootfs cpio and compares the bytes of
-its `.text` with the binary `just faraday-pi-bin` produced. The two files are not
+its `.text` with the binary main's `faraday-pi-bin` produced. The two files are not
 identical — Buildroot strips the installed copy — but the code must be. A
 stale binary fails the build.
 
@@ -1357,9 +1357,8 @@ desktop shell uses, so a webcam that works there works here.
 
 ### 10.20 Build it
 
-```
-just faraday-pi-image
-```
+Main's `faraday-pi-image` recipe builds it; `next` has no Pi recipe yet (the
+`**Open:**` line).
 
 It needs Docker (or `DOCKER=podman`). Rootless is what the recipe is written for:
 
@@ -1371,7 +1370,7 @@ Under rootless Docker, container root is your own user on the host, so
 everything the build writes into `out/pi/` belongs to you. With a system
 daemon the build works but leaves root-owned files behind.
 
-`just faraday-pi-image` runs `just faraday-pi-bin` first, then
+Main's `faraday-pi-image` runs its `faraday-pi-bin` first, then
 `run-build.sh`, which clones Buildroot at the pinned tag into
 `out/pi/buildroot`, builds the container image from the `Dockerfile`,
 and runs `build.sh` inside it, which merges the Buildroot fragments,

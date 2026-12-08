@@ -1,7 +1,6 @@
 # The kernel patches the images carry
 
 **Kind:** Reference
-**Status:** Built
 
 Every change the images make to their kernel's source, on every board. The
 patches are the files in each board's `linux-patches/`, applied in order by

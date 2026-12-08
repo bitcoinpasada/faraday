@@ -369,13 +369,13 @@ fn a_clear_reading_of_a_published_strip_is_what_was_written() {
             }
         }
     }
-    eprintln!(
-        "{clear} of {} strips read clearly ({unlisted} unlisted)",
-        strips.len()
-    );
     assert!(
         wrong.is_empty(),
         "a clear reading was not what was written: {wrong:?}"
     );
-    assert!(clear * 3 >= strips.len(), "only {clear} read clearly");
+    assert!(
+        clear * 3 >= strips.len(),
+        "only {clear} of {} strips read clearly ({unlisted} unlisted)",
+        strips.len()
+    );
 }

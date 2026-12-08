@@ -523,7 +523,8 @@ several keys that is not registered here is blocked: the Transaction
 card's warnings say "input 0 spends from a wallet of several keys that
 is not registered here; register the wallet to sign". Where the PSBT
 carries the cosigners' extended keys, **Register this wallet** under it
-opens a dialog that is the wallet confirmation sheet (F254): the shape
+opens the wallet confirmation sheet (F254) as the flow's card, in the
+Transaction card's place (on `main` a dialog over the page): the shape
 ("2 of 3, P2WSH, sorted"), **Name** (the PSBT's file name, "Savings
 Unsigned" for `savings-unsigned.psbt`), then each cosigner's
 fingerprint · path, its whole extended key in groups of four and "Yours"
@@ -533,9 +534,9 @@ hold is the one confirmation: it runs its checks and adds the wallet,
 with no second sheet, and the
 spend goes on from the same card, now signable; a wallet whose keys do
 not give the spend's addresses, or none of whose keys is a loaded key's
-own, stays unregistered and the dialog says which ("These keys do not
+own, stays unregistered and the sheet says which ("These keys do not
 give input 0's address", "None of these keys is yours"). The keys read as on any sheet: "Yours, can sign" or "Not checked", a press ticking one (`docs/WALLETS.md` §3.5). Where the spend
-cannot tell sorted keys from keys in the order listed, the dialog adds
+cannot tell sorted keys from keys in the order listed, the sheet adds
 "Most coordinators sort the keys" over **Sorted** (chosen) and **In
 this order**. Where the PSBT does
 not carry the keys, the card says "Load this wallet's descriptor to

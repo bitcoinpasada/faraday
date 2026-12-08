@@ -1,7 +1,6 @@
 # Starting another maker's computer from the stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Before you start
 

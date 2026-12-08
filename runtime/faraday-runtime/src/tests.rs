@@ -1967,6 +1967,80 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
     );
 }
 
+/// Invariant: A press within 16 units of a scrolled region's right edge takes its scrollbar: on the track it brings the thumb's middle to the press, on the thumb it keeps where the thumb was taken, the page follows the pointer until the lift, and a press elsewhere in the region does not take it.
+/// Regression: The grab strip has no caller, so a press at the edge pans or presses and the bar cannot be held; or the bar keeps following after the lift.
+/// Owner: runtime
+#[test]
+fn a_press_at_a_regions_right_edge_holds_the_scrollbar_until_the_lift() {
+    use port::event::TouchPhase::{Down, Move, Up};
+    use port::values::Point;
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    // On the track below the thumb: the content jumps well on, and the pointer at the top
+    // brings it back to the start.
+    touch(&mut runtime, Point { x: 195, y: 100 }, Down);
+    let (track, _) = region_state(&runtime);
+    assert!(track > 20.0, "a press on the track takes the bar: {track}");
+    touch(&mut runtime, Point { x: 195, y: 0 }, Move);
+    assert!(
+        region_state(&runtime).0 < 1.0,
+        "the page follows the pointer up"
+    );
+    touch(&mut runtime, Point { x: 195, y: 0 }, Up);
+    // On the thumb: it does not jump to the press, it moves by what the pointer moved.
+    touch(&mut runtime, Point { x: 195, y: 14 }, Down);
+    assert!(
+        region_state(&runtime).0 < 1.0,
+        "taken on the thumb where it is"
+    );
+    touch(&mut runtime, Point { x: 195, y: 24 }, Move);
+    let (thumb, _) = region_state(&runtime);
+    assert!(
+        thumb > 5.0 && thumb < track,
+        "moved with the pointer: {thumb}"
+    );
+    touch(&mut runtime, Point { x: 195, y: 24 }, Up);
+    touch(&mut runtime, Point { x: 195, y: 90 }, Move);
+    assert_eq!(
+        region_state(&runtime).0,
+        thumb,
+        "after the lift it follows no more"
+    );
+    // Not in the strip: a drag pans the content as before, the bar is not taken.
+    touch(&mut runtime, Point { x: 50, y: 150 }, Down);
+    touch(&mut runtime, Point { x: 50, y: 100 }, Move);
+    assert!(
+        region_state(&runtime).0 > thumb,
+        "a drag in the content pans it"
+    );
+}
+
+/// Invariant: The scrollbar of a region shows in full while the pointer is over its right edge and is gone again when the pointer leaves, though the content never moved.
+/// Regression: The bar is drawn only after a scroll, so a person cannot see where to take it.
+/// Owner: runtime
+#[test]
+fn the_bar_shows_while_the_pointer_is_over_the_regions_right_edge() {
+    use port::values::Point;
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    let rest = pixels(&mut runtime);
+    runtime.event(Event::Input(port::event::Input::Hover(Some(Point {
+        x: 195,
+        y: 100,
+    }))));
+    let over = pixels(&mut runtime);
+    assert_ne!(over, rest, "the bar is drawn");
+    runtime.event(Event::Input(port::event::Input::Hover(Some(Point {
+        x: 50,
+        y: 100,
+    }))));
+    assert_eq!(
+        pixels(&mut runtime),
+        rest,
+        "and gone when the pointer leaves"
+    );
+}
+
 /// A control drawn smaller than a touch, so its target grows past it.
 fn draw_small_press(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
@@ -2958,6 +3032,14 @@ thread_local! {
 fn draw_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     let turned = TURNED.get();
     ui.set_page(if turned { REGION } else { PAGE });
+    ui.fill(
+        0.0,
+        300.0,
+        100.0,
+        100.0,
+        0.0,
+        faraday_tokens::palette::Role::Surface.paint(),
+    );
     let x = if turned { 160.0 } else { 20.0 };
     ui.shadow(x, 20.0, 120.0, 200.0, 8.0, 4);
     if TURN_SECRET.get() & (1 << u32::from(turned)) != 0 {
@@ -3018,6 +3100,52 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     let at_once = pixels(&mut runtime);
     assert_eq!(at_once, new, "the new page at once");
     assert_eq!(kept_secret(&runtime), (0, 0));
+}
+
+/// Dark mode set on the runtime's settings.
+fn go_dark(runtime: &mut Runtime<Device>) {
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .dark = true;
+}
+
+/// Invariant: A change of mode cross-fades the whole frame from a copy of the one before over 350 ms: the frame at the change is the old one, the frame part way is neither, the screen asks frames until the end and then draws the new look whole and keeps no copy; under Off the new look is there at once; from a frame that showed a secret it is there at once and nothing is copied.
+/// Regression: A change of theme jumps in though motion is on; the faded copy is kept after the fade; a secret frame is copied to blend from; or Off still fades.
+/// Owner: runtime
+#[test]
+fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
+    let mut runtime = on_a_page(0, None);
+    let old = pixels(&mut runtime);
+    go_dark(&mut runtime);
+    at(&mut runtime, 2_000);
+    assert_eq!(pixels(&mut runtime), old, "the old look at the change");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
+    at(&mut runtime, 2_150);
+    let mid = pixels(&mut runtime);
+    at(&mut runtime, 2_400);
+    let new = pixels(&mut runtime);
+    assert_ne!(mid, old);
+    assert_ne!(mid, new);
+    assert_ne!(new, old);
+    assert!(runtime.frame.shade.is_none(), "no copy past the fade");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
+
+    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    go_dark(&mut runtime);
+    at(&mut runtime, 2_000);
+    assert_eq!(pixels(&mut runtime), new, "at once under Off");
+    assert!(runtime.frame.shade.is_none());
+
+    let mut runtime = on_a_page(1, None);
+    go_dark(&mut runtime);
+    at(&mut runtime, 2_000);
+    assert!(runtime.frame.shade.is_none(), "no copy of a secret frame");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
 }
 
 /// Invariant: No copy is kept of a page that showed a secret: a change of page from it shows the new page at once; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.

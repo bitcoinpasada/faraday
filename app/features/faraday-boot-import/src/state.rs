@@ -289,7 +289,7 @@ impl Import {
 
     /// Adds the words of a seed a picture held, under a name no item has.
     pub(crate) fn push_words(&mut self, picture: &str, from: u32, words: Bytes) {
-        let name = format!("{}-words.txt", stem(picture));
+        let name = format!("{}-words.txt", stem(picture)); // public text: a file name
         let taken: Vec<&str> = self.items.iter().map(|h| h.name.as_str()).collect();
         let name = Text::of(&free_name(&taken, &name));
         self.items.push(Held {

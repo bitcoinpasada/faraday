@@ -52,6 +52,7 @@ const NAMED: &[&str] = &[
 /// - guide construction.rs `Item`: a paragraph or a table of the guide's text
 /// - handwriting order.rs `Item`: a word box and the line number read beside it
 /// - vault-contents msg.rs `Secret`: which secret of a record an eye is on, a tag that holds no byte
+/// - codec pieces.rs `Key`: one key of a wallet piece, a fingerprint, a derivation and an extended public key
 const NAMED_OK: &[(&str, &str)] = &[
     ("core/faraday-bip/src/slip132.rs", "Key"),
     ("kit/faraday-draw/src/fonts.rs", "Key"),
@@ -63,6 +64,7 @@ const NAMED_OK: &[(&str, &str)] = &[
     ("core/faraday-guide/src/construction.rs", "Item"),
     ("core/faraday-handwriting/src/order.rs", "Item"),
     ("app/owners/faraday-vault-contents/src/msg.rs", "Secret"),
+    ("core/faraday-codec/src/pieces.rs", "Key"),
 ];
 
 /// The types that keep a derive: file, type, the derives it excepts
@@ -178,6 +180,18 @@ const KEPT: &[(&str, &str, &str, &str)] = &[
         "Review",
         "Clone,Copy",
         "for it is Copy: it borrows the PSBT under review, its inspection and the files, and holds no copy of any",
+    ),
+    (
+        "app/features/faraday-lightning/src/msg.rs",
+        "Press",
+        "Clone,PartialEq",
+        "holds PressOf<LightningFlow>, which of the flow's controls was pressed: a tag that holds no byte of the node key or its words",
+    ),
+    (
+        "app/features/faraday-lightning/src/msg.rs",
+        "LightningPress",
+        "Clone,PartialEq",
+        "holds Press-kind tags and Typed, one key in flight whose own derives are Clone, Copy and PartialEq and whose Debug shows nothing; the words and passphrase are held by the text and pass fields",
     ),
     (
         "core/faraday-vault/src/qr.rs",

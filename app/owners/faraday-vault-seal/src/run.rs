@@ -525,30 +525,33 @@ pub(crate) fn uuid_bytes_from(answer: &[u8], n: usize) -> Zeroizing<Vec<u8>> {
 /// the Inbox, else the first `name-2.kdbx` beside it that is free. Never over a file: `main`
 /// replaces an earlier copy of the same vault, which a `FileView` cannot say it is (no digest).
 pub(crate) fn free_name(cx: &Ctx<'_>, name: &str) -> Text {
-    let taken: Vec<String> = cx
+    let taken: Vec<String> = cx // public text: vault and place names
         .view
         .session
         .outbox()
         .iter()
         .chain(cx.view.session.inbox())
-        .map(|f| f.name.as_str().to_ascii_lowercase())
+        .map(|f| f.name.as_str().to_ascii_lowercase()) // public text: vault and place names
         .collect();
     free_among(&taken, name)
 }
 
 /// `name`, or the first `name-2.kdbx` beside it, that is not among `taken` (lower case).
-pub(crate) fn free_among(taken: &[String], name: &str) -> Text {
-    if !taken.iter().any(|t| *t == name.to_ascii_lowercase()) {
+pub(crate) fn free_among(
+    taken: &[String], // public text: the vault file names already in the place
+    name: &str,
+) -> Text {
+    if !taken.iter().any(|t| t.eq_ignore_ascii_case(name)) {
         return Text::of(name);
     }
     let (stem, ext) = match name.rsplit_once('.') {
-        Some((stem, ext)) => (stem, format!(".{ext}")),
-        None => (name, String::new()),
+        Some((stem, ext)) => (stem, format!(".{ext}")), // public text: a file name's extension
+        None => (name, String::new()),                  // public text: no extension
     };
     let mut k = 2u32;
     loop {
-        let candidate = format!("{stem}-{k}{ext}");
-        if !taken.iter().any(|t| *t == candidate.to_ascii_lowercase()) {
+        let candidate = format!("{stem}-{k}{ext}"); // public text: the vault file name with its number
+        if !taken.iter().any(|t| t.eq_ignore_ascii_case(&candidate)) {
             return Text::of(&candidate);
         }
         k += 1;
