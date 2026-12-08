@@ -6,7 +6,7 @@ use faraday_organisms::{
     ButtonModel, FieldModel, Offered, RevealForm, RowModel, Shown, StepperModel, Style,
 };
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::state::To;
@@ -39,17 +39,6 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 impl Worded for Toast {
-    fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
-        match self {
-            Toast::KeyAdded(fp) => Some(faraday_bip::keys::Fingerprint(*fp)),
-            Toast::NoVault
-            | Toast::Refused(..)
-            | Toast::Short(..)
-            | Toast::InVault(..)
-            | Toast::NotAdded(_) => None,
-        }
-    }
-
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
@@ -71,10 +60,6 @@ impl Worded for Toast {
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
-            Toast::KeyAdded(fp) => Line::Filled(Text::fill(
-                s.bip85_key_added,
-                &[&fp_text(faraday_bip::keys::Fingerprint(*fp))],
-            )),
             Toast::NotAdded(why) => Line::Filled(match why {
                 faraday_keys::Refusal::Duplicate(fp) => Text::fill(
                     s.wallet_is_already_loaded,
@@ -238,41 +223,6 @@ impl Bip85 {
     }
 
     fn value_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
-        if let Some(to) = self.asking {
-            let parent = self.key.map(|f| fp_text(faraday_bip::keys::Fingerprint(f)));
-            let line = Text::fill(
-                match to {
-                    To::Vault => s.bip85_record_vault,
-                    To::Load => s.bip85_record_load,
-                },
-                &[
-                    &Text::num(u64::from(self.index().unwrap_or(0))),
-                    &parent.unwrap_or_default(),
-                ],
-            );
-            return vec![
-                Block::Headline(Shown::plain(s.bip85_record_head)),
-                Block::Heading(Shown::made(line)),
-                Block::Buttons(vec![
-                    button(
-                        self,
-                        view,
-                        Shown::plain(s.bip85_record_no),
-                        Style::Tonal,
-                        Press::Record(false),
-                        false,
-                    ),
-                    button(
-                        self,
-                        view,
-                        Shown::plain(s.bip85_record_yes),
-                        Style::Tonal,
-                        Press::Record(true),
-                        false,
-                    ),
-                ]),
-            ];
-        }
         // The value stands in its field with the eye at its end (FLOWS), through the reveal part.
         let eye = button(
             self,
@@ -293,16 +243,60 @@ impl Bip85 {
                 hide: Shown::plain(s.bip85_hide),
             },
         );
-        let mut buttons = vec![button(
+        let mut blocks = vec![
+            Block::Fact {
+                label: Shown::plain(s.bip85_path),
+                value: Shown::made(self.path()),
+                mono: true,
+            },
+            value,
+        ];
+        let mut buttons = Vec::new();
+        // Loaded as a key: the card says so and offers what the key is for.
+        if let Some(fp) = self.loaded {
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.bip85_key_added,
+                &[&fp_text(faraday_bip::keys::Fingerprint(fp))],
+            ))));
+            buttons.push(button(
+                self,
+                view,
+                Shown::plain(s.keygen_result_wallet),
+                Style::Filled,
+                Press::Wallet,
+                false,
+            ));
+            buttons.push(button(
+                self,
+                view,
+                Shown::plain(s.explore_explore),
+                Style::Tonal,
+                Press::Explore,
+                false,
+            ));
+        }
+        // Into the open vault: with none open, Save says why and the way to make or unlock one
+        // stands beside it.
+        buttons.push(button(
             self,
             view,
             self.save_label(view, s),
             Style::Filled,
             Press::Save,
             false,
-        )];
-        // Only child words load as a key.
-        if self.app == App::Words {
+        ));
+        if view.vaults.current().is_none() {
+            buttons.push(button(
+                self,
+                view,
+                Shown::made(vault_way(view, s)),
+                Style::Tonal,
+                Press::Vault,
+                false,
+            ));
+        }
+        // Only child words load as a key, and only once.
+        if self.app == App::Words && self.loaded.is_none() {
             buttons.push(button(
                 self,
                 view,
@@ -315,25 +309,69 @@ impl Bip85 {
         buttons.push(button(
             self,
             view,
+            Shown::plain(s.bip85_out_unprotected),
+            Style::Text,
+            Press::File,
+            false,
+        ));
+        buttons.push(button(
+            self,
+            view,
             Shown::plain(s.bip85_another),
             Style::Tonal,
             Press::Another,
             false,
         ));
-        vec![
-            Block::Fact {
-                label: Shown::plain(s.bip85_path),
-                value: Shown::made(self.path()),
-                mono: true,
-            },
-            value,
-            Block::Buttons(buttons),
-        ]
+        blocks.push(Block::Buttons(buttons));
+        blocks
+    }
+}
+
+/// The way to a vault where none is open (`main`'s `vault_way`): unlock the one vault in Files,
+/// by its name; with several, unlock one; with none, make one.
+fn vault_way(view: &View<'_>, s: &'static Strings) -> Text {
+    let mut files = view
+        .session
+        .inbox()
+        .iter()
+        .chain(view.session.outbox())
+        .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault);
+    match (files.next(), files.next()) {
+        (None, _) => Text::of(s.vaults_make_a_vault),
+        (Some(one), None) => Text::fill(s.vaults_unlock, &[&one.name]),
+        (Some(_), Some(_)) => Text::of(s.vaults_unlock_way),
     }
 }
 
 impl ShowFlow for Bip85 {
     type Press = Press;
+
+    /// "Record it as a child seed?" (F166): child words wait on it before they go into the vault
+    /// or load as a key; Don't record and Record stand alike.
+    fn question(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Question<Press>> {
+        let s = show.strings();
+        let to = self.asking?;
+        let parent = self.key.map(|f| fp_text(faraday_bip::keys::Fingerprint(f)));
+        let line = Text::fill(
+            match to {
+                To::Vault => s.bip85_record_vault,
+                To::Load => s.bip85_record_load,
+            },
+            &[
+                &Text::num(u64::from(self.index().unwrap_or(0))),
+                &parent.unwrap_or_default(),
+            ],
+        );
+        Some(Question {
+            head: s.bip85_record_head,
+            line,
+            answers: vec![
+                (s.bip85_record_no, Press::Record(false)),
+                (s.bip85_record_yes, Press::Record(true)),
+            ],
+            close: Press::Unask,
+        })
+    }
 
     fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         show.strings().bip85_continue

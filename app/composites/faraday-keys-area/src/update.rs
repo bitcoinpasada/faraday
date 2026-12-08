@@ -526,13 +526,17 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the BIP-85 flow asks of the composite: its ending, scan and reveal go up.
+/// What the BIP-85 flow asks of the composite: its ending, scan, reveal, secret and the tools it
+/// opens go up.
 fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
     use faraday_bip85::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Bip85, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Bip85, gate))),
+        B::Secret(secret) => Route::Up(Out::Secret(secret)),
+        B::Go(tool) => Route::Up(Out::Go(tool)),
+        B::Explore(place) => Route::Up(Out::Explore(place)),
     }
 }
 

@@ -111,6 +111,9 @@ pub struct Bip85 {
     /// Child words wait at "Record it as a child seed?", to go where this says.
     #[lock(public)]
     pub(crate) asking: Option<To>,
+    /// The child words were loaded as this key: the Value card ends on what the key is for.
+    #[lock(public)]
+    pub(crate) loaded: Option<[u8; 4]>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -129,6 +132,7 @@ impl Bip85 {
             ticket: 0,
             reveal: Reveal::new(0),
             asking: None,
+            loaded: None,
         }
     }
 

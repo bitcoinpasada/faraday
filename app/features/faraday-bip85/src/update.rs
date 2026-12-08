@@ -7,7 +7,7 @@ use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
-    Steps, View,
+    Steps, Tool, View,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -84,8 +84,6 @@ pub enum Toast {
     Short(u32, Option<u32>),
     /// The value is in the vault, under the title of this application, key and index.
     InVault(App, Option<[u8; 4]>, u32),
-    /// The child is a key of the session now, by its fingerprint.
-    KeyAdded([u8; 4]),
     /// The session refused the child as a key.
     NotAdded(faraday_keys::Refusal),
 }
@@ -107,6 +105,7 @@ impl Bip85 {
         self.child = Child::Hidden;
         self.reveal.forget();
         self.asking = None;
+        self.loaded = None;
         self.ticket = self.ticket.wrapping_add(1);
     }
 
@@ -122,7 +121,7 @@ impl Bip85 {
     }
 
     /// Costs what `faraday_keys::bip85::child` costs. The value, through the key boundary.
-    fn derive(&self, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Text>> {
+    pub(crate) fn derive(&self, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Text>> {
         if cx.view.mode.practice {
             return None;
         }
@@ -274,12 +273,43 @@ impl Bip85 {
             Press::Load => {
                 if self.at == Step::Value
                     && self.app == App::Words
+                    && self.loaded.is_none()
                     && self.derive_possible()
                     && self.child_of().is_some()
                 {
                     self.asking = Some(To::Load);
                 }
             }
+            Press::Unask => self.asking = None,
+            Press::File => {
+                if self.at == Step::Value
+                    && let Some(out) = self.secret_out(cx)
+                {
+                    return FlowFx::<Bip85>::none().out(Out::Secret(Box::new(out)));
+                }
+            }
+            // What the key just loaded is for: a wallet made with it, or its addresses.
+            Press::Wallet if self.loaded.is_some() => {
+                return FlowFx::<Bip85>::none().out(Out::Go(Tool::CreateWallet));
+            }
+            Press::Explore => {
+                let keys = cx.view.session.keys();
+                if let Some(place) = self
+                    .loaded
+                    .and_then(|fp| keys.position_of(fp))
+                    .and_then(|i| u8::try_from(i).ok())
+                {
+                    return FlowFx::<Bip85>::none()
+                        .out(Out::Explore(place))
+                        .out(Out::Go(Tool::Explore));
+                }
+            }
+            // No vault open: the vaults page, to make one or unlock one; the flow keeps its
+            // choices for the way back.
+            Press::Vault if cx.view.vaults.current().is_none() => {
+                return FlowFx::<Bip85>::none().out(Out::Go(Tool::Vaults));
+            }
+            Press::Wallet | Press::Vault => {}
         }
         FlowFx::<Bip85>::none()
     }
@@ -451,6 +481,10 @@ impl StepFlow for Bip85 {
     }
 
     fn back(&mut self) -> Back {
+        // Back over "Record it as a child seed?" puts the question away and stays.
+        if self.asking.take().is_some() {
+            return Back::Stepped;
+        }
         match self.at.place().checked_sub(1).and_then(|i| ORDER.get(i)) {
             Some(prev) => {
                 self.at = *prev;
@@ -517,10 +551,11 @@ impl StepFlow for Bip85 {
                     return FlowFx::<Bip85>::none();
                 }
                 match done {
-                    Ok(key) => match cx.view.session.key(key) {
-                        Some(k) => FlowFx::<Bip85>::none().note(Toast::KeyAdded(k.fingerprint.0)),
-                        None => FlowFx::<Bip85>::none(),
-                    },
+                    // The Value card says so and offers what the key is for.
+                    Ok(key) => {
+                        self.loaded = cx.view.session.key(key).map(|k| k.fingerprint.0);
+                        FlowFx::<Bip85>::none()
+                    }
                     Err(why) => FlowFx::<Bip85>::none().note(Toast::NotAdded(why)),
                 }
             }
@@ -553,6 +588,7 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Save) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Save) if view.vaults.current().is_none() => Some(Refusal::NoVault),
             Own::Press(Press::Load) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(Press::File) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Load)
                 if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) =>
             {

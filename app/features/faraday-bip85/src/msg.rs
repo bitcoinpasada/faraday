@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, SecretOut, Tool};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
@@ -35,6 +35,14 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// The value, offered to the Secret out sheet: moved, never copied. Withheld: it is the
+    /// secret.
+    #[withheld]
+    Secret(Box<SecretOut>),
+    /// Open a tool's page: Make a wallet, Explore, or the vaults to make or unlock one.
+    Go(Tool),
+    /// Explore the loaded key at this place (sent before `Go(Tool::Explore)`).
+    Explore(u8),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -64,6 +72,16 @@ pub enum Press {
     Record(bool),
     /// Start again on the same key.
     Another,
+    /// Save the value as a file, through the Secret out sheet.
+    File,
+    /// "Record it as a child seed?" put away unanswered: nothing goes anywhere.
+    Unask,
+    /// Make a wallet, after the child words were loaded as a key.
+    Wallet,
+    /// Explore the key the child words were loaded as.
+    Explore,
+    /// No vault is open: make one, or unlock one in Files.
+    Vault,
 }
 
 impl core::convert::From<Press> for Own {
