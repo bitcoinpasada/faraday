@@ -36,7 +36,9 @@ impl Feature for Transfer {
                 Effects::none()
             }
             Msg::Press(Press::OpenFolder) => {
-                Effects::none().ask(Open(Openable::Downloads), (), |(), r| Msg::Opened(r.is_ok()))
+                Effects::none().ask(Open(Openable::Downloads), (), |(), r| {
+                    Msg::Opened(r.is_ok())
+                })
             }
             // The field's presses reach `update` as the field's own messages (`From<Press>`).
             Msg::Press(Press::Field(_) | Press::Typing(_)) | Msg::Opened(_) => Effects::none(),

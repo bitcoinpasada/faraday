@@ -1,8 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, FieldEdit, FieldModel, FlowText, KeyFn, Offered, QrModel, Role, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, QrModel, Role,
+    RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer};
 use faraday_qr::envelope::MAX_FILE;
@@ -61,7 +61,10 @@ fn kind_name(s: &Strings, k: Kind) -> Text {
         Kind::Wallet => s.read_wallet,
     };
     let mut c = name.chars();
-    let first: String = c.next().map(|f| f.to_lowercase().collect()).unwrap_or_default();
+    let first: String = c
+        .next()
+        .map(|f| f.to_lowercase().collect())
+        .unwrap_or_default();
     Text::of(&format!("{first}{}", c.as_str()))
 }
 
@@ -73,7 +76,10 @@ fn check_line(s: &Strings, check: Check) -> Option<Text> {
             s.transfer_text_too_long,
             &[size_text(s, MAX_TEXT as u64).as_str()],
         )),
-        Check::Secret(k) => Some(Text::fill(s.transfer_text_secret, &[kind_name(s, k).as_str()])),
+        Check::Secret(k) => Some(Text::fill(
+            s.transfer_text_secret,
+            &[kind_name(s, k).as_str()],
+        )),
         Check::Inside(k) => Some(Text::fill(
             s.transfer_text_maybe_secret,
             &[kind_name(s, k).as_str()],
@@ -83,11 +89,12 @@ fn check_line(s: &Strings, check: Check) -> Option<Text> {
     }
 }
 
-fn line<'s>(text: Shown<'s>) -> Block<'s, Press> {
-    Block::Para(FlowText {
-        runs: vec![(text, false)],
-        role: BODY_M,
-    })
+fn fact<'s>(label: &'static str, value: Shown<'s>) -> Block<'s, Press> {
+    Block::Fact {
+        label: Shown::plain(label),
+        value,
+        mono: false,
+    }
 }
 
 fn button<'s>(
@@ -109,12 +116,7 @@ fn button<'s>(
 /// Send: the files of the computer's Downloads folder with their sizes, one over what Transfer
 /// sends marked so, and Open folder where the computer opens one. A file's codes are not built,
 /// so a row takes no press.
-fn send<'s>(
-    state: &State,
-    view: &View<'s>,
-    s: &'static Strings,
-    b: &mut Vec<Block<'s, Press>>,
-) {
+fn send<'s>(state: &State, view: &View<'s>, s: &'static Strings, b: &mut Vec<Block<'s, Press>>) {
     b.push(Block::Heading(Shown::plain(s.transfer_send)));
     let files = view.facts.downloads.as_ref().map(|d| d.files.as_slice());
     match files {
@@ -140,7 +142,7 @@ fn send<'s>(
                 })
                 .collect(),
         )),
-        _ => b.push(line(Shown::plain(s.transfer_no_files))),
+        _ => b.push(fact(s.transfer_send, Shown::plain(s.transfer_no_files))),
     }
     if view.facts.abilities.opens {
         b.push(Block::Buttons(vec![button(
@@ -165,9 +167,8 @@ fn send_text<'s>(
     let read = state.text().read(0);
     let edit = read.window_edit();
     b.push(Block::Field(FieldModel {
-        keys: KeyFn::new(Press::Typing).placed(|p| {
-            Press::Field(faraday_text_field::Press::placed(p.to, p.double, p.drag))
-        }),
+        keys: KeyFn::new(Press::Typing)
+            .placed(|p| Press::Field(faraday_text_field::Press::placed(p.to, p.double, p.drag))),
         edit: Some(FieldEdit {
             first: read.first(),
             caret: edit.caret,
@@ -183,16 +184,31 @@ fn send_text<'s>(
         let typed = state.text().secret().as_str();
         let chars = typed.chars().count().to_string();
         let size = size_text(s, typed.len() as u64);
-        b.push(line(Shown::made(Text::fill(
-            s.transfer_text_count,
-            &[chars.as_str(), size.as_str()],
-        ))));
+        b.push(fact(
+            s.transfer_text_label,
+            Shown::made(Text::fill(
+                s.transfer_text_count,
+                &[chars.as_str(), size.as_str()],
+            )),
+        ));
     }
     let shown = state.code().is_some();
     b.push(Block::Buttons(vec![
-        button(state, view, s.transfer_text_clear, Style::Outlined, Press::Clear),
+        button(
+            state,
+            view,
+            s.transfer_text_clear,
+            Style::Outlined,
+            Press::Clear,
+        ),
         if shown {
-            button(state, view, s.transfer_text_hide, Style::Outlined, Press::Hide)
+            button(
+                state,
+                view,
+                s.transfer_text_hide,
+                Style::Outlined,
+                Press::Hide,
+            )
         } else {
             button(
                 state,
@@ -208,7 +224,10 @@ fn send_text<'s>(
         },
     ]));
     if state.unfit() {
-        b.push(line(Shown::plain(s.transfer_text_unfit)));
+        b.push(Block::Lost(CautionModel {
+            text: Shown::plain(s.transfer_text_unfit),
+            size: CautionSize::Body,
+        }));
     }
     if let Some(code) = state.code() {
         b.push(Block::Code(QrModel {
