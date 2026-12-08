@@ -113,6 +113,7 @@ The sheets drawn over screens (lock, power, idle, devices, scan, QR, new input, 
   - The seed word grid is 4 columns wide, 2 on compact (`:~2252-2288`).
 - Since the history fixes: every sheet opens at its top each time it opens, on wide and compact layouts.
 - Literals in screens/parts.rs: "-" and "+" on the offset steppers (parts.rs:1648, 1672), "UTC" before an offset on the zone button and the stepper value (parts.rs:1621, 1652), and the six-dot mask for a masked entry value (parts.rs:1114, 1342, 1344). The strings lint (tools/lint-strings.sh) allows them.
+- Bound: the word strip offers at most 20 candidates; a QR copied by hand is version 1 to 40 (21 to 177 squares a side).
 
 ## Domain calls
 
@@ -135,6 +136,6 @@ None.
 ## Doubts
 
 - Stale doc: the `lock_ask_sheet` doc sits above `qr_speed_labels` (`faraday/faraday-core/src/screens/sheets.rs:~594-598`).
-- `EntryCandidate(n as u8)` would truncate past 255 candidates (`faraday/faraday-core/src/screens/parts.rs:~1456`); arithmetic at `faraday/faraday-core/src/screens/parts.rs:~1935, ~1993` is unchecked but out of reach for QR sizes.
+- Settled against the code at `d89dde5de`: not reachable. The word strip offers at most 20 candidates, 8 on a spelled list (`faraday/faraday-core/src/word_entry.rs:125-131`, `:592`), so `EntryCandidate(n as u8)` (`faraday/faraday-core/src/screens/parts.rs:1456`) never truncates. QR sides are 21 to 177 (`core/faraday-codec/src/qr.rs:113`, `:234`), so the copy grid's subtractions and letters (`parts.rs:1935`, `:1991`, `:1993`, `:2138`) neither underflow nor overflow.
 - `QR_PARTS[1]` is the default part size (`faraday/faraday-core/src/screens/sheets.rs:~1340`), a magic index.
 - c7f92d46c is mostly a Secure Boot change; only the sheet-scroll part is a fix of this feature.
