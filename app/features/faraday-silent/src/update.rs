@@ -189,12 +189,9 @@ impl Silent {
         let record = if n.is_empty() || d.is_empty() {
             None
         } else {
-            dns_record(n, d, address.as_str()).ok().map(|r| {
-                (
-                    Text::fill(faraday_strings::EN.silent_dns_reads_as, &[n, d]),
-                    Text::of(r.as_str()),
-                )
-            })
+            dns_record(n, d, address.as_str())
+                .ok()
+                .map(|r| (Text::of(n), Text::of(d), Text::of(r.as_str())))
         };
         Dns {
             name_bad,

@@ -360,9 +360,12 @@ impl Silent {
                 }),
             }));
         }
-        if let Some((human, record)) = &shown.dns.record {
+        if let Some((name, domain, record)) = &shown.dns.record {
             blocks.push(Block::Fact {
-                label: Said::made(human.clone()),
+                label: Said::made(Text::fill(
+                    s.silent_dns_reads_as,
+                    &[name.as_str(), domain.as_str()],
+                )),
                 value: Said::plain(""),
                 mono: false,
             });

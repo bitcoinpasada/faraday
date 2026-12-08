@@ -99,7 +99,7 @@ fn the_descriptor_out_opens_the_secret_sheet() {
     );
 }
 
-/// Invariant: A key waiting for its backup gives no sp() descriptor: its press opens no Secret out sheet and the page says why, as Scan key out beside it does; a backed-up key's press opens the sheet.
+/// Invariant: A key waiting for its backup gives no sp() descriptor: its press opens no Secret out sheet and the page says why, as Scan key out beside it does (a backed-up key's press opens the sheet: `the_descriptor_out_opens_the_secret_sheet`).
 /// Regression: The descriptor, which makes the key's address, went out through the Secret out sheet before the key's backup, while the scan key and the record file were held back.
 /// Owner: app
 #[test]
@@ -120,6 +120,11 @@ fn a_key_waiting_for_its_backup_gives_no_descriptor() {
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-present.Forward");
     run.rest();
+    assert!(
+        !run.texts().iter().any(|t| t == EN.silent_no_address),
+        "no refusal before the press: {:?}",
+        run.texts()
+    );
     run.touch_where(|p| *p == own(faraday_silent::Press::DescriptorOut));
     run.rest();
     assert!(

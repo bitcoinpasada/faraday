@@ -61,8 +61,8 @@ pub(crate) struct Shown {
 pub(crate) struct Dns {
     pub(crate) name_bad: bool,
     pub(crate) domain_bad: bool,
-    /// The name as it reads (`name@domain`), and the record.
-    pub(crate) record: Option<(Text, Text)>,
+    /// The name and the domain that made the record, and the record.
+    pub(crate) record: Option<(Text, Text, Text)>,
 }
 
 /// The two fields of the DNS record.
