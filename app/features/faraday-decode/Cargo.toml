@@ -21,6 +21,7 @@ faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
 
 [dev-dependencies]
+faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 

@@ -4,7 +4,7 @@
 //! each function here maps one kind to the sentence a person reads,
 //! filled from that data. Every function is a lookup and a small fill.
 
-use faraday_bip::{bip39, bsms, codex32, keys, musig, policy, slip39};
+use faraday_bip::{aezeed, bip39, bsms, codex32, keys, musig, policy, slip39};
 
 use faraday_text::{Num, Text};
 
@@ -13,6 +13,17 @@ use crate::EN;
 /// A count or position as digits on the stack.
 fn num(n: impl Into<u64>) -> Num {
     Text::num(n.into())
+}
+
+/// An aezeed (LND's cipher seed) refusal.
+pub fn aezeed_error(e: &aezeed::Error) -> Text {
+    use aezeed::Error as E;
+    match e {
+        E::Version(v) => Text::fill(EN.bip_aezeed_version, &[&num(*v)]),
+        E::Checksum => Text::of(EN.bip_aezeed_checksum),
+        E::Passphrase => Text::of(EN.bip_aezeed_passphrase),
+        E::Kdf => Text::of(EN.bip_aezeed_kdf),
+    }
 }
 
 /// A BIP-39 refusal.

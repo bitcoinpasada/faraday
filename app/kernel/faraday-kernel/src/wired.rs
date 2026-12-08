@@ -21,10 +21,8 @@ impl Tool {
         match self {
             Tool::SpendBackup => SPEND_BACKUP,
             Tool::SecureBoot => SECURE_BOOT,
-            // Steps of a flow on a page, and the scan, have no page of their own yet. The nonce
-            // check opens Decode's landing, not a page of its own.
-            Tool::NonceCheck
-            | Tool::SeedQr
+            // Steps of a flow on a page, and the scan, have no page of their own yet.
+            Tool::SeedQr
             | Tool::NewShares
             | Tool::RestoreSlip39
             | Tool::Sweep
@@ -46,6 +44,7 @@ impl Tool {
             | Tool::EffShort2
             | Tool::Scan => false,
             Tool::Sign
+            | Tool::NonceCheck
             | Tool::CreateWallet
             | Tool::AddKey
             | Tool::NewKey

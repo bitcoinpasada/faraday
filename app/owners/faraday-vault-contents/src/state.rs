@@ -1,4 +1,3 @@
-use faraday_codec::qr::QrMatrix;
 use faraday_kernel::{AtLock, Gate, Holds};
 use faraday_keys::session::Part;
 use faraday_keys::vault::VaultId;
@@ -116,8 +115,6 @@ pub(crate) struct Shown {
     pub(crate) record: usize,
     pub(crate) which: Secret,
     pub(crate) made: Option<SecretText>,
-    /// An entry's TOTP secret as a QR code, made once when shown (Show as QR).
-    pub(crate) qr: Option<Box<QrMatrix>>,
 }
 
 /// The secrets on show, never more than the selected record's own.
@@ -145,14 +142,6 @@ impl Secrets {
             .iter()
             .find(|s| s.vault == vault && s.record == record && s.which == which)
             .and_then(|s| s.made.as_ref())
-    }
-
-    /// The QR code of this record's TOTP secret, while it is on show.
-    pub(crate) fn qr(&self, vault: VaultId, record: usize) -> Option<&QrMatrix> {
-        self.shown
-            .iter()
-            .find(|s| s.vault == vault && s.record == record && s.which == Secret::TotpQr)
-            .and_then(|s| s.qr.as_deref())
     }
 
     /// Every one hidden: each text is wiped as it drops.

@@ -12,8 +12,6 @@ macro_rules! words_lightning {
     lightning_an_aezeed: "An aezeed is 24 words; {} are typed",
     /// Error in `lightning_resolve`. `{}`: `k + 1`.
     lightning_word_not_in_list: "Word {} is not on the list",
-    /// Text in `lightning_resolve`. `{}`: `e`.
-    lightning_not_an_aezeed: "Not an aezeed for this passphrase: {}",
     /// Toast in `lightning_act`.
     lightning_no_vault: "No vault is open",
     /// Text in `lightning_act`. `{}`: `id`, `private.as_str()`.

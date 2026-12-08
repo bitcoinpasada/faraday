@@ -1,6 +1,6 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
 use faraday_present::{Pressed, SearchPress, SessionPress};
-use faraday_text::secret::SecretText;
+use faraday_text::{Text, secret::SecretText};
 
 use crate::{Area, Ask, Page};
 
@@ -77,6 +77,10 @@ pub enum Msg {
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
+    /// A secret the vault owner shows as a code (`Top::SecretCode`): its title and the text the
+    /// code holds; the code sheet opens over the page, marked Secret.
+    #[withheld]
+    SecretCode(Text, SecretText),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked

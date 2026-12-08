@@ -86,6 +86,7 @@ fn adapters(
     waker: &Arc<dyn Waker>,
 ) -> Result<DemoAdapters, String> {
     let window = Window::open(window, Arc::clone(waker))
+        // not shown: a line on the console of the desktop shell, no screen shows it
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let desktop = Desktop::new(Text::of(sticks), downloads.map(Text::of), Arc::clone(waker));
     Ok(DemoAdapters { window, desktop })

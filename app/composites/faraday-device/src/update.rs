@@ -235,10 +235,16 @@ impl Feature for Device {
                 }
                 _ => Effects::none(),
             },
-            // A binary code (a PSBT) goes to the area whose scan asked for a PSBT: the wallets
-            // area's Sweep sheet or the signing area's Decode. Every other area's scan takes
-            // text, so its ask is done with and the code dropped.
+            // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
+            // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
+            // Convert. Every other area's scan takes text, so its ask is done with and the code
+            // dropped.
             Msg::ScannedCode(code) => match state.waiting.scanned() {
+                Some(Area::Keys) => Self::update(
+                    state,
+                    Msg::Keys(faraday_keys_area::Msg::ScannedCode(code)),
+                    cx,
+                ),
                 Some(Area::Wallets) => Self::update(
                     state,
                     Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
@@ -298,6 +304,14 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            Msg::SecretCode(title, text) => Self::update(
+                state,
+                Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
+                    title,
+                    faraday_text::Text::of(text.as_str()),
+                ))),
+                cx,
+            ),
             Msg::Camera(on) => Effects::none()
                 .out(Out::Camera(on))
                 .then(Msg::Files(faraday_files_area::Msg::camera(on))),
@@ -718,7 +732,8 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
 }
 
 /// What the tools area asks of the composite: its page, ending and sample go up, a scan or a
-/// reveal goes to the scan feature or the device check, Wallets is shown, and a tool of another area opens that area's page.
+/// reveal goes to the scan feature or the device check, a secret out goes to the secrets sheet,
+/// Wallets is shown, and a tool of another area opens that area's page.
 pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
@@ -729,6 +744,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
+        T::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
     }
 }
 
@@ -768,6 +784,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::SignerCheck,
             )));
         }
+        // The Nonce check is told it is shown: a file kept reappears, else the files to check.
+        T::NonceCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::NonceCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -792,8 +814,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
-        T::NonceCheck
-        | T::SeedQr
+        T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
