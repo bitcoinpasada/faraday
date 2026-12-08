@@ -57,6 +57,8 @@ pub enum Out {
     Open,
     /// A secret for the Secret out sheet: the scan key, or the `sp()` descriptor that carries it.
     Secret(Box<SecretOut>),
+    /// The address as a code on the QR sheet: what it holds and its text.
+    Code(faraday_kernel::CodeOf, Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -74,6 +76,8 @@ pub enum Press {
     LabelUp,
     /// The label before.
     LabelDown,
+    /// The address as a code.
+    Code,
     /// The record as a file in the Outbox.
     Record,
     /// The scan key into the open vault.

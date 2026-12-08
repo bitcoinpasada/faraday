@@ -34,6 +34,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
         D::Files => Route::Up(Out::Files),
         D::LoadWallet => Route::Up(Out::LoadWallet),
+        D::Code(of, text) => Route::Up(Out::Code(of, text)),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
         D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
     }

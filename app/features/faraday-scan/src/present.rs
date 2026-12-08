@@ -129,6 +129,12 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
                 CodeOf::PublicKey => Text::of(EN.explore_public_key),
                 CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
                 // "Savings · wallet descriptor": the wallet's name while the session holds it.
+                CodeOf::NodeId(_) => Text::of(EN.code_view_node_id),
+                CodeOf::Transaction => Text::of(EN.decode_card_transaction),
+                CodeOf::SilentAddress(fp) => Text::fill(
+                    EN.silent_silent_payment,
+                    &[faraday_organisms::fp_text(*fp).as_str()],
+                ),
                 CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
                     || Text::of(EN.descriptor_row_descriptor),
                     |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),

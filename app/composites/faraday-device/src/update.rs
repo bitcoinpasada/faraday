@@ -672,6 +672,7 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
+        S::Code(of, text) => code(of, text),
         // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
         S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
@@ -745,6 +746,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
         T::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
+        T::Code(of, text) => code(of, text),
     }
 }
 

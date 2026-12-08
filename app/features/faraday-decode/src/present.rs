@@ -448,6 +448,7 @@ impl DecodeFlow {
                 Style::Outlined,
                 DecodePress::Hex,
             ),
+            button(s.show_as_qr, Style::Outlined, DecodePress::Code),
             button(s.decode_another, Style::Outlined, DecodePress::Another),
         ];
         // With no wallet loaded no output can be named as change: the way to load one, which

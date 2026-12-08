@@ -460,6 +460,18 @@ impl Silent {
                     None => FlowFx::<Silent>::none(),
                 }
             }
+            Press::Code => {
+                let (Some(fp), Some(shown)) = (self.key, self.shown(&cx.view)) else {
+                    return FlowFx::<Silent>::none();
+                };
+                match &shown.address {
+                    Some(address) => FlowFx::<Silent>::none().out(Out::Code(
+                        faraday_kernel::CodeOf::SilentAddress(fp.0),
+                        address.clone(),
+                    )),
+                    None => FlowFx::<Silent>::none(),
+                }
+            }
             Press::Record => {
                 let (_, r) = self.work(cx);
                 let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
@@ -817,7 +829,7 @@ impl StepFlow for Silent {
             Press::Key(_) => None,
             Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
             Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
-            Press::Record => (!usable).then_some(Refusal::NoAddress),
+            Press::Record | Press::Code => (!usable).then_some(Refusal::NoAddress),
             Press::Check(_) | Press::Name(_) | Press::Domain(_) | Press::Typing(..) => None,
             Press::ScanOut => {
                 if view.mode.practice {

@@ -2,7 +2,8 @@ use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow,
+    Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -213,11 +214,13 @@ impl Silent {
             return blocks;
         };
         match (&shown.address, shown.held, shown.check) {
-            (Some(address), _, _) => blocks.push(Block::Fact {
-                label: Said::plain(s.silent_address),
-                value: Said::made(address.clone()),
-                mono: true,
-            }),
+            (Some(address), _, _) => blocks.push(Block::Address(
+                AddressModel {
+                    label: Said::plain(s.silent_address),
+                    address: Said::made(address.clone()),
+                },
+                self.offered(view, Press::Code),
+            )),
             (None, true, _) => blocks.push(Block::Fact {
                 label: Said::plain(s.silent_address),
                 value: Said::plain(s.glance_back_up_before),

@@ -2,6 +2,7 @@
 //! card (`main`'s `scan_refusal`, `registry_text`, `envelope_text`, `part_note`, `Kind::label`,
 //! `Way::label`). The part holds none.
 
+use faraday_kernel::NodeKind;
 use faraday_kernel::session::{WalletView, kind_line};
 use faraday_qr::bbqr::{Error as Bbqr, Malformed};
 use faraday_qr::registry;
@@ -334,5 +335,32 @@ pub(crate) fn descriptor_picture(w: &WalletView, s: &'static Strings) -> Picture
         name: Text::fill("{}-descriptor.png", &[stem.as_str()]),
         title: Text::fill(s.code_view_wallet_descriptor, &[w.name.as_str()]),
         lines,
+    }
+}
+
+/// A Lightning node id's code as a picture (`docs/QR.md` §7.1): `lightning-{first 8 hex}.png`,
+/// titled "Lightning node id", with the node's kind and that it is public.
+pub(crate) fn node_picture(kind: NodeKind, id: &str, s: &'static Strings) -> Picture {
+    let fp = |fp: [u8; 4]| faraday_organisms::fp_text(fp);
+    let kind_line = match kind {
+        NodeKind::Ldk(k) => Text::fill(s.lightning_ldk_node, &[fp(k).as_str()]),
+        NodeKind::CoreLightningKey(k) => Text::fill(s.lightning_cln_node, &[fp(k).as_str()]),
+        NodeKind::CoreLightning => Text::of(s.code_view_node_cln),
+        NodeKind::Lnd => Text::of(s.code_view_node_lnd),
+    };
+    Picture {
+        name: Text::fill("lightning-{}.png", &[id.get(..8).unwrap_or(id)]),
+        title: Text::of(s.code_view_node_id),
+        lines: vec![kind_line, Text::of(s.code_view_public_node)],
+    }
+}
+
+/// A silent payments address's code as a picture: `silent-{fp}.png`, titled as the sheet is.
+pub(crate) fn silent_picture(fp: [u8; 4], s: &'static Strings) -> Picture {
+    let fp = faraday_organisms::fp_text(fp);
+    Picture {
+        name: Text::fill("silent-{}.png", &[fp.as_str()]),
+        title: Text::fill(s.silent_silent_payment, &[fp.as_str()]),
+        lines: Vec::new(),
     }
 }

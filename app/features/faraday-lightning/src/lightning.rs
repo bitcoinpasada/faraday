@@ -12,8 +12,8 @@ use faraday_kernel::session::NodeRefusal as ReadRefusal;
 use faraday_kernel::session::{NodeFrom, ReadNode};
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FileId, FlowFx, Holds, Message,
-    Notice, Onward, Public, StepFlow, Steps, Ticket, View, Waiting, Wiped,
+    AtLock, Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FileId, FlowFx, Holds,
+    Message, NodeKind, Notice, Onward, Public, StepFlow, Steps, Ticket, View, Waiting, Wiped,
 };
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
 use faraday_keys::lightning::Node;
@@ -158,6 +158,8 @@ pub enum LightningOwn {
     Out,
     /// The vault's answer to the save under this ticket.
     Put(Ticket, Result<(), PutRefusal>),
+    /// The node id as a code on the QR sheet.
+    Code,
     /// Show the private key, which asks the device check, or hide it while it shows.
     Show,
     /// The device check's answer to a reveal ask.
@@ -731,6 +733,19 @@ impl StepFlow for LightningFlow {
                 );
                 return FlowFx::<LightningFlow>::none().out(Out::Secret(Box::new(out)));
             }
+            LightningOwn::Code => {
+                let Some(node) = self.node.as_ref() else {
+                    return FlowFx::<LightningFlow>::none();
+                };
+                let kind = match self.source {
+                    Some(NodeSource::Key(fp)) => NodeKind::Ldk(fp),
+                    Some(NodeSource::KeyCln(fp)) => NodeKind::CoreLightningKey(fp),
+                    Some(NodeSource::Aezeed) => NodeKind::Lnd,
+                    Some(NodeSource::CoreLightning) | None => NodeKind::CoreLightning,
+                };
+                let id = Text::of(&faraday_crypto::hex::encode_string(node.public()));
+                return FlowFx::<LightningFlow>::none().out(Out::Code(CodeOf::NodeId(kind), id));
+            }
             LightningOwn::Show => match self.reveal.press(()) {
                 Some(gate) => return FlowFx::<LightningFlow>::none().out(Out::Reveal(gate)),
                 None => self.private.hide(),
@@ -779,7 +794,9 @@ impl StepFlow for LightningFlow {
     fn refuses(&self, m: &LightningOwn, view: &View<'_>) -> Option<LightningRefusal> {
         match m {
             LightningOwn::Show if view.mode.practice => Some(LightningRefusal::Practice),
-            LightningOwn::Show if self.node.is_none() => Some(LightningRefusal::NoNode),
+            LightningOwn::Show | LightningOwn::Code if self.node.is_none() => {
+                Some(LightningRefusal::NoNode)
+            }
             LightningOwn::Words(faraday_text_field::Msg::Key(
                 Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
             ))
@@ -812,6 +829,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Pass(_)
             | LightningOwn::Read
             | LightningOwn::Show
+            | LightningOwn::Code
             | LightningOwn::Reveal(_)
             | LightningOwn::Another => None,
         }

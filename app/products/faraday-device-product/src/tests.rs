@@ -44,6 +44,7 @@ mod krux_reads;
 mod lightning_out;
 mod lock_truth;
 mod new_vault;
+mod public_codes;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]

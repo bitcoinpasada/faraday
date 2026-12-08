@@ -45,7 +45,7 @@ pub use flow::{
     StepFlow, Steps, Width,
 };
 pub use handle::{
-    CodeOf, FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
+    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
 };
 pub use lock::{
     AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,

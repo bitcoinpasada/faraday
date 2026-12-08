@@ -85,6 +85,8 @@ pub enum Out {
     /// Load a wallet: Decode's Load a wallet, from a transaction taken apart while none is
     /// loaded (`docs/WALLETS.md`).
     LoadWallet,
+    /// A public value as a code on the QR sheet: what it holds and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
     /// Check a signer asks for a key by its fingerprint: its seed, checked against the
