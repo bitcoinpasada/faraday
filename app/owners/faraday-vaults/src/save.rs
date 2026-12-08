@@ -1,6 +1,7 @@
 //! Vaults' Save under a row "Not saved" of the session pane (`docs/SESSION-PANE.md` §2, Vaults'
 //! mode): a session key or wallet put into the one open vault with every check of a put
-//! (`put_staged`), and a refused put said in the frame's note.
+//! (`put_staged`), and a refused put said in the frame's note, as is a silent payments record a
+//! loaded key contradicts, which is not saved.
 
 use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Ctx, Effects, Line, Public, Show, Worded};
@@ -14,13 +15,16 @@ use crate::{Msg, Out, State};
 
 /// Why a Save under a row wrote nothing, said in the frame's note: the vault has no room for the
 /// record, memory is short for the count of its room, the vault is being sealed by a lock, or it
-/// cannot be written as it is. Public words only.
+/// cannot be written as it is, or the wallet is a silent payments record a loaded key contradicts.
+/// Public words only.
 #[derive(Public, PartialEq, Eq)]
 pub(crate) enum Unsaved {
     /// The put's own refusal.
     Put(PutRefusal),
     /// A lock is sealing the vault.
     Sealing,
+    /// The loaded key of this fingerprint gives another scan or spend point than the record's.
+    SilentDiffers([u8; 4]),
 }
 
 impl Worded for Unsaved {
@@ -28,6 +32,10 @@ impl Worded for Unsaved {
         let s = show.strings();
         match *self {
             Unsaved::Sealing => Line::Fixed(s.vault_save_sealing),
+            Unsaved::SilentDiffers(fp) => Line::Filled(Text::fill(
+                s.wallet_silent_differs,
+                &[&faraday_organisms::fp_text(fp)],
+            )),
             Unsaved::Put(why) => match why {
                 PutRefusal::NoRoom => Line::Fixed(s.vaults_slot_too_small),
                 PutRefusal::Short(need) => {
@@ -116,13 +124,15 @@ pub(crate) fn key(
     answered(state, written, cx)
 }
 
-/// Costs a parse of each wallet record of the open vault. Vaults' Save under a wallet's row "Not
+/// Costs a parse of each wallet record of the open vault, and for a silent payments wallet two
+/// key derivations per loaded key (`faraday_silent::record_check`). Vaults' Save under a wallet's row "Not
 /// saved": session wallet `wallet` saved as a wallet record into the one open vault with the
 /// checks of every put (`main`'s `vault_save_wallet`): its descriptor with its checksum (a silent
 /// payments wallet's record, which no descriptor reads back as) and its name. A vault that holds
 /// the wallet already, its keys in whatever order, is not written again. The person's key ticks
 /// stay the wallet page's: the record takes none. With no vault or several open, or the wallet
-/// gone, nothing is written; a put refused writes nothing and says why.
+/// gone, nothing is written; a silent payments record a loaded key contradicts is not written and
+/// the note says which key (`main`'s `differs_line`); a put refused writes nothing and says why.
 pub(crate) fn wallet(
     state: &mut State,
     wallet: faraday_kernel::WalletId,
@@ -145,6 +155,12 @@ pub(crate) fn wallet(
         .any(|p| *p.same_text() == *same);
     if held {
         return Effects::none();
+    }
+    if let Some(silent) = w.policy.silent()
+        && faraday_silent::record_check(cx.compute, cx.view.session.keys(), silent)
+            == faraday_silent::RecordCheck::Differs
+    {
+        return Effects::none().note(Unsaved::SilentDiffers(silent.fingerprint.0));
     }
     let text = match w.policy.silent() {
         Some(silent) => Text::of(&silent.to_text()),

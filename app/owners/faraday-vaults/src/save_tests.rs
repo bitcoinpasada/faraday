@@ -100,3 +100,77 @@ fn a_wallet_save_during_a_lock_says_the_vault_is_sealing() {
     assert_eq!(wallets_in(&state, id), 0);
     assert_eq!(said(&fx), vec![EN.vault_save_sealing.to_owned()]);
 }
+
+/// Invariant: Save under the row of a silent payments wallet whose loaded key gives another scan or spend point than the record writes nothing and says which key contradicts it.
+/// Regression: Save kept the held check of `main`'s `vault_save_wallet` and dropped its silent record check, so a record the loaded key contradicts was written into the vault.
+/// Owner: app
+#[test]
+fn a_silent_record_a_loaded_key_contradicts_is_not_saved() {
+    let seeds = faraday_testkit::test_seeds();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    for seed in &seeds[..2] {
+        assert!(
+            keys.add_words(
+                faraday_app_test::test_compute(),
+                seed.words,
+                seed.name,
+                None
+            )
+            .is_ok()
+        );
+    }
+    let other = keys
+        .silent_receiver(faraday_app_test::test_compute(), 1, 0)
+        .expect("a receiver");
+    let fp = keys.info(0).expect("a key").fingerprint;
+    // The first seed's fingerprint over the second seed's points.
+    let record = faraday_bip::silent_wallet::SilentWallet {
+        network: faraday_bip::keys::Network::Mainnet,
+        fingerprint: fp,
+        account: 0,
+        scan: other.scan_public_key(),
+        spend: other.spend_public_key(),
+        labels: 0,
+    };
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(seeds[0])
+        .with_silent_wallet(record);
+    let cx = view.ctx();
+    assert_eq!(cx.view.session.wallets().len(), 1);
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let wallet = cx.view.session.wallets()[0].id;
+    let fx = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
+    assert_eq!(wallets_in(&state, id), 0);
+    let named = faraday_organisms::fp_text(fp.0);
+    assert_eq!(
+        said(&fx),
+        vec![
+            faraday_text::Text::fill(EN.wallet_silent_differs, &[&named])
+                .as_str()
+                .to_owned()
+        ]
+    );
+}
+
+/// Invariant: Save under a key's row into a vault with no room for it writes nothing and says so in the note, in the vault's words for a record too large.
+/// Regression: A refused key Save did nothing at all, so the person was not told the key was not saved.
+/// Owner: app
+#[test]
+fn a_key_save_into_a_full_vault_says_so() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    state.open.store.lower_limit(1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::SaveKey(faraday_kernel::KeyId::minted(0), fp),
+        &cx,
+    ));
+    assert_eq!(state.open.store.records(id).of(kind::KEY).count(), 0);
+    assert_eq!(said(&fx), vec![EN.vaults_slot_too_small.to_owned()]);
+}

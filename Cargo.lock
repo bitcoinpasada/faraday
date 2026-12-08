@@ -3027,6 +3027,7 @@ dependencies = [
  "faraday-plan",
  "faraday-port",
  "faraday-present",
+ "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

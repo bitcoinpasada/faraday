@@ -144,10 +144,11 @@ pane sets them (`SessionPaneModel::marking`). Save is the list's `SaveKey`, whic
 answers with the session key's record put through every check of a put (`put_staged`); a wallet's
 is the list's `SaveWallet`, answered with a wallet record of the session wallet's descriptor
 (a silent payments wallet's record) and name, written once (a vault that holds the wallet in any
-key order is not written again) and without the person's key ticks, which stay the wallet page's.
-A put refused (no room, memory short, the vault sealing at a lock or not writable) writes nothing
-and is said in the frame's note (`Effects::note`, 04 §10): the refusal slot of the page's layer
-(04 V26) takes only a press the gate refuses, and the put's answer comes after the press. Open vaults, files to write and Backups are
+key order is not written again) and without the person's key ticks, which stay the wallet page's;
+a silent payments record a loaded key contradicts (`faraday_silent::record_check`) is not written.
+A put refused (no room, memory short, the vault sealing at a lock or not writable) or a record
+refused writes nothing and is said in the frame's note (`Effects::note`): the owner's answer to
+work the gate let through is a note, not a refused press (04 §10). Open vaults, files to write and Backups are
 not in it, and no row of it is also in the tile.
 
 A file row of the page's own mode carries the row button of `docs/WORKSPACE.md` §2's table on
