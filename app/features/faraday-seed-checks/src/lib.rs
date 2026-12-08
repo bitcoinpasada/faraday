@@ -8,6 +8,7 @@
 )]
 
 mod account;
+mod compare;
 mod copy_check;
 mod flow;
 mod made;
@@ -67,6 +68,9 @@ pub const ANCHORS: &[Anchor] = &[
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod compare_tests;
 
 #[cfg(test)]
 mod copy_tests;
