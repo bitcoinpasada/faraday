@@ -1,7 +1,6 @@
 # First start
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Home`
 **Key:** first-start
 

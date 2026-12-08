@@ -1,7 +1,6 @@
 # Tools, every flow
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Catalog`
 **Key:** catalog
 **Words:** key, seed, descriptor, quorum, share, seed-xor, vault, practice

@@ -246,7 +246,8 @@ non-cryptographic and live in `faraday-core`:
   script it is at the chain and index the input states (F135); otherwise
   the transaction is blocked, with no override (`WalletNotRegistered`).
   A PSBT that carries its cosigners' extended keys (BIP 174's global
-  xpubs) and spends one `multi` shape offers **Register this wallet**:
+  xpubs) and spends one `multi` shape offers **Register this wallet**,
+  whose sheet stands as the flow's card in the Transaction card's place:
   its shape, a name, and the confirmation sheet's rows (each cosigner's
   fingerprint, path and whole key, which is yours or checked, F286, and
   the checksum of the reading chosen), and a hold, the wallet's one confirmation (F254),

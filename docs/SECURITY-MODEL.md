@@ -1,7 +1,6 @@
 # Security model
 
 **Kind:** Reference
-**Status:** Built
 
 What runs on a Faraday stick or Pi, as whom, what each part can reach,
 and what Faraday does not defend against. `docs/AUDIT.md` says which

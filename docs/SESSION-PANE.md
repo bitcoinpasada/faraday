@@ -175,14 +175,13 @@ pane's: `MenuPageModel::with_details` and `fill_details`
 (`kit/faraday-templates/src/menu_page.rs:249`, `:295`) and `Parts::details`, filled by the frame
 through a `fill_details` on Home's (wide), Tools', Check's and Wallets' models.
 
-**Open:** `stacks` is false on Tools and Check; no
+**Open:** no
 Files or In progress group, no file row buttons, no vault marks (Vaults
 has no pane), so no held file opens details; a key's details offer Child seeds and passwords,
 Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
 vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
-Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a
-tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
+Faraday Demo opens none.
 
 ### The scan in the pane
 

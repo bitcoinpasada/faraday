@@ -1,7 +1,6 @@
 # Vaults
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Vaults`
 **Key:** vaults
 **Words:** vault, seal, lock, session, for-the-stick, stick-visit

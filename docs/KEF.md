@@ -1,13 +1,14 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
-**Kind:** Reference
-**Status:** Built (F219, amended by F261). Reading KEF in full, all twelve versions, and writing versions 20 and 5: scanning a code, making one from a seed or in Tools, the backup checklist item, the stick files and the code on Paper, checked against Krux's own code and not on a Krux device.
+**Kind:** Spec
+**Open:** On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), the seed's Krux item of the backup checklist with its stick files and the code on Paper (§15.1, which waits for the backup flow's stick writes), and the Krux code forms of Add a key and of My seed makes my wallet.
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
 published specification, with that project's code as its reference. This
 document says what Faraday does with it. All values were read from the
-sources in §1.
+sources in §1. What Faraday writes was checked against Krux's own code,
+not on a Krux device.
 
 ## 1. Sources
 

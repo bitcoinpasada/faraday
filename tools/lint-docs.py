@@ -15,8 +15,8 @@
 # built (CLAUDE.md, "Docs").
 #
 # 1. Header. Every tracked .md under docs/ (not docs/history/
-#    or docs/deps/) carries `**Kind:**` and `**Status:**`
-#    in its first 12 lines. The root README.md is the project's front
+#    or docs/deps/) carries `**Kind:**` in its first 12 lines, a
+#    Record a `**Status:**` too and a Spec an `**Open:**`. The root README.md is the project's front
 #    page and has none. Each .md under docs/history/
 #    carries `**Kind:** History` there.
 #

@@ -1,7 +1,6 @@
 # Vault contents
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `VaultContents`
 **Key:** vault-contents
 **Words:** vault, vault-passphrase, seal, for-the-stick, session, bip39-passphrase, descriptor, fingerprint

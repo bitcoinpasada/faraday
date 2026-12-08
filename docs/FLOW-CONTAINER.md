@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick, the take-away); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -215,11 +215,6 @@ the gap before it. Guide's pane is its own card and draws none; a full-width ste
 one-column layout draw neither. The heading **Your choices** is in Label L, then one row per step:
 the label, and under it the answer or "Not chosen yet", each row a press in its 48 dp target
 (`CHOICES_ROW`). The current step's row is marked as current (tinted secondary container).
-*Not built on next:* `flow::wide` raises only the step's column, with no shadow and the `Outline`
-role, and leaves Your choices outside the card; its divider runs from the top bar to the window's
-foot; a one-column flow is not raised; the device product keeps the sidebar raised and the search
-and pills at level 1 in a flow; the pair is chosen by the wide layout (`Ui::wide_layout`), and where the room does not hold it
-the pane stands at the card's right (`panes::pane_at_right`).
 
 A flow whose open step is a pick says so (`FlowModel::with_pick`, `flow::Pick`: the question, then
 groups of the session pane's pick rows, `session_pane::draw_pick`, `docs/SESSION-PANE.md` §4).
