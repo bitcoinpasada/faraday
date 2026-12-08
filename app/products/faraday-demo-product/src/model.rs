@@ -19,7 +19,7 @@ pub enum Over<'s> {
 
 impl<'s> Body<'s> {
     /// The frame fills the session pane the session owner presents into the page that declares
-    /// one; Settings' page declares it, Vaults' does not yet.
+    /// one; Settings' page and Vaults' list declare it.
     pub fn fill_session(
         &mut self,
         pane: faraday_organisms::session_pane::SessionPaneModel<'s, faraday_present::SessionPress>,
@@ -27,7 +27,7 @@ impl<'s> Body<'s> {
         match self {
             Body::Online(b) => b.fill_session(pane),
             Body::Settings(m) => m.fill_session(pane),
-            Body::Vaults(_) => {}
+            Body::Vaults(m) => m.fill_session(pane),
         }
     }
 
@@ -39,7 +39,7 @@ impl<'s> Body<'s> {
         match self {
             Body::Online(b) => b.fill_find(find),
             Body::Settings(m) => m.fill_find(find),
-            Body::Vaults(_) => {}
+            Body::Vaults(m) => m.fill_find(find),
         }
     }
 }

@@ -35,6 +35,7 @@ mod signer_check;
 mod silent;
 mod stick_pull;
 mod sweep_left;
+mod vaults_page;
 
 struct NoWake;
 
