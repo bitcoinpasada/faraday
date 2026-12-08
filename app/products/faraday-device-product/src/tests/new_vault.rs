@@ -31,7 +31,12 @@ impl Run {
     /// The device's runtime on a `width` by `height` display, the session's randomness given,
     /// with Make a new vault opened from the vault list by its drawn New vault.
     fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
-        let mut fixtures = faraday_fixture_adapters::Fixtures::device(std::path::Path::new(""));
+        Run::at_new_vault_on(std::path::Path::new(""), width, height, dpi)
+    }
+
+    /// As [`Run::at_new_vault`], with the stick folders of `kit` plugged in from the start.
+    fn at_new_vault_on(kit: &std::path::Path, width: u16, height: u16, dpi: u16) -> Run {
+        let mut fixtures = faraday_fixture_adapters::Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
         fixtures.randomness(RANDOM);
         let runtime = faraday_runtime::Runtime::new(
@@ -347,7 +352,11 @@ fn home_leaves_the_flow_with_nothing_kept() {
 fn a_stick_put_in_empties_the_passphrase_typed_on_make_a_new_vault() {
     use faraday_fixture_adapters::Scripted;
     let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
-    let mut run = Run::at_new_vault(480, 640, 286);
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = Run::at_new_vault_on(&kit.0, 480, 640, 286);
+    // The stick is pulled out first: a field takes no key while one is in.
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
     run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.type_into(Which::First, "zebrapass");
     assert!(run.shows("zebrapass"), "the passphrase typed is drawn");

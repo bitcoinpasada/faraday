@@ -1,8 +1,8 @@
 use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward,
-    StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, StepFlow, Steps,
+    View,
 };
 
 use crate::draft::Source;

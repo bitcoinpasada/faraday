@@ -8,7 +8,9 @@ use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{By, Kind, Last, Msg, Press, Read, Refused, State, Where, Which, differ, ready, update};
+use crate::{
+    By, Kind, Last, Msg, Press, Read, Refused, State, Where, Which, differ, ready, update,
+};
 
 const PHRASE: &str = "correct horse battery staple";
 

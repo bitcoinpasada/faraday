@@ -901,11 +901,10 @@ impl Krux {
             Ok(same) => {
                 self.check = if same { Check::Checked } else { Check::Other };
                 if same {
-                    self.check_pass =
-                        faraday_pass_field::State::new(
-            faraday_pass_field::Kind::KefMake,
-            faraday_pass_field::Where::KefCheck,
-        );
+                    self.check_pass = faraday_pass_field::State::new(
+                        faraday_pass_field::Kind::KefMake,
+                        faraday_pass_field::Where::KefCheck,
+                    );
                 }
             }
             Err(_) => self.check = Check::Failed,

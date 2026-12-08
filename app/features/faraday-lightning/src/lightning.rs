@@ -202,7 +202,10 @@ impl LightningFlow {
             source: None,
             chosen: None,
             words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
-            pass: faraday_pass_field::State::new(Kind::Lightning, faraday_pass_field::Where::Lightning),
+            pass: faraday_pass_field::State::new(
+                Kind::Lightning,
+                faraday_pass_field::Where::Lightning,
+            ),
             pass_focus: false,
             file: None,
             file_name: None,

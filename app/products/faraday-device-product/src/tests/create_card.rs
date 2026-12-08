@@ -137,6 +137,43 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
     );
 }
 
+/// Invariant: A stick put in empties the passphrase typed on Make a new wallet's key card, and pulled out again it stays empty.
+/// Regression: The card's passphrase pair sat in a hand-written lock impl that did not pass a stick's arrival on, so a passphrase typed there survived a stick put in.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_passphrase_typed_on_the_new_wallets_card() {
+    use faraday_fixture_adapters::Scripted;
+    use faraday_pass_field::{Press as P, Which};
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    // The stick is pulled out first: a field takes no key while one is in.
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
+    run.touch(&Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    let mut run = hex_pressed_on_the_card(run);
+    run.watch_text();
+    run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    run.touch(&create_press(C::Pass(P::Eye)));
+    run.touch(&create_press(C::Pass(P::Box(Which::First))));
+    run.typed("zebrapass");
+    run.rest();
+    assert!(drawn(&run).contains("zebrapass"), "typed: {}", drawn(&run));
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.rest();
+    assert!(
+        !drawn(&run).contains("zebrapass"),
+        "the passphrase is gone: {}",
+        drawn(&run)
+    );
+}
+
 /// Invariant: On the small panel, Make a new wallet's switch for a vault already on a stick, drawn dimmed before any key, takes a press anywhere in its target grown to the touch floor, outside the switch as drawn too, and says it is not yet built.
 /// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the switch, to be reachable, is drawn as if it were live.
 /// Owner: app

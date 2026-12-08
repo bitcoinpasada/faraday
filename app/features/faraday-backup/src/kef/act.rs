@@ -409,9 +409,9 @@ impl BackUp {
             KefMsg::Skip => {
                 let kef = self.kef_mut();
                 kef.check_pass = faraday_pass_field::State::new(
-                faraday_pass_field::Kind::KefMake,
-                faraday_pass_field::Where::KefCheck,
-            );
+                    faraday_pass_field::Kind::KefMake,
+                    faraday_pass_field::Where::KefCheck,
+                );
                 kef.compare.forget();
                 if kef.check != Check::Checked {
                     kef.check = Check::Idle;
