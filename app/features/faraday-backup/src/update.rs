@@ -65,6 +65,15 @@ pub enum Refusal {
     OtherKeyOrder,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
+    /// Make the code, or Check my code's Check, with a stick or card in.
+    KefStick,
+    /// Make the code with the two passphrases typed differently.
+    KefPassphrasesDiffer,
+    /// Make the code with a passphrase Faraday does not write a code under (none, or not 1 to 200
+    /// printable ASCII characters).
+    KefPassphrase,
+    /// Check my code's Check with no passphrase typed.
+    KefCheckEmpty,
 }
 
 /// Where an item stands, as its row of Your choices shows it.
@@ -195,6 +204,9 @@ impl StepFlow for BackUp {
                 if matches!(item, Some(Item::KefCode(_)))
                     && self.kef_onward() != Some(KefOnward::Item)
                 {
+                    if let Some(why) = self.kef_refusal(&cx.view) {
+                        return Err(why);
+                    }
                     return Ok(self.kef_forward(cx));
                 }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
@@ -207,7 +219,7 @@ impl StepFlow for BackUp {
         }
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
@@ -216,7 +228,7 @@ impl StepFlow for BackUp {
                 Some(Item::Codex32(i)) if self.c32_onward(i) != C32Onward::Item => Onward::Ready,
                 Some(Item::KefCode(_)) if self.kef().working() => Onward::Hidden,
                 Some(Item::KefCode(_)) if self.kef_onward() != Some(KefOnward::Item) => {
-                    Onward::Ready
+                    Onward::of(self.kef_refusal(view))
                 }
                 Some(item) => Onward::of(self.next_refusal(item)),
                 None => Onward::Hidden,

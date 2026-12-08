@@ -7,13 +7,14 @@
 //! are not built, are marked by their own messages; and the scanned copy comes back as the wallets
 //! area hands a scan's text to the backup (`Own::StringScanned`).
 
-use faraday_app_test::{TestView, changed};
-use faraday_kernel::session::{Change, Done, KefId, Placed, PlacedPair, SealFrom};
+use faraday_app_test::{TestView, changed, with_show};
+use faraday_kernel::session::{Change, Done, KefId, KefJob, Placed, PlacedPair, SealFrom, StopKef};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{
     Carried, Ctx, Done as Answer, FactsChanged, Feature, FlowMsg, KeyId, Notice, ScanFor, StepFlow,
     WalletId,
 };
+use faraday_organisms::Offered;
 use faraday_pass_field::Msg as PassMsg;
 use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
@@ -51,6 +52,11 @@ fn asked(mut fx: Seen) -> (Change, impl FnOnce(Done) -> FlowMsg<Step, Own> + use
 /// A paper-only plan with seed 0's Krux code on the first place's Paper, made into the
 /// checklist, and every item before the code's marked done: the code's row is the one to open.
 fn on_the_code(cx: &Ctx<'_>) -> Run {
+    on_the_code_at(cx, Zone::Paper(0))
+}
+
+/// As [`on_the_code`], with seed 0's Krux code put in `zone` instead of on Paper.
+fn on_the_code_at(cx: &Ctx<'_>, zone: Zone) -> Run {
     let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), cx);
     let _ = route(
         &mut state,
@@ -65,7 +71,7 @@ fn on_the_code(cx: &Ctx<'_>) -> Run {
         BoardPress::Customize,
         BoardPress::Menu(Chip::List(Thing::Seed(0))),
         BoardPress::MenuVerb(Verb::Kef),
-        BoardPress::MenuTo(Zone::Paper(0)),
+        BoardPress::MenuTo(zone),
     ] {
         let _ = press_bar(&mut state, cx, Pressing::Own(Press::Board(Box::new(p))));
     }
@@ -129,6 +135,49 @@ fn sealing(
         cx,
         answer(Done::Draw(Ok(Bytes::new(vec![1; 16])))),
     ))
+}
+
+/// Whether the container draws the open step's Continue refused.
+fn continue_refused(state: &Run, cx: &Ctx<'_>) -> bool {
+    with_show(|show| {
+        matches!(
+            faraday_present::onward_button(state.inner(), &cx.view, show).map(|b| b.offered),
+            Some(Offered::Refused(..))
+        )
+    })
+}
+
+/// The Continue is drawn refused; its press asks nothing, and its reason `why`, not drawn before,
+/// stands on the page after it, at the pair's size and on the small panel.
+fn refused_with(state: &mut Run, cx: &Ctx<'_>, why: &str) {
+    assert!(continue_refused(state, cx), "Continue is drawn refused");
+    let (before, _) = drawn(state, cx, false);
+    assert!(
+        !before.iter().any(|t| t == why),
+        "{why} waits for the press"
+    );
+    let fx = press_drawn(state, cx, false, Pressing::continue_hit());
+    assert!(fx.changes.is_empty(), "a refused Continue asks nothing");
+    for compact in [false, true] {
+        let (after, _) = drawn(state, cx, compact);
+        assert!(after.iter().any(|t| t == why), "{why} is drawn");
+    }
+}
+
+/// The code made, Check my code pressed.
+fn open_check(state: &mut Run, cx: &Ctx<'_>) {
+    let check = button(state, cx, EN.kef_check_my_code, Press::KefCheck);
+    let _ = press_drawn(state, cx, false, check);
+}
+
+/// The code made, Check my code pressed and its passphrase typed.
+fn checking(state: &mut Run, cx: &Ctx<'_>, pass: &str) {
+    open_check(state, cx);
+    let _ = kef(
+        state,
+        cx,
+        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of(pass))),
+    );
 }
 
 fn button(state: &Run, cx: &Ctx<'_>, label: &str, press: Press) -> Pressing {
@@ -328,4 +377,149 @@ fn the_typed_passphrase_goes_at_a_stick_back_and_a_lock_and_a_late_seal_is_dropp
     type_twice(&mut state, &cx, "correct horse");
     faraday_kernel::AtLock::at_lock(&mut state);
     assert!(!state.inner().kef().typed(), "a lock wipes it");
+}
+
+/// Invariant: Make the code with a stick in, with the two passphrases typed differently or none typed, and Check with no passphrase typed or a stick in, are refused by the container's Continue with its reason at the foot, and nothing is drawn, sealed or opened.
+/// Regression: The item's Continue was live and its press drew the reason in the card as a lost line, or, on Check, did nothing at all.
+/// Owner: app
+#[test]
+fn make_and_check_are_refused_at_the_foot_with_their_reason() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0).with_first_key();
+    let cx = on(&view, &held);
+    let stick = TestView::device().with_stick_attached();
+    let stick_cx = on(&stick, &held);
+    let mut state = on_the_code(&cx);
+    let _ = kef(
+        &mut state,
+        &cx,
+        KefMsg::Pass(PassMsg::FillFirst(SecretText::of("correct horse"))),
+    );
+    let _ = kef(
+        &mut state,
+        &cx,
+        KefMsg::Pass(PassMsg::FillAgain(SecretText::of("correct horsf"))),
+    );
+    assert!(continue_refused(&state, &cx), "two passphrases that differ");
+    let fx = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    assert!(fx.changes.is_empty(), "no code is made of them");
+
+    let mut state = on_the_code(&cx);
+    refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
+
+    let mut state = on_the_code(&cx);
+    type_twice(&mut state, &cx, "correct horse");
+    refused_with(&mut state, &stick_cx, EN.read_need_no_stick);
+
+    let mut state = on_the_code(&cx);
+    let (_, answer) = sealing(&mut state, &cx);
+    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    open_check(&mut state, &cx);
+    refused_with(&mut state, &cx, EN.seed_read_type_passphrase);
+    let _ = kef(
+        &mut state,
+        &cx,
+        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of("correct horse"))),
+    );
+    refused_with(&mut state, &stick_cx, EN.read_need_no_stick);
+}
+
+/// Invariant: Leaving the page wipes the passphrases typed on the Krux code item and stops a seal or an open under way, whose late answer then makes nothing; on return the item asks the passphrase again. Skip wipes Check my code's passphrase.
+/// Regression: The typed passphrase stayed in the backup's state after its page was left (or after Skip), or a seal under way went on and its code reached the item after the page was left.
+/// Owner: app
+#[test]
+fn leaving_the_page_wipes_the_passphrase_and_stops_a_seal_and_skip_wipes_the_check() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0).with_first_key();
+    let cx = on(&view, &held);
+    let leave = |state: &mut Run| {
+        faraday_app_test::seen(<BackUp as Feature>::notice(state, &Notice::Left, &cx))
+    };
+    let make = |state: &Run| {
+        let (texts, _) = drawn(state, &cx, false);
+        texts.iter().any(|t| t == EN.kef_form_make)
+    };
+
+    // Typed and left: back on the item, nothing is typed.
+    let mut state = on_the_code(&cx);
+    type_twice(&mut state, &cx, "correct horse");
+    let _ = leave(&mut state);
+    assert_eq!(state.inner().at(), Step::Item(Item::KefCode(0)));
+    assert!(make(&state), "Continue reads Make the code");
+    refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
+
+    // Left while the seal runs: it is stopped, and its late answer makes no code.
+    let mut state = on_the_code(&cx);
+    let (_, answer) = sealing(&mut state, &cx);
+    let (stop, _) = asked(leave(&mut state));
+    assert!(matches!(stop, Change::StopKef(StopKef(KefJob::Seal))));
+    let late = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    assert!(late.changes.is_empty(), "nothing goes to the Outbox");
+    assert!(make(&state), "no code is made");
+    refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
+
+    // Skip, then Check my code again: its field is empty.
+    let mut state = on_the_code(&cx);
+    let (_, answer) = sealing(&mut state, &cx);
+    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    checking(&mut state, &cx, "correct horse");
+    let skip = button(&state, &cx, EN.krux_check_skip, Press::KefSkip);
+    let _ = press_drawn(&mut state, &cx, false, skip);
+    open_check(&mut state, &cx);
+    refused_with(&mut state, &cx, EN.seed_read_type_passphrase);
+
+    // Left while the code opens: the open is stopped and its answer does not check the code.
+    let _ = kef(
+        &mut state,
+        &cx,
+        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of("correct horse"))),
+    );
+    let (_, answer) = asked(press_drawn(
+        &mut state,
+        &cx,
+        false,
+        Pressing::continue_hit(),
+    ));
+    let (stop, _) = asked(leave(&mut state));
+    assert!(matches!(stop, Change::StopKef(StopKef(KefJob::Open))));
+    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(
+        !texts.iter().any(|t| t == EN.kef_checked),
+        "the code is not checked"
+    );
+}
+
+/// Invariant: A seed's Krux code planned on a stick and not on Paper has no drawn copy to scan, so the code checked ends its item.
+/// Regression: The item waited for a scan of a drawn copy that the plan does not make.
+/// Owner: app
+#[test]
+fn a_checked_code_kept_on_a_stick_alone_ends_the_item() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0).with_first_key();
+    let cx = on(&view, &held);
+    let mut state = on_the_code_at(&cx, Zone::NewStick(0));
+    let (_, answer) = sealing(&mut state, &cx);
+    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    let (_, hits) = drawn(&state, &cx, false);
+    assert!(
+        !hits.contains(&Pressing::Own(Press::KefScan)),
+        "no copy on Paper"
+    );
+    checking(&mut state, &cx, "correct horse");
+    let (_, answer) = asked(press_drawn(
+        &mut state,
+        &cx,
+        false,
+        Pressing::continue_hit(),
+    ));
+    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
+    assert!(
+        state
+            .inner()
+            .rows()
+            .iter()
+            .any(|r| r.item == Item::KefCode(0) && r.done),
+        "checked, the item is done"
+    );
 }

@@ -698,8 +698,8 @@ composite is the one place the hand-over is written, and its test is one routing
   with unknown strings (`main`'s `c32_exist`, with its past-lock refusal and the note of more
   unknown strings); the session's record of a set or a share made (its facts, the strings kept
   and the saved plan), the dating of strings in the Backups record, and the composite's carrying
-  of the reveal's answer and of the scan's text to the item (the composite has no message for
-  either yet).
+  of the reveal's answer to the item (the composite has no message for it yet; a scan's text
+  reaches the item as the wallets area's `Own::StringScanned`).
 - **Built:** a seed's Krux code item (`faraday-backup` `kef`, `docs/KEF.md` §15.1 on `main`): its row reads
   Not made, then Not checked; its card asks the passphrase twice (the pass-field part, `KefMake`), and the
   container's Continue, which Enter presses, reads Make the code: a draw for the IV and the count's change,
@@ -713,7 +713,11 @@ composite is the one place the hand-over is written, and its test is one routing
   reads as the code's very bytes marks it, anything else reads Not this code; nothing scanned is loaded) or the code comes off Paper (**Not on
   Paper**, `faraday_plan::kef_not_on_paper`, refused past the lock); the item is done once its code is
   checked and, on Paper, its copy scanned; **Make another** forgets the code made here (its files stay
-  in the Outbox). The passphrases are wiped once sealed or checked, and by Skip, Back, the item closed,
+  in the Outbox). Make the code with a stick in, or with the passphrases not typed alike, and Check with
+  its field empty or a stick in, are refused by the Continue with the reason at the container's foot
+  (`Refusal::Kef…`); what a job answered (no random bytes, the seal held or refused, a copy that is not
+  this code) is a caution line on the card, and a check that fails or opens another seed a refused line
+  under its field. The passphrases are wiped once sealed or checked, and by Skip, Back, the item closed,
   a stick, leaving the page (a seal or open under way is stopped) and a lock; a late answer is dropped.
 - **Open:** the Krux code item's: the code's options (version, rounds, id) stay at Krux's defaults (the
   tool's Options card is not offered on the item); with no camera the drawn copy is not offered

@@ -64,6 +64,10 @@ impl Worded for Refusal {
             Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
+            Refusal::KefStick => Line::Fixed(EN.read_need_no_stick),
+            Refusal::KefPassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
+            Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
+            Refusal::KefCheckEmpty => Line::Fixed(EN.seed_read_type_passphrase),
         }
     }
 }

@@ -25,8 +25,10 @@ fn button<'s>(label: &'static str, style: Style, press: Press) -> ButtonModel<'s
     }
 }
 
-fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
-    Block::Lost(CautionModel {
+/// An answer of the code's jobs (the draw, the seal, the scan): a caution line, not a refusal of
+/// a press (the container draws that at its foot) and not what is lost.
+fn caution<'s>(text: &'static str) -> Block<'s, Pressed> {
+    Block::Caution(CautionModel {
         text: Shown::plain(text),
         size: CautionSize::Body,
     })
@@ -34,7 +36,6 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 
 fn said_words(said: Said, s: &'static Strings) -> &'static str {
     match said {
-        Said::Passphrase => s.kef_refuse_passphrase,
         Said::NoRandom => s.kef_form_need_random,
         Said::Stick => s.read_need_no_stick,
         Said::NoKey => s.kef_not_offered,
@@ -72,7 +73,7 @@ impl BackUp {
                 }
             }
             if let Some(said) = kef.said {
-                blocks.push(lost(said_words(said, s)));
+                blocks.push(caution(said_words(said, s)));
             }
             return blocks;
         };
@@ -119,7 +120,7 @@ impl BackUp {
         }
         blocks.extend(self.kef_check_blocks(view, s));
         if let Some(said) = kef.said {
-            blocks.push(lost(said_words(said, s)));
+            blocks.push(caution(said_words(said, s)));
         }
         if !kef.working() {
             blocks.push(Block::Buttons(vec![button(
@@ -165,8 +166,10 @@ impl BackUp {
                     )),
                 ];
                 match kef.check() {
-                    Check::Failed => blocks.push(lost(s.krux_check_failed)),
-                    Check::Other => blocks.push(lost(s.check_made_other_seed)),
+                    Check::Failed => blocks.push(Block::Refused(Shown::plain(s.krux_check_failed))),
+                    Check::Other => {
+                        blocks.push(Block::Refused(Shown::plain(s.check_made_other_seed)))
+                    }
                     Check::Idle | Check::Asking | Check::Comparing | Check::Checked => {}
                 }
                 blocks.push(Block::Buttons(vec![button(

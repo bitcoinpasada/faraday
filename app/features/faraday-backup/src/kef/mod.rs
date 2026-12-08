@@ -16,8 +16,6 @@ use faraday_present::kef_code::{Check, Made};
 /// What the item's last press, draw or seal said.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Said {
-    /// The passphrase is not typed twice the same, or is one Faraday does not write.
-    Passphrase,
     /// No random bytes came for the code.
     NoRandom,
     /// A stick or card is in the way.

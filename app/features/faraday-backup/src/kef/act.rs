@@ -14,7 +14,7 @@ use faraday_present::kef_code::{Check, Made, Toast};
 use faraday_text::secret::SecretText;
 
 use super::{Code, Said};
-use crate::{BackUp, KefMsg, Out, Own};
+use crate::{BackUp, KefMsg, Out, Own, Refusal};
 
 /// What the container's Continue does on an open Krux code item.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,30 +65,41 @@ impl BackUp {
         })
     }
 
+    /// Why the Continue on the open Krux code item is refused, the reason the container draws at
+    /// its foot: Make the code wants no stick in and the passphrase typed twice alike, one Faraday
+    /// writes a code under; Check wants no stick in and the passphrase typed.
+    pub(crate) fn kef_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        let kef = self.kef();
+        match self.kef_onward()? {
+            KefOnward::Item => None,
+            KefOnward::Make | KefOnward::Check if view.facts.stick_in() => Some(Refusal::KefStick),
+            KefOnward::Make if kef.pass.differ() => Some(Refusal::KefPassphrasesDiffer),
+            KefOnward::Make
+                if !kef.pass.ready()
+                    || !faraday_keys::kef::writable_passphrase(kef.pass.secret().as_str()) =>
+            {
+                Some(Refusal::KefPassphrase)
+            }
+            KefOnward::Check if kef.check_pass.is_empty() => Some(Refusal::KefCheckEmpty),
+            KefOnward::Make | KefOnward::Check => None,
+        }
+    }
+
     /// The Continue on the open Krux code item: Make the code, or Compare.
     pub(crate) fn kef_forward(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match self.kef_onward() {
-            Some(KefOnward::Make) => self.kef_make(cx),
+            Some(KefOnward::Make) => self.kef_make(),
             Some(KefOnward::Check) => self.kef_compare(cx),
             Some(KefOnward::Item) | None => FlowFx::<BackUp>::none(),
         }
     }
 
-    /// Make the code: the passphrase typed twice, one Faraday writes; then the draw for the IV and
+    /// Make the code (the passphrase already let through by `kef_refusal`): the draw for the IV and
     /// the count's change (`compute.rs:729-757` on `main`).
-    fn kef_make(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+    fn kef_make(&mut self) -> FlowFx<BackUp> {
         let none = FlowFx::<BackUp>::none();
         let kef = self.kef_mut();
         if kef.sealing() {
-            return none;
-        }
-        if cx.view.facts.stick_in() {
-            kef.said = Some(Said::Stick);
-            return none;
-        }
-        if !kef.pass.ready() || !faraday_keys::kef::writable_passphrase(kef.pass.secret().as_str())
-        {
-            kef.said = Some(Said::Passphrase);
             return none;
         }
         let Some(spec) = faraday_codec::kef::spec_of(faraday_keys::kef::DEFAULT_VERSION) else {
@@ -265,9 +276,6 @@ impl BackUp {
             kef.said = Some(Said::NoKey);
             return none;
         };
-        if cx.view.facts.stick_in() || kef.check_pass.is_empty() {
-            return none;
-        }
         let forms = faraday_keys::kef::reading_passphrases(kef.check_pass.secret().as_str())
             .into_iter()
             .map(|z| Bytes::new(z.to_vec()))
