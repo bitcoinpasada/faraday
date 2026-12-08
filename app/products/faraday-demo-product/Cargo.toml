@@ -32,6 +32,8 @@ faraday-restore = { path = "../../features/faraday-restore" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
+faraday-tools-area = { path = "../../composites/faraday-tools-area" }
+faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-gpg = { path = "../../owners/faraday-gpg" }
 faraday-text = { path = "../../../core/faraday-text" }

@@ -726,7 +726,8 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
 }
 
 /// What the tools area asks of the composite: its page, ending and sample go up, a scan or a
-/// reveal goes to the scan feature or the device check, Wallets is shown, and a tool of another area opens that area's page.
+/// reveal goes to the scan feature or the device check, a secret out goes to the secrets sheet,
+/// Wallets is shown, and a tool of another area opens that area's page.
 pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
@@ -737,6 +738,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
+        T::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
     }
 }
 

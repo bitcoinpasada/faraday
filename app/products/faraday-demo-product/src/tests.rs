@@ -14,6 +14,7 @@ use faraday_runtime::{Runtime, Workers};
 use crate::{Demo, DemoOptions, Press};
 
 mod host;
+mod invoice_paste;
 
 struct NoWake;
 
