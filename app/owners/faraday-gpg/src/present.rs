@@ -265,23 +265,23 @@ fn key_blocks<'s>(
             Press::KeepRevocation,
         )]));
     }
-    let mut revocation = vec![button(
-        state,
-        view,
-        s.vault_make_a_revocation,
-        Style::Tonal,
-        Press::MakeRevocation,
-    )];
-    if kept.is_some() {
-        revocation.push(button(
+    // Export is offered for every key: one that keeps none has one made and kept first (F32).
+    blocks.push(Block::Buttons(vec![
+        button(
+            state,
+            view,
+            s.vault_make_a_revocation,
+            Style::Tonal,
+            Press::MakeRevocation,
+        ),
+        button(
             state,
             view,
             s.vault_export_revocation,
             Style::Tonal,
             Press::ExportRevocation,
-        ));
-    }
-    blocks.push(Block::Buttons(revocation));
+        ),
+    ]));
     if let Some(form) = state.revoking.as_ref() {
         revocation_form(state, view, s, form, blocks);
     }

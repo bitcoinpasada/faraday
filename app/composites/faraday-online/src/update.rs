@@ -208,6 +208,10 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         {
             Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
         }
+        // Back over the open Secret out sheet is its Cancel: the page stays.
+        None if state.device().secrets_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
+        }
         None => {
             let left = state.parts().2.nav_mut().back();
             left_settings(left, state)
@@ -219,6 +223,16 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// not, the owner is told, so what its screen held goes and the frame and the owner stay in step
 /// (06 §4.4).
 fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
+    let shown = state.frame().nav().shown();
+    let fx = left_page(left, state);
+    // A page left for another: the Secret out sheet it offered goes with it, secret and all.
+    match left {
+        Some(page) if page != shown => fx.then(Msg::Device(faraday_device::Msg::secrets_left())),
+        _ => fx,
+    }
+}
+
+fn left_page(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
     let shown = state.frame().nav().shown();
     match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {

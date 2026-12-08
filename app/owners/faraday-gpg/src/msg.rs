@@ -88,6 +88,9 @@ pub enum Which {
     Revoke,
     /// The revocation certificate kept with the key.
     Keep,
+    /// The revocation certificate kept with the key, made for Export the kept revocation: it is
+    /// exported once kept.
+    KeepAndExport,
 }
 
 /// What a press on this feature's page sends.

@@ -237,6 +237,11 @@ fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
         Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
             fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
         }
+        // Any other page left for another (a vault page's GPG key offers its revocation): the
+        // sheet goes with it too.
+        Some(page) if page != state.frame().nav().shown() => {
+            fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
         _ => fx,
     }
 }

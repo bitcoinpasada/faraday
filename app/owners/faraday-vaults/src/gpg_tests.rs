@@ -349,6 +349,8 @@ fn a_revocation_is_offered_up_to_the_secret_sheet() {
     let mut cx = view.ctx();
     cx.view.clock.unix_secs = 1_700_000_000;
     cx.view.clock.offset_secs = 0;
+    // A revocation is made only at a clock checked this power-on.
+    cx.view.clock.set = true;
     let _ = seen(Vaults::update(
         &mut state,
         Msg::Gpg(faraday_gpg::Msg::Show(id, at)),

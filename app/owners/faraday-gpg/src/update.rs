@@ -176,8 +176,28 @@ impl Feature for Gpg {
                 }
             }
             Msg::Press(Press::Term(_)) => state.shown.is_none().then_some(Refusal::NoKey),
-            Msg::Press(Press::KeepRevocation | Press::ExportRevocation) => {
-                state.shown.is_none().then_some(Refusal::NoKey)
+            Msg::Press(Press::KeepRevocation) => state.shown.is_none().then_some(Refusal::NoKey),
+            // A key that keeps no revocation has one made first, which needs a clock.
+            Msg::Press(Press::ExportRevocation) => match shown_key(state, view) {
+                None => Some(Refusal::NoKey),
+                Some((_, _, r))
+                    if !r.has(gpg_field::REVOCATION) && view.clock.known().is_none() =>
+                {
+                    Some(Refusal::NoClock)
+                }
+                Some(_) => None,
+            },
+            // Enter in the description makes the revocation as the button does.
+            Msg::Press(Press::Key(t))
+                if matches!(t.key, Key::Enter) && state.revoking.is_some() =>
+            {
+                if state.shown.is_none() {
+                    Some(Refusal::NoKey)
+                } else if view.clock.known().is_none() {
+                    Some(Refusal::NoClock)
+                } else {
+                    None
+                }
             }
             Msg::Press(Press::MakeRevocation | Press::MakeTheRevocation) => {
                 if state.shown.is_none() {
@@ -482,6 +502,8 @@ fn edited(
     }
     match which {
         Which::Keep => Effects::none(),
+        // The certificate made for Export is kept: it is exported now.
+        Which::KeepAndExport => export_kept(state, cx),
         Which::Revoke => Effects::none().note(Told::MarkedRevoked),
         Which::Renew(_) => {
             state.term = None;
@@ -871,8 +893,29 @@ fn typed(state: &mut State, key: Key) {
 const DESCRIPTION_MAX: usize = 200;
 
 /// **Export the kept revocation**: the certificate the record keeps, offered to the Secret out
-/// sheet; nothing for a record that keeps none.
+/// sheet. A record that keeps none has one made at the checked clock and kept first, then
+/// exported (F32); with the clock not checked, Set the time opens instead.
 fn export_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+        return Effects::none();
+    };
+    if !r.has(gpg_field::REVOCATION) {
+        let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
+            return Effects::none().out(Out::SetTime);
+        };
+        let edit = GpgEdit {
+            vault,
+            record,
+            edit: GpgChange::KeepRevocation(now),
+        };
+        return Effects::none().change(edit, Which::KeepAndExport, Msg::Edited);
+    }
+    export_kept(state, cx)
+}
+
+/// The certificate the record keeps, offered to the Secret out sheet; nothing for a record that
+/// keeps none (no second keep is asked, so a write that kept nothing ends here).
+fn export_kept(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some((vault, record, r)) = shown_key(state, &cx.view) else {
         return Effects::none();
     };
@@ -897,11 +940,12 @@ fn export_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// **Make the revocation**: a new certificate for the reason and description given, signed at the
-/// clock's time (`gpg --generate-revocation`), offered to the Secret out sheet. The one kept is
-/// not replaced.
+/// checked clock's time (`gpg --generate-revocation`), offered to the Secret out sheet. The one
+/// kept is not replaced. With the clock not checked this power-on, Set the time opens instead and
+/// the form stays (docs/TOTP.md §1.3).
 fn make_revocation(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some(now) = rules::clock(cx.view.clock.known()) else {
-        return Effects::none();
+    let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
+        return Effects::none().out(Out::SetTime);
     };
     let Some(form) = state.revoking.as_ref() else {
         return Effects::none();

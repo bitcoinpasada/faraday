@@ -164,3 +164,22 @@ pub(crate) fn vault_of_codes(n: usize) -> Result<Vec<u8>, Text> {
         .collect();
     kdbx_vault("Codes vault", VAULT_PASSPHRASE, 0x7b, records)
 }
+
+/// A vault under the test passphrase holding one GPG key, `Test <test@example.org>`, made at
+/// 2023-11-14 from fixed seeds, with the revocation certificate kept with it.
+pub(crate) fn gpg_vault() -> Result<Vec<u8>, Text> {
+    use faraday_keys::vault::IntoRecord;
+    let made = faraday_keys::gpg::create(
+        &faraday_crypto::Zeroizing::new([0x31; 32]),
+        &faraday_crypto::Zeroizing::new([0x42; 32]),
+        1_700_000_000,
+        Text::of("Test <test@example.org>"),
+        0,
+    );
+    kdbx_vault(
+        "GPG vault",
+        VAULT_PASSPHRASE,
+        0x7d,
+        vec![(&made.key).into_record()],
+    )
+}

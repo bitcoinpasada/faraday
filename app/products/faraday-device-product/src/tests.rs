@@ -716,7 +716,11 @@ fn back_from_a_vault_page_tells_the_vault_owner() {
 /// stick yet, so the product is started with the file already in the session, as a lock leaves
 /// the Outbox.
 fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
-    let file = faraday_testkit::test_vault().unwrap_or_default();
+    with_a_vault(faraday_testkit::test_vault().unwrap_or_default(), run_at)
+}
+
+/// The product with `file` in the session as `test.kdbx`, as [`with_the_vault`] starts it.
+fn with_a_vault(file: Vec<u8>, run_at: (u16, u16, u16)) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
     fixtures.carrying(faraday_port::storage::Carry {
@@ -867,6 +871,81 @@ fn at_the_keys_page() -> Run {
     run.touch_where(contents(|c| matches!(c, Contents::Kind(_))));
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
     run
+}
+
+fn gpg(press: faraday_gpg::Press) -> Press {
+    Press::Vaults(faraday_vaults::Press::Gpg(press))
+}
+
+/// Whether the Secret out sheet is drawn: its Cancel is a control of the top layer.
+fn secret_sheet_up(run: &Run) -> bool {
+    run.draws_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Secrets(_)))
+        )
+    })
+}
+
+/// The GPG test vault unlocked on the small panel and its key's page open.
+fn on_the_gpg_keys_page(run: &mut Run) {
+    if !run.draws_where(|p| *p == gpg(faraday_gpg::Press::ExportRevocation)) {
+        run.touch_drawn(&contents(|c| matches!(c, Contents::LoadNotNow)));
+        run.touch_drawn(&contents(|c| matches!(c, Contents::Kind(4))));
+        run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    }
+}
+
+/// Invariant: A GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the vault page for another by the navigation (the mouse's Forward, the one way a person leaves a page under the sheet) closes the sheet, and nothing of the certificate is drawn or kept as an image afterwards.
+/// Regression: The product closed the Secret out sheet only when a device page was left, so the revocation certificate offered on a vault page stayed on its sheet over the next page until a lock; or the runtime or the product dropped the vault owner's offer and the certificate never reached the sheet.
+/// Owner: app
+#[test]
+fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
+    let file = faraday_testkit::gpg_vault().unwrap_or_default();
+    let mut run = with_a_vault(file, (480, 640, 286));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    open_the_vault(&mut run);
+    run.typed(faraday_testkit::VAULT_PASSPHRASE);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    on_the_gpg_keys_page(&mut run);
+    let contents_page = run.page();
+    // Export the kept revocation: the sheet comes up; Escape is its Cancel and the page stays.
+    run.touch(&gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(
+        secret_sheet_up(&run),
+        "the kept revocation is on the Secret out sheet"
+    );
+    run.input(Input::Key(Key::Escape));
+    assert!(!secret_sheet_up(&run));
+    assert_eq!(run.page(), contents_page);
+    // Settings opened from the bar's menu and left by Back: Forward would reopen it.
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&settings_row());
+    assert_eq!(run.page(), settings_page());
+    run.input(Input::Back);
+    on_the_gpg_keys_page(&mut run);
+    assert_eq!(run.page(), contents_page);
+    // Exported again: the sheet comes up, and the mouse's Forward leaves the vault page.
+    run.touch(&gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(secret_sheet_up(&run));
+    run.input(Input::Forward);
+    run.rest();
+    assert_eq!(run.page(), settings_page());
+    assert!(!secret_sheet_up(&run), "the sheet left with its page");
+    assert!(run.runtime.seen().kept.iter().all(|k| !k.secret));
+    // Back on the vault page: no sheet comes back with it.
+    run.input(Input::Back);
+    run.rest();
+    assert!(!secret_sheet_up(&run));
 }
 
 /// Invariant: An open vault's contents page scrolls by the wheel, so the last of a long list is brought into view.
