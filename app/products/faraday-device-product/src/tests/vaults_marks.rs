@@ -2,7 +2,8 @@
 //! vault", "Words in a vault", "Not saved") and Save under a key not saved, which saves it into the
 //! vault; each vault file's card offers View contents while it is open and Unlock while it is
 //! locked. The small panel draws no pane, so no marks and no Save; a key no vault can hold (a
-//! master xprv alone) has no Save, and with two vaults open there are no marks.
+//! master xprv alone) has no Save, and with two vaults open there are no marks. A wallet not saved
+//! has its Save too, which writes it into the vault.
 
 #![cfg(test)]
 
@@ -26,6 +27,32 @@ fn is_save(p: &Press) -> bool {
         p,
         Press::Vaults(faraday_vaults::Press::List(ListPress::SaveKey(..)))
     )
+}
+
+fn is_wallet_save(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::Vaults(faraday_vaults::Press::List(ListPress::SaveWallet(_)))
+    )
+}
+
+/// The text drawn on the pane's row of the only wallet.
+fn wallet_row(run: &Run) -> Vec<String> {
+    let hit = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| {
+            matches!(
+                &h.press,
+                Press::Vaults(faraday_vaults::Press::List(ListPress::Session(
+                    SessionPress::Wallet(_)
+                )))
+            )
+        })
+        .expect("the wallet's row is drawn");
+    let ink = run.runtime.seen().ink;
+    faraday_app_test::ink_in(ink, (hit.rect.x, hit.rect.y, hit.rect.w, hit.rect.h)).0
 }
 
 fn list(press: ListPress) -> Press {
@@ -391,4 +418,37 @@ fn two_open_vaults_give_no_marks() {
     assert!(!run.draws_where(is_save));
     assert!(!shows(&run, EN.session_mark_not_saved), "{:?}", run.texts());
     assert!(!shows(&run, EN.session_mark_in_a_vault));
+}
+
+/// Invariant: With one vault open, a wallet made after it reads "Not saved" on its row of Vaults' pane with Save under it; Save writes the wallet into the vault, so its row reads "In a vault" and its Save goes.
+/// Regression: A wallet's row carried its mark with no Save, or Save sent nothing the vault owner answered, so a wallet could not be saved from Vaults.
+/// Owner: app
+#[test]
+fn save_under_a_wallet_not_saved_puts_it_in_the_open_vault() {
+    let mut run = super::making_a_wallet_on(key_typed_on(unlocked_at(WIDE), ORDINARY));
+    let forward = super::create_flow(FlowPress::continue_hit());
+    for _ in 0..2 {
+        run.scroll_to(&forward);
+        run.touch(&forward);
+        run.rest();
+    }
+    to_vaults(&mut run);
+    assert_eq!(run.page().0, "vaults.Vaults");
+    let row = wallet_row(&run);
+    assert!(
+        row.iter().any(|t| t == EN.session_mark_not_saved),
+        "{row:?}"
+    );
+    assert!(run.draws_where(is_wallet_save), "{:?}", run.texts());
+    run.touch_where(is_wallet_save);
+    run.rest();
+    assert!(
+        !run.draws_where(is_wallet_save),
+        "Save goes once the wallet is saved"
+    );
+    let row = wallet_row(&run);
+    assert!(
+        row.iter().any(|t| t == EN.session_mark_in_a_vault),
+        "{row:?}"
+    );
 }
