@@ -28,6 +28,10 @@ macro_rules! words_forms {
     forms_electrum_old: "These words are an Electrum seed from before Electrum 2.0: Faraday does not read it",
     /// Electrum's words are a two-factor seed.
     forms_electrum_two_factor: "These words are an Electrum two-factor (2FA) seed: Faraday does not read it",
+    /// Offer in a key's details: an Electrum key's own wallet (`docs/INTEROP.md` §5).
+    forms_electrum_load_wallet: "Load its Electrum wallet",
+    /// Line when the session did not take an Electrum key's wallet.
+    forms_electrum_wallet_not_loaded: "Its Electrum wallet was not loaded",
     /// The empty field of an extended private key.
     forms_xprv_hint: "xprv… or tprv…",
     /// The empty field of a master seed in hex.

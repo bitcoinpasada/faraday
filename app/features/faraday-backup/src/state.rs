@@ -177,6 +177,9 @@ pub struct BackUp {
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
+    /// The Krux code items: the codes made and the open item's passphrases, wiped at a lock.
+    #[lock(typed)]
+    kef: crate::kef::Kef,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -209,6 +212,7 @@ impl BackUp {
     /// The codex32 strings made or typed back are wiped (the page is left, A13).
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
+        self.kef.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -238,6 +242,7 @@ impl BackUp {
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
             codex: Codex::default(),
+            kef: crate::kef::Kef::default(),
         }
     }
 
@@ -519,6 +524,7 @@ impl BackUp {
         if *self.open != item {
             self.codex.put_away();
         }
+        self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
     }
 
@@ -724,6 +730,14 @@ impl BackUp {
 
     pub(crate) fn codex_mut(&mut self) -> &mut Codex {
         &mut self.codex
+    }
+
+    pub(crate) fn kef(&self) -> &crate::kef::Kef {
+        &self.kef
+    }
+
+    pub(crate) fn kef_mut(&mut self) -> &mut crate::kef::Kef {
+        &mut self.kef
     }
 
     /// The codex32 item whose card is open, by its seed.

@@ -9,6 +9,7 @@ use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
 use crate::codex32::{C32Onward, SetAction};
+use crate::kef::KefOnward;
 use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page};
 
@@ -64,6 +65,15 @@ pub enum Refusal {
     OtherKeyOrder,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
+    /// Make the code, or Check my code's Check, with a stick or card in.
+    KefStick,
+    /// Make the code with the two passphrases typed differently.
+    KefPassphrasesDiffer,
+    /// Make the code with a passphrase Faraday does not write a code under (none, or not 1 to 200
+    /// printable ASCII characters).
+    KefPassphrase,
+    /// Check my code's Check with no passphrase typed.
+    KefCheckEmpty,
 }
 
 /// Where an item stands, as its row of Your choices shows it.
@@ -98,7 +108,11 @@ impl StepFlow for BackUp {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
-    const JOBS: &'static [faraday_kernel::JobKind] = &[];
+    /// The Krux code item's seal and Check my code's open, whose busy line the container draws.
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("session.kef_open"),
+        faraday_kernel::JobKind("session.kef_seal"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         match self.stage() {
@@ -186,6 +200,15 @@ impl StepFlow for BackUp {
                         C32Onward::Item => {}
                     }
                 }
+                // Make the code, and Compare, are the Krux code item's Continue (and Enter).
+                if matches!(item, Some(Item::KefCode(_)))
+                    && self.kef_onward() != Some(KefOnward::Item)
+                {
+                    if let Some(why) = self.kef_refusal(&cx.view) {
+                        return Err(why);
+                    }
+                    return Ok(self.kef_forward(cx));
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -196,13 +219,17 @@ impl StepFlow for BackUp {
         }
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
                 // A string typed back and the old strings counted are settled by the item's own
                 // card, through this Continue (`forward`).
                 Some(Item::Codex32(i)) if self.c32_onward(i) != C32Onward::Item => Onward::Ready,
+                Some(Item::KefCode(_)) if self.kef().working() => Onward::Hidden,
+                Some(Item::KefCode(_)) if self.kef_onward() != Some(KefOnward::Item) => {
+                    Onward::of(self.kef_refusal(view))
+                }
                 Some(item) => Onward::of(self.next_refusal(item)),
                 None => Onward::Hidden,
             },
@@ -301,9 +328,13 @@ impl StepFlow for BackUp {
                 FlowFx::<BackUp>::none()
             }
             Notice::Shared(Changed::Settings(_)) => FlowFx::<BackUp>::none(),
-            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {
+            // A stick arriving empties the Krux code item's typed passphrases.
+            Notice::Facts(faraday_kernel::FactsChanged::Sticks) if cx.view.facts.stick_in() => {
+                self.kef_stick();
                 FlowFx::<BackUp>::none()
             }
+            Notice::Left => self.kef_left(),
+            Notice::Hide | Notice::Facts(_) | Notice::LockStopped => FlowFx::<BackUp>::none(),
         }
     }
 
@@ -358,7 +389,8 @@ impl StepFlow for BackUp {
             | Own::Copied { .. }
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
-            | Own::PartChecked { .. } => None,
+            | Own::PartChecked { .. }
+            | Own::Kef(_) => None,
         }
     }
 
@@ -519,6 +551,11 @@ impl BackUp {
                 self.c32_key(key);
                 FlowFx::<BackUp>::none()
             }
+            // The scan's text comes back by one message: the open Krux code item's drawn copy,
+            // or a codex32 string.
+            Own::StringScanned(text) if self.open_kef().is_some() => {
+                self.kef_own(crate::KefMsg::Scanned(text), cx)
+            }
             Own::StringScanned(text) => {
                 self.c32_scanned(&text);
                 FlowFx::<BackUp>::none()
@@ -580,6 +617,7 @@ impl BackUp {
                 self.c32_mark_rows(r);
                 FlowFx::<BackUp>::none()
             }
+            Own::Kef(m) => self.kef_own(m, cx),
             // Only a string made here has a drawn copy to scan.
             Own::ScanCopy => {
                 if self.c32_can_scan() {

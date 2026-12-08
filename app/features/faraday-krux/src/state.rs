@@ -1,8 +1,7 @@
-use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
+use faraday_kernel::{AtLock, FileId, Flow, KeyId, Public, Waiting};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
 use faraday_text_field::{Rules, State as TextField};
@@ -57,28 +56,8 @@ pub enum Field {
 }
 
 /// Where Check my code stands on the Code card.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Check {
-    /// Not begun.
-    Idle,
-    /// The passphrase is asked once more.
-    Asking,
-    /// The code is being opened to compare.
-    Comparing,
-    /// The code opened under the passphrase typed again and is what it was made from.
-    Checked,
-    /// The code did not open under that passphrase.
-    Failed,
-    /// The code opened and holds something other than what it was made from.
-    Other,
-}
-
-impl Check {
-    /// The passphrase is asked: for the first time, or again after a refusal.
-    pub fn asking(self) -> bool {
-        matches!(self, Check::Asking | Check::Failed | Check::Other)
-    }
-}
+/// What Check my code has come to, and a code made: as every maker of a code keeps them.
+pub use faraday_present::kef_code::{Check, Made};
 
 /// What the code is made of.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -212,23 +191,6 @@ pub enum Said {
     Held,
 }
 
-impl Made {
-    /// A code made: the picture is held until a lock empties it.
-    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32, wire: Vec<u8>) -> Made {
-        Made {
-            qr: Wiped::new(qr, |q| Holds::secret(q.is_some()), |q| *q = None),
-            version,
-            count,
-            wire,
-        }
-    }
-
-    /// The picture, when the code fits one.
-    pub(crate) fn picture(&self) -> Option<&QrMatrix> {
-        self.qr.as_ref()
-    }
-}
-
 impl Said {
     /// What a seal's refusal says (`worker/kef_make.rs:208-217`).
     pub(crate) fn of(e: SealError) -> Said {
@@ -242,21 +204,6 @@ impl Said {
             SealError::Refused(_) | SealError::Iv | SealError::Cancelled => Said::Version,
         }
     }
-}
-
-/// A code made: its picture, and what it says under it. Public (`docs/QR.md` §7.1).
-#[derive(AtLock)]
-pub struct Made {
-    /// The picture, when the code fits one.
-    #[lock(typed)]
-    pub(crate) qr: Wiped<Option<QrMatrix>>,
-    #[lock(public)]
-    pub(crate) version: u8,
-    #[lock(public)]
-    pub(crate) count: u32,
-    /// The code's own bytes, which are public: the file's, and what Check my code opens.
-    #[lock(public)]
-    pub(crate) wire: Vec<u8>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.

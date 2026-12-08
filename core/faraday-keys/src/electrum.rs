@@ -2,7 +2,8 @@
 //! words and extension go in, are stretched into Electrum's 64-byte seed
 //! here, inside the key boundary, and load as a master seed's key. The key
 //! keeps its words, its extension as typed and its seed type; the words and
-//! the extension leave only as a paper form.
+//! the extension leave only as a paper form and in a vault key record
+//! (`Keys::key_record`, under `Reveal::VaultEntry`).
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
 use crate::refusal::Refusal;
@@ -62,6 +63,15 @@ pub(crate) fn kept_of(r: &faraday_vault::Record) -> Option<(SeedType, Kept)> {
 }
 
 impl Keys {
+    /// A lookup. Whether key `i` is an Electrum key with an extension: a
+    /// public fact, as a BIP-39 key's `has_passphrase` is, never the text.
+    /// It says whether a save may keep the extension (`docs/KEY-FORMS.md`
+    /// §8.4). False for a key of any other form.
+    pub fn has_extension(&self, i: usize) -> bool {
+        self.electrum_kept(i)
+            .is_some_and(|kept| !kept.extension().is_empty())
+    }
+
     /// Costs an HMAC-SHA512 (the seed version), a PBKDF2-HMAC-SHA512 of
     /// [`electrum::ROUNDS`] rounds (the stretch) and what `add_seed` costs.
     /// Loads the key of the Electrum seed whose `words` are on the English

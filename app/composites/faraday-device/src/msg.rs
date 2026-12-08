@@ -195,7 +195,12 @@ fn session_of(press: &Press) -> Option<SessionPress> {
     };
     matches!(
         p,
-        S::Key(_) | S::Wallet(_) | S::Use(..) | S::MakeWallet(_) | S::AllKeys
+        S::Key(_)
+            | S::Wallet(_)
+            | S::Use(..)
+            | S::MakeWallet(_)
+            | S::ElectrumWallet(_)
+            | S::AllKeys
     )
     .then(|| p.clone())
 }
