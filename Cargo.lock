@@ -842,6 +842,7 @@ dependencies = [
  "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
+ "faraday-pass-field",
  "faraday-plan",
  "faraday-port",
  "faraday-present",
@@ -2081,10 +2082,13 @@ name = "faraday-present"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-codec",
+ "faraday-crypto",
  "faraday-forms",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
  "faraday-strings",

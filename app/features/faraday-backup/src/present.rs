@@ -8,6 +8,7 @@ use faraday_text::Text;
 
 use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
+use crate::kef::KefOnward;
 use crate::state::Stage;
 use crate::{Answer, BackUp, ItemState, Press, Refusal, Step};
 
@@ -72,13 +73,18 @@ impl Refused for Refusal {}
 type Press2 = FlowPress<Step, Press>;
 
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
-fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
+fn row<'s>(
+    r: &'s Row,
+    waits: Option<&Text>,
+    reachable: bool,
+    status: Option<&'static str>,
+) -> RowModel<'s, Press2> {
     let supporting = match (r.done, waits) {
         (true, _) => Shown::plain(EN.backup_done),
         (false, Some(first)) if !reachable => {
             Shown::made(Text::fill(EN.backup_after, &[first.as_str()]))
         }
-        (false, _) => Shown::plain(""),
+        (false, _) => Shown::plain(status.unwrap_or("")),
     };
     RowModel {
         headline: Shown::made(title_text(&r.title)),
@@ -105,6 +111,8 @@ impl ShowFlow for BackUp {
             Step::Plan => s.plan_make_the_checklist,
             Step::Checklist => s.flow_done,
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
+            Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
+            Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
             Step::Item(_) => match self
                 .open_row()
                 .and_then(|n| self.rows().get(n).map(|r| (n, r)))
@@ -229,7 +237,7 @@ impl ShowFlow for BackUp {
                     .rows()
                     .iter()
                     .enumerate()
-                    .map(|(i, r)| row(r, first.as_ref(), self.reachable(i)))
+                    .map(|(i, r)| row(r, first.as_ref(), self.reachable(i), self.status(r.item)))
                     .collect();
                 let mut blocks = vec![heading];
                 if self.after_create() {
@@ -256,6 +264,7 @@ impl ShowFlow for BackUp {
                         blocks.extend(self.c32_blocks(i, r.item, view));
                     }
                     Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
+                    Item::KefCode(i) => blocks.extend(self.kef_blocks(i, view, _show.strings())),
                     _ => {}
                 }
                 Content(blocks)
@@ -265,6 +274,16 @@ impl ShowFlow for BackUp {
 }
 
 impl crate::BackUp {
+    /// An item's own line under its title while it is not done: a Krux code item says whether
+    /// its code is made.
+    fn status(&self, item: Item) -> Option<&'static str> {
+        match item {
+            Item::KefCode(i) if self.kef().code(i).is_some() => Some(EN.item_title_not_checked),
+            Item::KefCode(_) => Some(EN.item_title_not_made),
+            _ => None,
+        }
+    }
+
     /// The noun the plan's map names the medium files move on by, as the vault keeps it.
     pub(crate) fn medium_noun(&self, medium: faraday_port::values::Medium) -> &'static str {
         match medium {

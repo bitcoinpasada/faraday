@@ -700,6 +700,26 @@ composite is the one place the hand-over is written, and its test is one routing
   and the saved plan), the dating of strings in the Backups record, and the composite's carrying
   of the reveal's answer and of the scan's text to the item (the composite has no message for
   either yet).
+- **Built:** a seed's Krux code item (`faraday-backup` `kef`, `docs/KEF.md` §15.1 on `main`): its row reads
+  Not made, then Not checked; its card asks the passphrase twice (the pass-field part, `KefMake`), and the
+  container's Continue, which Enter presses, reads Make the code: a draw for the IV and the count's change,
+  then `SealKef` from the seed's key (`SealFrom::Key`, `KefId::WordsFingerprint`, Krux's default version
+  and rounds), so the words never leave the key store; the picture and `.kef` file go to the Outbox through
+  `PutOutboxPairBeside` with no hold, as the Krux tool's do (`faraday_present::kef_code`: the picture,
+  the pair, the toast, the Code card's lines, the copy grid); **Check my code** asks the passphrase once
+  more, Continue reads Check and sends `CheckKef` (yes or no from the key store; another seed's code says
+  so); on Paper the drawn copy is scanned (**Scan my copy**, `ScanFor::Krux`, its text back as the wallets
+  area hands every scan to the backup, `Own::StringScanned`, taken by the open Krux code item: a copy that
+  reads as the code's very bytes marks it, anything else reads Not this code; nothing scanned is loaded) or the code comes off Paper (**Not on
+  Paper**, `faraday_plan::kef_not_on_paper`, refused past the lock); the item is done once its code is
+  checked and, on Paper, its copy scanned; **Make another** forgets the code made here (its files stay
+  in the Outbox). The passphrases are wiped once sealed or checked, and by Skip, Back, the item closed,
+  a stick, leaving the page (a seal or open under way is stopped) and a lock; a late answer is dropped.
+- **Open:** the Krux code item's: the code's options (version, rounds, id) stay at Krux's defaults (the
+  tool's Options card is not offered on the item); with no camera the drawn copy is not offered
+  as **Drawn copy: Not scanned**; Practice's sample for the scanner; the Backups record of the code (its
+  two file names and status) and reading it back after the lock, so a code made here is kept only until
+  the lock.
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
   `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
   read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a
@@ -751,7 +771,7 @@ composite is the one place the hand-over is written, and its test is one routing
   node's sheet and no open vault's chart: the clock's check and a place's last check are not fed to it);
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the
-  passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
+  passphrase and the Seed XOR parts, the scan, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
   the quick paper backup; the wallet done card; saving the plan into the open vaults and the
@@ -1047,7 +1067,9 @@ which each name is free in the Outbox and in the Inbox, or held by a file of the
 is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
 **Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
 (`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); Spend's part files and signed copies
-send the first, and the Krux code tool's picture and `.kef` file the second. **Open:** none.
+send the first, and the Krux code tool's and a seed's backup Krux code item's picture and `.kef` file the
+second, both built by `faraday_present::kef_code::pair` with no hold (a code reads as sealed, not as a
+secret file). **Open:** none.
 
 **The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
 wallets feature's state (`faraday-wallets`), not the session owner's: the ticks no vault holds

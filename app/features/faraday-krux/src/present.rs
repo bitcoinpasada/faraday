@@ -1,10 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::Organism;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, QrModel,
-    RevealForm, RowModel, Shown, Style, SwitchModel,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, RevealForm,
+    RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
@@ -14,7 +12,7 @@ use faraday_text::Text;
 use crate::read::Stage;
 use crate::rules::{BY_HAND_MAX_SIDE, IdChoice, Problem, side, sizes};
 use crate::state::{Check, Field, Said, Source};
-use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step, Toast};
+use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
 
 type Pressed = FlowPress<Step, Press>;
 
@@ -37,18 +35,6 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-impl Worded for Toast {
-    fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        match self {
-            Toast::Saved(name) => Line::Filled(Text::fill(s.krux_saved, &[name])),
-            Toast::NotSaved => Line::Fixed(s.krux_not_saved),
-        }
-    }
-}
-
-/// The time the count takes here, from the milliseconds the timed run took: "under a second",
-/// "about 12 s", "about 3 min" (`main`'s `time_text`).
 fn time_text(s: &'static Strings, count: u32, rate_ms: u64) -> Text {
     let ms = u64::from(count) * rate_ms / crate::state::TIMED_ROUNDS;
     if ms < 1000 {
@@ -542,100 +528,30 @@ impl Krux {
         {
             blocks.push(Block::Heading(Shown::plain(s.kef_tool_words_only)));
         }
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.kef_code_label_version,
-            &[
-                &Text::num(u64::from(made.version)),
-                &Text::num(u64::from(made.count)),
-            ],
-        ))));
-        let side = self.code_side();
-        match (made.picture(), self.copying) {
-            (Some(code), true) => blocks.push(self.grid(code, s)),
-            (Some(code), false) => blocks.push(Block::Code(QrModel {
-                code,
-                caption: Shown::plain(""),
-            })),
-            (None, _) => blocks.push(lost(s.krux_too_big)),
-        }
-        if let Some(side) = side {
-            let n = Text::num(side as u64);
-            let size = Text::fill(s.kef_opt_side, &[&n, &n]);
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.krux_pair,
-                &[&Text::of(s.kef_opt_size), &size],
-            ))));
-            let by_hand = if side <= BY_HAND_MAX_SIDE {
-                Text::fill(s.kef_by_hand_sheet, &[&n, &n])
-            } else {
-                Text::of(s.kef_opt_by_hand_no)
-            };
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.krux_pair,
-                &[&Text::of(s.kef_opt_by_hand), &by_hand],
-            ))));
-            if side > BY_HAND_MAX_SIDE {
-                let big = Text::num(BY_HAND_MAX_SIDE as u64);
-                blocks.push(Block::Heading(Shown::made(Text::fill(
-                    s.krux_pair,
-                    &[
-                        &Text::of(s.kef_largest),
-                        &Text::fill(s.kef_opt_side, &[&big, &big]),
-                    ],
-                ))));
-            } else {
-                blocks.push(Block::Buttons(vec![button(
-                    self,
-                    view,
-                    if self.copying {
-                        s.kef_show_code
-                    } else {
-                        s.kef_copy_by_hand
-                    },
-                    Style::Outlined,
-                    Press::CopyByHand,
-                    self.copying,
-                )]));
-            }
-        }
+        let copy = button(
+            self,
+            view,
+            s.kef_copy_by_hand,
+            Style::Outlined,
+            Press::CopyByHand,
+            false,
+        )
+        .offered;
+        blocks.extend(faraday_present::kef_code::code_blocks(
+            faraday_present::kef_code::CodeCard {
+                made,
+                copying: self.copying.then_some(faraday_present::kef_code::Copying {
+                    pin: self.pin,
+                    rows: self.by_rows,
+                    pick: |b| FlowPress::Own(Press::Mark(b)),
+                    mode: |r| FlowPress::Own(Press::ByRows(r)),
+                }),
+                copy,
+            },
+            s,
+        ));
         blocks.extend(self.check_card(view, s));
         blocks
-    }
-
-    /// The code's squares to copy by hand: the marked block and the grid, blocks lettered as the
-    /// Starter's Krux sheet letters them, the structure its blank prints in grey.
-    fn grid<'s>(
-        &self,
-        code: &'s faraday_codec::qr::QrMatrix,
-        s: &'static Strings,
-    ) -> Block<'s, Pressed> {
-        let n = code.size();
-        let name = if self.by_rows {
-            Text::fill(s.seed_grid_row, &[Text::num(self.pin as u64).as_str()])
-        } else {
-            Text::fill(
-                s.copy_grid_block,
-                &[copy_block_name(self.pin, n, true).as_str()],
-            )
-        };
-        Block::Part(Organism::QrGrid(QrGridModel {
-            code,
-            printed: faraday_paper::pdf::structural_fixed,
-            lettered: true,
-            rows: self.by_rows,
-            pin: self.pin,
-            pick: |b| FlowPress::Own(Press::Mark(b)),
-            mode: |r| FlowPress::Own(Press::ByRows(r)),
-            words: GridWords {
-                blocks: Shown::plain(s.copy_grid_blocks),
-                rows: Shown::plain(s.copy_grid_rows),
-                printed: Shown::plain(s.copy_grid_printed),
-                draw: Shown::plain(s.copy_grid_draw),
-                previous: Shown::plain(s.copy_grid_prev),
-                next: Shown::plain(s.copy_grid_next),
-            },
-            name: Shown::made(name),
-        }))
     }
 
     /// Check my code: the passphrase asked once more, and what came of opening the code with it.

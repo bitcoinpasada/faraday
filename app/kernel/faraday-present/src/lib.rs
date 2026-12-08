@@ -8,6 +8,7 @@
 
 pub mod flow;
 pub mod help;
+pub mod kef_code;
 pub mod lock_read;
 pub mod reveal;
 pub mod screen;
