@@ -1344,7 +1344,7 @@ fn file_asked(
         // Add to vault: the file read, then kept in the open vault as its kind's record.
         VaultAsk::Add => crate::add_file::ask(file, name),
         VaultAsk::LoadWithKeys => {
-            let Some(id) = state.open.from_file(file).map(|o| o.id) else {
+            let Some(id) = state.open.opened_from(file).map(|o| o.id) else {
                 return Effects::none();
             };
             let shown = Vaults::update(
