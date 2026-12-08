@@ -227,6 +227,39 @@ fn the_small_panel_shows_one_card_under_its_tabs() {
     );
 }
 
+/// Invariant: On the small panel with no stick in, the On the stick tab the person pressed stays shown while the clock runs on: only a change of the sticks moves the tab.
+/// Regression: Files set the tab again on every fact the runtime sent, the clock's tick each second included, so On the stick pressed with no stick in turned back to In Faraday within a second.
+/// Owner: app
+#[test]
+fn the_stick_tab_chosen_with_no_stick_in_stays_as_the_clock_runs() {
+    let kit = kit("tick", &[("note.txt", b"note".to_vec())]);
+    let mut run = on_files(&kit);
+    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.rest();
+    run.fixtures
+        .input(&[Scripted::Stick(StickId(Text::of("stick")), false)]);
+    run.settle();
+    run.rest();
+    open_files(&mut run);
+    let files_rows = files_press(|f| matches!(f, FilesPress::Menu(_)));
+    assert!(drawn_where(&run, &files_rows), "no stick: In Faraday");
+    tab(&mut run, true);
+    assert!(!drawn_where(&run, &files_rows), "On the stick is shown");
+    for _ in 0..3 {
+        run.fixtures.advance(1_000);
+        run.settle();
+    }
+    run.rest();
+    assert!(
+        drawn_where(&run, files_press(|f| *f == FilesPress::Tab(false))),
+        "the tabs stand"
+    );
+    assert!(
+        !drawn_where(&run, &files_rows),
+        "three seconds on, On the stick is still the card shown"
+    );
+}
+
 /// Invariant: On a wide window with a stick in, In Faraday stands in the pair's left pane and On the stick at its right, both drawn with no tabs, and a press on each reaches its own: In Faraday's ⋮ opens Files' file menu, the stick file's ⋮ the visit's.
 /// Regression: Both cards stood one under the other in the right column with the left pane empty.
 /// Owner: app

@@ -2,7 +2,8 @@ use faraday_kernel::session::FileView;
 use faraday_kernel::shared::session::{Arrival, PutInbox, ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FileId, Notice, Public, Route, Ticket, Underway, View, route,
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, Route, Ticket, Underway,
+    View, route,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -253,7 +254,10 @@ impl Feature for Files {
             // Another page is shown or a lock is under way: nothing of the popups stays, and a
             // rename answered later is dropped.
             Notice::Left => state.menus.close(),
-            Notice::Facts(_) => state.follow_sticks(&cx.view),
+            // Only a change of the sticks moves the tab: the clock's tick, the display and the
+            // other facts leave the person's choice alone.
+            Notice::Facts(FactsChanged::Sticks) => state.follow_sticks(&cx.view),
+            Notice::Facts(_) => {}
             Notice::Hide | Notice::LockStopped => {}
             Notice::Shared(Changed::Session(session::Changed::FileGone(id))) => {
                 if state.menus.is_for(*id) {

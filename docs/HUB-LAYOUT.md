@@ -73,7 +73,7 @@ page acts on, never a page's own `Content` of the session's rows.
 (`app/features/faraday-addresses/src/explore/present.rs:162`, `:225`, `:347`), Lightning's keys
 (`app/features/faraday-lightning/src/present.rs:564`) and Files' In Faraday, declared
 `Left::Own` (`app/composites/faraday-files-area/src/present.rs:22`), a page listing the session's
-files: Files' own lists of the session's Outbox and Inbox without a stick (`present.rs:203-204`),
+files: Files' own lists of the session's Outbox and Inbox without a stick (`present.rs:206-207`, `in_faraday_lists`),
 and with one the stick visit's In Faraday card, listed from the same
 (`app/features/faraday-stick-visit/src/present.rs:144`, `:199`); the session pane has no
 supporting role filtered to a page's items.
