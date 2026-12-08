@@ -9,6 +9,7 @@
 pub mod flow;
 pub mod help;
 pub mod lock_read;
+pub mod making;
 pub mod reveal;
 pub mod screen;
 pub mod session_press;

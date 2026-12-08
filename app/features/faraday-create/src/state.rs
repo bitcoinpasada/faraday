@@ -1,3 +1,4 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, Flow, Holds, Loss, Losses, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
@@ -18,22 +19,20 @@ pub(crate) struct OnCard {
     pub(crate) making: faraday_key_making::State,
     /// The session's answer to the key added is awaited.
     pub(crate) adding: bool,
-    /// The device check was asked whether the words may show, and has not answered.
-    pub(crate) revealing: bool,
     /// The session refused the key.
     pub(crate) failed: Option<KeyRefusal>,
 }
 
 impl OnCard {
     pub(crate) fn new(slot: u8) -> OnCard {
-        // A key made for a wallet's slot asks a passphrase, and starts on the one way drawn.
+        // A key made for a wallet's slot asks a passphrase, and starts on this device's
+        // generator; the other ways are a press away.
         let mut making = faraday_key_making::State::new(true);
         making.choose(faraday_key_making::Way::Device);
         OnCard {
             slot,
             making,
             adding: false,
-            revealing: false,
             failed: None,
         }
     }
@@ -64,6 +63,8 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
+    /// The words' reveal on the card: on screen only once the device check answered its own ask.
+    pub(crate) reveal: Reveal<()>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,
     /// Why the last key typed or offered was refused.
@@ -88,6 +89,7 @@ impl MakeWallet {
             draft: Draft::new(),
             at: Step::Kind,
             card: None,
+            reveal: Reveal::new(0),
             xpub: faraday_text_field::State::new(
                 faraday_text_field::Rules::any().capped(XPUB_MOST),
             ),
@@ -124,17 +126,21 @@ impl AtLock for MakeWallet {
     fn hide(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::hide(&mut card.making);
-            card.revealing = false;
         }
+        self.reveal.hide();
     }
 
     /// Every entry, the words, the passphrase and the typed xpub are wiped; the whole state goes
-    /// with them.
+    /// with them. The words' ask is dropped and its count goes on, so a late answer is never taken
+    /// for a later ask's.
     fn at_lock(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::at_lock(&mut card.making);
         }
         AtLock::at_lock(&mut self.xpub);
+        self.reveal.forget();
+        let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         *self = MakeWallet::new();
+        self.reveal = reveal;
     }
 }
