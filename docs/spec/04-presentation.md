@@ -933,8 +933,9 @@ note reaches the runtime from the top state it came out of.
   Every other note keeps its turn: a key that is gone is no longer news. A refused press's
   reason is not a note and is never in this queue (§12.6.2). An owner's answer refusing work
   the gate let through is a note: the press was not refused, and what refuses it is known only
-  by doing the work (a vault with no room for a Save's record, memory short, the vault sealing
-  in a race with a lock, a silent payments record a loaded key contradicts).
+  once the owner does or checks the work (a vault with no room for a Save's record, memory
+  short, the vault sealing in a race with a lock), or is a check the gate does not make (a
+  silent payments record a loaded key contradicts, which costs key derivations).
 
 **Decision: notes are words at the root, from a queue the runtime keeps.** Reason: a note's
 timing is the runtime's clock (V18), and wording it in `present` keeps V8. Turned down: the
