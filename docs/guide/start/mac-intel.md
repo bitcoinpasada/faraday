@@ -1,7 +1,6 @@
 # Starting an Intel Mac from the stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Which Macs
 

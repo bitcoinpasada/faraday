@@ -21,7 +21,7 @@ file dropped on the window, and from the Starter's Transfer press.
   - Receive: a button. Notes of saved files (`saved`), "already saved" and refusals.
   - Open the folder: only when the shell can open folders.
 - `Sheet::Scan` with `ScanPurpose::Transfer`: the Receive camera.
-- The codes of a file: `QrView` (`faraday/faraday-core/src/qr_view`), with part notes.
+- The codes of a file: `QrView` (`faraday/faraday-core/src/qr_view.rs`), with part notes.
 - Send text card (`faraday/faraday-core/src/transfer/text.rs`, `faraday/faraday-core/src/transfer/screen.rs`):
   - A field that grows from 3 to 8 lines (`faraday/faraday-core/src/transfer/screen.rs:~134`, `~148`, `~177-180`).
   - A check line (`~190-214`): `TooLong`, `Secret(k)`, `Partial`, `SeedHex`, `Inside(k)` or `Fine`.

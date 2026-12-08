@@ -185,7 +185,7 @@ pub(crate) fn sheet<'s>(m: &'s Make, unit: Option<f32>, out: &mut Vec<Block<'s, 
         .collect();
     let bits: Vec<Option<u8>> = dice.iter().map(|t| t.bit).collect();
     let path_line = (!m.masked() && bits.iter().all(Option::is_some)).then(|| {
-        let b: String = bits
+        let b: Text = bits
             .iter()
             .map(|b| char::from(b'0' + b.unwrap_or(0)))
             .collect();
@@ -197,7 +197,7 @@ pub(crate) fn sheet<'s>(m: &'s Make, unit: Option<f32>, out: &mut Vec<Block<'s, 
             &[
                 &Text::of(&b),
                 &Text::formatted(format_args!("{at}")),
-                &Text::of(&char::from(TREE[at]).to_string()),
+                &Text::from_char(char::from(TREE[at])),
             ],
         )
     });

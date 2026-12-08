@@ -1,6 +1,6 @@
-//! Staging a release (`faraday/tools/stage-release.sh`, `docs/STARTER.md`
+//! Staging a release (`tools/stage-release.sh`, `docs/STARTER.md`
 //! §1.3, §5.3, `docs/IMAGES.md` §4) over test builds: what the owner signs
-//! holds every image `faraday/builds.toml` releases, the PC stick's boot
+//! holds every image `build/builds.toml` releases, the PC stick's boot
 //! programs, published on their own for signing on Faraday (F134), and the
 //! release's image list, whose lines and `SHA256SUMS` check a download, the
 //! image inside it and a card or stick already written; images of two
@@ -35,7 +35,9 @@ struct Image {
 const PI_BOARDS: &str = "Pi 3B, Pi 3B+, Pi Zero 2 W";
 const PC_BOARDS: &str = "a 64-bit PC with UEFI firmware";
 
-/// Every image a release publishes, in `builds.toml`'s order.
+/// The two images these tests stage, as their own builds table (`TABLE`)
+/// lists them: the script's staging is under test, not which rows
+/// `build/builds.toml` marks built today.
 const IMAGES: [Image; 2] = [
     Image {
         built: "stick/faraday-x86_64-uefi.img",
@@ -48,6 +50,37 @@ const IMAGES: [Image; 2] = [
         listed: ["pi3", "any", PI_BOARDS],
     },
 ];
+
+/// The test's own builds table: the two image rows the staging tests
+/// expect, both built, with the fields the script reads.
+const TABLE: &str = r#"
+[[build]]
+id = "stick"
+group = "image"
+status = "built"
+board = "x86_64-uefi"
+panel = "efi-framebuffer"
+outputs = ["out/stick/faraday-x86_64-uefi{dev}.img"]
+release = ["faraday-stick-{version}-x86_64-uefi.img.xz", "faraday-{version}-BOOTX64.EFI"]
+starts = ["a 64-bit PC with UEFI firmware"]
+
+[[build]]
+id = "pi3-any"
+group = "image"
+status = "built"
+board = "pi3"
+panel = "any"
+outputs = ["out/pi/faraday-pi3-any{dev}.img"]
+release = ["faraday-pi-{version}.img.xz"]
+starts = ["Pi 3B", "Pi 3B+", "Pi Zero 2 W"]
+"#;
+
+/// Writes `TABLE` into `root` and returns its path, for `--table`.
+fn table(root: &Path) -> PathBuf {
+    let file = root.join("builds.toml");
+    fs::write(&file, TABLE).expect("table");
+    file
+}
 
 fn fresh(name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("stage-release-{name}"));
@@ -213,6 +246,8 @@ fn stage_builds(root: &Path, builds: &Path) -> Output {
         "--any-build",
         "--builds",
         builds.to_str().expect("a path"),
+        "--table",
+        table(root).to_str().expect("a path"),
         "--out",
         root.join("release").to_str().expect("a path"),
     ])
@@ -271,6 +306,9 @@ fn boot_partition(image: &[u8]) -> &[u8] {
     }
 }
 
+/// Invariant: A person staging a release with no Faraday Demo built finds the release folder holding every image, the stick's boot program, IMAGES and SHA256SUMS, and nothing staged beside it.
+/// Regression: A staging that needs a desktop build, or leaves out an image, the boot program or a release file, or writes outside the release folder.
+/// Owner: domain
 /// With no Faraday Demo built at all, the release holds every image, the
 /// boot program, `IMAGES` and `SHA256SUMS`, and nothing is staged
 /// beside the release folder.
@@ -313,6 +351,9 @@ fn the_release_holds_the_images_and_staging_needs_no_faraday_demo() {
     assert!(!root.join("payload").exists());
 }
 
+/// Invariant: A person checking a download finds one image-list line per image whose sums match the published .xz and the image inside it, and a written card or stick checks by its boot partition alone.
+/// Regression: An image-list line or sum that names the wrong file, build or boards, or a card check that fails when only the data partition changed.
+/// Owner: domain
 /// The release's image list: one line per image, its sums those of the
 /// published `.xz` and of the image inside it, and its platform, screen,
 /// build and boards; and a card or stick written from it checks against
@@ -361,6 +402,9 @@ fn the_image_list_and_the_sums_check_each_image_and_a_written_card() {
     }
 }
 
+/// Invariant: A person staging images built from two different builds is refused with each image's build ID named, and nothing is staged.
+/// Regression: Images of two builds staged as one release, or a refusal that does not name which image carries which build.
+/// Owner: domain
 /// Images that carry two build IDs are not one release: nothing is staged,
 /// and the refusal names each image's.
 #[test]
@@ -376,6 +420,9 @@ fn staging_refuses_images_of_different_builds() {
     assert!(!root.join("release").exists(), "nothing staged");
 }
 
+/// Invariant: A person staging a release finds each stick image's boot program published byte for byte beside the images and listed in SHA256SUMS with its SHA-256.
+/// Regression: A boot program left out of the release, altered, or missing from the sums Faraday checks before signing it.
+/// Owner: domain
 /// The boot programs a release publishes (F134): each stick image's
 /// `EFI/BOOT/BOOTX64.EFI` byte for byte, beside the images and listed in
 /// `SHA256SUMS` with its SHA-256, so the sums Faraday checks before
@@ -403,6 +450,9 @@ fn staging_publishes_the_boot_program_and_lists_it_in_the_sums() {
     assert!(sums.starts_with(&format!("# Faraday {VERSION}, commit ")));
 }
 
+/// Invariant: A person staging a stick image whose boot program carries another build's ID is refused and nothing is staged.
+/// Regression: A stick image published with a boot program of a different build.
+/// Owner: domain
 #[test]
 fn staging_refuses_a_boot_program_of_another_build() {
     let root = fresh("other-build");
@@ -418,6 +468,9 @@ fn staging_refuses_a_boot_program_of_another_build() {
     assert!(!out.exists(), "nothing staged");
 }
 
+/// Invariant: A person staging a stick image that has no GPT boot program is refused and nothing is staged.
+/// Regression: A stick image without its boot program published, or a refusal that does not say the image has no GPT.
+/// Owner: domain
 #[test]
 fn staging_refuses_a_stick_image_without_a_boot_program() {
     let root = fresh("no-boot");
@@ -435,6 +488,9 @@ fn staging_refuses_a_stick_image_without_a_boot_program() {
     assert!(!out.exists(), "nothing staged");
 }
 
+/// Invariant: A person whose release folder holds a desktop app is refused with the file named.
+/// Regression: A desktop app published in a release folder, or a refusal that does not name the file.
+/// Owner: domain
 #[test]
 fn staging_refuses_a_release_folder_holding_a_desktop_app_and_names_it() {
     let root = fresh("refused");
@@ -465,6 +521,9 @@ fn staging_refuses_a_release_folder_holding_a_desktop_app_and_names_it() {
     assert!(out.join("SHA256SUMS").is_file());
 }
 
+/// Invariant: A person adding a Starter to a staged release finds it added only if it carries this release's image list, and its files listed in SHA256SUMS.
+/// Regression: A Starter built without the image list, or against another release's, added to the release.
+/// Owner: domain
 /// A Starter built against the release's image list carries it; one built
 /// without it, or against another release's, is not added. What the
 /// second pass adds is listed in `SHA256SUMS`.
@@ -516,6 +575,9 @@ fn starter_with(root: &Path, out: &Path) -> PathBuf {
     starter
 }
 
+/// Invariant: A person trial-staging a release with a cross-check record on hand finds no cross-check file staged or listed in SHA256SUMS.
+/// Regression: A trial staging that carries a real cross-check record into the release.
+/// Owner: domain
 /// A trial staging (`--any-build`) stages no cross-check record, even
 /// one that a real `just crosscheck --fresh` left where staging reads it.
 #[test]
@@ -532,6 +594,8 @@ fn a_trial_staging_takes_no_cross_check_record() {
         record.to_str().expect("a path"),
         "--builds",
         builds.to_str().expect("a path"),
+        "--table",
+        table(&root).to_str().expect("a path"),
         "--out",
         out.to_str().expect("a path"),
     ]);

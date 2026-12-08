@@ -1,7 +1,6 @@
 # Decode a Lightning invoice
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Invoice`
 **Key:** invoice
 

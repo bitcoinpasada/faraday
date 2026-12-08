@@ -1,7 +1,6 @@
 # Starting an MSI computer from the stick
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Before you start
 

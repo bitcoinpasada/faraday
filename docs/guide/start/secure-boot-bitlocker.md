@@ -1,7 +1,6 @@
 # What Secure Boot and BitLocker are
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## Turning Secure Boot off to start Faraday is safe
 

@@ -334,17 +334,17 @@ fn share_fact(text: &str) -> Option<Fact> {
             .collect();
         let index = char::to_ascii_uppercase(&char::from(s.share_index()));
         return Some(Fact::Share {
-            index: Text::of(&index.to_string()),
+            index: faraday_text::text!("{}", index),
             id,
-            needed: Text::of(&s.threshold().to_string()),
+            needed: faraday_text::text!("{}", s.threshold()),
         });
     }
     let lower: Text = text.chars().flat_map(char::to_lowercase).collect();
     let s = faraday_bip::slip39::Share::parse(&lower).ok()?;
     Some(Fact::Share {
-        index: Text::of(&(u64::from(s.member_index()) + 1).to_string()),
-        id: Text::of(&s.identifier().to_string()),
-        needed: Text::of(&s.member_threshold().to_string()),
+        index: faraday_text::text!("{}", (u64::from(s.member_index()) + 1)),
+        id: faraday_text::text!("{}", s.identifier()),
+        needed: faraday_text::text!("{}", s.member_threshold()),
     })
 }
 

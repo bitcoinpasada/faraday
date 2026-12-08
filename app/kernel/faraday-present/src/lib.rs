@@ -7,11 +7,13 @@
 )]
 
 pub mod confirm;
+pub mod file_sheet;
 pub mod flow;
 pub mod help;
 pub mod kef_code;
 pub mod lock_read;
 pub mod making;
+pub mod nonce_card;
 pub mod reveal;
 pub mod screen;
 pub mod session_press;
@@ -50,6 +52,8 @@ pub use stages::{Page, Present};
 pub use vault_words::{unlock_why, vault_error, vault_stopped};
 pub use words::{Grid, word_grid};
 
+#[cfg(test)]
+mod nonce_card_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

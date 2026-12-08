@@ -2,7 +2,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, Rou
 
 use crate::tx::{self, Read, Refused, Source};
 use crate::typed::Why;
-use crate::{Decode, DecodeFlow, Msg, Out, SignerFlow, State};
+use crate::{Decode, DecodeFlow, Msg, NonceFlow, Out, SignerFlow, State};
 
 /// Why a message is refused before `update` sees it. None is: what Decode cannot do it says
 /// with a note (`Said`).
@@ -31,7 +31,15 @@ impl Feature for Decode {
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (flow, _) = <DecodeFlow as Feature>::start(carried, cx);
         let (signer, _) = <SignerFlow as Feature>::start(carried, cx);
-        (State { flow, signer }, Effects::none())
+        let (nonce, _) = <NonceFlow as Feature>::start(carried, cx);
+        (
+            State {
+                flow,
+                signer,
+                nonce,
+            },
+            Effects::none(),
+        )
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -39,6 +47,9 @@ impl Feature for Decode {
             Msg::Flow(m) => route::<DecodeFlow>(&mut state.flow, m, cx).lift(Msg::Flow, Route::Up),
             Msg::Signer(m) => {
                 route::<SignerFlow>(&mut state.signer, m, cx).lift(Msg::Signer, Route::Up)
+            }
+            Msg::Nonce(m) => {
+                route::<NonceFlow>(&mut state.nonce, m, cx).lift(Msg::Nonce, Route::Up)
             }
         }
     }
@@ -49,6 +60,10 @@ impl Feature for Decode {
             .and(
                 <SignerFlow as Feature>::notice(&mut state.signer, notice, cx)
                     .lift(Msg::Signer, Route::Up),
+            )
+            .and(
+                <NonceFlow as Feature>::notice(&mut state.nonce, notice, cx)
+                    .lift(Msg::Nonce, Route::Up),
             )
     }
 

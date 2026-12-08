@@ -8,7 +8,7 @@ pub enum Body<'s> {
     /// The decode page's model.
     Decode(faraday_decode::Model<'s>),
     /// The nonce check page's model.
-    NonceCheck(faraday_decode::Model<'s>),
+    NonceCheck(faraday_decode::NonceModel<'s>),
     /// The signer check page's model.
     SignerCheck(faraday_decode::SignerModel<'s>),
     /// The message page's model.

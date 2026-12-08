@@ -49,20 +49,20 @@ on next; each moves into `lint` when it passes.
 | `tools/op-cost/` | test | `tools/op-cost.py` | runs one named costly operation once on a fixed public test vector (`op-cost <name>`, `--list`); never runs on a device |
 | `tools/op-cost.py` | lint | `just lint`; `--write` by hand | each operation's instruction count under valgrind's callgrind, held to `tools/op-cost.counts` (F238); needs valgrind |
 | `tools/op-cost.counts` | ratchet | `tools/op-cost.py` | each operation's instruction count; more than 25% over fails, and a count is raised only in a commit that says why |
-| `tools/lint-guide.py` | lint | `just lint` (`--self-test`); `just lint-carried` (the check) | guide lint: every bold name in `docs/guide/` is an app string, every link resolves, every key and place has its page, and pages keep their length bounds |
+| `tools/lint-guide.py` | lint | `just lint` (`--self-test`); `just lint` (the check) | guide lint: every bold name in `docs/guide/` is an app string, every link resolves, every key and place has its page, and pages keep their length bounds |
 | `tools/lint-guide.allow` | data | `tools/lint-guide.py` | the bold names the guide shows that are not app strings, and the pages over a length bound, each with its reason |
 | `tools/lint-secrets.sh` | lint | `just lint-carried` | secret-hygiene lint (below) |
 | `tools/secret-names.txt` | data | `tools/lint-secrets.sh`, `tools/costs-lint/` | the names of the types that hold or wipe a secret, one list for both lints |
 | `tools/lint-strings.sh` | lint | `just lint-carried` | user-facing-strings lint (below) |
-| `tools/lint-standards.py` | lint | `just lint-carried` | `docs/STANDARDS.md` §0 held against `tools/lint-standards.toml`: cross-check coverage, work kept out of the app, every hold with its decision, §8's disagreements (below) |
+| `tools/lint-standards.py` | lint | `just lint` | `docs/STANDARDS.md` §0 held against `tools/lint-standards.toml`: cross-check coverage, work kept out of the app, every hold with its decision, §8's disagreements (below) |
 | `tools/lint-standards.toml` | data | `tools/lint-standards.py` | the cryptography the stamp does not cover with its reasons, the work kept out of the app, every hold with its decision (F136), one entry per STANDARDS §8 disagreement |
-| `tools/lint-docs.py` | lint | `just lint-carried` | documentation lint (below) |
+| `tools/lint-docs.py` | lint | `just lint` | documentation lint (below) |
 | `tools/docs-index.py` | generator, lint | `python3 -I -B tools/docs-index.py write` by hand; `tools/lint-docs.py` (`--self-test`, `check`) | the "Every document" list of `docs/README.md`, between its `docs-index` marker lines, from each document's header |
 | `tools/decisions-index.py` | generator, lint | `python3 -I -B tools/decisions-index.py write` by hand; `tools/lint-docs.py` (`--self-test`, `check`) | the table of `docs/DECISIONS.md`, one row per decision file, from its title, date, Status and Area |
 | `tools/costs-lint/` | lint | `just lint-carried` (`cargo run -q --locked -p costs-lint`) | who takes, mints and keeps the compute token, and which secret types derive or print (below) |
 | `tools/costs-lint/` (`crypto-inventory`) | generator | `docs/crypto/check.py`, `tools/lint-standards.py` | the second binary of the package: the cryptographic functions of the tree with their callees, tests and call sites, as JSON lines (`docs/CRYPTO-LEARN.md` §4) |
-| `tools/lint-upstream.py` | lint | `just lint-carried` | the project Faraday was forked from is named only in LICENSE; prints paths and counts, never the name (F73) |
-| `tools/lint-builds.py` | lint | `just lint-carried` | `build/builds.toml`, the list of builds and hardware, against the recipes, the board and panel directories and what a release publishes (below) |
+| `tools/lint-upstream.py` | lint | `just lint` | the project Faraday was forked from is named only in LICENSE; prints paths and counts, never the name (F73) |
+| `tools/lint-builds.py` | lint | `just lint` | `build/builds.toml`, the list of builds and hardware, against the recipes, the board and panel directories and what a release publishes (below) |
 | `tools/lint-fuzz-parsers.py` | lint | `just lint-carried` | each fuzz crate's README target table against its Cargo.toml; fails while a fuzz folder has no crate |
 | `tools/migration.py` | lint | `just lint-migration` (`check`), `just lint-parity` (`parity`); `done` and `diff` by hand | the mapping of `main` onto next, `docs/migration/mapping.toml`, read at the tag `history/main-2026-11` (`docs/spec/10-migration.md`) |
 | `tools/lint-stubs.py` | lint | `tools/lint-crosscheck.sh` (`just lint-release`) | no crate a root reaches holds a `todo!()` (08 §3.5) |
@@ -76,7 +76,7 @@ on next; each moves into `lint` when it passes.
 | `tools/fuzz-common.sh` | release | the two scripts above, `tools/fuzz-plan.py` | sourced: the pinned nightly, each target's libFuzzer options and dictionary, the corpus store, the targets of the partitions `FARADAY_FUZZ_PARTITION` names |
 | `tools/fuzz-join.py` | release | `python3 -I -B tools/fuzz-join.py OUT PART...`; `--later OUT EARLIER LATER` | joins the parts of a run split into partitions into one record and one corpus; with `--later`, joins two runs of one release (F241) |
 | `tools/fuzz-plan.py` | release | `tools/fuzz-release.sh` (`map`); `plan EARLIER` by hand | the coverage map of a full run, and the targets a later run must run again after the changes since the earlier run's commit (F241) |
-| `tools/stage-release.sh` | release | `tools/stage-release.sh VERSION` by hand; `tools/lint-builds.py` reads it | stages a release's files under `out/release/VERSION/`: every image `build/builds.toml` releases, `IMAGES`, the cross-check record and `SHA256SUMS`; a second pass with `--starter` or `--starter-windows` adds a Starter |
+| `tools/stage-release.sh` | release | `tools/stage-release.sh VERSION` by hand; `tools/lint-builds.py` reads it | stages a release's files under `out/release/VERSION/`: every image `build/builds.toml` releases, `IMAGES`, the cross-check record and `SHA256SUMS`; a second pass with `--starter` or `--starter-windows` adds a Starter; `--table FILE` reads another builds table, for a test's own |
 | `tools/stick-qemu.py` | test, dev aid | by hand (`docs/IMAGES.md`); `tools/qemu-check.py`, `tools/disk-test.py` | boots the stick image in QEMU with OVMF the way a laptop does, the image a USB disk on xHCI |
 | `tools/qemu-check.py` | test | by hand (`docs/IMAGES.md`) | boots the stick image headless and photographs each stage; fails when the screen freezes or a kernel line reaches the serial port |
 | `tools/disk-test.py` | test | by hand (`docs/DEVELOPING.md`) | boots the dev stick image and checks the stick rule: mounts, ownership and the sticks handed out |
@@ -109,9 +109,9 @@ on next; each moves into `lint` when it passes.
 | `tools/vectors/multisig-check/gen.py` | generator | by hand | the first receive address of multisig wallets of each kind the Check a multisig setup flow reads, from Core on testnet4 with no network, into `tools/vectors/multisig-check/vectors.json` |
 | `tools/vectors/psbt/extract.py` | generator | by hand | extracts the BIP-174 vectors from the BIP text into `bip174.txt` |
 | `tools/reference/` | data | `tools/crosscheck/`, `tools/themes/gen.mjs` (`material-color-utilities`), and the comments and tests that cite it | vendored or quoted reference code and notes, each with a README |
-| `docs/crypto/check.py` | lint | `just lint` (`--self-test`); `just lint-carried` (`check`); `tools/lint-crosscheck.sh` (`release`) | the manifest `docs/crypto/actions.toml` against the inventory and the tree: coverage, schema, what its entries name, and the ratchet `tools/lint-crypto.counts`; `release` refuses an action that still names code on `main` (MG10) |
-| `docs/crypto/verified.py` | lint | `just lint` (`--self-test`); `just lint-carried` (`check`) | every STANDARDS row of the manifest names a check, and every cross-check area and vectors folder is a row's |
-| `docs/crypto/gen.py` | generator, lint | `python3 -I -B docs/crypto/gen.py write` by hand; `just lint-carried` (`check`) | the generated places of `docs/STANDARDS.md` and `docs/AUDIT.md`, between `crypto-manifest` marker lines, from `docs/crypto/actions.toml`; `check` regenerates in memory and fails on any difference |
+| `docs/crypto/check.py` | lint | `just lint` (`--self-test`, `check`); `tools/lint-crosscheck.sh` (`release`) | the manifest `docs/crypto/actions.toml` against the inventory and the tree: coverage, schema, what its entries name, and the ratchet `tools/lint-crypto.counts`; `release` refuses an action that still names code on `main` (MG10) |
+| `docs/crypto/verified.py` | lint | `just lint` (`--self-test`, `check`) | every STANDARDS row of the manifest names a check, and every cross-check area and vectors folder is a row's |
+| `docs/crypto/gen.py` | generator, lint | `python3 -I -B docs/crypto/gen.py write` by hand; `just lint` (`check`) | the generated places of `docs/STANDARDS.md` and `docs/AUDIT.md`, between `crypto-manifest` marker lines, from `docs/crypto/actions.toml`; `check` regenerates in memory and fails on any difference |
 
 ## Before a release
 
@@ -133,9 +133,8 @@ The checks that run before a release is staged. None is part of `just`.
 4. The fuzz run, with the scripts and no recipe:
    `tools/fuzz-release.sh`, then `tools/fuzz-corpus-export.sh`, and
    `python3 -I -B tools/fuzz-join.py OUT PART...` for a run split into
-   partitions. `fuzz/` and `fuzz/faraday/` hold only their corpora on next,
-   with no fuzz crate and no pinned nightly, so these scripts have no target
-   to run yet. The fuzz documentation is main's fuzz README, fuzz/README.md (on `main`).
+   partitions. `fuzz/` and `fuzz/faraday/` hold the fuzz crates and their
+   corpora; the fuzz documentation is `fuzz/README.md`.
 5. The release is staged: `tools/stage-release.sh VERSION` for the plain
    files and `IMAGES`, then a second pass with `--starter FILE` (and
    `--starter-windows FILE`) for the Starters built against that `IMAGES`;
@@ -161,27 +160,27 @@ In order, one command a line:
 - `lint-guide.py --self-test`: the guide lint on its own fixture tree.
 - `docs/crypto/verified.py --self-test`: the manifest's row check on its own fixture.
 - `docs/crypto/check.py --self-test`: the manifest's checker on a small fixture manifest and inventory.
+- `lint-standards.py`, its self-test first: `docs/STANDARDS.md` §0 over the crypto inventory and `tools/lint-standards.toml`: cross-check coverage, work kept out of the app, every hold with its decision (F136) and §8's disagreements; an entry the tree no longer needs fails too.
+- `lint-guide.py`: every bold name in `docs/guide/` is an app string or on `tools/lint-guide.allow`, every link and anchor resolves, every place has its page and no key is written twice, and pages keep their length bounds.
+- `lint-docs.py`: each document's header (Kind, Status as `docs/spec/08-conventions.md` §4.1 gives it); every backticked repository path resolves; no plan or build log in a Reference; `docs/DECISIONS.md` and the decisions agree, and a decision above F335 names what holds it; every recipe a backticked `just` span names exists; no work list in a Spec or Reference; the documents index; citations in comments. It runs `docs-index.py` and `decisions-index.py` (`--self-test`, `check`) first.
+- `lint-upstream.py`, its self-test first: no tracked file but LICENSE names the upstream project (F73).
+- `lint-builds.py`: `build/builds.toml` against the tree: each id once, only known fields, a built entry's recipe a `just` recipe, its board and panel directories present, the `[[hardware]]` entries whole, and what a release publishes of each image.
+- `docs/crypto/verified.py check`: every STANDARDS row of the manifest names a cross-check area, a vectors folder or a test file that exists, and every `area_*.py` and `tools/vectors/` folder is some row's.
+- `docs/crypto/check.py check`: the manifest against the crypto inventory and next's tree: coverage, schema, what each entry names, the checked places and `tools/lint-crypto.counts`.
+- `docs/crypto/gen.py check`: the generated places of the manifest are what it makes.
 - `just lint-tests`: the lints' own tests in `tools/tests/`.
 
 Clippy, rustfmt, `cargo deny` and `cargo vet` are recipes of their own in `just`: `just clippy` (through `tools/clippy.py`), `just fmt`, `just deny` and `just vet`.
 
 ### What `just lint-carried` runs
 
-These are lints ported from `main`. Each fails on next's tree now, so none is in `lint` yet; each moves into `lint` when it passes. `just lint-carried-all` runs them all to the end and lists what still fails. In order:
+These are lints ported from `main`. Each fails on next's tree now, so none of these is in `lint` yet; each moves into `lint` when it passes. `just lint-carried-all` runs them all to the end and lists what still fails. In order:
 
 - `lint-secrets.sh`: no printing or logging macros in the `src/` of `core/`, `app/`, `kit/` and `runtime/`; no heap text and no call that builds a `String` from other text in the files that hold a secret, which the script works out from the names in `tools/secret-names.txt`, less its `UNHELD` list, plus its `NAMELESS` list.
-- `lint-standards.py`, its self-test first: `docs/STANDARDS.md` §0 over the crypto inventory and `tools/lint-standards.toml`: cross-check coverage, work kept out of the app, every hold with its decision (F136) and §8's disagreements; an entry the tree no longer needs fails too.
 - `lint-strings.sh`: no wording literal in screen code; every user-facing string is in `core/faraday-strings/src/en/`, which is also checked for untidy strings.
-- `lint-guide.py`: every bold name in `docs/guide/` is an app string or on `tools/lint-guide.allow`, every link and anchor resolves, every place has its page and no key is written twice, and pages keep their length bounds.
-- `lint-docs.py`: each document's header (Kind, Status as `docs/spec/08-conventions.md` §4.1 gives it); every backticked repository path resolves; no plan or build log in a Reference; `docs/DECISIONS.md` and the decisions agree, and a decision above F335 names what holds it; every recipe a backticked `just` span names exists; no work list in a Spec or Reference; the documents index; citations in comments. It runs `docs-index.py` and `decisions-index.py` (`--self-test`, `check`) first.
 - `cargo run -q --locked -p costs-lint`: a function that counts work takes `&Compute`; `Compute` is minted only at the runtime's two mint sites; no `Compute` is stored but in `View`; drawing reaches the token only through `View`'s accessors (`docs/COMPUTE.md` §8); no `Clone`, `PartialEq` or `Debug` derive and no `Display` impl on a type that holds a secret (`docs/SECRET-LEAKS.md` §6).
-- `lint-upstream.py`, its self-test first: no tracked file but LICENSE names the upstream project (F73).
-- `lint-builds.py`: `build/builds.toml` against the tree: each id once, only known fields, a built entry's recipe a `just` recipe, its board and panel directories present, the `[[hardware]]` entries whole, and what a release publishes of each image.
 - `tools/crosscheck/judges.py harness`: the cross-check harness's own tests, when every outside program the cross-check needs is present.
 - `lint-fuzz-parsers.py`: each fuzz crate's README table lists exactly its `[[bin]]` targets; fails while a fuzz folder has no crate.
-- `docs/crypto/verified.py check`: every STANDARDS row of the manifest names a cross-check area, a vectors folder or a test file that exists, and every `area_*.py` and `tools/vectors/` folder is some row's.
-- `docs/crypto/check.py check`: the manifest against the crypto inventory and next's tree: coverage, schema, what each entry names, the checked places and `tools/lint-crypto.counts`.
-- `docs/crypto/gen.py check`: the generated places of the manifest are what it makes.
 
 ### The migration's reports
 

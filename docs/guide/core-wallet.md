@@ -1,7 +1,6 @@
 # Read a Bitcoin Core wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `CoreWallet`
 **Key:** core-wallet
 **Words:** descriptor

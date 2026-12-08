@@ -189,8 +189,7 @@ Files or In progress group, no file row buttons, so no held file opens details; 
 Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
 vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
-Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a
-tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
+Faraday Demo opens none.
 
 ### The scan in the pane
 

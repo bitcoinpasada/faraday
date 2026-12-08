@@ -60,6 +60,8 @@ pub struct Work {
     /// The register sheet, while it is open.
     pub(crate) register: Option<crate::register::RegisterAsk>,
     pub(crate) reviewed: Option<Psbt>,
+    /// The spend's nonce check, made in `update` and only read while drawing.
+    pub(crate) nonce: Option<crate::nonces::Kept>,
     shown: Option<ReviewShown>,
 }
 
@@ -96,6 +98,7 @@ impl Work {
             out_names: crate::outbox::OutNames::default(),
             register: None,
             reviewed: None,
+            nonce: None,
             shown: None,
         };
         w.take(fresh);

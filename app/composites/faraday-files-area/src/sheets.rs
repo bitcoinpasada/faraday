@@ -5,8 +5,9 @@ use faraday_kernel::View;
 use faraday_kernel::session::FileKind;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, FieldModel, HoldModel, HoldTone, Shown, Style};
+use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Shown, Style};
 use faraday_port::values::Anchor;
+use faraday_present::file_sheet::Sha;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -72,21 +73,12 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
             (Ok(_), Some(words)) => Some(words.clone()),
             (Ok(_), None) => None,
         };
-        let blocks = vec![
-            Block::Headline(Shown::made(Text::fill(
-                EN.rename_title,
-                &[file.name.as_str()],
-            ))),
-            Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
-                edit: None,
-                label: None,
-                text: Shown::made(Text::of(r.stem.as_str())),
-                focused: true,
-                error: error.map(Shown::made),
-                offered: gate(state, view, FilesPress::Field),
-            }),
-        ];
+        let blocks = faraday_present::file_sheet::rename(
+            file.name.as_str(),
+            r.stem.as_str(),
+            error,
+            gate(state, view, FilesPress::Field),
+        );
         let go = if matches!(made, Ok(Some(_))) {
             Style::Filled
         } else {
@@ -108,36 +100,17 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
     }
     if let Some(d) = &menus.details {
         let (_, file) = file_of(d.file)?;
-        let mut blocks = vec![
-            Block::Headline(Shown::plain(EN.file_menu_details)),
-            Block::Fact {
-                label: Shown::plain(EN.details_name),
-                value: Shown::made(Text::of(file.name.as_str())),
-                mono: false,
-            },
-            Block::Fact {
-                label: Shown::plain(EN.details_kind),
-                value: Shown::plain(kind_name(file.kind)),
-                mono: false,
-            },
-        ];
-        if let Some(size) = d.size {
-            blocks.push(Block::Fact {
-                label: Shown::plain(EN.details_size),
-                value: Shown::made(Text::fill(EN.details_bytes, &[&size.to_string()])),
-                mono: false,
-            });
-        }
         let sha = match (&d.sha, &d.why) {
-            (Some(sha), _) => sha_text(sha),
-            (None, Some(why)) => Text::fill(EN.details_not_read, &[why.as_str()]),
-            (None, None) => Text::of(EN.details_reading),
+            (Some(sha), _) => Sha::Read(*sha),
+            (None, Some(why)) => Sha::NotRead(why.clone()),
+            (None, None) => Sha::Reading,
         };
-        blocks.push(Block::Fact {
-            label: Shown::plain(EN.details_sha),
-            value: Shown::made(sha),
-            mono: true,
-        });
+        let blocks = faraday_present::file_sheet::details(
+            file.name.as_str(),
+            kind_name(file.kind),
+            d.size,
+            sha,
+        );
         return Some(dialog(
             blocks,
             vec![button(
@@ -232,16 +205,4 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
         FilesPress::Remove(id),
     ));
     Some(dialog(blocks, foot))
-}
-
-/// A SHA-256 as it is shown: its hex in groups of eight, as `main`'s Details showed it.
-fn sha_text(sha: &[u8; 32]) -> Text {
-    let hex = faraday_crypto::hex::encode_string(sha);
-    let groups: Vec<&str> = hex
-        .as_str()
-        .as_bytes()
-        .chunks(8)
-        .filter_map(|g| core::str::from_utf8(g).ok())
-        .collect();
-    Text::of(groups.join(" ").as_str())
 }
