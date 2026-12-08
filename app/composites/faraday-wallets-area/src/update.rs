@@ -553,8 +553,16 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Create, create_out)
         }),
+        // Restore's Scan it: a wallet's description, or a piece of one.
+        Asker::Restore => when(built::RESTORE, || {
+            route::<faraday_restore::Restore>(
+                &mut state.restore,
+                FlowMsg::Own(faraday_restore::Own::Scanned(text)),
+                cx,
+            )
+            .lift(Msg::Restore, restore_out)
+        }),
         Asker::Wallets
-        | Asker::Restore
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow

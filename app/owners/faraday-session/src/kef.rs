@@ -1,5 +1,6 @@
 //! Krux's encrypted code: the open, the seal and the timed run, as jobs the session builds
-//! (A35; `docs/KEF.md` §7.2, `main`'s `Faraday::kef_open`, `kef_seal`, `kef_time_start`).
+//! (A35; `docs/KEF.md` §7.2, `main`'s `Faraday::kef_open`, `kef_seal`, `kef_time_start`), and
+//! the open that checks a code made from a key, answered with a yes or a no (`CheckKef`).
 //!
 //! The change's secrets (the passphrase forms, the plaintext, the loaded key's entropy) are moved
 //! into the job, which wipes them as it ends. The session keeps only the id of each ask out and
@@ -13,10 +14,10 @@ use std::sync::Arc;
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    self, KefId, KefJob, KefOpened, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure,
-    SealFrom, SealKef, StopKef,
+    self, CheckKef, KefId, KefJob, KefOpened, KefRefusal, KefTime, OpenFailure, OpenKef,
+    SealFailure, SealFrom, SealKef, StopKef,
 };
-use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, plain_at_lock};
+use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, KeyId, plain_at_lock};
 use faraday_keys::kef::{Envelope, OpenError, OpenJob, Progress, SealError, SealJob, Sealing};
 use faraday_port::bytes::Bytes;
 
@@ -33,10 +34,12 @@ pub(crate) const KEF_TIME: JobKind = JobKind("session.kef_time");
 /// The rounds of the timed run (`main`'s `TIMED_ROUNDS`).
 const TIMED_ROUNDS: u32 = 50_000;
 
-/// An open or a seal out: its id and the progress that stops its job.
+/// An open or a seal out: its id and the progress that stops its job. An open that checks a
+/// code made from a key names the key (public), and is answered with a yes or a no.
 struct Running {
     id: ChangeId,
     progress: Arc<Progress>,
+    against: Option<KeyId>,
 }
 
 /// The timed run out: its id, the flag that stops it and the clock's reading when it started.
@@ -147,9 +150,18 @@ fn stop_time(state: &mut State) -> Effects<Msg, Out> {
 fn stop_open(state: &mut State) -> Effects<Msg, Out> {
     match state.kef.open.take() {
         Some(r) => {
-            crate::update::answer(r.stop(), session::Done::OpenKef(Err(OpenFailure::Stopped)))
+            let against = r.against;
+            open_answer(r.stop(), against, OpenFailure::Stopped)
         }
         None => Effects::none(),
+    }
+}
+
+/// The answer to an open or a check that did not open: each ask's own kind.
+fn open_answer(id: ChangeId, against: Option<KeyId>, why: OpenFailure) -> Effects<Msg, Out> {
+    match against {
+        None => crate::update::answer(id, session::Done::OpenKef(Err(why))),
+        Some(_) => crate::update::answer(id, session::Done::CheckKef(Err(why))),
     }
 }
 
@@ -186,19 +198,49 @@ pub(crate) fn open(
     change: OpenKef,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let older = stop_open(state).and(stop_time(state));
-    if let Some(why) = refused(state, cx) {
-        return older.and(crate::update::answer(
-            id,
-            session::Done::OpenKef(Err(OpenFailure::Refused(why))),
-        ));
-    }
     let OpenKef { envelope, forms } = change;
+    start_open(state, id, (envelope, forms), None, cx)
+}
+
+/// A check of a code made from a key: the open is an [`open`]'s, refused at once when the key is
+/// not loaded; its answer is compared with the key's seed when the job ends ([`opened`]).
+pub(crate) fn check(
+    state: &mut State,
+    id: ChangeId,
+    change: CheckKef,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let CheckKef {
+        envelope,
+        forms,
+        key,
+    } = change;
+    start_open(state, id, (envelope, forms), Some(key), cx)
+}
+
+/// The open's job, for an open or a check: an open still out is stopped and answered first.
+fn start_open(
+    state: &mut State,
+    id: ChangeId,
+    (envelope, forms): (Envelope, Vec<Bytes>),
+    against: Option<KeyId>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let older = stop_open(state).and(stop_time(state));
+    let why = refused(state, cx).or_else(|| {
+        against
+            .is_some_and(|key| state.store.place(key).is_none())
+            .then_some(KefRefusal::NoKey)
+    });
+    if let Some(why) = why {
+        return older.and(open_answer(id, against, OpenFailure::Refused(why)));
+    }
     let progress = Arc::new(Progress::default());
     let jobs = jobs_of(envelope, forms, &progress);
     state.kef.open = Some(Running {
         id,
         progress: Arc::clone(&progress),
+        against,
     });
     older.job(Job::new(KEF_OPEN, OpenWork { id, jobs }, run_open))
 }
@@ -214,17 +256,31 @@ fn jobs_of(envelope: Envelope, forms: Vec<Bytes>, progress: &Arc<Progress>) -> V
         .collect()
 }
 
-/// The open's job ended: answered unless a stop, a newer open or a lock answered it already.
+/// The open's job ended: answered unless a stop, a newer open or a lock answered it already. A
+/// check's plaintext is compared here, inside the key store, with the key's seed as it is loaded
+/// now (a key gone since the ask is `NoKey`), and dropped: the answer is a yes or a no.
 pub(crate) fn opened(
     state: &mut State,
     id: ChangeId,
     answered: Result<KefOpened, OpenFailure>,
+    cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if state.kef.open.as_ref().map(|r| r.id) != Some(id) {
+    let Some(running) = state.kef.open.take_if(|r| r.id == id) else {
         return Effects::none();
-    }
-    state.kef.open = None;
-    crate::update::answer(id, session::Done::OpenKef(answered))
+    };
+    let Some(key) = running.against else {
+        return crate::update::answer(id, session::Done::OpenKef(answered));
+    };
+    let checked = answered.and_then(|opened| match state.store.place(key) {
+        Some(i) => Ok(faraday_keys::kef::seed_matches(
+            state.store.keys(),
+            cx.compute,
+            i,
+            opened.plaintext.expose(),
+        )),
+        None => Err(OpenFailure::Refused(KefRefusal::NoKey)),
+    });
+    crate::update::answer(id, session::Done::CheckKef(checked))
 }
 
 /// A seal: the passphrase and what is sealed are moved into the job; a key's entropy is read here
@@ -284,7 +340,11 @@ pub(crate) fn seal(
     };
     let pass = Zeroizing::new(passphrase.as_str().as_bytes().to_vec());
     let job = SealJob::new(pass, plaintext, &how, Arc::clone(&progress));
-    state.kef.seal = Some(Running { id, progress });
+    state.kef.seal = Some(Running {
+        id,
+        progress,
+        against: None,
+    });
     older.job(Job::new(KEF_SEAL, (id, job), run_seal))
 }
 

@@ -781,3 +781,44 @@ fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
         "a control of the sheet is under the strip at {top}"
     );
 }
+
+/// The press the Demo makes of one of Guide's.
+fn guide(is: impl Fn(&faraday_guide_sheet::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Guide(g))) if is(g)
+        )
+    }
+}
+
+/// Invariant: In Faraday Demo on a window that holds the pane, the ? on the top app bar opens Guide as the pane with its close button, and the close button puts it away.
+/// Regression: Guide's pane drawn for the device app only, so the Demo's ? opens a guide nothing shows.
+/// Owner: app
+#[test]
+fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
+    let mut run = Run::start_at(1920, 1080, 160);
+    let touch_where = |run: &mut Run, is: &dyn Fn(&Press) -> bool| {
+        let hit = run
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| is(&h.press))
+            .expect("the control is drawn");
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        run.fixtures.input(&[Scripted::Touch(at)]);
+        run.settle();
+    };
+    let drawn =
+        |run: &Run, is: &dyn Fn(&Press) -> bool| run.runtime.hits().iter().any(|h| is(&h.press));
+    let opens = guide(|p| matches!(p, faraday_guide_sheet::Press::Open(_)));
+    let closes = guide(|p| matches!(p, faraday_guide_sheet::Press::Close));
+    assert!(!drawn(&run, &closes));
+    touch_where(&mut run, &opens);
+    assert!(drawn(&run, &closes), "the pane's close button");
+    touch_where(&mut run, &closes);
+    assert!(!drawn(&run, &closes), "the pane is away");
+}

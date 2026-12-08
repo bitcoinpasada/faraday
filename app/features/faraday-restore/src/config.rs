@@ -17,17 +17,50 @@ pub use faraday_codec::pieces::{Piece, Pieces, Refusal};
 /// # Errors
 ///
 /// [`Refusal`]: what the text is not, or which of its keys is refused. A whole description
-/// `read_wallet` refuses is refused as [`Refusal::NotAPiece`], its reason lost until pieces are
-/// routed into Restore.
+/// `read_wallet` refuses is refused as [`Refusal::NotAPiece`]; [`read`] keeps its reason.
 pub fn piece(c: &Compute, text: &str) -> Result<Piece, Refusal> {
+    read(c, text).map_err(|why| match why {
+        Unread::Piece(why) => why,
+        Unread::NotAWallet(_) | Unread::Kind | Unread::Network => Refusal::NotAPiece,
+    })
+}
+
+/// Why a text read on Restore's Kind or Description gives no description Restore takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
+    /// The pieces' own refusal: no piece, a key with no origin, a key named twice, another
+    /// wallet's piece, a key of another script, the keys of another network, an export that
+    /// does not say which key, too many keys.
+    Piece(Refusal),
+    /// A whole description `read_wallet` refuses: its sentence.
+    NotAWallet(faraday_text::Text),
+    /// A wallet of a kind Restore does not make.
+    Kind,
+    /// The wallet's keys are of another network than the session's.
+    Network,
+}
+
+impl From<Refusal> for Unread {
+    fn from(why: Refusal) -> Unread {
+        Unread::Piece(why)
+    }
+}
+
+/// Costs what [`piece`] costs. [`piece`], with the reason a whole description is refused kept.
+///
+/// # Errors
+///
+/// [`Unread::Piece`] for what the pieces' reader refuses, and [`Unread::NotAWallet`] with
+/// `read_wallet`'s sentence for a text that is no piece and no wallet it reads.
+pub fn read(c: &Compute, text: &str) -> Result<Piece, Unread> {
     match faraday_codec::pieces::read(text) {
         Err(Refusal::NotAPiece) => {
-            let policy =
-                faraday_intake::wallet::read_wallet(c, text).map_err(|_| Refusal::NotAPiece)?;
+            let policy = faraday_intake::wallet::read_wallet(c, text)
+                .map_err(|why| Unread::NotAWallet(why.text()))?;
             let name = faraday_intake::wallet::carried_name(text);
-            Piece::whole(&policy, text, name.as_deref())
+            Ok(Piece::whole(&policy, text, name.as_deref())?)
         }
-        read => read,
+        read => Ok(read?),
     }
 }
 

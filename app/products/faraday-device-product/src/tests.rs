@@ -32,6 +32,7 @@ mod device_own;
 mod electrum_words;
 mod explore_wheel;
 mod gpg_restore;
+mod guide_beside;
 mod held;
 mod krux_reads;
 mod lock_truth;
@@ -40,11 +41,13 @@ mod public_files;
 mod remove_keys;
 #[cfg(test)]
 mod restore_slot;
+mod rotation_turns;
 mod signer_check;
 mod silent;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vaults_marks;
 mod vaults_page;
 
 struct NoWake;

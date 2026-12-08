@@ -90,6 +90,7 @@ pub(crate) fn screen<'s>(
             over: Vec::new(),
             note: faraday_present::note_on(show),
             refused: faraday_present::refused_line(show),
+            guide: None,
         });
     }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
@@ -161,6 +162,9 @@ pub(crate) fn screen<'s>(
         over,
         note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show)
+            .map(|g| (g.kind(), g.drawn(guide_press))),
     })
 }
 
@@ -186,6 +190,36 @@ fn dest_page(dest: Dest_) -> Page {
         Dest_::Tools => Page::Device(D::TOOLS),
         Dest_::Settings => Page::Settings(faraday_settings::Page::Settings),
     }
+}
+
+/// What a press of the device composite's is in the app's.
+fn guide_press(press: faraday_device::Press) -> Press {
+    Press::App(AppPress::Device(press))
+}
+
+/// The guide's place of a destination: its page, or none where it has none written (the
+/// contents then).
+fn guide_key(dest: Option<Dest_>) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => "home",
+        Some(Dest_::Check) => "check",
+        Some(Dest_::Wallets) => "wallets",
+        Some(Dest_::Files) => "files",
+        Some(Dest_::Vaults) => "vaults",
+        Some(Dest_::Tools) => "tools",
+        Some(Dest_::Settings) => "settings",
+        None => "",
+    }
+}
+
+/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
+/// there (`docs/LAYOUT.md` §6): the backup flow's board.
+fn keeps_own_pane(page: Page) -> bool {
+    use faraday_wallets_area::Page as W;
+    matches!(
+        page,
+        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
+    )
 }
 
 /// A destination's name, as the bar and the way back say it; none for no destination.
@@ -499,7 +533,15 @@ pub(crate) fn frame_model<'s>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
-            tools: Vec::new(),
+            tools: faraday_device::frame::guide_tool(
+                view,
+                show,
+                guide_key(here),
+                !keeps_own_pane(shown),
+                guide_press,
+            )
+            .into_iter()
+            .collect(),
             more: more(app, view, s, small),
             cancel: None,
             choices: None,

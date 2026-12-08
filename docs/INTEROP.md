@@ -302,9 +302,11 @@ kept of it are a row of the key forms' registry (`docs/KEY-FORMS.md` §8);
 this is what the scheme computes, Electrum 2.0 and later. Words and
 extension are each normalised as Electrum's `normalize_text` does
 (KEY-FORMS §8.2). The seed version is the hex of HMAC-SHA512(key "Seed
-version", the words): prefix `01` standard, `100` segwit; `101`/`102`
-(2FA) and pre-2.0 seeds are refused with their own lines; anything else
-"These words are not an Electrum seed". The seed is
+version", the words): prefix `01` standard, `100` segwit; a pre-2.0
+seed, and a 2FA seed (`102`, or `101` at 12 words or 20 and more, as
+Electrum's `calc_seed_type`), are refused with their own lines; anything
+else, `101` at 13 to 19 words among it, "These words are not an Electrum
+seed". The seed is
 PBKDF2-HMAC-SHA512(words, "electrum" + extension, 2048 rounds, 64 bytes),
 taken as BIP-32's seed. Paths: standard `pkh([fp]xpub/<0;1>/*)` at the
 master; segwit `wpkh([fp/0h]…)`; as a multisig cosigner (from an Electrum

@@ -6,10 +6,11 @@ use faraday_kernel::{
 use faraday_text::Text;
 use faraday_ways_in::Opening;
 
+use crate::config::Unread;
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
-use crate::state::MOST_ACCOUNT;
-use crate::{Kind, Out, Own, Restore, Slot};
+use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark};
+use crate::{Kind, NotRead, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -59,6 +60,8 @@ pub enum Answer {
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
+    /// The wallet's description was read.
+    Described,
     /// Slots filled, of all.
     Filled {
         /// The slots filled.
@@ -90,6 +93,10 @@ impl Restore {
         if self.holds_more_than(kind) {
             return;
         }
+        // A kind chosen says the description read is not the wallet's, and its path is not the
+        // one the cosigners' keys were taken at.
+        self.forget_description();
+        self.xpubs.clear();
         let was = self.kind;
         self.kind = kind;
         if was.multi() != kind.multi() || was.all_sign() != kind.all_sign() {
@@ -106,7 +113,7 @@ impl Restore {
     /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
     /// (`main`'s `least`).
     pub(crate) fn least(&self) -> u8 {
-        let taken = u8::try_from(self.taken.len())
+        let taken = u8::try_from(self.taken.len() + self.xpubs.len())
             .unwrap_or(MAX_KEYS)
             .min(MAX_KEYS);
         taken.max(if self.kind.multi() { 2 } else { 1 })
@@ -115,7 +122,7 @@ impl Restore {
     /// Whether `kind` is a single key while more than one seed is taken: refused, as the seeds
     /// would be more than its one key.
     pub(crate) fn holds_more_than(&self, kind: Kind) -> bool {
-        !kind.multi() && self.taken.len() > 1
+        !kind.multi() && self.taken.len() + self.xpubs.len() > 1
     }
 
     /// The keys stepped: a multisig has from 2 to 15, never fewer than the seeds taken, and a
@@ -152,7 +159,9 @@ impl Restore {
     /// The seeds make the wallet: nothing comes from a description. The seeds taken so far go
     /// with the answer being chosen again.
     fn seeds_alone(&mut self) {
+        self.forget_description();
         self.taken.clear();
+        self.xpubs.clear();
         self.problem = None;
         self.done[crate::Step::Seeds.index()] = false;
         self.next(crate::Step::Description);
@@ -167,22 +176,63 @@ impl Restore {
         }))
     }
 
-    /// Add a key's answer: the seed taken for a slot, unless the slots refuse it (`main`'s
-    /// `restore_took`, with the fingerprint alone: the whole key was matched before it loaded).
-    fn took(&mut self, fp: faraday_bip::keys::Fingerprint) {
+    /// Costs a key derivation for each seed taken, and one more. Add a key's answer: the seed
+    /// taken for a slot, unless the slots refuse it (`main`'s `restore_took`, with the fingerprint
+    /// alone: the whole key was matched before it loaded), or a cosigner's key in hand is this
+    /// seed's, by its fingerprint or by its key at the kind's path.
+    fn took(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
         // The wallet is made of the seeds it took: a key that comes in after is none of them.
         if self.made.is_some() {
-            return;
+            return FlowFx::<Restore>::none();
         }
         if let Some(why) = self.wants().refusal(fp, None) {
             self.problem = Some(why);
-            return;
+            return FlowFx::<Restore>::none();
+        }
+        if self.described.is_none()
+            && !self.xpubs.is_empty()
+            && !self.taken.contains(&fp)
+            && let Some(slot) = self.seed_in_hand(fp, cx)
+        {
+            return FlowFx::<Restore>::none().note(NotRead::InHand(slot));
+        }
+        // A described wallet's seed fills every slot of its fingerprint, Not here or empty.
+        if let Some(d) = self.described.as_mut() {
+            for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
+                if slot.fingerprint == fp {
+                    *mark = Mark::Seed;
+                }
+            }
         }
         if !self.taken.contains(&fp) {
             self.taken.push(fp);
         }
         self.problem = None;
         self.slot_forms = false;
+        FlowFx::<Restore>::none()
+    }
+
+    /// Costs a key derivation for each seed taken, and one more. The slot a cosigner's key of
+    /// seed `fp` already fills: its fingerprint, or its key at the kind's path whatever its
+    /// origin.
+    fn seed_in_hand(&self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> Option<u8> {
+        let keys = cx.view.session.keys();
+        let path = self
+            .kind
+            .path(keys.network(), self.account)
+            .parse::<faraday_bip::bitcoin::bip32::DerivationPath>()
+            .ok()?;
+        match keys
+            .position(fp)
+            .and_then(|i| keys.xpub_at(cx.compute, i, &path))
+        {
+            Some(xpub) => self.in_hand(Some(fp), &xpub, cx),
+            None => self
+                .xpubs
+                .iter()
+                .position(|c| c.fingerprint == fp)
+                .and_then(|j| u8::try_from(self.taken.len() + j + 1).ok()),
+        }
     }
 
     /// A way in over the open slot pressed: a form opens Add a key on it (the words on their own
@@ -202,6 +252,190 @@ impl Restore {
         FlowFx::<Restore>::none()
     }
 
+    /// The description and the pieces of one are dropped: the slots are the kind's again.
+    fn forget_description(&mut self) {
+        if self.described.take().is_some() {
+            self.taken.clear();
+        }
+        self.pieces = faraday_codec::pieces::Pieces::new();
+    }
+
+    /// Not here: the first empty slot of the description is filled without its seed.
+    fn not_here(&mut self) {
+        if let Some(d) = self.described.as_mut()
+            && let Some(mark) = d.marks.iter_mut().find(|m| **m == Mark::Empty)
+        {
+            *mark = Mark::Away;
+            self.problem = None;
+        }
+    }
+
+    /// A slot marked Not here, pressed: it is empty again.
+    fn reopen(&mut self, k: u8) {
+        if let Some(mark) = self
+            .described
+            .as_mut()
+            .and_then(|d| d.marks.get_mut(usize::from(k)))
+            .filter(|m| **m == Mark::Away)
+        {
+            *mark = Mark::Empty;
+        }
+    }
+
+    /// Costs a read of the text as a piece, a base58 decode of each of its keys and, once the
+    /// pieces say all of it, a parse of the wallet. The scan's text: a piece of the session's
+    /// network is kept until the pieces say the whole wallet; the whole
+    /// wallet fills Kind, Quorum and a slot for each of its keys, and Seeds opens. What is no
+    /// description is refused with its reason, and what was in hand stays.
+    fn scanned(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.read_description(text, cx) {
+            Ok(()) => FlowFx::<Restore>::none(),
+            Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
+        }
+    }
+
+    fn read_description(&mut self, text: &str, cx: &Ctx<'_>) -> Result<(), Unread> {
+        let c = cx.compute;
+        let network = cx.view.session.keys().network();
+        let piece = crate::config::read(c, text)?;
+        // A piece of another network is refused as it arrives, never kept and counted.
+        if piece.keys().iter().any(|k| {
+            faraday_bip::slip132::decode(k.xpub()).is_ok_and(|d| {
+                faraday_intake::wallet::network_of_kind(d.xpub.network, network) != network
+            })
+        }) {
+            return Err(Unread::Network);
+        }
+        let mut pieces = self.pieces.clone();
+        pieces.add(piece)?;
+        let Some(whole) = pieces.whole() else {
+            self.pieces = pieces;
+            self.at = Step::Description;
+            self.done[Step::Kind.index()] = true;
+            return Ok(());
+        };
+        let policy = faraday_intake::wallet::read_wallet(c, &whole)
+            .map_err(|why| Unread::NotAWallet(why.text()))?;
+        let described = Described::of(policy, pieces.name(), network)?;
+        let (m, n) = Kind::quorum_of(&described.policy);
+        self.kind = Kind::of(&described.policy).ok_or(Unread::Kind)?;
+        self.m = u8::try_from(m).unwrap_or(MAX_KEYS);
+        self.n = u8::try_from(n).unwrap_or(MAX_KEYS);
+        self.account = Kind::account_of(&described.policy);
+        self.described = Some(described);
+        self.pieces = faraday_codec::pieces::Pieces::new();
+        self.taken.clear();
+        self.problem = None;
+        self.account_open = false;
+        self.more_kinds = false;
+        for s in self.steps_list() {
+            if s.index() < Step::Seeds.index() {
+                self.done[s.index()] = true;
+            }
+        }
+        self.done[Step::Seeds.index()] = false;
+        self.at = Step::Seeds;
+        Ok(())
+    }
+
+    /// Costs a key parse and a key derivation for each seed taken. Its xpub's scan: a cosigner's
+    /// account key with its origin, at the kind's path and account, in a SLIP-132 spelling of the
+    /// kind's script and no key already in hand, takes the open slot; anything else is refused
+    /// with its reason.
+    fn its_xpub(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.cosigner(text, cx) {
+            Ok(key) => {
+                self.xpubs.push(key);
+                self.problem = None;
+                FlowFx::<Restore>::none()
+            }
+            Err(why) => FlowFx::<Restore>::none().note(why),
+        }
+    }
+
+    fn cosigner(&self, text: &str, cx: &Ctx<'_>) -> Result<Cosigner, NotRead> {
+        use faraday_bip::bitcoin::bip32::DerivationPath;
+        let network = cx.view.session.keys().network();
+        let t = text.trim();
+        let t = t
+            .strip_suffix("/<0;1>/*")
+            .or_else(|| t.strip_suffix("/0/*"))
+            .unwrap_or(t);
+        // A bare key says neither whose it is nor at what path: refused, never given a guessed
+        // origin.
+        let Some(end) = t.find(']') else {
+            return Err(NotRead::NoOrigin);
+        };
+        let (origin, key) = t.split_at(end + 1);
+        // Any of SLIP-132's spellings, written as BIP-32's own; the script its version names is
+        // kept, to be the kind's.
+        let decoded = faraday_bip::slip132::decode(key).map_err(|_| NotRead::NotAKey)?;
+        let k = faraday_bip::policy::PolicyKey::parse(&faraday_text::text!(
+            "{origin}{}",
+            decoded.plain.as_str()
+        ))
+        .map_err(|_| NotRead::NotAKey)?;
+        let (Some(fingerprint), Some(path)) = (k.fingerprint(), k.path()) else {
+            return Err(NotRead::NoOrigin);
+        };
+        if faraday_intake::wallet::network_of_key(&k, network) != network {
+            return Err(NotRead::KeyNetwork);
+        }
+        let want = self.kind.path(network, self.account);
+        if want.parse::<DerivationPath>().ok().as_ref() != Some(path) {
+            return Err(NotRead::OtherPath(faraday_text::text!("m/{path}"), want));
+        }
+        // A version that names another script than the kind's says the key is not this slot's:
+        // which of the two is meant is a guess (`faraday-create`'s `OtherScript`).
+        if !faraday_bip::slip132::agrees(decoded.named, self.kind.script()) {
+            return Err(NotRead::WrongScript(faraday_text::text!("{fingerprint}")));
+        }
+        if let Some(slot) = self.in_hand(Some(fingerprint), k.xpub(), cx) {
+            return Err(NotRead::InHand(slot));
+        }
+        Ok(Cosigner {
+            fingerprint,
+            key: k.key_text(),
+            xpub: *k.xpub(),
+        })
+    }
+
+    /// Costs a key derivation for each seed taken. The slot, counted from 1 as Seeds' rows count
+    /// it (the seeds, then the cosigners' keys), that already holds a key of fingerprint `fp` or
+    /// the key `xpub` whatever its origin: one seed never fills two of a wallet's slots
+    /// (`faraday-create`'s `SameKeyTwice`).
+    fn in_hand(
+        &self,
+        fp: Option<faraday_bip::keys::Fingerprint>,
+        xpub: &faraday_bip::bitcoin::bip32::Xpub,
+        cx: &Ctx<'_>,
+    ) -> Option<u8> {
+        let same = |x: &faraday_bip::bitcoin::bip32::Xpub| {
+            x.public_key == xpub.public_key && x.chain_code == xpub.chain_code
+        };
+        let keys = cx.view.session.keys();
+        let path = self
+            .kind
+            .path(keys.network(), self.account)
+            .parse::<faraday_bip::bitcoin::bip32::DerivationPath>()
+            .ok();
+        let seed = self.taken.iter().position(|t| {
+            fp == Some(*t)
+                || path.as_ref().is_some_and(|path| {
+                    keys.position(*t)
+                        .and_then(|i| keys.xpub_at(cx.compute, i, path))
+                        .is_some_and(|x| same(&x))
+                })
+        });
+        let at = seed.or_else(|| {
+            self.xpubs
+                .iter()
+                .position(|c| fp == Some(c.fingerprint) || same(&c.xpub))
+                .map(|j| self.taken.len() + j)
+        })?;
+        Some(u8::try_from(at + 1).unwrap_or(u8::MAX))
+    }
+
     /// The Account row: Change opens its stepper, a step moves the account by one, from 0.
     fn step_account(&mut self, by: Option<Count>) {
         match by {
@@ -210,6 +444,10 @@ impl Restore {
             Some(Count::More) => {
                 self.account = self.account.saturating_add(1).min(MOST_ACCOUNT);
             }
+        }
+        // The cosigners' keys were taken at the account's path.
+        if by.is_some() {
+            self.xpubs.clear();
         }
     }
 
@@ -227,7 +465,8 @@ impl Restore {
             .kind
             .spec(keys.network(), self.account)
             .map_err(|_| Refusal::Derive)?;
-        self.taken
+        let mut texts = self
+            .taken
             .iter()
             .map(|fp| {
                 let place = keys.position(*fp).ok_or(Refusal::SlotsOpen(1))?;
@@ -235,7 +474,10 @@ impl Restore {
                     .ok_or(Refusal::SlotsOpen(1))?
                     .map_err(|_| Refusal::Derive)
             })
-            .collect()
+            .collect::<Result<Vec<Text>, Refusal>>()?;
+        // The cosigners' keys, as their scans gave them, after the seeds'.
+        texts.extend(self.xpubs.iter().map(|c| c.key.clone()));
+        Ok(texts)
     }
 
     /// Make the wallet: the descriptor Make a new wallet writes over the seeds' keys, added to the
@@ -248,16 +490,23 @@ impl Restore {
         if self.confirm.is_some() {
             return Ok(self.confirm_wallet());
         }
-        let keys = self.key_texts(cx)?;
-        let descriptor = self.kind.descriptor(self.m, &keys);
-        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
-            .map_err(|_| Refusal::Derive)?;
+        // A described wallet is its description's own policy, never one rebuilt from the seeds.
+        let (policy, name) = match &self.described {
+            Some(d) => (d.policy.clone(), d.name.clone()),
+            None => {
+                let keys = self.key_texts(cx)?;
+                let descriptor = self.kind.descriptor(self.m, &keys);
+                let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
+                    .map_err(|_| Refusal::Derive)?;
+                (policy, None)
+            }
+        };
         self.asking = true;
         self.failed = None;
         // The session names the wallet and checks it against its keys and network.
         let add = session::AddWallet {
             policy,
-            name: None,
+            name,
             source: session::WalletSource::TypedSeeds,
         };
         Ok(FlowFx::<Restore>::none().change(add, false, |_, done| {
@@ -388,16 +637,52 @@ impl Restore {
     fn not_drawn(&self, m: &Own) -> bool {
         match m {
             Own::Kind(_) | Own::MoreKinds => self.at != Step::Kind,
-            Own::Signatures(_) | Own::Keys(_) => self.at != Step::Quorum,
+            // A described wallet's quorum is its description's.
+            Own::Signatures(_) | Own::Keys(_) => {
+                self.at != Step::Quorum || self.described.is_some()
+            }
             Own::Seeds => self.at != Step::Description,
             Own::Ways(_) => self.at != Step::Seeds || self.slots_open().is_none(),
             Own::Account(_) => {
-                !self.kind.has_account() || self.at != self.account_step() || self.made.is_some()
+                !self.kind.has_account()
+                    || self.at != self.account_step()
+                    || self.made.is_some()
+                    || self.described.is_some()
+            }
+            Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
+            // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
+            Own::Scanned(_) => {
+                self.made.is_some()
+                    || !(matches!(self.at, Step::Kind | Step::Description)
+                        || (self.at == Step::Seeds && self.takes_xpub()))
+            }
+            Own::ItsXpub => self.at != Step::Seeds || self.made.is_some() || !self.takes_xpub(),
+            Own::NotHere => {
+                self.at != Step::Seeds
+                    || self.made.is_some()
+                    || !self
+                        .described
+                        .as_ref()
+                        .is_some_and(|d| d.marks.contains(&Mark::Empty))
+            }
+            Own::Reopen(k) => {
+                self.at != Step::Seeds
+                    || self.made.is_some()
+                    || self
+                        .described
+                        .as_ref()
+                        .and_then(|d| d.marks.get(usize::from(*k)))
+                        != Some(&Mark::Away)
             }
             Own::NothingToCompare | Own::Descriptor => self.at != Step::Check,
             Own::Then(_) => self.at != Step::Done,
             Own::Took(_) | Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_) => false,
         }
+    }
+
+    /// Whether the open slot takes Its xpub: a multisig with no description and a slot empty.
+    pub(crate) fn takes_xpub(&self) -> bool {
+        self.kind.multi() && self.described.is_none() && self.slots_open().is_some()
     }
 
     /// The card that carries the Account row: Quorum for a multisig, Seeds for a single key.
@@ -458,9 +743,15 @@ impl StepFlow for Restore {
                 n: self.n,
                 account: self.account,
             }),
-            Step::Description => self.done[s.index()].then_some(Answer::NoDescription),
+            Step::Description => self.done[s.index()].then_some(if self.described.is_some() {
+                Answer::Described
+            } else {
+                Answer::NoDescription
+            }),
             // A single key's Account row is on Seeds: its row of Your choices says the account.
-            Step::Seeds if !self.kind.multi() && self.kind.has_account() => {
+            Step::Seeds
+                if !self.kind.multi() && self.kind.has_account() && self.described.is_none() =>
+            {
                 reached.then_some(Answer::FilledAt {
                     here,
                     all,
@@ -487,7 +778,10 @@ impl StepFlow for Restore {
     }
 
     fn begun(&self) -> bool {
-        self.done.iter().any(|d| *d) || !self.taken.is_empty()
+        self.done.iter().any(|d| *d)
+            || !self.taken.is_empty()
+            || !self.xpubs.is_empty()
+            || !self.pieces.keys().is_empty()
     }
 
     fn cancel(&self) -> CancelOffer {
@@ -576,7 +870,7 @@ impl StepFlow for Restore {
             Own::Keys(by) => self.step_keys(by),
             Own::Seeds => self.seeds_alone(),
             Own::Ways(p) => return self.way(p),
-            Own::Took(fp) => self.took(fp),
+            Own::Took(fp) => return self.took(fp, cx),
             Own::Account(by) => self.step_account(by),
             Own::NothingToCompare => {
                 if let Ok(fx) = self.check(false) {
@@ -588,6 +882,21 @@ impl StepFlow for Restore {
             Own::WalletAdded(done) => self.wallet_added(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
+            Own::Scan => {
+                return FlowFx::<Restore>::none().out(Out::Scan(faraday_kernel::ScanFor::Wallet));
+            }
+            Own::Scanned(text) if self.at == Step::Seeds => {
+                return self.its_xpub(text.as_str(), cx);
+            }
+            Own::Scanned(text) => return self.scanned(text.as_str(), cx),
+            Own::ItsXpub => {
+                let (here, _) = self.filled();
+                let slot = u8::try_from(here + 1).unwrap_or(u8::MAX);
+                return FlowFx::<Restore>::none()
+                    .out(Out::Scan(faraday_kernel::ScanFor::Xpub(slot)));
+            }
+            Own::NotHere => self.not_here(),
+            Own::Reopen(k) => self.reopen(k),
         }
         FlowFx::<Restore>::none()
     }
@@ -597,6 +906,13 @@ impl StepFlow for Restore {
         if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
             let keys = cx.view.session.keys();
             self.taken.retain(|fp| keys.position_of(fp.0).is_some());
+            if let Some(d) = self.described.as_mut() {
+                for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
+                    if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {
+                        *mark = Mark::Empty;
+                    }
+                }
+            }
         }
         FlowFx::<Restore>::none()
     }

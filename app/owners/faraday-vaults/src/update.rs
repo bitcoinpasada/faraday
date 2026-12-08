@@ -33,6 +33,7 @@ impl Feature for Vaults {
         let fx = step(state, msg, cx);
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed();
+        read_marks(state, cx);
         fx
     }
 
@@ -40,6 +41,7 @@ impl Feature for Vaults {
         let fx = noticed(state, notice, cx);
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed();
+        read_marks(state, cx);
         fx
     }
 
@@ -56,6 +58,19 @@ impl Feature for Vaults {
             into.put(crate::summaries::SUMMARIES, &state.summaries);
         }
     }
+}
+
+/// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read again
+/// only where the vault or the session changed (a key loaded, a Save, a lock), never while
+/// drawing; with no vault or several open there are none.
+fn read_marks(state: &mut State, cx: &Ctx<'_>) {
+    let one = match state.open.each() {
+        [o] => Some(o.id),
+        _ => None,
+    };
+    state
+        .marks
+        .read(cx.compute, &state.open.store, one, cx.view.session);
 }
 
 /// What holds after each message and notice: the contents page is covered exactly while the codes
@@ -129,6 +144,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
+            Msg::SaveKey(key, fp) => save_key(state, key, fp, cx),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
@@ -684,20 +700,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         AnyChange::Vaults(Change::Put(put)) => {
             let written = put_record(state, put, cx);
             let answer = written.as_ref().map(|_| ()).map_err(|why| *why);
-            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::Put(answer)));
-            // As every other write: the watchers hear of the vault edited (a silent payments
-            // label raise waiting on it is sent again), and the Lock card follows at once.
-            if let Ok(v) = written {
-                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
-                    vaults::Changed::Edited(v),
-                )));
-                if !state.seal.sealing() {
-                    state.open.warm(cx.compute);
-                    state.open.warm_kept(cx.compute, cx.view.session);
-                    fx = fx.and(keys_read::start(state, cx));
-                }
-            }
-            fx
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::Put(answer)))
+                .and(put_told(state, written.ok(), cx))
         }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
@@ -759,9 +764,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
     }
 }
 
-/// The vault card's Lock: what waits in the nonce history is written into the vault first, as at
-/// every seal, and the vault is then sealed alone and closed (`None` while a seal is under way,
-/// or when `id` is not open). The seal's own messages come back as `Msg::Seal`.
+/// One vault sealed alone and closed, the rest left open: a rekey's or a flow's (VAULT §5), never
+/// the vault card's, whose Lock is the app's Lock and seals every open vault. What waits in the
+/// nonce history is written into the vault first, as at every seal (`None` while a seal is under
+/// way, or when `id` is not open). The seal's own messages come back as `Msg::Seal`.
 pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
     state.open.each().iter().find(|o| o.id == id)?;
     history::seal_one(state, cx.compute, id);
@@ -806,6 +812,69 @@ fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<M
     })
 }
 
+/// As every other write, after a record was put in vault `v`: the watchers hear of the vault
+/// edited (a silent payments label raise waiting on it is sent again), and the Lock card follows
+/// at once. Nothing where nothing was written.
+fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(v) = v else {
+        return Effects::none();
+    };
+    let mut fx = Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+        vaults::Changed::Edited(v),
+    )));
+    if !state.seal.sealing() {
+        state.open.warm(cx.compute);
+        state.open.warm_kept(cx.compute, cx.view.session);
+        fx = fx.and(keys_read::start(state, cx));
+    }
+    fx
+}
+
+/// Vaults' Save under a key's row "Not saved": session key `key`, while it is still the key whose
+/// fingerprint was marked, saved as a key record into the one open vault with the checks of every
+/// put (`put_staged`). The record says its backup is not done while the key is held, and that it
+/// was written on an online computer where it was (`faraday-secrets`' Save). Its words move into
+/// the store in their guard and nothing of them is kept here. With no vault or several open, or a
+/// put refused (no room, the vault cannot be written), nothing is written.
+fn save_key(
+    state: &mut State,
+    key: faraday_kernel::KeyId,
+    fp: faraday_bip::keys::Fingerprint,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let [one] = state.open.each() else {
+        return Effects::none();
+    };
+    let v = one.id;
+    let Some(view) = cx.view.session.key(key).filter(|k| k.fingerprint == fp) else {
+        return Effects::none();
+    };
+    let keys = cx.view.session.keys();
+    let Some(at) = keys.position(fp) else {
+        return Effects::none();
+    };
+    let flags =
+        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
+    let Some(record) = keys.key_record(
+        cx.compute,
+        at,
+        flags,
+        false,
+        &[],
+        faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
+    ) else {
+        return Effects::none();
+    };
+    let written = put_staged(
+        state,
+        Some(v),
+        faraday_keys::vault::Staged::Held(record),
+        false,
+        cx,
+    );
+    put_told(state, written.ok(), cx)
+}
+
 /// A feature's record written into open vault `put.vault`, else the current one (the first open
 /// where none is current), counted as a change of the vault only where it was written. The
 /// record is the caller's own and moves into the store; nothing is kept here.
@@ -814,10 +883,23 @@ fn put_record(
     put: vaults::Put,
     cx: &Ctx<'_>,
 ) -> Result<VaultId, vaults::PutRefusal> {
+    let staged = faraday_keys::vault::Staged::Made(put.record);
+    put_staged(state, put.vault, staged, put.also, cx)
+}
+
+/// A record put in open vault `vault`, else the current one, with every check of a put: the vault
+/// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
+fn put_staged(
+    state: &mut State,
+    vault: Option<VaultId>,
+    staged: faraday_keys::vault::Staged,
+    also: bool,
+    cx: &Ctx<'_>,
+) -> Result<VaultId, vaults::PutRefusal> {
     use faraday_vault_contents::{Edit, EditRefused};
     use vaults::PutRefusal;
     let ids: Vec<_> = state.open.store.ids().collect();
-    let target = match put.vault {
+    let target = match vault {
         Some(v) => ids.contains(&v).then_some(v),
         None => state
             .contents
@@ -834,10 +916,9 @@ fn put_record(
     if state.seal.sealing() {
         return Err(PutRefusal::Unwritable);
     }
-    let staged = faraday_keys::vault::Staged::Made(put.record);
     // A share of a set the vault already holds a share of is the person's to say yes to (`main`'s
     // `vault_push_in`): nothing is written; the caller asks and sends it again with `also`.
-    if !put.also && state.open.store.relates(v, &staged) {
+    if !also && state.open.store.relates(v, &staged) {
         return Err(PutRefusal::AsksFirst);
     }
     match faraday_vault_contents::apply(
@@ -1040,6 +1121,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         // The wait of an item for a vault made ends with Create.
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
+        faraday_vault_list::Out::SaveKey(key, fp) => Route::To(Msg::SaveKey(key, fp)),
     }
 }
 

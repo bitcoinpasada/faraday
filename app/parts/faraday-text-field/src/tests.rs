@@ -148,6 +148,22 @@ fn a_latin_word_field_takes_ascii_letters_and_space_only() {
     assert_eq!(s.edit().caret, Some(1));
 }
 
+/// Invariant: A number field takes the digits 0 to 9, at the end and inside the text, and refuses every other character with its reason; a field started filled shows its text.
+/// Regression: A letter, a sign or a space typed in a number field is accepted, so a count the field shows is not a number.
+/// Owner: app
+#[test]
+fn a_number_field_takes_digits_only() {
+    let mut s = State::filled(Rules::digits(), "100000");
+    assert_eq!(text(&s), "100000");
+    for c in ['a', '-', ' ', '.', '٣'] {
+        assert_eq!(key(&mut s, Key::Char(c)), Last::Refused(Refused::Digits));
+    }
+    assert_eq!(text(&s), "100000");
+    let _ = key(&mut s, Key::Home);
+    assert_eq!(key(&mut s, Key::Char('2')), Last::Typed);
+    assert_eq!(text(&s), "2100000");
+}
+
 /// Invariant: A capped field that would take less than was typed keeps its original text and its caret, whether the characters go in at the end or inside it; a text over the cap is not filled in.
 /// Regression: An edit inside a field at its cap drops the end of the text it pushed past the cap, so what is kept is a shortened text the person never typed.
 /// Owner: app

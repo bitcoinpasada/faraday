@@ -121,7 +121,15 @@ const KINDS: [(&str, u8); 9] = [
 /// The fields each kind names; Title is every kind's.
 fn named(k: u8) -> &'static [&'static str] {
     match k {
-        kind::KEY => &["Title", "Password", "hex", "list", "passphrase"],
+        kind::KEY => &[
+            "Title",
+            "Password",
+            "hex",
+            "list",
+            "passphrase",
+            "electrum",
+            "extension",
+        ],
         kind::WALLET => &["Title", "policy", "descriptor", "silent"],
         kind::NOTE => &["Title", "Notes"],
         kind::SHEET => &["Title", "descriptor", "Notes"],
@@ -230,6 +238,8 @@ fn record_damage(k: u8, f: records::Fault) -> Damage {
         (kind::KEY, field::KEY_XOR) => "faraday.xor",
         (kind::KEY, field::KEY_SLIP39) => "faraday.slip39",
         (kind::KEY, field::KEY_PASSPHRASE) => "passphrase",
+        (kind::KEY, field::KEY_ELECTRUM) => "electrum",
+        (kind::KEY, field::KEY_EXTENSION) => "extension",
         (kind::SHEET, _) => "descriptor",
         (kind::CODEX32_SHARE, _) => "Password",
         (kind::ENTRY, _) => STANDARD
@@ -287,7 +297,30 @@ fn is_default_title(title: &str) -> bool {
         .is_some_and(|fp| forms::fingerprint(fp).is_some())
 }
 
-/// Costs a parse of the words: a seed item as its key record.
+/// Costs an HMAC-SHA512 and a PBKDF2-HMAC-SHA512 of Electrum's rounds.
+/// Whether Electrum's `words` with `extension` are a standard or segwit
+/// seed of the counts Faraday reads that stretches to the seed of
+/// `payload` (`docs/VAULT.md` §7): a record whose words make another seed
+/// is no record of them.
+fn electrum_makes(c: &Compute, words: &str, extension: &str, payload: &[u8]) -> bool {
+    use faraday_bip::electrum;
+    let count = words.split_whitespace().count();
+    let Some(sentence) = electrum::sentence(words) else {
+        return false;
+    };
+    if !electrum::WORD_COUNTS
+        .iter()
+        .any(|&n| usize::from(n) == count)
+        || electrum::seed_type(sentence.as_str()).is_err()
+    {
+        return false;
+    }
+    let seed = electrum::seed(c, sentence.as_str(), extension);
+    crate::layouts::seed_payload(seed.expose()).is_some_and(|p| p.as_slice() == payload)
+}
+
+/// Costs a parse of the words, and for a seed kept with Electrum's words
+/// what [`electrum_makes`] costs: a seed item as its key record.
 fn read_seed(c: &Compute, e: &Entry, f: &mut Fields<'_>) -> Result<Body, Damage> {
     let mut r = Record::new(kind::KEY);
     let (which, value) = one_of(f, &["Password", "hex"])?;
@@ -347,6 +380,16 @@ fn read_seed(c: &Compute, e: &Entry, f: &mut Fields<'_>) -> Result<Body, Damage>
             .map_err(|_| damage("faraday.slip39", Fault::Value))?;
         let p = slip39::payload(&facts).ok_or_else(|| damage("faraday.slip39", Fault::Value))?;
         r.push(field::KEY_SLIP39, &p);
+    }
+    let extension = f.get("extension");
+    if let Some(words) = f.get("electrum") {
+        if !electrum_makes(c, words, extension.unwrap_or(""), &payload) {
+            return Err(damage("electrum", Fault::Value));
+        }
+        r.push(field::KEY_ELECTRUM, words.as_bytes());
+    }
+    if let Some(x) = extension {
+        r.push(field::KEY_EXTENSION, x.as_bytes());
     }
     checked(r)
 }

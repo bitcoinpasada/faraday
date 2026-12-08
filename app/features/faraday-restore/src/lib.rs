@@ -23,7 +23,7 @@ use faraday_port::values::Anchor;
 pub use faraday_bip::keys::Fingerprint;
 pub use kind::Kind;
 pub use model::Model;
-pub use msg::{Count, Msg, Out, Own, Press, Slot, Then};
+pub use msg::{Count, Msg, NotRead, Out, Own, Press, Slot, Then};
 pub use state::{Restore, State};
 pub use update::{Answer, Refusal, Step};
 

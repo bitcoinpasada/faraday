@@ -10,6 +10,8 @@ pub enum Chars {
     Any,
     /// A word typed in Latin letters: ASCII letters, which go in as lower case, and the space.
     Latin,
+    /// A number: the ASCII digits 0 to 9 and nothing else.
+    Digits,
 }
 
 /// Why a key was refused.
@@ -17,6 +19,8 @@ pub enum Chars {
 pub enum Refused {
     /// A Latin word field takes ASCII letters and space only.
     Letters,
+    /// A number field takes the digits 0 to 9 only.
+    Digits,
     /// The text would be longer than the field takes; it is kept as it was.
     TooLong,
 }
@@ -50,6 +54,14 @@ impl Rules {
         }
     }
 
+    /// The digits 0 to 9.
+    pub const fn digits() -> Rules {
+        Rules {
+            chars: Chars::Digits,
+            ..Rules::any()
+        }
+    }
+
     /// With a cap of `most` bytes.
     #[must_use]
     pub const fn capped(self, most: usize) -> Rules {
@@ -79,6 +91,8 @@ impl Rules {
             Chars::Latin if c.is_ascii_alphabetic() => Ok(Some(c.to_ascii_lowercase())),
             Chars::Latin if c == ' ' => Ok(Some(' ')),
             Chars::Latin => Err(Refused::Letters),
+            Chars::Digits if c.is_ascii_digit() => Ok(Some(c)),
+            Chars::Digits => Err(Refused::Digits),
         }
     }
 }
