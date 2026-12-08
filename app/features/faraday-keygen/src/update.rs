@@ -1,7 +1,7 @@
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Loss,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss,
     Notice, Onward, Public, StepFlow, Steps, View,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};

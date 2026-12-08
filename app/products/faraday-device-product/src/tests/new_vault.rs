@@ -339,3 +339,26 @@ fn home_leaves_the_flow_with_nothing_kept() {
     left_by(1366, 768, 96, home);
     left_by(480, 640, 286, home);
 }
+
+/// Invariant: a stick put in empties the passphrase typed on Make a new vault, and pulled out again it stays empty.
+/// Regression: Make a new vault's owner sent no clear at a stick's arrival, so a passphrase typed there survived a stick put in; only the runtime's one call empties every field.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_passphrase_typed_on_make_a_new_vault() {
+    use faraday_fixture_adapters::Scripted;
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let mut run = Run::at_new_vault(480, 640, 286);
+    run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
+    run.type_into(Which::First, "zebrapass");
+    assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.rest();
+    assert!(
+        !run.shows("zebrapass"),
+        "the passphrase is gone: {:?}",
+        run.texts()
+    );
+}

@@ -772,19 +772,9 @@ fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
     with_a_vault(faraday_testkit::test_vault().unwrap_or_default(), run_at)
 }
 
-/// As `with_the_vault`, with the stick folders of `kit` plugged in from the start.
-fn with_the_vault_and_kit(run_at: (u16, u16, u16), kit: &Path) -> Run {
-    with_a_vault_and_kit(faraday_testkit::test_vault().unwrap_or_default(), run_at, kit)
-}
-
 /// The product with `file` in the session as `test.kdbx`, as [`with_the_vault`] starts it.
 fn with_a_vault(file: Vec<u8>, run_at: (u16, u16, u16)) -> Run {
-    with_a_vault_and_kit(file, run_at, Path::new(""))
-}
-
-/// As `with_a_vault`, with the stick folders of `kit` plugged in from the start.
-fn with_a_vault_and_kit(file: Vec<u8>, run_at: (u16, u16, u16), kit: &Path) -> Run {
-    let mut fixtures = Fixtures::device(kit);
+    let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: Vec::new(),
@@ -885,51 +875,6 @@ fn a_typed_passphrase_on_unlock_opens_the_vault() {
     });
     let contents = faraday_vaults::ANCHORS[2];
     assert_eq!(run.page(), (contents.scope, contents.n));
-}
-
-/// Invariant: A stick's arrival empties the passphrase typed on Create a vault, whether or not the stick is pulled out again.
-/// Regression: Each owner of a passphrase field sent its own clear at a stick's arrival, and Create a vault's owner sent none, so its passphrase survived a stick put in (the kernel's stick_arrived, told once by the runtime).
-/// Owner: app
-#[test]
-fn a_stick_arriving_empties_the_passphrase_typed_on_create_a_vault() {
-    use faraday_vault_list::Press as List;
-    let kit = Kit::with_a_psbt();
-    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
-    let list = |is: fn(&List) -> bool| move |p: &Press| matches!(p, Press::Vaults(faraday_vaults::Press::List(l)) if is(l));
-    let eye = list(|l| matches!(l, List::Pass(0, faraday_pass_field::Press::Eye)));
-    let start = |kit: &Kit| {
-        let mut run = with_the_vault_and_kit((480, 640, 286), &kit.0);
-        run.watch_text();
-        // The stick of the kit is pulled out, so the passphrase can be typed.
-        run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
-        run.settle();
-        run.touch(&Press::App(AppPress::Open(Page::Device(
-            faraday_device::Page::Home,
-        ))));
-        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-            faraday_home::Press::Place(faraday_home::Place::Vaults),
-        ))));
-        run.touch_where(list(|l| matches!(l, List::Create)));
-        run.touch_where(eye);
-        run.typed("zebrapass");
-        assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
-        run
-    };
-    let mut run = start(&kit);
-    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
-    run.settle();
-    run.fixtures.input(&[Scripted::Stick(stick, false)]);
-    run.settle();
-    // The arrival may raise the Lock sheet for the file waiting for the stick: Cancel it.
-    if run.draws_where(|p| p.kind() == "faraday-power.Away") {
-        run.touch_where(|p| p.kind() == "faraday-power.Away");
-    }
-    panic!("DBG {:?} {}", run.texts(), run.draws_where(eye));
-    assert!(
-        !run.shows("zebrapass"),
-        "the passphrase is gone: {:?}",
-        run.texts()
-    );
 }
 
 type Contents = faraday_vault_contents::Press;
@@ -1598,11 +1543,6 @@ impl Run {
     fn watch_text(&mut self) {
         self.runtime.record_ink(true);
         self.rest();
-    }
-
-    /// Whether the last frame drew `text` in a line.
-    fn shows(&self, text: &str) -> bool {
-        self.texts().iter().any(|t| t.contains(text))
     }
 
     /// The lines of text the last frame drew.
