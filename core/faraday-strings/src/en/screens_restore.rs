@@ -103,6 +103,25 @@ macro_rules! words_screens_restore {
     restore_first_addresses: "First addresses",
     /// Why Make the wallet or Check was refused: the wallet is not in the session.
     restore_not_made_yet: "Not made yet",
+    // ----- a description scanned on Kind or Description (faraday-restore) -----
+    /// The frame's note: the scanned text is no wallet description.
+    restore_scan_not_description: "Not a wallet description",
+    /// The frame's note: a key of the description has no fingerprint and path.
+    restore_scan_no_origin: "A key has no fingerprint and path: nothing says whose key it is",
+    /// The frame's note: one piece names a fingerprint twice. `{}`: the fingerprint.
+    restore_scan_key_twice: "Key {} is named twice",
+    /// The frame's note: the piece is of another wallet than the pieces in hand.
+    restore_scan_other_wallet: "Of another wallet than the pieces in hand",
+    /// The frame's note: a key's version names another script. `{}`: its fingerprint.
+    restore_scan_wrong_script: "Key {} is written for another script than the wallet's",
+    /// The frame's note: the wallet is of another network.
+    restore_scan_network: "A wallet of another network",
+    /// The frame's note: an export that does not say which key is the wallet's.
+    restore_scan_ambiguous: "It does not say which of its keys is the wallet's",
+    /// The frame's note: more keys than a wallet holds.
+    restore_scan_too_many: "More keys than a wallet holds",
+    /// The frame's note: a wallet of a kind Restore does not make.
+    restore_scan_kind: "A kind of wallet Restore does not make",
     // ----- restore_open_slot (faraday-core/src/screens/restore.rs) -----
     /// Text in `restore_open_slot`.
     restore_open_slot_scan: "Scan a SeedQR",

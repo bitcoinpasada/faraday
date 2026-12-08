@@ -6,10 +6,11 @@ use faraday_kernel::{
 use faraday_text::Text;
 use faraday_ways_in::Opening;
 
+use crate::config::Unread;
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
-use crate::state::MOST_ACCOUNT;
-use crate::{Kind, Out, Own, Restore, Slot};
+use crate::state::{Described, MOST_ACCOUNT, Mark};
+use crate::{Kind, NotRead, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -59,6 +60,8 @@ pub enum Answer {
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
+    /// The wallet's description was read.
+    Described,
     /// Slots filled, of all.
     Filled {
         /// The slots filled.
@@ -90,6 +93,8 @@ impl Restore {
         if self.holds_more_than(kind) {
             return;
         }
+        // A kind chosen says the description read is not the wallet's.
+        self.forget_description();
         let was = self.kind;
         self.kind = kind;
         if was.multi() != kind.multi() || was.all_sign() != kind.all_sign() {
@@ -152,6 +157,7 @@ impl Restore {
     /// The seeds make the wallet: nothing comes from a description. The seeds taken so far go
     /// with the answer being chosen again.
     fn seeds_alone(&mut self) {
+        self.forget_description();
         self.taken.clear();
         self.problem = None;
         self.done[crate::Step::Seeds.index()] = false;
@@ -178,6 +184,14 @@ impl Restore {
             self.problem = Some(why);
             return;
         }
+        // A described wallet's seed fills every slot of its fingerprint, Not here or empty.
+        if let Some(d) = self.described.as_mut() {
+            for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
+                if slot.fingerprint == fp {
+                    *mark = Mark::Seed;
+                }
+            }
+        }
         if !self.taken.contains(&fp) {
             self.taken.push(fp);
         }
@@ -200,6 +214,82 @@ impl Restore {
             W::Scan | W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) => {}
         }
         FlowFx::<Restore>::none()
+    }
+
+    /// The description and the pieces of one are dropped: the slots are the kind's again.
+    fn forget_description(&mut self) {
+        if self.described.take().is_some() {
+            self.taken.clear();
+        }
+        self.pieces = faraday_codec::pieces::Pieces::new();
+    }
+
+    /// Not here: the first empty slot of the description is filled without its seed.
+    fn not_here(&mut self) {
+        if let Some(d) = self.described.as_mut()
+            && let Some(mark) = d.marks.iter_mut().find(|m| **m == Mark::Empty)
+        {
+            *mark = Mark::Away;
+            self.problem = None;
+        }
+    }
+
+    /// A slot marked Not here, pressed: it is empty again.
+    fn reopen(&mut self, k: u8) {
+        if let Some(mark) = self
+            .described
+            .as_mut()
+            .and_then(|d| d.marks.get_mut(usize::from(k)))
+            .filter(|m| **m == Mark::Away)
+        {
+            *mark = Mark::Empty;
+        }
+    }
+
+    /// Costs a read of the text as a piece and, once the pieces say all of it, a parse of the
+    /// wallet. The scan's text: a piece is kept until the pieces say the whole wallet; the whole
+    /// wallet fills Kind, Quorum and a slot for each of its keys, and Seeds opens. What is no
+    /// description is refused with its reason, and what was in hand stays.
+    fn scanned(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.read_description(text, cx) {
+            Ok(()) => FlowFx::<Restore>::none(),
+            Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
+        }
+    }
+
+    fn read_description(&mut self, text: &str, cx: &Ctx<'_>) -> Result<(), Unread> {
+        let c = cx.compute;
+        let mut pieces = self.pieces.clone();
+        pieces.add(crate::config::read(c, text)?)?;
+        let Some(whole) = pieces.whole() else {
+            self.pieces = pieces;
+            self.at = Step::Description;
+            self.done[Step::Kind.index()] = true;
+            return Ok(());
+        };
+        let policy = faraday_intake::wallet::read_wallet(c, &whole)
+            .map_err(|why| Unread::NotAWallet(why.text()))?;
+        let network = cx.view.session.keys().network();
+        let described = Described::of(policy, pieces.name(), network)?;
+        let (m, n) = Kind::quorum_of(&described.policy);
+        self.kind = Kind::of(&described.policy).ok_or(Unread::Kind)?;
+        self.m = u8::try_from(m).unwrap_or(MAX_KEYS);
+        self.n = u8::try_from(n).unwrap_or(MAX_KEYS);
+        self.account = Kind::account_of(&described.policy);
+        self.described = Some(described);
+        self.pieces = faraday_codec::pieces::Pieces::new();
+        self.taken.clear();
+        self.problem = None;
+        self.account_open = false;
+        self.more_kinds = false;
+        for s in self.steps_list() {
+            if s.index() < Step::Seeds.index() {
+                self.done[s.index()] = true;
+            }
+        }
+        self.done[Step::Seeds.index()] = false;
+        self.at = Step::Seeds;
+        Ok(())
     }
 
     /// The Account row: Change opens its stepper, a step moves the account by one, from 0.
@@ -248,16 +338,23 @@ impl Restore {
         if self.confirm.is_some() {
             return Ok(self.confirm_wallet());
         }
-        let keys = self.key_texts(cx)?;
-        let descriptor = self.kind.descriptor(self.m, &keys);
-        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
-            .map_err(|_| Refusal::Derive)?;
+        // A described wallet is its description's own policy, never one rebuilt from the seeds.
+        let (policy, name) = match &self.described {
+            Some(d) => (d.policy.clone(), d.name.clone()),
+            None => {
+                let keys = self.key_texts(cx)?;
+                let descriptor = self.kind.descriptor(self.m, &keys);
+                let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
+                    .map_err(|_| Refusal::Derive)?;
+                (policy, None)
+            }
+        };
         self.asking = true;
         self.failed = None;
         // The session names the wallet and checks it against its keys and network.
         let add = session::AddWallet {
             policy,
-            name: None,
+            name,
             source: session::WalletSource::TypedSeeds,
         };
         Ok(FlowFx::<Restore>::none().change(add, false, |_, done| {
@@ -388,11 +485,37 @@ impl Restore {
     fn not_drawn(&self, m: &Own) -> bool {
         match m {
             Own::Kind(_) | Own::MoreKinds => self.at != Step::Kind,
-            Own::Signatures(_) | Own::Keys(_) => self.at != Step::Quorum,
+            // A described wallet's quorum is its description's.
+            Own::Signatures(_) | Own::Keys(_) => {
+                self.at != Step::Quorum || self.described.is_some()
+            }
             Own::Seeds => self.at != Step::Description,
             Own::Ways(_) => self.at != Step::Seeds || self.slots_open().is_none(),
             Own::Account(_) => {
-                !self.kind.has_account() || self.at != self.account_step() || self.made.is_some()
+                !self.kind.has_account()
+                    || self.at != self.account_step()
+                    || self.made.is_some()
+                    || self.described.is_some()
+            }
+            Own::Scan | Own::Scanned(_) => {
+                !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some()
+            }
+            Own::NotHere => {
+                self.at != Step::Seeds
+                    || self.made.is_some()
+                    || !self
+                        .described
+                        .as_ref()
+                        .is_some_and(|d| d.marks.contains(&Mark::Empty))
+            }
+            Own::Reopen(k) => {
+                self.at != Step::Seeds
+                    || self.made.is_some()
+                    || self
+                        .described
+                        .as_ref()
+                        .and_then(|d| d.marks.get(usize::from(*k)))
+                        != Some(&Mark::Away)
             }
             Own::NothingToCompare | Own::Descriptor => self.at != Step::Check,
             Own::Then(_) => self.at != Step::Done,
@@ -458,9 +581,15 @@ impl StepFlow for Restore {
                 n: self.n,
                 account: self.account,
             }),
-            Step::Description => self.done[s.index()].then_some(Answer::NoDescription),
+            Step::Description => self.done[s.index()].then_some(if self.described.is_some() {
+                Answer::Described
+            } else {
+                Answer::NoDescription
+            }),
             // A single key's Account row is on Seeds: its row of Your choices says the account.
-            Step::Seeds if !self.kind.multi() && self.kind.has_account() => {
+            Step::Seeds
+                if !self.kind.multi() && self.kind.has_account() && self.described.is_none() =>
+            {
                 reached.then_some(Answer::FilledAt {
                     here,
                     all,
@@ -487,7 +616,7 @@ impl StepFlow for Restore {
     }
 
     fn begun(&self) -> bool {
-        self.done.iter().any(|d| *d) || !self.taken.is_empty()
+        self.done.iter().any(|d| *d) || !self.taken.is_empty() || !self.pieces.keys().is_empty()
     }
 
     fn cancel(&self) -> CancelOffer {
@@ -588,6 +717,12 @@ impl StepFlow for Restore {
             Own::WalletAdded(done) => self.wallet_added(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
+            Own::Scan => {
+                return FlowFx::<Restore>::none().out(Out::Scan(faraday_kernel::ScanFor::Wallet));
+            }
+            Own::Scanned(text) => return self.scanned(text.as_str(), cx),
+            Own::NotHere => self.not_here(),
+            Own::Reopen(k) => self.reopen(k),
         }
         FlowFx::<Restore>::none()
     }
@@ -597,6 +732,13 @@ impl StepFlow for Restore {
         if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
             let keys = cx.view.session.keys();
             self.taken.retain(|fp| keys.position_of(fp.0).is_some());
+            if let Some(d) = self.described.as_mut() {
+                for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
+                    if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {
+                        *mark = Mark::Empty;
+                    }
+                }
+            }
         }
         FlowFx::<Restore>::none()
     }

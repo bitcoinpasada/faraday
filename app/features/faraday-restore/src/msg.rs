@@ -3,9 +3,11 @@ use faraday_kernel::session::AddRefusal;
 use faraday_kernel::{CodeOf, Ending, FlowMsg, Gate, Message, Public, ScanFor, WalletId};
 use faraday_present::Pressed;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 use faraday_ways_in::{Opening, Wants};
 
 use crate::Step;
+use crate::config::Unread;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -41,6 +43,14 @@ pub enum Own {
     Confirmed(Result<WalletId, faraday_keys::Refusal>),
     /// The session's answer to the wallet marked checked.
     Marked(Result<(), faraday_keys::Refusal>),
+    /// Scan it: the wallet's description, scanned.
+    Scan,
+    /// The scan's text: a description, or a piece of one.
+    Scanned(SecretText),
+    /// Not here: the first empty slot of a description is filled without its seed.
+    NotHere,
+    /// A slot marked Not here, pressed: it is empty again.
+    Reopen(u8),
 }
 
 /// Where Done goes on to with the wallet restored.
@@ -125,6 +135,12 @@ pub enum Press {
     Descriptor,
     /// A way on from Done.
     Then(Then),
+    /// Scan the wallet's description.
+    Scan,
+    /// Not here, under the open slot of a description.
+    NotHere,
+    /// A slot marked Not here: open it again.
+    Reopen(u8),
 }
 
 impl core::convert::From<Press> for Own {
@@ -140,6 +156,50 @@ impl core::convert::From<Press> for Own {
             Press::NothingToCompare => Own::NothingToCompare,
             Press::Descriptor => Own::Descriptor,
             Press::Then(t) => Own::Then(t),
+            Press::Scan => Own::Scan,
+            Press::NotHere => Own::NotHere,
+            Press::Reopen(k) => Own::Reopen(k),
+        }
+    }
+}
+
+/// Why a scanned text gives no description: each a sentence the frame's note shows.
+#[derive(Public, PartialEq, Eq)]
+pub enum NotRead {
+    /// No piece of a description and no wallet: `read_wallet`'s sentence, where it gave one.
+    NotAWallet(Option<Text>),
+    /// A key with no fingerprint and path.
+    NoOrigin,
+    /// One piece names this fingerprint twice.
+    KeyTwice(Text),
+    /// A piece of another wallet than the pieces in hand.
+    OtherWallet,
+    /// The key of this fingerprint has a version of another script than the wallet's.
+    WrongScript(Text),
+    /// The keys are of another network than the session's, or than the pieces in hand.
+    Network,
+    /// An export that does not say which of its keys is the wallet's.
+    Ambiguous,
+    /// More keys than any wallet holds.
+    TooManyKeys,
+    /// A wallet of a kind Restore does not make.
+    Kind,
+}
+
+impl From<Unread> for NotRead {
+    fn from(why: Unread) -> NotRead {
+        use faraday_codec::pieces::Refusal as P;
+        match why {
+            Unread::NotAWallet(said) => NotRead::NotAWallet(Some(said)),
+            Unread::Kind => NotRead::Kind,
+            Unread::Network | Unread::Piece(P::Networks) => NotRead::Network,
+            Unread::Piece(P::NotAPiece | P::NoPieces) => NotRead::NotAWallet(None),
+            Unread::Piece(P::NoOrigin) => NotRead::NoOrigin,
+            Unread::Piece(P::KeyTwice(fp)) => NotRead::KeyTwice(fp),
+            Unread::Piece(P::OtherWallet) => NotRead::OtherWallet,
+            Unread::Piece(P::WrongScript(fp)) => NotRead::WrongScript(fp),
+            Unread::Piece(P::Ambiguous) => NotRead::Ambiguous,
+            Unread::Piece(P::TooManyKeys) => NotRead::TooManyKeys,
         }
     }
 }

@@ -9,7 +9,8 @@ use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Way};
 
 use crate::msg::{Count, Then};
-use crate::{Answer, Own, Press, Refusal, Restore, Step};
+use crate::state::Mark;
+use crate::{Answer, NotRead, Own, Press, Refusal, Restore, Step};
 
 /// What a refusal says.
 fn refusal_text(why: &Refusal, s: &'static Strings) -> Text {
@@ -37,6 +38,26 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for NotRead {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            NotRead::NotAWallet(Some(said)) => Line::Filled(said.clone()),
+            NotRead::NotAWallet(None) => Line::Fixed(s.restore_scan_not_description),
+            NotRead::NoOrigin => Line::Fixed(s.restore_scan_no_origin),
+            NotRead::KeyTwice(fp) => Line::Filled(Text::fill(s.restore_scan_key_twice, &[fp])),
+            NotRead::OtherWallet => Line::Fixed(s.restore_scan_other_wallet),
+            NotRead::WrongScript(fp) => {
+                Line::Filled(Text::fill(s.restore_scan_wrong_script, &[fp]))
+            }
+            NotRead::Network => Line::Fixed(s.restore_scan_network),
+            NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
+            NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
+            NotRead::Kind => Line::Fixed(s.restore_scan_kind),
+        }
+    }
+}
 
 /// What the slots said of the last key.
 fn slot_text(why: SlotRefusal, s: &Strings) -> &'static str {
@@ -126,7 +147,23 @@ impl Restore {
                 false,
             )]));
         }
+        blocks.extend(self.scan_blocks(view, s));
         blocks
+    }
+
+    /// I have the descriptor, and its Scan it.
+    fn scan_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        vec![
+            Block::Heading(Shown::plain(s.restore_have_description)),
+            Block::Buttons(vec![button(
+                self,
+                view,
+                s.restore_scan_button,
+                Style::Tonal,
+                Press::Scan,
+                false,
+            )]),
+        ]
     }
 
     /// The Quorum card: "m of n", what it says, and the two counts with their buttons.
@@ -148,7 +185,9 @@ impl Restore {
                 ],
             )
         };
-        let signs = !self.kind.all_sign();
+        // A described wallet's quorum is its description's: nothing to step.
+        let signs = !self.kind.all_sign() && self.described.is_none();
+        let keys = self.described.is_none();
         let mut blocks = vec![
             Block::Heading(Shown::made(Text::fill(
                 s.seeds_quorum,
@@ -176,12 +215,12 @@ impl Restore {
                 count(
                     s.restore_fewer,
                     Press::Keys(Count::Fewer),
-                    n > self.least().max(2),
+                    keys && n > self.least().max(2),
                 ),
                 count(
                     s.restore_more,
                     Press::Keys(Count::More),
-                    n < crate::kind::MAX_KEYS,
+                    keys && n < crate::kind::MAX_KEYS,
                 ),
             ]),
         ];
@@ -201,14 +240,31 @@ impl Restore {
         } else {
             (s.restore_description_i_have, Style::Filled)
         };
-        vec![Block::Buttons(vec![button(
+        let mut blocks = Vec::new();
+        // Pieces of a description in hand that do not say all of it: how many keys, of how many.
+        let keys = self.pieces.keys();
+        if !keys.is_empty() {
+            let have = keys
+                .iter()
+                .map(|k| k.fingerprint())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let of = self.pieces.quorum().map_or(keys.len(), |(_, n)| n);
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.restore_description_progress,
+                &[&Text::num(keys.len() as u64), &Text::num(of as u64), &have],
+            ))));
+        }
+        blocks.extend(self.scan_blocks(view, s));
+        blocks.push(Block::Buttons(vec![button(
             self,
             view,
             label,
             style,
             Press::Seeds,
             false,
-        )])]
+        )]));
+        blocks
     }
 
     /// The open slot's ways in, drawn by the ways-in component: Type the words and codex32 first,
@@ -230,7 +286,7 @@ impl Restore {
     /// The Account row of a kind whose path has one: "Account" and its number with Change, or
     /// the − n + stepper Change opened in its place. Not drawn once the wallet is made.
     fn account_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
-        if !self.kind.has_account() || self.made.is_some() {
+        if !self.kind.has_account() || self.made.is_some() || self.described.is_some() {
             return Vec::new();
         }
         if self.account_open {
@@ -285,7 +341,12 @@ impl Restore {
                 &[self.kind.name(s), made.path.as_str()],
             )
         };
-        let mut blocks = vec![Block::Heading(Shown::made(line))];
+        // A described wallet is its description's: no line says how the seeds alone made it.
+        let mut blocks = if self.described.is_some() {
+            Vec::new()
+        } else {
+            vec![Block::Heading(Shown::made(line))]
+        };
         if let Some(w) = view.session.wallet(made.wallet) {
             // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
             blocks.push(Block::Summary {
@@ -358,6 +419,13 @@ impl Restore {
         if let Some(why) = self.problem {
             blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
         }
+        if let Some(d) = self.described.as_ref() {
+            blocks.extend(self.described_slots(d, view, s));
+            if let Some(why) = self.failed.as_ref() {
+                blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
+            }
+            return blocks;
+        }
         let (here, all) = self.filled();
         let row = |k: usize, fp: Option<Fingerprint>| RowModel {
             headline: Shown::made(match fp {
@@ -390,6 +458,63 @@ impl Restore {
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
+        }
+        blocks
+    }
+}
+
+impl Restore {
+    /// A described wallet's slots: a row for each key, "Key k of the wallet" with what it holds
+    /// and its fingerprint, a slot Not here pressed to open it again; then, while a slot is
+    /// empty, the ways in and Not here.
+    fn described_slots<'s>(
+        &self,
+        d: &crate::state::Described,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressed>> {
+        let rows = d
+            .slots
+            .iter()
+            .zip(&d.marks)
+            .enumerate()
+            .map(|(k, (slot, mark))| {
+                let at = u8::try_from(k).unwrap_or(u8::MAX);
+                RowModel {
+                    headline: Shown::made(Text::fill(
+                        s.restore_seeds_key_number,
+                        &[&Text::num(k as u64 + 1)],
+                    )),
+                    supporting: Shown::plain(match mark {
+                        Mark::Seed => s.restore_seeds_here,
+                        Mark::Away => s.restore_seeds_not_here,
+                        Mark::Empty => s.restore_seeds_empty,
+                    }),
+                    trailing: Some((
+                        Shown::made(faraday_organisms::fp_text(slot.fingerprint.0)),
+                        faraday_organisms::Role::OnSurfaceVariant.paint(),
+                    )),
+                    offered: match mark {
+                        Mark::Away => gate(self, view, Press::Reopen(at)),
+                        Mark::Seed | Mark::Empty => Offered::No,
+                    },
+                    chosen: false,
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        let mut blocks = vec![Block::Rows(rows)];
+        if d.marks.contains(&Mark::Empty) {
+            blocks.push(self.ways());
+            blocks.push(Block::Buttons(vec![button(
+                self,
+                view,
+                s.restore_seeds_not_here,
+                Style::Text,
+                Press::NotHere,
+                false,
+            )]));
         }
         blocks
     }
@@ -447,6 +572,7 @@ impl ShowFlow for Restore {
                 *account,
             )),
             Answer::NoDescription => Line::Fixed(s.restore_none),
+            Answer::Described => Line::Fixed(s.descriptor_row_descriptor),
             Answer::Filled { here, all } => Line::Filled(Text::fill(
                 s.restore_of_filled,
                 &[&num(u64::from(*here)), &num(u64::from(*all))],
