@@ -1,0 +1,74 @@
+//! Make a new wallet's card for a key made here, as a person uses it on the device: a way's pad
+//! takes its entries from the keyboard, and the words show only once the device check answered
+//! Show's own ask. The words are BIP-39's published vector for the entropy typed.
+
+use faraday_create::{NewKind, Press as C};
+use faraday_key_making::{Press as M, Way};
+
+use super::{Run, create_press, understood};
+use crate::{AppPress, Press};
+
+/// BIP-39's first English vector: sixteen zero bytes of entropy make these twelve words.
+const ZERO_WORDS: [&str; 12] = [
+    "abandon", "abandon", "abandon", "abandon", "abandon", "abandon", "abandon", "abandon",
+    "abandon", "abandon", "abandon", "about",
+];
+
+/// Make a new wallet opened by Home's tile, a single key backed up as words, the card opened for
+/// its slot on the hex pad, and the entropy typed on the keyboard.
+fn hex_typed_on_the_card(mut run: Run) -> Run {
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    for press in [
+        C::Kind(NewKind::NativeSegwit.index()),
+        C::Backup(faraday_forms::Form::Words.code()),
+        C::KeyOnCard(0),
+        C::Making(M::Way(Way::Hex.index())),
+    ] {
+        run.rest();
+        run.touch(&create_press(press));
+    }
+    run.rest();
+    run.typed(&"0".repeat(32));
+    run.rest();
+    run
+}
+
+/// The text the last frame drew, as one line.
+fn drawn(run: &Run) -> String {
+    run.texts().join(" ")
+}
+
+/// Invariant: On Make a new wallet's card, the hex pad takes its 32 digits from the keyboard, Make the words makes BIP-39's words for that entropy, and they are drawn only after Show and the device check's answer, on the small panel and a wide display alike.
+/// Regression: The card's ways are refused but the generator's, keys typed on Create's page reach only the xpub field, or the device check's answer to Show never reaches the flow, so the words a person must write down never show.
+/// Owner: app
+#[test]
+fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
+    for (w, h, dpi) in [(480, 640, 286), (1280, 800, 160)] {
+        let mut run = hex_typed_on_the_card(Run::start_at(w, h, dpi));
+        run.watch_text();
+        run.touch(&create_press(C::Making(M::Finish)));
+        run.rest();
+        assert!(
+            !drawn(&run).contains("about"),
+            "the words are masked before Show"
+        );
+        run.touch(&create_press(C::Making(M::Show)));
+        run.rest();
+        understood(&mut run);
+        run.rest();
+        let text = drawn(&run);
+        if w >= 1280 {
+            let mut from = 0;
+            for word in ZERO_WORDS {
+                let at = text[from..]
+                    .find(word)
+                    .unwrap_or_else(|| panic!("{word} after {from} in {text}"));
+                from += at + word.len();
+            }
+        } else {
+            assert!(text.contains("abandon"), "the words show: {text}");
+        }
+    }
+}

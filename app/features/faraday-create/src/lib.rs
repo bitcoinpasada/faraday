@@ -43,7 +43,6 @@ pub use msg::{Msg, Out, Own, Press};
 pub use refusal::Refusal;
 pub use state::{MakeWallet, State};
 pub use steps::{Answer, Step};
-pub use update::show_gate;
 pub use ways::{Offer, SlotWay};
 
 /// The feature runs no job.

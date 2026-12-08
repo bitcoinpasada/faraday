@@ -1101,40 +1101,156 @@ fn every_slot_is_reached_from_what_the_keys_card_draws() {
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(0, s.fp(0))));
 }
 
-/// Invariant: The typed xpub, the entry pads' ways (dice, coins, cards, hex), Show words and Make the words before there is enough are refused, with the generator's way in live.
-/// Regression: A control whose part is not built on this branch is drawn live, so a press does nothing, or a pad's way is picked that nothing can fill.
+/// Invariant: Every way of the making is drawn live on the card with its pad, the typed xpub opens on a cosigner's slot, and Show words and Make the words are refused until there are words or enough entries to make them.
+/// Regression: The card draws only the generator's way, so a key for a wallet's slot cannot be made from dice, coins, cards or hex, or a cosigner's xpub cannot be typed.
 /// Owner: app
 #[test]
-fn what_is_not_built_on_the_card_is_refused() {
-    use faraday_key_making::{Press as P, WAYS, Way};
+fn every_way_and_the_typed_xpub_are_drawn_live_on_the_card() {
+    use faraday_key_making::{Press as P, WAYS};
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
-    let drawn = drawn_presses(&f, &tv, &s);
-    assert!(drawn.contains(&Press::XpubOpen(0)));
-    assert!(matches!(
-        refused(&f, &c, Press::XpubOpen(0)),
-        Some(Refusal::NotBuilt)
-    ));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::XpubOpen(0)));
+    let _ = press(&mut f, &c, Press::XpubOpen(0));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::XpubTake));
+    let _ = press(&mut f, &c, Press::XpubOpen(0));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
     let drawn = drawn_presses(&f, &tv, &s);
     for way in WAYS {
         let p = Press::Making(P::Way(way.index()));
-        let r = refused(&f, &c, p.clone());
-        assert_eq!(r.is_none(), way == Way::Device);
-        // A way that is refused is not drawn live: only the generator's way is drawn.
-        assert_eq!(drawn.contains(&p), way == Way::Device);
-        if way != Way::Device {
-            assert!(matches!(r, Some(Refusal::NotBuilt)));
-        }
+        assert!(drawn.contains(&p), "{way:?} is drawn");
+        assert!(refused(&f, &c, p).is_none(), "{way:?} is live");
     }
     assert!(refused(&f, &c, Press::Making(P::Finish)).is_some());
-    assert!(matches!(
-        refused(&f, &c, Press::Making(P::Show)),
-        Some(Refusal::NotBuilt)
-    ));
+    assert!(refused(&f, &c, Press::Making(P::Show)).is_some());
+}
+
+/// Invariant: Keys typed while a cosigner's xpub field is open reach that field, and Enter takes the key typed, which fills the slot with the key's origin.
+/// Regression: Create's page routes keys nowhere, so a cosigner's xpub can only be scanned.
+/// Owner: app
+#[test]
+fn a_typed_xpub_fills_the_cosigners_slot() {
+    use faraday_port::event::Key;
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    let _ = press(&mut f, &c, Press::XpubOpen(1));
+    let text = Session::of(&[1]).text(0, NewKind::Multi, 0);
+    for ch in text.as_str().chars() {
+        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
+    }
+    let mut fx = seen(StepFlow::own(&mut f, Own::Key(Key::Enter), &c));
+    let _ = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Same))),
+        |_| {},
+    );
+    assert!(f.draft.xpub_slot.is_none(), "the field closes on the key taken");
+    assert_eq!(f.draft.slots[1], crate::draft::Source::Cosigner(text));
+}
+
+/// A single key's card with its words made from the generator's answer `byte` repeated.
+fn card_with_words(c: &Ctx<'_>, byte: u8) -> MakeWallet {
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, c, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = press(&mut f, c, Press::Backup(Form::Words.code()));
+    let _ = press(&mut f, c, Press::KeyOnCard(0));
+    make_words(&mut f, c, byte);
+    f
+}
+
+fn make_words(f: &mut MakeWallet, c: &Ctx<'_>, byte: u8) {
+    use faraday_key_making::{Msg as M, Press as P};
+    let _ = press(f, c, Press::Making(P::Draw));
+    let _ = StepFlow::own(
+        f,
+        Own::Making(M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![byte; 32])))),
+        c,
+    );
+    let _ = press(f, c, Press::Making(P::Finish));
+    assert!(f.card.as_ref().is_some_and(|k| k.making.made()));
+}
+
+/// The drawn Show pressed: the gate it asks the device check under.
+fn show_asked(f: &mut MakeWallet, c: &Ctx<'_>) -> faraday_kernel::Gate {
+    match press(f, c, Press::Making(faraday_key_making::Press::Show))
+        .outs
+        .as_slice()
+    {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("Show asks the device check"),
+    }
+}
+
+fn cleared(f: &mut MakeWallet, c: &Ctx<'_>, gate: faraday_kernel::Gate) {
+    let _ = StepFlow::own(
+        f,
+        Own::Reveal(faraday_kernel::reveal::Answer::cleared(gate)),
+        c,
+    );
+}
+
+/// Invariant: The card's words are lent to the drawing only once the device check answered the drawn Show's own ask; an answer after the page was left, after a lock or to another gate shows nothing.
+/// Regression: The words of a key made for a wallet's slot show at the press before the device check, or a late answer shows them on a card opened again or after a lock.
+/// Owner: app
+#[test]
+fn the_cards_words_show_only_after_the_device_check_answers_show() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = card_with_words(&c, 7);
+    assert!(f.word(0).is_none(), "masked before Show");
+    let gate = show_asked(&mut f, &c);
+    assert!(f.word(0).is_none(), "masked until the device check answers");
+    cleared(&mut f, &c, faraday_kernel::Gate::app(99));
+    assert!(f.word(0).is_none(), "another gate's answer shows nothing");
+    cleared(&mut f, &c, gate);
+    assert!(f.word(0).is_some(), "shown once the check answered");
+    // Left with an ask waiting: the answer opens nothing on the card opened again.
+    let gate = {
+        let _ = show_asked(&mut f, &c);
+        show_asked(&mut f, &c)
+    };
+    StepFlow::left(&mut f);
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    make_words(&mut f, &c, 7);
+    cleared(&mut f, &c, gate);
+    assert!(f.word(0).is_none(), "an answer after Left shows nothing");
+    // A lock with an ask waiting: nothing is shown after it.
+    let gate = show_asked(&mut f, &c);
+    AtLock::at_lock(&mut f);
+    cleared(&mut f, &c, gate);
+    assert!(f.card.is_none() && f.word(0).is_none());
+}
+
+/// Invariant: Once the words are made, the card draws its passphrase pair and keys typed on the page go to it.
+/// Regression: The card's passphrase pair is not drawn or takes no keys, so a key made for a wallet's slot cannot be given the passphrase the person means it to have.
+/// Owner: app
+#[test]
+fn keys_typed_after_the_words_go_to_the_cards_passphrase_pair() {
+    use faraday_port::event::Key;
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = card_with_words(&c, 7);
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::Lock));
+    let pairs = faraday_app_test::with_show(|show| {
+        f.card(&c.view, show)
+            .0
+            .iter()
+            .filter(|b| matches!(b, Block::Pass(_)))
+            .count()
+    });
+    assert_eq!(pairs, 2, "the passphrase and its repeat are drawn");
+    for ch in "pw".chars() {
+        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
+    }
+    let card = f.card.as_ref().expect("the card");
+    assert!(card.making.pass().holds_any(), "the first field took the keys");
 }
 
 fn asks(f: &MakeWallet) -> bool {

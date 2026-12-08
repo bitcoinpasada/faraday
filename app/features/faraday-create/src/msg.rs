@@ -52,8 +52,12 @@ pub enum Own {
     /// Back up finished: the creation it was handed is over and its keys are kept. The wallets
     /// area sends it when a backup flow ends finished; Create forwards the end up.
     BackedUp,
-    /// The device check's answer to a press that would show the words.
-    Cleared(Gate),
+    /// The device check's answer to the words' Show (the reveal part's own ask).
+    Reveal(faraday_kernel::reveal::Answer),
+    /// A key typed while the flow's page shows: into the open xpub field, the passphrase pair of
+    /// a key made on the card, or that key's entry pad. Withheld: it carries typed characters.
+    #[withheld]
+    Key(faraday_port::event::Key),
 }
 
 /// What the flow tells its parent.
@@ -134,6 +138,8 @@ pub enum Press {
     /// A press on the making: an entry, an option, the words. A press that carries an entry
     /// prints its name only.
     Making(faraday_key_making::Press),
+    /// A press on the passphrase pair of the key made on the card.
+    Pass(faraday_pass_field::Press),
     /// Keys' row, a vault already on a stick.
     ExistingVault(bool),
     /// Check's Path Change: the made wallet taken back.

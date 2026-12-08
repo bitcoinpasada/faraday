@@ -5,7 +5,6 @@ use faraday_kernel::{
     StepFlow, Steps, View,
 };
 
-use crate::cards::reveal;
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
@@ -131,27 +130,19 @@ impl MakeWallet {
             Press::Scan => self
                 .on(Step::Keys)
                 .or_else(|| (self.draft.waiting_slot().is_none()).then_some(Refusal::NotOffered)),
-            // No feature of this branch takes keystrokes into a field yet, so the typed xpub is
-            // drawn refused: the opener and the take stay unbuilt until a keyboard route is.
+            // A cosigner's slot, empty or left for later, opens the field for a typed xpub; the
+            // field open again closes it.
             Press::XpubOpen(k) => self.on(Step::Keys).or_else(|| {
                 let open = multi
                     && matches!(
                         self.draft.slots.get(usize::from(*k)),
                         Some(Source::Empty | Source::Later)
                     );
-                Some(if open {
-                    Refusal::NotBuilt
-                } else {
-                    Refusal::NotOffered
-                })
+                (!open).then_some(Refusal::NotOffered)
             }),
-            Press::XpubTake => self.on(Step::Keys).or_else(|| {
-                Some(if self.draft.xpub_slot.is_none() {
-                    Refusal::NotOffered
-                } else {
-                    Refusal::NotBuilt
-                })
-            }),
+            Press::XpubTake => self
+                .on(Step::Keys)
+                .or_else(|| self.draft.xpub_slot.is_none().then_some(Refusal::NotOffered)),
             Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
                 if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding) {
                     Some(Refusal::NotOffered)
@@ -174,6 +165,11 @@ impl MakeWallet {
                 None => Some(Refusal::NotOffered),
             },
             Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
+            // The passphrase pair is on the card once the words are made, until Lock in.
+            Press::Pass(_) => match self.card.as_ref() {
+                Some(c) if !c.adding && c.making.made() && !c.making.locked() => None,
+                _ => Some(Refusal::NotOffered),
+            },
             Press::ExistingVault(on) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
@@ -210,17 +206,16 @@ impl MakeWallet {
         use faraday_key_making::{Msg as M, Press as P, Way};
         match self.card.as_ref() {
             Some(c) if !c.adding && MakeWallet::card_takes(msg) => match msg {
-                // The pads for dice, coins, cards and hex are not drawn on this branch yet:
-                // only this device's generator is a way in that can be finished.
+                // Every way of the making is drawn with its pad; the way is chosen before the
+                // words are made.
                 M::Press(P::Way(i)) => match Way::at(*i) {
-                    Some(Way::Device) => None,
-                    Some(_) => Some(Refusal::NotBuilt),
-                    None => Some(Refusal::NotOffered),
+                    Some(_) if !c.making.made() => None,
+                    _ => Some(Refusal::NotOffered),
                 },
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
-                // The answer to Show words has no route here yet.
-                M::Press(P::Show) => Some(Refusal::NotBuilt),
+                // Show words only once they are made.
+                M::Press(P::Show) if !c.making.made() => Some(Refusal::NotOffered),
                 _ => None,
             },
             _ => Some(Refusal::NotOffered),
@@ -281,6 +276,12 @@ impl MakeWallet {
             Press::CardAway => self.close_card(),
             Press::Lock => return self.card_lock(cx),
             Press::Making(p) => return self.making_msg(faraday_key_making::Msg::Press(p), cx),
+            Press::Pass(p) => {
+                return self.making_msg(
+                    faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Press(p)),
+                    cx,
+                );
+            }
             Press::ExistingVault(on) => self.draft.vault = on.then_some(true),
             Press::TakeBack => return self.take_back(&cx.view),
             Press::MoveMoney => {
@@ -533,7 +534,8 @@ impl StepFlow for MakeWallet {
             Own::Confirmed(done) => self.confirmed(done),
             Own::Marked(done) => self.marked(done),
             Own::Removed(done) => self.removed(done),
-            Own::Cleared(gate) => self.cleared(gate),
+            Own::Reveal(a) => self.revealed(a),
+            Own::Key(key) => self.typed(key, cx),
             Own::BackedUp => {
                 // The creation ends with the checklist it handed the wallet to (`main`'s
                 // `flow_finished_on`); the composite sends this only for the Back up begun from Create.
@@ -599,6 +601,8 @@ impl StepFlow for MakeWallet {
             AtLock::at_lock(&mut card.making);
             self.card = None;
         }
+        // The words' ask is dropped, so an answer after the page was left opens nothing.
+        self.reveal.forget();
         self.close_xpub();
     }
 
@@ -606,11 +610,7 @@ impl StepFlow for MakeWallet {
         match m {
             Own::Press(p) => self.refuses_press(p, view),
             Own::Making(msg) => self.refuses_making(msg),
-            Own::Xpub(_) => Some(if self.draft.xpub_slot.is_none() {
-                Refusal::NotOffered
-            } else {
-                Refusal::NotBuilt
-            }),
+            Own::Xpub(_) => self.draft.xpub_slot.is_none().then_some(Refusal::NotOffered),
             Own::Offered(_) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
@@ -643,7 +643,8 @@ impl StepFlow for MakeWallet {
             | Own::Marked(_)
             | Own::Removed(_)
             | Own::BackedUp
-            | Own::Cleared(_) => None,
+            | Own::Reveal(_)
+            | Own::Key(_) => None,
         }
     }
 
@@ -653,10 +654,4 @@ impl StepFlow for MakeWallet {
         AtLock::at_lock(self);
         Ending::Cancelled
     }
-}
-
-/// The gate the words' Show is asked under, for the composite that routes the answer.
-#[must_use]
-pub fn show_gate() -> faraday_kernel::Gate {
-    reveal()
 }

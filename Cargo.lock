@@ -2047,6 +2047,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-forms",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",

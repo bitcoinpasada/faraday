@@ -120,15 +120,30 @@ impl MakeWallet {
         }
     }
 
-    /// A key typed on the Keys card: into the open xpub field, else, on a key being made, the
-    /// entry it names (the pad's own keys, as New key takes them).
+    /// A key typed on the Keys card: into the open xpub field; else, on the key being made, into
+    /// its passphrase pair once the words are made, or before that the entry it names (the pad's
+    /// own keys, as New key takes them).
     pub(crate) fn typed(
         &mut self,
         key: faraday_port::event::Key,
         cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
+        if self.at != Step::Keys {
+            return FlowFx::<MakeWallet>::none();
+        }
         if self.draft.xpub_slot.is_some() {
             return self.xpub_msg(faraday_text_field::Msg::Key(key), cx);
+        }
+        if self
+            .card
+            .as_ref()
+            .is_some_and(|c| c.making.made() && c.making.asks_passphrase())
+        {
+            let by = faraday_pass_field::By::from(key.by);
+            return self.making_msg(
+                MakingMsg::Pass(faraday_pass_field::Msg::Key(key, by)),
+                cx,
+            );
         }
         let press = self
             .card
