@@ -166,6 +166,14 @@ macro_rules! words_bip_refusal {
     bip_slip39_single_member: "a group of threshold 1 has one share only",
     /// A SLIP-39 new identifier asked for a set whose extendable flag is clear.
     bip_slip39_not_extendable: "a set that is not extendable keeps its identifier",
+    /// An aezeed whose first byte is a version faraday-bip does not decode.
+    bip_aezeed_version: "Aezeed version {} is not one Faraday reads",
+    /// An aezeed whose CRC-32C over the words does not match.
+    bip_aezeed_checksum: "A word is wrong, or two words are in the wrong order",
+    /// An aezeed whose words are right and whose passphrase does not open it.
+    bip_aezeed_passphrase: "Wrong passphrase, or not an aezeed",
+    /// An aezeed whose scrypt stretch refused its parameters.
+    bip_aezeed_kdf: "The aezeed could not be read",
         }
     };
 }

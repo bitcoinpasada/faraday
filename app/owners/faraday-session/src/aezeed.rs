@@ -39,17 +39,26 @@ fn run(work: (ChangeId, AezeedJob), c: &faraday_crypto::work::Compute) -> Msg {
     Msg::AezeedRead(id, job.run(c))
 }
 
+/// Why typed words are no aezeed's: their number, or the place (from 1) of one not on the list.
+pub(crate) enum Unread {
+    /// The words are not 24 (their number is told).
+    Count(usize),
+    /// The word at this place (from 1) is not on the list.
+    NotInList(usize),
+}
+
 /// The word numbers of the typed words, as `main`'s entry read them: 24 words, each on the list.
-fn numbers(typed: &str) -> Result<Zeroizing<[u16; AEZEED_WORDS]>, AezeedRefusal> {
+/// Also Lightning node key's (`crate::node`).
+pub(crate) fn numbers(typed: &str) -> Result<Zeroizing<[u16; AEZEED_WORDS]>, Unread> {
     let words: Vec<&str> = typed.split_whitespace().collect();
     if words.len() != AEZEED_WORDS {
-        return Err(AezeedRefusal::Count(words.len()));
+        return Err(Unread::Count(words.len()));
     }
     let mut out = Zeroizing::new([0u16; AEZEED_WORDS]);
     for (k, (slot, word)) in out.iter_mut().zip(&words).enumerate() {
         *slot = Language::English
             .index_of(word)
-            .ok_or(AezeedRefusal::NotInList(k + 1))?;
+            .ok_or(Unread::NotInList(k + 1))?;
     }
     Ok(out)
 }
@@ -122,6 +131,10 @@ pub(crate) fn read(
     let words = match numbers(words.as_str()) {
         Ok(words) => words,
         Err(why) => {
+            let why = match why {
+                Unread::Count(n) => AezeedRefusal::Count(n),
+                Unread::NotInList(k) => AezeedRefusal::NotInList(k),
+            };
             return older.and(crate::update::answer(
                 id,
                 session::Done::ReadAezeed(Err(why)),
