@@ -112,7 +112,18 @@ impl Addresses {
                         .iter()
                         .map(|l| TableRow {
                             cells: vec![Shown::plain(&l.index), Shown::plain(&l.address)],
-                            offered: Offered::Yes(Press::Explore(l.press.clone())),
+                            offered: Offered::No,
+                            action: Some(ButtonModel {
+                                label: Shown::plain(l.label),
+                                style: if l.open {
+                                    Style::Filled
+                                } else {
+                                    Style::Outlined
+                                },
+                                offered: Offered::Yes(Press::Explore(l.press.clone())),
+                                chosen: l.open,
+                                icon: None,
+                            }),
                         })
                         .collect(),
                 })),

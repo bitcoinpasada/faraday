@@ -87,6 +87,10 @@ pub struct TableLine {
     pub index: Text,
     pub address: Text,
     pub press: ExplorePress,
+    /// Whether that address's private key is open.
+    pub open: bool,
+    /// The private key control's label.
+    pub label: &'static str,
 }
 
 /// What Explore's page draws.
@@ -494,6 +498,11 @@ fn addresses_page<'s>(
                 index: num(u64::from(*index)),
                 address: grouped(address.as_str()),
                 press: ExplorePress::Eye(super::Eye::Row(e.change(), *index)),
+                open: account
+                    .as_ref()
+                    .map(|a| address_path(a, e.change(), *index))
+                    .is_some_and(|p| e.shown().wif(&p).is_some()),
+                label: s.explore_wif,
             })
             .collect(),
     });

@@ -738,9 +738,10 @@ column it is given. A table wider than that wraps its widest start-aligned colum
 it. Amounts and indexes end at their column's end, in mono; addresses and text start at its
 start. Headings are Body S in the muted tone over a rule; a table with no heading draws no
 heading band. A row that takes a press is a touch target tall at least, its press over the whole
-row; the rows of a table that takes none are a `GAP_SMALL` apart. The organism is given the column's width only: a table that holds wide content taking the work width (LAYOUT §14) is the page template's to place and is not built. On `next`: Spend's Review
-(what, the outpoint or address, the amount) and Explore's addresses (index, address; a press on a
-row opens or closes that address's private key).
+row, which is not how a secret is revealed; the rows of a table that takes none are a `GAP_SMALL` apart. The organism is given the column's width only: a table that holds wide content taking the work width (LAYOUT §14) is the page template's to place and is not built. On `next`: Spend's Review
+(what, the outpoint or address, the amount) and Explore's addresses (index, address; each row's **Private key (WIF)** button opens or closes that address's private
+key). A row may declare an action, a button drawn by the table under the row's cells; a reveal is
+never a press on the row itself.
 
 ## 5. The screens
 

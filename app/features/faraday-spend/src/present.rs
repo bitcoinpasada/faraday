@@ -353,6 +353,7 @@ impl Spend {
         let row = |what: Shown<'s>, at: Shown<'s>, sat: Shown<'s>| TableRow {
             cells: vec![what, at, sat],
             offered: Offered::No,
+            action: None,
         };
         let mut rows = Vec::new();
         for inp in &t.inputs {

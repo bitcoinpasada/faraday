@@ -5,8 +5,9 @@
 //! wraps its widest start-aligned column (never cut, never scrolled). A row that takes a press is
 //! a touch target tall at least, its press over the whole row.
 
+use faraday_atoms::button::ButtonModel;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
-use faraday_tokens::dims::{BODY_S, GAP, GAP_SMALL, TOUCH};
+use faraday_tokens::dims::{BODY_S, BUTTON_H, GAP, GAP_SMALL, TOUCH};
 use faraday_tokens::palette::Role;
 
 /// One column: its heading and how its cells are set.
@@ -29,6 +30,9 @@ pub struct TableRow<'s, A> {
     pub cells: Vec<Shown<'s>>,
     /// What a press on the row does.
     pub offered: Offered<A>,
+    /// A control of the row, drawn by the kit as a button under its cells, at the table's start
+    /// (a private key's reveal): the row's own press is not it.
+    pub action: Option<ButtonModel<'s, A>>,
 }
 
 /// A table: its columns and its rows.
@@ -147,6 +151,11 @@ pub fn draw<A: Pressed>(
             }
         }
         cy += h + 2.0 * pad;
+        if let Some(b) = &r.action {
+            let bh = ui.button_height(BUTTON_H);
+            faraday_atoms::button::draw(b, ui, (x, cy - pad, None, bh));
+            cy += bh;
+        }
     }
     cy - y
 }

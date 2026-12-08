@@ -588,11 +588,11 @@ fn a_search_draws_a_bar_filled_by_how_far_it_has_looked() {
     assert!(end >= early && (end - 1.0).abs() < 1e-6, "{early} {end}");
 }
 
-/// Invariant: On the addresses page every address of the list is drawn with its index, and a press on its row opens that address's private key and a second press closes it.
-/// Regression: The list drawn as facts with a button each, then as a table whose rows take no press, so a key could no longer be opened from the list.
+/// Invariant: On the addresses page every address of the list is drawn with its index, and each address has a drawn Private key (WIF) button whose press opens that key and a second press closes it.
+/// Regression: The list drawn as a table with no visible control for the key, so it opened only from a press on the row.
 /// Owner: app
 #[test]
-fn a_press_on_an_addresses_row_opens_and_closes_its_key() {
+fn an_addresses_key_button_opens_and_closes_its_key() {
     let view = view();
     let mut state = opened(&view);
     let _ = press(&mut state, &view, X::Page(Tab::Addresses));
@@ -602,6 +602,7 @@ fn a_press_on_an_addresses_row_opens_and_closes_its_key() {
     });
     let drawn = texts.join("").replace(' ', "");
     assert!(drawn.contains(FIRST) && drawn.contains(SECOND), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Private key (WIF)"), "{texts:?}");
     let row = drawn_row_press(&view, &state, 0);
     let _ = deliver(&mut state, &view, Msg::Press(row.clone()));
     assert!(
