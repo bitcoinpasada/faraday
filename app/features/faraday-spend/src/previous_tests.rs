@@ -8,6 +8,7 @@ use faraday_psbt::WarningKind;
 use faraday_strings::EN;
 use faraday_testkit::{kits, test_seeds, unsigned};
 
+use crate::problem::Cause;
 use crate::review_tests::{at_review, drawn_lines, tweaked};
 use crate::{Own, Spend};
 
@@ -122,7 +123,7 @@ fn a_transaction_no_input_spends_is_refused() {
     assert!(said, "{:?}", drawn_lines(&s, &tv));
 }
 
-/// Invariant: A previous transaction does not replace an amount the spend states differently: the file is refused, named, and the amount is still unchecked.
+/// Invariant: A previous transaction does not replace an amount the spend states differently: it is refused, naming the input whose stated output it contradicts, and the amount is still unchecked.
 /// Regression: A previous transaction written over a stated witness_utxo hid a false amount behind a hash that proves only the other output.
 /// Owner: app
 #[test]
@@ -132,9 +133,92 @@ fn a_previous_transaction_that_contradicts_a_stated_amount_is_refused() {
     let mut s = at_review(&tv, psbt);
     add_previous(&mut s, &tv, &previous);
     assert!(unverified(&s));
+    let named = Cause::PrevDisagree(0).words(&EN);
     assert!(
-        drawn_lines(&s, &tv).iter().any(|(k, _)| *k == "refused"),
+        drawn_lines(&s, &tv)
+            .iter()
+            .any(|(k, t)| *k == "refused" && t == named.as_str()),
         "{:?}",
         drawn_lines(&s, &tv)
+    );
+}
+
+/// The spend of `two_inputs(None)` with each input asking `ALL|ANYONECANPAY`.
+fn anyone_can_pay() -> (Vec<u8>, Vec<u8>) {
+    let (psbt, previous) = two_inputs(None);
+    let psbt = tweaked(&psbt, |p| {
+        for input in &mut p.inputs {
+            input.sighash_type = Some(bitcoin::psbt::PsbtSighashType::from_u32(0x81));
+        }
+    });
+    (psbt, previous)
+}
+
+/// Invariant: A previous transaction checks the amounts of a spend whose inputs ask `ALL|ANYONECANPAY`, which signs with a caution: the copy it is merged as asks what the spend asks, so no sighash field is said to differ.
+/// Regression: Every previous transaction of such a spend was refused as asking another sighash, so the amounts stayed unchecked and the spend could not be signed.
+/// Owner: app
+#[test]
+fn a_previous_transaction_checks_a_spend_that_asks_anyone_can_pay() {
+    let tv = view();
+    let (psbt, previous) = anyone_can_pay();
+    let mut s = at_review(&tv, psbt);
+    assert!(unverified(&s));
+    add_previous(&mut s, &tv, &previous);
+    assert!(!unverified(&s), "{:?}", drawn_lines(&s, &tv));
+    assert!(!drawn_lines(&s, &tv).iter().any(|(k, _)| *k == "refused"));
+}
+
+/// Invariant: A file that asks another sighash of an input than the spend asks is refused and named, a spend asking `ALL|ANYONECANPAY` included.
+/// Regression: The comparison of sighash fields was loosened so that a previous transaction could pass it, and a file answering another question merged.
+/// Owner: app
+#[test]
+fn a_file_asking_another_sighash_is_refused() {
+    let tv = view();
+    let (psbt, _) = anyone_can_pay();
+    let mut s = at_review(&tv, psbt.clone());
+    let before = s.open().expect("opened").work.spend.psbt.clone();
+    let other = tweaked(&psbt, |p| {
+        p.inputs[0].sighash_type = Some(bitcoin::psbt::PsbtSighashType::from_u32(0x01));
+    });
+    let _ = s.own(
+        Own::Collect {
+            name: faraday_port::Text::of("cosigner.psbt"),
+            bytes: Bytes::new(other),
+        },
+        &tv.ctx(),
+    );
+    assert_eq!(s.open().expect("opened").work.spend.psbt, before);
+    let named = EN.wallet_sighash_field_other.replace("{}", "cosigner.psbt");
+    assert!(
+        drawn_lines(&s, &tv)
+            .iter()
+            .any(|(k, t)| *k == "refused" && *t == named),
+        "{:?}",
+        drawn_lines(&s, &tv)
+    );
+}
+
+/// Invariant: The same previous transaction added again changes nothing and is not refused: the card says the file has nothing the spend lacks.
+/// Regression: A second add of a transaction already taken was refused as contradicting the output it had itself stated.
+/// Owner: app
+#[test]
+fn the_same_previous_transaction_added_twice_changes_nothing() {
+    let tv = view();
+    let (psbt, previous) = two_inputs(None);
+    let mut s = at_review(&tv, psbt);
+    add_previous(&mut s, &tv, &previous);
+    let once = s.open().expect("opened").work.spend.psbt.clone();
+    add_previous(&mut s, &tv, &previous);
+    assert_eq!(s.open().expect("opened").work.spend.psbt, once);
+    assert!(!unverified(&s));
+    let lines = drawn_lines(&s, &tv);
+    let nothing = EN.collect_has_nothing.replace("{}", "funding.tx");
+    assert!(lines.iter().any(|(_, t)| *t == nothing), "{lines:?}");
+    assert!(
+        !lines
+            .iter()
+            .any(|(_, t)| *t == Cause::PrevDisagree(0).words(&EN).as_str()
+                || *t == Cause::PrevDisagree(1).words(&EN).as_str()),
+        "{lines:?}"
     );
 }

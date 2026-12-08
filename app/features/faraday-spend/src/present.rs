@@ -780,7 +780,8 @@ impl ShowFlow for Spend {
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
                     Some(Stop::HoldFirst) if w.held.is_empty() => {
-                        // A figure the device cannot work out reads "Not known", never zero.
+                        // A share that cannot be worked out (nothing is sent) is left out, and
+                        // a fee not known reads "Not known": never a blank or a zero.
                         let fee = thousands(i.fee.to_sat());
                         let facts = match (i.fee_rate_sat_vb, i.fee_share_pct()) {
                             (Some(rate), Some(pct)) => Text::fill(
@@ -789,12 +790,9 @@ impl ShowFlow for Spend {
                             ),
                             (Some(rate), None) => Text::fill(
                                 s.step_fee_hold_facts_unshared,
-                                &[fee.as_str(), &format!("{rate:.1} sat/vB")],
+                                &[fee.as_str(), &format!("{rate:.1}")],
                             ),
-                            (None, _) => Text::fill(
-                                s.step_fee_hold_facts_unshared,
-                                &[fee.as_str(), s.step_fee_not_known],
-                            ),
+                            (None, _) => Text::of(s.step_fee_not_known),
                         };
                         blocks.push(Block::Lost(CautionModel {
                             text: Shown::made(facts),

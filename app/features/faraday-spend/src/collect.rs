@@ -19,8 +19,9 @@ impl Spending {
     /// transaction of every input that spends it (WALLETS 3.3): the bytes are made a copy of
     /// this spend's unsigned transaction that states only that previous transaction, and merged
     /// as any other file is, so a transaction of another id is kept by no input, one that
-    /// contradicts a stated output is refused and named, and nothing is written but what the
-    /// hash proves. A transaction no input spends is refused.
+    /// contradicts a stated output is refused naming the input (`Cause::PrevDisagree`), and
+    /// nothing is written but what the hash proves. The copy asks each input's own sighash, so
+    /// the comparison of sighash fields holds. A transaction no input spends is refused.
     pub(crate) fn previous(
         &mut self,
         cx: &Ctx<'_>,
@@ -36,11 +37,14 @@ impl Spending {
             faraday_bip::bitcoin::Psbt::from_unsigned_tx(self.psbt.inner().unsigned_tx.clone())
                 .map_err(|e| Cause::CannotCombine(e.to_string()))?;
         let mut spent = false;
-        for (input, txin) in copy
+        for ((input, txin), own) in copy
             .inputs
             .iter_mut()
             .zip(&self.psbt.inner().unsigned_tx.input)
+            .zip(&self.psbt.inner().inputs)
         {
+            // The raw transaction states no sighash: the copy asks what the spend asks.
+            input.sighash_type = own.sighash_type;
             if txin.previous_output.txid == txid
                 && previous.output.len() > txin.previous_output.vout as usize
             {
@@ -54,7 +58,7 @@ impl Spending {
         self.collect(cx, held, &copy.serialize(), source)
     }
 
-    /// Costs what `read_psbt', `signers` and `inspect` cost, what
+    /// Costs what `read_psbt`, `signers` and `inspect` cost, what
     /// [`Spending::refused`] costs for the file read, and what
     /// `keep_own_over_file` costs per input. Adds the
     /// signatures another device put on a copy of this transaction. A PSBT
