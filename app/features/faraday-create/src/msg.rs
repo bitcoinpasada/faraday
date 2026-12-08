@@ -141,8 +141,16 @@ pub enum Press {
     KeyOnCard(u8),
     /// The card for a key made here put away.
     CardAway,
-    /// Lock in on the card: adds the key the words make.
+    /// The card's filled button, Make the wallet on a single key or Lock in on a multisig: adds
+    /// the key the words make.
     Lock,
+    /// Make again on the card: the words made and the passphrase pair are dropped; the count and
+    /// the way stay.
+    MakeAgain,
+    /// Add a passphrase on the card: the passphrase pair is drawn.
+    AddPassphrase,
+    /// Other ways on the card: the making's ways are drawn above the pad.
+    OtherWays,
     /// A press on the making: an entry, an option, the words. A press that carries an entry
     /// prints its name only.
     Making(faraday_key_making::Press),

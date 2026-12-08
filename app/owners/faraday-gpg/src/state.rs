@@ -118,6 +118,11 @@ pub struct State {
     /// Why the public key chosen was not taken.
     #[lock(public)]
     pub(crate) begin_fault: Option<Fault>,
+    /// **Sign with {key}**'s Set the time was pressed: the page's leaving that follows is the trip
+    /// to Set the time and back (F63), which keeps the key shown, its files and ticks and the
+    /// sheet, without the files' text. Any other press forgets it; a lock builds it again unset.
+    #[lock(public)]
+    pub(crate) away: bool,
 }
 
 impl State {
@@ -141,7 +146,14 @@ impl State {
             term: None,
             revoking: None,
             begin_fault: None,
+            away: false,
         }
+    }
+
+    /// **Sign with {key}** has gone to Set the time and is to be shown again when it is done
+    /// (F63): the page's next leaving is that trip, not an end.
+    pub fn away_for_time(&self) -> bool {
+        self.away
     }
 
     /// The key shown, by its vault and place in it.

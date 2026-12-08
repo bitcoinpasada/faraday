@@ -105,7 +105,7 @@ fn the_first_form_present_decides() {
 }
 
 /// Invariant: A TOTP key URI that writes a parameter twice, escaped or in another case, is unreadable.
-/// Regression: The first or last of two secrets or digit counts was taken, so the code shown was not the one the issuer meant.
+/// Regression: The first or last of two secrets or digit counts was taken, so the code shown was not the one the issuer meant (main 62d9f8c1d)
 /// Owner: domain
 /// A parameter written twice, or in another spelling than lower case, is not read.
 #[test]
@@ -149,7 +149,7 @@ fn a_parameter_written_twice_is_not_read() {
 }
 
 /// Invariant: An HOTP entry is told apart from a TOTP one, and a Steam encoder or a malformed field in any form is unreadable, never a code.
-/// Regression: A Steam or HOTP entry showed a TOTP code that never matches, or a malformed field was read with a default.
+/// Regression: A Steam or HOTP entry showed a TOTP code that never matches, or a malformed field was read with a default (main 83a6a67e5)
 /// Owner: domain
 /// HOTP, a Steam seed and each malformed field are told apart.
 #[test]

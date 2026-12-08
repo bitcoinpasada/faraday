@@ -116,6 +116,9 @@ fn pem(dir: &Path, name: &str, der: &[u8]) -> Option<String> {
     ok.then(|| p.to_str().unwrap().to_string())
 }
 
+/// Invariant: Microsoft's KEK and db certificates Faraday carries hash to the SHA-256 recorded for each and name the common name recorded.
+/// Regression: A carried Microsoft certificate is replaced or cut, so enrolment lists another certificate than the one firmware vendors ship.
+/// Owner: domain
 #[test]
 fn microsoft_certificates_are_what_was_recorded() {
     for m in faraday_sb::MICROSOFT {
@@ -128,6 +131,9 @@ fn microsoft_certificates_are_what_was_recorded() {
     }
 }
 
+/// Invariant: openssl reads every certificate made and verifies the PKCS7 signature of each `.auth` update over the bytes firmware hashes.
+/// Regression: An `.auth` file signs other bytes than the name, vendor, attributes, time and list firmware hashes, so firmware refuses the update.
+/// Owner: domain
 #[test]
 fn openssl_verifies_the_certificates_and_the_auth_signatures() {
     let dir = scratch("openssl");
@@ -234,6 +240,9 @@ fn tiny_pe() -> Vec<u8> {
     pe
 }
 
+/// Invariant: An image signed with the db key checks as valid here and under sbverify, an altered one does not, an unsigned one reads unsigned, and signing again replaces the signature rather than adding one.
+/// Regression: Signing appends a second signature, or the check passes an image changed after signing.
+/// Owner: domain
 #[test]
 fn a_signed_image_checks_and_an_altered_one_does_not() {
     let dir = scratch("image");
@@ -280,6 +289,9 @@ fn a_signed_image_checks_and_an_altered_one_does_not() {
     }
 }
 
+/// Invariant: A signed image whose certificate table says it is shorter than its own 8-byte header is unreadable, and checking it does not stop the program.
+/// Regression: The table's stated length is subtracted from its header unchecked and the check panics on a damaged file.
+/// Owner: domain
 /// A signed image whose certificate table says it is shorter than its own
 /// 8-byte header is not read as a signature, and checking it does not
 /// stop the program (a stick's file is anyone's to damage).
@@ -302,6 +314,9 @@ fn an_image_whose_signature_table_is_shorter_than_its_header_reads_as_unreadable
     }
 }
 
+/// Invariant: An image whose certificate table is said to start inside its own headers is not hashed, checked or signed, and none of these stops the program.
+/// Regression: Signing cuts the image at a table inside its headers and writes the directory entry past its end.
+/// Owner: domain
 /// An image whose certificate table is said to start inside its own
 /// headers is not an image: it is not hashed, checked or signed, and
 /// signing it does not stop the program (the release fuzz run's pe_image
@@ -326,6 +341,9 @@ fn an_image_whose_signature_table_starts_inside_its_headers_is_refused() {
     }
 }
 
+/// Invariant: A PKCS1 v1.5 signature made under any blinding stream is the very bytes the unblinded signer and openssl give, and a signed image is the same file whatever stream blinded it.
+/// Regression: The blinding enters the signature's bytes, so a signature depends on the stream and no longer matches other implementations.
+/// Owner: domain
 /// Blinding changes how the key's operation runs, never its result:
 /// PKCS #1 v1.5 signatures are deterministic, so a signature made under
 /// any blinding stream is the very bytes RustCrypto's unblinded signer
@@ -386,6 +404,9 @@ fn blinding_leaves_the_signature_as_it_was() {
     assert_eq!(one, two);
 }
 
+/// Invariant: A signed image keeps the image hash it had unsigned, whatever its length, and names the certificate whose key signed it; a byte changed after signing breaks the signature and gives another image hash.
+/// Regression: The image hash takes in the signature's padding or table, or the signer is read from elsewhere than the signature.
+/// Owner: domain
 /// What the Starter reads from a boot file a person signed
 /// (`docs/STARTER.md` §4.5): the image hash it had before it was signed,
 /// whatever its length, and the certificate whose key signed it, read
@@ -443,6 +464,9 @@ fn dir(image: &[u8]) -> (usize, usize) {
     (n(CERT_DIR), n(CERT_DIR + 4))
 }
 
+/// Invariant: A signed copy's signature is moved onto the release's bytes only when the copy is the same program with one signature alone at its end, and the moved file is the signed copy.
+/// Regression: A signature is moved onto another program, or from a copy with two signatures, bytes after the table or the table elsewhere.
+/// Owner: domain
 /// The release's image with a signed copy's signature on it, built from
 /// the release's bytes: taken only when the copy is the same program
 /// with one signature alone at its end.
@@ -514,6 +538,9 @@ fn a_signature_is_moved_onto_the_releases_bytes_only_when_it_is_alone_at_the_end
     assert!(pe::transplant(&release, &short).is_err());
 }
 
+/// Invariant: Images that sbsign and osslsigncode signed are read as theirs: the unsigned program's image hash, the signer named, the signature valid, and moved onto the unsigned bytes it gives the same file.
+/// Regression: Faraday's reading of a signed image only works on the layout its own signer writes.
+/// Owner: domain
 /// Images signed by other implementations (`tests/vectors/make.sh`:
 /// sbsigntool's sbsign and osslsigncode, under a test key whose
 /// certificate is `cert.der`) are read as theirs: the image hash Faraday
@@ -554,6 +581,9 @@ fn images_signed_by_sbsign_and_osslsigncode_are_read_and_their_signer_named() {
     }
 }
 
+/// Invariant: The key generator's first bytes are RFC 8439's ChaCha20 keystream of test vector A.1, and one seed gives different streams for different names.
+/// Regression: The generator's stream drifts from ChaCha20, or two keys of one seed are drawn from one stream.
+/// Owner: domain
 /// The generator's first bytes are the ChaCha20 keystream of RFC 8439
 /// Appendix A.1, test vector 1 (all-zero key, counter 0, zero nonce),
 /// and one seed gives different streams for different names.
@@ -584,6 +614,9 @@ fn the_generator_gives_the_keystream_of_rfc_8439() {
     assert_ne!(one, two);
 }
 
+/// Invariant: openssl's key check accepts every Secure Boot private key made: p and q prime, n their product and d the inverse of e.
+/// Regression: A key is assembled from parts that do not form a valid RSA key.
+/// Owner: domain
 /// Every private key made is one `openssl pkey -check` accepts: p and q
 /// prime, n = pq, and d the inverse of e.
 #[test]
@@ -611,6 +644,9 @@ fn openssl_checks_every_private_key_made() {
     }
 }
 
+/// Invariant: GnuTLS's certtool reads every certificate made, with its common name and RSA-SHA256, and verifies its self-signature.
+/// Regression: A certificate is encoded in a way only Faraday's own reader takes.
+/// Owner: domain
 #[test]
 fn certtool_reads_every_certificate_made() {
     if !judge_present("certtool (gnutls-bin)", "certtool", &["--version"]) {
@@ -655,6 +691,9 @@ fn real_path(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Invariant: Shim binaries a distribution ships, signed by Microsoft and by Canonical, check as valid under the certificate Faraday names, which pesign names too, with pesign's image hash.
+/// Regression: Real signed binaries, with their certificate chains and padding, are read otherwise than pesign reads them.
+/// Owner: domain
 #[test]
 fn real_signed_binaries_are_read_and_their_signer_named_as_pesign_names_it() {
     if !judge_present("pesign", "pesign", &["--help"]) {
@@ -737,6 +776,9 @@ fn pefile_fields(path: &Path) -> (u32, u32, u32, u32) {
     (n[0], n[1], n[2], n[3])
 }
 
+/// Invariant: pefile finds the certificate table where Faraday's signing put it, padded to eight bytes and running to the end of the file, and a moved signature's checksum is the one pefile works out.
+/// Regression: Signing places the table where firmware does not look, or a moved signature leaves a wrong checksum.
+/// Owner: domain
 #[test]
 fn pefile_finds_the_certificate_table_where_faraday_put_it_and_the_moved_checksum_is_right() {
     if !judge_present("python3-pefile", "python3", &["-c", "import pefile"]) {
@@ -804,6 +846,9 @@ fn with_sections(table: usize, sections: &[(u32, u32)], len: usize) -> Vec<u8> {
     image
 }
 
+/// Invariant: An image with a section said to start near the end of the address space is refused by Check and the image hash without stopping the program, on a 32-bit build too.
+/// Regression: A section's start plus its size wraps, and the hash reads outside the file.
+/// Owner: domain
 /// A section said to start near the end of the address space, its end
 /// past the file: the image is refused, by Check and the image hash
 /// alike, and never stops the program, on a 32-bit build too.
@@ -818,6 +863,9 @@ fn a_section_said_to_start_near_the_end_of_the_address_space_is_refused() {
     assert!(pe::check(&image, &k.db.cert).is_err());
 }
 
+/// Invariant: An image whose certificate table is said to start near the end of the address space is refused by Check and the image hash without stopping the program.
+/// Regression: The table's start plus its size wraps on a 32-bit build.
+/// Owner: domain
 /// A certificate table said to start near the end of the address space
 /// is refused by the image hash and Check, and never stops the program,
 /// on a 32-bit build too.
@@ -836,6 +884,9 @@ fn headers_len(image: &[u8]) -> usize {
     u32::from_le_bytes(image[at..at + 4].try_into().unwrap()) as usize
 }
 
+/// Invariant: An image whose section table lists the same bytes twice, or two sections that share bytes, is refused by Check and the image hash.
+/// Regression: Overlapping sections are hashed twice, so the image hash is not firmware's.
+/// Owner: domain
 /// An image whose section table lists the same bytes twice, or two
 /// sections that share some bytes, is not an image: Check and the image
 /// hash refuse it.
@@ -853,6 +904,9 @@ fn an_image_whose_sections_list_the_same_bytes_twice_is_refused() {
     }
 }
 
+/// Invariant: An image whose section table lies past its headers is refused by Check and the image hash.
+/// Regression: The section table is read wherever its offset points.
+/// Owner: domain
 /// An image whose section table lies past its headers is not an image.
 #[test]
 fn an_image_whose_section_table_lies_past_its_headers_is_refused() {
@@ -864,6 +918,9 @@ fn an_image_whose_section_table_lies_past_its_headers_is_refused() {
     assert!(pe::check(&image, &k.db.cert).is_err());
 }
 
+/// Invariant: Check on an image whose 65,535 sections each list the whole file comes back at once, refused, without hashing the file once per section.
+/// Regression: Each section is hashed before the overlap is found, so Check stands still for minutes.
+/// Owner: domain
 /// Check on an image whose 65,535 sections each list the whole file
 /// after its headers comes back at once (it is refused), rather than
 /// hashing the file 65,535 times while the screen stands still.
@@ -916,6 +973,9 @@ fn der_head(b: &[u8]) -> (u8, usize, usize) {
     (b[0], 2 + n, len)
 }
 
+/// Invariant: A signed image carrying a million tiny certificates before its own has its signer read at once and still named.
+/// Regression: An EFI file with very many certificates re-read and re-hashed its signature once per certificate (main c475d936b)
+/// Owner: domain
 /// A signed image carrying a million two-byte certificates before its own
 /// has its signer read at once, and still named: the Starter reads every
 /// file picked on the online computer, and decoding the signature again

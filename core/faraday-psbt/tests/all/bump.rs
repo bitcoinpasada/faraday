@@ -31,6 +31,9 @@ fn with(f: impl FnOnce(&mut Build)) -> Psbt {
     build(&b)
 }
 
+/// Invariant: A replacement that pays the same outputs from the same inputs with a higher fee is only a fee bump, with both fees stated, no inputs added and replacement signalled.
+/// Regression: A plain fee bump is reported with lines or without its fees.
+/// Owner: domain
 #[test]
 fn only_the_fee_is_raised() {
     let b = judge(&original(), &bumped(1_000), true).unwrap();
@@ -42,6 +45,9 @@ fn only_the_fee_is_raised() {
     assert!(b.signalled);
 }
 
+/// Invariant: A replacement that pays a recipient one sat less or more than the original is more than a fee bump, with the line naming both amounts.
+/// Regression: A changed payment amount is folded into the fee and the replacement called only a fee bump.
+/// Owner: domain
 #[test]
 fn pay_less_and_pay_more() {
     let o = original();
@@ -55,6 +61,9 @@ fn pay_less_and_pay_more() {
     ));
 }
 
+/// Invariant: A replacement that pays a recipient's amount to another script, or adds a payment, is more than a fee bump, each change with its own line.
+/// Regression: A payment moved to another script, or a new payment, is taken as change or fee.
+/// Owner: domain
 #[test]
 fn other_script_and_payment_added() {
     let o = original();
@@ -67,6 +76,9 @@ fn other_script_and_payment_added() {
     assert_eq!(more(&o, &r), ["B10"]);
 }
 
+/// Invariant: An added input of the loaded key is still only a fee bump, while an input dropped, one added under no key origin or one of a key not loaded is named, the last as one that cannot be told.
+/// Regression: An added or dropped input passes unnamed, or a stranger's input is taken as the person's.
+/// Owner: domain
 #[test]
 fn inputs_added_dropped_foreign() {
     let o = original();
@@ -103,6 +115,9 @@ fn b_with(change: u64) -> Build {
     b
 }
 
+/// Invariant: A lock time that moves from height to height, or from none to a height, is only a fee bump as Bitcoin Core does it, while a height turned into a time or a time moved is another transaction.
+/// Regression: Anti-fee-sniping's height bump is called a change, or a lock time moved into time passes as a fee bump.
+/// Owner: domain
 #[test]
 fn locktime_rule() {
     let o = original();
@@ -127,6 +142,9 @@ fn locktime_rule() {
     assert_eq!(more(&t1, &t2), ["B7"]);
 }
 
+/// Invariant: A replacement whose transaction version differs from the original's is more than a fee bump.
+/// Regression: The version is not compared, so a replacement with other relative lock rules passes as a fee bump.
+/// Owner: domain
 #[test]
 fn version_differs() {
     let r = edit(&bumped(1_000), |p| {
@@ -135,6 +153,9 @@ fn version_differs() {
     assert_eq!(more(&original(), &r), ["B6"]);
 }
 
+/// Invariant: A replacement whose input sequence sets a relative lock is more than a fee bump and names both sequences, while signalling turned off or on alone is no line.
+/// Regression: Turning off replace-by-fee is called a change, or a relative lock added passes unnamed.
+/// Owner: domain
 #[test]
 fn sequence_lock() {
     let o = original();
@@ -150,6 +171,9 @@ fn sequence_lock() {
     ));
 }
 
+/// Invariant: A replacement that does not raise both the fee and the fee rate is more than a fee bump, with a line for each that does not rise.
+/// Regression: A replacement with the same fee, or a higher fee at a lower rate, is called a fee bump though nodes refuse it.
+/// Owner: domain
 #[test]
 fn fee_and_rate() {
     let o = original();
@@ -168,6 +192,9 @@ fn fee_and_rate() {
     assert_eq!(more(&bumped(1_000), &o), ["B11", "B12"]);
 }
 
+/// Invariant: A fee bump whose change goes to a key that is not loaded cannot be told, with the line naming that key.
+/// Regression: Change to an unloaded key is taken as the person's, so a payment away passes as change.
+/// Owner: domain
 #[test]
 fn change_not_loaded() {
     let b = judge(&original(), &bumped(1_000), false).unwrap();
@@ -176,6 +203,9 @@ fn change_not_loaded() {
     assert!(matches!(&b.lines[0], Line::ChangeNotLoaded { key, .. } if *key == fp()));
 }
 
+/// Invariant: A fee bump whose inputs state no amount cannot be told, the input named and no fee given.
+/// Regression: A fee is worked out from an amount nobody stated.
+/// Owner: domain
 #[test]
 fn no_amount() {
     let strip = |p: &Psbt| {
@@ -195,6 +225,9 @@ fn no_amount() {
     assert_eq!(b.original_fee, None);
 }
 
+/// Invariant: A finished original with no amounts stated takes them from the replacement, so it is only a fee bump when the change stays on its script and cannot be told when the change is dropped.
+/// Regression: A finished transaction compared with its replacement shows no fee, or a dropped change passes as a fee bump.
+/// Owner: domain
 #[test]
 fn finished_original_gets_its_fee_from_the_replacement() {
     let finished = |keep_change_origin: bool| {
@@ -262,6 +295,9 @@ fn false_previous(keep_witness_utxo: bool) -> Psbt {
     })
 }
 
+/// Invariant: A replacement whose previous transaction is not the one its input spends gives the finished original no amount, so no fee is shown on either side, with or without a witness output beside it.
+/// Regression: Compare and Check showed fees from an amount the previous transaction contradicts (main c3ab6eb33)
+/// Owner: domain
 #[test]
 fn a_false_previous_transaction_gives_the_finished_original_no_fee() {
     for keep in [true, false] {
@@ -280,6 +316,9 @@ fn a_false_previous_transaction_gives_the_finished_original_no_fee() {
     }
 }
 
+/// Invariant: A replacement whose previous transaction is the one its input spends still gives the finished original its amount and fee.
+/// Regression: Checking the previous transaction's id refuses the right one too, so no finished original gets a fee.
+/// Owner: domain
 #[test]
 fn a_right_previous_transaction_still_gives_the_finished_original_its_fee() {
     let mut orig = finished_original();
@@ -291,6 +330,9 @@ fn a_right_previous_transaction_still_gives_the_finished_original_its_fee() {
     assert_eq!(b.original_fee.unwrap().sat, 1_000);
 }
 
+/// Invariant: Payments swapped between output positions, or reordered with change adjusted, are still only a fee bump.
+/// Regression: Outputs are compared by position, so a reordering reads as a payment changed.
+/// Owner: domain
 #[test]
 fn payments_swapped_between_positions_and_reordered() {
     let two = |a, b, change| {
@@ -323,6 +365,9 @@ fn payments_swapped_between_positions_and_reordered() {
     );
 }
 
+/// Invariant: An input the two transactions share but state with different amounts is more than a fee bump.
+/// Regression: One side's amount is taken for both, so a fee is shown from an amount the other contradicts.
+/// Owner: domain
 #[test]
 fn shared_amount_stated_differently() {
     let state = |p: &Psbt, v: u64| {
@@ -336,6 +381,9 @@ fn shared_amount_stated_differently() {
     assert_eq!(more(&o, &r), ["B4"]);
 }
 
+/// Invariant: A replacement that spends one outpoint twice is more than a fee bump, naming the outpoint and the side.
+/// Regression: An input listed twice is counted twice, so the fee is wrong and the transaction invalid.
+/// Owner: domain
 #[test]
 fn outpoint_spent_twice() {
     let r = edit(&bumped(1_000), |x| {
@@ -353,6 +401,9 @@ fn outpoint_spent_twice() {
     );
 }
 
+/// Invariant: An output in the change's place paying another script is a payment, not change.
+/// Regression: An output is taken as change by its position rather than its script and key origin.
+/// Owner: domain
 #[test]
 fn spoofed_change_is_a_payment() {
     let r = edit(&bumped(1_000), |x| {
@@ -361,6 +412,9 @@ fn spoofed_change_is_a_payment() {
     assert_eq!(more(&original(), &r), ["B10"]);
 }
 
+/// Invariant: A transaction compared with itself, or with one that spends none of its inputs, gives no fee bump result.
+/// Regression: Two unrelated transactions, or the same one twice, are judged as a replacement.
+/// Owner: domain
 #[test]
 fn no_result_for_one_transaction_or_unrelated_ones() {
     assert!(judge(&original(), &original(), true).is_none());
@@ -373,6 +427,9 @@ fn no_result_for_one_transaction_or_unrelated_ones() {
     assert!(judge(&original(), &other, true).is_none());
 }
 
+/// Invariant: Bitcoin Core's bumpfee replacement is only a fee bump, and its finished original, read as Decode reads it, gives the same fees.
+/// Regression: Faraday's fee bump rules only work on the transactions its own builder makes.
+/// Owner: domain
 #[test]
 fn bitcoin_cores_replacement_only_raises_the_fee() {
     let original = core_psbt("bump-core-original.psbt");
@@ -397,6 +454,9 @@ fn bitcoin_cores_replacement_only_raises_the_fee() {
     assert_eq!(f.replacement_fee, b.replacement_fee);
 }
 
+/// Invariant: Bitcoin Core's bumpfee replacement that adds an input is only a fee bump with one input added, from the PSBT and from the finished original alike.
+/// Regression: A Core replacement that adds an input is called more than a fee bump.
+/// Owner: domain
 #[test]
 fn bitcoin_cores_replacement_with_an_added_input() {
     let original = core_psbt("bump-core-original.psbt");
@@ -412,6 +472,9 @@ fn bitcoin_cores_replacement_with_an_added_input() {
     assert_eq!(f.added_inputs, 1);
 }
 
+/// Invariant: Bitcoin Core's original and replacement cannot be told without the key loaded, with change not loaded among the lines.
+/// Regression: Without the key, Core's change is taken as the person's and the pair called a fee bump.
+/// Owner: domain
 #[test]
 fn bitcoin_cores_pair_cannot_be_told_without_the_key() {
     let original = core_psbt("bump-core-original.psbt");
@@ -422,6 +485,9 @@ fn bitcoin_cores_pair_cannot_be_told_without_the_key() {
     }
 }
 
+/// Invariant: A replacement that moves the change from the single-key account into a registered multisig of the person's is more than a fee bump.
+/// Regression: Change into another wallet of the person's is taken as the spent wallet's own, so it passes as a fee bump.
+/// Owner: domain
 /// A replacement that moves the change from the single-key account into a
 /// registered multisig of the person's takes the change out of the wallet
 /// being spent, so it is not "only the fee is raised".

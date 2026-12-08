@@ -29,7 +29,7 @@ export "CC_${under}=$CC"
 export "AR_${under}=${CC%gcc}ar"
 export "CARGO_TARGET_${upper}_LINKER=$CC"
 export "CFLAGS_${under}=$CFLAGS"
-export RUSTFLAGS="-C target-feature=+crt-static"
+export RUSTFLAGS="-C target-feature=+crt-static${RUST_FEATURES:+,$RUST_FEATURES}"
 
 # No local path in the binaries: this container's home (/root), cargo home
 # and source tree (build/image/path-remap.sh).
