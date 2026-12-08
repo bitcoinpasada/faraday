@@ -11,6 +11,9 @@ default:
 # Every crate checked, every target, on past a crate that fails.
 check:
     cargo check --workspace --all-targets --locked --keep-going
+    # Every fuzz target still builds against the code it feeds: the two fuzz crates are workspaces of their own, which nothing else compiles. On the workspace's toolchain, with no cargo-fuzz.
+    cargo check --locked --bins --manifest-path fuzz/Cargo.toml
+    cargo check --locked --bins --manifest-path fuzz/faraday/Cargo.toml
 
 # Clippy over the workspace, every target, then over the stick's app alone: the workspace builds faraday-stick
 # with the features the other roots turn on in the crates it shares with them (cargo unifies a crate's features
@@ -47,6 +50,9 @@ vet:
     cargo vet --locked
     # The keepass-rs cross-check program is a workspace of its own, vetted against the same store (docs/deps/keepass.md).
     cargo vet --locked --manifest-path tools/crosscheck/keepass-rs/Cargo.toml --store-path supply-chain
+    # The two fuzz crates are workspaces of their own, vetted against the same store (docs/deps/libfuzzer-sys.md).
+    cargo vet --locked --manifest-path fuzz/Cargo.toml --store-path supply-chain
+    cargo vet --locked --manifest-path fuzz/faraday/Cargo.toml --store-path supply-chain
 
 # Every lint of `tools/`, each over the whole workspace, and the lints' own tests. One command per line.
 lint:
@@ -187,3 +193,40 @@ psbt-fixtures:
     cargo run -q --locked --release -p faraday-psbt --example musig -- tools/vectors/psbt
     cargo run -q --locked --release -p faraday-psbt --example tapmulti -- tools/vectors/psbt
     cargo run -q --locked --release -p faraday-psbt --example signer -- tools/vectors/psbt
+
+# The fuzz targets of `fuzz/` (the shared crates) and `fuzz/faraday/` (the application's readers), one per untrusted-input parser (fuzz/README.md). A run needs cargo-fuzz and the dated nightly that fuzz/rust-toolchain.toml pins, both at user level. Each fuzz crate is its own workspace with its own committed Cargo.lock; cargo-fuzz has no --locked, so `fuzz` checks the lock with `cargo metadata --locked` first.
+fuzz_seconds := "60"
+fuzz_nightly := `sed -n 's/^channel *= *"\(.*\)"$/\1/p' fuzz/rust-toolchain.toml`
+
+# The targets of both fuzz crates.
+fuzz-list:
+    cargo +{{fuzz_nightly}} fuzz list --fuzz-dir fuzz
+    cargo +{{fuzz_nightly}} fuzz list --fuzz-dir fuzz/faraday
+
+# Run one target of either fuzz crate for SECONDS (fuzz_seconds by default), with its dictionary (DIR/dict/TARGET.dict) when there is one.
+fuzz TARGET seconds=fuzz_seconds:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for dir in fuzz fuzz/faraday; do
+        listing="$(cargo +{{fuzz_nightly}} fuzz list --fuzz-dir "$dir" 2>/dev/null)"
+        if grep -qx '{{TARGET}}' <<<"$listing"; then
+            cargo +{{fuzz_nightly}} metadata --locked --format-version 1 --manifest-path "$dir/Cargo.toml" >/dev/null
+            dict=()
+            [ -f "$dir/dict/{{TARGET}}.dict" ] && dict=("-dict=$dir/dict/{{TARGET}}.dict")
+            exec cargo +{{fuzz_nightly}} fuzz run --fuzz-dir "$dir" '{{TARGET}}' -- -max_total_time={{seconds}} "${dict[@]}"
+        fi
+    done
+    echo "just fuzz: no target named {{TARGET}} (just fuzz-list)" >&2
+    exit 1
+
+# The fuzz run before a release: every target of both crates for SECONDS each (600), as many at once as there are cores, each keeping its corpus between runs; any crash fails it. It writes out/fuzz-release.txt (tools/fuzz-release.sh).
+fuzz-release seconds="600":
+    tools/fuzz-release.sh {{seconds}}
+
+# Each target's kept corpus and seeds, minimized, into out/fuzz-corpus/<target>/, on the machine that ran fuzz-release (tools/fuzz-corpus-export.sh).
+fuzz-corpus-export:
+    tools/fuzz-corpus-export.sh
+
+# A fuzz run split into partitions (FARADAY_FUZZ_PARTITION=M/N) joined: each PART a folder with one part's fuzz-release.txt and fuzz-corpus/, OUT the one record and corpus.
+fuzz-join out +parts:
+    python3 -I -B tools/fuzz-join.py {{out}} {{parts}}

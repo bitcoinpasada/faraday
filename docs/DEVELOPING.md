@@ -64,11 +64,11 @@ which the root does not have yet.
 
 ```
 just                the whole check: check, clippy, fmt, deny, vet, test, test-doc, test-i686 and lint-all
-just check          cargo check over the workspace, every target
+just check          cargo check over the workspace, every target, and over the two fuzz crates' targets
 just clippy         clippy over the workspace, warnings as errors, then over the stick's app alone
 just fmt            rustfmt's check
 just deny           cargo deny
-just vet            cargo vet --locked over the workspace and the keepass-rs cross-check program (F71)
+just vet            cargo vet --locked over the workspace, the keepass-rs cross-check program and the two fuzz crates (F71)
 just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just psbt-fixtures  write the PSBT fixtures of tools/vectors/psbt/ from faraday-psbt's examples
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
@@ -101,6 +101,23 @@ still on main is checked by the tests its actions name on main, which
 such row. `lint-carried` holds the checks of next's tree that fail until what
 they read is ported, such as the fuzz crates (each fuzz folder has only its
 corpus yet).
+
+## Fuzzing
+
+The fuzz targets of `fuzz/` and `fuzz/faraday/` (`fuzz/README.md`,
+`fuzz/faraday/README.md`) need `cargo-fuzz` and the dated nightly that
+`fuzz/rust-toolchain.toml` pins, both at user level. They run on a
+developer's machine, or on GitHub's runners when started by hand
+(`.github/workflows/fuzz.yml`, F210); nothing starts them on a push.
+
+```
+just fuzz-list                  the targets of both fuzz crates
+just fuzz fat                   one target, 60 seconds
+just fuzz classify_file 300     one target, 300 seconds
+just fuzz-release               every target, 10 minutes each (before a release)
+just fuzz-corpus-export         every target's corpus, minimized, in out/fuzz-corpus/
+just fuzz-join OUT PART...      the records and corpora of a run split into partitions, joined
+```
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,

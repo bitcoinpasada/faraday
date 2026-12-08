@@ -51,6 +51,11 @@ version = "0.1.6"
 criteria = "safe-to-deploy"
 notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
+[[exemptions.arbitrary]]
+version = "1.5.0"
+criteria = "safe-to-deploy"
+notes = "F71: not reviewed; the fuzz crates only (docs/deps/libfuzzer-sys.md), in no shipped binary"
+
 [[exemptions.arrayvec]]
 version = "0.7.8"
 criteria = "safe-to-deploy"
@@ -377,6 +382,11 @@ notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/ke
 version = "0.2.191"
 criteria = "safe-to-deploy"
 notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.libfuzzer-sys]]
+version = "0.4.13"
+criteria = "safe-to-deploy"
+notes = "F71: not reviewed; the fuzz crates only (docs/deps/libfuzzer-sys.md), in no shipped binary"
 
 [[exemptions.libloading]]
 version = "0.8.9"
