@@ -1110,15 +1110,6 @@ impl StepFlow for Convert {
         }
     }
 
-    /// Every step change goes through here: leaving From closes the entry cards and forgets what
-    /// they hold, whichever way out was taken (Continue, the held row, a row of Your choices).
-    fn step_to(&mut self, s: Step) {
-        if self.at == Step::From && s != Step::From {
-            self.close_entry();
-        }
-        self.at = s;
-    }
-
     fn open(&mut self, s: Step) -> bool {
         if self.at == s {
             return true;

@@ -23,6 +23,15 @@ impl Convert {
         self.other_forms = false;
     }
 
+    /// Every step change goes through here: leaving From closes the entry cards and forgets what
+    /// they hold, whichever way out was taken (Continue, the held row, a row of Your choices).
+    pub(crate) fn step_to(&mut self, s: Step) {
+        if self.at == Step::From && s != Step::From {
+            self.close_entry();
+        }
+        self.at = s;
+    }
+
     /// Closes the entry card open, and what both cards hold is forgotten.
     pub(crate) fn close_entry(&mut self) {
         self.entry = None;
