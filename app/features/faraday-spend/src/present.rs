@@ -2,19 +2,20 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
+    AddressModel, ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered,
     Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
+use faraday_present::key_block::{KeyEntry, KeyState};
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
 use crate::work::Work;
-use crate::{Answer, Own, Press, Refusal, Said, Spend, Step};
+use crate::{Answer, Own, Press, Refusal, Said, Spend, Step, TxidSays};
 
 type P = FlowPress<Step, Press>;
 
@@ -86,19 +87,6 @@ fn name(s: &'static Strings, step: Step) -> &'static str {
     }
 }
 
-/// A key as the register sheet's row names it: its number and fingerprint.
-fn key_name(
-    s: &'static Strings,
-    number: usize,
-    fp: Option<faraday_bip::keys::Fingerprint>,
-) -> Text {
-    let n = Text::fill(s.mscheck_key, &[Text::num(number as u64).as_str()]);
-    match fp {
-        Some(fp) => Text::of(&format!("{} · {fp}", n.as_str())),
-        None => n,
-    }
-}
-
 /// The summary of a step in Your choices, as `main`'s `step_summary` says it.
 fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
     let i = &w.inspection;
@@ -118,7 +106,7 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
                 None => Text::fill(s.step_summary_sends_fee_not_known, &[sends.as_str()]),
             }
         }
-        Step::Txid => Text::of(&w.spend.txid.to_string()),
+        Step::Txid => txid_value(s, w.txid),
         Step::Signers => Text::fill(
             s.step_summary_here_needed,
             &[
@@ -229,6 +217,20 @@ impl Spend {
         )
     }
 
+    /// The transaction's id as a fact, mono where it is known; before signing, whether signing
+    /// leaves it as it is (`main`'s txid row).
+    fn txid_blocks<'s>(s: &'static Strings, w: &Work) -> Vec<Block<'s, P>> {
+        let mut blocks = vec![Block::Fact {
+            label: Shown::plain(s.spend_panel_txid),
+            value: Shown::made(txid_value(s, w.txid)),
+            mono: !matches!(w.txid, TxidSays::NotYet),
+        }];
+        if matches!(w.txid, TxidSays::Known(_)) {
+            blocks.push(Block::Heading(Shown::plain(s.step_unchanged_by_signing)));
+        }
+        blocks
+    }
+
     fn fact<'s>(label: &'static str, value: Text) -> Block<'s, P> {
         Block::Fact {
             label: Shown::plain(label),
@@ -289,63 +291,11 @@ impl Spend {
         }
     }
 
-    /// The keys of a wallet of several keys while any is not checked, each with its state and
-    /// the count under them (F286); one line once every key is.
+    /// The keys of a wallet of several keys while any is not checked, each with its extended key
+    /// and its state, and the count under them (F286); one line once every key is. Only a key's
+    /// own tick checks it: the Review takes no tick, so a key not held here reads not checked.
     fn key_blocks<'s>(s: &'static Strings, keys: &[KeyRow]) -> Vec<Block<'s, P>> {
-        if keys.len() < 2 {
-            return Vec::new();
-        }
-        let not_checked = keys.iter().filter(|k| k.mark == Mark::Unchecked).count();
-        let wrong = keys.iter().any(|k| k.mark == Mark::Wrong);
-        if not_checked == 0 && !wrong {
-            return vec![Block::Good(CautionModel {
-                text: Shown::plain(s.keycheck_line_all),
-                size: CautionSize::Body,
-            })];
-        }
-        let rows = keys
-            .iter()
-            .map(|k| {
-                let state = match k.mark {
-                    Mark::Yours => Text::of(s.mscheck_yours),
-                    Mark::Checked => Text::of(s.keycheck_checked),
-                    Mark::Unchecked => Text::of(s.keycheck_unchecked),
-                    Mark::Wrong => Text::fill(
-                        s.mscheck_wrong_key,
-                        &[
-                            k.fingerprint
-                                .map(|f| f.to_string())
-                                .unwrap_or_default()
-                                .as_str(),
-                            k.path
-                                .as_ref()
-                                .map(ToString::to_string)
-                                .unwrap_or_default()
-                                .as_str(),
-                        ],
-                    ),
-                };
-                RowModel {
-                    headline: Shown::made(key_name(s, k.number, k.fingerprint)),
-                    supporting: Shown::made(state),
-                    trailing: None,
-                    offered: Offered::No,
-                    chosen: false,
-                    whole: false,
-                    chevron: false,
-                }
-            })
-            .collect();
-        let mut blocks = vec![Block::Rows(rows)];
-        match not_checked {
-            0 => {}
-            1 => blocks.push(Block::Heading(Shown::plain(s.keycheck_line_one))),
-            n => blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.keycheck_line_many,
-                &[Text::num(n as u64).as_str()],
-            )))),
-        }
-        blocks
+        faraday_present::key_block::block(s, keys.iter().map(|k| entry(k, Offered::No)).collect())
     }
 
     /// The inputs and outputs as a table as wide as its columns: what each is, its outpoint or
@@ -461,26 +411,11 @@ impl Spend {
                 .iter()
                 .enumerate()
                 .map(|(i, k)| {
-                    let tickable = matches!(k.mark, Mark::Unchecked | Mark::Checked);
-                    RowModel {
-                        headline: Shown::made(key_name(s, k.number, k.fingerprint)),
-                        supporting: Shown::made(Text::of(&k.xpub)),
-                        trailing: None,
-                        offered: if tickable {
-                            self.offered(
-                                view,
-                                Press::RegisterTick(u8::try_from(i).unwrap_or(u8::MAX)),
-                            )
-                        } else {
-                            Offered::No
-                        },
-                        chosen: k.mark == Mark::Checked || k.mark == Mark::Yours,
-                        whole: true,
-                        chevron: false,
-                    }
+                    let tick = Press::RegisterTick(u8::try_from(i).unwrap_or(u8::MAX));
+                    entry(k, self.offered(view, tick))
                 })
                 .collect();
-            blocks.push(Block::Rows(list));
+            blocks.extend(faraday_present::key_block::entries(s, list));
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.mscheck_checksum_worked_out,
                 &[rows.checksum.as_str()],
@@ -604,7 +539,7 @@ impl ShowFlow for Spend {
 
     /// The six facts of the review, plain lines with no press, from the Transaction step on; at
     /// Sign the signatures box after them, so no way to sign is in view before the facts.
-    fn under<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+    fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
         let o = self.open.as_ref()?;
         let w = &o.work;
         let seen = |step| w.steps.iter().position(|&k| k == step);
@@ -641,7 +576,7 @@ impl ShowFlow for Spend {
             None => Text::of(s.step_fee_not_known),
         };
         let mut blocks = vec![
-            fact(s.spend_panel_wallet, summary(s, w, Step::Wallet), false),
+            fact(s.spend_panel_wallet, wallet_line(s, view, w), false),
             fact(
                 s.spend_panel_sends,
                 Text::fill(
@@ -674,8 +609,8 @@ impl ShowFlow for Spend {
             ),
             fact(
                 s.spend_panel_txid,
-                Text::of(&w.spend.txid.to_string()),
-                true,
+                txid_value(s, w.txid),
+                !matches!(w.txid, TxidSays::NotYet),
             ),
         ];
         if self.at() == Step::Sign {
@@ -709,19 +644,34 @@ impl ShowFlow for Spend {
             Step::Wallet => {
                 blocks.push(Self::fact(
                     s.spend_panel_wallet,
-                    Text::of(
-                        w.wallet_name
-                            .as_ref()
-                            .map_or(s.step_no_loaded_wallet, |name| name.as_str()),
-                    ),
+                    match w.wallet_name {
+                        Some(_) => wallet_line(s, view, w),
+                        None => Text::of(s.step_no_loaded_wallet),
+                    },
                 ));
             }
             Step::Check => {
-                blocks.push(Self::fact(
-                    s.spend_panel_wallet,
-                    summary(s, w, Step::Wallet),
-                ));
-                blocks.push(Block::Heading(Shown::plain(s.step_summary_addresses)));
+                blocks.push(Self::fact(s.spend_panel_wallet, wallet_line(s, view, w)));
+                // The wallet's first addresses, to compare with the online wallet's: whole, in
+                // groups of four, under their own labels; none where no wallet is loaded, and a
+                // line saying so where the wallet's could not all be derived.
+                if w.addresses_of.is_none() {
+                    blocks.push(Block::Heading(Shown::plain(s.step_no_wallet_to_show)));
+                } else if w.addresses.len() < 3 {
+                    blocks.push(Block::Heading(Shown::plain(
+                        s.step_addresses_not_worked_out,
+                    )));
+                }
+                let labels = [s.step_receive_0_0, s.step_receive_0_1, s.step_change_1_0];
+                for (label, address) in labels.into_iter().zip(&w.addresses) {
+                    blocks.push(Block::Address(
+                        AddressModel {
+                            label: Shown::plain(label),
+                            address: Shown::made(address.clone()),
+                        },
+                        Offered::No,
+                    ));
+                }
             }
             Step::Transaction => {
                 blocks.push(Self::fact(
@@ -750,6 +700,17 @@ impl ShowFlow for Spend {
                         Text::fill(s.psbt_locktime_block, &[&h.to_string()]),
                     ));
                 }
+                // Whether the transaction can be replaced: an input signals it (BIP 125) or it is
+                // version 3 (BIP 431); then its id, as far as it is known before signing.
+                blocks.push(Self::fact(
+                    s.step_replacement,
+                    Text::of(if i.rbf {
+                        s.step_replaceable
+                    } else {
+                        s.step_not_signalled
+                    }),
+                ));
+                blocks.extend(Self::txid_blocks(s, w));
                 blocks.extend(Self::warning_blocks(
                     s,
                     i,
@@ -774,23 +735,42 @@ impl ShowFlow for Spend {
                     }
                 }
                 blocks.extend(Self::key_blocks(s, &w.key_rows));
-                blocks.push(Self::table_rows(s, &w.table));
+                // The table of inputs and outputs shows under Show the table, until Hide the
+                // table.
+                blocks.push(Block::Buttons(vec![self.button(
+                    view,
+                    Shown::plain(if w.table_shown {
+                        s.step_hide_the_table
+                    } else {
+                        s.step_show_the_table
+                    }),
+                    Style::Outlined,
+                    Press::ToggleTable,
+                )]));
+                if w.table_shown {
+                    blocks.push(Self::table_rows(s, &w.table));
+                }
                 match review_stop(i, &w.held) {
                     // A fee a hold accepts (F136, `main`'s `review_stop_block`): the fee, its
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
                     Some(Stop::HoldFirst) if w.held.is_empty() => {
-                        blocks.push(Block::Lost(CautionModel {
-                            text: Shown::made(Text::fill(
+                        // A share that cannot be worked out (nothing is sent) is left out, and
+                        // a fee not known reads "Not known": never a blank or a zero.
+                        let fee = thousands(i.fee.to_sat());
+                        let facts = match (i.fee_rate_sat_vb, i.fee_share_pct()) {
+                            (Some(rate), Some(pct)) => Text::fill(
                                 s.step_fee_hold_facts,
-                                &[
-                                    thousands(i.fee.to_sat()).as_str(),
-                                    &i.fee_rate_sat_vb
-                                        .map(|r| format!("{r:.1}"))
-                                        .unwrap_or_default(),
-                                    &i.fee_share_pct().unwrap_or_default().to_string(),
-                                ],
-                            )),
+                                &[fee.as_str(), &format!("{rate:.1}"), &pct.to_string()],
+                            ),
+                            (Some(rate), None) => Text::fill(
+                                s.step_fee_hold_facts_unshared,
+                                &[fee.as_str(), &format!("{rate:.1}")],
+                            ),
+                            (None, _) => Text::of(s.step_fee_not_known),
+                        };
+                        blocks.push(Block::Lost(CautionModel {
+                            text: Shown::made(facts),
                             size: CautionSize::Body,
                         }));
                         blocks.push(Block::Heading(Shown::plain(s.step_fee_hold_cases)));
@@ -808,12 +788,7 @@ impl ShowFlow for Spend {
                     None => {}
                 }
             }
-            Step::Txid => {
-                blocks.push(Self::fact(
-                    s.spend_panel_txid,
-                    Text::of(&w.spend.txid.to_string()),
-                ));
-            }
+            Step::Txid => blocks.extend(Self::txid_blocks(s, w)),
             Step::Signers => {
                 blocks.push(Self::fact(s.app_signers, summary(s, w, Step::Signers)));
             }
@@ -856,6 +831,47 @@ impl ShowFlow for Spend {
             }
         }
         Content(blocks)
+    }
+}
+
+/// The loaded wallet as the wallet fact says it: its name and its shape, "Savings · 2 of 3 ·
+/// native SegWit multisig" (`main`'s step summary); none loaded says so.
+fn wallet_line(s: &'static Strings, view: &View<'_>, w: &Work) -> Text {
+    let Some(name) = w.wallet_name.as_ref() else {
+        return Text::of(s.step_summary_no_loaded);
+    };
+    match w.wallet.and_then(|i| view.session.wallets().get(i)) {
+        Some(wallet) => Text::of(&format!(
+            "{} · {}",
+            name.as_str(),
+            faraday_kernel::session::kind_line(&wallet.policy, s).as_str()
+        )),
+        None => Text::of(name.as_str()),
+    }
+}
+
+/// A key of the wallet as the key block takes it, with the press that ticks it.
+fn entry(k: &KeyRow, tick: Offered<P>) -> KeyEntry<P> {
+    KeyEntry {
+        number: k.number,
+        fingerprint: k.fingerprint,
+        path: k.path.as_ref().map(|p| Text::of(&p.to_string())),
+        xpub: Text::of(&k.xpub),
+        state: match k.mark {
+            Mark::Yours => KeyState::Yours,
+            Mark::Checked => KeyState::Checked,
+            Mark::Unchecked => KeyState::Unchecked,
+            Mark::Wrong => KeyState::Wrong,
+        },
+        tick,
+    }
+}
+
+/// The transaction's id where it is known, else that it is not known until signed.
+fn txid_value(s: &'static Strings, txid: TxidSays) -> Text {
+    match txid {
+        TxidSays::Known(id) | TxidSays::Finished(id) => Text::of(&id.to_string()),
+        TxidSays::NotYet => Text::of(s.step_not_known_until),
     }
 }
 

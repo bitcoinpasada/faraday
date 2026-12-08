@@ -323,7 +323,7 @@ fn signed_message(
         Against::Wallet(policy, index) => {
             let receive = policy
                 .address_at(c, network, false, *index)
-                .map(|a| Text::of(&a.to_string()));
+                .map(|a| faraday_text::text!("{}", a));
             if receive.as_ref() != Ok(&signed.address) {
                 return Err(MessageRefusal::NotYourKey(fp));
             }
@@ -348,7 +348,7 @@ pub(crate) fn address_text(pk: &CompressedPublicKey, script: ScriptType, network
         ScriptType::Legacy => Address::p2pkh(*pk, kind),
         ScriptType::Taproot => Address::p2tr(&secp, pk.0.x_only_public_key().0, None, net),
     };
-    Text::of(&address.to_string())
+    faraday_text::text!("{}", address)
 }
 
 /// A message job ended: the key's hold is read again, and a key held now answers `Held` in the

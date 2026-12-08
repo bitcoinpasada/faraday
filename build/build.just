@@ -29,9 +29,12 @@ buildroot_tag := "2024.02.13"
 buildroot_commit := "e687e3815f76c1c5ea9fb52b6558bedfe53ab117"
 
 # Which image to build. These are `just` variables, so they are set on
-# the command line before the recipe name (`just dev=1 faraday-stick-image`).
-# dev=1 adds build/image/variants/dev, a console and a login, which never
-# goes on a device that signs anything.
+# the command line before the recipe name (`just dev=1 faraday-pi-image`).
+# board names a directory under build/image/boards for the Pi's recipes
+# (the Pi's one image takes every screen, so it names no panel); dev=1 adds
+# build/image/variants/dev, a console and a login, which never goes on a
+# device that signs anything.
+board := "pi3"
 dev := "0"
 # The stick's board and panel.
 stick_board := "x86_64-uefi"
@@ -161,6 +164,46 @@ faraday-stick-image: faraday-stick-bin
     cp "out/pi/$variant/output/images/esp.vfat" "out/stick/$name-boot.vfat"
     ls -l "out/stick/$name.img" "out/stick/$name-boot.vfat"
 
+# The Pi's app, cross-compiled for the board the `board` variable names
+# (armv7, static against glibc), at out/faraday/<board>/faraday, and
+# beside it faraday-disk and faraday-grant, as for the stick, in the same
+# container (build/device/), from the same root (roots/faraday-stick, whose
+# binary is `faraday`).
+#
+#   just faraday-pi-bin                  the Pi 3 board (pi3)
+[group('build')]
+faraday-pi-bin:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    build/device/run.sh "{{docker}}" {{board}} "{{release}}" "{{dev}}" "{{version}}" "{{source_date_epoch}}" "{{build_cache}}"
+
+# The Faraday microSD card image, at out/pi/faraday-<board>-any.img
+# (dev=1: -any-dev.img, with a console and a login on the board's serial
+# port). One image for every screen the Pi lists: the boot script finds
+# the screen (docs/IMAGES.md §3). Flash it to a card and boot the Pi from
+# it. A test release unless release=1 (docs/DECISIONS.md F5):
+#
+#   just faraday-pi-image                        the Pi image (pi3)
+#   just dev=1 faraday-pi-image                  the same, with a console
+#   just release=1 faraday-pi-image              a published release
+[group('build')]
+faraday-pi-image: faraday-pi-bin
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="{{board}}-any"
+    name="faraday-{{board}}-any"
+    if [ "{{dev}}" != "0" ]; then
+        variant="$variant-dev"
+        name="$name-dev"
+    fi
+    DOCKER="{{docker}}" FARADAY_RELEASE="{{release}}" FARADAY_VERSION="{{version}}" \
+        build/image/run-build.sh \
+        "{{board}}" "any" "{{dev}}" "{{buildroot_tag}}" \
+        "{{buildroot_commit}}"
+    mkdir -p out/pi
+    cp "out/pi/$variant/output/images/faraday-pi.img" "out/pi/$name.img"
+    ls -l "out/pi/$name.img"
+
 # For development, not offered to users (docs/DEVELOPING.md): writes the stick
 # image's boot partition over the first partition of a Faraday stick,
 # leaving its data partition, vaults and settings as they are.
@@ -191,3 +234,65 @@ faraday-stick-boot +args:
     fi
     [ $# -eq 1 ] || { echo "usage: just [dev=1] faraday-stick-boot [--dry-run] /dev/sdX" >&2; exit 1; }
     exec build/image/stick-boot.sh $dry "out/stick/$name-boot.vfat" "$1"
+
+# The test stick's files, written by tools/testkit-sticks into
+# <out>/test: on testnet unless `net` names another network, every test
+# wallet's descriptor and unsigned spend, the cosigner's copy where a
+# wallet has one, the three test seeds' words, the test EFI image and, on
+# a test network, the test vault. `net` makes them on another network,
+# into a folder of its own:
+#
+#   just faraday-testkit
+#   just faraday-testkit out/testkit-mainnet mainnet
+[group('dev')]
+faraday-testkit out="out/testkit" net="testnet":
+    cargo run -q --locked -p faraday-testkit-sticks -- --network "{{net}}" "{{out}}"
+
+# The stick's disk process end to end (tools/disk-test.py): QEMU boots the
+# dev stick image, and the script plugs the test stick (the files
+# faraday-testkit wrote) and others in and out through QMP and checks what
+# is mounted, who owns each partition and which USB devices are
+# authorised. Needs `just dev=1 faraday-stick-image` first, and QEMU, OVMF
+# and mtools; screenshots go to <out>. Its other arguments go to the script:
+# --no-kvm on a machine without /dev/kvm, --stick FILE to start from a
+# stick the Starter wrote.
+#
+#   just faraday-disk-test
+#   just faraday-disk-test out/stick/disk-test --no-kvm
+[group('test')]
+faraday-disk-test out="out/stick/disk-test" *args: faraday-testkit
+    python3 -I -B tools/disk-test.py out/stick/faraday-x86_64-uefi-dev.img "{{out}}" out/testkit/test {{args}}
+
+# Stages a release's plain files under out/release/VERSION/
+# (tools/stage-release.sh): every built image build/builds.toml names
+# release files for, as .xz under those names (docs/IMAGES.md §4), the
+# stick builds' boot programs, IMAGES (the release's image list, which the
+# Starters are built with, docs/STARTER.md §1.3) and SHA256SUMS listing
+# each file, each image inside its .xz and each image's boot partition,
+# for the owner to sign; refuses files carrying a home folder, user name
+# or host name. Every image must be built first (the image recipes above),
+# all must carry one build ID, and that the release's (release=1);
+# --any-build tries it on a test build. Faraday Demo is compiled into the
+# Starter (F126) and staged nowhere: no faraday-demo file is in the
+# release folder.
+#
+#   just faraday-release-stage 0.2.0
+#   just faraday-release-stage 0.2.0 --any-build --out DIR
+[group('release')]
+faraday-release-stage VERSION *args:
+    tools/stage-release.sh {{VERSION}} {{args}}
+
+# The second pass of staging (docs/STARTER.md §1.3): adds the Linux
+# Starter, out/linux/faraday-starter, and the Windows Starter,
+# out/windows/faraday-starter.exe, both built against the IMAGES the first
+# pass wrote, to the folder the first pass staged:
+# Faraday-Starter-VERSION-Linux.tar.gz holding Faraday-Starter-VERSION-Linux,
+# and Faraday-Starter-VERSION-Windows.exe, all three in SHA256SUMS. Refuses
+# a Starter that does not carry that list. With --out DIR it adds to DIR,
+# as the first pass was given.
+#
+#   just faraday-release-stage-starter 0.2.0
+#   just faraday-release-stage-starter 0.2.0 --out DIR
+[group('release')]
+faraday-release-stage-starter VERSION *args:
+    tools/stage-release.sh {{VERSION}} --starter out/linux/faraday-starter --starter-windows out/windows/faraday-starter.exe {{args}}

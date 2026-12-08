@@ -135,6 +135,14 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The messages that keep the app in step with what stands now (the window, the page and
+    /// the step on show) after an event's messages are all dispatched and before the frame is
+    /// drawn (an open guide follows the page, 06 section 4.4). Worked out from the states and
+    /// the view, never while drawing; a message sent changes what the next call answers, so a
+    /// root that is in step answers none.
+    fn follows(&self, _tops: &Tops<'_, Self>, _view: &View<'_>) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -276,6 +284,9 @@ pub struct Empty;
 pub enum NoRefusal {}
 
 impl AtLock for Empty {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

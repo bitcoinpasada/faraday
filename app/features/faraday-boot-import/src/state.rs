@@ -289,7 +289,7 @@ impl Import {
 
     /// Adds the words of a seed a picture held, under a name no item has.
     pub(crate) fn push_words(&mut self, picture: &str, from: u32, words: Bytes) {
-        let name = format!("{}-words.txt", stem(picture));
+        let name = format!("{}-words.txt", stem(picture)); // public text: a file name
         let taken: Vec<&str> = self.items.iter().map(|h| h.name.as_str()).collect();
         let name = Text::of(&free_name(&taken, &name));
         self.items.push(Held {
@@ -342,7 +342,7 @@ impl State {
             looked: false,
             tile: false,
             round: 0,
-            pass: pass::State::new(pass::Kind::Vault),
+            pass: pass::State::new(pass::Kind::Vault, pass::Where::BootImport),
         }
     }
 
@@ -378,6 +378,13 @@ impl State {
     /// The vault the sheet offers: the first of those the import brought still locked.
     pub(crate) fn offered(&self) -> Option<&Text> {
         self.import.as_ref()?.unlocking.as_ref()?.first()
+    }
+
+    /// Whether the passphrase step is the one drawn: a vault is offered and no picture's code
+    /// waits for Load or Leave. Keys typed on the page are its passphrase's then.
+    #[must_use]
+    pub fn passphrase_up(&self) -> bool {
+        self.asks.is_empty() && self.offered().is_some()
     }
 
     /// Whether an import waits, in any step.

@@ -28,6 +28,7 @@ mod review;
 mod spend;
 mod state;
 mod table;
+mod txid;
 mod update;
 mod warnings;
 mod words;
@@ -37,6 +38,8 @@ mod work;
 mod nonce_tests;
 #[cfg(test)]
 mod outbox_tests;
+#[cfg(test)]
+mod previous_tests;
 #[cfg(test)]
 mod register_tests;
 #[cfg(test)]
@@ -63,6 +66,7 @@ pub use review::{Stop, review_stop, sign_is_stopped};
 pub use spend::{Signing, Spending, Written};
 pub use state::{Spend, State};
 pub use table::{InRow, OutRow, Table, Whose};
+pub use txid::TxidSays;
 pub use update::{Answer, Refusal};
 pub use warnings::warning_words;
 pub use words::shape_line;

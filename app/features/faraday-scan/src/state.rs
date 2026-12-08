@@ -80,6 +80,9 @@ impl State {
 /// A lock drops the scan whole, before anything waits on a seal (`main`'s `scan_drop_at_lock`):
 /// the part's state, the ask and the stream.
 impl AtLock for State {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         self.part.holds()
     }

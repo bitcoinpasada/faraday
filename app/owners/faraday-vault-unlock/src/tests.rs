@@ -423,6 +423,7 @@ fn a_stick_arriving_empties_the_passphrase() {
     let stick = TestView::device()
         .with_selftest_passed()
         .with_sticks(vec![a_stick()]);
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = seen(VaultUnlock::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),

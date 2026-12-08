@@ -7,13 +7,17 @@
 //! the receive address asked for and the message written. While the owner signs, every press
 //! is refused: the flow's own by `refuses` (rule A26), Back and Cancel by the runner.
 
-use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
+use faraday_kernel::session::{
+    Consent, MessageAt, MessageRefusal, Placed, PutOutboxBeside, SignMessage, WaitingItem,
+    WalletView,
+};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
-    Public, ScanFor, StepFlow, Steps, View, WalletId,
+    AtLock, Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FlowFx, FlowMsg, Message, Notice,
+    Onward, Public, ScanFor, StepFlow, Steps, View, WalletId,
 };
 use faraday_port::Text;
-use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
+use faraday_port::bytes::Bytes;
+use faraday_psbt::message::{Error, Format as Standard, Signed, signed_text, verify};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Rules;
 use faraday_text_field::visible::{first_line, visible};
@@ -205,6 +209,16 @@ pub struct SignFlow {
     format: Format,
     #[lock(public)]
     problem: Option<SignRefusal>,
+    /// The signed message's file, under the name the Outbox gave it, once the session placed it.
+    #[lock(public)]
+    file: Option<Text>,
+    /// The session refused the file (the message reads as a secret): the take-away holds neither
+    /// the file nor the code.
+    #[lock(public)]
+    file_refused: bool,
+    /// The take-away's Write was pressed for the file: once it leaves the Outbox it is written.
+    #[lock(public)]
+    wrote: bool,
 }
 
 /// The flow's own messages.
@@ -232,6 +246,13 @@ pub enum SignOwn {
     /// The session owner's answer to the signing, its refusal worded here.
     /// It carries the ticket of the ask it answers.
     Signed(u32, Result<Signature, SignRefusal>),
+    /// The session's answer to the put of the signed message's file, for the ticket that asked:
+    /// the name the Outbox gave it, or none where it refused the file.
+    Placed(u32, Option<Text>),
+    /// The take-away's Write to the stick.
+    Write,
+    /// The take-away's Show as QR.
+    Qr,
     /// Scan the message.
     Scan,
     /// A format picked: moves on.
@@ -369,6 +390,9 @@ impl SignFlow {
             shown: SecretText::new(),
             format: Format::Bip322,
             problem: None,
+            file: None,
+            file_refused: false,
+            wrote: false,
         }
     }
 
@@ -393,6 +417,9 @@ impl SignFlow {
         self.done[SignStep::Signature.index()] = false;
         self.problem = None;
         self.signed = None;
+        self.file = None;
+        self.file_refused = false;
+        self.wrote = false;
         self.signing = false;
         self.ticket = self.ticket.wrapping_add(1);
     }
@@ -419,6 +446,9 @@ impl SignFlow {
         self.signing = true;
         self.problem = None;
         self.signed = None;
+        self.file = None;
+        self.file_refused = false;
+        self.wrote = false;
         self.ticket = self.ticket.wrapping_add(1);
         FlowFx::<SignFlow>::none().change(
             SignMessage {
@@ -459,16 +489,22 @@ impl SignFlow {
         }
         let network = cx.view.session.keys().network();
         if let Ok(address) = w.policy.address_at(cx.compute, network, false, self.index) {
-            self.address = Text::of(&address.to_string());
+            self.address = faraday_text::text!("{}", address);
         }
     }
 
     /// The session owner's answer: a signature is shown only once it verifies for the address it
     /// was asked for and the message. Costs a verification.
-    fn signed(&mut self, ticket: u32, answer: Result<Signature, SignRefusal>, cx: &Ctx<'_>) {
+    fn signed(
+        &mut self,
+        ticket: u32,
+        answer: Result<Signature, SignRefusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<SignFlow> {
+        let none = FlowFx::<SignFlow>::none();
         // Only the live ask's answer: a change or a later ask took another ticket.
         if !self.signing || ticket != self.ticket {
-            return;
+            return none;
         }
         self.signing = false;
         match answer {
@@ -476,11 +512,46 @@ impl SignFlow {
             Ok(made) => match self.verified(&made, cx) {
                 Ok(()) => {
                     self.problem = None;
+                    let put = self.put_file(&made);
                     self.signed = Some(made);
+                    return put;
                 }
                 Err(why) => self.problem = Some(why),
             },
         }
+        none
+    }
+
+    /// The signed message as a file in the Outbox, put beside any file of its name: the file the
+    /// take-away holds. The session refuses it where the message reads as a secret.
+    fn put_file(&self, made: &Signature) -> FlowFx<SignFlow> {
+        let tail = made.address.len().saturating_sub(6);
+        let text = signed_text(
+            made.address.as_str(),
+            made.signature.as_str(),
+            self.field.secret().as_str(),
+        );
+        FlowFx::<SignFlow>::none().change(
+            PutOutboxBeside {
+                name: faraday_text::text!("message-{}.txt", &made.address.as_str()[tail..]),
+                bytes: Bytes::new(text.as_str().as_bytes().to_vec()),
+                secret: Consent::none(),
+            },
+            self.ticket,
+            |ticket, done: Result<Placed, faraday_keys::Refusal>| {
+                FlowMsg::Own(SignOwn::Placed(ticket, done.ok().map(|p| p.name)))
+            },
+        )
+    }
+
+    /// The signed message's text, which the file holds and the code carries.
+    fn signed_message(&self) -> Option<Text> {
+        let made = self.signed.as_ref()?;
+        Some(signed_text(
+            made.address.as_str(),
+            made.signature.as_str(),
+            self.field.secret().as_str(),
+        ))
     }
 
     /// Whether `made` is for the receive address asked for and verifies for the message.
@@ -563,6 +634,24 @@ impl SignFlow {
     }
 
     /// The last refusal the flow shows.
+    pub fn file(&self) -> Option<&Text> {
+        self.file.as_ref()
+    }
+
+    /// Whether the session refused the signed message's file.
+    #[must_use]
+    pub fn file_refused(&self) -> bool {
+        self.file_refused
+    }
+
+    /// Whether the take-away's Write was pressed for the file.
+    #[must_use]
+    pub fn wrote(&self) -> bool {
+        self.wrote
+    }
+
+    /// What refused the last ask, if anything.
+    #[must_use]
     pub fn problem(&self) -> Option<SignRefusal> {
         self.problem
     }
@@ -710,7 +799,29 @@ impl StepFlow for SignFlow {
             // Only the Text card shows the field: a key on another card is not the message's.
             SignOwn::Field(_) if self.at != SignStep::Text => return none,
             SignOwn::Field(m) => return self.typed(m, cx),
-            SignOwn::Signed(ticket, answer) => self.signed(ticket, answer, cx),
+            SignOwn::Signed(ticket, answer) => return self.signed(ticket, answer, cx),
+            SignOwn::Placed(ticket, name) => {
+                if self.signed.is_some() && ticket == self.ticket {
+                    self.file_refused = name.is_none();
+                    self.file = name;
+                }
+            }
+            SignOwn::Write => {
+                let Some(name) = self.file.as_ref().map(Text::duplicate) else {
+                    return none;
+                };
+                self.wrote = true;
+                return none.out(Out::Write(name));
+            }
+            SignOwn::Qr => {
+                if self.file_refused {
+                    return none;
+                }
+                let Some(text) = self.signed_message() else {
+                    return none;
+                };
+                return none.out(Out::Code(CodeOf::Message, text));
+            }
             SignOwn::Scan => return none.out(Out::Scan(ScanFor::Message)),
             SignOwn::Format(format) => {
                 self.format = format;
@@ -775,6 +886,9 @@ impl StepFlow for SignFlow {
             | SignOwn::Message(_)
             | SignOwn::Field(_)
             | SignOwn::Signed(..)
+            | SignOwn::Placed(..)
+            | SignOwn::Write
+            | SignOwn::Qr
             | SignOwn::Scan
             | SignOwn::Another => None,
         }

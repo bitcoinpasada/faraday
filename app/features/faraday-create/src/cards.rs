@@ -26,6 +26,7 @@ impl MakeWallet {
             MakingMsg::Press(p) => match p {
                 MakingPress::Words(_)
                 | MakingPress::Way(_)
+                | MakingPress::Member(_)
                 | MakingPress::Roll(_)
                 | MakingPress::Flip(_)
                 | MakingPress::DieFlip(_)

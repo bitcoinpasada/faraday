@@ -85,7 +85,7 @@ pub(crate) fn free_among(taken: &[&str], name: &str) -> Text {
     };
     let mut n: u32 = 2;
     loop {
-        let beside = format!("{stem}-{n}{ext}");
+        let beside = format!("{stem}-{n}{ext}"); // public text: a label, a file name and the public descriptor
         if !is_taken(&beside) {
             return Text::of(&beside);
         }
@@ -218,13 +218,6 @@ impl Exports {
             AtLock::hide(&mut p.pass);
         }
     }
-
-    /// A stick is in the way: what was typed is emptied.
-    pub(crate) fn stick_arrived(&mut self, cx: &Ctx<'_>) {
-        if let Some(p) = self.prompt.as_mut() {
-            let _ = faraday_pass_field::update(&mut p.pass, faraday_pass_field::Msg::Clear, cx);
-        }
-    }
 }
 
 impl AtLock for Exports {
@@ -243,6 +236,12 @@ impl AtLock for Exports {
 
     fn hide(&mut self) {
         Exports::hide(self);
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(p) = self.prompt.as_mut() {
+            AtLock::stick_arrived(&mut p.pass);
+        }
     }
 
     fn at_lock(&mut self) {
@@ -300,7 +299,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
         vault,
         record,
         step: Step::Seal,
-        pass: PassField::pair(Kind::Kdbx),
+        pass: PassField::pair(Kind::Kdbx, faraday_pass_field::Where::Export),
         error: None,
     });
 }
@@ -494,7 +493,7 @@ pub(crate) fn made(state: &mut State, ticket: u32, made: ExportMade) -> Effects<
                 .filter(|p| matches!(p.step, Step::Seal))
             {
                 p.step = Step::Check(Zeroizing::new(file.clone()));
-                p.pass = PassField::new(Kind::Kdbx);
+                p.pass = PassField::new(Kind::Kdbx, faraday_pass_field::Where::Export);
                 p.error = None;
             }
             let ticket = state.export.begin(Stage::Put(name.clone()));

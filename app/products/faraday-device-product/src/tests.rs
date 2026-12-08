@@ -31,6 +31,7 @@ mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod electrum_offer;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
@@ -40,8 +41,12 @@ mod gpg_restore;
 mod guide_beside;
 mod held;
 mod invoice_no_paste;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod key_mix;
 mod krux_reads;
 mod lightning_out;
+mod lightning_pick;
 mod lock_truth;
 mod new_vault;
 mod nonce_page;
@@ -52,10 +57,16 @@ mod restore_slot;
 mod rotation_turns;
 mod signer_check;
 mod silent;
+mod spend_review;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
+mod stick_name;
+#[cfg(test)]
+mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
 
@@ -5033,7 +5044,7 @@ fn a_press_on_the_search_words_puts_the_caret_where_it_landed() {
     assert!(run.texts().iter().any(|t| t == "xwzv"), "{:?}", run.texts());
 }
 
-/// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word.
+/// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word (the pane where the window holds one, else the sheet).
 /// Regression: A result is drawn but its press is answered by the page, which answers none.
 /// Owner: app
 #[test]
@@ -5057,7 +5068,18 @@ fn pressing_a_result_opens_what_it_names() {
         match want {
             0 => assert_ne!(run.page(), before, "the tool's page opens"),
             1 => assert_eq!(run.page().0, "settings.Settings"),
-            _ => assert_eq!(run.sheets(), 1, "the guide opens as a sheet"),
+            _ => {
+                // On this window the guide's place is the pane, so no sheet stands over the page.
+                let pane = run.runtime.hits().iter().any(|h| {
+                    matches!(
+                        &h.press,
+                        Press::App(AppPress::Device(faraday_device::Press::Guide(
+                            faraday_guide_sheet::Press::Close
+                        )))
+                    )
+                });
+                assert!(pane || run.sheets() == 1, "the guide opens");
+            }
         }
     }
 }

@@ -33,6 +33,9 @@ pub struct Line {
     pub holds: Text,
     /// The most exposed of its things.
     pub tag: Option<Tag>,
+    /// The place also holds a public file, so the tag is not the whole of what it holds: the
+    /// row names public beside it rather than call the file by the place's tag.
+    pub public_too: bool,
     /// What this device saw of it.
     pub state: Text,
     /// How the state reads.
@@ -210,6 +213,7 @@ pub fn record_lines(
                     Text::joined(&s.holds, ", ")
                 },
                 tag: Some(s.tag),
+                public_too: !s.files.is_empty() && !matches!(s.tag, Tag::Public | Tag::PublicText),
                 state,
                 tone,
                 at: Some(s.at),
@@ -225,6 +229,7 @@ pub fn no_plan_kept_lines() -> Vec<Line> {
         place: Text::of(EN.backups_plan),
         holds: Text::default(),
         tag: None,
+        public_too: false,
         state: Text::of(EN.backups_plan_not_kept),
         tone: Tone::Dim,
         at: None,

@@ -90,7 +90,7 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
             Shown::made(Text::fill(
                 s.session_files_count,
                 &[
-                    &to_write.to_string(),
+                    &faraday_text::text!("{}", to_write),
                     noun,
                     s.medium_to_write_to_the_stick_inline,
                 ],
@@ -119,7 +119,10 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
         rows.push(plain(
             Icon::Shield,
             Shown::plain(s.home_ways_backups),
-            Shown::made(Text::fill(s.home_ways_not_backed, &[&unbacked.to_string()])),
+            Shown::made(Text::fill(
+                s.home_ways_not_backed,
+                &[&faraday_text::text!("{}", unbacked)],
+            )),
             Press::Backups,
         ));
     }
@@ -240,28 +243,7 @@ fn key_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>>
 /// A key's line: its name where it differs from its fingerprint, a passphrase mark and the
 /// wallet that uses it ("No wallet uses it" otherwise).
 fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
-    let s = show.strings();
-    let fp = faraday_organisms::fp_text(k.fingerprint.0);
-    let mut line = Text::new();
-    if !k.label.is_empty() && !k.label.eq_ignore_ascii_case(&fp) {
-        line.push_str(&k.label);
-        line.push_str(" \u{b7} ");
-    }
-    if k.has_passphrase {
-        line.push_str(s.home_key_passphrase);
-        line.push_str(" \u{b7} ");
-    }
-    let user = state.wallets.views().iter().find(|w| {
-        w.policy
-            .keys()
-            .iter()
-            .any(|key| key.fingerprint() == Some(k.fingerprint))
-    });
-    match user {
-        Some(w) => line.push_str(&Text::fill(s.home_key_used_by, &[named(w, show).as_str()])),
-        None => line.push_str(s.home_card_no_wallet_uses_it),
-    }
-    line
+    faraday_present::pick::key_line(k, state.wallets.views(), show.strings())
 }
 
 /// The tools a key's details offer, each opening with the key picked, in the order of
@@ -322,11 +304,7 @@ pub fn details<'s>(
 
 /// A wallet's name: the one it was given, else the default.
 fn named<'s>(w: &'s WalletView, show: &Show<'s>) -> Text {
-    if w.name.is_empty() {
-        Text::of(show.strings().wallet_default_name)
-    } else {
-        Text::of(w.name.as_str())
-    }
+    faraday_present::pick::wallet_name(w, show.strings())
 }
 
 /// Wallets: every wallet held, in the order they came. A wallet that needs something the
@@ -528,6 +506,6 @@ fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
     };
     Some(Text::fill(
         s.session_files_count,
-        &[&n.to_string(), noun, where_],
+        &[&faraday_text::text!("{}", n), noun, where_],
     ))
 }

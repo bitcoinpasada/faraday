@@ -123,18 +123,18 @@ fn name_of_file(file: &str) -> Text {
         Some(i) if i > 0 => &file[..i],
         _ => file,
     };
-    let words: Vec<String> = stem
+    let words: Vec<String> = stem // public text: a file name
         .strip_suffix("-wallet")
         .unwrap_or(stem)
         .split(['-', '_'])
         .map(|w| {
             let mut c = w.chars();
             c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str()) // public text: a file name
                 .unwrap_or_default()
         })
         .collect();
-    Text::of(&words.join(" "))
+    Text::of(&words.join(" ")) // public text: a file name
 }
 
 /// What the session's refusal of the wallet is shown as: a wallet of several keys waits for the
@@ -508,14 +508,8 @@ impl StepFlow for CoreImport {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            // A stick arriving: the passphrase field loses what was typed.
-            Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
-                if cx.view.facts.stick_in() {
-                    let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
-                }
-            }
             Notice::Left
             | Notice::Hide
             | Notice::Facts(_)

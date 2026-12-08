@@ -1145,41 +1145,58 @@ pub enum PickKind {
 }
 
 /// One row of a pick: a Material single-choice list row, the chosen one in the secondary
-/// container. A dimmed row stays, keeps its reason as its line and takes no press.
+/// container. Built by the presentation kernel's fill alone (`disallowed-methods`, 04 V32). A row
+/// the pick refuses is `Offered::No`: it stays, dimmed, its reason as its line, and takes no
+/// press; one the gate refuses is `Refused` and its press is answered with its note (04 V11).
 pub struct PickRow<'s, A> {
-    /// The row's icon.
-    pub icon: Icon,
-    /// The head line.
-    pub head: Shown<'s>,
-    /// The second line; the reason when the row is dimmed.
-    pub line: Shown<'s>,
-    /// Whether the row is a radio, a checkbox, a way in or an opener.
-    pub kind: PickKind,
-    /// Whether dimmed.
-    pub dimmed: bool,
-    /// The second line is drawn in the error role.
-    pub error: bool,
-    /// What a press sends.
-    pub press: A,
+    icon: Icon,
+    head: Shown<'s>,
+    line: Shown<'s>,
+    kind: PickKind,
+    offered: Offered<A>,
 }
 
-/// A group of pick rows under its heading.
-pub struct PickGroup<'s, A> {
-    /// The head line.
-    pub head: Shown<'s>,
-    /// The rows of the group.
-    pub rows: Vec<PickRow<'s, A>>,
-}
-
-fn pick_line_role(error: bool, on: bool, dimmed: bool) -> Paint {
-    if dimmed {
-        return Role::OnSurface.at(DISABLED_CONTENT);
+impl<'s, A> PickRow<'s, A> {
+    /// A row: its icon, head and second line, what it is for and what a press on it does.
+    #[must_use]
+    pub fn new(
+        icon: Icon,
+        head: Shown<'s>,
+        line: Shown<'s>,
+        kind: PickKind,
+        offered: Offered<A>,
+    ) -> Self {
+        PickRow {
+            icon,
+            head,
+            line,
+            kind,
+            offered,
+        }
     }
-    match (error, on) {
-        (true, true) => Role::OnErrorContainer.paint(),
-        (true, false) => Role::Error.paint(),
-        (_, true) => Role::OnSecondaryContainer.paint(),
-        _ => Role::OnSurfaceVariant.paint(),
+}
+
+/// A group of pick rows under its heading. Built by the fill alone (04 V32).
+pub struct PickGroup<'s, A> {
+    head: Shown<'s>,
+    rows: Vec<PickRow<'s, A>>,
+}
+
+impl<'s, A> PickGroup<'s, A> {
+    /// The rows under their heading.
+    #[must_use]
+    pub fn new(head: Shown<'s>, rows: Vec<PickRow<'s, A>>) -> Self {
+        PickGroup { head, rows }
+    }
+}
+
+fn pick_line_role(on: bool, dimmed: bool) -> Paint {
+    if dimmed {
+        Role::OnSurface.at(DISABLED_CONTENT)
+    } else if on {
+        Role::OnSecondaryContainer.paint()
+    } else {
+        Role::OnSurfaceVariant.paint()
     }
 }
 
@@ -1199,13 +1216,20 @@ pub fn draw_pick<A: Pressed>(
         });
         cy += h;
         for r in &g.rows {
-            cy += pick_row(ui, (x, cy, w), r) + GAP_SMALL;
+            cy += ui.offered(&r.offered, |ui, press, dimmed| {
+                pick_row(ui, (x, cy, w), r, (press, dimmed))
+            }) + GAP_SMALL;
         }
     }
     cy - y
 }
 
-fn pick_row<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32), r: &PickRow<'_, A>) -> f32 {
+fn pick_row<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    r: &PickRow<'_, A>,
+    (press, dimmed): (Option<A>, bool),
+) -> f32 {
     let two = !r.line.as_str().is_empty();
     let radio = if matches!(r.kind, PickKind::Pick { .. } | PickKind::Tick { .. }) {
         ICON_GLYPH_BUTTON + GAP
@@ -1238,7 +1262,7 @@ fn pick_row<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32), r: &Pick
         PickKind::Pick { chosen: true } | PickKind::Tick { ticked: true }
     );
     let ink = |role: Role| -> Paint {
-        if r.dimmed {
+        if dimmed {
             Role::OnSurface.at(DISABLED_CONTENT)
         } else if on {
             Role::OnSecondaryContainer.paint()
@@ -1264,7 +1288,7 @@ fn pick_row<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32), r: &Pick
         tx += ICON_GLYPH_BUTTON + GAP;
     }
     if let PickKind::Tick { ticked } = r.kind {
-        ui.checkbox(tx, y + (h - ICON_GLYPH_BUTTON) / 2.0, ticked, !r.dimmed);
+        ui.checkbox(tx, y + (h - ICON_GLYPH_BUTTON) / 2.0, ticked, !dimmed);
         tx += ICON_GLYPH_BUTTON + GAP;
     }
     ui.icon(
@@ -1284,14 +1308,14 @@ fn pick_row<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32), r: &Pick
         ui.draw_wrapped((tx, top), ink(Role::OnSurface), &head_laid);
     });
     if let Some(laid) = &line_laid {
-        let tone = pick_line_role(r.error, on, r.dimmed);
+        let tone = pick_line_role(on, dimmed);
         ui.showing(&r.line, |ui| {
             ui.draw_wrapped((tx, top + head_laid.h), tone, laid);
         });
     }
-    // A dimmed row takes no press: nothing is registered for it.
-    if !r.dimmed {
-        ui.press_box(x, y, w, h, r.press.clone());
+    // A row not offered takes no press: nothing is registered for it.
+    if let Some(press) = press {
+        ui.press_box(x, y, w, h, press);
     }
     h
 }
@@ -1521,32 +1545,40 @@ mod tests {
         assert_eq!(hits(Offered::No), vec![9]);
     }
 
-    /// Invariant: The pane in a page's mode needs the height it draws groups in, and a dimmed pick row takes no press while the others do.
-    /// Regression: A pair levelled to a shorter side than the pane needs, or a row the step cannot take that still answers a press.
+    /// Invariant: A pick row takes its press by what is offered: one offered or refused by the gate takes it (the refusal is answered with its note), one the pick refuses takes none.
+    /// Regression: A row the step cannot take that still answers a press, or a row the gate refuses that swallows the press so no note says why.
     /// Owner: kit
     #[test]
-    fn a_dimmed_pick_row_takes_no_press() {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V32: the test builds the rows the presentation kernel's fill builds"
+    )]
+    fn a_pick_row_takes_its_press_by_what_is_offered() {
         let mut c = canvas(160);
-        let pick = |head: &'static str, dimmed: bool, n: u8| PickRow {
-            icon: Icon::Keys,
-            head: Shown::plain(head),
-            line: Shown::plain(if dimmed { "Not for this" } else { "" }),
-            kind: PickKind::Pick { chosen: false },
-            dimmed,
-            error: false,
-            press: P(n),
+        let pick = |head: &'static str, offered: Offered<P>| {
+            PickRow::new(
+                Icon::Keys,
+                Shown::plain(head),
+                Shown::plain(""),
+                PickKind::Pick { chosen: false },
+                offered,
+            )
         };
         let mut used = 0.0;
         let out = frame(&mut c, &at_rest(None), |ui| {
-            let g = PickGroup {
-                head: Shown::plain("Keys"),
-                rows: vec![pick("Savings", false, 1), pick("Old", true, 2)],
-            };
+            let g = PickGroup::new(
+                Shown::plain("Keys"),
+                vec![
+                    pick("Savings", Offered::Yes(P(1))),
+                    pick("Old", Offered::No),
+                    pick("Held", Offered::Refused(P(3), faraday_atoms::Drawn::Dimmed)),
+                ],
+            );
             used = draw_pick(ui, (0.0, 0.0, 400.0), &[g]);
         });
         assert!(used > 0.0);
         let pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-        assert_eq!(pressed, vec![1]);
+        assert_eq!(pressed, vec![1, 3]);
     }
 
     /// Invariant: The pane in a page's mode takes at least the height of its heading and its rows, more as groups are added.

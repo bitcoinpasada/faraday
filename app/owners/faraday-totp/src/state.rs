@@ -80,6 +80,9 @@ impl Held {
 }
 
 impl AtLock for Held {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -118,6 +121,9 @@ pub struct Place {
 }
 
 impl AtLock for Place {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }
@@ -154,12 +160,14 @@ impl State {
     /// The rows the search leaves, by place in the list: those whose public title holds the query
     /// (live, case-insensitive); every row for an empty query.
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let want = self.place.query.as_str().to_lowercase();
+        let want = faraday_text::Text::lowercase(self.place.query.as_str());
         self.held
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| want.is_empty() || r.title.as_str().to_lowercase().contains(&want))
+            .filter(|(_, r)| {
+                want.is_empty() || faraday_text::Text::lowercase(r.title.as_str()).contains(&*want)
+            })
             .map(|(i, _)| i)
             .collect()
     }

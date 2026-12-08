@@ -138,7 +138,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     Some(Asker::Gpg) => {
                         Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
                     }
-                    Some(Asker::Contents) | None => Effects::none(),
+                    Some(Asker::Contents | Asker::ContentsPart) | None => Effects::none(),
                 }
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
@@ -153,6 +153,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Some((Asker::Gpg, inner)) => {
                     Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Cleared(inner)), cx)
                 }
+                Some((Asker::ContentsPart, inner)) => Vaults::update(
+                    state,
+                    Msg::Contents(faraday_vault_contents::Msg::Answered(
+                        faraday_kernel::reveal::Answer::cleared(inner),
+                    )),
+                    cx,
+                ),
                 None => Effects::none(),
             },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
@@ -1023,7 +1030,8 @@ fn save_plan(
     }
     let mut made = Vec::new();
     for &v in &targets {
-        let extras: Vec<String> = plan::extras_of(
+        #[rustfmt::skip]
+        let extras: Vec<String> = plan::extras_of( // public text: places' labels
             &state.open.store,
             c,
             v,
@@ -1032,7 +1040,7 @@ fn save_plan(
             &save.answers,
         )
         .iter()
-        .map(|t| String::from(&**t))
+        .map(|t| String::from(&**t)) // public text: vault and place names
         .collect();
         let src = PlanSource {
             wallet_text: &save.wallet_text,
@@ -1313,6 +1321,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
     match out {
         // The device check is asked with the composite's own gate; no answer, no secret.
         faraday_vault_contents::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Contents, gate)),
+        faraday_vault_contents::Out::RevealPart(gate) => {
+            Route::To(Msg::Asked(Asker::ContentsPart, gate))
+        }
         // The store is this composite's: the edit is made here and the page told.
         faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
         faraday_vault_contents::Out::KeyFile(ticket, id, edit) => {

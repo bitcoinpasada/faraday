@@ -226,6 +226,53 @@ fn the_fee_hold_says_the_fee_and_its_cases_and_goes_once_held() {
     assert!(!held.iter().any(|(_, t)| t == EN.step_review_hold_first));
 }
 
+/// Invariant: Review over a fee a hold accepts, of a transaction that sends nothing, draws the fee and its rate and leaves out the share it cannot work out, never a blank or a zero share, and Sign is held until the hold is made.
+/// Regression: The hold's facts read "… sat/vB · % of what it sends" with the share blank when every output was 0 sat.
+/// Owner: app
+#[test]
+fn the_fee_hold_of_a_transaction_that_sends_nothing_leaves_the_share_out() {
+    use faraday_bip::bitcoin::{Amount, TxOut, opcodes::all::OP_RETURN, script};
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        let nothing = TxOut {
+            value: Amount::ZERO,
+            script_pubkey: script::Builder::new().push_opcode(OP_RETURN).into_script(),
+        };
+        p.unsigned_tx.output = vec![nothing.clone(), nothing];
+        p.outputs = vec![Default::default(), Default::default()];
+    });
+    let s = at_review(&tv, bytes.clone());
+    let facts = {
+        let i = &s.open().expect("opened").work.inspection;
+        assert_eq!(i.fee_share_pct(), None, "nothing is sent");
+        Text::fill(
+            EN.step_fee_hold_facts_unshared,
+            &[
+                faraday_organisms::thousands(i.fee.to_sat()).as_str(),
+                &format!("{:.1}", i.fee_rate_sat_vb.expect("a rate")),
+            ],
+        )
+    };
+    let lines = drawn_lines(&s, &tv);
+    assert!(
+        lines
+            .iter()
+            .any(|(k, t)| *k == "lost" && t == facts.as_str()),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|(_, t)| t.contains('%')), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|(k, t)| *k == "hold" && t == EN.step_fee_hold)
+    );
+    let mut s = reviewed(&tv, bytes);
+    assert!(signings(press(&mut s, &tv, Press::SignHere)).is_empty());
+    assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
+}
+
 /// What the card says after the session refused with `why`, the round given back or not.
 fn refused(
     why: impl FnOnce(faraday_bip::keys::Fingerprint) -> SignRefusal,

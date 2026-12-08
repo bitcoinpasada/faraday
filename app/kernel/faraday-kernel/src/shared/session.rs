@@ -167,7 +167,10 @@ pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
 pub fn shape(policy: &WalletPolicy, s: &Strings) -> Text {
     let (m, n) = quorum(policy);
     if n > 1 || policy.keys().len() > 1 {
-        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()])
+        Text::fill(
+            s.sidebar_count,
+            &[&faraday_text::text!("{}", m), &faraday_text::text!("{}", n)],
+        )
     } else {
         Text::of(s.sidebar_single_key)
     }
@@ -215,17 +218,17 @@ pub fn kind_line(policy: &WalletPolicy, s: &Strings) -> Text {
 /// fingerprints, and " · #" and the checksum where the wallet did not come from a record.
 #[must_use]
 pub fn descriptor_summary(w: &WalletView, s: &Strings) -> Text {
-    let fps: Vec<String> = w
+    let fps: Vec<String> = w // public text: fingerprints and kind lines
         .policy
         .keys()
         .iter()
         .filter_map(|k| k.fingerprint())
-        .map(|fp| faraday_keys::identity::fp_text(fp).as_str().to_owned())
+        .map(|fp| faraday_keys::identity::fp_text(fp).as_str().to_owned()) // public text: fingerprints and kind lines
         .collect();
-    let mut line = kind_line(&w.policy, s).as_str().to_owned();
+    let mut line = kind_line(&w.policy, s).as_str().to_owned(); // public text: fingerprints and kind lines
     if !fps.is_empty() {
         line.push_str(" · ");
-        line.push_str(&fps.join(", "));
+        line.push_str(&fps.join(", ")); // public text: fingerprints and kind lines
     }
     if !matches!(w.source, WalletSource::Vault(_)) {
         line.push_str(" · #");
@@ -1116,6 +1119,9 @@ pub enum OwnSource {
 
 /// A lock puts the source back on the first one listed.
 impl crate::AtLock for OwnSource {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::Holds {
         crate::Holds::NONE
     }

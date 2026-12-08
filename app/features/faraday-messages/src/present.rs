@@ -2,7 +2,10 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
+use faraday_present::{
+    ChoiceLine, FlowPress, Present, ShowFlow, Take, TakeCode, TakeFile, TakeState, TakeWrite,
+    WriteState,
+};
 use faraday_strings::Strings;
 
 use crate::{
@@ -48,7 +51,7 @@ impl Worded for SignRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         let named = |line: &str, fp: &[u8; 4]| {
-            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect();
+            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect(); // public text: a fingerprint
             Line::Filled(Text::fill(line, &[&Text::of(&hex)]))
         };
         Line::Fixed(match self {
@@ -333,6 +336,81 @@ impl ShowFlow for SignFlow {
                 Line::Filled(Text::formatted(format_args!("\"{}\"", first.as_str())))
             }
             SignAnswer::Format(f) => Line::Fixed(format_name(*f, s)),
+        })
+    }
+
+    fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, SignOf>> {
+        if self.at() != SignStep::Signature || self.signature().is_none() || self.file_refused() {
+            return None;
+        }
+        let s = show.strings();
+        let card = view.facts.medium == faraday_port::values::Medium::SdCard;
+        let (noun, a) = if card {
+            (
+                s.medium_card_or_stick_inline,
+                s.medium_a_card_or_stick_inline,
+            )
+        } else {
+            (s.medium_stick_inline, s.medium_a_stick_inline)
+        };
+        let stick = !view.facts.sticks.listed.is_empty();
+        // The file stands in the Outbox until the visit has written it and the session let it go.
+        let waits = self
+            .file()
+            .is_some_and(|name| view.session.outbox().iter().any(|f| f.name == *name));
+        let (file, state) = match (self.file(), waits) {
+            (Some(name), true) => {
+                let tag = match (stick, self.wrote()) {
+                    (false, _) => Shown::made(Text::fill(s.files_waiting_medium, &[a])),
+                    (true, _) => Shown::plain(""),
+                };
+                let state = match (stick, self.wrote()) {
+                    (true, false) => WriteState::Ready,
+                    (true, true) => WriteState::Writing,
+                    (false, _) => WriteState::Off,
+                };
+                (Some((name, TakeState::Waiting(tag))), state)
+            }
+            (Some(name), false) if self.wrote() => (
+                Some((
+                    name,
+                    TakeState::Written(Shown::plain(s.pull_line_written_checked)),
+                )),
+                WriteState::Written,
+            ),
+            _ => (None, WriteState::Off),
+        };
+        let label = match state {
+            WriteState::Written => s.pull_line_written_checked,
+            WriteState::Writing => s.take_away_writing,
+            WriteState::Ready | WriteState::Off => "",
+        };
+        let write = file.is_some().then(|| TakeWrite {
+            label: if label.is_empty() {
+                Shown::made(Text::fill(s.take_away_write, &[noun]))
+            } else {
+                Shown::plain(label)
+            },
+            state,
+            press: FlowPress::Own(SignPress::Write),
+        });
+        Some(Take {
+            head: Shown::plain(s.take_away_head),
+            files: file
+                .into_iter()
+                .map(|(name, state)| TakeFile {
+                    name: Shown::made(name.duplicate()),
+                    line: Shown::plain(s.message_signed_message),
+                    state,
+                })
+                .collect(),
+            codes: vec![TakeCode {
+                name: Shown::plain(s.message_signed_message),
+                line: Shown::plain(s.take_away_code),
+                tag: Shown::plain(s.show_as_qr),
+                offered: Offered::Yes(FlowPress::Own(SignPress::Qr)),
+            }],
+            write,
         })
     }
 

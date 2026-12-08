@@ -116,6 +116,9 @@ pub(crate) struct Stick {
 }
 
 impl AtLock for Stick {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -267,7 +270,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
             let mut lines = vec![public(
                 What::Descriptor,
                 Text::fill("{}-descriptor.txt", &[&stem]),
-                format!("{}\n", descriptor.as_str()).into_bytes(),
+                format!("{}\n", descriptor.as_str()).into_bytes(), // public text: a label, a file name and the public descriptor
                 true,
             )];
             if policy.silent().is_none() {
@@ -293,7 +296,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
                 let record = faraday_bip::bsms::DescriptorRecord {
                     policy: policy.clone(),
                     paths: vec![Text::of("/0/*"), Text::of("/1/*")],
-                    first_address: Text::of(&first.to_string()),
+                    first_address: faraday_text::text!("{}", first),
                     network: cx.view.mode.network,
                 };
                 lines.push(public(

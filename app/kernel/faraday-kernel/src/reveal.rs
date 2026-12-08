@@ -107,6 +107,9 @@ impl<K: Copy + Eq> Reveal<K> {
 }
 
 impl<K: Copy + Eq> AtLock for Reveal<K> {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(!self.open.is_empty())
     }

@@ -109,7 +109,6 @@ impl Feature for Seeds {
                 if cx.view.facts.stick_in()
                     && let Some(s) = state.read_mut().sheet.as_mut()
                 {
-                    let _ = pass::update(&mut s.pass, pass::Msg::Clear, cx);
                     // An add already out keeps its ticket: its answer still takes the key.
                     if !s.add_out {
                         s.cancel_job();

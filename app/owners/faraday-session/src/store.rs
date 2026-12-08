@@ -43,7 +43,7 @@ pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true
 
 impl CarryValue for HeldKeys {
     fn encode(&self) -> Bytes {
-        let mut out = String::from(VERSION);
+        let mut out = String::from(VERSION); // public text: the held keys' ids
         out.push('\n');
         for id in self.0.iter().take(MAX_HELD) {
             out.push_str(faraday_crypto::hex::encode_string(id).as_str());
@@ -433,9 +433,9 @@ impl Store {
         vaults: &faraday_keys::vault::OpenVaults,
     ) -> Result<faraday_bip::keys::Fingerprint, Refusal> {
         let words = |e: Text| Refusal::Words(e);
-        let codex = shares
-            .first()
-            .is_some_and(|s| s.as_str().trim().to_ascii_lowercase().starts_with("ms1"));
+        let codex = shares.first().is_some_and(|s| {
+            faraday_text::Text::ascii_lowercase(s.as_str().trim()).starts_with("ms1")
+        });
         if !codex {
             let mut parsed = Vec::with_capacity(shares.len());
             for share in shares {
@@ -588,6 +588,9 @@ fn only_with_words(passphrase: Option<&SecretText>) -> Result<(), Refusal> {
 }
 
 impl AtLock for Store {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: self.keys.holds_secret(),

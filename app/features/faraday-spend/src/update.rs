@@ -230,7 +230,9 @@ impl StepFlow for Spend {
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
+                Some(Refusal::NoSpend)
+            }
             // A spend the nonce check holds offers neither of its files (F227).
             Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
                 if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
@@ -275,6 +277,12 @@ impl Spend {
             Own::Press(Press::SignHere) => self.sign_here(cx),
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
             Own::Press(Press::TxToOutbox) => self.tx_out(cx),
+            Own::Press(Press::ToggleTable) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.table_shown = !o.work.table_shown;
+                }
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::RegisterOpen) => {
                 self.register_open(cx);
                 FlowFx::<Spend>::none()
@@ -292,6 +300,11 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            // Only a transaction that proves an input's output is kept; nothing of a part file.
+            Own::Previous { name, bytes } => {
+                self.merge(&name, &bytes, cx, true);
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::RegisterCancel) => {
                 self.register_cancel();
                 FlowFx::<Spend>::none()
@@ -374,7 +387,8 @@ impl Spend {
             .unwrap_or_default()
     }
 
-    /// Costs an inspection when the PSBT or the session changed: keeps the open spend in step.
+    /// Costs an inspection when the PSBT or the session changed, and three address derivations
+    /// when the spend's wallet changed: keeps the open spend in step.
     pub(crate) fn refresh(&mut self, cx: &Ctx<'_>) {
         let Some(o) = self.open.as_mut() else {
             return;
@@ -400,6 +414,16 @@ impl Spend {
             .wallet
             .and_then(|w| held.wallets().get(w))
             .map(|w| w.name.clone());
+        // Check's first addresses, worked out again only when the spend's wallet changes.
+        if o.work.addresses_of != o.work.spend.wallet_id {
+            o.work.addresses_of = o.work.spend.wallet_id;
+            o.work.addresses = o
+                .work
+                .wallet
+                .and_then(|w| held.policy(w))
+                .map(|policy| first_addresses(cx, policy))
+                .unwrap_or_default();
+        }
         o.work.held_keys = o
             .work
             .inspection
@@ -477,17 +501,28 @@ impl Spend {
 
     /// Whether the PSBT changed.
     fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
+        self.merge(name, bytes, cx, false)
+    }
+
+    /// A file merged into the spend: another device's PSBT, or (`previous`) a finished
+    /// transaction taken as the previous transaction of the inputs that spend it.
+    fn merge(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>, previous: bool) -> bool {
         let Some(o) = self.open.as_mut() else {
             return false;
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
         let mut changed = false;
-        match o
-            .work
-            .spend
-            .collect(cx, &held, bytes.expose(), name.as_str())
-        {
+        let merged = if previous {
+            o.work
+                .spend
+                .previous(cx, &held, bytes.expose(), name.as_str())
+        } else {
+            o.work
+                .spend
+                .collect(cx, &held, bytes.expose(), name.as_str())
+        };
+        match merged {
             Err(why) => {
                 o.work.spend = before;
                 o.work.error = Some(Problem::Refused(why));
@@ -696,4 +731,19 @@ fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<Text> {
         .chain(s.outbox())
         .find(|f| f.id == id)
         .map(|f| f.name.clone())
+}
+
+/// Costs three address derivations. A wallet's first addresses as Check lists them: receive 0/0
+/// and 0/1, then change 1/0 (`main`'s `step_addresses`). One that cannot be worked out ends the
+/// list.
+fn first_addresses(cx: &Ctx<'_>, policy: &faraday_bip::policy::WalletPolicy) -> Vec<Text> {
+    [(false, 0), (false, 1), (true, 0)]
+        .into_iter()
+        .map_while(|(change, index)| {
+            policy
+                .address_at(cx.compute, cx.view.mode.network, change, index)
+                .ok()
+                .map(|a| Text::of(&a.to_string()))
+        })
+        .collect()
 }

@@ -128,6 +128,7 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
                 CodeOf::Address => Text::of(EN.explore_address),
                 CodeOf::PublicKey => Text::of(EN.explore_public_key),
                 CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
+                CodeOf::Message => Text::of(EN.message_signed_message),
                 // "Savings · wallet descriptor": the wallet's name while the session holds it.
                 CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
                     || Text::of(EN.descriptor_row_descriptor),

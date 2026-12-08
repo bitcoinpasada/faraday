@@ -928,6 +928,43 @@ fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
     );
 }
 
+/// Invariant: With a vault open, Add to vault is offered for a wallet file without private keys and a words file, and never for a wallet file with private keys or one part of a split seed.
+/// Regression: Files offered Add to vault for a secret wallet file and a seed part, which the vault takes neither of, so the press did nothing and said nothing (main's Files offers, the items parked as carried).
+/// Owner: app
+#[test]
+fn add_to_vault_is_not_offered_for_a_secret_wallet_or_a_seed_part() {
+    struct Open(
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    );
+    impl faraday_kernel::vaults::Read for Open {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            Some(self.1)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let vaults = Open(store, id);
+    let adds = |kind| {
+        let view = TestView::device().with_inbox_file("f.txt", kind);
+        let mut ctx = view.ctx();
+        ctx.view.vaults = &vaults;
+        let file = &ctx.view.session.inbox()[0];
+        crate::offers::inbox(&ctx.view, file)
+            .iter()
+            .any(|o| matches!(o, Offer::AddToVault(_)))
+    };
+    assert!(adds(FileKind::Wallet), "the control: a vault is open");
+    assert!(adds(FileKind::Words));
+    assert!(!adds(FileKind::SecretWallet));
+    assert!(!adds(FileKind::SeedPart));
+}
+
 /// Invariant: Sign this message is offered for a text file only while a single-key wallet's key is loaded and not held for its backup.
 /// Regression: Sign this message was offered whenever any key was loaded, so a multisig wallet's key or a key still held opened a Sign flow with nothing to sign.
 /// Owner: app
@@ -2347,4 +2384,481 @@ fn a_file_the_boot_import_still_reads_has_no_rename_or_details() {
     let _ = send(&mut state, &view, Msg::StickVisit(menu("a.txt")));
     let fx = send(&mut state, &view, Msg::StickVisit(V::Press(P::Details)));
     assert!(!refused(&fx) && !fx.asks.is_empty());
+}
+
+/// The presses the sheets over the page draw, on the small panel.
+fn over_presses(state: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, s| {
+        let sheets = over(state, v, s);
+        hits_of((480, 640), |ui| {
+            for (_, sheet) in &sheets {
+                <Over<'_> as Drawn<Press>>::draw(sheet, ui);
+            }
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// The text the Files page draws on the small panel, its tabs among it.
+fn page_texts(state: &State, view: &TestView) -> Vec<String> {
+    view.showing(|v, s| {
+        let page = body(state, Page::Files, v, s);
+        faraday_app_test::texts_of((480, 640), |ui| <Body<'_> as Drawn<Press>>::draw(&page, ui))
+    })
+}
+
+/// Invariant: at the boot import's picture step, with another of its files still read, Load and Leave are drawn on a sheet over Files, In Faraday's tab reads "In Faraday" over the stick's own card, the file still read has its Rename, the popup's Rename and Enter, and its Details refused with "Being imported" and nothing asked, and a bare Enter with only that file's menu up is not refused.
+/// Regression: the picture step was drawn nowhere while the stick's card came back under a tab still headed "This session", and a bare Enter with only a stick file's menu up said "Being imported".
+/// Owner: app
+#[test]
+fn at_the_boot_imports_picture_step_its_sheet_is_drawn_and_a_file_still_read_keeps_its_name() {
+    use faraday_port::storage::{Codes, StorageAnswer, StorageAsk};
+    use faraday_port::{Answer, Ask};
+    use faraday_stick_visit::{Msg as V, Press as P};
+    let (mut state, view) = boot_listed(&[("a.png", 2000), ("b.txt", 3)]);
+    let menu = |name: &str| {
+        let place = u16::from(name == "b.txt");
+        V::Press(P::Menu(place, faraday_text::Text::of(name)))
+    };
+    // b.txt's Rename popup is up before the import reads it.
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Rename)));
+    let fx = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Go),
+    );
+    // a.png's codes are a text that also reads as a seed; b.txt's read is never answered.
+    let mut codes = None;
+    for ask in fx.asks {
+        let (request, reply) = faraday_app_test::asked(ask);
+        if let Ask::Storage(StorageAsk::ReadCodes { .. }) = request {
+            let found = Codes {
+                picture: faraday_port::bytes::Bytes::new(vec![0; 8]),
+                codes: vec![faraday_port::bytes::Bytes::new(
+                    b"abcdefghijklmnop".to_vec(),
+                )],
+            };
+            codes = Some(reply(Answer::Storage(StorageAnswer::Codes(Ok(found)))).0);
+        }
+    }
+    let Some(codes) = codes else {
+        panic!("a.png's codes were not asked for");
+    };
+    let _ = send(&mut state, &view, codes);
+    let drawn = over_presses(&state, &view);
+    for press in [
+        faraday_boot_import::Press::Load,
+        faraday_boot_import::Press::Leave,
+    ] {
+        assert!(drawn.contains(&Press::BootImport(press)));
+    }
+    let texts = page_texts(&state, &view);
+    assert!(texts.iter().any(|t| t == "In Faraday"), "{texts:?}");
+    assert!(!texts.iter().any(|t| t == "This session"), "{texts:?}");
+    for msg in [
+        Msg::Press(Press::StickVisit(P::RenameGo)),
+        Msg::Key(Key::Enter),
+    ] {
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty());
+    }
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Cancel)));
+    // Only the file's menu up: Enter renames nothing and says nothing.
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+    assert!(Files::refuses(&state, &Msg::Key(Key::Enter), &view.ctx().view).is_none());
+    for press in [P::Rename, P::Details] {
+        let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+        let msg = Msg::Press(Press::StickVisit(press));
+        assert!(matches!(
+            Files::refuses(&state, &msg, &view.ctx().view),
+            Some(crate::Refusal::BeingImported)
+        ));
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty());
+    }
+}
+
+/// Invariant: at the boot import's passphrase step the vault's sheet is drawn over Files with Unlock and Cancel, In Faraday's tab reads "In Faraday", and the keys typed on Files go into its field: the drawn Unlock asks the vault area with what was typed.
+/// Regression: the passphrase step was drawn nowhere and a key typed on Files went to the stick visit, so a vault the import brought could not be unlocked by the person.
+/// Owner: app
+#[test]
+fn at_the_boot_imports_passphrase_step_its_sheet_takes_the_keys_typed_on_files() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) =
+        imported_bytes(&[("a.kdbx", 400)], &["a.kdbx"], |_| vault_bytes());
+    let id = inbox(&view)[0];
+    let _ = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("a.kdbx", Arrival::Listed, "a.kdbx", id)],
+    );
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut thens = std::mem::take(&mut fx.thens);
+    while let Some(msg) = thens.pop() {
+        let _ = send(&mut state, &pulled, msg);
+    }
+    let drawn = over_presses(&state, &pulled);
+    let submit = Press::BootImport(faraday_boot_import::Press::Submit);
+    assert!(drawn.contains(&submit));
+    assert!(drawn.contains(&Press::BootImport(faraday_boot_import::Press::Cancel)));
+    let texts = page_texts(&state, &pulled);
+    assert!(!texts.iter().any(|t| t == "This session"), "{texts:?}");
+    for c in "pass".chars() {
+        let _ = pumped(&mut state, &pulled, Msg::Key(Key::Char(c)));
+    }
+    let fx = pumped(&mut state, &pulled, Msg::Press(submit));
+    let typed: Vec<&str> = fx
+        .outs
+        .iter()
+        .filter_map(|o| match o {
+            Out::Unlock(_, _, unlock) => Some(unlock.passphrase.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(typed, ["pass"]);
+}
+
+/// A stick "a" holding `seed.txt` came in; the person ticked that file alone and pressed `press`
+/// on the stick's card, drawn; the read and the Inbox's put are answered, the file kept as `id`.
+/// Then the stick is pulled with the self-test passed: the effects of the pull, in the order the
+/// runtime takes them, and the view after it.
+fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx) {
+    use faraday_kernel::session::{Arrival, Arrived};
+    use faraday_port::Answer;
+    use faraday_port::storage::StorageAnswer;
+    use faraday_stick_visit::Press as P;
+    let view = TestView::device()
+        .with_sticks(vec![a_stick("a", false, &[("seed.txt", 20)])])
+        .with_inbox_file("seed.txt", FileKind::Words);
+    let pulled = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("seed.txt", FileKind::Words);
+    let id = inbox(&view)[0];
+    assert_eq!(inbox(&pulled), [id]);
+    let mut state = start(&TestView::device());
+    sticks_changed(&mut state, &view);
+    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::InAll)));
+    assert!(
+        !visit_presses(&state, &view).contains(&P::CopyLoad),
+        "nothing ticked: Import and load takes no press"
+    );
+    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::In(0))));
+    assert!(visit_presses(&state, &view).contains(&press));
+    let mut fx = send(&mut state, &view, Msg::Press(Press::StickVisit(press)));
+    assert_eq!(fx.asks.len(), 1);
+    let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let read = reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0;
+    let mut fx = pumped(&mut state, &view, read);
+    let (_, reply) = changed(fx.changes.remove(0));
+    let kept = Done::Session(session::Done::PutInbox(Ok(Arrived {
+        file: id,
+        name: faraday_text::Text::of("seed.txt"),
+        how: Arrival::Listed,
+    })));
+    let _ = pumped(&mut state, &view, reply(kept).0);
+    let fx = pull(&mut state, &pulled);
+    (state, pulled, fx)
+}
+
+/// The stick is pulled, the session as `pulled` holds it: the effects of the pull, in the order
+/// the runtime takes them.
+fn pull(state: &mut State, pulled: &TestView) -> Fx {
+    use faraday_kernel::FactsChanged;
+    let mut fx = seen(Files::notice(
+        state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut queue: std::collections::VecDeque<Msg> = std::mem::take(&mut fx.thens).into();
+    while let Some(msg) = queue.pop_front() {
+        let mut then = send(state, pulled, msg);
+        queue.extend(std::mem::take(&mut then.thens));
+        fx.changes.append(&mut then.changes);
+        fx.notes.append(&mut then.notes);
+        fx.outs.append(&mut then.outs);
+    }
+    fx
+}
+
+/// The pull's effects `fx` ask the file read and its key added; both answered, "Stick removed · 1
+/// key loaded" is said.
+fn loads_one_key(state: &mut State, pulled: &TestView, mut fx: Fx) {
+    let (asked, reply) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        asked,
+        AnyChange::Session(session::Change::ReadFile(_))
+    ));
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let mut fx = pumped(
+        state,
+        pulled,
+        reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0,
+    );
+    let (asked, reply) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        asked,
+        AnyChange::Session(session::Change::AddKey(_))
+    ));
+    let fx = pumped(
+        state,
+        pulled,
+        reply(Done::Session(session::Done::AddKey(Ok(
+            faraday_kernel::KeyId::minted(1),
+        ))))
+        .0,
+    );
+    assert_eq!(said(pulled, &fx), ["Stick removed · 1 key loaded"]);
+}
+
+/// Invariant: Import and load, drawn on the stick's card once a file is ticked, brings the ticked key file into the Inbox and loads its key as the stick is pulled, "Stick removed · 1 key loaded" said once it is in; the plain Import brings it in and loads nothing at the pull.
+/// Regression: Import and load was drawn dimmed with no press, so a key file on a stick could not be loaded from the visit as `main`'s `VisitCopyAndLoad` loaded it.
+/// Owner: app
+#[test]
+fn import_and_load_loads_the_key_it_brought_when_the_stick_is_pulled() {
+    let (mut state, pulled, fx) = copied_then_pulled(faraday_stick_visit::Press::CopyLoad);
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(
+        said(&pulled, &fx).is_empty(),
+        "nothing is said while the key loads"
+    );
+    loads_one_key(&mut state, &pulled, fx);
+    // The plain Import loads nothing at the pull.
+    let (_, pulled, fx) = copied_then_pulled(faraday_stick_visit::Press::Copy);
+    assert!(fx.changes.is_empty());
+    assert_eq!(said(&pulled, &fx), ["Stick removed"]);
+}
+
+/// A stick "a" holding `seed.txt`, a words file the session holds as a secret once it is in, came
+/// in; with `already` the Inbox held `Seed.txt` already, the same bytes under another case of the
+/// name, and the Inbox answers the put `Already` with that file. Import and load is pressed,
+/// drawn, on the visit's default tick or, with `own`, on the person's own tick; the read and the
+/// put are answered and the stick is pulled with the self-test passed (the session still holding
+/// the file: a removal asked is not answered). The effects of the pull, and the view after it.
+fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
+    use faraday_kernel::session::{Arrival, Arrived};
+    use faraday_port::Answer;
+    use faraday_port::storage::StorageAnswer;
+    use faraday_stick_visit::Press as P;
+    let stick = || vec![a_stick("a", false, &[("seed.txt", 20)])];
+    let kept = if already { "Seed.txt" } else { "seed.txt" };
+    let mut arrival = TestView::device().with_sticks(stick());
+    if already {
+        arrival = arrival
+            .with_inbox_file(kept, FileKind::Words)
+            .with_secret_file(kept);
+    }
+    let held = TestView::device()
+        .with_sticks(stick())
+        .with_inbox_file(kept, FileKind::Words)
+        .with_secret_file(kept);
+    let pulled = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file(kept, FileKind::Words)
+        .with_secret_file(kept);
+    let id = inbox(&held)[0];
+    assert_eq!(inbox(&pulled), [id]);
+    let mut state = start(&TestView::device());
+    sticks_changed(&mut state, &arrival);
+    if own {
+        assert!(
+            visit_presses(&state, &arrival).contains(&P::InAll),
+            "In all is drawn"
+        );
+        let _ = send(
+            &mut state,
+            &arrival,
+            Msg::Press(Press::StickVisit(P::InAll)),
+        );
+        assert!(
+            visit_presses(&state, &arrival).contains(&P::In(0)),
+            "the file's tick is drawn"
+        );
+        let _ = send(
+            &mut state,
+            &arrival,
+            Msg::Press(Press::StickVisit(P::In(0))),
+        );
+    }
+    assert!(
+        visit_presses(&state, &arrival).contains(&P::CopyLoad),
+        "the file is ticked and Import and load drawn"
+    );
+    let mut fx = send(
+        &mut state,
+        &arrival,
+        Msg::Press(Press::StickVisit(P::CopyLoad)),
+    );
+    assert_eq!(fx.asks.len(), 1);
+    let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let read = reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0;
+    let mut fx = pumped(&mut state, &arrival, read);
+    let (_, reply) = changed(fx.changes.remove(0));
+    let answer = Done::Session(session::Done::PutInbox(Ok(Arrived {
+        file: id,
+        name: faraday_text::Text::of(kept),
+        how: if already {
+            Arrival::Already
+        } else {
+            Arrival::Listed
+        },
+    })));
+    let _ = pumped(&mut state, &held, reply(answer).0);
+    let fx = pull(&mut state, &pulled);
+    (state, pulled, fx)
+}
+
+/// Invariant: Import and load on the visit's own default tick loads no secret at the pull, a new file or one the Inbox already held under another case of the name, and says "Stick removed"; on the person's own tick the same file's key loads.
+/// Regression: A file the Inbox answered as held already went onto the list loaded at the pull whoever ticked it, so a seed file loaded its key on the visit's default tick.
+/// Owner: app
+#[test]
+fn import_and_load_loads_a_secret_only_on_the_persons_own_tick() {
+    for already in [false, true] {
+        let (_, pulled, fx) = secret_loaded_or_not(already, false);
+        assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
+        assert_eq!(said(&pulled, &fx), ["Stick removed"], "already {already}");
+        let asked: Vec<AnyChange> = fx.changes.into_iter().map(|c| changed(c).0).collect();
+        assert!(
+            !asked.iter().any(|c| matches!(
+                c,
+                AnyChange::Session(session::Change::ReadFile(_) | session::Change::AddKey(_))
+            )),
+            "already {already}: nothing is read or loaded"
+        );
+        let (mut state, pulled, fx) = secret_loaded_or_not(already, true);
+        loads_one_key(&mut state, &pulled, fx);
+    }
+}
+
+/// Invariant: A seed file the import left on the stick and that Delete files then deleted is no longer named in the stick visit's notice of secret files; another stick's file of that name leaves it.
+/// Regression: zeroing's `Deleted` reached the import's list and the visit's ticks only, so the notice went on naming a file no longer on the stick.
+/// Owner: app
+#[test]
+fn a_seed_file_deleted_from_the_stick_leaves_the_visits_notice() {
+    use faraday_port::storage::StickId;
+    use faraday_present::Present as _;
+    let (mut state, view, _) = imported(&[("words.txt", 20)], &[], |_| WORDS);
+    let notices = |state: &State| -> usize {
+        view.showing(|v, s| {
+            faraday_stick_visit::StickVisit::present(&state.stick_visit, v, s)
+                .notices()
+                .len()
+        })
+    };
+    assert_eq!(notices(&state), 1);
+    let name = faraday_text::Text::of("words.txt");
+    let other = Msg::ZeroingDeleted(StickId(faraday_text::Text::of("a")), name.clone());
+    let _ = pumped(&mut state, &view, other);
+    assert_eq!(notices(&state), 1, "a file of another stick");
+    let boot = Msg::ZeroingDeleted(StickId(faraday_text::Text::of("boot")), name);
+    let _ = pumped(&mut state, &view, boot);
+    assert_eq!(notices(&state), 0);
+}
+
+/// A stick file's read answered with `bytes` and the Inbox's put answered as kept under `id`, the
+/// put's answer taken with `held` (what the Inbox then holds): the changes the answer asked.
+fn copy_answered(
+    state: &mut State,
+    ask_view: &TestView,
+    held: &TestView,
+    fx: Fx,
+    id: FileId,
+) -> Fx {
+    use faraday_kernel::session::{Arrival, Arrived};
+    use faraday_port::Answer;
+    use faraday_port::storage::StorageAnswer;
+    let mut asks = fx.asks;
+    assert_eq!(asks.len(), 1);
+    let (_, reply) = faraday_app_test::asked(asks.remove(0));
+    let bytes = faraday_port::bytes::Bytes::new(b"SQLite format 3\0".to_vec());
+    let read = reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0;
+    let mut fx = pumped(state, ask_view, read);
+    let (_, reply) = changed(fx.changes.remove(0));
+    let kept = Done::Session(session::Done::PutInbox(Ok(Arrived {
+        file: id,
+        name: faraday_text::Text::of("wallet.dat"),
+        how: Arrival::Listed,
+    })));
+    pumped(state, held, reply(kept).0)
+}
+
+/// Invariant: A Core wallet file on a stick, which reads as a secret, is not kept by an Import of the visit's own default tick, and is kept by an Import after the person ticks it themselves; the Inbox file's menu then offers Read a Core wallet, drawn.
+/// Regression: A Core wallet file could not reach Files from a stick by drawn presses, so Read a Core wallet could not be driven end to end on the device.
+/// Owner: app
+#[test]
+fn a_core_wallet_file_comes_in_from_a_stick_on_the_persons_own_tick() {
+    use faraday_stick_visit::Press as P;
+    let stick = || vec![a_stick("a", false, &[("wallet.dat", 4096)])];
+    let bare = TestView::device().with_sticks(stick());
+    let held = TestView::device()
+        .with_sticks(stick())
+        .with_inbox_file("wallet.dat", FileKind::CoreWallet)
+        .with_secret_file("wallet.dat");
+    let id = inbox(&held)[0];
+    let mut state = start(&TestView::device());
+    sticks_changed(&mut state, &bare);
+    // Ticked by the visit alone: read, put, and taken out again.
+    assert!(visit_presses(&state, &bare).contains(&P::Copy));
+    let fx = send(&mut state, &bare, Msg::Press(Press::StickVisit(P::Copy)));
+    let fx = copy_answered(&mut state, &bare, &held, fx, id);
+    let removed = fx.changes.into_iter().any(|c| {
+        matches!(
+            changed(c).0,
+            AnyChange::Session(session::Change::RemoveFile(_))
+        )
+    });
+    assert!(removed, "a secret the person did not tick is not kept");
+    // Ticked by the person: kept.
+    let _ = send(&mut state, &held, Msg::Press(Press::StickVisit(P::In(0))));
+    let fx = send(&mut state, &held, Msg::Press(Press::StickVisit(P::Copy)));
+    let fx = copy_answered(&mut state, &held, &held, fx, id);
+    assert!(fx.changes.is_empty(), "nothing is taken out");
+    let _ = send(
+        &mut state,
+        &held,
+        Msg::Press(Press::Files(FilesPress::Menu(id))),
+    );
+    let offer = Press::Files(FilesPress::Offer(Offer::ReadWallet(id)));
+    assert!(over_presses(&state, &held).contains(&offer));
+}
+
+/// Invariant: A file the boot import brought that the Inbox held already (the same file under its name) is not counted as one that came in: the toast counts only the new file.
+/// Regression: Every file the session answered was counted, so a file already in Files was said to have come in again.
+/// Owner: app
+#[test]
+fn a_file_already_in_files_is_not_counted_as_come_in() {
+    use faraday_kernel::Line;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(
+        &[("a.txt", 3), ("b.txt", 3)],
+        &["a.txt", "b.txt"],
+        |_| "abc",
+    );
+    let ids = inbox(&view);
+    let after = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[
+            ("a.txt", Arrival::Already, "a.txt", ids[0]),
+            ("b.txt", Arrival::Listed, "b.txt", ids[1]),
+        ],
+    );
+    let said: Vec<_> = after.iter().flat_map(|f| &f.notes).collect();
+    assert_eq!(said.len(), 1);
+    let Line::Filled(said) = view.showing(|_, s| said[0].words(s)) else {
+        panic!("the toast is not a filled line");
+    };
+    assert_eq!(said.as_str(), "Imported 0 wallets · 0 keys · 1 file");
 }

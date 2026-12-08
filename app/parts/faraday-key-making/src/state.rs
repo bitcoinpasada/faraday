@@ -4,15 +4,15 @@
 
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_entropy::{
-    CardDraws, CoinFlips, DeviceRandom, DiceProcedure, DiceRolls, RawHex, Source, Strength,
-    Warnings,
+    CardDraws, CoinFlips, DeviceRandom, DiceProcedure, DiceRolls, MIN_MIX, Mixed, RawHex, Source,
+    Strength, Warnings,
 };
 use faraday_kernel::{AtLock, Holds, Public};
 use faraday_pass_field::Kind;
 use faraday_text::secret::SecretText;
 
 use crate::quiz::{Quiz, QuizState};
-use crate::way::Way;
+use crate::way::{MEMBERS, Way};
 
 /// The word counts on offer, in the order the Length card lists them.
 pub const COUNTS: [u8; 5] = faraday_entropy::WORD_COUNTS;
@@ -35,6 +35,22 @@ pub enum Note {
     },
     /// This device's generator gave nothing (the session has no randomness yet).
     NoRandomness,
+    /// A mix takes two sources or more.
+    MixNeedsTwo,
+    /// A mix takes dice or this device among its sources: coins and cards alone are only as
+    /// strong as the best of them (F158).
+    MixNeedsDiceOrDevice,
+}
+
+/// What [`State::finish_entry`] did.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Finished {
+    /// The entries are not all in: nothing was made.
+    Short,
+    /// A mix took the source's commitment and the next source is entered.
+    Next,
+    /// The words are made.
+    Made,
 }
 
 /// A key being made: the entries, the words, the passphrase pair and the quiz.
@@ -48,6 +64,12 @@ pub struct State {
     device: DeviceRandom,
     /// The generator was asked and has not answered.
     device_asked: bool,
+    /// Which of [`MEMBERS`] a mix takes.
+    mix: [bool; MEMBERS.len()],
+    /// Which of the mix's sources is entered now.
+    mix_at: usize,
+    /// The commitments the mix has taken, in order.
+    mixed: Mixed,
     /// A card's rank, picked before its suit.
     rank: Option<u8>,
     mnemonic: Option<Mnemonic>,
@@ -65,7 +87,7 @@ pub struct State {
 impl State {
     /// A fresh making. `asks_passphrase`: the Key card has the two passphrase fields, as for a
     /// key made for a wallet's slot; a key made on its own has none (`main`'s `asks_passphrase`).
-    pub fn new(asks_passphrase: bool) -> State {
+    pub fn new(asks_passphrase: bool, at: faraday_pass_field::Where) -> State {
         State {
             words: 12,
             // Dice that name words: every word checkable by hand as it comes in.
@@ -76,13 +98,16 @@ impl State {
             hex: RawHex::new(),
             device: DeviceRandom::new(),
             device_asked: false,
+            mix: [false; MEMBERS.len()],
+            mix_at: 0,
+            mixed: Mixed::new(),
             rank: None,
             mnemonic: None,
             shown: false,
             quiz: None,
             skip_ask: false,
             skipped: false,
-            pass: faraday_pass_field::State::pair(Kind::Bip39).waiting_for_eye(),
+            pass: faraday_pass_field::State::pair(Kind::Bip39, at).waiting_for_eye(),
             asks_passphrase,
             locked: false,
             note: None,
@@ -101,9 +126,93 @@ impl State {
         self.way
     }
 
-    /// The source being entered.
+    /// The source being entered: the way's, or for a mix the member entered now (the mix itself
+    /// before any is picked and once every member is in).
     pub fn source(&self) -> Source {
-        self.way.source()
+        match self.way {
+            Way::Mix => self
+                .mix_list()
+                .get(self.mix_at)
+                .copied()
+                .unwrap_or(Source::Mix),
+            way => way.source(),
+        }
+    }
+
+    /// The way whose pad is drawn: the way chosen, or for a mix the way of the member entered now.
+    pub fn pad_way(&self) -> Way {
+        match (self.way, self.source()) {
+            (Way::Mix, Source::Dice) => Way::DiceHashed,
+            (Way::Mix, Source::Coins) => Way::Coins,
+            (Way::Mix, Source::Cards) => Way::Cards,
+            (Way::Mix, Source::Device) => Way::Device,
+            (way, _) => way,
+        }
+    }
+
+    /// The sources a mix may take, with whether the mix takes each.
+    pub fn members(&self) -> impl Iterator<Item = (Source, bool)> + '_ {
+        MEMBERS.iter().copied().zip(self.mix)
+    }
+
+    /// The sources the mix takes, in order.
+    fn mix_list(&self) -> Vec<Source> {
+        self.members()
+            .filter(|(_, on)| *on)
+            .map(|(s, _)| s)
+            .collect()
+    }
+
+    /// Which source of the mix is entered now, and how many it has: none outside a mix or once
+    /// the last is in.
+    pub fn mix_place(&self) -> Option<(usize, usize)> {
+        let n = self.mix_list().len();
+        (self.way == Way::Mix && self.mix_at < n).then_some((self.mix_at + 1, n))
+    }
+
+    /// Any entry of the mix is in, or a source of it taken: its members are no longer picked, so
+    /// no entry is kept for a source the mix no longer takes.
+    pub fn mix_begun(&self) -> bool {
+        self.mix_at > 0
+            || !self.mixed.is_empty()
+            || self.mnemonic.is_some()
+            || !self.dice.is_empty()
+            || !self.coins.is_empty()
+            || !self.cards.is_empty()
+            || self.rank.is_some()
+            || self.device_asked
+            || self.device.is_enough(self.strength())
+    }
+
+    /// Why the mix cannot be entered yet: it takes two sources or more, dice or this device among
+    /// them, each entered to its own full count so the mix holds at least the strength of a
+    /// published dice procedure or of the system's generator (F158). None outside a mix.
+    pub fn mix_refusal(&self) -> Option<Note> {
+        if self.way != Way::Mix {
+            return None;
+        }
+        let list = self.mix_list();
+        if list.len() < MIN_MIX {
+            Some(Note::MixNeedsTwo)
+        } else if !list
+            .iter()
+            .any(|s| matches!(s, Source::Dice | Source::Device))
+        {
+            Some(Note::MixNeedsDiceOrDevice)
+        } else {
+            None
+        }
+    }
+
+    /// Takes a source of [`MEMBERS`] into the mix or leaves it out, before any is entered.
+    pub fn toggle_member(&mut self, place: usize) {
+        if self.way != Way::Mix || self.mix_begun() || self.locked {
+            return;
+        }
+        if let Some(on) = self.mix.get_mut(place) {
+            *on = !*on;
+        }
+        self.note = None;
     }
 
     /// The procedure the rolls follow.
@@ -209,6 +318,41 @@ impl State {
         Some(text)
     }
 
+    /// The words the entries name so far, in place: one for each whole 11 flips (the first flip
+    /// the highest bit) or each whole group of rolls under direct selection, never the last, which
+    /// is the checksum word: it is only ever read from the words made, behind their own Show. Only
+    /// where the person can work each out by hand as it comes in (Coins, Dice read as flips, Dice
+    /// that name words); a hashed source names none.
+    pub fn words_so_far(&self) -> Vec<&'static str> {
+        let flips = matches!(self.way, Way::Coins | Way::DiceFlips);
+        if !flips && self.way != Way::DiceWords {
+            return Vec::new();
+        }
+        let most = self.words.saturating_sub(1);
+        let mut out: Vec<u16> = Vec::new();
+        if flips {
+            let (mut index, mut n) = (0u16, 0);
+            for heads in self.coins.flips() {
+                if out.len() >= most {
+                    break;
+                }
+                index = index << 1 | u16::from(heads);
+                n += 1;
+                if n == 11 {
+                    out.push(index);
+                    index = 0;
+                    n = 0;
+                }
+            }
+            faraday_crypto::Zeroize::zeroize(&mut index);
+        } else {
+            out.extend(self.dice.word_indices().take(most));
+        }
+        let words = out.iter().map(|&i| Language::English.word(i)).collect();
+        faraday_crypto::Zeroize::zeroize(&mut out);
+        words
+    }
+
     /// Whether anything of the key is entered, which a Cancel would discard: entries, the words
     /// made or a passphrase.
     pub fn entered_any(&self) -> bool {
@@ -216,6 +360,7 @@ impl State {
             || !self.coins.is_empty()
             || !self.cards.is_empty()
             || !self.hex.is_empty()
+            || !self.mixed.is_empty()
             || self.device.is_enough(self.strength())
             || self.mnemonic.is_some()
             || self.pass.holds_any()
@@ -259,10 +404,11 @@ impl State {
     /// Whether the source has what the strength needs.
     pub fn ready(&self) -> bool {
         let (have, need) = self.progress();
-        match self.source() {
+        let enough = match self.source() {
             Source::Hex => have == need,
             _ => have >= need,
-        }
+        };
+        enough && self.mix_refusal().is_none()
     }
 
     /// The cautions on the entries.
@@ -308,6 +454,8 @@ impl State {
         self.hex.clear();
         self.device.clear();
         self.device_asked = false;
+        self.mixed.clear();
+        self.mix_at = 0;
         self.rank = None;
         self.mnemonic = None;
         self.shown = false;
@@ -326,8 +474,20 @@ impl State {
         self.skipped = false;
     }
 
+    /// A mix whose last source is taken (its words made, or about to be): the last commitment is
+    /// dropped and that source is entered again, so Undo and Clear after the words leave a pad
+    /// that can make them again, as they do outside a mix.
+    fn reopen_last(&mut self) {
+        if self.way == Way::Mix && self.mix_at > 0 && self.mix_at >= self.mix_list().len() {
+            self.forget_made();
+            self.mixed.pop();
+            self.mix_at -= 1;
+        }
+    }
+
     /// Forgets the entries of the source being entered.
     pub fn clear_active(&mut self) {
+        self.reopen_last();
         self.forget_made();
         match self.source() {
             Source::Dice if self.by_die() => self.coins.clear(),
@@ -350,6 +510,7 @@ impl State {
         if self.rank.take().is_some() {
             return;
         }
+        self.reopen_last();
         self.forget_made();
         match self.source() {
             Source::Dice if self.by_die() => {
@@ -519,18 +680,41 @@ impl State {
     }
 
     /// Done with the entries: makes the words. True when they were made. Entries still to come
-    /// make nothing and say how many are in.
+    /// make nothing and say how many are in; a mix's source taken makes none either.
     pub fn finish(&mut self) -> bool {
+        self.finish_entry() == Finished::Made
+    }
+
+    /// Done with the source entered: the words, or for a mix its commitment is taken and the next
+    /// source is entered. Entries still to come make nothing and say how many are in.
+    pub fn finish_entry(&mut self) -> Finished {
         if self.mnemonic.is_some() {
-            return true;
+            return Finished::Made;
         }
         if !self.ready() {
             let (have, need) = self.progress();
             self.note = Some(Note::EntryCount { have, need });
-            return false;
+            return Finished::Short;
         }
         self.note = None;
         let strength = self.strength();
+        if self.way == Way::Mix {
+            let mut commitment = self.commitment();
+            let taken = self.mixed.push(commitment);
+            faraday_crypto::Zeroize::zeroize(&mut commitment);
+            if !taken {
+                return Finished::Short;
+            }
+            self.clear_active();
+            self.mix_at += 1;
+            if self.mix_at < self.mix_list().len() {
+                return Finished::Next;
+            }
+            return match self.mixed.entropy(strength) {
+                Ok(e) => self.words_from(e.as_bytes()),
+                Err(_) => Finished::Short,
+            };
+        }
         let entropy = match self.source() {
             Source::Dice if self.by_die() => self.coins.entropy(strength),
             Source::Dice => self.dice_entropy(strength),
@@ -538,18 +722,34 @@ impl State {
             Source::Cards => self.cards.entropy(strength),
             Source::Hex => self.hex.entropy(),
             Source::Device => self.device.entropy(strength),
-            // The camera and a mix are open work; Seed XOR loads a key that already existed.
-            Source::SeedXor | Source::Camera | Source::Mix => return false,
+            // A mix is made above; the camera is open work; Seed XOR loads a key that already existed.
+            Source::SeedXor | Source::Camera | Source::Mix => return Finished::Short,
         };
         match entropy {
-            Ok(e) => match faraday_keys::words::from_entropy(Language::English, e.as_bytes()) {
-                Ok(m) => {
-                    self.mnemonic = Some(m);
-                    true
-                }
-                Err(_) => false,
-            },
-            Err(_) => false,
+            Ok(e) => self.words_from(e.as_bytes()),
+            Err(_) => Finished::Short,
+        }
+    }
+
+    /// The words the entropy names.
+    fn words_from(&mut self, entropy: &[u8]) -> Finished {
+        match faraday_keys::words::from_entropy(Language::English, entropy) {
+            Ok(m) => {
+                self.mnemonic = Some(m);
+                Finished::Made
+            }
+            Err(_) => Finished::Short,
+        }
+    }
+
+    /// SHA-256 of the source entered, which a mix combines.
+    fn commitment(&self) -> [u8; 32] {
+        match self.source() {
+            Source::Coins => self.coins.commitment(),
+            Source::Cards => self.cards.commitment(),
+            Source::Device => self.device.commitment(),
+            Source::Hex => self.hex.commitment(),
+            _ => self.dice.commitment(),
         }
     }
 
@@ -663,9 +863,14 @@ impl AtLock for State {
         AtLock::hide(&mut self.pass);
     }
 
+    fn stick_arrived(&mut self) {
+        AtLock::stick_arrived(&mut self.pass);
+    }
+
     /// Every entry, the words, the quiz and the passphrase are wiped.
     fn at_lock(&mut self) {
         self.clear_entries();
+        self.mix = [false; MEMBERS.len()];
         self.locked = false;
         AtLock::at_lock(&mut self.pass);
     }

@@ -223,6 +223,9 @@ impl Sweep {
 }
 
 impl AtLock for Sweep {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// A WIF typed or a key read is a secret on its way.
     fn holds(&self) -> Holds {
         let typed = self
@@ -286,7 +289,7 @@ fn spent_address(psbt: &Psbt, i: usize, network: Network) -> Text {
             )
             .ok()
         })
-        .map(|a| Text::of(&a.to_string()))
+        .map(|a| faraday_text::text!("{}", a))
         .unwrap_or_default()
 }
 

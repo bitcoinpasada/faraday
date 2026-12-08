@@ -79,6 +79,9 @@ impl Waiting {
 }
 
 impl crate::lock::AtLock for Waiting {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::lock::Holds {
         crate::lock::Holds::NONE
     }
@@ -148,6 +151,9 @@ pub enum CodeOf {
     /// A wallet's descriptor with its checksum: the sheet is titled with the wallet's name, shows
     /// the text whole under the code and offers the formats a wallet reads it in.
     Descriptor(WalletId),
+    /// A signed message as its file holds it (the address, the signature and the message): the
+    /// sheet is titled "Signed message" and shows no text under the code.
+    Message,
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back

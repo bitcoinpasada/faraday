@@ -187,6 +187,8 @@ impl<R: Root> Runtime<R> {
                 self.notify(Pending::Facts(FactsChanged::Display));
             }
             Event::Sticks(fact) => {
+                let was_attached = facts.sticks.attached;
+                let was_listed: Vec<_> = facts.sticks.listed.iter().map(|s| s.id.clone()).collect();
                 match fact {
                     SticksFact::Attached(attached) => facts.sticks.attached = attached,
                     SticksFact::Listed(listed) => facts.sticks.listed = listed,
@@ -203,7 +205,19 @@ impl<R: Root> Runtime<R> {
                     }
                     SticksFact::BootMedium(medium) => facts.sticks.boot_medium = Some(medium),
                 }
-                self.notify(Pending::Facts(FactsChanged::Sticks));
+                // A stick arriving is told as itself: every passphrase field empties (KEYS §2).
+                let facts = &self.facts.facts;
+                let arrived = (facts.sticks.attached && !was_attached)
+                    || facts
+                        .sticks
+                        .listed
+                        .iter()
+                        .any(|s| !was_listed.contains(&s.id));
+                self.notify(if arrived {
+                    Pending::Arrived
+                } else {
+                    Pending::Facts(FactsChanged::Sticks)
+                });
             }
             Event::Camera(CameraFact::Listed(cameras)) => {
                 facts.cameras = cameras;
