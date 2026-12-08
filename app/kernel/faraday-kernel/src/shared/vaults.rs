@@ -83,6 +83,11 @@ pub trait Read {
     fn open_names(&self) -> &[Text] {
         &[]
     }
+    /// The name open vault `vault` shows, as read when a vault changed: its label, else the
+    /// file it was opened from. `None` outside the vault owner.
+    fn name_of(&self, _vault: VaultId) -> Option<&Text> {
+        None
+    }
     /// Each open vault's source file, in the order of `open_names`: a vault unlocked from a file
     /// in the Outbox has no other copy, and a power off wipes the Outbox.
     fn open_sources(&self) -> &[crate::FileId] {
@@ -879,10 +884,12 @@ impl Nonces {
         self.on
     }
 
-    /// One open vault holding `entries`, for a feature's tests.
+    /// One open vault holding `entries`, for a feature's tests: each one made at a generation of
+    /// its own, as a vault read moves it, so a check made against another is compared again.
     #[cfg(any(test, feature = "testkit"))]
     #[must_use]
     pub fn of_entries(entries: &[NonceEntry]) -> Nonces {
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut index = Index::new();
         for e in entries {
             add(&mut index, e);
@@ -890,6 +897,7 @@ impl Nonces {
         let mut n = Nonces {
             on: true,
             held: vec![(None, Arc::new(index))],
+            generation: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             ..Nonces::default()
         };
         n.recount();

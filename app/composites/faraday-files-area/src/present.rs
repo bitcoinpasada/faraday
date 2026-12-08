@@ -4,7 +4,9 @@ use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
-use faraday_templates::menu_page::{Body as Section_, Face, Mark, MenuPageModel, Section};
+use faraday_templates::menu_page::{
+    Body as Section_, Child, Face, Mark, MenuPageModel, OwnPane, Section,
+};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
@@ -13,8 +15,8 @@ use crate::{
     Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
 };
 
-/// The panes the Files page declares: In Faraday at the left, the stick's column at the right,
-/// equal in width (`docs/HUB-LAYOUT.md` §1).
+/// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
+/// at the right, equal in width; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
         left: Left::Own,
@@ -47,6 +49,7 @@ impl Worded for Refusal {
             )),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
+            Refusal::BeingImported => Line::Fixed(EN.boot_import_being_imported),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
         }
@@ -148,16 +151,13 @@ fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> 
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
-        // A stick in is the visit (`main`'s one Files page): what it holds beside what waits for
-        // it; one attached and not listed is the visit's line that it cannot be read.
-        Page::Files if view.facts.stick_in() => Body::Visit(Box::new(
-            <faraday_stick_visit::StickVisit as Present>::present(&state.stick_visit, view, show),
-        )),
         Page::Files => {
-            let mut sections = Vec::new();
+            // In Faraday, the page's own pane (F328): the Found panel, then the files Faraday
+            // holds.
+            let mut faraday = Vec::new();
             let found = crate::panel::rows(view);
             if !found.is_empty() {
-                sections.push(Section {
+                faraday.push(Section {
                     label: Some(Shown::plain(EN.inbox_panel_found)),
                     body: Section_::Tiles(
                         found
@@ -177,37 +177,115 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                     ),
                 });
             }
-            let lists = [
-                (EN.medium_for_the_stick, view.session.outbox()),
-                (EN.medium_from_the_stick, view.session.inbox()),
-            ];
-            for (label, files) in lists {
-                if files.is_empty() {
-                    continue;
-                }
-                sections.push(Section {
-                    label: Some(Shown::plain(label)),
-                    body: Section_::Tiles(files.iter().map(|f| face(state, view, f)).collect()),
-                });
+            // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
+            // each file has its tick for the stick beside its ⋮, and On the stick always: its
+            // files, or that it cannot be read, or that none is in.
+            let (in_faraday, on_the_stick) = <faraday_stick_visit::StickVisit as Present>::present(
+                &state.stick_visit,
+                view,
+                show,
+            )
+            .into_cards();
+            let card = |content| Section {
+                label: None,
+                body: Section_::Child(Child::new(content, Press::StickVisit)),
+            };
+            if view.facts.stick_in() {
+                faraday.push(card(in_faraday));
+            } else {
+                in_faraday_lists(state, view, &mut faraday);
             }
-            if sections.is_empty() {
-                sections.push(Section {
+            // While the boot import's list is up it stands in On the stick's place (F328 point
+            // 1), its presses the import's; its passphrase and picture steps are sheets.
+            let import = state
+                .boot_import
+                .tile_up()
+                .then(|| {
+                    <faraday_boot_import::BootImport as Present>::present(
+                        &state.boot_import,
+                        view,
+                        show,
+                    )
+                })
+                .filter(|m| m.step() == faraday_boot_import::Step::List);
+            let stick = match import {
+                Some(list) => Section {
                     label: None,
-                    body: Section_::Tiles(vec![Face {
-                        mark: Mark::None,
-                        name: Shown::plain(EN.files_area_nothing),
-                        line: Shown::plain(""),
-                        warn: false,
-                        tags: Vec::new(),
-                        offered: Offered::No,
-                    }]),
-                });
-            }
-            Body::Files(Box::new(Model {
-                page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
-            }))
+                    body: Section_::Child(Child::new(list.into_content(), Press::BootImport)),
+                },
+                None => card(on_the_stick),
+            };
+            files_page(state, view, show, faraday, vec![stick])
         }
     }
+}
+
+/// In Faraday without a stick: the Outbox "For the stick" and the Inbox "From the stick", each
+/// file with its menu, or the line that Faraday holds none.
+fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    let lists = [
+        (EN.medium_for_the_stick, view.session.outbox()),
+        (EN.medium_from_the_stick, view.session.inbox()),
+    ];
+    let before = faraday.len();
+    for (label, files) in lists {
+        if files.is_empty() {
+            continue;
+        }
+        faraday.push(Section {
+            label: Some(Shown::plain(label)),
+            body: Section_::Tiles(files.iter().map(|f| face(state, view, f)).collect()),
+        });
+    }
+    if faraday.len() == before {
+        faraday.push(Section {
+            label: None,
+            body: Section_::Tiles(vec![Face {
+                mark: Mark::None,
+                name: Shown::plain(EN.files_area_nothing),
+                line: Shown::plain(""),
+                warn: false,
+                tags: Vec::new(),
+                offered: Offered::No,
+            }]),
+        });
+    }
+}
+
+/// The Files page: In Faraday as its own pane and On the stick as its sections, placed by the
+/// menu page template side by side, or under their tabs on one column, the one the area keeps
+/// shown.
+fn files_page<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    faraday: Vec<Section<'s, Press>>,
+    stick: Vec<Section<'s, Press>>,
+) -> Body<'s> {
+    let own = OwnPane {
+        sections: faraday,
+        // In Faraday reads "This session" while the boot import's list is up (F328 point 1).
+        tab: (
+            Shown::plain(if state.boot_import.tile_up() {
+                EN.home_box_heading
+            } else {
+                EN.visit_in_faraday
+            }),
+            Press::Files(FilesPress::Tab(false)),
+        ),
+        tile_tab: (
+            Shown::made(faraday_stick_visit::on_the_stick(
+                &state.stick_visit,
+                view,
+                show,
+            )),
+            Press::Files(FilesPress::Tab(true)),
+        ),
+        tile_shown: state.stick_tab,
+    };
+    Body::Files(Box::new(Model {
+        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes()).with_own(own),
+    }))
 }
 
 /// The page's anchor.
@@ -219,12 +297,18 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the file menu, the Rename
-/// popup or the Details sheet, whichever is up.
+/// popup or the Details sheet, whichever is up; the stick visit's sheet; Delete files or
+/// Zeroing.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets: Vec<(Anchor, Over<'s>)> = sheets::sheet(state, view)
         .map(|dialog| (crate::ANCHORS[1], Over::File(dialog)))
         .into_iter()
         .collect();
+    // The stick visit's sheet, at its own anchor (Taken, NameTaken, WriteOut, Pull, a file's
+    // menu).
+    if let Some((anchor, dialog)) = faraday_stick_visit::sheet(&state.stick_visit, view, show) {
+        sheets.push((anchor, Over::Visit(dialog)));
+    }
     // Delete files and Zeroing: the sheet of the child, over the page.
     if state.zeroing.busy() {
         sheets.push((

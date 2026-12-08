@@ -69,6 +69,7 @@ pub(crate) fn screen<'s>(
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => vaults.is_some_and(faraday_vaults::on_list),
         _ => false,
     };
     // The strip stands along the foot always: only its Samples sheet is a sheet up.
@@ -90,6 +91,13 @@ pub(crate) fn screen<'s>(
         over,
         note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show).map(|g| {
+            (
+                g.kind(),
+                g.drawn(|p| Press::App(faraday_online::Press::Device(p))),
+            )
+        }),
     })
 }
 

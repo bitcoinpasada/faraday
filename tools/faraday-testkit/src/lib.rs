@@ -273,6 +273,19 @@ pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     ))
 }
 
+/// The Savings spend as its cosigner signs it after `edit` changed what the unsigned spend
+/// states (an output it spends stated falsely, say): the PSBT bytes.
+pub fn spend_signed_over(
+    edit: impl FnOnce(&mut faraday_bip::bitcoin::Psbt),
+) -> Result<Vec<u8>, KitError> {
+    let kits = kits();
+    let savings = &kits[0];
+    let cosigner = savings
+        .cosigner
+        .ok_or_else(|| KitError(String::from("Savings has a cosigner")))?;
+    Ok(psbts::cosigned_edited(savings, cosigner, psbts::NET, edit)?.to_bytes())
+}
+
 /// The cosigner's copy of a spend of `kit`, a wallet [`kits_on`] made on `network`: the cosigner's
 /// fingerprint and the PSBT bytes it signed; none where the wallet has no cosigner.
 pub fn cosigned_on(
@@ -316,6 +329,48 @@ pub fn test_vault() -> Result<Vec<u8>, KitError> {
 /// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.
 pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)
+}
+
+/// A vault under the test vault's passphrase holding one GPG key, with its revocation kept.
+pub fn gpg_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::gpg_vault()?)
+}
+
+/// A GPG key no test vault holds: its armoured public certificate and its paperkey's text.
+pub fn gpg_to_restore() -> Result<(Vec<u8>, String), KitError> {
+    Ok(vault::gpg_to_restore()?)
+}
+
+/// A vault under the test vault's passphrase holding one GPG key.
+pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
+    Ok(vault::vault_of_gpg()?)
+}
+
+/// A Krux encrypted code of `plaintext` (`docs/KEF.md`): version 20 at Krux's lowest count,
+/// under `passphrase`, with `id` in its header and a fixed IV, as its envelope's bytes.
+///
+/// # Errors
+///
+/// When KEF refuses the passphrase, the id or an empty plaintext.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test data: a code of a known plaintext, sealed for the tests that open it"
+)]
+pub fn krux_code(plaintext: &[u8], passphrase: &str, id: &[u8]) -> Result<Vec<u8>, KitError> {
+    let how = faraday_kef::Sealing {
+        version: 20,
+        id,
+        count: faraday_kef::COUNT_MIN,
+        iv: &[7; 12],
+    };
+    faraday_kef::seal(
+        &compute(),
+        passphrase.as_bytes(),
+        plaintext,
+        &how,
+        &mut |_| true,
+    )
+    .map_err(|e| KitError(format!("{e:?}")))
 }
 
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does

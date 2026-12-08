@@ -1,8 +1,9 @@
-use faraday_kernel::{AtLock, Flow, plain_at_lock};
+use faraday_kernel::{AtLock, FileId, Flow, plain_at_lock};
+use faraday_psbt::Psbt;
 use faraday_text::Text;
 
-use crate::DecodeFlow;
-use crate::tx::Decoded;
+use crate::tx::{Decoded, Source};
+use crate::{DecodeFlow, NonceFlow, SignerFlow};
 
 /// A transaction on show.
 pub(crate) struct Shown {
@@ -11,6 +12,10 @@ pub(crate) struct Shown {
     /// The transaction's bytes as hex in groups of sixteen, worked out once when it is decoded
     /// (`docs/spec/03` rule A18): `present` only reads it.
     pub hex: Text,
+    /// The PSBTs of Files still being read, for a finished transaction's amounts going in.
+    pub waiting: Vec<FileId>,
+    /// The PSBTs of Files read so far (name and PSBT), the source of those amounts.
+    pub psbts: Vec<(Source, Psbt)>,
 }
 
 impl Shown {
@@ -26,6 +31,8 @@ impl Shown {
             decoded,
             show_hex: false,
             hex,
+            waiting: Vec::new(),
+            psbts: Vec::new(),
         }
     }
 }
@@ -50,6 +57,12 @@ plain_at_lock!(Shown);
 pub struct State {
     #[lock(session)]
     pub(crate) flow: Flow<DecodeFlow>,
+    /// Check a signer's flow: kept until a lock, as Decode's is.
+    #[lock(session)]
+    pub(crate) signer: Flow<SignerFlow>,
+    /// The Nonce check's flow: kept until a lock, as Check a signer's is.
+    #[lock(session)]
+    pub(crate) nonce: Flow<NonceFlow>,
 }
 
 impl State {

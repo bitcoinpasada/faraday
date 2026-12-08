@@ -85,10 +85,11 @@ impl Feature for Session {
                 crate::compare::compared(state, id, answered, check)
             }
             Msg::HeldCompared(id, held) => crate::held::compared(state, id, held),
-            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
+            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered, cx),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
             Msg::AezeedRead(id, read) => crate::aezeed::read_done(state, id, read),
+            Msg::NodeRead(id, found) => crate::node::read_done(state, id, found),
             Msg::VaultKeyLoaded(id, chosen, loaded) => {
                 crate::vault_key::loaded(state, id, chosen, loaded, cx)
             }
@@ -124,6 +125,7 @@ impl Feature for Session {
                 .and(crate::held::stopped(state))
                 .and(crate::search::stopped(state))
                 .and(crate::aezeed::stopped(state))
+                .and(crate::node::stopped(state))
                 .and(crate::vault_key::stopped(state))
                 .and(crate::kef::stopped(state)),
             _ => Effects::none(),
@@ -143,6 +145,7 @@ impl Feature for Session {
             | Msg::KefTimed(..)
             | Msg::Searched(..)
             | Msg::AezeedRead(..)
+            | Msg::NodeRead(..)
             | Msg::VaultKeyLoaded(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
@@ -478,6 +481,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         )),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::OpenKef(open) => crate::kef::open(state, id, open, cx),
+        Change::CheckKef(check) => crate::kef::check(state, id, check, cx),
         Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),
         Change::StopKef(stop) => crate::kef::stop(state, id, stop),
         Change::KefTime(time) => crate::kef::time(state, id, time, cx),
@@ -488,6 +492,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ReadAezeed(read) => crate::aezeed::read(state, id, read, cx),
         Change::StopAezeed(stop) => crate::aezeed::stop(state, id, stop),
         Change::ForgetAezeed(forget) => crate::aezeed::forget(state, id, forget),
+        Change::ReadNode(_) if state.moving() => crate::node::moving(state, id),
+        Change::ReadNode(read) => crate::node::read(state, id, read, cx),
         Change::HoldShare(_) if state.moving() => crate::slip39_set::moving(id),
         Change::HoldShare(hold) => crate::slip39_set::hold(state, id, hold, cx),
         Change::ForgetSet(forget) => crate::slip39_set::forget(state, id, forget),

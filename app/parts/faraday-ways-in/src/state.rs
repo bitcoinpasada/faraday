@@ -1,6 +1,6 @@
 //! The ways in's state: the form being typed and the word grid under it.
 
-use faraday_forms::Form;
+use faraday_forms::{Form, Typing};
 use faraday_kernel::{AtLock, Holds};
 use faraday_word_grid as grid;
 
@@ -47,10 +47,16 @@ impl State {
         &mut self.grid
     }
 
-    /// Forgets what the form holds and shows `form` with the chips of the other forms.
+    /// Forgets what the form holds and shows `form` with the chips of the other forms. Electrum's
+    /// words are typed on a grid of the English list at its own counts (`docs/KEY-FORMS.md` §8.1).
     pub fn choose_form(&mut self, form: Form) {
         let on_keys = self.grid.on_keys();
-        self.grid = grid::State::new(on_keys);
+        self.grid = match form.typing() {
+            Typing::ElectrumWords => {
+                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
+            }
+            _ => grid::State::new(on_keys),
+        };
         self.form = form;
         self.other_forms = true;
     }
@@ -67,6 +73,8 @@ impl AtLock for State {
 
     fn at_lock(&mut self) {
         self.grid.at_lock();
+        let on_keys = self.grid.on_keys();
+        self.grid = grid::State::new(on_keys);
         self.form = Form::Words;
         self.other_forms = false;
     }

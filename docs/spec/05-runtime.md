@@ -79,6 +79,9 @@ pub trait Root: Sized + 'static {
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
+    /// The vault owner offers a secret it made (`Top::SecretOffered`): the message that gives it to
+    /// the app's Secret out sheet. Default `None`: the secret is dropped, and wiped.
+    fn secret_offered(&self, secret: Box<SecretOut>) -> Option<Addr<Self>> { None }
     /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
     /// to the vault owner, by the ticket. Default `None`: the text is dropped, and wiped.
     fn scan_read(&self, ticket: Ticket, text: feature::ScanText) -> Option<Addr<Self>> { None }
@@ -215,6 +218,11 @@ pub enum Top {
     /// owner, which takes it only for the ask it has out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(Ticket, ScanText),
+    /// The vault owner offers a secret it made (a GPG key's revocation certificate) to the app's
+    /// Secret out sheet: `Root::secret_offered`'s message to the app; with none, it is dropped,
+    /// and wiped. Withheld: it is a secret.
+    #[withheld]
+    SecretOffered(Box<SecretOut>),
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the Inbox
     /// file, the name it keeps it under and the passphrase. `Root::unlock_asked`'s message to the
     /// vault owner, which answers with `UnlockAnswered` and the same ticket. Withheld: the
@@ -319,7 +327,7 @@ Handling one event:
 | `Display`, `Sticks(SticksFact::*)`, `Host(HostFact::Downloads)`, `Camera(CameraFact::Listed)`, `System(SystemFact)` but `WriteProgress` | the field of `Facts` replaced (`Facts::system` for the Starter's system facts), then `Notice::Facts` (`Downloads`, `System` for those two) to every top state |
 | `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
 | `Input::Touch` | the press of the last frame's hit target under it (R9), through `Root::press` |
-| `Input::Key` | the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
+| `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion: the motion store moved against the last frame's `regions` (04 §8.1); no message |
 | `Input::Hover` | the pointer state the next frame reads; no message |
 | every other `Input` (`Back`, `Forward`, `KeyUp`, `Shift`, `Focus`) | `Root::input` |
@@ -402,8 +410,9 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    a step fade's source, emptied when that fade out ends or is cut short (04 V19, F337).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
    `Runtime::seen().kept` while it is read; `Painted::step_fade` begins, runs and ends it in `draw`
-   after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. **Open:** the page
-   turn's kept frames.
+   after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. The
+   page turn's and the theme change's kept frames (`Painted::turn`, `Painted::shade`) are
+   kept the same way and wiped with it.
 
 The frame keeps its hit targets, focus, pointer state and the kit's motion state (K5) until the
 next frame. No model or state holds any of them (V3).

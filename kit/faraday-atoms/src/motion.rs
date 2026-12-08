@@ -501,6 +501,11 @@ pub enum Motion {
         /// The time the motion began, in milliseconds.
         began_ms: u64,
     },
+    /// A mark that runs for as long as what it marks is asked for (a stick pill's pulse).
+    Mark {
+        /// The time the ask began, in milliseconds.
+        began_ms: u64,
+    },
     /// Hold-to-confirm's fill.
     Hold {
         /// The time the hold began, in milliseconds.
@@ -520,6 +525,15 @@ pub enum Motion {
         /// Which turn fades.
         kind: Turn,
         /// The time the fade began, in milliseconds.
+        began_ms: u64,
+    },
+    /// A level that moves between 0 and 1 (a border's colour).
+    Tint {
+        /// Where it started.
+        from: f32,
+        /// Where it goes.
+        to: f32,
+        /// The time it began to move, in milliseconds.
         began_ms: u64,
     },
     /// A last-frame measure of 04 §7.2's table.
@@ -813,6 +827,59 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
         at
     }
 
+    /// A level of the component `id` that moves to `to` (0 or 1) over `span_ms` on `curve`, as
+    /// far along as it is now: `Motion::Tint`. A level first drawn stands at `to`; under Reduce
+    /// motion it is always there at once. Asks another frame while it moves.
+    pub fn level_toward(
+        &mut self,
+        id: Anchor,
+        to: f32,
+        span_ms: u64,
+        curve: faraday_tokens::motion::Easing,
+    ) -> f32 {
+        let key = ComponentId(self.page, id);
+        let here = |from: f32, goal: f32, began_ms: u64, now_ms: u64| {
+            let e = faraday_draw::ease::ease(curve, progress(began_ms, now_ms, span_ms));
+            from + (goal - from) * e
+        };
+        let (from, goal, began_ms) = match self.motion.get(&key) {
+            Some(Motion::Tint {
+                from,
+                to: g,
+                began_ms,
+            }) if *g == to => (*from, *g, *began_ms),
+            Some(Motion::Tint {
+                from,
+                to: g,
+                began_ms,
+            }) => (here(*from, *g, *began_ms, self.now_ms), to, self.now_ms),
+            _ => (to, to, self.now_ms),
+        };
+        if self.reduce {
+            self.motion.set(
+                key,
+                Motion::Tint {
+                    from: to,
+                    to,
+                    began_ms: self.now_ms,
+                },
+            );
+            return to;
+        }
+        self.motion.set(
+            key,
+            Motion::Tint {
+                from,
+                to: goal,
+                began_ms,
+            },
+        );
+        if progress(began_ms, self.now_ms, span_ms) < 1.0 && from != goal {
+            self.moving = true;
+        }
+        here(from, goal, began_ms, self.now_ms)
+    }
+
     /// How much of a hold is filled, 0 to 1 (04 §8.1, `Motion::Hold`): the entry the component
     /// `id` of the page drawn keeps (K10) begins when `pressed` is first seen and goes when it
     /// is not, so letting go empties it. Asks another frame while it fills.
@@ -839,6 +906,36 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
             self.moving = true;
         }
         done
+    }
+
+    /// How long ago the ask of the component `id` began, milliseconds (`Motion::Mark`): the
+    /// entry begins at the frame `asked` is first seen and goes when it is not, so a new ask
+    /// begins again. None while nothing is asked. Does not ask another frame: the mark's own
+    /// motion says whether it runs ([`Ui::keep_moving`]).
+    pub fn asked_for(&mut self, id: Anchor, asked: bool) -> Option<u64> {
+        let key = ComponentId(self.page, id);
+        if !asked {
+            self.motion.remove(&key);
+            return None;
+        }
+        let began_ms = match self.motion.get(&key) {
+            Some(Motion::Mark { began_ms }) => *began_ms,
+            _ => {
+                self.motion.set(
+                    key,
+                    Motion::Mark {
+                        began_ms: self.now_ms,
+                    },
+                );
+                self.now_ms
+            }
+        };
+        Some(self.now_ms.saturating_sub(began_ms))
+    }
+
+    /// Asks another frame: a motion of the component's own is running.
+    pub fn keep_moving(&mut self) {
+        self.moving = true;
     }
 
     /// How far a sheet or a menu that is open has come in, 0 to 1 (`Motion::Shown`): its entry

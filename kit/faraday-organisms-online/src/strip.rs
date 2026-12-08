@@ -3,18 +3,24 @@
 //! sheds in the order of [`fit`], and a row still wider than the window scrolls sideways by the
 //! two arrows at its ends.
 
+mod edge;
 mod fit;
+mod mark;
+mod menu;
 
 use faraday_atoms::button::{self, ButtonModel};
-use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Ui};
+use faraday_atoms::region::{Extent, Region};
+use faraday_atoms::{Anchor, Icon, Look, Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
-    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STICK_DOT,
-    HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
+    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_MARK_EDGE,
+    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD,
 };
 use faraday_tokens::palette::Role;
-use faraday_tokens::{Mode, Theme};
 
 pub use fit::{Fit, Sticks, Widths, fit};
+pub use mark::Mark;
+
+use mark::{Marked, marked};
 
 /// The pill the stick pills fold into where the strip is narrow, and what it reads.
 pub struct Fold<'s, A> {
@@ -34,6 +40,8 @@ pub struct StripModel<'s, A> {
     /// The stick pills in their order, the boot stick first. A pill is `chosen` while its stick
     /// is in.
     pub sticks: Vec<ButtonModel<'s, A>>,
+    /// What the app asks of each stick pill, in the same order; a pill past the end is plain.
+    pub marks: Vec<Mark>,
     /// The pill they fold into; none where there is no stick.
     pub fold: Option<Fold<'s, A>>,
     /// The controls after the sticks: Samples. A control that opens a menu is `chosen` while it
@@ -52,6 +60,17 @@ pub struct StripModel<'s, A> {
     pub scroll: u16,
     /// The press that scrolls the row to an offset, dp.
     pub pan: fn(u16) -> A,
+    /// The row's sideways offset the arrows last asked for, and which ask it was (0: none): a
+    /// new ask moves the row there, a finger's drag moves it from where it stands.
+    pub scroll_key: u32,
+    /// Whether the menu is open. Closed, it still holds the rows it had so it can fade out.
+    pub menu_open: bool,
+    /// The press that closes the menu, taken on a press outside it while it is open.
+    pub menu_away: Option<A>,
+    /// The window has the keyboard (false while another window has it).
+    pub focus: bool,
+    /// A file is dragged over the window.
+    pub drop: bool,
 }
 
 /// A control whose menu is open is filled in the host's primary, which is the app's inverse
@@ -64,6 +83,12 @@ fn look<A>(b: &ButtonModel<'_, A>) -> Look {
     }
 }
 
+/// Keys the row's sideways scroll.
+const ROW: Anchor = Anchor {
+    scope: "strip.Row",
+    n: 0,
+};
+
 /// The width a stick pill's dot takes in front of its label, and the dot.
 const DOT: f32 = HOST_STICK_DOT;
 const DOT_ROOM: f32 = DOT + GAP;
@@ -74,6 +99,7 @@ fn stick<A: Pressed>(
     b: &ButtonModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, h): (f32, f32, f32),
+    mark: Option<Marked>,
 ) -> f32 {
     let plain = ButtonModel {
         label: b.label.clone(),
@@ -93,7 +119,49 @@ fn stick<A: Pressed>(
         DOT / 2.0,
         dot,
     );
+    if let Some(m) = mark {
+        marking(ui, (x, y, w, h), m);
+    }
     drawn
+}
+
+/// A pill's mark: the primary layer over it and the outline round it, `HOST_MARK_EDGE` wide.
+fn marking<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32), m: Marked) {
+    ui.fill(x, y, w, h, h / 2.0, Role::Primary.at(m.layer));
+    // The outline is drawn a unit wide, once for each unit of its width.
+    let rings = HOST_MARK_EDGE.round().max(1.0) as u32;
+    for i in 0..rings {
+        let inset = i as f32;
+        ui.stroke(
+            x + inset,
+            y + inset,
+            w - 2.0 * inset,
+            h - 2.0 * inset,
+            h / 2.0 - inset,
+            Role::Primary.at(m.edge),
+        );
+    }
+}
+
+/// How each stick pill is marked this frame: the entry of the pill begins when it is first asked
+/// for, and goes when it is not. Asks another frame while one runs.
+fn looks<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) -> Vec<Option<Marked>> {
+    let reduce = ui.reduce_motion();
+    (0..m.sticks.len())
+        .map(|i| {
+            let mark = m.marks.get(i).copied().unwrap_or_default();
+            let id = Anchor {
+                scope: "strip.Mark",
+                n: i as u32,
+            };
+            let since = ui.asked_for(id, mark != Mark::No)?;
+            let drawn = marked(mark, since, reduce)?;
+            if drawn.moving {
+                ui.keep_moving();
+            }
+            Some(drawn)
+        })
+        .collect()
 }
 
 /// An arrow at the strip's end, in the app's inverse on-surface.
@@ -201,13 +269,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         0.0,
         Role::InverseSurface,
     );
-    ui.theme = Theme {
-        mode: match app.mode {
-            Mode::Light => Mode::Dark,
-            Mode::Dark => Mode::Light,
-        },
-        ..app
-    };
+    ui.theme = app.host();
     let room = w - 2.0 * PAD;
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
         ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
@@ -242,7 +304,16 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         (PAD, room)
     };
     let max = (content - view_w).max(0.0);
-    let offset = f32::from(m.scroll).min(max);
+    // Moved by the arrows' ask, and by the wheel and a finger along the row (the runtime pans a
+    // region that declares an across extent).
+    if scrolls && m.scroll_key != 0 && ui.followed_of(ROW) != m.scroll_key {
+        ui.follow_across(ROW, f32::from(m.scroll).min(max), m.scroll_key);
+    }
+    let offset = if scrolls {
+        ui.across_of(ROW).clamp(0.0, max)
+    } else {
+        0.0
+    };
     let mut x = if scrolls {
         view_x - offset
     } else {
@@ -251,9 +322,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     };
     let clip = ui.rect(view_x, y - GAP_SMALL, view_w, bar + 2.0 * GAP_SMALL);
     let mark = ui.presses_mark();
-    if scrolls {
-        ui.c.push_clip(clip);
-    }
+    let open = scrolls.then(|| ui.region_open(Region::new(ROW, clip).on(Role::InverseSurface)));
     if fit.head && head_w > 0.0 {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
@@ -265,15 +334,27 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         });
         x += head_w;
     }
-    for b in kept {
-        x += stick(b, ui, (x, y, bar)) + GAP_SMALL;
+    let looks = looks(m, ui);
+    let shown = kept.len();
+    for (i, b) in kept.into_iter().enumerate() {
+        x += stick(b, ui, (x, y, bar), looks[i]) + GAP_SMALL;
     }
     let mut fold_x = None;
     for b in &fold_pill {
         fold_x = Some(x);
-        x += ui.showing(&b.label, |ui| {
+        // The pill the sticks fold into carries the strongest mark of the sticks it holds.
+        let held = looks[shown.min(looks.len())..]
+            .iter()
+            .flatten()
+            .copied()
+            .max_by(|a, b| a.layer.total_cmp(&b.layer));
+        let w = ui.showing(&b.label, |ui| {
             button::draw_as(b, ui, (x, y, None, bar), look(b))
-        }) + GAP_SMALL;
+        });
+        if let Some(mk) = held {
+            marking(ui, (x, y, w, bar), mk);
+        }
+        x += w + GAP_SMALL;
     }
     for b in &m.controls {
         x += ui.showing(&b.label, |ui| {
@@ -288,9 +369,15 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     ui.showing(&size.label, |ui| {
         button::draw_as(size, ui, (x, y, None, bar), look(size))
     });
-    if scrolls {
-        ui.c.pop_clip();
+    if let Some(open) = open {
         ui.clip_presses_since(mark, clip);
+        ui.region_close(
+            open,
+            Extent {
+                down: 0.0,
+                across: max,
+            },
+        );
         let step = (view_w * 0.6).max(1.0);
         let to = |at: f32| (m.pan)(at.round().clamp(0.0, f32::from(u16::MAX)) as u16);
         let back = if offset > 0.0 {
@@ -312,36 +399,18 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
             app,
         );
     }
-    // The menu opens up from the bar, at the strip's end or over the fold pill, one row above
-    // the next.
+    // The menu stands up from the bar, at the strip's end or over the fold pill.
     let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
-    let menu_w = m
-        .menu
-        .iter()
-        .map(|r| ui.button_icon_width(r.label.as_str(), Look::from(r.style)))
-        .fold(0.0_f32, f32::max);
-    let mx = match over {
-        Some(fx) => fx.clamp(PAD, (w - menu_w - PAD).max(PAD)),
-        None => (w - menu_w - PAD).max(PAD),
-    };
-    let rows = m.menu.len() as f32;
-    if rows > 0.0 {
-        // A menu: the host scheme's surface container with an outline-variant edge.
-        let top = y - GAP_SMALL - rows * bar - (rows - 1.0) * GAP_SMALL - GAP_SMALL;
-        let (bx, bw, bh) = (mx - GAP_SMALL, menu_w + 2.0 * GAP_SMALL, y - top);
-        ui.fill(bx, top, bw, bh, RADIUS, Role::SurfaceContainer);
-        ui.stroke(bx, top, bw, bh, RADIUS, Role::OutlineVariant);
-    }
-    let mut my = y - GAP_SMALL;
-    for r in m.menu.iter().rev() {
-        my -= bar;
-        ui.showing(&r.label, |ui| {
-            button::draw(r, ui, (mx, my, None, bar));
-        });
-        my -= GAP_SMALL;
-    }
+    let menu = menu::draw(m, ui, (w, y), over);
+    // The app's frame's edges are the app's own scheme, over what the page drew.
+    ui.theme = app;
+    edge::draw(ui, (w, h), (m.focus, m.drop), menu);
     ui.theme = app;
 }
 
+#[cfg(test)]
+mod mark_tests;
+#[cfg(test)]
+mod menu_tests;
 #[cfg(test)]
 mod tests;

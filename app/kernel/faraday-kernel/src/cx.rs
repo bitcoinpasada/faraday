@@ -114,6 +114,13 @@ impl Facts {
         matches!(self.selftest, SelfTest::Passed) && !self.stick_in()
     }
 
+    /// A step waits for the stick to be pulled: one is in the way while the session holds what a
+    /// lock would lose, which is when the frame shows "Remove the stick to keep working". The host
+    /// strip flashes the boot stick's pill while it holds (DESKTOP-HOST §3).
+    pub fn asks_stick_out(&self) -> bool {
+        self.stick_in() && !self.clean
+    }
+
     /// Whether a stick is in the way of keys and secrets: one is listed, or storage is attached
     /// that the disk process has not listed yet.
     pub fn stick_in(&self) -> bool {
@@ -202,6 +209,9 @@ pub struct Clock {
     pub set: bool,
     /// The monotonic time of the last input, in milliseconds.
     pub last_input_ms: u64,
+    /// The monotonic time of the key before the one being handled, in milliseconds: every key the
+    /// runtime received, whoever took it (0 before a second key).
+    pub prev_key_ms: u64,
 }
 
 impl Clock {
@@ -314,6 +324,25 @@ pub struct PracticeSamples {
     pub public: &'static [[u8; 4]],
     /// The Lightning node ids Practice takes, for the mode's network.
     pub nodes: &'static [[u8; 33]],
+    /// The PSBTs Check a signer's scanners offer, where the product gives them
+    /// (`docs/MODES.md` §5.3).
+    pub signer: Option<&'static SignerSamples>,
+}
+
+/// Check a signer's sample pairs in Practice (`docs/MODES.md` §5.3): each scanner hands over
+/// its side of a pair as Load sample PSBT, and of the pair signed elsewhere as Load sample PSBT,
+/// signed elsewhere. Each is a PSBT, in base64 text or binary, as a scan reads one.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct SignerSamples {
+    /// Sample Spending's unsigned spend, as Sent.
+    pub sent: &'static [u8],
+    /// That spend signed by sample key 1, as a clean Returned.
+    pub returned: &'static [u8],
+    /// `demo-regtest.psbt`, as Sent of the pair signed elsewhere.
+    pub elsewhere_sent: &'static [u8],
+    /// `signer-random-nonce.psbt`, its Returned: signed by the "abandon … about" key, which
+    /// Practice does not load at the start, with a nonce RFC 6979 does not give.
+    pub elsewhere_returned: &'static [u8],
 }
 
 /// One sample New key hands out: the word it is made of, its word count and its two fingerprints.

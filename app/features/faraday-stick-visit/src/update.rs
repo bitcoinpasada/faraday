@@ -6,7 +6,7 @@ use faraday_text::Text;
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet, Unprotected};
 use crate::wait::{WRITE_WAITING, WriteWait};
-use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, ticks, write};
+use crate::{Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, ticks, write};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -15,6 +15,13 @@ pub enum Refusal {
     NoStick,
     /// A visit from any page but Add a key, while a key or secret is held.
     SecretHeld,
+    /// The last stick went out: said as a note, not a refusal.
+    Removed {
+        /// Whether the medium is an SD card, which says "Card or stick".
+        card: bool,
+        /// The keys the pull loaded: none says the removal alone.
+        keys: usize,
+    },
 }
 
 impl Feature for StickVisit {
@@ -46,6 +53,14 @@ impl Feature for StickVisit {
             Msg::Read { ask, bytes } => copy::read(state, &ask, bytes, cx),
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
+            Msg::Key(key) => file_menu::typed(state, key, cx),
+            Msg::Renamed {
+                stick,
+                from,
+                to,
+                done,
+            } => file_menu::renamed(state, cx, &stick, from, to, done),
+            Msg::Detailed { ticket, sha } => file_menu::detailed(state, ticket, sha),
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { sent, how } => write::wrote(state, &sent, how, cx),
             Msg::TakeWrite(names) => write::take_write(state, &names, cx),
@@ -56,6 +71,10 @@ impl Feature for StickVisit {
                 kept,
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
+            Msg::Removed { keys } => {
+                let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
+                Effects::none().note(Refusal::Removed { card, keys })
+            }
             Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
             Msg::Unprotected {
                 stick,
@@ -87,9 +106,16 @@ impl Feature for StickVisit {
         match notice {
             // Replace and Keep both act only with their sheet.
             Notice::Left => {
-                if state.sheet == Some(Sheet::Taken) {
+                if matches!(
+                    state.sheet,
+                    Some(Sheet::Taken | Sheet::WriteOut | Sheet::File)
+                ) {
                     state.sheet = None;
                 }
+                state.menu = None;
+                file_menu::close(state);
+                // A page left with the Write out sheet up gives its kept write up.
+                write::drop_wait(state);
                 state.taken.clear();
                 state.scope = None;
                 state.expect.clear();
@@ -130,7 +156,7 @@ impl Feature for StickVisit {
             }
             // Delete files is offered on a usable stick only: no key or secret held, nothing
             // typed, a clean process (the visit's own `usable`).
-            Msg::Press(Press::DeleteFiles) => {
+            Msg::Press(Press::DeleteFiles | Press::DeleteOne) => {
                 let stick = view.facts.sticks.listed.get(state.shown);
                 let held = view.facts.holds.kept || view.facts.holds.typed;
                 if stick.is_none() {
@@ -144,6 +170,9 @@ impl Feature for StickVisit {
             | Msg::Read { .. }
             | Msg::Codes { .. }
             | Msg::Hashed { .. }
+            | Msg::Key(_)
+            | Msg::Renamed { .. }
+            | Msg::Detailed { .. }
             | Msg::Took { .. }
             | Msg::Wrote { .. }
             | Msg::TakeWrite(_)
@@ -151,11 +180,14 @@ impl Feature for StickVisit {
             | Msg::Marked
             | Msg::Deleted { .. }
             | Msg::Unprotected { .. }
-            | Msg::Said(..) => None,
+            | Msg::Said(..)
+            | Msg::Removed { .. } => None,
         }
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
+        // The popup and the sheet of a stick's file go with the lock, as their state does.
+        file_menu::close(state);
         // The idle lock gives the write up: no one is there to see it written.
         let wait = state.lock_to_write.take();
         if let Some(wait) = wait.filter(|_| !into.idle()) {
@@ -233,10 +265,6 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
-        Press::Tab(stick) => {
-            state.tab_stick = stick;
-            Effects::none()
-        }
         Press::OutAll => {
             out_all(state, cx);
             Effects::none()
@@ -268,8 +296,37 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             .listed
             .get(state.shown)
             .map_or_else(Effects::none, |s| {
-                Effects::none().out(Out::DeleteFiles(s.id.clone()))
+                Effects::none().out(Out::DeleteFiles(s.id.clone(), Vec::new()))
             }),
+        Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
+        Press::Menu(i, pressed) => {
+            // The settings file has no menu; a place the listing gave no file, or has since given
+            // another file, opens nothing (F328 point 9).
+            let stick = cx.view.facts.sticks.listed.get(state.shown);
+            let file = stick.and_then(|s| Some((s, &s.files.get(usize::from(i))?.0)));
+            let same = |n: &Text| *n == pressed && !crate::arrive::is_settings(n);
+            if let Some((stick, name)) = file.filter(|(_, n)| same(n)) {
+                state.menu = Some((stick.id.clone(), name.clone()));
+                state.sheet = Some(Sheet::File);
+            }
+            Effects::none()
+        }
+        Press::DeleteOne => {
+            let menu = state.menu.take();
+            if state.sheet == Some(Sheet::File) {
+                state.sheet = None;
+            }
+            // Only while the stick it was opened on still lists the file.
+            let listed = &cx.view.facts.sticks.listed;
+            match menu.filter(|(id, name)| on_stick(listed, id, name)) {
+                Some((id, name)) => Effects::none().out(Out::DeleteFiles(id, vec![name])),
+                None => Effects::none(),
+            }
+        }
+        Press::Rename => file_menu::open_rename(state, cx),
+        Press::RenameField => Effects::none(),
+        Press::RenameGo => file_menu::go(state, cx),
+        Press::Details => file_menu::open_details(state, cx),
         Press::Copy => copy::copy(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
@@ -289,11 +346,27 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     write::give_up(state);
                     state.sheet = None;
                 }
+                Some(Sheet::File) => {
+                    state.menu = None;
+                    state.sheet = None;
+                }
+                Some(Sheet::Rename | Sheet::Details) => file_menu::close(state),
                 None => {}
             }
             Effects::none()
         }
     }
+}
+
+/// Whether the stick `id` is listed and holds the file `name`.
+pub(crate) fn on_stick(
+    listed: &[faraday_port::storage::StickInfo],
+    id: &faraday_port::storage::StickId,
+    name: &faraday_text::Text,
+) -> bool {
+    listed
+        .iter()
+        .any(|s| s.id == *id && s.files.iter().any(|(n, _)| n == name))
 }
 
 fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {

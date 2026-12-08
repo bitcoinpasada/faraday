@@ -83,11 +83,27 @@ impl Feature for Device {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+            // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
+            // mode change's sheet is its own question and stays.
+            Msg::StickPulled => {
+                let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                    && state.power.mode_change().is_none()
+                {
+                    Self::update(
+                        state,
+                        Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                };
+                away.out(Out::Pulled)
+            }
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
-            // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
-            // have no field.
+            // A key goes to the area that owns the shown page: on Files, to the field of its
+            // Rename popup, a file's own or a stick file's. Home and Checks have no field.
             Msg::Key(page, key) => match page {
                 Page::Keys(p) => {
                     Self::update(state, Msg::Keys(faraday_keys_area::Msg::Key(p, key)), cx)
@@ -105,7 +121,10 @@ impl Feature for Device {
                     Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
                     cx,
                 ),
-                Page::Home | Page::Checks(_) | Page::Files(_) => Effects::none(),
+                Page::Files(_) => {
+                    Self::update(state, Msg::Files(faraday_files_area::Msg::Key(key)), cx)
+                }
+                Page::Home | Page::Checks(_) => Effects::none(),
             },
             Msg::Keys(m) => {
                 if matches!(m, faraday_keys_area::Msg::Left) {
@@ -169,7 +188,8 @@ impl Feature for Device {
                         Msg::Tools(faraday_tools_area::Msg::Cleared(gate)),
                         cx,
                     ),
-                    // The files area takes no answer to its reveal yet: it has no message for one.
+                    // Nothing in the files area asks for a reveal (neither the boot import nor the
+                    // stick visit sends one), so no answer is its.
                     Some(Area::Files) => Effects::none(),
                     // The vault owner's reveal goes up by the gate; it asks for a scan only.
                     Some(Area::Vaults(_)) => Effects::none(),
@@ -200,7 +220,8 @@ impl Feature for Device {
                     Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
                     cx,
                 ),
-                // The files area takes no answer to its scan yet: it has no message for one.
+                // Nothing in the files area asks for a scan (neither the boot import nor the stick
+                // visit sends one), so no answer is its.
                 Some(Area::Files) => Effects::none(),
                 // What the camera read goes up to the vault owner, with the ticket it asked with.
                 Some(Area::Vaults(ticket)) => {
@@ -219,10 +240,16 @@ impl Feature for Device {
                 }
                 _ => Effects::none(),
             },
-            // A binary code (a PSBT) goes to the area whose scan asked for a PSBT: the wallets
-            // area's Sweep sheet or the signing area's Decode. Every other area's scan takes
-            // text, so its ask is done with and the code dropped.
+            // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
+            // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
+            // Convert. Every other area's scan takes text, so its ask is done with and the code
+            // dropped.
             Msg::ScannedCode(code) => match state.waiting.scanned() {
+                Some(Area::Keys) => Self::update(
+                    state,
+                    Msg::Keys(faraday_keys_area::Msg::ScannedCode(code)),
+                    cx,
+                ),
                 Some(Area::Wallets) => Self::update(
                     state,
                     Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
@@ -282,6 +309,14 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            Msg::SecretCode(title, text) => Self::update(
+                state,
+                Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
+                    title,
+                    faraday_text::Text::of(text.as_str()),
+                ))),
+                cx,
+            ),
             Msg::Camera(on) => Effects::none()
                 .out(Out::Camera(on))
                 .then(Msg::Files(faraday_files_area::Msg::camera(on))),
@@ -291,6 +326,9 @@ impl Feature for Device {
                 state.recording.take();
                 Effects::none()
             }
+            Msg::KruxLeft => Effects::none()
+                .then(Msg::keys_left())
+                .then(Msg::wallets_left()),
             Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
                 faraday_files_area::Msg::UnlockAnswered(ticket, answer),
             )),
@@ -502,7 +540,16 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             faraday_home::Place::Tools => Route::Up(Out::Open(Page::TOOLS)),
             faraday_home::Place::Vaults => Route::Up(Out::Vaults),
             faraday_home::Place::Settings => Route::Up(Out::Settings),
+            faraday_home::Place::Backups => Route::Up(Out::Open(Page::Wallets(
+                faraday_wallets_area::Page::Backups,
+            ))),
         },
+        // The Pi's foot: Lock asks first where something would be lost, as the bar's Lock; Power
+        // off opens the Power sheet.
+        H::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
     }
 }
 
@@ -519,6 +566,7 @@ pub(crate) fn home_place() -> faraday_guide_sheet::Place {
             compact: false,
             held: false,
             place_free: true,
+            narrow: false,
         },
     }
 }
@@ -570,6 +618,17 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        K::Go(tool) => go(tool),
+        K::Explore(place) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place))),
+        K::MakeWallet(fp) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp))),
+        // Add a key's seed for Restore's open slot goes back to the slot.
+        K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
+            added.fingerprint,
+        ))),
+        // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
+        // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
+        K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
     }
 }
 
@@ -591,7 +650,20 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        // Restore's open slot: Add a key, which the keys area holds, begins for it.
+        W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
+            faraday_add_key::Begin {
+                opening: slot.opening,
+                wanted: None,
+                wants: slot.wants,
+                wallet: None,
+                back: faraday_add_key::Back::Restore,
+                on_keys: false,
+            },
+            slot.form,
+        ))),
     }
 }
 
@@ -605,8 +677,17 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
+        // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
+        S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::Restore,
+        ))),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+        // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
+        S::LoadKey { fingerprint, seed } => Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor {
+            fingerprint,
+            seed,
+        })),
     }
 }
 
@@ -629,6 +710,16 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        // Make a new wallet begins on the key, as Wallets start's Make a wallet from this key.
+        S::MakeWallet(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))
+        }
+        // Load its Electrum wallet: Wallets adds it, and its card opens.
+        S::ElectrumWallet(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::electrum_wallet(fp)))
+        }
+        // No Explore page is a destination on this build: the keys are listed on Wallets.
+        S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
         S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
@@ -646,7 +737,8 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
 }
 
 /// What the tools area asks of the composite: its page, ending and sample go up, a scan or a
-/// reveal goes to the scan feature or the device check, Wallets is shown, and a tool of another area opens that area's page.
+/// reveal goes to the scan feature or the device check, a secret out goes to the secrets sheet,
+/// Wallets is shown, and a tool of another area opens that area's page.
 pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
@@ -657,6 +749,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
+        T::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
     }
 }
 
@@ -690,6 +783,18 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::CheckMessage,
             )));
         }
+        // Check a signer is told it is shown: a kept flow reopens, else Files is read for it.
+        T::SignerCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::SignerCheck,
+            )));
+        }
+        // The Nonce check is told it is shown: a file kept reappears, else the files to check.
+        T::NonceCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::NonceCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -714,9 +819,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
-        T::NonceCheck
-        | T::SignerCheck
-        | T::SeedQr
+        T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
@@ -753,18 +856,19 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
         // is dropped by this arm but a stale one.
         F::Open(offer) => Route::To(Msg::Offered(offer)),
-        // The stick visit's outs: a stick that came in shows the Files page; one that came in
-        // while a lock would lose something shows the Lock sheet (`main`'s
-        // `lock_sheet_replaces_devices`, through Power's own message, so the sheet under it ends
-        // its ask); the visit's Lock asks the lock as any other Lock does.
-        F::Show => Route::Up(Out::Open(Page::FILES)),
+        // The stick visit's outs: a stick that came in shows the Files page, the parent keeping
+        // the flow it came in during; one that came in while a lock would lose something shows
+        // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
+        // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
+        F::Show => Route::Up(Out::Visit),
         F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
-        // `main` took the person back to the page saved on the visit or unlocked a vault sealed
-        // for it; no page or vault is kept here, so nothing waits for the pull.
-        F::Pulled => Route::Drop,
+        // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
+        // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
+        // tells which vault file is open (the Open line of the manifest).
+        F::Pulled => Route::To(Msg::StickPulled),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
         F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(
@@ -792,7 +896,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
+            Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

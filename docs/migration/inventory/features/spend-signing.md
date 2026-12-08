@@ -491,6 +491,7 @@ Amounts and sighash (in `core/faraday-psbt`):
 - A secret scalar times G is `secret_base_mul` (`PublicKey::from_secret_key`, constant time and blinded, `core/faraday-bip/src/musig.rs:944-959`). A secret times a point is `secp256k1::ecdh` (`core/faraday-bip/src/silent.rs:788-800`). `PublicKey::mul_tweak` takes public scalars only (`core/faraday-psbt/src/musig.rs:472`, `916`, `1242`, `1331`, `1342`; `core/faraday-bip/src/silent.rs:820`, `1021`). Secret scalar sums and products are libsecp256k1's `SecretKey` operations (`core/faraday-psbt/src/musig.rs:219-290`) (fix 2cbe8c4ba).
 - A transaction with no locktime shows the locktime line as "block 0" (`EN.psbt_locktime_block` filled with 0, review.rs:449).
 A key origin or wallet key path of more than 16 steps (`MAX_PATH_STEPS`, core/faraday-bip/src/keys.rs:310) is refused: in a PSBT when it is read (core/faraday-psbt/src/psbt.rs:117-137), in a wallet policy's key (core/faraday-bip/src/policy.rs:1904-1908), and the keys crate derives nothing for a longer path (faraday/faraday-keys/src/session.rs:1486, faraday/faraday-keys/src/operations.rs:205, faraday/faraday-keys/src/job.rs:765).
+- Bound: a spend step is drawn or summarised only while a spend is loaded.
 
 ## Domain calls
 
@@ -606,9 +607,7 @@ A key origin or wallet key path of more than 16 steps (`MAX_PATH_STEPS`, core/fa
   `EN.app_check` (`faraday/faraday-core/src/screens/spend.rs:212`). Another
   account gave the steps as Review, Check, Signers, Nonces, Sign, Collect,
   Finish; both match the ten `STEPS` in a different order of naming.
-- `expect("spend")` on `app.wallets.spend()` at
-  `faraday/faraday-core/src/screens/spend.rs:768` relies on the dispatcher
-  checking first; reachability unchecked.
+- Settled against the code at `d89dde5de`: the `expect` is at `faraday/faraday-core/src/screens/spend.rs:773` (in `step_body`), and is not reachable: the dispatcher checks only the screen (`faraday/faraday-core/src/screens/mod.rs:729`), and both screens that draw steps return first when no spend is loaded (`faraday/faraday-core/src/screens/spend.rs:248`; `faraday/faraday-core/src/spend_backup/screen.rs:627-629`).
 - `faraday/faraday-core/src/slow.rs` entries say "not yet timed on a Pi 3B+".
 - 2cbe8c4ba names the PSBT and BIP crates and the app folder by the
   paths they had before the fork was renamed, which no longer exist; the

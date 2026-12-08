@@ -90,6 +90,7 @@ pub(crate) fn screen<'s>(
             over: Vec::new(),
             note: faraday_present::note_on(show),
             refused: faraday_present::refused_line(show),
+            guide: None,
         });
     }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
@@ -110,10 +111,12 @@ pub(crate) fn screen<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    // The menu pages have the one search; Set the time, the vaults and the flows have none.
+    // The menu pages have the one search (Vaults' list too); Set the time, a vault's other pages
+    // and the flows have none.
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => matches!(&body, Body::Vaults(m) if m.is_list()),
         _ => false,
     };
     let find = menu.then(|| {
@@ -159,6 +162,9 @@ pub(crate) fn screen<'s>(
         over,
         note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show)
+            .map(|g| (g.kind(), g.drawn(guide_press))),
     })
 }
 
@@ -184,6 +190,36 @@ fn dest_page(dest: Dest_) -> Page {
         Dest_::Tools => Page::Device(D::TOOLS),
         Dest_::Settings => Page::Settings(faraday_settings::Page::Settings),
     }
+}
+
+/// What a press of the device composite's is in the app's.
+fn guide_press(press: faraday_device::Press) -> Press {
+    Press::App(AppPress::Device(press))
+}
+
+/// The guide's place of a destination: its page, or none where it has none written (the
+/// contents then).
+fn guide_key(dest: Option<Dest_>) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => "home",
+        Some(Dest_::Check) => "check",
+        Some(Dest_::Wallets) => "wallets",
+        Some(Dest_::Files) => "files",
+        Some(Dest_::Vaults) => "vaults",
+        Some(Dest_::Tools) => "tools",
+        Some(Dest_::Settings) => "settings",
+        None => "",
+    }
+}
+
+/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
+/// there (`docs/LAYOUT.md` §6): the backup flow's board.
+fn keeps_own_pane(page: Page) -> bool {
+    use faraday_wallets_area::Page as W;
+    matches!(
+        page,
+        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
+    )
 }
 
 /// A destination's name, as the bar and the way back say it; none for no destination.
@@ -244,20 +280,21 @@ fn ways<'s>(
             view,
         )
     };
-    let button = |icon: Icon, label: &'static str, p: H| ButtonModel {
+    // The bar's pills are text only (F323).
+    let button = |label: &'static str, p: H| ButtonModel {
         label: Shown::plain(label),
         style: Style::Tonal,
         offered: offered(p),
         chosen: false,
-        icon: Some(icon),
+        icon: None,
     };
     WaysModel {
         pills: [
-            Some(button(Icon::Flag, s.home_ways_new_short, H::Make)),
-            Some(button(Icon::Wallet, s.home_ways_restore_short, H::Restore)),
+            Some(button(s.home_ways_new_short, H::Make)),
+            Some(button(s.home_ways_restore_short, H::Restore)),
             // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
             faraday_kernel::wired::SPEND_BACKUP
-                .then(|| button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup)),
+                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
         ]
         .into_iter()
         .flatten()
@@ -496,7 +533,15 @@ pub(crate) fn frame_model<'s>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
-            tools: Vec::new(),
+            tools: faraday_device::frame::guide_tool(
+                view,
+                show,
+                guide_key(here),
+                !keeps_own_pane(shown),
+                guide_press,
+            )
+            .into_iter()
+            .collect(),
             more: more(app, view, s, small),
             cancel: None,
             choices: None,
@@ -521,6 +566,18 @@ pub(crate) fn frame_model<'s>(
             })
             .collect(),
         keyboard_button: None,
+        // The Pi's Home's head stands in the top app bar's place; its mode pill opens Settings at
+        // the Mode card until the mode sheet takes it over.
+        head: (small && home).then(|| {
+            faraday_present::help::head(
+                view,
+                show,
+                NameSuffix::Offline,
+                Press::App(AppPress::Device(faraday_device::Press::Find(
+                    SearchPress::Setting(faraday_present::help::MODE_CARD),
+                ))),
+            )
+        }),
         held: None,
     }
 }

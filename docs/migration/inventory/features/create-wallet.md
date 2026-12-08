@@ -259,6 +259,8 @@ From vaults and from another wallet (`faraday/faraday-core/src/create_from.rs`)
   - when the owner's flow has moved on.
 - Take back removes the added wallet (`~386-408`).
 - A key file from Add a key's stick fills the slot that asked; a slot waits while Files stands (fix cd2e42596).
+- Bound: a cosigner's key in a Create slot is always `[`, an 8-hex-digit fingerprint and its path, then the extended key; a key with no origin is never put in a slot.
+- Bound: Create's step bodies are drawn only while Make a new wallet's state is open.
 
 ## Domain calls
 
@@ -301,6 +303,6 @@ None.
   - 9f65d0e6a (the policy compiler);
   - the Convert half of 6007cfeb7.
 - Rows moved here from restore-wallet: cd2e42596 and 083d29bc5.
-- A possible panic: `faraday/faraday-core/src/screens/create.rs:451` slices the cosigner text as `&t[1..9.min(t.len())]`. An empty string would give `1..0`, and non-ASCII at byte 1 or 9 would split a character. Whether `Source::Cosigner` text can be either was not traced.
+- Settled against the code at `d89dde5de`: the cosigner slice at `faraday/faraday-core/src/screens/create.rs:452` is not reachable with a short or non-ASCII text. Every cosigner slot text is written by `PolicyKey::key_text`, which starts with `[` and an 8-hex-digit fingerprint: a slot refuses a key without an origin (`faraday/faraday-core/src/create.rs:580`, `:736`, `:888`) and `parse_key` checks the eight hex digits (`core/faraday-bip/src/policy.rs:1993-1997`).
 - Possibly dead: `create_keys_opened` is empty (`faraday/faraday-core/src/create.rs:~1957`), `into_vaults` is always false (`~1128`), `still_fits` is always true (`~2794`). `_room` is unused (`faraday/faraday-core/src/screens/create.rs:~57`).
-- The `expect` at `faraday/faraday-core/src/screens/create.rs:~156` relies on the dispatcher checking first.
+- Settled against the code at `d89dde5de`: the `expect` at `faraday/faraday-core/src/screens/create.rs:156` is not reachable. The dispatcher checks only the screen (`faraday/faraday-core/src/screens/mod.rs:726`); `create::draw` returns before any body when Create's state is closed (`faraday/faraday-core/src/screens/create.rs:35`).

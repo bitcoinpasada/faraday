@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
+    Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -30,6 +30,7 @@ impl Worded for Refusal {
                 }],
             )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
             Refusal::Fields(card) => Line::Filled(Text::fill(
                 s.vaults_fields_with_stick,
                 &[if *card {
@@ -346,10 +347,18 @@ fn add_rows<'s>(
     };
     let empty = (0..kinds::KINDS.len()).all(|k| kinds::count(store, id, k) == 0);
     if empty {
-        let each = (0..kinds::KINDS.len())
+        let mut each: Vec<_> = (0..kinds::KINDS.len())
             .filter(|k| !matches!(k, 4 | 5))
             .map(|k| button(state, view, label(k), Style::Tonal, Press::AddKind(k)))
             .collect();
+        // A GPG key comes back from its paperkey into an empty vault too.
+        each.push(button(
+            state,
+            view,
+            s.gpg_restore_action,
+            Style::Tonal,
+            Press::RestoreGpg,
+        ));
         blocks.push(Block::Buttons(each));
         return;
     }
@@ -361,6 +370,16 @@ fn add_rows<'s>(
             label(k),
             Style::Tonal,
             Press::Add,
+        )]));
+    }
+    // A GPG key comes back from its paperkey (`docs/GPG-PAPERKEY.md` §4.1).
+    if k == 4 {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.gpg_restore_action,
+            Style::Tonal,
+            Press::RestoreGpg,
         )]));
     }
     if state.place.saving {
@@ -652,7 +671,7 @@ fn item<'s>(
                 Press::Eye(which),
             )]));
             if which == Secret::Totp && state.codes.reads() {
-                show_as_qr(state, view, (id, i), s, blocks);
+                show_as_qr(state, view, s, blocks);
             }
         }
     }
@@ -727,7 +746,7 @@ fn code_row<'s>(
                 mono: true,
             });
             blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.gpg_seconds,
+                s.codes_seconds,
                 &[Text::formatted(format_args!("{left}")).as_str()],
             ))));
         }
@@ -746,33 +765,22 @@ fn code_row<'s>(
     }
 }
 
-/// Show as QR under the entry's TOTP secret, and the code once shown. The code is the secret
-/// itself: it waits for the device check as the eye does.
+/// Show as QR under the entry's TOTP secret: the code is the secret itself, so the press waits for
+/// the device check as the eye does and then opens the code sheet, marked Secret (`docs/QR.md`
+/// §7); no code is drawn in the page.
 fn show_as_qr<'s>(
     state: &'s State,
     view: &View<'s>,
-    (id, i): (VaultId, usize),
     s: &'static Strings,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
-    let code = state.secrets.qr(id, i);
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
-        if code.is_some() {
-            s.tip_hide
-        } else {
-            s.show_as_qr
-        },
+        s.show_as_qr,
         Style::Text,
         Press::Eye(Secret::TotpQr),
     )]));
-    if let Some(code) = code {
-        blocks.push(Block::Code(QrModel {
-            code,
-            caption: Shown::plain(""),
-        }));
-    }
 }
 
 /// What changes the record shown, where the vault may be changed: Edit for an entry or a note,

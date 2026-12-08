@@ -108,6 +108,7 @@ Disk process and FAT code (from history fixes, files named):
 - `Boxes::save` writes subfolders in the order kept, inbox, outbox; a failed file write does not stop the others and the first such error is returned at the end; a failure to create or list a subfolder returns that error at once (`faraday/faraday-storage/src/lib.rs:602-630`).
 - A stick's name: spaces at the ends are trimmed; empty means no label; at most 11 characters; letters, digits, spaces and `` ! # $ % & ' ( ) - @ ^ _ ` { } ~ ``; lower case is written in capitals; the boot-layout label and an unchanged name are refused (`faraday/faraday-fat/src/lib.rs:2044-2065`, `faraday/faraday-core/src/file_menu.rs:1092-1110`, `faraday/faraday-disk/src/lib.rs:903-907`).
 - `DiskProcess::ask` refuses a request made while a transfer is in flight, at once and sending nothing, with "the stick is busy"; a dead disk process answers "silent" first (`faraday/faraday-storage/src/lib.rs:1855-1873`).
+- Bound: only a vault file longer than one piece (16 MiB) is written in pieces; every other write goes in one request.
 
 ## Domain calls
 
@@ -145,5 +146,5 @@ None.
 - c10f56835 (the Starter's stick writer reading the partition table with unaligned O_DIRECT reads, faraday/shells/hub/src/writer.rs) is about the Starter's stick writing, not this protocol; left out.
 - 0cabd576c, 0b18f538c, 4832948a3 and 535390cc8 came with the stick shell's rows and are carried here.
 - b2c70ea9f's files were not inspected; only its message is carried.
-- `(bytes.len() - 1)` in `send_piece` would underflow for an empty file; looks unreachable, not checked.
+- Settled against the code at `d89dde5de`: not reachable. `send_piece` exists only in `faraday/faraday-storage/src/lib.rs` (`:1555`, the subtraction at `:1588`, as at `:1777`); writes are sent in pieces only for a `.kdbx` file longer than 16 MiB (`lib.rs:2191`), and every other write, an empty file included, goes in one request.
 - `StorageEvent`'s doc says it carries bytes in wiping buffers (`faraday/faraday-core/src/storage_api.rs:203-206`), but `HostRead.bytes` is a plain `Vec<u8>` (`faraday/faraday-core/src/storage_api.rs:499`).

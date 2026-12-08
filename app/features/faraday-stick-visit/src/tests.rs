@@ -248,6 +248,73 @@ fn a_stick_pulled_lets_what_waited_carry_on() {
     assert!(state.sheet.is_none());
 }
 
+/// Invariant: A write kept for a lock is given up when the stick it named is pulled, and the last stick going is told to the parent, which says "Stick removed" once it knows what the pull loaded; with another stick still in, the one named going gives it up and the one staying does not.
+/// Regression: A "Lock and write" kept for a pulled stick went on to the next stick, or to a lock the person pressed minutes later.
+/// Owner: app
+#[test]
+fn a_write_kept_for_a_lock_is_given_up_when_its_stick_is_pulled() {
+    let wait = || WriteWait {
+        stick: Some(Text::of("id:a")),
+        label: Text::default(),
+        spend: false,
+        names: vec![Text::of("x.txt")],
+        hashes: vec![[1; 32]],
+    };
+    let both = TestView::device().with_sticks(vec![stick("a", false, &[]), stick("b", false, &[])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    state.lock_to_write = Some(wait());
+    // The other stick goes: the wait stays.
+    let only_a = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let _ = facts(&mut state, &only_a);
+    assert!(state.lock_to_write.is_some(), "the named stick is still in");
+    // The named stick goes with another in: given up.
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    state.lock_to_write = Some(wait());
+    let only_b = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let _ = facts(&mut state, &only_b);
+    assert!(state.lock_to_write.is_none());
+    // The last one goes: given up, and the person is told.
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &only_a);
+    state.lock_to_write = Some(wait());
+    let out = facts(&mut state, &TestView::device());
+    assert!(state.lock_to_write.is_none());
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(
+        out.notes.is_empty(),
+        "the parent says it, with the keys the pull loaded"
+    );
+    let mut carried = Carried::empty();
+    StickVisit::carry(&mut state, &mut carried);
+    assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
+}
+
+/// Invariant: Leaving the Files page with the Write out sheet up closes it and gives its kept write up, so a lock pressed elsewhere writes nothing.
+/// Regression: The Write out sheet and its kept write outlived the page, and a later lock wrote the files to a stick.
+/// Owner: app
+#[test]
+fn leaving_the_page_gives_the_kept_write_up() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(vec![Text::of("a.txt")]));
+    for change in sent.changes {
+        let msg = answered(change, b"alpha");
+        let _ = run(&mut state, &view, msg);
+    }
+    assert!(state.lock_to_write.is_some());
+    let _ = StickVisit::notice(&mut state, &Notice::Left, &view.ctx());
+    assert!(state.sheet.is_none() && state.lock_to_write.is_none());
+    let mut carried = Carried::empty();
+    StickVisit::carry(&mut state, &mut carried);
+    assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
+}
+
 /// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so; an answer of another batch is dropped whatever it holds.
 /// Regression: A picture of a seed's code was copied into the Inbox from a default tick or a late answer.
 /// Owner: app
@@ -1584,7 +1651,6 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
         }
         view.showing(|v, show| {
             StickVisit::present(&state, v, show)
-                .page
                 .log
                 .0
                 .iter()
@@ -1646,4 +1712,135 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
             ),
         ]
     );
+}
+
+/// Invariant: A stick file's ⋮ opens the menu only of the file it was drawn on: once the listing has given its place to another file, that press opens nothing, and a press drawn on the new listing opens that file's menu (F328 point 9).
+/// Regression: A ⋮ pressed just as the stick was relisted opened the menu, and its Delete from the stick, of the file now in that place.
+/// Owner: app
+#[test]
+fn a_stale_files_menu_press_opens_nothing() {
+    let first = TestView::device().with_sticks(vec![stick("a", false, &[("old.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &first);
+    let drawn = Press::Menu(0, Text::of("old.txt"));
+    let relisted = TestView::device().with_sticks(vec![stick("a", false, &[("new.txt", 3)])]);
+    let _ = facts(&mut state, &relisted);
+    let _ = run(&mut state, &relisted, Msg::Press(drawn));
+    assert!(state.sheet.is_none());
+    assert!(state.menu.is_none());
+    let _ = run(
+        &mut state,
+        &relisted,
+        Msg::Press(Press::Menu(0, Text::of("new.txt"))),
+    );
+    assert!(state.sheet == Some(Sheet::File));
+}
+
+/// The rename the disk process was asked, if one: the stick, the name before and the name asked.
+fn rename_asked(s: Seen<Msg, Out>) -> Option<(StickId, Text, Text)> {
+    s.asks.into_iter().find_map(|a| match asked(a).0 {
+        PortAsk::Storage(StorageAsk::Rename {
+            stick, from, to, ..
+        }) => Some((stick, from, to)),
+        _ => None,
+    })
+}
+
+/// Invariant: A stick file's Rename sends the disk process one rename, of the file under the name typed with its extension kept, on the stick the menu was opened on; once that stick no longer lists the file, Rename asks nothing and the popup goes.
+/// Regression: A rename was asked of whichever stick was shown, or of a file the listing no longer held.
+/// Owner: app
+#[test]
+fn a_stick_files_rename_asks_only_while_its_stick_lists_it() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("note.txt", 4)])]);
+    let open = |state: &mut State| {
+        let _ = facts(state, &view);
+        let _ = run(
+            state,
+            &view,
+            Msg::Press(Press::Menu(0, Text::of("note.txt"))),
+        );
+        let _ = run(state, &view, Msg::Press(Press::Rename));
+        for k in [faraday_port::event::Key::Backspace; 4] {
+            let _ = run(state, &view, Msg::Key(k));
+        }
+        for c in "memo".chars() {
+            let _ = run(state, &view, Msg::Key(faraday_port::event::Key::Char(c)));
+        }
+    };
+    let mut state = State::new(None);
+    open(&mut state);
+    let s = run(&mut state, &view, Msg::Key(faraday_port::event::Key::Enter));
+    assert_eq!(
+        rename_asked(s),
+        Some((id("a"), Text::of("note.txt"), Text::of("memo.txt")))
+    );
+    assert!(state.sheet.is_none());
+    let mut state = State::new(None);
+    open(&mut state);
+    let gone = TestView::device().with_sticks(vec![stick("a", false, &[("other.txt", 4)])]);
+    let _ = facts(&mut state, &gone);
+    assert!(state.sheet.is_none(), "the popup goes with its file");
+    let s = run(&mut state, &gone, Msg::Press(Press::RenameGo));
+    assert_eq!(rename_asked(s), None);
+}
+
+/// Invariant: A stick file's Details shows only the hash it asked last: a hash asked for a sheet since closed, coming in while another file's Details is up, is dropped and that sheet still reads as reading.
+/// Regression: Each Details sheet counted its tickets from one again, so a late hash of the file whose sheet was closed was shown under the next file's name.
+/// Owner: app
+#[test]
+fn a_late_hash_of_a_closed_details_is_dropped() {
+    let view =
+        TestView::device().with_sticks(vec![stick("a", false, &[("one.txt", 3), ("two.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let details = |state: &mut State, place: u16, name: &str| {
+        let _ = run(state, &view, Msg::Press(Press::Menu(place, Text::of(name))));
+        run(state, &view, Msg::Press(Press::Details))
+    };
+    let mut first = details(&mut state, 0, "one.txt");
+    let hash = first.asks.pop().expect("the hash of one.txt");
+    let _ = run(&mut state, &view, Msg::Press(Press::Cancel));
+    let _ = details(&mut state, 1, "two.txt");
+    let late = faraday_app_test::answer(
+        hash,
+        faraday_port::Answer::Storage(faraday_port::storage::StorageAnswer::Hashed(Ok(sha(
+            b"one",
+        )))),
+    );
+    let _ = run(&mut state, &view, late);
+    let d = state.details.as_ref().expect("two.txt's Details");
+    assert!(d.name.as_str() == "two.txt" && d.sha.is_none() && d.why.is_none());
+}
+
+/// Invariant: A stick file's rename moves the ticks of the file to its new name only when the stick it was asked of is the one shown; with another stick shown, the answer ticks nothing there.
+/// Regression: The answer carried no stick in use, so a rename of one stick's file moved the tick of the same name on whichever stick was shown.
+/// Owner: app
+#[test]
+fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
+    let view = TestView::device().with_sticks(vec![
+        stick("a", false, &[("note.txt", 1), ("memo.txt", 1)]),
+        stick("b", false, &[("note.txt", 1), ("memo.txt", 1)]),
+    ]);
+    let renamed = |stick: &str| Msg::Renamed {
+        stick: id(stick),
+        from: Text::of("note.txt"),
+        to: Text::of("memo.txt"),
+        done: Ok(()),
+    };
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("memo.txt")], "the tick follows");
+    assert_eq!(state.inn_own, vec![Text::of("memo.txt")]);
+
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, Msg::Press(Press::Stick(1)));
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("note.txt")], "B's tick stays");
+    assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
 }

@@ -50,3 +50,11 @@ pub(crate) struct Apart<'s> {
     /// Whether the hex is shown.
     pub hex_shown: bool,
 }
+
+/// What `present` works out for Check a signer's page: the step-flow template's model of its
+/// flow.
+pub type SignerModel<'s> = Box<FlowModel<'s, crate::SignerOf>>;
+
+/// What `present` works out for the Nonce check's page: the step-flow template's model of its
+/// flow.
+pub type NonceModel<'s> = Box<FlowModel<'s, crate::NonceOf>>;

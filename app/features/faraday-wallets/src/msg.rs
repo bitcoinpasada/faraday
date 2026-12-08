@@ -39,9 +39,27 @@ pub enum Msg {
         /// One flag per key of the policy: whether the person ticked it.
         ticks: Vec<bool>,
     },
+    /// The session's answer to an Electrum key's wallet added.
+    ElectrumAdded(Result<WalletId, Box<faraday_kernel::session::AddRefusal>>),
     /// The vaults' answer to the ticks written into them. `main` told the person nothing of it,
     /// so nothing is worded.
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
+}
+
+impl Press {
+    /// Make a new wallet from the key whose fingerprint is `fp` (the session pane's compact box
+    /// asks it by the four bytes the session pane names a key by).
+    #[must_use]
+    pub fn from_key(fp: [u8; 4]) -> Press {
+        Press::FromKey(Fingerprint(fp))
+    }
+
+    /// Load the Electrum wallet of the key whose fingerprint is `fp` (an Electrum key's details'
+    /// offer, by the four bytes the session pane names a key by).
+    #[must_use]
+    pub fn electrum(fp: [u8; 4]) -> Press {
+        Press::Electrum(Fingerprint(fp))
+    }
 }
 
 impl From<Press> for Msg {
@@ -75,6 +93,8 @@ pub enum Out {
     NewKey,
     /// Make a new wallet from a key held that no wallet held uses.
     CreateFromKey(Fingerprint),
+    /// A silent payments wallet's own page: Silent payments, opened on the wallet.
+    Silent(WalletId),
 }
 
 /// What a press on this feature's page sends.
@@ -87,6 +107,8 @@ pub enum Press {
     Make,
     /// Open a wallet's card on the Wallets page.
     Open(WalletId),
+    /// Open a silent payments wallet's page: its address, labels, scan key and `sp()` descriptor.
+    Silent(WalletId),
     /// Scan a key for the wallet shown.
     ScanKey,
     /// Restore an existing wallet.
@@ -100,6 +122,9 @@ pub enum Press {
     /// Make a new wallet from this key, one held that no wallet held uses (the small panel's
     /// keys in no wallet, `docs/MENU-PAGE.md` §8).
     FromKey(Fingerprint),
+    /// Load the Electrum wallet of this key, one loaded from Electrum's seed words
+    /// (`docs/INTEROP.md` §5): the session adds it, and its card opens.
+    Electrum(Fingerprint),
     /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
     /// wallet is named by its id and the key by its place in that wallet's own keys.
     Tick {

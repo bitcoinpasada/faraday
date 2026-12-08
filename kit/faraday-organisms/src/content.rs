@@ -32,8 +32,10 @@ use crate::board::BoardModel;
 use crate::chart::{ChartModel, WalletCardModel};
 use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
+use crate::lead::LeadModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
+use crate::table::TableModel;
 use crate::target::TargetModel;
 use crate::viewfinder::ViewfinderModel;
 use crate::ways_in::WaysInModel;
@@ -49,6 +51,15 @@ pub struct InfoTip<'s, A> {
     pub text: Shown<'s>,
     /// What a press on the button sends.
     pub press: A,
+}
+
+/// A list item with a ⋮ at its end: [`Block::MoreRows`].
+pub struct MoreRow<'s, A> {
+    /// The item itself, drawn short of the ⋮.
+    pub row: RowModel<'s, A>,
+    /// The ⋮'s press and its tooltip; none: the item has no menu, and its room stays empty so
+    /// the tags of the list stand in one line.
+    pub more: Option<(A, Shown<'s>)>,
 }
 
 /// One block of a column.
@@ -88,12 +99,22 @@ pub enum Block<'s, A> {
         /// What a press on the row does.
         offered: Offered<A>,
     },
+    /// Home's lead on the one-column Homes: one row, the job's icon and line, a chevron, the whole
+    /// row the press (`docs/HOME.md` §2). The menu page places it.
+    Lead(LeadModel<'s, A>),
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
+    /// List items each with a ⋮ at its end where it has a menu (F54): the item's own press (a
+    /// tick), and the ⋮'s, which opens the item's menu, named by its tooltip.
+    MoreRows(Vec<MoreRow<'s, A>>),
     /// List items each with, where it has a count, Material's determinate linear indicator under
     /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
     /// time left (`docs/DESIGN.md` §4.14, Progress).
     Counted(Vec<(RowModel<'s, A>, Option<f32>)>),
+    /// A table as wide as its columns, at the column's start: headings over rows of cells, an
+    /// amount or an index at its column's end, an address or a text at its start; a row may
+    /// take a press (`docs/LAYOUT.md` §17).
+    Table(TableModel<'s, A>),
     /// One or several of a list; segmented.
     Choose(ChoiceModel<'s, A>),
     /// Settings' Theme, Mode and Contrast rows.
@@ -221,6 +242,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             value,
             offered,
         } => summary(ui, at, (label, value, offered)),
+        Block::Lead(m) => crate::lead::draw(m, ui, at),
         Block::Rows(rows) => {
             let mut cy = y;
             for r in rows {
@@ -228,6 +250,18 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             }
             cy - y
         }
+        Block::MoreRows(rows) => {
+            let mut cy = y;
+            for r in rows {
+                let h = row::draw(&r.row, ui, (x, cy, w - TOUCH));
+                if let Some((press, tip)) = &r.more {
+                    crate::nav::more_at(ui, (x + w, cy + h / 2.0), press.clone(), tip.clone());
+                }
+                cy += h;
+            }
+            cy - y
+        }
+        Block::Table(m) => crate::table::draw(m, ui, at),
         Block::Counted(rows) => {
             let mut cy = y;
             for (r, done) in rows {

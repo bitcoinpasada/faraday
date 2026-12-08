@@ -10,6 +10,7 @@
 use faraday_bip::bip39::{self, Language, Script, Typed};
 use faraday_bip::kana;
 use faraday_bip::slip39;
+use zeroize::Zeroize;
 
 use crate::board::Board;
 
@@ -82,7 +83,7 @@ impl Live {
     }
 
     fn wipe(&mut self) {
-        self.keys.fill('\0');
+        self.keys.zeroize();
         self.n = 0;
     }
 }
@@ -126,7 +127,7 @@ impl Reading {
     }
 
     fn wipe(&mut self) {
-        self.buf.fill(0);
+        self.buf.zeroize();
         self.len = 0;
         self.tone = None;
     }
@@ -208,15 +209,15 @@ impl WordEntry {
 
     /// Wipes the words, the keys and what is held aside; the count and the list stay.
     pub fn wipe(&mut self) {
-        self.words.fill(0);
+        self.words.zeroize();
         self.committed = 0;
         self.prefix.clear();
         if let Some(mask) = &mut self.allowed_last {
-            mask.fill(0);
+            mask.zeroize();
         }
         self.allowed_last = None;
         self.open = None;
-        self.held.fill(0);
+        self.held.zeroize();
         self.held_n = 0;
         self.held_prefix.clear();
         self.live.wipe();

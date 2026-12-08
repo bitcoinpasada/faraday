@@ -43,6 +43,10 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan feature read this code, which is no text (a CompactSeedQR): the child that asked
+    /// is told, and no other.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// The scan ended with Type the words instead: Add a key, where it asked, opens on its words
     /// form; the other children have no more to do.
     TypeWords,
@@ -53,6 +57,18 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
+    /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
+    ForSlot(faraday_add_key::Begin, Option<u8>),
+    /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
+    /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
+    /// (`docs/SIGNER-CHECK.md` §12).
+    LoadFor {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed must make the fingerprint.
+        seed: bool,
+    },
 }
 
 impl Msg {
@@ -96,11 +112,26 @@ pub enum Out {
     Reveal(Gate),
     /// Asks for a sample of the given kind.
     Sample(SampleAsk),
-    /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
+    /// A secret Convert or BIP-85 made, offered to the Secret out sheet. Withheld: it is the secret.
     #[withheld]
     Secret(Box<faraday_kernel::SecretOut>),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Open a tool's page (BIP-85's Make a wallet, Explore, and the vaults).
+    Go(faraday_kernel::Tool),
+    /// Make a new wallet from the key with this fingerprint (BIP-85's Make a wallet).
+    MakeWallet([u8; 4]),
+    /// Explore the loaded key at this place.
+    Explore(u8),
+    /// Add a key, begun for Restore's open slot, has the slot's seed: its fingerprint.
+    Took(faraday_add_key::Added),
+    /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
+    #[withheld]
+    Seed(Box<faraday_seeds::Opening>),
+    /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
+    /// fields. Withheld: it may be a passphrase.
+    #[withheld]
+    Carry(SecretText),
 }
 
 /// What a press on a child's page sends.

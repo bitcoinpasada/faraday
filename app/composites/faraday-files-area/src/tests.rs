@@ -312,19 +312,31 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
     assert!(!rename_open(&state, &view) && !state.holds().session);
 }
 
-/// Invariant: Files draws the stick visit for a stick the kernel shows attached though the disk process listed nothing, which says it cannot be read, and the plain file list when no stick is in.
+/// Invariant: Files' On the stick says a stick the kernel shows attached though the disk process listed nothing cannot be read, and says it waits for one when none is in.
 /// Regression: Files drew the visit only for a listed stick, so a stick it could not read showed the plain list as though no stick were in.
 /// Owner: app
 #[test]
-fn a_stick_attached_but_not_listed_is_the_visit() {
+fn a_stick_attached_but_not_listed_says_it_cannot_be_read() {
     let none = TestView::device();
     let attached = TestView::device().with_stick_attached();
-    let state = start(&none);
-    let kind = |view: &TestView| {
-        view.showing(|v, s| matches!(body(&state, Page::Files, v, s), Body::Visit(_)))
+    let mut state = start(&none);
+    // On the stick, under its tab on the small panel.
+    let _ = press(&mut state, &none, FilesPress::Tab(true));
+    // The line as drawn, whatever word the medium fills in.
+    let says = |view: &TestView, line: &str| {
+        view.showing(|v, s| {
+            let page = body(&state, Page::Files, v, s);
+            faraday_app_test::texts_of((480, 2000), |ui| {
+                <Body<'_> as Drawn<Press>>::draw(&page, ui)
+            })
+            .iter()
+            .any(|t| line.split("{}").all(|part| t.contains(part)))
+        })
     };
-    assert!(!kind(&none));
-    assert!(kind(&attached));
+    let unreadable = faraday_strings::EN.files_attached_unreadable;
+    assert!(!says(&none, unreadable));
+    assert!(says(&attached, unreadable));
+    assert!(says(&none, faraday_strings::EN.files_waiting_medium));
 }
 
 /// What the page draws: each control's press, in order.
@@ -1346,18 +1358,15 @@ fn open_delete(state: &mut State, view: &TestView) -> Fx {
     fx
 }
 
-/// The presses the stick visit's page draws.
+/// The presses the stick visit's cards draw on the Files page.
 fn visit_presses(state: &State, view: &TestView) -> Vec<faraday_stick_visit::Press> {
-    use faraday_present::{Page as _, Present as _};
-    view.showing(|v, s| {
-        let model = faraday_stick_visit::StickVisit::present(&state.stick_visit, v, s);
-        hits_of((480, 2000), |ui| {
-            faraday_stick_visit::StickVisit::draw(&model, ui)
-        })
+    page_presses(state, view)
         .into_iter()
-        .map(|h| h.press)
+        .filter_map(|p| match p {
+            Press::StickVisit(p) => Some(p),
+            _ => None,
+        })
         .collect()
-    })
 }
 
 fn sheet_press(p: faraday_zeroing::Press) -> Msg {
@@ -1467,8 +1476,10 @@ fn what_zeroing_says_reaches_the_visits_log() {
                     }
                     _ => {}
                 }
+                // The pull's own "Stick removed" is the one note on the way.
+                let removed = matches!(then, Msg::StickVisit(Visit::Removed { .. }));
                 let fx = send(state, view, then);
-                assert!(fx.notes.is_empty());
+                assert!(fx.notes.is_empty() || removed);
                 next.extend(fx.thens);
             }
             queue = next;
@@ -1684,12 +1695,16 @@ fn a_sheet_and_zeroing_end_when_the_page_is_left_or_the_stick_is_pulled() {
 /// The outs a stick coming or going sends up, as the composite lifts them.
 fn visit_outs(state: &mut State, view: &TestView) -> Vec<Out> {
     use faraday_kernel::FactsChanged;
-    seen(Files::notice(
+    let fx = seen(Files::notice(
         state,
         &Notice::Facts(FactsChanged::Sticks),
         &view.ctx(),
-    ))
-    .outs
+    ));
+    let mut outs = fx.outs;
+    for msg in fx.thens {
+        outs.append(&mut pumped(state, view, msg).outs);
+    }
+    outs
 }
 
 /// Invariant: A stick that comes in over a clean process tells the parent to show the Files page, one that comes in over a process holding something a lock loses tells it to show the Lock sheet and shows nothing, and the last one going tells it so.
@@ -1914,6 +1929,88 @@ fn unlock_on_a_vault_the_inbox_refused_ends_the_try_at_once() {
         !state.boot_import.trying(),
         "the try is over: Unlock comes back"
     );
+}
+
+/// The words a note of these effects says.
+fn said(view: &TestView, fx: &Fx) -> Vec<String> {
+    use faraday_kernel::Line;
+    fx.notes
+        .iter()
+        .map(|n| match view.showing(|_, s| n.words(s)) {
+            Line::Fixed(t) => t.to_string(),
+            Line::Filled(t) => t.as_str().to_string(),
+        })
+        .collect()
+}
+
+/// Invariant: A pull that lets a seed Import brought load says "Stick removed · 1 key loaded" once the key is in, and nothing before; a pull with nothing waiting to load says "Stick removed" at once.
+/// Regression: The keys the pull loaded were not said, and "Stick removed" came alone, where `main` said how many keys the pull loaded.
+/// Owner: app
+#[test]
+fn the_pull_says_how_many_keys_it_loaded() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(&[("words.txt", 20)], &["a.txt"], |_| WORDS);
+    let id = inbox(&view)[0];
+    let _ = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("words.txt", Arrival::Listed, "words.txt", id)],
+    );
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    // In the order the runtime takes them: the boot import's load is begun before the visit's
+    // pull is told.
+    let mut queue: std::collections::VecDeque<Msg> = std::mem::take(&mut fx.thens).into();
+    while let Some(msg) = queue.pop_front() {
+        let mut then = send(&mut state, &pulled, msg);
+        queue.extend(std::mem::take(&mut then.thens));
+        fx.changes.append(&mut then.changes);
+        fx.notes.append(&mut then.notes);
+        fx.outs.append(&mut then.outs);
+    }
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(
+        said(&pulled, &fx).is_empty(),
+        "nothing is said while the key loads"
+    );
+    let (_, reply) = changed(fx.changes.remove(0));
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let mut fx = pumped(
+        &mut state,
+        &pulled,
+        reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0,
+    );
+    let (_, reply) = changed(fx.changes.remove(0));
+    let fx = pumped(
+        &mut state,
+        &pulled,
+        reply(Done::Session(session::Done::AddKey(Ok(
+            faraday_kernel::KeyId::minted(1),
+        ))))
+        .0,
+    );
+    assert_eq!(said(&pulled, &fx), ["Stick removed · 1 key loaded"]);
+
+    // Nothing waits: the removal is said at once.
+    let none = TestView::device();
+    let with = TestView::device().with_sticks(vec![a_stick("a", false, &[("x.txt", 1)])]);
+    let mut state = start(&none);
+    sticks_changed(&mut state, &with);
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &none.ctx(),
+    ));
+    for msg in std::mem::take(&mut fx.thens) {
+        fx.notes.append(&mut pumped(&mut state, &none, msg).notes);
+    }
+    assert_eq!(said(&none, &fx), ["Stick removed"]);
 }
 
 /// Invariant: A seed brought in with the stick in loads as the stick is pulled, from the file the Inbox kept it as: Import's name for it is mapped through the name the session gave when another file of that name was in Files.
@@ -2184,4 +2281,70 @@ fn a_seed_file_the_import_leaves_on_the_stick_is_named_in_the_visits_notice() {
         drawn,
         ["boot holds 1 unprotected secret: words.txt. Do not plug it into an online computer."]
     );
+}
+
+/// Invariant: while the boot import still reads a stick file, that file's Rename, the popup's Rename (button and Enter) and its Details are refused with "Being imported" and nothing is asked or opened; a file already read has them.
+/// Regression: With the import past its list the stick's own card came back and its Rename and Details acted on a file the import still waited to read (`main`'s `file_rename_go` refused it).
+/// Owner: app
+#[test]
+fn a_file_the_boot_import_still_reads_has_no_rename_or_details() {
+    use faraday_port::storage::{StorageAnswer, StorageAsk};
+    use faraday_port::{Answer, Ask};
+    use faraday_stick_visit::{Msg as V, Press as P};
+    let (mut state, view) = boot_listed(&[("a.txt", 3), ("b.txt", 3)]);
+    let menu = |name: &str| {
+        let place = u16::from(name == "b.txt");
+        V::Press(P::Menu(place, faraday_text::Text::of(name)))
+    };
+    // A popup opened on b.txt before the import started to read it.
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Rename)));
+    assert!(state.stick_visit.file_in_play().is_some());
+    let fx = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Go),
+    );
+    let mut read_a = None;
+    for ask in fx.asks {
+        let (request, reply) = faraday_app_test::asked(ask);
+        if let Ask::Storage(StorageAsk::Read { name, .. }) = request
+            && name.as_str() == "a.txt"
+        {
+            let bytes = faraday_port::bytes::Bytes::new(b"abc".to_vec());
+            read_a = Some(reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0);
+        }
+    }
+    for msg in [
+        Msg::Press(Press::StickVisit(P::RenameGo)),
+        Msg::StickVisit(V::Press(P::RenameGo)),
+        Msg::Key(Key::Enter),
+        Msg::StickVisit(V::Key(Key::Enter)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (n, msg) = msg;
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty(), "message {n}");
+    }
+    let _ = send(&mut state, &view, Msg::StickVisit(V::Press(P::Cancel)));
+    for press in [P::Rename, P::Details] {
+        let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
+        let msg = Msg::StickVisit(V::Press(press));
+        assert!(matches!(
+            Files::refuses(&state, &msg, &view.ctx().view),
+            Some(crate::Refusal::BeingImported)
+        ));
+        let fx = send(&mut state, &view, msg);
+        assert!(refused(&fx) && fx.asks.is_empty());
+    }
+    // a.txt's read is answered: its Details goes on.
+    let Some(read_a) = read_a else {
+        panic!("a.txt was not asked for");
+    };
+    let _ = send(&mut state, &view, read_a);
+    let _ = send(&mut state, &view, Msg::StickVisit(menu("a.txt")));
+    let fx = send(&mut state, &view, Msg::StickVisit(V::Press(P::Details)));
+    assert!(!refused(&fx) && !fx.asks.is_empty());
 }

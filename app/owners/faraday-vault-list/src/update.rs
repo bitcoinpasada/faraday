@@ -1,10 +1,13 @@
-//! Create a vault's messages (`main`'s `vault/mod.rs:2604-2674`, `vault/act_create.rs`,
-//! `vault/stretch.rs:240-640`).
+//! Make a new vault's messages (`main`'s `vault/mod.rs:2604-2674`, `vault/act_create.rs`,
+//! `vault/stretch.rs:240-640`), and the list's: the list opens a vault file or begins the flow.
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{Consent, Draw, FileKind, PutOutbox, RemoveFile, TakeFile};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, FileId, FlowFx, FlowMsg, Job, Notice, Public, Route, View,
+    route,
+};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_keys::{Part, Reveal};
@@ -18,12 +21,12 @@ use faraday_vault::Cost;
 use faraday_vault::file::STEPS_KIB;
 
 use crate::cost::{LIGHT_MIB, need_mib, new_file_len};
-use crate::form::{Card, CreateForm, Focus, KeyChoice, Step, card};
+use crate::form::{Card, CreateForm, Focus, KeyChoice, Step, card, next_step};
 use crate::msg::Stage;
 use crate::name::{free_vault_name, label_of, vault_stem};
 use crate::problem::Problem;
-use crate::state::Making;
-use crate::{MAKE, Msg, Out, Press, State, VaultList};
+use crate::state::{Making, NewVault};
+use crate::{CreatePress, MAKE, Msg, Out, Own, Press, State, VaultList};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -39,107 +42,140 @@ impl Feature for VaultList {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(), Effects::none())
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        (<NewVault as Feature>::start(carried, cx).0, Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let flow = |state: &mut State, m: FlowMsg<Step, Own>| {
+            route::<NewVault>(state, m, cx).lift(Msg::Flow, Route::Up)
+        };
         match msg {
-            Msg::Press(press) => press_on(state, press, cx),
-            Msg::Key(key) => typed(state, key, cx),
-            Msg::Used(i, words, bits) => used(state, i, &words, bits, cx),
-            Msg::Memory(free) => {
-                state.free_mib = free;
-                Effects::none()
+            Msg::Press(Press::Create) => flow(state, FlowMsg::Own(Own::Begin(None))),
+            Msg::CreateThen(title) => flow(state, FlowMsg::Own(Own::Begin(Some(title)))),
+            Msg::Press(Press::Open(file)) => {
+                if state.inner().busy() {
+                    return Effects::none();
+                }
+                let name = cx
+                    .view
+                    .session
+                    .outbox()
+                    .iter()
+                    .chain(cx.view.session.inbox())
+                    .find(|f| f.id == file)
+                    .map(|f| f.name.clone());
+                match name {
+                    Some(name) => Effects::none().out(Out::Open(file, name)),
+                    None => Effects::none(),
+                }
             }
-            Msg::Checked(free) => checked(state, free, cx),
-            Msg::Drew(drew) => drew_for(state, drew, cx),
-            Msg::Made(stretched) => made(state, *stretched, cx),
-            Msg::Put(stage, put) => put_in(state, stage, put.ok()),
-            Msg::KeyRead(ticket, got) => key_read(state, ticket, got, cx),
-            Msg::KeyAgain(got) => key_again(state, got),
-            Msg::Removed => Effects::none(),
+            Msg::Press(Press::Flow(p)) => flow(state, p.into()),
+            Msg::Press(Press::Session(_)) => Effects::none(),
+            Msg::Press(Press::SaveKey(key, fp)) => Effects::none().out(Out::SaveKey(key, fp)),
+            Msg::Press(Press::SaveWallet(wallet)) => Effects::none().out(Out::SaveWallet(wallet)),
+            Msg::Key(key) => flow(state, FlowMsg::Own(Own::Key(key))),
+            Msg::Flow(m) => flow(state, m),
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match notice {
-            // No page of the feature is shown: the form is given up, a make in flight or not
-            // (`leave_create`); the make then finds no form and is dropped.
-            Notice::Left => {
-                state.reading = None;
-                state.create.drop_form();
-                state.pending.clear();
-            }
-            Notice::Hide => faraday_kernel::AtLock::hide(&mut state.create),
-            // A make under way when a lock began is over, whether it waits for its randomness or
-            // runs (`main`'s `job_locked`): the answers given back after the stop find no make.
-            Notice::LockStopped => {
-                state.making = None;
-                state.pending.clear();
-            }
-            Notice::Shared(_) | Notice::Facts(_) => {}
-        }
-        Effects::none()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        <NewVault as Feature>::notice(state, notice, cx).lift(Msg::Flow, Route::Up)
     }
 
     fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        match (msg, &state.making) {
-            (Msg::Press(Press::Create), Some(making)) => Some(Refusal::Making(
-                making.cost.memory_kib / 1024,
-                making.cost.passes,
-            )),
+        match (msg, &state.inner().making) {
+            (Msg::Press(Press::Create) | Msg::CreateThen(_), Some(making)) => Some(
+                Refusal::Making(making.cost.memory_kib / 1024, making.cost.passes),
+            ),
             _ => None,
         }
     }
 }
 
-fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let may_load = !cx.view.facts.stick_in();
-    match press {
-        Press::Leave => {
-            if !state.busy() {
-                state.create.drop_form();
-                return Effects::none().out(Out::Left);
-            }
-        }
-        _ if state.busy() => {}
-        Press::Open(file) => {
-            let name = cx
-                .view
-                .session
-                .outbox()
-                .iter()
-                .chain(cx.view.session.inbox())
-                .find(|f| f.id == file)
-                .map(|f| f.name.clone());
-            if let Some(name) = name {
-                return Effects::none().out(Out::Open(file, name));
-            }
-        }
-        Press::Create => {
+/// One of Make a new vault's own messages (the runner's `StepFlow::own`).
+pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault> {
+    match m {
+        // A make under way keeps its form: the press that opens a new one is refused (A9).
+        Own::Begin(_) if state.busy() => Effects::none(),
+        Own::Begin(then) => {
             // Every way in opens a blank form on the first passphrase, the eye closed.
             state.create.drop_form();
             state.create.form = Some(CreateForm::starting());
             state.create.focus = Some(Focus::Phrase(0, false));
             state.failed = None;
-            return Effects::none().ask(Memory, false, |_, free| Msg::Memory(free));
+            state.then = then;
+            Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Memory(free)))
         }
-        Press::Card(c) => {
+        Own::Press(press) => press_on(state, press, cx),
+        Own::Key(key) => typed(state, key, cx),
+        Own::Used(i, words, bits) => used(state, i, &words, bits, cx),
+        Own::Memory(free) => {
+            state.free_mib = free;
+            Effects::none()
+        }
+        Own::Checked(free) => checked(state, free, cx),
+        Own::Drew(drew) => drew_for(state, drew, cx),
+        Own::Made(stretched) => made(state, *stretched, cx),
+        Own::Put(stage, put) => put_in(state, stage, put.ok()),
+        Own::KeyRead(ticket, got) => key_read(state, ticket, got, cx),
+        Own::KeyAgain(got) => key_again(state, got),
+        Own::Removed => Effects::none(),
+    }
+}
+
+/// A notice: at a lock that stopped, a make under way is over, whether it waits for its
+/// randomness or runs (`main`'s `job_locked`): the answers given back after the stop find no
+/// make. The page left is the runner's `left`.
+pub(crate) fn notice(state: &mut NewVault, notice: &Notice<'_>) {
+    if matches!(notice, Notice::LockStopped) {
+        state.making = None;
+        state.pending.clear();
+    }
+}
+
+/// No page of the flow is shown: the form is given up, a make in flight or not (`leave_create`);
+/// the make then finds no form and is dropped.
+pub(crate) fn left(state: &mut NewVault) {
+    state.reading = None;
+    state.held_go = false;
+    state.then = None;
+    state.create.drop_form();
+    state.pending.clear();
+}
+
+fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<NewVault> {
+    let may_load = !cx.view.facts.stick_in();
+    if state.busy() {
+        return Effects::none();
+    }
+    match press {
+        // The chip goes back to the item's page: the flow is left, and the item's wait ends.
+        CreatePress::Then => {
+            left(state);
+            return Effects::none().out(Out::Left);
+        }
+        CreatePress::Card(c) => {
+            let free = state.free_mib;
             if let Some(form) = state.create.form.as_mut() {
-                let focus = card(form, state.free_mib, c, may_load, state.create.focus);
-                if let Some(focus) = focus {
+                if let Some(focus) = card(form, free, c, may_load) {
                     state.create.focus = focus;
                 }
-                if matches!(c, Card::Step(_) | Card::Next(_)) {
-                    // The eye on a passphrase closes when a step is left (F104).
-                    for field in &mut form.phrases {
-                        faraday_kernel::AtLock::hide(field);
-                    }
+                // A choice that decides its step moves on by itself (F103): a size, or a preset
+                // cost; Custom's memory keeps the step for its Continue.
+                let moved = match c {
+                    Card::SizeRow(_) => Some(Step::Preset),
+                    Card::Preset(k) if k != crate::CUSTOM => Some(Step::Cost),
+                    _ => None,
+                };
+                if let Some(step) = moved
+                    && let Some(focus) = next_step(form, step)
+                {
+                    state.create.focus = focus;
                 }
             }
         }
-        Press::Pass(i, p) => {
+        CreatePress::Pass(i, p) => {
             if let Some(form) = state.create.form.as_mut()
                 && let Some(field) = form.phrases.get_mut(i)
             {
@@ -150,8 +186,8 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 let _ = pass::update(field, pass::Msg::Press(p), cx);
             }
         }
-        Press::KeyMake => set_key(state, KeyChoice::Make),
-        Press::KeyFile(file, name) => {
+        CreatePress::KeyMake => set_key(state, KeyChoice::Make),
+        CreatePress::KeyFile(file, name) => {
             // A key file is a file of Files that is not a vault, as `main` listed it: an Outbox
             // file, a vault or a handle the session does not hold is refused.
             let listed = cx
@@ -181,39 +217,28 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 return Effects::none().out(Out::KeyFileUsed(name));
             }
         }
-        Press::KeyNone => set_key(state, KeyChoice::None),
-        Press::Dice(i) => {
+        CreatePress::KeyNone => set_key(state, KeyChoice::None),
+        CreatePress::Dice(i) => {
             // The dice are refused unless keys may be loaded (`may_load_keys`).
             if may_load && state.create.form.is_some() {
                 state.create.dice.start(i);
                 state.create.focus = Some(Focus::Dice);
             }
         }
-        Press::DiceClose => {
+        CreatePress::DiceClose => {
             state.create.dice.close();
             if matches!(state.create.focus, Some(Focus::Dice | Focus::Rolls)) {
                 state.create.focus = None;
             }
         }
         // A vault with a key file drawn for it is made only by the hold that saves the key file
-        // without encryption: Create's plain press asks for none.
-        Press::Go => {
-            if !state
-                .create
-                .form
-                .as_ref()
-                .is_some_and(|f| matches!(f.key, KeyChoice::Make))
-            {
-                return go(state);
-            }
-        }
-        Press::GoHold => {
+        // without encryption: the container's Continue is not drawn for it.
+        CreatePress::GoHold => {
             if state
                 .create
                 .form
                 .as_ref()
                 .is_some_and(|f| matches!(f.key, KeyChoice::Make))
-                && !state.busy()
             {
                 state.held_go = true;
                 return go(state);
@@ -224,7 +249,7 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     Effects::none()
 }
 
-fn set_key(state: &mut State, key: KeyChoice) {
+fn set_key(state: &mut NewVault, key: KeyChoice) {
     state.held_go = false;
     if let Some(form) = state.create.form.as_mut() {
         form.key = key;
@@ -235,12 +260,12 @@ fn set_key(state: &mut State, key: KeyChoice) {
 /// Use on the dice entry: fills an existing passphrase field with a non-empty phrase; Practice
 /// puts its public passphrase in place of the rolled words, which are dropped, at 0 bits.
 fn used(
-    state: &mut State,
+    state: &mut NewVault,
     i: usize,
     words: &SecretText,
     bits: f32,
     cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     // The passphrase was taken at the press: the form takes no fill while a vault is made.
     if state.busy() {
         return Effects::none();
@@ -262,8 +287,8 @@ fn used(
 }
 
 /// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
-/// the second box of the last passphrase starts Create (`vault/mod.rs:2844-2850`).
-fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// the second box of the last passphrase presses Create vault (`vault/mod.rs:2844-2850`).
+fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     if state.busy() {
         return Effects::none();
     }
@@ -284,7 +309,8 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Some(Focus::Phrase(i, second)) => {
             let last = i + 1 == form.phrases.len();
             if key == Key::Enter && second && last {
-                return go(state);
+                // Enter is Create vault: the runner's Continue, whose refusal fills the foot.
+                return Effects::none().then(FlowMsg::Forward);
             }
             if key == Key::Tab {
                 state.create.focus = Some(if second {
@@ -326,7 +352,7 @@ pub(crate) fn create_refusal(
 }
 
 /// What refuses Create before a chosen key file is read: a stick, a step not done, a passphrase.
-fn before_key(form: &CreateForm, stick: bool) -> Option<(Option<Step>, Problem)> {
+pub(crate) fn before_key(form: &CreateForm, stick: bool) -> Option<(Option<Step>, Problem)> {
     if stick {
         return Some((None, Problem::RemoveFirst));
     }
@@ -358,7 +384,7 @@ fn after_key(form: &CreateForm, free: Option<u32>) -> Option<(Option<Step>, Prob
 }
 
 /// The press of Create: what this computer has free now is asked, and the refusals run on it.
-fn go(state: &mut State) -> Effects<Msg, Out> {
+pub(crate) fn go(state: &mut NewVault) -> FlowFx<NewVault> {
     let Some(form) = state.create.form.as_ref() else {
         return Effects::none();
     };
@@ -367,13 +393,13 @@ fn go(state: &mut State) -> Effects<Msg, Out> {
     if state.busy() || (matches!(form.key, KeyChoice::Make) && !state.held_go) {
         return Effects::none();
     }
-    Effects::none().ask(Memory, false, |_, free| Msg::Checked(free))
+    Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Checked(free)))
 }
 
 /// The answer to the press: what refuses it, or the chosen key file asked of Files once the
 /// refusals before it pass, or the passphrase taken for the job and the draw of the randomness a
 /// make needs (`vault_create_check`, `vault/mod.rs:2604-2650`).
-fn checked(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn checked(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     if state.busy() {
         return Effects::none();
     }
@@ -390,17 +416,17 @@ fn checked(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, O
         state.ticket = state.ticket.wrapping_add(1);
         state.reading = Some(state.ticket);
         return Effects::none().change(TakeFile(file), state.ticket, |ticket, got| {
-            Msg::KeyRead(ticket, got)
+            FlowMsg::Own(Own::KeyRead(ticket, got))
         });
     }
     draw_after(state, free, cx)
 }
 
-fn draw_after(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn draw_after(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     match begin_make(state, free, cx) {
-        Some(n) => {
-            Effects::none().change(Draw { what: "vault", n }, false, |_, drew| Msg::Drew(drew))
-        }
+        Some(n) => Effects::none().change(Draw { what: "vault", n }, false, |_, drew| {
+            FlowMsg::Own(Own::Drew(drew))
+        }),
         None => Effects::none(),
     }
 }
@@ -409,11 +435,11 @@ fn draw_after(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg
 /// naming it, with nothing made; else its key is held for the job and for the vault's one unlock,
 /// and the refusals after it run.
 fn key_read(
-    state: &mut State,
+    state: &mut NewVault,
     ticket: u32,
     got: Result<Bytes, faraday_keys::Refusal>,
     cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     // An answer of an earlier press, or of a page left meanwhile, is dropped with its bytes.
     if state.reading != Some(ticket) {
         return Effects::none();
@@ -443,7 +469,7 @@ fn key_read(
 }
 
 /// The refusals, then the make's state and the size of the draw it waits for.
-pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Option<usize> {
+pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> Option<usize> {
     state.free_mib = free;
     if state.making.is_some() {
         return None;
@@ -507,10 +533,10 @@ fn written_kib(mem: u32) -> Option<u32> {
 }
 
 fn drew_for(
-    state: &mut State,
+    state: &mut NewVault,
     drew: Result<Bytes, faraday_kernel::session::NoRandomness>,
     cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     // The chosen key file's key is moved out of state here, whatever happens next.
     let job_key = state.pending.job_key.take();
     let effects = drew_with(state, drew, job_key, cx);
@@ -522,11 +548,11 @@ fn drew_for(
 }
 
 fn drew_with(
-    state: &mut State,
+    state: &mut NewVault,
     drew: Result<Bytes, faraday_kernel::session::NoRandomness>,
     job_key: Option<faraday_keys::UnlockParts>,
     cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     let Some(making) = state.making.clone() else {
         state.pending.clear();
         return Effects::none();
@@ -583,8 +609,8 @@ fn drew_with(
     Effects::none().job(Job::new(MAKE, job, run).heavy())
 }
 
-fn run(job: StretchJob, compute: &Compute) -> Msg {
-    Msg::Made(Box::new(job.run(compute)))
+fn run(job: StretchJob, compute: &Compute) -> FlowMsg<Step, Own> {
+    FlowMsg::Own(Own::Made(Box::new(job.run(compute))))
 }
 
 /// The time of the vault's first seal, when the clock says.
@@ -594,10 +620,10 @@ fn now(view: &View<'_>) -> Option<u64> {
 
 /// The stretch run's answer: the vault's file, kept with its key file or not at all.
 fn made(
-    state: &mut State,
+    state: &mut NewVault,
     stretched: faraday_keys::job::Stretched,
     cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     let Some(making) = state.making.take() else {
         return Effects::none();
     };
@@ -676,7 +702,7 @@ fn made(
                             secret,
                         },
                         Stage::KeyFile,
-                        Msg::Put,
+                        put_answer,
                     )
                 }
                 None => put_vault(state),
@@ -685,7 +711,7 @@ fn made(
     }
 }
 
-fn put_vault(state: &mut State) -> Effects<Msg, Out> {
+fn put_vault(state: &mut NewVault) -> FlowFx<NewVault> {
     let (Some(name), Some(file)) = (state.waiting.name.clone(), state.waiting.file.take()) else {
         return Effects::none();
     };
@@ -696,15 +722,15 @@ fn put_vault(state: &mut State) -> Effects<Msg, Out> {
             secret: Consent::none(),
         },
         Stage::Vault,
-        Msg::Put,
+        put_answer,
     )
 }
 
 fn put_in(
-    state: &mut State,
+    state: &mut NewVault,
     stage: Stage,
     put: Option<faraday_kernel::FileId>,
-) -> Effects<Msg, Out> {
+) -> FlowFx<NewVault> {
     match (stage, put) {
         (Stage::KeyFile, Some(_)) => put_vault(state),
         (Stage::KeyFile, None) => {
@@ -729,7 +755,9 @@ fn put_in(
             // Files with the vault.
             if let Some(key) = state.waiting.chosen {
                 state.waiting.made = Some(made);
-                return Effects::none().change(TakeFile(key), false, |_, got| Msg::KeyAgain(got));
+                return Effects::none().change(TakeFile(key), false, |_, got| {
+                    FlowMsg::Own(Own::KeyAgain(got))
+                });
             }
             state.waiting.clear();
             Effects::none().out(Out::Made(Box::new(made)))
@@ -749,7 +777,7 @@ fn put_in(
 /// The chosen key file read again for the made vault's one unlock: its key goes to Unlock with
 /// the vault, and the file leaves Files. A file no longer there leaves the vault to be unlocked
 /// by whoever has the key (`main` read it with `.ok()` too).
-fn key_again(state: &mut State, got: Result<Bytes, faraday_keys::Refusal>) -> Effects<Msg, Out> {
+fn key_again(state: &mut NewVault, got: Result<Bytes, faraday_keys::Refusal>) -> FlowFx<NewVault> {
     let (Some(mut made), Some(key)) = (state.waiting.made.take(), state.waiting.chosen) else {
         return Effects::none();
     };
@@ -759,5 +787,10 @@ fn key_again(state: &mut State, got: Result<Bytes, faraday_keys::Refusal>) -> Ef
         .and_then(|b| faraday_keys::UnlockParts::read(Some(b.expose())).ok());
     Effects::none()
         .out(Out::Made(Box::new(made)))
-        .change(RemoveFile(key), false, |_, _| Msg::Removed)
+        .change(RemoveFile(key), false, |_, _| FlowMsg::Own(Own::Removed))
+}
+
+/// An Outbox put's answer, as the flow's own message.
+fn put_answer(stage: Stage, put: Result<FileId, faraday_keys::Refusal>) -> FlowMsg<Step, Own> {
+    FlowMsg::Own(Own::Put(stage, put))
 }

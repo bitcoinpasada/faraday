@@ -62,6 +62,10 @@ pub struct HitLook {
     pub target: Box4,
     /// The message's kind: the variant's name, as `Message::kind()` gives it.
     pub message: String,
+    /// The screen beside a sheet, which is no control: the walk leaves it out.
+    pub beside: bool,
+    /// The control itself was cut short by a clip or a surface over it: the walk leaves it out.
+    pub cut: bool,
 }
 
 /// A kept image, as far as the check reads it.
@@ -326,6 +330,8 @@ impl<R: Root> Play for Played<R> {
                     h: h.target.h,
                 },
                 message: String::from(h.press.kind()),
+                beside: h.beside,
+                cut: h.cut,
             })
             .collect();
         let seen = self.runtime.seen();

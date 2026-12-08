@@ -15,8 +15,8 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use model::{Model, PaneModel};
-pub use msg::{Msg, Out, Place, Press, Room};
+pub use model::{Model, PaneModel, StripModel};
+pub use msg::{Msg, Opens, Out, Place, Press, Room};
 pub use state::State;
 pub use update::Refusal;
 

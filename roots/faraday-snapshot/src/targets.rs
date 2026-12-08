@@ -1,5 +1,5 @@
 //! The touch-target walk (07 §5.2): every press target a frame offers is at least the Material 3
-//! floor square (48 dp, 44 dp on the compact and short layout, scaled by the display's density),
+//! floor square (48 dp, 44 dp on the compact and short layout, at the density the display is laid out at, F342),
 //! unless its control is cut by its own clip or its message kind is an exception named here; the
 //! counts under the floor are held to `tools/touch-targets.counts`, which only falls.
 
@@ -29,11 +29,12 @@ pub struct Short {
     pub floor: i32,
 }
 
-/// The floor in pixels for a window of `width` by `height` px at `dpi`, standard text.
+/// The floor in pixels for a window of `width` by `height` px at `dpi`, standard text, at the
+/// density the display is laid out at (F342), the one the runtime grows its targets by.
 #[must_use]
 pub fn floor_px(width: u16, height: u16, dpi: u16) -> i32 {
     let window = Window::of_px(width, height, dpi, 1.0);
-    let density = (f32::from(dpi.max(1)) / 160.0).max(0.5);
+    let density = (f32::from(dims::laid_dpi(width, height, dpi).max(1)) / 160.0).max(0.5);
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a floor of a few hundred pixels"
@@ -72,6 +73,11 @@ pub fn excepted(message: &str, small: bool) -> bool {
 pub fn shorts(look: &Look, floor: i32, small: bool) -> Vec<Short> {
     let mut found = Vec::new();
     for hit in &look.hits {
+        // The screen beside a sheet is its way out, not a control with a floor; a control cut
+        // short by its clip or a surface over it cannot be larger.
+        if hit.beside || hit.cut {
+            continue;
+        }
         let t = hit.target;
         // The control grown to the floor before a neighbour trimmed it.
         let grown_w = hit.rect.w.max(floor);
@@ -171,6 +177,8 @@ mod tests {
                 rect,
                 target,
                 message: String::from(message),
+                beside: false,
+                cut: false,
             }],
             ..Look::default()
         }
@@ -258,6 +266,24 @@ mod tests {
         );
         assert!(shorts(&key, floor, true).is_empty());
         assert_eq!(shorts(&key, floor, false).len(), 1);
+    }
+
+    /// Invariant: A control cut short by its clip or a surface over it is not counted, one the page left small is.
+    /// Regression: Rows at a pane's foot cut to a sliver fill the ratchet with targets that cannot be larger, hiding the controls that can.
+    /// Owner: root
+    #[test]
+    fn a_control_cut_short_is_not_counted_and_the_same_control_uncut_is() {
+        let floor = floor_px(480, 640, 286);
+        let small = Box4 {
+            x: 0,
+            y: 0,
+            w: 200,
+            h: 3,
+        };
+        let mut look = look_with(small, small, "x.Row");
+        assert_eq!(shorts(&look, floor, false).len(), 1);
+        look.hits[0].cut = true;
+        assert!(shorts(&look, floor, false).is_empty());
     }
 
     /// Invariant: The ratchet passes the counts the file holds, passes a fall, and fails a count above the file's or one the file lacks.

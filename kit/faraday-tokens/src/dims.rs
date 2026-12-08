@@ -1269,10 +1269,6 @@ pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
 /// (`docs/LAYOUT.md` §8): room for `m/86h/1h/0h/1/2147483647` and the
 /// caret at the body size; a longer path widens it, up to the column.
 pub const PATH_FIELD_W: f32 = 320.0;
-/// A transaction table's first column, the row's name (Input, Output).
-pub const TABLE_LABEL_W: f32 = 64.0;
-/// A transaction table's last column, the amount, and the gap before it.
-pub const TABLE_AMOUNT_W: f32 = 110.0;
 /// The area a page that has no wide layout yet keeps on a wide window:
 /// the room the 1600 dp frame gave it, centred beside the navigation,
 /// until its batch gives it the work width (`docs/LAYOUT.md` §17, §19).
@@ -1464,6 +1460,10 @@ pub const SUPPORT_PANE: f32 = 400.0;
 /// app bar: level with the page's first line (`docs/LAYOUT.md` §3, §6).
 pub const SUPPORT_PANE_TOP: f32 = PAGE_TOP_BAR;
 
+/// The height of Guide's strip pinned at the window's foot where the window is too narrow for
+/// its pane (`docs/LAYOUT.md` §6).
+pub const GUIDE_STRIP_H: f32 = 56.0;
+
 /// The guide's supporting pane (`docs/LAYOUT.md` §6): the margin at each
 /// side of its headline, tabs and text.
 pub const GUIDE_PANE_PAD: f32 = PAD;
@@ -1567,6 +1567,8 @@ pub const HOME_TILE_ICON: f32 = 40.0;
 pub const HOME_TILE_INSET: f32 = 18.0;
 /// The left edge of the wide Home tile's text.
 pub const HOME_TILE_TEXT_X: f32 = 74.0;
+/// The one-column Home's lead row's height: the touch floor of the compact short window.
+pub const HOME_LEAD_ROW_H: f32 = 44.0;
 /// The wide Home's lead card's height.
 pub const HOME_LEAD_H: f32 = 96.0;
 /// The wide Home's lead card's inset from its left and right edges.

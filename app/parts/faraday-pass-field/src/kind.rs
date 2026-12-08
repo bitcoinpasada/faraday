@@ -17,6 +17,10 @@ pub enum Kind {
     Lightning,
     /// A vault's passphrase: any non-control character, no most (none is set).
     Vault,
+    /// An Electrum seed's extension: any non-control character, no most (Electrum sets none). It
+    /// is held as typed; Electrum's normalisation is applied to the whole text where it is
+    /// stretched, never key by key (`docs/KEY-FORMS.md` §8.2).
+    Electrum,
     /// A KeePass export's passphrase: as a vault's.
     Kdbx,
     /// A Bitcoin Core wallet's passphrase: any non-control character, 1024 bytes.
@@ -33,7 +37,9 @@ impl Kind {
         match self {
             Kind::Bip39 | Kind::KefMake | Kind::Lightning => (' '..='~').contains(&c),
             Kind::Item => !c.is_control() || c == '\n',
-            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet => !c.is_control(),
+            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet | Kind::Electrum => {
+                !c.is_control()
+            }
         }
     }
 
@@ -43,7 +49,12 @@ impl Kind {
             Kind::Bip39 => Some(faraday_bip::bip39::MAX_PASSPHRASE_BYTES),
             Kind::KefMake => Some(faraday_keys::kef::PASSPHRASE_MAX),
             Kind::CoreWallet => Some(1024),
-            Kind::KefRead | Kind::Lightning | Kind::Vault | Kind::Kdbx | Kind::Item => None,
+            Kind::KefRead
+            | Kind::Lightning
+            | Kind::Vault
+            | Kind::Kdbx
+            | Kind::Item
+            | Kind::Electrum => None,
         }
     }
 }

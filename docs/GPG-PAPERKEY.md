@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow and its page in `app/owners/faraday-gpg`; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a revocation, Make a key and the signatures' codes are not built, and a restored key is kept nowhere (section 09 in `docs/spec/`, the GPG row); the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a key and the signatures' codes are not built, and a restored key is kept in one vault (the vault shown, else the first open one), not yet in every vault of a backup plan, whose save is not built (section 09 in `docs/spec/`, the GPG row); the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The

@@ -14,10 +14,16 @@ mod check;
 mod compare;
 mod entry;
 mod make;
+mod proof;
+#[cfg(test)]
+mod proof_tests;
+#[cfg(test)]
+mod refusal_tests;
 #[cfg(test)]
 mod tests;
 
 pub use check::{Headline, NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
-pub use compare::{Held, Kind, Other, Review, counting, judge_others, shares};
+pub use compare::{Held, Kind, Other, Review, counting, judge_others, raw_as_psbt, shares};
 pub use entry::{entry_of_partial, entry_of_signature, partial_entries, partial_name};
 pub use make::{Worked, make};
+pub use proof::{check_here, proved_here};

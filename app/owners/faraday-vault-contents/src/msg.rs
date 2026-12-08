@@ -6,6 +6,7 @@ use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
@@ -24,6 +25,11 @@ pub enum Msg {
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
+    /// A TOTP setup code the camera read, into the new entry's form that is up: the code in the
+    /// TOTP secret field and the names it carries (the issuer, the account) in the title and the
+    /// username where they are empty. Withheld: the code is a secret.
+    #[withheld]
+    Setup(SecretText),
     /// The page is shown for a vault already open (View contents).
     #[withheld]
     Show(VaultId),
@@ -121,11 +127,18 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// "Show as QR": the entry's TOTP secret as a code on the code sheet, marked Secret: the
+    /// sheet's title and the text its one code holds. Sent once the device check cleared; the
+    /// page keeps nothing of it. Withheld: the text is a secret.
+    #[withheld]
+    Code(faraday_text::Text, SecretText),
     /// "Set the time": the settings owner's page, from an entry's code row with no clock checked.
     SetTime,
     /// "TOTP codes": the codes screen, from the entries list or an entry's page. It asks the
     /// device check itself.
     OpenCodes,
+    /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
+    RestoreGpg,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]
@@ -135,8 +148,9 @@ pub enum Out {
     /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
     /// files used (a stick's Delete files takes a hold for them).
     KeyFileUsed(faraday_text::Text),
-    /// Create a vault: an item waits for it to be copied or moved into it.
-    Create,
+    /// Make a new vault: an item waits for it to be copied or moved into it; its public title,
+    /// where it has one, for the flow's "Then:" chip.
+    Create(Option<faraday_text::Text>),
     /// An edit of the key file of this open vault, for step `n`, for the vault composite to make
     /// (`KeyApplied` answers). It holds a key or a file's bytes, so it is withheld.
     #[withheld]
@@ -222,6 +236,8 @@ pub enum Press {
     Add,
     /// Add an item of this kind (an index of the kinds), as the empty vault's buttons do.
     AddKind(usize),
+    /// **Restore from a paperkey**, under the GPG keys: the sheet of Files' public keys.
+    RestoreGpg,
     /// Edit the entry or note shown.
     Edit,
     /// Rename the vault.

@@ -2,7 +2,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, Rou
 
 use crate::tx::{self, Read, Refused, Source};
 use crate::typed::Why;
-use crate::{Decode, DecodeFlow, Msg, Out, State};
+use crate::{Decode, DecodeFlow, Msg, NonceFlow, Out, SignerFlow, State};
 
 /// Why a message is refused before `update` sees it. None is: what Decode cannot do it says
 /// with a note (`Said`).
@@ -30,17 +30,41 @@ impl Feature for Decode {
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (flow, _) = <DecodeFlow as Feature>::start(carried, cx);
-        (State { flow }, Effects::none())
+        let (signer, _) = <SignerFlow as Feature>::start(carried, cx);
+        let (nonce, _) = <NonceFlow as Feature>::start(carried, cx);
+        (
+            State {
+                flow,
+                signer,
+                nonce,
+            },
+            Effects::none(),
+        )
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Flow(m) => route::<DecodeFlow>(&mut state.flow, m, cx).lift(Msg::Flow, Route::Up),
+            Msg::Signer(m) => {
+                route::<SignerFlow>(&mut state.signer, m, cx).lift(Msg::Signer, Route::Up)
+            }
+            Msg::Nonce(m) => {
+                route::<NonceFlow>(&mut state.nonce, m, cx).lift(Msg::Nonce, Route::Up)
+            }
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        <DecodeFlow as Feature>::notice(&mut state.flow, notice, cx).lift(Msg::Flow, Route::Up)
+        <DecodeFlow as Feature>::notice(&mut state.flow, notice, cx)
+            .lift(Msg::Flow, Route::Up)
+            .and(
+                <SignerFlow as Feature>::notice(&mut state.signer, notice, cx)
+                    .lift(Msg::Signer, Route::Up),
+            )
+            .and(
+                <NonceFlow as Feature>::notice(&mut state.nonce, notice, cx)
+                    .lift(Msg::Nonce, Route::Up),
+            )
     }
 
     /// The flow's own refusals are noted by `route` on the flow, so none is the feature's.
@@ -49,7 +73,7 @@ impl Feature for Decode {
     }
 }
 
-fn file_name(cx: &Ctx<'_>, id: FileId) -> Option<faraday_text::Text> {
+pub(crate) fn file_name(cx: &Ctx<'_>, id: FileId) -> Option<faraday_text::Text> {
     let s = cx.view.session;
     s.inbox()
         .iter()

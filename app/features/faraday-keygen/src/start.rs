@@ -76,7 +76,11 @@ impl Start {
         match self {
             Start::Type(f) => match f.typing() {
                 Typing::NotTyped | Typing::OneLine => None,
-                Typing::Words | Typing::ShareWords | Typing::Codex32 | Typing::PartWords => Some(f),
+                Typing::Words
+                | Typing::ShareWords
+                | Typing::Codex32
+                | Typing::PartWords
+                | Typing::ElectrumWords => Some(f),
             },
             Start::Make(_) | Start::Scan => None,
         }

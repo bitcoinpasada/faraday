@@ -73,7 +73,7 @@ pub fn check(c: &Compute, text: &str) -> TextCheck {
 /// The text without the characters that show nothing and could split a
 /// word the checks read: a zero-width space, joiner or non-joiner, a word
 /// joiner, a byte order mark and a soft hyphen, or `None` when it has none.
-fn without_invisible(t: &str) -> Option<Text> {
+pub fn without_invisible(t: &str) -> Option<Text> {
     let hidden = |ch: char| {
         matches!(
             ch,
@@ -102,7 +102,8 @@ fn named(kind: Option<Kind>) -> Option<SecretKind> {
         Kind::Codex32Secret => SecretKind::Codex32Secret,
         Kind::Codex32Share => SecretKind::Codex32Share,
         Kind::Slip39Share => SecretKind::Slip39Share,
-        Kind::BadChecksum => SecretKind::BadChecksum,
+        // Electrum's words are words whose BIP-39 checksum fails, to a text field.
+        Kind::BadChecksum | Kind::ElectrumSeed => SecretKind::BadChecksum,
         Kind::Aezeed => SecretKind::Aezeed,
         Kind::Wif => SecretKind::Wif,
         Kind::Xprv => SecretKind::Xprv,

@@ -23,6 +23,8 @@ pub enum Msg {
     Press(Press),
     /// A press on the Files page itself.
     File(FilesPress),
+    /// The boot import's list went up: On the stick, where it stands, comes forward (F328 point 1).
+    ImportListed,
     /// A key of the computer's keyboard while a new name is typed.
     #[withheld]
     Key(Key),
@@ -54,6 +56,8 @@ pub enum Msg {
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
+    /// The visit's last stick went: "Stick removed" is said, with the keys the pull loaded.
+    VisitPulled,
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
     Put(
         Text,
@@ -162,4 +166,6 @@ pub enum FilesPress {
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
     /// give together.
     Found(Offer),
+    /// One column's tab: On the stick, else In Faraday.
+    Tab(bool),
 }

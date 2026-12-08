@@ -64,6 +64,28 @@ where
         None
     }
 
+    /// A notice the flow opens over its card, with its one action (Create's BIP-85 child seed
+    /// notice, F166). The template places it as the flow's dialog, where Cancel's question does
+    /// not stand; the action's press and closing the dialog send the flow's own press.
+    fn notice_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<NoticeLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
+    /// The wallet the session held back for its confirmation sheet (F254, F132), with the
+    /// flow's presses for the sheet's hold and its Cancel. The template places the sheet as the
+    /// flow's dialog, where Cancel's question does not stand; the flow draws none of it.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
     fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
         None
@@ -124,6 +146,29 @@ where
     ) -> Option<Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
         None
     }
+
+    /// A question the flow waits on, drawn over its card as a basic dialog where the Cancel
+    /// sheet stands (BIP-85's "Record it as a child seed?").
+    fn question(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<Question<<Self as ShowFlow>::Press>> {
+        None
+    }
+}
+
+/// A question a flow asks over its card: what the fill places as a basic dialog. Its answers
+/// stand alike, so none is the default; a press beside it sends `close`.
+pub struct Question<P> {
+    /// The question.
+    pub head: &'static str,
+    /// What each answer does.
+    pub line: Text,
+    /// Each answer's label and press, in order.
+    pub answers: Vec<(&'static str, P)>,
+    /// What a press beside the dialog sends: the question put away unanswered.
+    pub close: P,
 }
 
 /// One line of Your choices, worded: the answer, and the face it is set in.
@@ -182,6 +227,30 @@ pub struct ChipLine<P> {
     pub label: Line,
     /// What a press on it sends.
     pub press: Option<P>,
+}
+
+/// A notice over the card: its head, its text and its one action, with the flow's own press
+/// that action (and closing the notice) sends.
+pub struct NoticeLine<P> {
+    /// The notice's head.
+    pub head: &'static str,
+    /// The notice's text.
+    pub body: Text,
+    /// The action's label.
+    pub action: &'static str,
+    /// What the action sends.
+    pub press: P,
+}
+
+/// The wallet confirmation sheet a flow declares: the wallet held back, and the flow's own
+/// presses its hold and its Cancel (and closing the sheet) send.
+pub struct ConfirmLine<'a, P> {
+    /// The wallet held back, with its rows worked out.
+    pub sheet: &'a crate::confirm::WalletConfirm,
+    /// What the hold sends.
+    pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
 }
 
 /// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
@@ -534,6 +603,75 @@ where
                 close: faraday_organisms::Close::Press(FlowPress::CancelNot),
                 scroll: Anchor {
                     scope: "flow asking",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    } else if let Some(line) = inner.confirm_line(view, show) {
+        // The sheet is modal: the flow refuses every other press while it stands.
+        model = model.with_asking(Box::new(crate::confirm::dialog(
+            line.sheet,
+            strings,
+            own(line.hold),
+            FlowPress::Own(line.cancel),
+        )));
+    } else if let Some(q) = inner.question(view, show) {
+        let own = |p: <F as ShowFlow>::Press| FlowPress::Own(p);
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(vec![
+                    Block::Headline(Shown::plain(q.head)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(q.line), false)],
+                        role: BODY_M,
+                    }),
+                ]),
+                foot: ButtonsModel::row(
+                    q.answers
+                        .into_iter()
+                        .map(|(label, press)| ButtonModel {
+                            label: Shown::plain(label),
+                            style: Style::Text,
+                            offered: Offered::Yes(own(press)),
+                            chosen: false,
+                            icon: None,
+                        })
+                        .collect(),
+                ),
+                beside: Some(own(q.close.clone())),
+                close: faraday_organisms::Close::Press(own(q.close)),
+                scroll: Anchor {
+                    scope: "flow question",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    } else if let Some(notice) = inner.notice_line(view, show) {
+        let press = FlowPress::Own(notice.press.clone());
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(vec![
+                    Block::Headline(Shown::plain(notice.head)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(notice.body), false)],
+                        role: BODY_M,
+                    }),
+                ]),
+                foot: ButtonsModel::row(vec![ButtonModel {
+                    label: Shown::plain(notice.action),
+                    style: Style::Filled,
+                    offered: own(notice.press),
+                    chosen: false,
+                    icon: None,
+                }]),
+                beside: Some(press.clone()),
+                close: faraday_organisms::Close::Press(press),
+                scroll: Anchor {
+                    scope: "flow notice",
                     n: 0,
                 },
             },

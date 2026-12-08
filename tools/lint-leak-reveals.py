@@ -24,16 +24,16 @@ KEYS = ROOT / "core/faraday-keys/src/session.rs"
 # (function, part). The lint says what is left here, and fails when one of
 # these gets a flow, so the entry is removed.
 GAPS = {
-    ("backup_stick", "Passphrase"): "a passphrase file written for a stick is a plain file let out into the Outbox, which keeps it after Lock",
-    ("flows", "SeedQr"): "not asked by any flow on next",
-    ("flows", "CopyByHand"): "not asked by any flow on next",
-    ("flows", "KefCode"): "not asked by any flow on next",
-    ("flows", "GpgPaperkey"): "no flow yet: the test vault holds no GPG key; a vault with one is needed",
-    ("vault_entry", "Totp"): "no flow yet: the codes page asks the device check, and its Understood leaves for Set the time on the test vault (clock unset); a route needs the time set first",
-    ("vault_entry", "ScanKey"): "no flow yet: a vault's scan key entry, needing a vault loaded",
-    ("outbox_file", "Words"): "no flow yet: a words file let out to the Outbox from a vault",
-    ("outbox_file", "KeyFile"): "no flow yet: a key file let out to the Outbox from a vault",
-    ("backup_stick", "Words"): "no flow yet: the words written to a backup stick",
+    ("flows", "SeedQr"): "nothing on next asks it: no crate outside faraday-keys builds Reveal::SeedQr (only the guide's text names it)",
+    ("flows", "CopyByHand"): "nothing on next asks it: no crate outside faraday-keys builds Reveal::CopyByHand (only the guide's text names it)",
+    ("flows", "KefCode"): "nothing on next asks it: no crate outside faraday-keys builds Reveal::KefCode (the backup checklist's KefCode is an item's kind, no reveal)",
+    ("vault_entry", "ScanKey"): "no flow yet: Silent payments asks it of a vault's scan key record, and no test vault holds one; a vault fixture with one and the Silent payments route are needed",
+    ("outbox_file", "Words"): "no flow yet: a vault key's words written to a file let out to the Outbox; the Outbox is carried over a lock by design and the fixtures keep a written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
+    ("outbox_file", "KeyFile"): "no flow yet: a vault's key file let out to the Outbox; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
+    ("outbox_file", "Revocation"): "no flow yet: a GPG key's kept revocation certificate exported to the Outbox (Export the kept revocation); as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
+    ("outbox_file", "ScanKey"): "no flow yet: Silent payments lets the scan key and the sp() descriptor out to the Outbox as files; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
+    ("outbox_file", "NodeKey"): "no flow yet: Lightning node key lets the node key out to the Outbox as a file; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
+    ("backup_stick", "Words"): "no flow yet: the words of a vault key saved to a stick; a fixture stick (a folder of the kit) keeps the written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
 

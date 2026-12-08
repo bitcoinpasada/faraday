@@ -8,7 +8,7 @@ use faraday_bip::bitcoin::secp256k1::{PublicKey, Secp256k1};
 use faraday_bip::keys::{DerivedKey, MasterKey, Network, SecretKey};
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Secret, SeedBytes};
-use faraday_text::{Text, text};
+use faraday_text::Text;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::session::{KeyId, KeyInfo, Secrets};
@@ -103,7 +103,7 @@ pub fn node_from_words(
 /// Costs an scrypt run, key derivations and an elliptic-curve
 /// multiplication. The node key an aezeed gives: `words` are indices into
 /// the English list, `passphrase` is LND's (empty is its default). The
-/// debug text of the aezeed's refusal when it does not read.
+/// aezeed's refusal, worded, when it does not read.
 pub fn node_from_aezeed(
     c: &Compute,
     words: &[u16; AEZEED_WORDS],
@@ -111,7 +111,7 @@ pub fn node_from_aezeed(
     network: Network,
 ) -> Result<Node, Text> {
     aezeed::decode(c, words, passphrase)
-        .map_err(|e| text!("{e:?}"))
+        .map_err(|e| faraday_strings::bip::aezeed_error(&e))
         .map(|seed| {
             let birthday = aezeed::birthday_date(seed.birthday);
             let mut entropy = Secret::new([0u8; aezeed::ENTROPY_SIZE]);
@@ -146,6 +146,10 @@ pub struct AezeedRead {
     found: Found,
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one job's answer, taken at once: a box would copy the held seed once more"
+)]
 enum Found {
     Node(Result<Node, Text>),
     Seed(Result<(HeldAezeed, [u8; 33]), Text>),
@@ -184,7 +188,8 @@ fn seed_from_aezeed(
     passphrase: &[u8],
     network: Network,
 ) -> Result<(HeldAezeed, [u8; 33]), Text> {
-    let seed = aezeed::decode(c, words, passphrase).map_err(|e| text!("{e:?}"))?;
+    let seed =
+        aezeed::decode(c, words, passphrase).map_err(|e| faraday_strings::bip::aezeed_error(&e))?;
     let mut entropy = Secret::new([0u8; aezeed::ENTROPY_SIZE]);
     entropy
         .expose_mut()
@@ -204,6 +209,7 @@ fn seed_from_aezeed(
         child_of: None,
         xor: None,
         slip39: None,
+        electrum: None,
     };
     Ok((
         HeldAezeed {
@@ -297,8 +303,7 @@ impl crate::Keys {
                 &[noun],
             ));
         }
-        let (held, public) =
-            found.map_err(|e| Text::fill(faraday_strings::EN.lightning_not_an_aezeed, &[&e]))?;
+        let (held, public) = found?;
         if self.is_sample_node(&public) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));
         }
@@ -346,5 +351,52 @@ impl crate::Keys {
         self.aezeed_node(AezeedRead {
             found: Found::Node(node_from_aezeed(c, words, passphrase, self.network())),
         })
+    }
+}
+
+#[cfg(test)]
+mod leak {
+    use super::{HeldAezeed, KeyId, KeyInfo, aezeed};
+    use faraday_bip::bip39::Language;
+    use faraday_bip::keys::{MasterKey, Network};
+    use faraday_crypto::work::Compute;
+    use faraday_crypto::{Secret, SeedBytes};
+    use faraday_leak_scan::Leak;
+    use faraday_text::Text;
+    use zeroize::Zeroizing;
+
+    /// Invariant: an aezeed held as a seed wipes its entropy when it drops.
+    /// Regression: `HeldAezeed`'s entropy stopped being a wiping buffer, so a node's aezeed entropy stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_held_aezeed_wipes_its_entropy() {
+        let c = Compute::unchecked();
+        let entropy: [u8; aezeed::ENTROPY_SIZE] =
+            core::array::from_fn(|i| (i as u8).wrapping_mul(43).wrapping_add(0x29));
+        let make = || {
+            let bytes = SeedBytes::new(&entropy[..]).expect("a seed's length");
+            let master = MasterKey::from_seed_bytes(&c, &Secret::new(bytes), Network::Mainnet);
+            let info = KeyInfo {
+                id: KeyId(crate::identity::master_id(&c, &master)),
+                fingerprint: master.fingerprint(),
+                label: Text::new(),
+                language: Language::English,
+                word_count: None,
+                seed_len: Some(aezeed::ENTROPY_SIZE),
+                has_passphrase: false,
+                codex32: None,
+                child_of: None,
+                xor: None,
+                slip39: None,
+                electrum: None,
+            };
+            HeldAezeed {
+                entropy: Zeroizing::new(entropy),
+                birthday: (2026, 1, 1),
+                master,
+                info,
+            }
+        };
+        assert!(Leak::wiped(&entropy, make));
     }
 }

@@ -35,6 +35,13 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let was_attached = std::mem::replace(&mut state.attached, facts.attached);
     let had = !before.is_empty() || was_attached;
     state.visited.retain(|v| ids.contains(v));
+    // A write kept for a lock names its stick: with that stick pulled it is given up (`main`'s
+    // `nothing_in_the_way` set `lock_to_write` to none), for a stick of the same place is not the
+    // one the person chose to write to.
+    let named = state.lock_to_write.as_ref().and_then(|w| w.stick.as_ref());
+    if named.is_some_and(|n| !facts.listed.iter().any(|s| identity(s) == *n)) {
+        crate::write::drop_wait(state);
+    }
     if before.iter().any(|b| !ids.contains(b)) {
         // A stick left: a hash or a compare asked of it may answer for what is plugged in next.
         // Every answer in flight is dropped by its ticket, so every file is asked again, a
@@ -52,6 +59,15 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .get(state.shown)
         .map(|s| s.files.iter().map(|(n, _)| n).collect())
         .unwrap_or_default();
+    // A file's menu goes with its file, or with the stick it was opened on.
+    let menu = state.menu.as_ref();
+    if menu.is_some_and(|(id, name)| !crate::update::on_stick(&facts.listed, id, name)) {
+        state.menu = None;
+        if state.sheet == Some(Sheet::File) {
+            state.sheet = None;
+        }
+    }
+    crate::file_menu::follow(state, &facts.listed);
     state.inn.retain(|n| names.contains(&n));
     state.inn_own.retain(|n| names.contains(&n));
     let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));
@@ -91,6 +107,8 @@ fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
         state.sheet = None;
     }
     if had {
+        // The parent closes the Lock sheet the stick raised, goes back to the flow the visit
+        // began on, and says "Stick removed" with the keys the pull loaded (`Msg::Removed`).
         Effects::none().out(Out::Pulled)
     } else {
         Effects::none()
@@ -135,13 +153,12 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     {
         state.visited.push(boot.id.clone());
     }
-    // What a visit ticks on its own, and the stick's tab on a small panel.
+    // What a visit ticks on its own.
     state.out = crate::ticks::default_out(state, cx);
     if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
         state.inn = crate::ticks::default_in(cx, stick);
         state.inn_own.clear();
     }
-    state.tab_stick = true;
     // The boot stick alone at its first look leaves the page as it is (`main`'s
     // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files.
     let sticks = &cx.view.facts.sticks.listed;

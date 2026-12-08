@@ -191,11 +191,24 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
             stopped(s, *percent, Some(failure_text(show, failure))),
             false,
         ),
+        Logged::Renamed(from, to) => (Text::fill(s.rename_done, &[from, to]), true),
+        Logged::RenameTaken(to) => (
+            Text::fill(s.rename_taken_on_medium, &[to, noun(s, m)]),
+            false,
+        ),
+        Logged::RenameSameVault(to) => (Text::fill(s.rename_same_vault, &[to, noun(s, m)]), false),
+        Logged::NotRenamed(from, failure) => (
+            Text::fill(
+                s.rename_not_done,
+                &[from, failure_text(show, failure).as_str()],
+            ),
+            false,
+        ),
     }
 }
 
 /// A failure in the kernel's words.
-fn failure_text(show: &Show<'_>, failure: &Failure) -> Text {
+pub(crate) fn failure_text(show: &Show<'_>, failure: &Failure) -> Text {
     match failure.words(show) {
         Line::Fixed(t) => Text::of(t),
         Line::Filled(t) => t,
@@ -259,6 +272,7 @@ pub(crate) fn sticks(s: &Strings, m: Medium) -> &'static str {
 #[must_use]
 pub fn in_the_way(view: &View<'_>, show: &Show<'_>) -> Option<Text> {
     let s = show.strings();
-    (view.facts.stick_in() && !view.facts.clean)
+    view.facts
+        .asks_stick_out()
         .then(|| Text::fill(s.notices_remove_medium, &[noun(s, view.facts.medium)]))
 }

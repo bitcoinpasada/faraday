@@ -1,7 +1,8 @@
-use faraday_kernel::{FileId, Message, Public, ScanFor};
+use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Codes, Sha256, StickId};
+use faraday_port::event::Key;
+use faraday_port::storage::{Codes, Sha256, StickId, Unrenamed};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -32,6 +33,27 @@ pub enum Msg {
         ask: Ask,
         /// The codes read in the picture, or why they could not be read.
         codes: Result<Codes, Failure>,
+    },
+    /// A key of the computer's keyboard while a stick file's new name is typed.
+    #[withheld]
+    Key(Key),
+    /// The disk process answered a rename of a file on a stick.
+    Renamed {
+        /// The stick the file is on.
+        stick: StickId,
+        /// The file's name before.
+        from: Text,
+        /// The name asked.
+        to: Text,
+        /// Done, or why not.
+        done: Result<(), Unrenamed>,
+    },
+    /// The disk process answered the hash the Details sheet asked under this ticket.
+    Detailed {
+        /// The ticket the hash was asked under.
+        ticket: Ticket,
+        /// The file's SHA-256, or why it was not read.
+        sha: Result<Sha256, Failure>,
     },
     /// The hash of a stick file, or `None` when it could not be read.
     Hashed {
@@ -92,6 +114,13 @@ pub enum Msg {
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
+    /// The last stick went and what its pull loaded is counted: "Stick removed", with the keys
+    /// that loaded once it was out (`main`'s `sticks_changed_removed`). Sent by the parent, which
+    /// holds the loads the pull let go on.
+    Removed {
+        /// The keys the pull loaded.
+        keys: usize,
+    },
 }
 
 /// What the Inbox did with a file the visit put there.
@@ -141,8 +170,11 @@ pub enum Out {
     Pulled,
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
-    /// Delete files: the Delete sheet opens on this stick, nothing ticked.
-    DeleteFiles(StickId),
+    /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
+    /// the card's Delete files, the one file from its menu's Delete from the stick).
+    DeleteFiles(StickId, Vec<Text>),
+    /// The ⋮ of a file In Faraday: the parent opens that file's own menu.
+    FileMenu(FileId),
 }
 
 /// What a press on this feature's page sends.
@@ -170,8 +202,6 @@ pub enum Press {
     Cancel,
     /// Show this stick, by its place in the listing.
     Stick(u8),
-    /// A small panel's tab: the stick's (true), or In Faraday's.
-    Tab(bool),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
     /// Tick or untick the Inbox's file in this row.
@@ -182,4 +212,19 @@ pub enum Press {
     Lock,
     /// **Delete files** of the stick shown, drawn on its card while it is usable.
     DeleteFiles,
+    /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
+    FileMenu(FileId),
+    /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
+    /// place the listing has since given another file opens nothing).
+    Menu(u16, Text),
+    /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
+    DeleteOne,
+    /// The menu's **Rename**: the popup opens on the file's name before its extension.
+    Rename,
+    /// The Rename popup's field, pressed.
+    RenameField,
+    /// The Rename popup's **Rename**: the disk process is asked to rename the file.
+    RenameGo,
+    /// The menu's **Details**: the file's size and SHA-256, hashed by the disk process.
+    Details,
 }

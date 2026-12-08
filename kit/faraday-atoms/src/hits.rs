@@ -25,6 +25,12 @@ pub struct Hit<R> {
     /// 0 for the page, then 1 for the lowest sheet over it and up; only the top layer drawn
     /// takes presses.
     pub layer: u8,
+    /// Whether it is the screen beside a sheet (its way out), not a control: no touch floor
+    /// applies, it is as large as the screen leaves it.
+    pub beside: bool,
+    /// Whether a clip or a surface drawn over it cut the control itself short: a control cut
+    /// off by what covers it cannot be larger, so the touch-target walk leaves it out.
+    pub cut: bool,
 }
 
 /// The hit a press at pixel (x, y) takes: of the top layer drawn, the last drawn first, the one
@@ -314,6 +320,7 @@ impl<A: Pressed> Ui<'_, A> {
             if r.is_empty() {
                 dropped.push(k);
             } else {
+                self.hits[k].cut |= r != self.hits[k].rect;
                 self.hits[k].rect = r;
                 self.hits[k].target = self.hits[k].target.intersect(&clip);
             }
@@ -360,6 +367,7 @@ impl<A: Pressed> Ui<'_, A> {
                 gone.push(k);
             } else if across && r.y + r.h > area.y {
                 hit.rect.h = area.y - r.y;
+                hit.cut = true;
                 hit.target = hit.target.intersect(&hit.rect);
             }
         }
@@ -382,13 +390,21 @@ impl<A: Pressed> Ui<'_, A> {
     /// Keeps where the hit at `at`, just offered (pixels, clipped), is taken: grown to the touch
     /// floor inside `clip`, sharing any overlap with the targets before it.
     fn reach_for(&mut self, at: usize, clip: Rect) {
+        let before = self.tab.clone();
+        self.grow(at, clip, &before);
+        self.tab.push(at);
+    }
+
+    /// Grows the target of the hit at `at` to the touch floor inside `clip`, sharing any overlap
+    /// with the targets of the hits `before`.
+    fn grow(&mut self, at: usize, clip: Rect, before: &[usize]) {
         let drawn = self.hits[at].rect;
         let floor = self.px(self.touch);
         let gw = (floor - drawn.w).max(0);
         let gh = (floor - drawn.h).max(0);
         let mut target = self.grown(drawn, clip);
         if gw > 0 || gh > 0 {
-            for &i in &self.tab {
+            for &i in before {
                 let before = &mut self.hits[i];
                 if before.target.intersect(&target).is_empty() {
                     continue;
@@ -399,7 +415,6 @@ impl<A: Pressed> Ui<'_, A> {
             }
         }
         self.hits[at].target = target;
-        self.tab.push(at);
     }
 
     /// `drawn` grown to the touch floor, centred, inside `clip`: what the clip alone leaves of
@@ -408,23 +423,30 @@ impl<A: Pressed> Ui<'_, A> {
         let floor = self.px(self.touch);
         let gw = (floor - drawn.w).max(0);
         let gh = (floor - drawn.h).max(0);
-        Rect::new(
-            drawn.x - gw / 2,
-            drawn.y - gh / 2,
-            drawn.w + gw,
-            drawn.h + gh,
-        )
-        .intersect(&clip)
+        let mut x = drawn.x - gw / 2;
+        let mut y = drawn.y - gh / 2;
+        // Where the clip stops the growth on one side (a button at a card's foot), the target
+        // takes the room on the other side, so it still reaches the floor inside the clip.
+        let (w, h) = (drawn.w + gw, drawn.h + gh);
+        if w <= clip.w {
+            x = x.min(clip.right() - w).max(clip.x);
+        }
+        if h <= clip.h {
+            y = y.min(clip.bottom() - h).max(clip.y);
+        }
+        Rect::new(x, y, w, h).intersect(&clip)
     }
 
     /// Records the press region of a dimmed control the app answers: no layer, no ring and no
-    /// place in the keyboard's order, only a target for the press.
+    /// place in the keyboard's order, only a target for the press, grown to the touch floor as a
+    /// live control's is and sharing any overlap with the targets before it.
     pub fn answer_hit(&mut self, (x, y, w, h): (f32, f32, f32, f32), action: A) {
         if self.around || !self.answering {
             return;
         }
         let clip = self.hit_clip.unwrap_or_else(|| self.seen_clip());
-        let rect = self.rect(x, y, w, h).intersect(&clip);
+        let whole = self.rect(x, y, w, h);
+        let rect = whole.intersect(&clip);
         if rect.w > 0 && rect.h > 0 {
             let layer = self.layer;
             self.hits.push(Hit {
@@ -432,7 +454,12 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
+                cut: rect != whole,
             });
+            let at = self.hits.len() - 1;
+            let before: Vec<usize> = (0..at).collect();
+            self.grow(at, clip, &before);
         }
     }
 
@@ -479,6 +506,8 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
+                cut: rect != whole,
             });
             if !self.around {
                 self.reach_for(at, clip);
@@ -641,5 +670,35 @@ mod tests {
         assert_eq!(hit_at(&out.hits, 140, 138).map(|h| h.press), Some(P(2)));
         // Beside both, the grown target still takes its press.
         assert_eq!(hit_at(&out.hits, 140, 133).map(|h| h.press), Some(P(1)));
+    }
+
+    /// Invariant: A control a surface at the page's foot cuts short is marked cut, one it leaves whole is not.
+    /// Regression: The touch walk counts a row cut to a sliver by the footer as a target under the floor, and the ratchet cannot fall.
+    /// Owner: kit
+    #[test]
+    fn a_control_the_foot_surface_cuts_is_marked_cut() {
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.button(10.0, 10.0, Some(80.0), 30.0, "Whole", Look::Secondary, P(1));
+            ui.button(10.0, 110.0, Some(80.0), 30.0, "Cut", Look::Secondary, P(2));
+            ui.cover_presses(Rect::new(0, 120, 160, 40));
+        });
+        let cut = |p: P| out.hits.iter().find(|h| h.press == p).map(|h| h.cut);
+        assert_eq!(cut(P(1)), Some(false));
+        assert_eq!(cut(P(2)), Some(true));
+    }
+
+    /// Invariant: A button at the foot of its clip has a target that still reaches the touch floor, grown inward where the clip stops it outward.
+    /// Regression: The last button of a card at 480x640 has a target under the floor the finger meets, and the touch walk reports it.
+    /// Owner: kit
+    #[test]
+    fn a_button_at_the_foot_of_its_clip_has_a_target_at_the_floor() {
+        let mut c = crate::ui::testing::canvas_sized(160, (200, 100));
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.button(10.0, 70.0, Some(80.0), 30.0, "Foot", Look::Secondary, P(2));
+        });
+        let hit = out.hits.iter().find(|h| h.press == P(2)).unwrap();
+        assert!(hit.target.h >= 48, "{:?}", hit.target);
+        assert!(hit.target.bottom() <= 100);
     }
 }

@@ -53,6 +53,12 @@ pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String
                 Block::Fact { label, value, .. } => {
                     out.push(("fact", format!("{}: {}", label.as_str(), value.as_str())))
                 }
+                Block::Table(t) => {
+                    for r in t.rows {
+                        let cells: Vec<&str> = r.cells.iter().map(|c| c.as_str()).collect();
+                        out.push(("row", cells.join(" | ")));
+                    }
+                }
                 Block::Rows(rows) => {
                     for r in rows {
                         out.push((
@@ -166,24 +172,21 @@ fn the_table_marks_change_and_not_a_recipient() {
         rows.iter().any(|r| r.starts_with(EN.step_input)),
         "{rows:?}"
     );
+    let first = |r: &&String| r.split(" | ").next().unwrap_or("").to_string();
     assert_eq!(
-        rows.iter()
-            .filter(|r| r.contains(&format!("| {own} |")))
-            .count(),
+        rows.iter().filter(|r| first(r) == own).count(),
         1,
         "{rows:?}"
     );
     assert_eq!(
-        rows.iter()
-            .filter(|r| r.contains(&format!("| {} |", EN.step_sends)))
-            .count(),
+        rows.iter().filter(|r| first(r) == EN.step_sends).count(),
         1,
         "{rows:?}"
     );
     assert!(rows.iter().any(|r| r.starts_with(EN.step_fee)), "{rows:?}");
 }
 
-/// Invariant: A recipient's address is handed to the row whole, in groups of four, to be wrapped: never as supporting text, which the row cuts after two lines.
+/// Invariant: A recipient's address is drawn whole on the smallest panel, in groups of four wrapped onto the lines it needs, its amount at the end of its row: never cut after two lines or ended in an ellipsis.
 /// Regression: A 62-character `bc1p` recipient on the 240 by 320 panel is drawn on two lines and ends in an ellipsis, so the tail the person compares is not shown.
 /// Owner: app
 #[test]
@@ -195,28 +198,34 @@ fn a_taproot_recipient_is_drawn_whole_on_the_smallest_panel() {
         p.unsigned_tx.output[0].script_pubkey = bitcoin::ScriptBuf::from_bytes(program);
     });
     let s = at_review(&tv, bytes);
-    let whole: Vec<(String, bool)> = tv.showing(|view, show| {
-        let mut out = Vec::new();
-        for block in ShowFlow::card(&s, view, show).0 {
-            if let Block::Rows(rows) = block {
-                out.extend(
-                    rows.into_iter()
-                        .map(|r| (r.headline.as_str().to_string(), r.whole)),
-                );
-            }
-        }
-        out
+    let (texts, wanted) = tv.showing(|view, show| {
+        let blocks = ShowFlow::card(&s, view, show).0;
+        let wanted: Vec<String> = blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Table(t) => Some(t),
+                _ => None,
+            })
+            .flat_map(|t| t.rows.iter().map(|r| r.cells[1].as_str().replace(' ', "")))
+            .filter(|a| a.starts_with("bc1p") || a.starts_with("tb1p"))
+            .collect();
+        let texts = faraday_app_test::texts_of((480, 4000), |ui| {
+            faraday_organisms::content::draw(
+                &faraday_organisms::content::Content(blocks),
+                ui,
+                (0.0, 0.0, 240.0),
+            );
+        });
+        (texts, wanted)
     });
-    let address = whole
-        .iter()
-        .find(|(h, _)| {
-            h.replace(' ', "").starts_with("bc1p") || h.replace(' ', "").starts_with("tb1p")
-        })
-        .unwrap_or_else(|| panic!("a taproot address among the rows: {whole:?}"));
-    assert!(address.1, "{whole:?}");
-    assert!(address.0.replace(' ', "").len() >= 62, "{address:?}");
-    assert!(address.0.split(' ').all(|g| g.len() <= 4), "{address:?}");
-    assert!(!address.0.contains('…'), "{address:?}");
+    let drawn = texts.join("").replace(' ', "");
+    assert_eq!(wanted.len(), 1, "{wanted:?}");
+    assert!(
+        wanted[0].len() >= 62 && drawn.contains(&wanted[0]),
+        "{texts:?}"
+    );
+    let amount = |t: &&String| t.len() == 10 && t.chars().all(|c| c.is_ascii_digit() || c == '.');
+    assert!(texts.iter().filter(amount).count() >= 2, "{texts:?}");
 }
 
 const OTHER_KEY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
@@ -374,7 +383,7 @@ fn a_transfer_names_the_wallet_it_pays() {
     assert!(
         lines
             .iter()
-            .any(|(k, t)| *k == "row" && t.contains(&format!("| {to} |"))),
+            .any(|(k, t)| *k == "row" && t.starts_with(&format!("{to} | "))),
         "{lines:?}"
     );
 }

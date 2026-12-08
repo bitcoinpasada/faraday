@@ -2,7 +2,8 @@ use faraday_kernel::session::FileView;
 use faraday_kernel::shared::session::{Arrival, PutInbox, ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FileId, Notice, Public, Route, Ticket, Underway, View, route,
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, Route, Ticket, Underway,
+    View, route,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -12,7 +13,7 @@ use faraday_zeroing::Zeroing;
 use crate::names;
 use crate::rename;
 use crate::state::{Detailing, Renaming};
-use crate::{Files, FilesPress, Msg, Out, State};
+use crate::{Files, FilesPress, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -52,6 +53,9 @@ pub enum Refusal {
     /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the
     /// stick is read until Later, or until the import's reads are over (`main`'s `visit_act`).
     ImportListing,
+    /// A stick file the boot import still reads keeps its name and is not hashed: Rename and
+    /// Details wait (`main`'s "Being imported").
+    BeingImported,
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
@@ -65,7 +69,8 @@ pub enum Refusal {
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
-        B::Scan(_) | B::Reveal(_) | B::Listed | B::Later | B::Ended => Route::Drop,
+        B::Listed => Route::To(Msg::ImportListed),
+        B::Scan(_) | B::Reveal(_) | B::Later | B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -78,14 +83,15 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
 fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     use faraday_stick_visit::Out as V;
     match out {
-        V::DeleteFiles(stick) => Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open {
-            stick,
-            chosen: Vec::new(),
-        })),
+        V::DeleteFiles(stick, chosen) => {
+            Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open { stick, chosen }))
+        }
+        // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
+        V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
-        V::Pulled => Route::Up(Out::Pulled),
+        V::Pulled => Route::To(Msg::VisitPulled),
         V::Lock => Route::Up(Out::Lock),
     }
 }
@@ -132,6 +138,20 @@ fn visit_refuses(
     let secret = view.facts.holds.kept;
     if copy && state.boot_import.tile_up() && !secret {
         return Some(Refusal::ImportListing);
+    }
+    // A file the import still reads keeps its name and is not hashed, whatever step the import is
+    // at: its Rename, the popup's Rename (the button and Enter) and its Details (`main`'s
+    // `file_rename_go`).
+    use faraday_stick_visit::{Msg as V, Press as P};
+    let acts = matches!(
+        msg,
+        V::Press(P::Rename | P::RenameGo | P::Details) | V::Key(Key::Enter)
+    );
+    if acts
+        && let Some((stick, name)) = state.stick_visit.file_in_play()
+        && state.boot_import.reads(stick, Some(name.as_str()))
+    {
+        return Some(Refusal::BeingImported);
     }
     faraday_stick_visit::StickVisit::refuses(&state.stick_visit, msg, view).map(Refusal::StickVisit)
 }
@@ -210,6 +230,10 @@ impl Feature for Files {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
+            Msg::ImportListed => {
+                state.stick_tab = true;
+                Effects::none()
+            }
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
@@ -229,6 +253,7 @@ impl Feature for Files {
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names),
+            Msg::VisitPulled => state.loader.pulled().out(Out::Pulled),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
@@ -246,6 +271,10 @@ impl Feature for Files {
             // Another page is shown or a lock is under way: nothing of the popups stays, and a
             // rename answered later is dropped.
             Notice::Left => state.menus.close(),
+            // Only a change of the sticks moves the tab: the clock's tick, the display and the
+            // other facts leave the person's choice alone.
+            Notice::Facts(FactsChanged::Sticks) => state.follow_sticks(&cx.view),
+            Notice::Facts(_) => {}
             Notice::Hide | Notice::LockStopped => {}
             Notice::Shared(Changed::Session(session::Changed::FileGone(id))) => {
                 if state.menus.is_for(*id) {
@@ -264,8 +293,7 @@ impl Feature for Files {
                 )
                 | Changed::Vaults(_)
                 | Changed::Settings(_),
-            )
-            | Notice::Facts(_) => {}
+            ) => {}
         }
         // The boot import, the visit and zeroing hear every notice: a stick arriving or going is a
         // fact they read.
@@ -330,12 +358,19 @@ impl Feature for Files {
                         .then_some(Refusal::KeyPending),
                     _ => Some(Refusal::Gone),
                 },
-                FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
+                FilesPress::Close
+                | FilesPress::Field
+                | FilesPress::RenameGo
+                | FilesPress::Tab(_) => None,
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
+            // A key with no popup of Files' own goes to the visit's: Enter renames there.
+            Msg::Key(key) if state.menus.rename.is_none() => {
+                visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
+            }
             Msg::Press(crate::Press::BootImport(p)) => faraday_boot_import::BootImport::refuses(
                 &state.boot_import,
                 &faraday_boot_import::Msg::from(p.clone()),
@@ -358,6 +393,8 @@ impl Feature for Files {
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
+            | Msg::VisitPulled
+            | Msg::ImportListed
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
@@ -395,6 +432,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             });
         }
         FilesPress::Field => {}
+        FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();
@@ -504,10 +542,11 @@ fn read(
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With no popup, a key is none of this page's.
+/// closes. With no popup of the page's own, a key goes to the stick visit, whose Rename popup of a
+/// stick's file takes it the same way.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.menus.rename.is_none() {
-        return Effects::none();
+        return Effects::none().then(Msg::StickVisit(faraday_stick_visit::Msg::Key(key)));
     }
     match key {
         Key::Enter => return rename_go(state, cx),

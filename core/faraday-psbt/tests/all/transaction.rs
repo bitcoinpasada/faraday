@@ -9,6 +9,9 @@ use faraday_psbt::transaction::wrap_raw;
 /// on.
 const GENESIS: &str = "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4d04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73ffffffff0100f2052a01000000434104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac00000000";
 
+/// Invariant: A raw transaction wrapped as a PSBT for inspection keeps its own transaction id and carries none of its signature data, and bytes that are no transaction are not wrapped.
+/// Regression: The wrapper keeps the raw transaction's scriptSig or witness, or reports the wrapper's id instead of the transaction's.
+/// Owner: domain
 /// The id is the transaction's own, and the wrapper is a PSBT that
 /// carries it with its signature data taken off.
 #[test]
@@ -27,6 +30,9 @@ fn a_raw_transaction_is_wrapped_and_keeps_its_id() {
     assert_eq!(wrap_raw(b"not a transaction"), None);
 }
 
+/// Invariant: An input's previous transaction states the output it spends only when its id is the input's, and one with another id leaves that output unknown and the right transaction asked for.
+/// Regression: The previous transaction is taken by the input's output index alone, whatever its id, so a coordinator states a false amount (main 266b6d395)
+/// Owner: domain
 /// A PSBT input's previous transaction stands for the output it spends
 /// only when it is that transaction: one with another id is not taken,
 /// the output stays unknown, and the transaction it spends is asked for.
@@ -71,6 +77,9 @@ const NO_INPUTS_FLAGGED: &str = "bb8f21310001000101b4043e00276b9646fac6f65ead1e9
 /// witness and no outputs: txid fd7b18…, hash 7d5db7…, weight 242.
 const FLAG_TAKEN_OUT: &str = "bb8f2131000101b4043e00276b9646fac6f65ead1e9684d1734ec6a7fe146d9fa543c59e76ecadbaa4916d005d40f4250002212cbc15484cbea4da2f6fdc00744d42f96a43f4ce52d2e16421dcdb15d9ffa18f980033797ee2";
 
+/// Invariant: A raw transaction with no inputs written with the segwit flag is refused however it arrives, as Bitcoin Core refuses it, and bytes Core reads read to what Core reads.
+/// Regression: The transaction reader falls back to reading flagged bytes without the witness, so a transaction Core refuses is taken as another one.
+/// Owner: domain
 /// A raw transaction with no inputs written with the segwit flag is
 /// refused, as Bitcoin Core refuses it, however it arrives: as a raw
 /// transaction to check, wrapped to inspect, or as a previous

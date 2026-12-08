@@ -12,6 +12,7 @@
 //! everything stands in one column, the list behind **Add**.
 
 use faraday_atoms::button::Look;
+use faraday_atoms::field::FieldModel;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Icon, Pressed, Shown, Ui};
 use faraday_tokens::dims::{
@@ -61,6 +62,13 @@ pub struct ChipModel<'s, A> {
     pub off: Option<A>,
     /// Opens its menu.
     pub menu: Option<A>,
+    /// The glyph before the name: the fingerprint before a seed, the passphrase glyph before a
+    /// passphrase, the closed lock before a vault.
+    pub glyph: Option<Icon>,
+    /// A placed chip in a vault: the lock mark.
+    pub locked: bool,
+    /// A vault's chip whose sticks stand at more than one place: the link mark.
+    pub linked: bool,
     /// The key forms the chip offers.
     pub forms: Vec<FormModel<'s, A>>,
     /// What a vault holds, said before it is taken off, the Take off button's label and its press.
@@ -130,6 +138,11 @@ pub enum Fact {
 pub struct PlaceModel<'s, A> {
     /// The place's name.
     pub name: Shown<'s>,
+    /// What a press on the name sends, where the name can be typed (while a vault is open).
+    pub rename: Option<A>,
+    /// The name's field, under the header, while the name is being typed: the text field's box
+    /// as its owner holds it.
+    pub field: Option<FieldModel<'s, A>>,
     /// What a press to remove sends.
     pub remove: Option<A>,
     /// The box for what is kept on paper.
@@ -307,12 +320,25 @@ const fn mark_w() -> f32 {
 
 /// How many marks a chip carries at its right.
 fn marks_of<A>(m: &ChipModel<'_, A>) -> f32 {
-    f32::from(u8::from(m.off.is_some())) + f32::from(u8::from(m.menu.is_some()))
+    f32::from(u8::from(m.off.is_some()))
+        + f32::from(u8::from(m.menu.is_some()))
+        + f32::from(u8::from(m.tone == ChipTone::Warn))
+        + f32::from(u8::from(m.linked))
+        + f32::from(u8::from(m.locked))
+}
+
+/// The room a chip's glyph takes before its name.
+fn glyph_w<A>(m: &ChipModel<'_, A>) -> f32 {
+    if m.glyph.is_some() {
+        ICON_SMALL + BOARD_CHIP_GAP
+    } else {
+        0.0
+    }
 }
 
 /// A chip's width for its line, its row's height, and the height with its forms.
 fn chip_size<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> (f32, f32, f32) {
-    let inner = w - BOARD_PAD * 2.0 - mark_w() * marks_of(m);
+    let inner = w - BOARD_PAD * 2.0 - glyph_w(m) - mark_w() * marks_of(m);
     let sub = if m.line.as_str().is_empty() {
         0.0
     } else {
@@ -333,7 +359,11 @@ fn chip_nat<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     if !m.line.as_str().is_empty() || !m.forms.is_empty() {
         return w;
     }
-    (BOARD_PAD * 2.0 + ui.measure_as(LABEL_L, m.name.as_str()) + mark_w() * marks_of(m)).min(w)
+    (BOARD_PAD * 2.0
+        + glyph_w(m)
+        + ui.measure_as(LABEL_L, m.name.as_str())
+        + mark_w() * marks_of(m))
+    .min(w)
 }
 
 /// A chip's marks from its right edge in: its dots after a thin rule, then its ×, in `ink`,
@@ -382,7 +412,48 @@ fn marks<A: Pressed>(
             p.clone(),
         );
     }
+    if m.tone == ChipTone::Warn {
+        right -= mark_w();
+        ui.icon(
+            right,
+            y + (h - mark_w()) / 2.0,
+            mark_w(),
+            Icon::Warning,
+            ICON_SMALL,
+            Role::Warning,
+        );
+    }
+    if m.linked {
+        right -= mark_w();
+        link_mark(ui, (right, y, mark_w(), h), ink);
+    }
+    if m.locked {
+        right -= mark_w();
+        ui.icon(
+            right,
+            y + (h - mark_w()) / 2.0,
+            mark_w(),
+            Icon::Lock,
+            ICON_SMALL,
+            Role::Primary,
+        );
+    }
     right
+}
+
+/// The link mark in a cell: two links of a chain as stroked boxes, one across the other.
+fn link_mark<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32), _ink: Role) {
+    let side = BOARD_MARK - BOARD_MARK_STROKE * 2.0;
+    let (left, top) = (x + (w - BOARD_MARK) / 2.0, y + (h - BOARD_MARK) / 2.0);
+    for k in [0.0_f32, 1.0] {
+        let d = (BOARD_MARK - side) * k;
+        ui.stroke_width(
+            (left + d, top + (BOARD_MARK - side) - d, side, side),
+            side / 2.0,
+            BOARD_MARK_STROKE,
+            Role::Primary,
+        );
+    }
 }
 
 /// A chip as a pill at (x, y), `w` wide. Returns its height.
@@ -400,13 +471,24 @@ fn chip<A: Pressed>(m: &ChipModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
     }
     // A one-line slot beside the chip's buttons: fitted down toward Standard before it is cut
     // (`docs/TEXT-SIZE.md` §3).
+    if let Some(g) = m.glyph {
+        ui.icon(
+            x + BOARD_PAD,
+            y + PAD / 2.0 + (ui.line_as(LABEL_L) - ICON_SMALL) / 2.0,
+            ICON_SMALL,
+            g,
+            ICON_SMALL,
+            ink,
+        );
+    }
+    let name_x = x + BOARD_PAD + glyph_w(m);
     ui.showing(&m.name, |ui| {
-        let at = (x + BOARD_PAD, y + PAD / 2.0, ui.line_as(LABEL_L), inner);
+        let at = (name_x, y + PAD / 2.0, ui.line_as(LABEL_L), inner);
         ui.text_fit_as(at, LABEL_L, ink, m.name.as_str());
     });
     line(
         ui,
-        (x + BOARD_PAD, y + PAD / 2.0 + ui.line_as(LABEL_L), inner),
+        (name_x, y + PAD / 2.0 + ui.line_as(LABEL_L), inner),
         ink,
         &m.line,
     );
@@ -996,7 +1078,7 @@ fn band<A: Pressed>(
     (x, y, w): (f32, f32, f32),
     glyph: Icon,
     name: &Shown<'_>,
-    remove: Option<&A>,
+    (rename, remove): (Option<&A>, Option<&A>),
 ) -> (f32, f32) {
     let gx = x + BOARD_PLACE_STRIPE + BOARD_PAD;
     ui.icon(gx, y, BOARD_HEAD, glyph, BOARD_MARK, PLACE.text);
@@ -1004,6 +1086,15 @@ fn band<A: Pressed>(
     let end = ui.showing(name, |ui| {
         ui.text_mid_as((nx, y, BOARD_HEAD), LABEL_L, PLACE.text, name.as_str())
     }) + nx;
+    if let Some(p) = rename {
+        // The name is a target of its own, a touch target tall: a press types it.
+        ui.press_to(
+            Shape::new(nx, y, end - nx, BOARD_HEAD, SHAPE_S),
+            (nx, y + (BOARD_HEAD - TOUCH) / 2.0, end - nx, TOUCH),
+            PLACE.text.into(),
+            p.clone(),
+        );
+    }
     let mut limit = x + w - BOARD_PAD;
     if let Some(p) = remove {
         limit = x + w - BOARD_HEAD;
@@ -1057,9 +1148,20 @@ fn place<A: Pressed>(
         ui.wrap_height_as(BODY_S, ask.as_str(), iw) + GAP_SMALL + TOUCH
     });
     let (cells, ch) = place_cells(m, ui, iw, wide);
-    let h = BOARD_HEAD + BOARD_PAD + asks_h + ch + BOARD_PAD + facts_h;
+    let field_h = if m.field.is_some() {
+        ui.field_h() + GAP_SMALL
+    } else {
+        0.0
+    };
+    let h = BOARD_HEAD + BOARD_PAD + field_h + asks_h + ch + BOARD_PAD + facts_h;
     frame(ui, (x, y, w, h));
-    let (end, limit) = band(ui, (x, y, w), Icon::House, &m.name, m.remove.as_ref());
+    let (end, limit) = band(
+        ui,
+        (x, y, w),
+        Icon::House,
+        &m.name,
+        (m.rename.as_ref(), m.remove.as_ref()),
+    );
     if in_band {
         let mut tx = end + GAP;
         for ((t, k), tw) in m.facts.iter().zip(&tags) {
@@ -1076,6 +1178,9 @@ fn place<A: Pressed>(
         }
     }
     let mut cy = y + BOARD_HEAD + BOARD_PAD;
+    if let Some(f) = &m.field {
+        cy += faraday_atoms::field::draw(f, ui, (bx, cy, iw)) + GAP_SMALL;
+    }
     if let Some((ask, label, press)) = &m.asks {
         cy += line(ui, (bx, cy, iw), Role::Warning, ask) + GAP_SMALL;
         cy += text_button(ui, (bx, cy), label, press);
@@ -1133,7 +1238,13 @@ fn software<A: Pressed>(
     };
     let h = BOARD_HEAD + BOARD_PAD + body + BOARD_PAD;
     frame(ui, (x, y, w, h));
-    band(ui, (x, y, w), Icon::Download, &m.title, m.remove.as_ref());
+    band(
+        ui,
+        (x, y, w),
+        Icon::Download,
+        &m.title,
+        (None, m.remove.as_ref()),
+    );
     let top = y + BOARD_HEAD + BOARD_PAD;
     let first = if beside { body } else { scanned_h };
     zone_box(&m.scanned, ui, (bx, top, ph, first), PAPER, Icon::File);
@@ -1328,6 +1439,9 @@ mod tests {
             name: Shown::plain("Seed 1"),
             line: Shown::plain(""),
             tone: ChipTone::Plain,
+            glyph: None,
+            locked: false,
+            linked: false,
             press: Some(P(1)),
             off: off.then_some(P(2)),
             menu: Some(P(3)),
@@ -1425,5 +1539,58 @@ mod tests {
         // The tonal button's fill, beside its label, is not the card's.
         let at = pixel(&c, (tonal.x + 6) as usize, (tonal.y + tonal.h / 2) as usize);
         assert_ne!(at, card);
+    }
+
+    /// Invariant: A placed chip in a vault draws the lock mark and a vault's chip at more than one place the link mark, each past the chip's press, and a chip with neither draws nothing there.
+    /// Regression: The marks were in the model's data but never drawn, so a person could not tell a chip sealed in a vault, or a vault kept at several places, from a loose one.
+    /// Owner: kit
+    #[test]
+    fn a_locked_and_a_linked_chip_draw_their_marks() {
+        let marked = |locked: bool, linked: bool| {
+            let mut c = canvas(160);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let mut m = empty();
+            let mut chip = chip_of(false);
+            chip.menu = None;
+            chip.forms.clear();
+            chip.locked = locked;
+            chip.linked = linked;
+            m.software = Some(SoftwareModel {
+                title: Shown::plain("Software"),
+                remove: None,
+                scanned: ZoneModel {
+                    label: Shown::plain("Scanned"),
+                    chips: vec![chip],
+                    drop: None,
+                    takes: false,
+                },
+                stick: None,
+            });
+            let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+            draw(&m, &mut ui, (16.0, 16.0, 448.0));
+            let rect = ui
+                .finish()
+                .hits
+                .iter()
+                .find(|h| h.press == P(1))
+                .expect("drawn")
+                .rect;
+            let mut seen = Vec::new();
+            for py in rect.y..rect.y + rect.h {
+                for px in rect.x + rect.w..rect.x + rect.w + 40 {
+                    seen.push(pixel(&c, px as usize, py as usize));
+                }
+            }
+            seen
+        };
+        let plain = marked(false, false);
+        assert_ne!(marked(true, false), plain, "the lock mark is drawn");
+        assert_ne!(marked(false, true), plain, "the link mark is drawn");
+        assert_ne!(
+            marked(true, false),
+            marked(false, true),
+            "the two marks differ"
+        );
     }
 }

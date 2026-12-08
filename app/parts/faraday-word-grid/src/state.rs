@@ -7,6 +7,7 @@ use core::fmt;
 use faraday_bip::bip39::Language;
 use faraday_kernel::{AtLock, Holds, Public};
 use faraday_text::secret::SecretText;
+use zeroize::Zeroize;
 
 use crate::entry::{ENTRY_WORDS, WordEntry};
 use crate::words::{self, WordKey};
@@ -56,7 +57,7 @@ impl Indices {
 
 impl Drop for Indices {
     fn drop(&mut self) {
-        self.words.fill(0);
+        self.words.zeroize();
         self.n = 0;
     }
 }
@@ -92,6 +93,10 @@ pub struct State {
     pub(crate) at: Option<usize>,
     /// The caret in the keys of the word open on a list's own keyboard; `None` at their end.
     pub(crate) keyed_at: Option<usize>,
+    /// The word counts offered: BIP-39's ([`COUNTS`]) unless the owner offers others.
+    pub(crate) counts: &'static [u8],
+    /// Whether a list other than English may be chosen.
+    pub(crate) other_lists: bool,
 }
 
 /// The entry a list is typed on: up to 24 words, as many as are taken when the key is added.
@@ -114,6 +119,8 @@ impl State {
             last: None,
             at: None,
             keyed_at: None,
+            counts: &COUNTS,
+            other_lists: true,
         };
         state.restart_keys();
         state
@@ -131,10 +138,32 @@ impl State {
         self.language_at
     }
 
+    /// An empty entry on English that offers only `counts` and no other list: a form whose words
+    /// are English's at lengths of its own (Electrum's 12 or 13, `docs/KEY-FORMS.md` §8.1).
+    #[must_use]
+    pub fn english_only(on_keys: bool, counts: &'static [u8]) -> State {
+        let mut state = State::new(on_keys);
+        state.counts = counts;
+        state.other_lists = false;
+        state
+    }
+
+    /// The word counts the grid offers, each a chip.
+    #[must_use]
+    pub fn counts(&self) -> &'static [u8] {
+        self.counts
+    }
+
+    /// Whether a list other than English may be chosen.
+    #[must_use]
+    pub fn other_lists(&self) -> bool {
+        self.other_lists
+    }
+
     /// How many word boxes the choice asks for: 12 until another count is chosen.
     #[must_use]
     pub fn chosen(&self) -> usize {
-        if COUNTS.contains(&self.count) {
+        if self.counts.contains(&self.count) {
             usize::from(self.count)
         } else {
             12
@@ -351,6 +380,7 @@ impl fmt::Debug for State {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
+            // not shown: a Debug impl, for developers
             "word_grid::State({} words, list {})",
             self.filled(),
             self.language_at
@@ -382,5 +412,27 @@ impl State {
     #[must_use]
     pub fn on_keys(&self) -> bool {
         self.on_keys
+    }
+}
+
+#[cfg(test)]
+mod leak {
+    use super::Indices;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: an `Indices` wipes the words' list indices when it drops.
+    /// Regression: `Indices`' `Drop` stopped clearing its words, so a seed's word indices stayed in their block after Convert.
+    /// Owner: app
+    #[test]
+    fn dropped_indices_wipe_their_words() {
+        let words: Vec<u16> = (0..12u16).map(|i| 1000 + i * 131).collect();
+        let form: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        assert!(Leak::wiped(&form, || {
+            let mut out = Indices::new();
+            for w in &words {
+                out.push(*w);
+            }
+            out
+        }));
     }
 }

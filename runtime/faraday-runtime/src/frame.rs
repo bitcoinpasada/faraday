@@ -51,6 +51,19 @@ pub(crate) struct PanState {
     last_ms: u64,
 }
 
+/// A scrollbar held (`docs/MOTION.md` §3.8): the region it moves and where on the thumb it was
+/// taken, in pixels, until the lift.
+#[derive(Clone, Copy)]
+pub(crate) struct BarHeld {
+    id: ComponentId,
+    /// How far the region scrolls, units.
+    max: f32,
+    /// The region's view, pixels.
+    view: faraday_draw::geom::Rect,
+    /// From the thumb's top to where it was taken, pixels.
+    grab: i32,
+}
+
 /// A frosted page kept under a sheet (04 K16), in a wiping buffer (02 P13).
 pub(crate) struct KeptCopy {
     pub(crate) sheet: Anchor,
@@ -193,6 +206,22 @@ impl Turning {
     }
 }
 
+/// A change of theme, mode or contrast cross-fading, begun and not over (`docs/MOTION.md` §3.6):
+/// a copy of the whole frame before it, kept in a wiping buffer (02 P13) until the fade ends. A
+/// frame that showed a secret is never copied: the change from it is shown at once.
+pub(crate) struct ThemeFade {
+    pub(crate) began_ms: u64,
+    pub(crate) pixels: Secret<Vec<u8>>,
+}
+
+impl ThemeFade {
+    fn wipe(&mut self) {
+        let pixels = self.pixels.expose_mut();
+        pixels.fill(0);
+        pixels.clear();
+    }
+}
+
 /// The smallest rectangle holding both.
 fn union(a: Target, b: Target) -> Target {
     let (x, y) = (a.x.min(b.x), a.y.min(b.y));
@@ -258,6 +287,9 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) fade: Option<StepFade>,
     /// The change of page or of sheets running, with the kept frame it turns from (V19).
     pub(crate) turn: Option<Turning>,
+    /// The theme the last frame was drawn in, and the change of theme running from it.
+    theme_last: Option<Theme>,
+    pub(crate) shade: Option<ThemeFade>,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -290,6 +322,8 @@ pub(crate) struct Painted<R: Root> {
     brought: Option<(Anchor, u32, bool)>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
+    /// The scrollbar a press took, until the lift.
+    bar: Option<BarHeld>,
     /// Where a finger dragging a region last was, pixels: set while a drag goes on.
     drag_last: Option<Point>,
     /// The field a drag went down on, while the drag selects its characters (TEXT-CURSOR); a drag
@@ -340,6 +374,8 @@ impl<R: Root> Painted<R> {
             rows: Vec::new(),
             fade: None,
             turn: None,
+            theme_last: None,
+            shade: None,
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -354,6 +390,7 @@ impl<R: Root> Painted<R> {
             followed: None,
             brought: None,
             pan: None,
+            bar: None,
             drag_last: None,
             drag_field: None,
             placed_last: None,
@@ -529,6 +566,7 @@ impl<R: Root> Painted<R> {
         self.rows.clear();
         self.end_fade();
         self.end_turn();
+        self.end_shade();
         self.since = Since::Whole;
     }
 
@@ -536,6 +574,13 @@ impl<R: Root> Painted<R> {
     pub(crate) fn end_turn(&mut self) {
         if let Some(mut turn) = self.turn.take() {
             turn.wipe();
+        }
+    }
+
+    /// Wipes the kept frame of a change of theme and ends it.
+    pub(crate) fn end_shade(&mut self) {
+        if let Some(mut shade) = self.shade.take() {
+            shade.wipe();
         }
     }
 
@@ -709,6 +754,52 @@ impl<R: Root> Painted<R> {
         out.pace = Pace::Moving;
     }
 
+    /// A change of theme, mode or contrast cross-fades the whole frame from a copy of the one
+    /// before over `MOTION_MEDIUM3` on the standard curve (`docs/MOTION.md` §3.5, §3.6); a second
+    /// change mid-fade starts from the frame on screen. A frame that showed a secret is never
+    /// copied, so the change from it is shown at once, as under Motion Off (`still`); a lock
+    /// (`keeping` clear) ends it and wipes the copy. A change of page that begins in the same
+    /// frame has its own kept frame, and the theme comes in with it.
+    fn theme_fade(
+        &mut self,
+        out: &mut FrameOut<R::Press>,
+        canvas: &mut Canvas,
+        (now_ms, theme): (u64, Theme),
+        (still, keeping): (bool, bool),
+        len: usize,
+    ) {
+        let changed = self.theme_last.is_some_and(|last| last != theme);
+        self.theme_last = Some(theme);
+        if changed || still || !keeping || self.turn.is_some() {
+            self.end_shade();
+        }
+        let may_copy = self.out.as_ref().is_some_and(|last| !last.secret)
+            && !out.secret
+            && self.buffer.expose().len() == len;
+        if changed && !still && keeping && self.turn.is_none() && may_copy {
+            self.shade = Some(ThemeFade {
+                began_ms: now_ms,
+                pixels: Secret::new(self.buffer.expose().clone()),
+            });
+        }
+        let Some(shade) = &self.shade else { return };
+        let elapsed = now_ms.saturating_sub(shade.began_ms);
+        if elapsed >= faraday_tokens::motion::MOTION_MEDIUM3 || out.secret {
+            self.end_shade();
+            return;
+        }
+        let t = elapsed as f32 / faraday_tokens::motion::MOTION_MEDIUM3 as f32;
+        let e = faraday_draw::ease::ease(faraday_tokens::motion::EASE_STANDARD, t);
+        let whole = canvas.bounds();
+        canvas.show_kept(
+            whole,
+            shade.pixels.expose(),
+            turn_surface(theme),
+            faraday_draw::canvas::Kept::Blend(e),
+        );
+        out.pace = Pace::Moving;
+    }
+
     /// Whether a frame may put back the rows it kept: nothing but a region's motion asked for
     /// it, and the last frame was one a region's rows can stand for: no sheet, no secret, no
     /// hold, and nothing under the pointer or pressed.
@@ -720,6 +811,7 @@ impl<R: Root> Painted<R> {
         only_motion
             && self.fade.is_none()
             && self.turn.is_none()
+            && self.shade.is_none()
             && self.motion_only
             && self.pointer.hovered.is_none()
             && self.pointer.pressed.is_none()
@@ -752,6 +844,7 @@ impl<R: Root> Painted<R> {
             let new = keeping
                 && self.fade.is_none()
                 && self.turn.is_none()
+                && self.shade.is_none()
                 && !out.secret
                 && out.sheets.is_empty()
                 && rows.len() == len_of(made.view)
@@ -1285,6 +1378,13 @@ impl<R: Root> Runtime<R> {
             (page_motion, speed, keeping),
             size,
         );
+        frame.theme_fade(
+            &mut out,
+            &mut canvas,
+            (clock.now_ms, theme),
+            (still, keeping),
+            size,
+        );
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
         frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
@@ -1368,6 +1468,13 @@ impl<R: Root> Runtime<R> {
                 self.frame.hold_sent = false;
                 self.frame.hold_full = false;
                 self.frame.touch_from = Some(at);
+                // A press in the strip along a region's right edge takes its scrollbar.
+                if self.hold_bar(at) {
+                    self.frame.touch_from = None;
+                    self.frame.down = None;
+                    self.frame.want();
+                    return;
+                }
                 // A touch stops a coast where it is.
                 if let Some((id, _, _)) = self.region_at(at)
                     && self.motion.stop_coast(id)
@@ -1380,6 +1487,10 @@ impl<R: Root> Runtime<R> {
             }
             TouchPhase::Move => {
                 if !self.frame.pointer.down {
+                    return;
+                }
+                if self.frame.bar.is_some() {
+                    self.drag_bar(at);
                     return;
                 }
                 if let Some(from) = self.frame.touch_from {
@@ -1433,6 +1544,11 @@ impl<R: Root> Runtime<R> {
                 }
             }
             TouchPhase::Up => {
+                if self.frame.bar.take().is_some() {
+                    self.frame.pointer.down = false;
+                    self.frame.want();
+                    return;
+                }
                 self.frame.pointer.down = false;
                 self.frame.hold_sent = false;
                 self.frame.hold_full = false;
@@ -1737,6 +1853,12 @@ impl<R: Root> Runtime<R> {
             return;
         }
         self.clock.last_input_ms = self.clock.now_ms;
+        // Every key, whoever takes it (the frame's focus, scroll or pan, the root): a wait for a
+        // quiet keyboard reads the one before the key it handles (06 §7, F202).
+        if matches!(input, Input::Key(_)) {
+            self.clock.prev_key_ms = self.last_key_ms;
+            self.last_key_ms = self.clock.now_ms;
+        }
         if matches!(
             input,
             Input::Key(_)
@@ -1749,7 +1871,19 @@ impl<R: Root> Runtime<R> {
         }
         match input {
             Input::Touch { at, phase } => self.touch(at, phase),
-            Input::Hover(at) => self.frame.pointer.at = at,
+            Input::Hover(at) => {
+                // The bar shows in full while the pointer is over its edge: a frame when it
+                // comes or goes.
+                let before = self
+                    .frame
+                    .pointer
+                    .at
+                    .is_some_and(|p| self.bar_strip_at(p).is_some());
+                self.frame.pointer.at = at;
+                if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
+                    self.frame.want();
+                }
+            }
             // The motion store moves against the last frame's regions (04 §8.1): no message.
             Input::Scroll { at, dx, dy } => {
                 if dy != 0 {
@@ -1813,6 +1947,75 @@ impl<R: Root> Runtime<R> {
             max,
             region.view.h as f32 / f,
         ))
+    }
+
+    /// The region of the top layer whose scrollbar strip (its right edge, `BAR_GRAB` units in)
+    /// holds `at`, and that has somewhere to go: its entry, how far it scrolls (units) and its
+    /// view (pixels).
+    fn bar_strip_at(&self, at: Point) -> Option<(ComponentId, f32, faraday_draw::geom::Rect)> {
+        let f = self.scale().max(0.1);
+        let out = self.frame.out.as_ref()?;
+        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let strip = (faraday_atoms::BAR_GRAB * f).round() as i32;
+        let region = out.regions.iter().find(|r| {
+            r.layer == top
+                && r.extent.h > r.view.h
+                && r.view.contains(at.x, at.y)
+                && at.x >= r.view.right() - strip
+        })?;
+        let max = (region.extent.h - region.view.h) as f32 / f;
+        Some((ComponentId(out.page, region.id), max, region.view))
+    }
+
+    /// A press in a region's bar strip takes the bar: on the thumb from where it was taken, on
+    /// the track with the thumb's middle brought to the press (`docs/MOTION.md` §3.8). Whether
+    /// it took one.
+    fn hold_bar(&mut self, at: Point) -> bool {
+        let Some((id, max, view)) = self.bar_strip_at(at) else {
+            return false;
+        };
+        let f = self.scale().max(0.1);
+        let g = faraday_atoms::BarGeometry::of(view, max, f);
+        let offset = match self.motion.get(&id) {
+            Some(faraday_atoms::Motion::Region { offset, .. }) => *offset,
+            _ => 0.0,
+        };
+        let thumb_top = g.top + g.at(offset, max);
+        let on_thumb = at.y >= thumb_top && at.y < thumb_top + g.thumb;
+        let grab = if on_thumb {
+            at.y - thumb_top
+        } else {
+            g.thumb / 2
+        };
+        self.frame.bar = Some(BarHeld {
+            id,
+            max,
+            view,
+            grab,
+        });
+        self.drag_bar(at);
+        true
+    }
+
+    /// The held bar follows the pointer: the region scrolls to where the thumb's top is.
+    fn drag_bar(&mut self, at: Point) {
+        let Some(held) = self.frame.bar else { return };
+        let f = self.scale().max(0.1);
+        let g = faraday_atoms::BarGeometry::of(held.view, held.max, f);
+        let room = (g.track - g.thumb).max(1) as f32;
+        let share = ((at.y - held.grab - g.top) as f32 / room).clamp(0.0, 1.0);
+        let offset = match self.motion.get(&held.id) {
+            Some(faraday_atoms::Motion::Region { offset, .. }) => *offset,
+            _ => 0.0,
+        };
+        if self.motion.scroll_region(
+            held.id,
+            share * held.max - offset,
+            held.max,
+            self.clock.now_ms,
+        ) {
+            self.frame.want_motion();
+        }
     }
 
     /// Moves the region of the top layer under `at` by `dy` pixels (down is positive): the motion
@@ -2058,6 +2261,7 @@ impl<R: Root> Runtime<R> {
         if self.motion.advance(dt, f, panning)
             || self.frame.fade.is_some()
             || self.frame.turn.is_some()
+            || self.frame.shade.is_some()
         {
             self.frame.want_motion();
         }
@@ -2072,6 +2276,7 @@ impl<R: Root> Runtime<R> {
         self.frame.hold_sent = false;
         self.frame.hold_full = false;
         self.frame.pan = None;
+        self.frame.bar = None;
         self.frame.drag_last = None;
         self.frame.drag_field = None;
         self.frame.touch_from = None;

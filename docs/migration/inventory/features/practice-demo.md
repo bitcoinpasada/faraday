@@ -171,6 +171,7 @@ A lock in the Demo replaces the app with a fresh one in the same window.
   - A wallet label that is `None` shows empty (`~1397-1398`).
 - The Use a sample chip on the empty Add a key word grid sits in cell 1 after its number, and keeps every numbered cell. The Demo passphrase chip draws no caret until the person presses in or types (history fixes).
 - The vault prompt's `faraday` chip is offered only where `prompt_chip()` holds, which is not for the KeePass export or its check (`Purpose::Kdbx`, `KdbxCheck`; `faraday` is under their minimum); the chip's press (`demo_pass_chip`, demo.rs:318) tests only that the session is Practice (demo.rs:306-313, 284-289).
+- Bound: the size the Demo is started with is only the window it asks for; the app lays out for the window's real size, at least 320 by 240.
 
 ## Domain calls
 
@@ -242,6 +243,6 @@ These are compiled into `faraday_samples::SAMPLES`, which the Demo sets as its s
 - The file changed by 223c1c330 is not confirmed.
 - Only the `SIDE_PANEL_TOP` uses are confirmed as the fix in ce8c45ae7.
 - c9c0e9199 and da9321358 were read from their commit messages only.
-- `--size` has no range check. What a size of 0 does depends on `Core`.
+- Settled against the code at `d89dde5de`: not reachable as a fault. `--size` is two `u32`s (`faraday/shells/demo/src/main.rs:587-593`) used only as the window size asked of winit at start, with a 640x400 minimum (`:426-430`); the `Core` it goes to is the window shell's (`faraday/shells/window/src/run.rs:26`), not faraday-core. The app is told the window's real size, clamped to 320..=65535 by 240..=65535 (`faraday/shells/window/src/view.rs:538-539`), and a zero-sized window is not drawn (`view.rs:121`). What winit does with 0 or `u32::MAX` was not read.
 - A doc line at `faraday/shells/demo/src/main.rs:~66` says the stick app starts on mainnet, while the Demo is on testnet.
 - The host's public lookups for drivers and test scripts have no user-facing effect: `record_ink`, `ink`, `canvas_bytes`, `strip_texts`, `strip_actions_for`, `where_offered`, `offered_area`, `menu_area`, `app_area`, `sheet_area`, `list_scrolled`, `open_menu_at_rest`.

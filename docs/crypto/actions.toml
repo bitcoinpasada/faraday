@@ -373,12 +373,8 @@ completeness = "Applications 2', 32', 39', 128169', 707764', 707785'; no DICE, R
 [[row]]
 id = "electrum-seeds"
 section = 3
-what = "Electrum seeds"
-completeness = "Not built: the form is KEY-FORMS §8 (12 or 13 English words, seed version standard or segwit; an extension of any text, normalised as Electrum does), the scheme INTEROP §5, Electrum seed words"
-no_action = "Not built."
-standard = "Electrum's own scheme"
-verified = "None"
-own = "Only 12 or 13 English words are read, and an extension takes no control character; Electrum reads other counts and lists and any text. Conservative; no decision."
+what = "Electrum seeds (`core/faraday-bip/src/electrum.rs`, `core/faraday-keys/src/electrum.rs`)"
+completeness = "Add a key takes 12 or 13 English words and an extension of any text, normalised as Electrum does, of seed version standard or segwit; a key's details offer Load its Electrum wallet (KEY-FORMS §8, INTEROP §5)"
 
 [[row]]
 id = "aezeed"
@@ -885,6 +881,12 @@ status = "Convention"
 checked = "2026-10-28"
 source = "tools/reference/aezeed/README.md"
 
+[standard."Electrum seed scheme"]
+name = "Electrum's seed version and its stretch of words and extension to a seed"
+status = "Convention"
+checked = "2026-12-08"
+source = "tools/vectors/electrum/README.md"
+
 [standard."Core Lightning hsm_secret"]
 name = "Core Lightning's hsm_secret, plain or encrypted, and its node key"
 status = "Convention"
@@ -1110,6 +1112,7 @@ screens = [
   "faraday-backup",
   "faraday-seeds",
   "faraday-session",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-bip/src/bip39.rs::Mnemonic::to_seed",
@@ -1352,6 +1355,10 @@ functions = [
   "app/features/faraday-addresses/src/explore/make.rs::standard",
   "app/features/faraday-addresses/src/path.rs::account_of",
   "app/features/faraday-create/src/kind.rs::account_of",
+  "app/features/faraday-restore/src/kind.rs::Kind::account_of",
+  "app/features/faraday-restore/src/state.rs::Custom::account",
+  "app/features/faraday-restore/src/typed.rs::Restore::derivation",
+  "app/features/faraday-restore/src/update.rs::Restore::in_hand",
   "app/features/faraday-create/src/kind.rs::bip87_key",
   "app/features/faraday-create/src/kind.rs::bip87_of",
   "core/faraday-keys/src/seed_check.rs::Keys::check_xpub_at",
@@ -2219,6 +2226,8 @@ standards = [
   "BIP 350",
 ]
 screens = [
+  "faraday-decode",
+  "faraday-create",
   "faraday-wallets",
   "faraday-addresses",
   "faraday-spend",
@@ -2232,6 +2241,8 @@ screens = [
 ]
 from_step = [{ screen = "faraday-spend", step = 1 }]
 functions = [
+  "app/parts/faraday-nonce-check/src/proof.rs::proved_here",
+  "app/parts/faraday-nonce-check/src/proof.rs::derives",
   "core/faraday-bip/src/policy.rs::WalletPolicy::script_at",
   "core/faraday-bip/src/policy.rs::WalletPolicy::script_at_with",
   "core/faraday-bip/src/policy.rs::WalletPolicy::keys_at",
@@ -2333,6 +2344,7 @@ standards = [
   "BIP 381",
 ]
 screens = [
+  "faraday-decode",
   "faraday-core-import",
   "faraday-wallets",
   "faraday-files-area",
@@ -4703,6 +4715,84 @@ places = [
 ]
 
 [[action]]
+id = "electrum-seed"
+name = "Load an Electrum seed"
+action = "Reads Electrum's seed words and extension: the seed version (HMAC-SHA512 under \"Seed version\") says standard or segwit, a 2FA, old or other phrase is refused, and PBKDF2-HMAC-SHA512 of the normalised words under the salt \"electrum\" and the normalised extension gives the 64-byte seed of the key the session then holds. The words and the extension are lent back for a paper form only. Load its Electrum wallet makes the single-key wallet Electrum makes from that key: `pkh` at the master for a standard seed, `wpkh` at m/0' for a segwit one, with the key's origin."
+row = "electrum-seeds"
+standards = [
+  "Electrum seed scheme",
+  "BIP 32",
+]
+screens = [
+  "faraday-add-key",
+  "faraday-addresses",
+  "faraday-backup",
+  "faraday-backup-flow",
+  "faraday-boot-import",
+  "faraday-calculators",
+  "faraday-create",
+  "faraday-device",
+  "faraday-krux",
+  "faraday-scan",
+  "faraday-session",
+  "faraday-vault-contents",
+  "faraday-wallets",
+]
+functions = [
+  "core/faraday-bip/src/electrum.rs::seed_type",
+  "core/faraday-bip/src/electrum.rs::seed",
+  "core/faraday-keys/src/electrum.rs::Keys::add_electrum",
+  "core/faraday-keys/src/electrum.rs::Keys::electrum_words",
+  "core/faraday-keys/src/electrum.rs::Keys::electrum_extension",
+  "app/features/faraday-wallets/src/electrum.rs::wallet",
+]
+code = [
+  "core/faraday-bip/src/electrum.rs::seed",
+  "core/faraday-bip/src/electrum.rs::seed_type",
+]
+
+[action.implementation]
+crate = "core/faraday-bip"
+libraries = []
+through = [
+  { library = "pbkdf2", crate = "core/faraday-crypto" },
+  { library = "hmac", crate = "core/faraday-crypto" },
+  { library = "sha2", crate = "core/faraday-crypto" },
+]
+adds = "Electrum's text normalisation (NFKD, lowercase, accents and CJK spaces removed) is written here; the key is then loaded as any seed is."
+
+[action.checked]
+vectors = ["electrum"]
+tests = [
+  "core/faraday-bip/tests/all/electrum.rs::each_text_gets_the_seed_type_electrum_gives_it",
+  "core/faraday-bip/tests/all/electrum.rs::words_and_extension_stretch_to_electrums_seed",
+  "core/faraday-bip/tests/all/electrum.rs::an_electrum_seeds_wallet_is_electrums",
+  "core/faraday-keys/tests/electrum_key.rs::an_electrum_seed_loads_as_electrums_wallet_key",
+  "core/faraday-keys/tests/electrum_key.rs::a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused",
+  "app/features/faraday-wallets/src/tests.rs::an_electrum_keys_wallet_is_the_one_electrum_makes",
+]
+not_crosschecked = "The values are Electrum's own test suite's, read into the vectors by a script; no cross-check area runs another implementation over them."
+fuzz_none = "The words are read by the BIP-39 words parser's list lookup, which has its own fuzz target (bip39_words); the rest is a hash of the text."
+
+[action.secrets]
+reveal = [
+  "Reveal::PaperForm",
+]
+constant_time = "Not stated."
+wiped = "The words, the extension and the 64-byte seed are held in zeroizing buffers."
+
+[action.limits]
+lines = [
+  "Only 12 or 13 English words are read; Electrum reads other counts and lists.",
+  "Load its Electrum wallet is not built.",
+]
+
+[action.review]
+places = [
+  "tools/vectors/electrum/README.md",
+]
+
+[[action]]
 id = "hsm-secret"
 name = "Read a Core Lightning hsm_secret"
 action = "Reads Core Lightning's hsm_secret, the plain 32 bytes, the 73 bytes encrypted under a passphrase, or the mnemonic form (a passphrase hash, then English BIP-39 words), or BIP-39 words as lightning-hsmtool generatehsm makes it, and gives the node key hsmd derives."
@@ -4712,6 +4802,7 @@ standards = [
   "BIP 39",
 ]
 screens = [
+  "faraday-session",
   "faraday-lightning",
 ]
 functions = [
@@ -5874,6 +5965,7 @@ functions = [
   "core/faraday-psbt/src/sign.rs::sign_musig",
   "core/faraday-bip/src/musig.rs::nonce_gen",
   "core/faraday-bip/src/musig.rs::sign",
+  "core/faraday-bip/src/musig.rs::SecretScalar::from_bytes",
   "core/faraday-bip/src/musig.rs::partial_sig_verify",
   "core/faraday-bip/src/musig.rs::partial_sig_agg",
   "core/faraday-bip/src/musig.rs::deterministic_sign",
@@ -6362,6 +6454,7 @@ action = "Reads a raw transaction, or a PSBT's transaction, to its txid, wtxid, 
 row = "decode-tx"
 standards = ["BIP 141", "BIP 144"]
 screens = [
+  "faraday-spend",
   "faraday-decode",
   "faraday-silent",
   "faraday-addresses",
@@ -6394,6 +6487,12 @@ functions = [
   "app/features/faraday-decode/src/tx.rs::prevouts_of",
   "app/features/faraday-decode/src/tx.rs::same_unsigned",
   "app/features/faraday-decode/src/tx.rs::script_kind",
+  "app/features/faraday-decode/src/signer/side.rs::spent",
+  "app/features/faraday-decode/src/signer/words.rs::script",
+  "app/features/faraday-decode/src/signer/words.rs::outpoint",
+  "app/features/faraday-decode/src/signer/words.rs::amount",
+  "app/features/faraday-decode/src/signer/words.rs::seq",
+  "app/features/faraday-decode/src/signer/words.rs::compare_facts",
   "core/faraday-qr/src/lib.rs::transaction_hex",
   "app/features/faraday-decode/src/state.rs::Shown::new",
 ]
@@ -10299,6 +10398,10 @@ by = "GnuPG 2.4.9, run by the folder's `make.sh`; `faraday-0.1.7/` holds Faraday
 
 [vector.roller]
 source = "own"
+
+[vector.electrum]
+source = "outside"
+by = "Electrum's own test suite (`tests/test_mnemonic.py`, `tests/test_wallet_vertical.py`, commit 1a29ea4a9c68), by the Electrum developers, read out by a script that holds no value typed by hand"
 
 [vector.seedqr]
 source = "published"

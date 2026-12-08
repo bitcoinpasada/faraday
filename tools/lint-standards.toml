@@ -35,6 +35,10 @@ crate = "tools/op-cost"
 reason = "Counts the instructions of named costly operations (F238) by calling faraday-bip, faraday-entropy and faraday-psbt on public test vectors, with the compute token that counts nothing; computes nothing of its own, and the functions it calls are cross-checked in their areas."
 
 [[uncovered]]
+crate = "app/kernel/faraday-present"
+reason = "Uses faraday-crypto for `work::Compute` and hex of a public id; no cryptography of its own."
+
+[[uncovered]]
 crate = "adapters/faraday-disk"
 reason = "Takes the compute token for its file reads; computes nothing cryptographic."
 
@@ -329,6 +333,7 @@ helpers = [
   { file = "app/features/faraday-power/src/present.rs", name = "held" },
   { file = "app/features/faraday-secure-boot/src/present.rs", name = "hold" },
   { file = "app/kernel/faraday-present/src/help.rs", name = "plain_hold", anywhere = true },
+  { file = "app/kernel/faraday-present/src/confirm.rs", name = "dialog" },
 ]
 
 [[hold_source]]
@@ -398,7 +403,7 @@ case = "Hold to save without encryption, a vault's key file saved out: the perso
 
 [[hold]]
 where = "app"
-hold = "faraday-vault-list Press::GoHold"
+hold = "faraday-vault-list CreatePress::GoHold"
 decision = "F129"
 case = "Hold to save without encryption, a new vault's secret saved out: the person's own destructive act"
 
@@ -660,8 +665,8 @@ pattern = 'EN\.codex32_skip, Style::Outlined, Press::StringSkip'
 what = "The device's own generator"
 decision = "F136"
 case = "The person's own choice of randomness: the Start card offers the device's generator beside dice, coins and cards, and its Draw goes on to the words with nothing of the person's added"
-file = "app/features/faraday-keygen/src/present.rs"
-pattern = 'Source::Device => blocks\.push\(Block::Buttons\(vec!\[self\.button\('
+file = "app/kernel/faraday-present/src/making.rs"
+pattern = 'Way::Device => blocks\.push\(Block::Buttons\(vec!\[button\('
 
 [[way_past]]
 what = "The signed-amount memory's seal setting"

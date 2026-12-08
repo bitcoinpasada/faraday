@@ -2,7 +2,13 @@
 
 The process for reports and audits is
 [`docs/AUDIT-SUBMISSIONS.md`](docs/AUDIT-SUBMISSIONS.md). Published audits
-are on the Audits page: <https://faradayoffline.app/audits/>.
+are on the Audits page: <https://faradayoffline.app/audits/>. What Faraday
+defends against, and what it does not, is `docs/SECURITY-MODEL.md`.
+
+This branch, `next`, is the rewrite of `main` in layers. Until the
+cut-over (`docs/spec/10-migration.md` §12) the releases are built from
+`main`; a finding in either branch goes the same way, and says which
+branch and commit it was found in.
 
 ## Where a finding goes
 
@@ -20,12 +26,12 @@ report is seen only by the repository's owner and the reporter.
   cannot spend from, a backup or shares that do not restore); or
   crafted input runs code on Faraday.
 - **High:** the same, but only under specific conditions (physical
-  access, a non-default setting, a rare input); a vault opens without
-  its passphrase; the air gap fails; secrets outlive the session; a
-  tampered image or upgrade is accepted; Faraday Starter writes to the
-  wrong disk; the design makes a mistake that loses funds or exposes a
-  key likely, through a missing warning or confirmation or a misleading
-  label.
+  access, a non-default setting, a rare input); a vault slot opens
+  without its passphrase or reveals how many slots are used; the air
+  gap fails; secrets outlive the session; a tampered image or upgrade
+  is accepted; Faraday Starter writes to the wrong disk; the design
+  makes a mistake that loses funds or exposes a key likely, through a
+  missing warning or confirmation or a misleading label.
 
 Everything else (medium, low and notes) and every audit goes in a public
 issue with the audit form:

@@ -463,7 +463,7 @@ mod slot {
         assert_eq!(press(&mut s, Press::Add, &view), 1);
     }
 
-    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); a begin for a wanted fingerprint outside Restore is refused.
+    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); Check a signer's seed step, which names the fingerprint, asks once and is taken; a begin for a wanted fingerprint anywhere else is refused.
     /// Regression: The passphrase is asked once for every Restore check, so a typo while a slot is empty loads a key of another fingerprint, or Check a signer and Spend from a backup ask once with nothing behind it.
     /// Owner: app
     #[test]
@@ -485,13 +485,23 @@ mod slot {
         assert!(!started(&view, begun(Wants::Described(vec![]), None)).pair());
         let fp = Fingerprint([1, 2, 3, 4]);
         assert!(!started(&view, begun(Wants::Any, Some(fp))).pair());
-        let signer = Begin {
-            back: Back::SignerCheck,
+        let signer = || Begin::for_signer_check(fp.0, true);
+        assert!(!started(&view, signer()).pair(), "the seed step asks once");
+        assert!(
+            AddKey::refuses(&State::new(), &Msg::Begin(signer()), &view.ctx().view).is_none(),
+            "the seed step's begin is taken"
+        );
+        assert!(
+            started(&view, Begin::for_signer_check(fp.0, false)).pair(),
+            "Load {{fp}} takes any form of the key: twice"
+        );
+        let wallets = Begin {
+            back: Back::Wallets,
             wanted: Some(fp),
             ..Begin::add_a_key()
         };
         assert!(matches!(
-            AddKey::refuses(&State::new(), &Msg::Begin(signer), &view.ctx().view),
+            AddKey::refuses(&State::new(), &Msg::Begin(wallets), &view.ctx().view),
             Some(Refusal::Unchecked)
         ));
     }
@@ -725,4 +735,37 @@ fn an_xprv_shows_where_it_sits_before_it_loads() {
     // Clear takes the facts with the line.
     let _ = press(&mut s, Press::Clear, &view);
     assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
+}
+
+/// Invariant: Add a key's Scan asks for its own scan, and Electrum's seed words read by it open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
+/// Regression: Scanned Electrum words go to the words form, which refuses their BIP-39 checksum, or are dropped, so the person cannot add the key they scanned; or BIP-39 words open the Electrum form.
+/// Owner: app
+#[test]
+fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    // Add a key's Scan asks for its own scan, the one that takes Electrum's words; every other
+    // key scan names them.
+    let scan = seen(AddKey::update(&mut s, Msg::Press(Press::Scan), &view.ctx()));
+    assert!(matches!(
+        scan.outs.as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::AddKey)]
+    ));
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
+    assert_eq!(s.form(), Form::Electrum);
+    let shown = texts(&view, &s);
+    for word in ["bitter", "silver"] {
+        assert!(shown.iter().any(|t| t == word), "{word}: {shown:?}");
+    }
+    // Words that pass BIP-39's checksum are BIP-39's, even where they are an Electrum seed too
+    // (these are a standard one by Electrum 4.5.8's `calc_seed_type`, and BIP-39 words by its
+    // `bip39_is_checksum_valid`): the form that stood stays.
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let bip39 = "pear fury already drive snake deposit account sweet punch coast swim enhance";
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
+    assert_eq!(s.form(), Form::Xprv);
 }

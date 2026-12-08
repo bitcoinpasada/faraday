@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{Device, Msg, Out, State};
 
+mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
 
@@ -163,7 +164,7 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         open_form(state);
         let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
             faraday_keys_area::Asker::AddKey,
-            faraday_kernel::ScanFor::Key,
+            faraday_kernel::ScanFor::AddKey,
         )));
         let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
@@ -792,10 +793,7 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
         Route::To(msg) => msg,
         _ => panic!("the out is a message of the device's"),
     };
-    assert!(matches!(
-        files_out(F::Show),
-        Route::Up(Out::Open(p)) if p == crate::Page::FILES
-    ));
+    assert!(matches!(files_out(F::Show), Route::Up(Out::Visit)));
 
     let view = TestView::device();
     let cx = view.ctx();
@@ -1304,10 +1302,7 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
     let quiet = TestView::device();
     let with = TestView::device().with_sticks(vec![stick]);
     let mut state = Device::start(&mut Carried::empty(), &quiet.ctx()).0;
-    let opened = |outs: &[Out]| {
-        outs.iter()
-            .any(|o| matches!(o, Out::Open(p) if *p == crate::Page::FILES))
-    };
+    let opened = |outs: &[Out]| outs.iter().any(|o| matches!(o, Out::Visit));
     let on = settle(&mut state, Msg::Camera(true), &quiet.ctx());
     assert!(on.iter().any(|o| matches!(o, Out::Camera(true))));
     let fx = seen(Device::notice(
@@ -1338,7 +1333,7 @@ fn the_scan_sheet_draws_through_the_device_composite() {
     let _ = settle(&mut state, keys(form), &cx);
     let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
         faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::Key,
+        faraday_kernel::ScanFor::AddKey,
     )));
     let _ = settle(&mut state, ask, &cx);
     let drawn = with_show(|show| {
@@ -1518,4 +1513,30 @@ fn the_session_panes_sign_opens_the_psbt_in_spend() {
         settle(&mut state, Msg::Session(S::Files), &cx).as_slice(),
         [Out::Open(p)] if *p == crate::Page::FILES
     ));
+}
+
+/// Invariant: A secret the vault owner shows as a code opens the code sheet over the page, marked Secret and titled as the owner worded it, holding the text it was given; a lock takes it away.
+/// Regression: The device composite had no way for the vault owner to reach the code sheet, so a secret's code was drawn in the vault page, without the sheet's Secret mark.
+/// Owner: app
+#[test]
+fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_it_away() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::SecretCode(
+            faraday_text::Text::of("Mail · TOTP secret"),
+            SecretText::of("otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP"),
+        ),
+        &cx,
+    );
+    assert!(
+        state
+            .scan
+            .qr()
+            .is_some_and(|q| q.secret() && q.count() == 1)
+    );
+    state.at_lock();
+    assert!(state.scan.qr().is_none());
 }

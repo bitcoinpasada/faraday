@@ -258,6 +258,12 @@ impl Open {
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
     /// of every update and notice, so that a power off right after a save or a note reads them.
     /// It costs a look-up of each open vault's label record, and works nothing else out.
+    /// The name open vault `vault` shows, as `refresh_unsealed` last read it.
+    pub(crate) fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        let i = self.each.iter().position(|o| o.id == vault)?;
+        self.names.get(i)
+    }
+
     pub(crate) fn refresh_unsealed(&mut self) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.sources = self.each.iter().map(|o| o.source).collect();
@@ -649,6 +655,10 @@ impl AtLock for Open {
 pub struct State {
     #[lock(kept)]
     pub(crate) list: faraday_vault_list::State,
+    /// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read in
+    /// update, never while drawing.
+    #[lock(kept)]
+    pub(crate) marks: faraday_vault_list::Marks,
     #[lock(kept)]
     pub(crate) unlock: faraday_vault_unlock::State,
     #[lock(kept)]
@@ -672,6 +682,9 @@ pub struct State {
     /// answered, the page is left or a lock.
     #[lock(session)]
     pub(crate) scan: faraday_kernel::Waiting,
+    /// The child that asked for it: the answer goes to it alone.
+    #[lock(public)]
+    pub(crate) scan_by: Option<Asker>,
     /// The unlock the Files area's import has out: its ticket and the file asked for, until it is
     /// answered, replaced by a second ask or a lock.
     #[lock(public)]
@@ -692,6 +705,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
+            marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,
             contents: <faraday_vault_contents::VaultContents as Feature>::start(carried, cx).0,
             seal: <faraday_vault_seal::VaultSeal as Feature>::start(carried, cx).0,
@@ -705,6 +719,7 @@ impl State {
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             scan: faraday_kernel::Waiting::default(),
+            scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
         }
@@ -756,6 +771,10 @@ impl vaults::Read for Reader<'_> {
 
     fn open_names(&self) -> &[Text] {
         &self.open.names
+    }
+
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
     }
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
@@ -842,6 +861,10 @@ impl vaults::Read for State {
 
     fn open_names(&self) -> &[Text] {
         &self.open.names
+    }
+
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
     }
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {

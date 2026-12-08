@@ -342,7 +342,7 @@ impl<A: Pressed> Ui<'_, A> {
         self.edge_fades(view, (max, offset), into, fade_top);
         // The pinned bar is at full strength; the overlay one stays after the content moves and
         // fades out (04 §8.1), and is not drawn while no entry says it moved.
-        let alpha = if region.shown_bar {
+        let alpha = if region.shown_bar || self.over_bar_edge(view) {
             255
         } else {
             self.bar_alpha_of(region.id)
@@ -414,6 +414,14 @@ impl<A: Pressed> Ui<'_, A> {
         let rect = Rect::new(x, view.bottom() - inset - h, g.thumb, h);
         let color = self.bar_color(alpha);
         self.c.fill_rounded_rect(rect, h as f32 / 2.0, color);
+    }
+
+    /// Whether the pointer is over the strip along the region's right edge where a press takes
+    /// the scrollbar ([`BAR_GRAB`]): the bar is shown in full then (`docs/MOTION.md` §3.9).
+    fn over_bar_edge(&self, view: Rect) -> bool {
+        let strip = (BAR_GRAB * self.f).round() as i32;
+        self.at
+            .is_some_and(|at| at.x >= view.right() - strip && view.contains(at.x, at.y))
     }
 
     /// The overlay scrollbar's colour at `alpha`: faint, but at full
@@ -536,7 +544,9 @@ impl<A: Pressed> Ui<'_, A> {
         for hit in self.hits.iter_mut() {
             if hit.rect.intersect(&view) == hit.rect {
                 let (d, g) = (hit.rect, hit.target);
-                hit.rect = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                let moved = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                hit.cut |= moved != Rect::new(d.x, d.y - by, d.w, d.h);
+                hit.rect = moved;
                 hit.target = Rect::new(g.x, g.y - by, g.w, g.h).intersect(&view);
             }
         }

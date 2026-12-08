@@ -1,8 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RevealForm, RowModel, Shown, Style,
-    SwitchModel,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, RevealForm,
+    RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
@@ -10,8 +10,8 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::read::Stage;
-use crate::rules::{IdChoice, Problem, sizes};
-use crate::state::{Said, Source};
+use crate::rules::{BY_HAND_MAX_SIDE, IdChoice, Problem, side, sizes};
+use crate::state::{Check, Field, Said, Source};
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
 
 type Pressed = FlowPress<Step, Press>;
@@ -22,6 +22,7 @@ impl Worded for Refusal {
         Line::Fixed(match self {
             Refusal::Stick => s.read_need_no_stick,
             Refusal::NoKey => s.kef_tool_not_this_key,
+            Refusal::Check => s.kef_refuse_passphrase,
             Refusal::Empty => s.kef_refuse_empty,
             Refusal::TooLong => s.krux_text_too_long,
             Refusal::Passphrase => s.kef_refuse_passphrase,
@@ -34,8 +35,6 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-/// The time the count takes here, from the milliseconds the timed run took: "under a second",
-/// "about 12 s", "about 3 min" (`main`'s `time_text`).
 fn time_text(s: &'static Strings, count: u32, rate_ms: u64) -> Text {
     let ms = u64::from(count) * rate_ms / crate::state::TIMED_ROUNDS;
     if ms < 1000 {
@@ -55,9 +54,9 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 }
 
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
-    let typing = view.facts.may_load_keys();
+    // Typing goes to one field: the Options' own while one of them has it.
+    let typing = view.facts.may_load_keys() && flow.typing.is_none();
     let read = flow.pass(slot).read(which, typing, view);
-    use faraday_organisms::KeyFn;
     Block::Pass(match slot {
         Slot::Read => pass_model_keyed(
             read,
@@ -74,6 +73,51 @@ fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<
             |p| FlowPress::Own(Press::Pass(Slot::Make, p)),
             KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Make, t))),
         ),
+        Slot::Check => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Check, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Check, t))),
+        ),
+    })
+}
+
+/// A typed, public field of the Options: the rounds, or the label.
+fn typed_field<'s>(
+    flow: &'s Krux,
+    which: Field,
+    label: &'static str,
+    view: &View<'_>,
+) -> Block<'s, Pressed> {
+    let field = match which {
+        Field::Rounds => flow.rounds.field(),
+        Field::Label => &flow.label,
+    };
+    let read = field.read(view.clock.now_ms);
+    let edit = read.window_edit();
+    let keys = match which {
+        Field::Rounds => KeyFn::new(|t| FlowPress::Own(Press::Typed(Field::Rounds, t))),
+        Field::Label => KeyFn::new(|t| FlowPress::Own(Press::Typed(Field::Label, t))),
+    };
+    Block::Field(FieldModel {
+        keys: keys.placed(move |p| {
+            FlowPress::Own(Press::Field(
+                which,
+                faraday_text_field::Press::placed(p.to, p.double, p.drag),
+            ))
+        }),
+        label: Some(Shown::plain(label)),
+        text: Shown::made(Text::of(read.window())),
+        focused: flow.typing == Some(which),
+        error: None,
+        offered: Offered::Yes(FlowPress::Own(Press::Field(
+            which,
+            faraday_text_field::Press::Field,
+        ))),
+        edit: Some(FieldEdit {
+            first: read.first(),
+            caret: edit.caret,
+            anchor: edit.anchor,
+        }),
     })
 }
 
@@ -283,6 +327,29 @@ impl Krux {
                 if read.retried {
                     blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
                 }
+                // A note may be a passphrase, and one of 16 or 32 bytes may be a seed that reads
+                // as text (`docs/KEF.md` §6); bytes go no further.
+                if !bytes {
+                    let mut uses = vec![button(
+                        self,
+                        view,
+                        s.kef_use_passphrase,
+                        Style::Tonal,
+                        Press::UsePassphrase,
+                        false,
+                    )];
+                    if read.note_seed_sized() {
+                        uses.push(button(
+                            self,
+                            view,
+                            s.kef_read_as_seed,
+                            Style::Tonal,
+                            Press::ReadAsSeed,
+                            false,
+                        ));
+                    }
+                    blocks.push(Block::Buttons(uses));
+                }
             }
         }
         blocks
@@ -336,6 +403,8 @@ impl Krux {
                 label: low.label,
             }));
         }
+        blocks.push(Block::Heading(Shown::plain(s.kef_opt_rounds)));
+        blocks.push(typed_field(self, Field::Rounds, s.kef_opt_rounds, view));
         blocks.push(Block::Heading(Shown::plain(s.kef_opt_id)));
         let mut ids = vec![
             button(
@@ -355,35 +424,51 @@ impl Krux {
                 o.id == IdChoice::Random(16),
             ),
         ];
-        if matches!(self.source, Source::Key(..)) {
-            ids.push(button(
+        match self.source {
+            Source::Key(..) => ids.push(button(
                 self,
                 view,
                 s.kef_opt_id_fingerprint,
                 Style::Tonal,
                 Press::IdKey,
                 o.id == IdChoice::WordsFingerprint,
-            ));
+            )),
+            Source::Typed => {}
         }
+        let labelled = matches!(o.id, IdChoice::Label(_));
+        ids.push(button(
+            self,
+            view,
+            s.kef_opt_id_label,
+            Style::Tonal,
+            Press::IdLabel,
+            labelled,
+        ));
         blocks.push(Block::Buttons(ids));
+        if labelled {
+            blocks.push(typed_field(self, Field::Label, s.kef_opt_label, view));
+        }
         let plain = self.plain_len(view);
         let sides = sizes(o, plain);
-        if !sides.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.krux_sizes)));
-            blocks.push(Block::Buttons(
+        blocks.push(Block::Heading(Shown::plain(s.krux_sizes)));
+        if sides.is_empty() {
+            // No sheet takes these contents: the one line that says so.
+            blocks.push(Block::Heading(Shown::made(no_sheet_line(s))));
+        } else {
+            let now = side(o, plain);
+            blocks.push(Block::Rows(
                 sides
                     .iter()
                     .filter_map(|(side, _)| {
-                        let label = Text::fill(
-                            s.kef_opt_side,
-                            &[&Text::num(*side as u64), &Text::num(*side as u64)],
-                        );
-                        u8::try_from(*side).ok().map(|side_u8| ButtonModel {
-                            label: Shown::made(label),
-                            style: Style::Tonal,
+                        let n = Text::num(*side as u64);
+                        u8::try_from(*side).ok().map(|side_u8| RowModel {
+                            headline: Shown::made(Text::fill(s.kef_opt_side, &[&n, &n])),
+                            supporting: Shown::made(Text::fill(s.kef_by_hand_sheet, &[&n, &n])),
+                            trailing: None,
                             offered: Offered::Yes(FlowPress::Own(Press::Size(side_u8))),
-                            chosen: crate::rules::side(o, plain) == Some(*side),
-                            icon: None,
+                            chosen: now == Some(*side),
+                            whole: false,
+                            chevron: false,
                         })
                     })
                     .collect(),
@@ -394,6 +479,12 @@ impl Krux {
         }
         blocks
     }
+}
+
+/// "By hand: No, Largest: 37 × 37": the line for contents no sheet takes.
+fn no_sheet_line(s: &'static Strings) -> Text {
+    let n = Text::num(BY_HAND_MAX_SIDE as u64);
+    Text::fill(s.krux_no_sheet, &[&Text::fill(s.kef_opt_side, &[&n, &n])])
 }
 
 /// What the Make press, the draw or the seal said, in words (`worker/kef_make.rs:208-229`).
@@ -425,7 +516,8 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
 
 impl Krux {
     /// The Code card: the code made, as a picture with its version and rounds under it
-    /// (`worker/kef_make.rs:295-330`).
+    /// (`worker/kef_make.rs:295-330`), what a sheet can take of it, Check my code and, where the
+    /// code fits a blank template, Copy by hand.
     fn code_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(made) = self.made.as_ref() else {
             return Vec::new();
@@ -436,21 +528,81 @@ impl Krux {
         {
             blocks.push(Block::Heading(Shown::plain(s.kef_tool_words_only)));
         }
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.kef_code_label_version,
-            &[
-                &Text::num(u64::from(made.version)),
-                &Text::num(u64::from(made.count)),
-            ],
-        ))));
-        match made.picture() {
-            Some(code) => blocks.push(Block::Code(QrModel {
-                code,
-                caption: Shown::plain(""),
-            })),
-            None => blocks.push(lost(s.krux_too_big)),
-        }
+        let copy = button(
+            self,
+            view,
+            s.kef_copy_by_hand,
+            Style::Outlined,
+            Press::CopyByHand,
+            false,
+        )
+        .offered;
+        blocks.extend(faraday_present::kef_code::code_blocks(
+            faraday_present::kef_code::CodeCard {
+                made,
+                copying: self.copying.then_some(faraday_present::kef_code::Copying {
+                    pin: self.pin,
+                    rows: self.by_rows,
+                    pick: |b| FlowPress::Own(Press::Mark(b)),
+                    mode: |r| FlowPress::Own(Press::ByRows(r)),
+                }),
+                copy,
+            },
+            s,
+        ));
+        blocks.extend(self.check_card(view, s));
         blocks
+    }
+
+    /// Check my code: the passphrase asked once more, and what came of opening the code with it.
+    fn check_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        match self.check {
+            Check::Idle => vec![Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_check_my_code,
+                Style::Tonal,
+                Press::Check,
+                false,
+            )])],
+            // The container's busy line says the code is opening; the card holds only Cancel.
+            Check::Comparing => vec![Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_cancel,
+                Style::Outlined,
+                Press::CheckSkip,
+                false,
+            )])],
+            Check::Checked => vec![Block::Good(CautionModel {
+                text: Shown::plain(s.kef_checked),
+                size: CautionSize::Body,
+            })],
+            Check::Asking | Check::Failed | Check::Other => {
+                let mut blocks = vec![
+                    Block::Heading(Shown::plain(s.kef_check_pass)),
+                    pass(self, Slot::Check, Which::First, view),
+                ];
+                match self.check {
+                    Check::Failed => blocks.push(lost(s.krux_check_failed)),
+                    // A key's code that opened to another seed says so, as `main`'s did.
+                    Check::Other => blocks.push(lost(match self.source {
+                        Source::Typed => s.krux_check_other,
+                        Source::Key(..) => s.check_made_other_seed,
+                    })),
+                    Check::Idle | Check::Asking | Check::Comparing | Check::Checked => {}
+                }
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    s.krux_check_skip,
+                    Style::Outlined,
+                    Press::CheckSkip,
+                    false,
+                )]));
+                blocks
+            }
+        }
     }
 }
 
@@ -475,7 +627,7 @@ impl Krux {
                 self.source == Source::Typed,
             )];
             let mut offered = false;
-            for id in keys {
+            for &id in &keys {
                 let Some(key) = view.session.key(id) else {
                     continue;
                 };
@@ -532,6 +684,7 @@ impl ShowFlow for Krux {
             Step::Read if self.showing_code() => s.kef_done,
             Step::Read | Step::Contents => s.flow_continue,
             Step::Make => s.kef_form_make,
+            Step::Code if self.check.asking() => s.krux_check,
             Step::Code => s.flow_done,
         }
     }

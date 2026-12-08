@@ -29,6 +29,14 @@ pub enum SessionPress {
     Sign(FileId),
     /// The Backups row of the Wallets group: open the backups list.
     Backups,
+    /// A key row's Make a wallet (the compact box, `docs/SESSION-PANE.md` §3): open Make a new
+    /// wallet with the key, by its fingerprint, in its slot.
+    MakeWallet([u8; 4]),
+    /// An Electrum key's details' Load its Electrum wallet (`docs/INTEROP.md` §5): add the
+    /// single-key wallet Electrum makes from the key's seed type, the key by its fingerprint.
+    ElectrumWallet([u8; 4]),
+    /// The compact box's All keys row: open Wallets, where the keys are listed.
+    AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
     /// Where the menu page stood beside the pane (the pane container's `Laid::Placed`): the

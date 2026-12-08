@@ -75,6 +75,8 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
     let presses = drawn(&state, &cx);
     for tool in [
         Tool::Decode,
+        Tool::SignerCheck,
+        Tool::NonceCheck,
         Tool::NewKey,
         Tool::CheckMessage,
         Tool::Bip85,
@@ -105,9 +107,6 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
             outs.extend(seen(Checks::update(&mut state, then, &cx)).outs);
         }
         assert!(matches!(outs.as_slice(), [Out::Open(p)] if *p == page));
-    }
-    for tool in [Tool::SignerCheck, Tool::NonceCheck] {
-        assert!(!presses.contains(&Press::Check(tool)));
     }
 }
 

@@ -8,8 +8,12 @@
 mod flow;
 mod model;
 mod msg;
+mod nonce;
+#[cfg(test)]
+mod nonce_tests;
 mod page;
 mod present;
+mod signer;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -21,8 +25,10 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use flow::{DecodeFlow, DecodeOwn, DecodeStep};
-pub use model::Model;
-pub use msg::{DecodePress, Msg, Out, Press};
+pub use model::{Model, NonceModel, SignerModel};
+pub use msg::{DecodePress, Msg, NonceOf, Out, Press, SignerOf};
+pub use nonce::{Checked, NonceFlow, NonceOwn, NoncePress, NonceStep};
+pub use signer::{Chosen, SignerFlow, SignerOwn, SignerPress, SignerStep, Slot};
 pub use state::State;
 pub use tx::{Refused, Source};
 pub use typed::{TYPED_MAX, Why};

@@ -1,6 +1,6 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
 use faraday_present::{Pressed, SearchPress, SessionPress};
-use faraday_text::secret::SecretText;
+use faraday_text::{Text, secret::SecretText};
 
 use crate::{Area, Ask, Page};
 
@@ -35,6 +35,9 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
+    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
+    /// a Krux note carried to the next seed sheet.
+    KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
     UnlockAnswered(
@@ -49,6 +52,8 @@ pub enum Msg {
     /// Tools or Check stood side by side (the pane container's report): it goes up to the
     /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
     StoodBeside,
+    /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
+    StickPulled,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -72,6 +77,10 @@ pub enum Msg {
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
+    /// A secret the vault owner shows as a code (`Top::SecretCode`): its title and the text the
+    /// code holds; the code sheet opens over the page, marked Secret.
+    #[withheld]
+    SecretCode(Text, SecretText),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
@@ -104,6 +113,7 @@ impl Msg {
         use faraday_checks_area::Page as C;
         use faraday_tools_area::Page as T;
         match page {
+            Page::Keys(faraday_keys_area::Page::KefTool) => Some(Msg::KruxLeft),
             Page::Keys(_) => Some(Msg::keys_left()),
             Page::Wallets(_) => Some(Msg::wallets_left()),
             Page::Signing(_) => Some(Msg::Signing(faraday_signing_area::Msg::Left)),
@@ -187,7 +197,16 @@ fn session_of(press: &Press) -> Option<SessionPress> {
         Press::Wallets(p) => p.session()?,
         _ => return None,
     };
-    matches!(p, S::Key(_) | S::Wallet(_) | S::Use(..)).then(|| p.clone())
+    matches!(
+        p,
+        S::Key(_)
+            | S::Wallet(_)
+            | S::Use(..)
+            | S::MakeWallet(_)
+            | S::ElectrumWallet(_)
+            | S::AllKeys
+    )
+    .then(|| p.clone())
 }
 
 /// Whether the press is a menu page's report that it stood side by side: the frame's, as the
@@ -256,6 +275,12 @@ pub enum Out {
     /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
     /// or closes them where they stand open.
     Row(faraday_kernel::KeyId),
+    /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
+    /// (`Page::returns_after_visit`) and opens Files.
+    Visit,
+    /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
+    /// still shown (FLOWS, "Pulling the stick").
+    Pulled,
     /// A lock, an end, a broadcast.
     Top(Top),
 }

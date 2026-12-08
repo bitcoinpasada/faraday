@@ -95,20 +95,21 @@ fn ways<'s, R: Pressed>(
         let press = Press::Device(faraday_device::Press::Home(p));
         offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view)
     };
-    let button = |icon: Icon, label: &'static str, p: H| ButtonModel {
+    // The bar's pills are text only (F323).
+    let button = |label: &'static str, p: H| ButtonModel {
         label: Shown::plain(label),
         style: Style::Tonal,
         offered: offered(p),
         chosen: false,
-        icon: Some(icon),
+        icon: None,
     };
     WaysModel {
         pills: [
-            Some(button(Icon::Flag, s.home_ways_new_short, H::Make)),
-            Some(button(Icon::Wallet, s.home_ways_restore_short, H::Restore)),
+            Some(button(s.home_ways_new_short, H::Make)),
+            Some(button(s.home_ways_restore_short, H::Restore)),
             // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
             faraday_kernel::wired::SPEND_BACKUP
-                .then(|| button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup)),
+                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
         ]
         .into_iter()
         .flatten()
@@ -176,6 +177,31 @@ fn more<'s, R: Pressed>(
         close: lift(Press::Back),
         close_label: Shown::plain(s.nav_close),
     })
+}
+
+/// The guide's place of a destination: its page, or none where it has none written (the
+/// contents then).
+fn guide_key(dest: Option<Dest_>) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => "home",
+        Some(Dest_::Check) => "check",
+        Some(Dest_::Wallets) => "wallets",
+        Some(Dest_::Files) => "files",
+        Some(Dest_::Vaults) => "vaults",
+        Some(Dest_::Tools) => "tools",
+        Some(Dest_::Settings) => "settings",
+        None => "",
+    }
+}
+
+/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
+/// there (`docs/LAYOUT.md` §6): the backup flow's board.
+fn keeps_own_pane(page: Page) -> bool {
+    use faraday_wallets_area::Page as W;
+    matches!(
+        page,
+        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
+    )
 }
 
 /// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
@@ -299,7 +325,15 @@ pub fn frame_model<'s, R: Pressed>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
-            tools: Vec::new(),
+            tools: faraday_device::frame::guide_tool(
+                view,
+                show,
+                guide_key(here),
+                !keeps_own_pane(page),
+                |p| lift(Press::Device(p)),
+            )
+            .into_iter()
+            .collect(),
             more: more(app, view, s, small, lift),
             cancel: None,
             choices: None,
@@ -325,6 +359,17 @@ pub fn frame_model<'s, R: Pressed>(
             })
             .collect(),
         keyboard_button: None,
+        // The Pi's Home's head, as the device's, with DEMO; its mode pill opens Settings.
+        head: (small && page == Page::Device(faraday_device::Page::Home)).then(|| {
+            faraday_present::help::head(
+                view,
+                show,
+                NameSuffix::Demo,
+                lift(Press::Device(faraday_device::Press::Find(
+                    SearchPress::Setting(faraday_present::help::MODE_CARD),
+                ))),
+            )
+        }),
         held: None,
     }
 }

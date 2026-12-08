@@ -23,6 +23,7 @@ faraday-totp = { path = "../faraday-totp" }
 faraday-gpg = { path = "../faraday-gpg" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-silent = { path = "../../features/faraday-silent" }
 
 [dev-dependencies]
 faraday-plan = { path = "../../../core/faraday-plan" }

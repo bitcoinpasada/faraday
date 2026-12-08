@@ -26,3 +26,5 @@ starter-page:TemplateForm  # main's Blank templates: the Form, words or codex32 
 starter-page:TemplateLength  # main's Blank templates: the codex32 Length (§3.8)
 starter-page:TemplateWorksheets  # main's Blank templates: the codex32 Worksheets (§3.8)
 starter-page:TemplateSize  # main's Blank templates: the Krux code Size (§3.8)
+A PC or an Intel Mac  # main's Make a stick: the first Which choice, not on next yet (STARTER §3.2 step 0)
+A Mac with M1 or M2  # main's Make a stick: the second Which choice, not on next yet (STARTER §3.2 step 0)

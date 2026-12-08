@@ -1,19 +1,29 @@
-use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::session::{FileKind, FileView};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    BODY_M, ButtonModel, FieldModel, FlowText, Icon, Offered, RowModel, Shown, Style,
+};
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{
+    ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model,
+};
 use faraday_strings::Strings;
+use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Section};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 use faraday_vault::file::Error;
 
-use crate::CREATE_HOLD;
-use crate::cost::{PRESETS, SIZES};
-use crate::form::{Card, CreateForm, Focus};
-use crate::steps;
-use crate::{Model, Msg, Press, Problem, Refusal, State, VaultList};
+use crate::cost::{MACHINE_MIB, PRESETS, SIZES, here_limit, new_file_len};
+use crate::flow::{Answer, CreateRefusal};
+use crate::form::{Card, CreateForm, Focus, KeyChoice, Step};
+use crate::steps::{self, P};
+use crate::{CREATE_HOLD, SCROLL, TILE_SCROLL};
+use crate::{
+    CreatePress, Marks, Model, Msg, NewVault, Own, Press, Problem, Refusal, State, VaultList,
+    VaultMark,
+};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -31,6 +41,30 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for CreateRefusal {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match *self {
+            CreateRefusal::RemoveFirst(card) => {
+                let medium = if card { Medium::SdCard } else { Medium::Stick };
+                Line::Filled(problem_line(Problem::RemoveFirst, "", medium, None, s))
+            }
+            CreateRefusal::FinishStep(n) => Line::Filled(problem_line(
+                Problem::FinishStep(n),
+                "",
+                Medium::Stick,
+                None,
+                s,
+            )),
+            CreateRefusal::EveryPassphrase => Line::Fixed(s.vaults_every_passphrase),
+            CreateRefusal::EachPassphrase => Line::Fixed(s.vaults_each_passphrase),
+            CreateRefusal::Making(mib, passes) => Refusal::Making(mib, passes).words(show),
+        }
+    }
+}
+
+impl Refused for CreateRefusal {}
 
 /// The form's error line: what Create says is wrong, in the words of the strings.
 pub fn problem_line(
@@ -77,41 +111,82 @@ pub fn error_line(e: &Error, s: &Strings) -> Text {
 }
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
-    offer::<Press, VaultList>(state, &Msg::Press(press.clone()), press, view)
-}
-
-fn button<'s>(
-    state: &State,
-    view: &View<'_>,
-    label: &'static str,
-    style: Style,
-    press: Press,
-) -> ButtonModel<'s, Press> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: gate(state, view, press),
-        chosen: false,
-        icon: None,
-    }
+    offer::<Press, VaultList>(state, &Msg::from(press.clone()), press, view)
 }
 
 impl Present for VaultList {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
-        match state.form() {
-            Some(form) => Model(create(state, form, view, s)),
-            None => Model(list(state, view, s)),
+        if state.inner().creating() {
+            return Model::Create(Box::new(<NewVault as Present>::present(state, view, show)));
         }
+        Model::List(Box::new(list(state, view, show.strings())), Vec::new())
     }
 }
 
-/// The vault files in Files, the Outbox's first (`vault_files`): each is listed once.
-fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Content<'s, Press> {
-    let mut seen: Vec<&str> = Vec::new();
-    let mut rows = Vec::new();
+impl Model<'_> {
+    /// The list with the vault marks of the pane's rows (`docs/SESSION-PANE.md` §2, Vaults'
+    /// mode), as the vault owner read them: each key's and wallet's mark, and Save under a wallet
+    /// not saved and under a key not saved that a vault can hold (it has words or seed bytes)
+    /// where the one open vault can be written. Make a new vault takes none.
+    #[must_use]
+    pub fn with_marks(
+        mut self,
+        marks: &Marks,
+        state: &State,
+        view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Self {
+        let s = show.strings();
+        if let Model::List(_, rows) = &mut self {
+            let word = |m: VaultMark| {
+                Shown::plain(match m {
+                    VaultMark::InVault => s.session_mark_in_a_vault,
+                    VaultMark::Words => s.session_mark_words_in_a_vault,
+                    VaultMark::NotSaved => s.session_mark_not_saved,
+                })
+            };
+            let keys = marks.keys().map(|(id, fp, m, savable)| {
+                let save = (m == VaultMark::NotSaved && savable && marks.writable()).then(|| {
+                    (
+                        Shown::plain(s.vault_save),
+                        gate(state, view, Press::SaveKey(id, fp)),
+                    )
+                });
+                (Press::Session(SessionPress::Key(id)), (word(m), save))
+            });
+            let wallets = marks.wallets().map(|(id, m)| {
+                let save = (m == VaultMark::NotSaved && marks.writable()).then(|| {
+                    (
+                        Shown::plain(s.vault_save),
+                        gate(state, view, Press::SaveWallet(id)),
+                    )
+                });
+                (Press::Session(SessionPress::Wallet(id)), (word(m), save))
+            });
+            *rows = keys.chain(wallets).collect();
+        }
+        self
+    }
+}
+
+/// The panes the list declares: This session in Vaults' mode at the left, the page's tile at the
+/// right (`docs/HUB-LAYOUT.md` §1).
+fn panes() -> Panes {
+    Panes {
+        left: Left::Session(Mode::Vaults),
+        tile: Tile::Card,
+        stacks: false,
+        narrow: Narrow::OneColumn,
+        tile_scroll: TILE_SCROLL,
+    }
+}
+
+/// The vault files in Files, the Outbox's first (`vault_files`), each listed once whatever case
+/// its name takes.
+fn vault_files<'v>(view: &View<'v>) -> Vec<&'v FileView> {
+    let mut seen: Vec<&FileView> = Vec::new();
     for file in view
         .session
         .outbox()
@@ -119,174 +194,365 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Content<'s, 
         .chain(view.session.inbox())
         .filter(|f| f.kind == FileKind::Vault)
     {
-        if seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
-            continue;
+        if !seen.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name)) {
+            seen.push(file);
         }
-        seen.push(&file.name);
-        rows.push(RowModel {
-            headline: Shown::made(file.name.clone()),
-            supporting: Shown::plain(""),
-            trailing: None,
-            offered: gate(state, view, Press::Open(file.id)),
-            chosen: false,
-            whole: false,
-            chevron: true,
-        });
     }
-    let mut blocks = vec![Block::Heading(Shown::plain(s.vault_vaults))];
-    if rows.is_empty() {
-        blocks.push(Block::Heading(Shown::plain(s.vault_no_vault_in_files)));
-    } else {
-        blocks.push(Block::Rows(rows));
-    }
-    let buttons = vec![button(
-        state,
-        view,
-        s.vault_new_vault,
-        Style::Filled,
-        Press::Create,
-    )];
-    blocks.push(Block::Buttons(buttons));
-    Content(blocks)
+    seen
 }
 
-/// The sizes, the one chosen marked; one this computer has too little free for says what it has.
-fn size_rows<'s>(
-    state: &State,
-    form: &CreateForm,
-    view: &View<'s>,
-    s: &'static Strings,
-) -> Vec<RowModel<'s, Press>> {
-    let labels = [
-        s.vaults_every_pc_and_pi,
-        s.vaults_pcs_and_a_pi_zero,
-        s.vaults_pcs_and_a_pi_3,
-        s.vaults_pcs_only,
-    ];
-    let chosen = form.size_row();
-    (0..SIZES.len())
-        .map(|k| {
-            let short = state.free_mib.filter(|free| {
-                crate::cost::need_mib(PRESETS[SIZES[k].0].0, crate::cost::new_file_len()) > *free
-            });
-            RowModel {
-                headline: Shown::plain(labels[k]),
-                supporting: match short {
-                    Some(free) => Shown::made(Text::fill(
-                        s.vault_this_computer_has,
-                        &[&steps::mib_text(free, s)],
-                    )),
-                    None => Shown::plain(""),
-                },
-                trailing: None,
-                offered: gate(state, view, Press::Card(Card::SizeRow(k))),
-                chosen: chosen == Some(k),
-                whole: false,
-                chevron: false,
-            }
+/// The vault files as faces, for the list in one column (the phone-size window and the Pi): the
+/// name beside a vault mark, pressed to Open the file (`docs/MENU-PAGE.md` §8).
+fn faces<'s>(state: &State, view: &View<'s>) -> Vec<Face<'s, Press>> {
+    vault_files(view)
+        .into_iter()
+        .map(|file| Face {
+            mark: Mark::Beside(Icon::Vault.into()),
+            name: Shown::made(file.name.clone()),
+            line: Shown::plain(""),
+            warn: false,
+            tags: Vec::new(),
+            offered: gate(state, view, Press::Open(file.id)),
         })
         .collect()
 }
 
-fn create<'s>(
-    state: &'s State,
-    form: &'s CreateForm,
-    view: &View<'s>,
-    s: &'static Strings,
-) -> Content<'s, Press> {
-    let mut blocks = vec![Block::Heading(Shown::plain(s.vault_create_a_vault))];
-    let typing = !view.facts.stick_in();
-    if form.customise {
-        blocks.extend(steps::customised(state, form, s, &|p| gate(state, view, p)));
+/// The vault files as cards, for the tile where the list fits: each with its name, its state and
+/// its button (`docs/MENU-PAGE.md` §8): an open vault's View contents, a locked one's Unlock, each
+/// the list's Open of the file.
+fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content<'s, Press>> {
+    let open = view.vaults.open_sources();
+    vault_files(view)
+        .into_iter()
+        .map(|file| {
+            let (line, button) = if open.contains(&file.id) {
+                (s.vault_open_button, s.vault_view_contents)
+            } else {
+                (s.vault_locked, s.vault_unlock)
+            };
+            Content(vec![
+                Block::Heading(Shown::made(file.name.clone())),
+                Block::Para(FlowText {
+                    runs: vec![(Shown::plain(line), false)],
+                    role: BODY_M,
+                }),
+                Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(button),
+                    style: Style::Tonal,
+                    offered: gate(state, view, Press::Open(file.id)),
+                    chosen: false,
+                    icon: None,
+                }]),
+            ])
+        })
+        .collect()
+}
+
+/// The neutral row at the list's foot: Make a new vault.
+fn ways<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Face<'s, Press>> {
+    vec![Face {
+        mark: Mark::Beside(Icon::Vault.into()),
+        name: Shown::plain(s.vault_new_vault),
+        line: Shown::plain(""),
+        warn: false,
+        tags: Vec::new(),
+        offered: gate(state, view, Press::Create),
+    }]
+}
+
+/// The list's page: a card for each vault file under "Vaults" in the tile, Make a new vault at
+/// the tile's foot where the list fits (`docs/MENU-PAGE.md` §8), and in one column, where the
+/// window is not wide, a face for each vault file and the same foot.
+fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageModel<'s, Press> {
+    let held = faces(state, view);
+    let mut sections = Vec::new();
+    let listed = if held.is_empty() {
+        Section {
+            label: Some(Shown::plain(s.vault_vaults)),
+            body: Body::Block(Content(vec![Block::Heading(Shown::plain(
+                s.vault_no_vault_in_files,
+            ))])),
+        }
     } else {
-        blocks.push(Block::Rows(size_rows(state, form, view, s)));
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_customize,
-            Style::Text,
-            Press::Card(Card::Customise),
-        )]));
-    }
-    blocks.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::root(),
-        edit: None,
-        label: Some(Shown::plain(s.vault_name)),
-        text: Shown::made(form.name.clone()),
-        focused: state.create.focus == Some(Focus::Name),
-        error: None,
-        offered: gate(state, view, Press::Card(Card::Name)),
-    }));
-    if let Some(field) = form.phrases.first() {
-        for which in [Which::First, Which::Again] {
-            blocks.push(Block::Pass(pass_model(
-                field.read(which, typing, view),
-                |p| Press::Pass(0, p),
-            )));
+        Section {
+            label: Some(Shown::plain(s.vault_vaults)),
+            body: Body::Tiles(held),
+        }
+    };
+    sections.push(listed);
+    sections.push(Section {
+        label: None,
+        body: Body::Tiles(ways(state, view, s)),
+    });
+    let held = files(state, view, s);
+    let tile = PairTile {
+        sections: if held.is_empty() {
+            Vec::new()
+        } else {
+            vec![Section {
+                label: Some(Shown::plain(s.vault_vaults)),
+                body: Body::Cards(held),
+            }]
+        },
+        foot: Some(Section {
+            label: None,
+            body: Body::Tiles(ways(state, view, s)),
+        }),
+    };
+    MenuPageModel::new(SCROLL, usize::MAX, sections, panes())
+        .with_search(None)
+        .with_tile(tile)
+}
+
+/// The size row labels, in `SIZES`' order.
+fn size_labels(s: &'static Strings) -> [&'static str; 4] {
+    [
+        s.vaults_every_pc_and_pi,
+        s.vaults_pcs_and_a_pi_zero,
+        s.vaults_pcs_and_a_pi_3,
+        s.vaults_pcs_only,
+    ]
+}
+
+impl NewVault {
+    /// A press on the card, offered or refused by the flow's own gate.
+    fn offer(&self, view: &View<'_>, press: CreatePress) -> Offered<P> {
+        match self.refuses(&Own::Press(press.clone()), view) {
+            None => Offered::Yes(FlowPress::Own(press)),
+            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
         }
     }
-    let (_, mem, passes) = form.cost(crate::cost::here_limit(
-        state.free_mib,
-        crate::cost::new_file_len(),
-    ));
-    let line = match crate::strength::weakest(
-        form,
-        crate::cost::cost_bits(mem, passes),
-        view.mode.practice,
-    ) {
-        crate::Strength::Public => None,
-        crate::Strength::NoPassphrase => Some(Text::of(s.vault_no_passphrase)),
-        crate::Strength::Bits(b) => Some(Text::fill(
-            s.vault_bits,
-            &[&Text::formatted(format_args!("{b:.1}"))],
-        )),
-        crate::Strength::NotMeasured => Some(Text::of(s.vault_not_measured)),
-    };
-    if let Some(line) = line {
-        blocks.push(Block::Caution(faraday_organisms::CautionModel {
-            text: Shown::made(line),
-            size: faraday_organisms::CautionSize::Body,
-        }));
+
+    /// The sizes, the one chosen marked; one this computer has too little free for says what it
+    /// has.
+    fn size_rows<'s>(
+        &self,
+        form: &CreateForm,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<RowModel<'s, P>> {
+        let labels = size_labels(s);
+        let chosen = form.size_row();
+        (0..SIZES.len())
+            .map(|k| {
+                let short = self.free_mib.filter(|free| {
+                    crate::cost::need_mib(PRESETS[SIZES[k].0].0, new_file_len()) > *free
+                });
+                RowModel {
+                    headline: Shown::plain(labels[k]),
+                    supporting: match short {
+                        Some(free) => Shown::made(Text::fill(
+                            s.vault_this_computer_has,
+                            &[&steps::mib_text(free, s)],
+                        )),
+                        None => Shown::plain(""),
+                    },
+                    trailing: None,
+                    offered: self.offer(view, CreatePress::Card(Card::SizeRow(k))),
+                    chosen: chosen == Some(k),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect()
     }
-    blocks.extend(steps::warnings(state, form, s));
-    if let Some(p) = form.error {
-        let line = problem_line(
-            p,
-            form.key_name(),
-            view.facts.medium,
-            state.failed.as_ref(),
-            s,
-        );
-        blocks.push(Block::Lost(faraday_organisms::CautionModel {
-            text: Shown::made(line),
-            size: faraday_organisms::CautionSize::Body,
-        }));
+
+    /// The name and passphrases, the strength line, and with a key file drawn for the vault its
+    /// hold, which makes the vault in place of the container's Continue.
+    fn phrases_card<'s>(
+        &'s self,
+        form: &'s CreateForm,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, P>> {
+        let typing = !view.facts.stick_in();
+        let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
+            edit: None,
+            label: Some(Shown::plain(s.vault_name)),
+            text: Shown::made(form.name.clone()),
+            focused: self.create.focus == Some(Focus::Name),
+            error: None,
+            offered: self.offer(view, CreatePress::Card(Card::Name)),
+        })];
+        if let Some(field) = form.phrases.first() {
+            for which in [Which::First, Which::Again] {
+                blocks.push(Block::Pass(pass_model(
+                    field.read(which, typing, view),
+                    |p| FlowPress::Own(CreatePress::Pass(0, p)),
+                )));
+            }
+        }
+        let (_, mem, passes) = form.cost(here_limit(self.free_mib, new_file_len()));
+        let line = match crate::strength::weakest(
+            form,
+            crate::cost::cost_bits(mem, passes),
+            view.mode.practice,
+        ) {
+            crate::Strength::Public => None,
+            crate::Strength::NoPassphrase => Some(Text::of(s.vault_no_passphrase)),
+            crate::Strength::Bits(b) => Some(Text::fill(
+                s.vault_bits,
+                &[&Text::formatted(format_args!("{b:.1}"))],
+            )),
+            crate::Strength::NotMeasured => Some(Text::of(s.vault_not_measured)),
+        };
+        if let Some(line) = line {
+            blocks.push(Block::Caution(faraday_organisms::CautionModel {
+                text: Shown::made(line),
+                size: faraday_organisms::CautionSize::Body,
+            }));
+        }
+        if matches!(form.key, KeyChoice::Make) {
+            // The key file drawn is saved without encryption: the hold asks first and makes the
+            // vault.
+            let names = crate::name::key_file_name(&form.name, view);
+            blocks.extend(faraday_present::plain_hold(
+                s,
+                view.facts.medium,
+                &names,
+                CREATE_HOLD,
+                self.offer(view, CreatePress::GoHold),
+            ));
+        }
+        blocks
     }
-    if matches!(form.key, crate::form::KeyChoice::Make) {
-        // The key file drawn is saved without encryption: the hold asks first and makes the vault.
-        let names = crate::name::key_file_name(&form.name, view);
-        blocks.extend(faraday_present::plain_hold(
-            s,
-            view.facts.medium,
-            &names,
-            CREATE_HOLD,
-            gate(state, view, Press::GoHold),
-        ));
-    } else {
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_create_vault,
-            Style::Filled,
-            Press::Go,
-        )]));
+}
+
+impl ShowFlow for NewVault {
+    type Press = CreatePress;
+
+    fn title(&self, step: Step, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            Step::Preset => s.vault_size,
+            Step::Where => s.vault_opens_on_label,
+            Step::Cost => s.vault_unlock_cost,
+            Step::Phrases => s.vault_name_and_passphrases,
+        })
     }
-    blocks.push(Block::Buttons(vec![button(
-        state,
-        view,
-        s.vault_cancel,
-        Style::Outlined,
-        Press::Leave,
-    )]));
-    Content(blocks)
+
+    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+        Some(show.strings().vault_create_a_vault)
+    }
+
+    /// The size's row stands for Opens on and Unlock cost until Customise.
+    fn row_of(&self, step: Step) -> Step {
+        self.form().map_or(step, |form| form.row_of(step))
+    }
+
+    /// The bar's way back is named after the step Back opens: the one before in the steps walked.
+    fn before(&self, at: Step, _steps: &[Step]) -> Option<Step> {
+        let order = self.form()?.steps();
+        let n = order.iter().position(|s| *s == at)?;
+        order.get(n.checked_sub(1)?).copied()
+    }
+
+    /// Create vault ends the last card; the steps before it go on with Continue.
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        if at == Step::Phrases {
+            s.vault_create_vault
+        } else {
+            s.vault_continue
+        }
+    }
+
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine::plain(match a {
+            Answer::Size(k) => Line::Fixed(size_labels(s).get(*k).copied().unwrap_or("")),
+            Answer::Custom => Line::Fixed(s.vault_custom),
+            Answer::Where(here, on) => {
+                let mut names = Vec::new();
+                if *here {
+                    names.push(steps::name_of(crate::cost::Weakest::ThisComputer, true, s));
+                }
+                for k in (0..MACHINE_MIB.len()).filter(|&k| on[k]) {
+                    names.push(steps::name_of(crate::cost::Weakest::Machine(k), true, s));
+                }
+                Line::Filled(Text::joined(&names, ", "))
+            }
+            Answer::Cost(k, mem) => Line::Filled(Text::fill(
+                "{} · {}",
+                &[
+                    &Text::of(steps::preset_name(*k, s)),
+                    &steps::mib_text(*mem, s),
+                ],
+            )),
+            Answer::Phrases(name) if name.is_empty() => Line::Fixed(s.vault_no_name),
+            Answer::Phrases(name) => Line::Filled(name.clone()),
+        })
+    }
+
+    /// "Then: {the item's page}" where an item waits for the vault; its press goes back there.
+    fn chip(&self, _view: &View<'_>, show: &Show<'_>) -> Option<ChipLine<CreatePress>> {
+        let title = self.then.as_ref()?;
+        let s = show.strings();
+        let item = title.clone().unwrap_or_else(|| Text::of(s.vault_the_item));
+        Some(ChipLine {
+            label: Line::Filled(Text::fill(s.vault_then, &[&item])),
+            press: Some(CreatePress::Then),
+        })
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, P> {
+        let s = show.strings();
+        let Some(form) = self.form() else {
+            return Content(Vec::new());
+        };
+        let gate = |p: CreatePress| self.offer(view, p);
+        let mut blocks = match self.at() {
+            Step::Preset => vec![
+                Block::Rows(self.size_rows(form, view, s)),
+                Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(s.vault_customize),
+                    style: Style::Text,
+                    offered: gate(CreatePress::Card(Card::Customise)),
+                    chosen: false,
+                    icon: None,
+                }]),
+            ],
+            step @ (Step::Where | Step::Cost) => steps::customised(self, form, step, s, &gate),
+            Step::Phrases => self.phrases_card(form, view, s),
+        };
+        // What went wrong after the press: the key file, the memory, the randomness, the make.
+        if let Some(p) = form.error {
+            let line = problem_line(
+                p,
+                form.key_name(),
+                view.facts.medium,
+                self.failed.as_ref(),
+                s,
+            );
+            blocks.push(Block::Lost(faraday_organisms::CautionModel {
+                text: Shown::made(line),
+                size: faraday_organisms::CautionSize::Body,
+            }));
+        }
+        Content(blocks)
+    }
+
+    /// The summary of what will be made, in the pane under Your choices (after the card where no
+    /// pane stands): the file it gets, and what its cost means on the machines chosen.
+    fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+        let s = show.strings();
+        let form = self.form()?;
+        let names = view
+            .session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .map(|f| f.name.as_str());
+        let file = crate::name::free_vault_name(&crate::name::vault_stem(&form.name), names);
+        let mut blocks = vec![
+            Block::Heading(Shown::plain(s.vault_will_create)),
+            Block::Heading(Shown::made(Text::fill(
+                "{}: {}",
+                &[&Text::of(s.vault_file), &file],
+            ))),
+        ];
+        blocks.extend(steps::warnings(self, form, s));
+        Some(Content(blocks))
+    }
 }

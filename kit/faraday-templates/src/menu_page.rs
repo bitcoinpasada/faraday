@@ -3,26 +3,32 @@
 //! or a tool from. A page declares its sections; this draws the rest. The page's name and, on
 //! the wide layout, its search are the screen template's (`FrameModel`).
 //!
-//! Built: tiles as section cards, a block across the page, cards of different heights, the box
-//! of rows, the grid and its column split, the page's panes through the pane container (the tile
-//! raised and padded), a typed search's results in place of the sections, Home's lead above the
-//! search bar, the search bar's scroll with the page on a short window, the scroll, and a page of
+//! Built: tiles as section cards, a block across the page, a child's card in its own press
+//! lifted into the page's (`Child`), cards of different heights, the grid
+//! and its column split, the page's panes through the pane container (the tile raised and
+//! padded), a page's own left pane declared as sections (`OwnPane`): beside the tile in the pair,
+//! and on one column under Material's primary tabs with the tile's sections, the shown one's
+//! drawn, a typed search's results in place of the sections, the session pane's compact box
+//! above the search row on a compact window (the organism draws it, this places it), Home's lead
+//! under them, the search row's scroll with the page on a short window, the scroll, and a page of
 //! cards as a list with one card opened alone on a compact window.
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
 use faraday_molecules::row::RowModel;
+use faraday_molecules::tabs::{self, Tab, TabKind, TabsModel};
 use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
-use faraday_organisms::session_pane::{self, SessionPaneModel, SessionRow};
+use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER, DISABLED_CONTENT, GAP, GRID,
-    HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX,
-    LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_CARD_COLUMNS, MENU_GAP,
-    MENU_PAGE_W, MENU_ROW_DIVIDERS, MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD,
-    PAGE_INSET, PANE_TOP_BAR, SEARCH_BAR_H, SHAPE_M, TILE_H, TITLE_S, shape_full,
+    HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V,
+    MARGIN_COMPACT, MARGIN_WIDE, MENU_CARD_COLUMNS, MENU_GAP, MENU_PAGE_W, MENU_ROW_DIVIDERS,
+    MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
+    SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
 };
 use faraday_tokens::palette::Role;
 
@@ -65,27 +71,41 @@ pub enum Body<'s, A> {
     /// Cards of different heights (Settings): in one column, or two where two fit, each card
     /// under the one before it, divided where the columns come out closest in height.
     Cards(Vec<Content<'s, A>>),
-    /// One tinted box of rows (the Pi's and the phone's Home): its heading, the lead, then the
-    /// rows.
-    Box(RowsBox<'s, A>),
+    /// A child's card, its content in the child's own press: drawn across the page as a block
+    /// is, its presses lifted into the page's (Files' On the stick, the stick visit's).
+    Child(Child<'s, A>),
 }
 
-/// The box of what is loaded: a heading, the lead card, the rows, then as many key rows as the
-/// room holds.
-pub struct RowsBox<'s, A> {
-    /// The box's heading, shown over its rows.
-    pub heading: Shown<'s>,
-    /// The lead, if any.
-    pub lead: Option<Content<'s, A>>,
-    /// The session rows the box lists.
-    pub rows: Vec<SessionRow<'s, A>>,
-    /// Key rows, shown after the rows up to `HOME_BOX_KEYS` and as many as the room holds.
-    pub keys: Vec<SessionRow<'s, A>>,
-    /// The box takes the page's room under the fixed part and scrolls within itself (the rail's
-    /// windows); otherwise the page scrolls as one.
-    pub fit: bool,
-    /// The box's own scroll.
-    pub scroll: Anchor,
+/// A child's content typed to the child's own press and the map of that press into the page's:
+/// the composite declares the two and the template draws the content and lifts its presses.
+pub struct Child<'s, A>(Box<dyn Lifts<A> + 's>);
+
+impl<'s, A: 's> Child<'s, A> {
+    /// The child's `content`, its presses sent as `lift` makes them.
+    pub fn new<B: Pressed>(content: Content<'s, B>, lift: fn(B) -> A) -> Self {
+        Child(Box::new(Lifted { content, lift }))
+    }
+}
+
+/// What draws a child's content in the page's press.
+trait Lifts<A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed;
+}
+
+struct Lifted<'s, B, A> {
+    content: Content<'s, B>,
+    lift: fn(B) -> A,
+}
+
+impl<B: Pressed, A> Lifts<A> for Lifted<'_, B, A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed,
+    {
+        ui.within(self.lift, |ui| content::draw(&self.content, ui, at))
+    }
 }
 
 /// An optional label over one body.
@@ -94,6 +114,22 @@ pub struct Section<'s, A> {
     pub label: Option<Shown<'s>>,
     /// The body text.
     pub body: Body<'s, A>,
+}
+
+/// The page's own left pane where its [`Panes`] say `Left::Own`, declared as data: its sections,
+/// which the template draws at the pair's left as it draws the tile's (Files' In Faraday beside
+/// On the stick). On one column (a compact window, or a room that does not hold the pair) the
+/// template draws Material's primary tabs, the pane's and the tile's, over the shown one's
+/// sections, and a tab's press goes to the page, which keeps which is shown.
+pub struct OwnPane<'s, A> {
+    /// The pane's sections.
+    pub sections: Vec<Section<'s, A>>,
+    /// The pane's tab on one column: its label and its press.
+    pub tab: (Shown<'s>, A),
+    /// The tile's tab on one column: its label and its press.
+    pub tile_tab: (Shown<'s>, A),
+    /// On one column the tile's sections are shown, else the pane's.
+    pub tile_shown: bool,
 }
 
 /// What the tile of a pair lists where it differs from the one-column page: its own sections
@@ -131,8 +167,8 @@ pub struct MenuPageModel<'s, A: Pressed> {
     row: Option<BarSearch<'s, A>>,
     /// The most columns the page takes.
     most_columns: usize,
-    /// Columns the page holds whatever the minimum says (the Pi's panel Home: places two to a
-    /// row).
+    /// Columns of tiles the page holds in each card, whatever the minimum says, the cards
+    /// themselves standing in one column (the Pi's panel Home: places two to a line).
     fixed_columns: Option<usize>,
     /// The search row stands still while the sections scroll under it.
     bar_still: bool,
@@ -143,8 +179,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     /// ([`MenuPageModel::fill_session`]): a page declares the pane and never holds one of its own.
     session: Option<SessionPaneModel<'s, A>>,
     sections: Vec<Section<'s, A>>,
-    /// What stands above the search bar (Home's lead), across the page's width.
-    above: Option<Content<'s, A>>,
+    /// Home's lead on the one-column Homes: under the box of what is loaded and the search row,
+    /// across the page's width.
+    lead: Option<Content<'s, A>>,
     /// What a typed search shows in place of the sections.
     results: Option<Results<'s, A>>,
     /// The page has the one search: its ways (Home's three actions) beside the field, or none.
@@ -154,9 +191,8 @@ pub struct MenuPageModel<'s, A: Pressed> {
     details: Option<RowDetailsModel<'s, A>>,
     /// Where the page stood, reported as `Laid::Placed`.
     on_placed: Option<OnPlaced<A>>,
-    /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
-    /// returns its height.
-    own: Option<OwnFn<'s, A>>,
+    /// The page's own left pane where its [`Panes`] say `Left::Own`.
+    own: Option<OwnPane<'s, A>>,
     /// What the pair's tile lists in place of the sections, with its foot.
     tile: Option<PairTile<'s, A>>,
     /// A page of cards' list and open card on a compact window.
@@ -185,7 +221,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             panes,
             session: None,
             sections,
-            above: None,
+            lead: None,
             results: None,
             searching: None,
             details: None,
@@ -213,7 +249,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// The columns the page holds whatever the minimum says.
+    /// The columns of tiles each card holds to a line, the cards standing in one column.
     pub fn with_fixed_columns(mut self, columns: usize) -> Self {
         self.fixed_columns = Some(columns);
         self
@@ -225,9 +261,10 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// What stands above the search bar (none: nothing does).
-    pub fn with_above(mut self, above: Option<Content<'s, A>>) -> Self {
-        self.above = above;
+    /// Home's lead on the one-column Homes (none: nothing leads). The template places it: under
+    /// the box of what is loaded on the Pi, under the search row on the phone.
+    pub fn with_lead(mut self, lead: Option<LeadModel<'s, A>>) -> Self {
+        self.lead = lead.map(|l| Content(vec![Block::Lead(l)]));
         self
     }
 
@@ -302,8 +339,8 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// The page's own left pane where its [`Panes`] say `Left::Own`.
-    pub fn with_own(mut self, own: OwnFn<'s, A>) -> Self {
+    /// The page's own left pane where its [`Panes`] say `Left::Own`, and its tabs on one column.
+    pub fn with_own(mut self, own: OwnPane<'s, A>) -> Self {
         self.own = Some(own);
         self
     }
@@ -362,9 +399,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
 /// ```
 #[cfg(doctest)]
 struct MenuPageModelIsBuiltThroughItsCalls;
-
-/// A page's own pane as the model holds it: drawn through a shared reference, once a frame.
-pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
@@ -465,7 +499,8 @@ impl<'s, P: Pressed> FindModel<'s, P> {
 }
 
 /// Whether the page down to the search bar stays still while a search is typed, only the results
-/// under it scrolling: where `above` and the bar leave `window` room for `HOME_RESULTS_ROWS` rows.
+/// under it scrolling: where `above` (the box of what is loaded) and the bar leave `window` room
+/// for `HOME_RESULTS_ROWS` rows.
 /// Where they do not, the whole page scrolls as one.
 pub fn home_pinned(above: f32, window: f32) -> bool {
     above + SEARCH_BAR_H + HOME_RESULTS_ROWS * TILE_H <= window
@@ -562,20 +597,33 @@ fn faces<'a, 's, A>(s: &'a Section<'s, A>) -> &'a [Face<'s, A>] {
     }
 }
 
-/// The height of the card of `s` `w` wide.
-fn card_height<A: Pressed>(ui: &Ui<'_, A>, s: &Section<'_, A>, w: f32) -> f32 {
+/// The height of a line of tiles, `cols` to a line in a card `w` wide: the tallest of them.
+fn line_height<A: Pressed>(ui: &Ui<'_, A>, line: &[Face<'_, A>], w: f32, cols: usize) -> f32 {
+    let cell = w / cols as f32;
+    line.iter()
+        .map(|f| row_height(ui, f, cell))
+        .fold(0.0, f32::max)
+}
+
+/// The height of the card of `s` `w` wide, its tiles `cols` to a line.
+fn card_height<A: Pressed>(ui: &Ui<'_, A>, s: &Section<'_, A>, w: f32, cols: usize) -> f32 {
     card_head(ui, s.label.as_ref())
-        + faces(s).iter().map(|f| row_height(ui, f, w)).sum::<f32>()
+        + faces(s)
+            .chunks(cols)
+            .map(|line| line_height(ui, line, w, cols))
+            .sum::<f32>()
         + SHAPE_M
 }
 
 /// The card of `s` at `(x, y)`, `w` wide, `h` tall: the heading, then rows with an icon where
 /// the face has one, the name, the line under it and a chevron, a state layer across each row,
-/// and a 1 dp outline-variant line at the edge.
+/// and a 1 dp outline-variant line at the edge. A card's tiles stand `cols` to a line (the Pi's
+/// Home holds two), each in its share of the card's width.
 fn draw_card<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
     s: &Section<'_, A>,
+    cols: usize,
 ) {
     if !ui.shows(y, h) {
         return;
@@ -585,8 +633,9 @@ fn draw_card<A: Pressed>(
         section_label(ui, x + LIST_PAD, y + LIST_PAD, label);
     }
     let mut ry = y + card_head(ui, s.label.as_ref());
-    for (n, face) in faces(s).iter().enumerate() {
-        let rh = row_height(ui, face, w);
+    let cell = w / cols as f32;
+    for (n, line) in faces(s).chunks(cols).enumerate() {
+        let rh = line_height(ui, line, w, cols);
         if n > 0 && MENU_ROW_DIVIDERS {
             ui.fill(
                 x + LIST_PAD,
@@ -597,7 +646,9 @@ fn draw_card<A: Pressed>(
                 Role::OutlineVariant,
             );
         }
-        draw_row(ui, (x, ry, w, rh), face);
+        for (c, face) in line.iter().enumerate() {
+            draw_row(ui, (x + c as f32 * cell, ry, cell, rh), face);
+        }
         ry += rh;
     }
     // The outline is drawn last, so a row's state layer that reaches the card's edge does not
@@ -743,14 +794,18 @@ fn section_cards<A: Pressed>(
         fit.clamp(1, MENU_CARD_COLUMNS).min(run.len())
     };
     let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
-    let heights: Vec<f32> = run.iter().map(|s| card_height(ui, s, col_w)).collect();
+    let cols = m.fixed_columns.unwrap_or(1).max(1);
+    let heights: Vec<f32> = run
+        .iter()
+        .map(|s| card_height(ui, s, col_w, cols))
+        .collect();
     let starts = column_starts(&heights, columns);
     let mut used = vec![0.0_f32; columns];
     for (i, s) in run.iter().enumerate() {
         let c = starts.iter().filter(|&&k| i >= k).count();
         let gap = if used[c] > 0.0 { MENU_GAP } else { 0.0 };
         let cx = x + c as f32 * (col_w + MENU_GAP);
-        draw_card(ui, (cx, y + used[c] + gap, col_w, heights[i]), s);
+        draw_card(ui, (cx, y + used[c] + gap, col_w, heights[i]), s, cols);
         used[c] += gap + heights[i];
     }
     used.into_iter().fold(0.0, f32::max)
@@ -863,73 +918,14 @@ fn card_list<A: Pressed>(
     content::draw(&Content(vec![Block::Rows(rows)]), ui, (x, y, width))
 }
 
-/// How many of `keys` key rows (two lines each) the box shows: up to `cap`, and only as many as
-/// `avail` holds besides the other rows' `rest_h`.
-fn keys_fitting(avail: f32, rest_h: f32, keys: usize, cap: usize) -> usize {
-    let room = ((avail - rest_h) / LIST_2).floor().max(0.0) as usize;
-    keys.min(cap).min(room)
-}
-
-/// The surface of a box of what is loaded: a tinted, outlined, rounded container.
-fn loaded_surface<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32)) {
-    ui.fill(x, y, w, h, SHAPE_M, Role::SurfaceContainerLow);
-    ui.stroke(x, y, w, h, SHAPE_M, Role::OutlineVariant);
-}
-
-/// The box of rows from `(bx, y)`, `bw` wide: its heading, the lead, then the rows and as many
-/// key rows as the room holds, scrolling within itself where it holds fewer than two rows' worth.
-/// `window` is the page's height where the box takes the room under the fixed part. Returns the
-/// height it takes.
-fn draw_box<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    (bx, y, bw): (f32, f32, f32),
-    b: &RowsBox<'_, A>,
-    window: Option<f32>,
-) -> f32 {
-    section_label(ui, bx, y, &b.heading);
-    let head = ui.line_as(TITLE_S) + GRID;
-    let by = y + head;
-    let lead_h = b
-        .lead
-        .as_ref()
-        .map_or(0.0, |l| content::draw(l, ui, (bx, by, bw)) + GRID);
-    let (by, head) = (by + lead_h, head + lead_h);
-    let rest_h = session_pane::rows_h(ui, bw, &b.rows);
-    // Without a window height the page scrolls as a whole: up to the most keys. With one, the
-    // box's room runs to a margin above the foot.
-    let avail = window
-        .filter(|_| b.fit)
-        .map_or(f32::INFINITY, |h| (h - by - MARGIN_WIDE).floor());
-    let n = keys_fitting(avail, rest_h, b.keys.len(), HOME_BOX_KEYS);
-    let all_h = rest_h + n as f32 * LIST_2;
-    let rows: Vec<&SessionRow<'_, A>> = b.rows.iter().chain(b.keys.iter().take(n)).collect();
-    if all_h <= avail || avail < HOME_BOX_MIN_ROWS * LIST_2 {
-        let h = session_pane::rows_h(ui, bw, rows.iter().copied());
-        loaded_surface(ui, (bx, by, bw, h));
-        session_pane::list_rows(ui, (bx, by), bw, rows.iter().copied());
-        return head + h;
-    }
-    // Scrolls within itself: the surface stays, the rows move.
-    loaded_surface(ui, (bx, by, bw, avail));
-    let clip = ui.rect(bx, by, bw, avail);
-    let mark = ui.presses_mark();
-    let open = ui.region_open(Region::new(b.scroll, clip).moves());
-    session_pane::list_rows(ui, (bx, by), bw, rows.iter().copied());
-    ui.clip_presses_since(mark, clip);
-    ui.region_close(open, (all_h - avail).max(0.0));
-    head + avail
-}
-
 /// The sections `all` from `at`, `width` wide, one after the other. A run of sections of tiles is
-/// a set of section cards. `window` is the page's height where the page stands on its own.
-/// Returns their height.
+/// a set of section cards. Returns their height.
 fn sections<A: Pressed>(
     m: &MenuPageModel<'_, A>,
     all: &[Section<'_, A>],
     ui: &mut Ui<'_, A>,
     (x, y): (f32, f32),
     width: f32,
-    window: Option<f32>,
 ) -> f32 {
     let (mut used, mut i) = (0.0, 0);
     while i < all.len() {
@@ -952,6 +948,7 @@ fn sections<A: Pressed>(
         match &all[i].body {
             Body::Tiles(_) => {}
             Body::Block(content) => used += content::draw(content, ui, (x, y + used, width)),
+            Body::Child(child) => used += child.0.draw(ui, (x, y + used, width)),
             Body::Cards(cards) => match m.listed(ui.compact) {
                 Some(list) => {
                     used += match list.open.filter(|&i| i < cards.len()) {
@@ -976,11 +973,31 @@ fn sections<A: Pressed>(
                     );
                 }
             },
-            Body::Box(b) => used += draw_box(ui, (x, y + used, width), b, window),
         }
         i += 1;
     }
     used
+}
+
+/// A page's own pane and its tile on one column: Material's primary tabs at `(x, y)`, `w` wide,
+/// the pane's and the tile's, each press the page's. Returns the height it takes, the gap under
+/// it counted.
+fn pane_tabs<'s, A: Pressed>(
+    o: &OwnPane<'s, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let tab = |(label, press): &(Shown<'s>, A), on: bool| Tab {
+        label: label.clone(),
+        on,
+        done: false,
+        offered: Offered::Yes(press.clone()),
+    };
+    let row = TabsModel {
+        kind: TabKind::Primary,
+        items: vec![tab(&o.tab, !o.tile_shown), tab(&o.tile_tab, o.tile_shown)],
+    };
+    tabs::draw(&row, ui, (x, y, w, TAB_H)) + GAP
 }
 
 /// The small panel's search row at `y`: the field, with Home's first actions beside it where
@@ -1021,9 +1038,10 @@ pub fn search_view<A: Pressed>(ui: &mut Ui<'_, A>, close: Option<A>) {
     }
 }
 
-/// Draws the page in the room the screen template left it: Home's lead and the search row of the
-/// small panel (standing still above the sections where the page says so or the window has room
-/// for about three rows under it, else scrolling with them), then the sections or a typed
+/// Draws the page in the room the screen template left it: on a compact window the session pane's
+/// box of what is loaded (Home's), the search row of the small panel under it (box and row
+/// standing still above the sections where the page says so or the window has room for about
+/// three rows under them, else scrolling with them), Home's lead, then the sections or a typed
 /// search's results, scrolling; on the wide layout the page's panes through the pane container,
 /// the tile raised and padded.
 pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
@@ -1043,7 +1061,11 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         .as_ref()
         .and_then(|r| r.panes.as_ref())
         .unwrap_or(&m.panes);
-    let panes = (!compact).then_some(panes);
+    // A page's own pane and its tile stand under their tabs where the page has one column: on a
+    // compact window, and where the room does not hold the pair (DESIGN §5, Files).
+    let own = m.own.as_ref().filter(|_| m.results.is_none());
+    let stacked = own.filter(|_| compact || m.panes.place(cw).is_none());
+    let panes = (!compact && stacked.is_none()).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
     // The pair's tile lists its own sections and foot where the page gives them, a search's
     // results aside.
@@ -1051,43 +1073,68 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         (None, Some(t)) => (&t.sections[..], t.foot.as_ref()),
         _ => (all, None),
     };
-    let above_h = match (&m.above, panes) {
-        (Some(a), None) => content::height(a, ui, width),
-        _ => 0.0,
-    };
-    let mut y = if row.is_some_and(|r| r.ways.is_some()) {
+    // The box of what is loaded stands first on a compact window, where the page's panes say
+    // Home's session pane and the box has a row; the search row (the phone's) and the lead stand
+    // under it.
+    let boxed = m
+        .session
+        .as_ref()
+        .filter(|s| {
+            compact
+                && opened.is_none()
+                && matches!(
+                    m.panes.left,
+                    crate::panes::Left::Session(crate::panes::Mode::Home)
+                )
+                && s.has_compact()
+        })
+        .map(|s| {
+            (
+                s,
+                session_pane::compact_height(s, ui, width, None) + MENU_GAP,
+            )
+        });
+    let above_h = boxed.map_or(0.0, |(_, h)| h);
+    let mut y = if boxed.is_none() && row.is_some_and(|r| r.ways.is_some()) {
         0.0
     } else {
         PANE_TOP_BAR
     };
     let pinned = row.is_some() && (m.bar_still || home_pinned(PANE_TOP_BAR + above_h, h));
     let mut top = 0.0;
+    let place_box = |ui: &mut Ui<'_, A>, y: f32| {
+        boxed.map_or(0.0, |(s, box_h)| {
+            session_pane::draw_compact(s, ui, (x, y, width), None);
+            box_h
+        })
+    };
     let lead = |ui: &mut Ui<'_, A>, y: f32| {
-        m.above
+        m.lead
             .as_ref()
             .filter(|_| panes.is_none())
-            .map_or(0.0, |a| content::draw(a, ui, (x, y, width)))
+            .map_or(0.0, |a| content::draw(a, ui, (x, y, width)) + GAP)
     };
     if let (true, Some(row)) = (pinned, row) {
-        y += lead(ui, y);
+        y += place_box(ui, y);
         y += search_row(row, ui, (x, y, width));
         top = y;
     }
     let clip = ui.rect(0.0, top, cw, (h - top).max(0.0));
     let open = ui.region_open(Region::new(scroll, clip).moves());
     if let (false, Some(row)) = (pinned, row) {
-        y += lead(ui, y);
+        y += place_box(ui, y);
         y += search_row(row, ui, (x, y, width));
     } else if !pinned {
-        y += lead(ui, y);
+        y += place_box(ui, y);
     }
+    y += lead(ui, y);
     y += match panes {
         Some(panes) => {
             // With a foot the container draws the surface round both, and the foot pads below.
             let under = if foot.is_some() { PAD } else { 2.0 * PAD };
             let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
                 let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                    sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD, None) + under
+                    sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD) + under
                 };
                 if foot.is_none() {
                     let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
@@ -1098,15 +1145,23 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             let foot_of = |ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32)| {
                 foot.map_or(0.0, |f| {
                     let one = core::slice::from_ref(f);
-                    sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD, None) + 2.0 * PAD
+                    sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD) + 2.0 * PAD
                 })
             };
-            let mut own =
-                |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| m.own.map_or(0.0, |f| f(ui, at));
+            // The page's own pane at the pair's left, raised and padded as the tile is.
+            let mut own_pane = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
+                own.map_or(0.0, |o| {
+                    let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
+                        sections(m, &o.sections, ui, (x + PAD, y + PAD), ow - 2.0 * PAD) + 2.0 * PAD
+                    };
+                    let oh = ui.measured(|ui| inner(ui, 0.0, 0.0));
+                    tile_surface(ui, (ox, oy, ow, oh));
+                    inner(ui, ox, oy)
+                })
+            };
             let parts = Parts {
-                own: Some(&mut own),
+                own: Some(&mut own_pane),
                 details: m.details.as_ref(),
-                guide: None,
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
                 session: m.session.as_ref(),
@@ -1114,7 +1169,15 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }
-        None => sections(m, all, ui, (x, y), width, Some(h)),
+        None => match stacked {
+            // The two under their tabs, the shown one's sections alone.
+            Some(o) => {
+                let above = pane_tabs(o, ui, (x, y, width));
+                let shown: &[Section<'_, A>] = if o.tile_shown { all } else { &o.sections };
+                above + sections(m, shown, ui, (x, y + above), width)
+            }
+            None => sections(m, all, ui, (x, y), width),
+        },
     };
     let content = y - top + MARGIN_WIDE;
     ui.region_close(open, content - (h - top));
@@ -1214,6 +1277,7 @@ mod tests {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         };
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -1225,6 +1289,7 @@ mod tests {
                 |ui| draw(&m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );
@@ -1264,6 +1329,7 @@ mod tests {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         }
     }
@@ -1290,6 +1356,7 @@ mod tests {
                 |_, _| {},
                 None,
                 None,
+                None,
             );
         });
         out.hits.iter().map(|h| h.press.0).collect()
@@ -1311,6 +1378,7 @@ mod tests {
                 |ui| draw(m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );
@@ -1447,6 +1515,7 @@ mod tests {
                 |_, _| {},
                 None,
                 None,
+                None,
             );
         });
         out.hits.iter().map(|h| (h.press.0, h.rect.x)).collect()
@@ -1480,63 +1549,6 @@ mod tests {
         let grown = card_lefts(&cards(12), &mut motion);
         assert_eq!(left(&grown, 2), left(&grown, 4));
         assert_ne!(left(&grown, 1), left(&grown, 2));
-    }
-
-    fn key_row<'s>(n: u8) -> SessionRow<'s, P> {
-        SessionRow {
-            icon: faraday_atoms::Icon::SEARCH.into(),
-            head: Shown::plain("Key"),
-            sub: Shown::plain("line"),
-            trailing: Shown::plain(""),
-            accent: false,
-            press: P(n),
-            button: None,
-            wrap: false,
-            selected: false,
-            open: None,
-            home: false,
-        }
-    }
-
-    fn key_presses(height: u16) -> usize {
-        let mut m = page(vec![Section {
-            label: None,
-            body: Body::Box(RowsBox {
-                heading: Shown::plain("Loaded"),
-                lead: None,
-                rows: Vec::new(),
-                keys: (10..20).map(key_row).collect(),
-                fit: true,
-                scroll: Anchor { scope: "box", n: 0 },
-            }),
-        }]);
-        m.row = None;
-        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (480, height));
-        let f = frame_for();
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.compact = true;
-            draw_screen(
-                Anchor { scope: "t", n: 1 },
-                &f,
-                ui,
-                |ui| draw(&m, ui),
-                &[] as &[(Anchor, ())],
-                |_, _| {},
-                None,
-                None,
-            );
-        });
-        out.hits.iter().filter(|h| h.press.0 >= 10).count()
-    }
-
-    /// Invariant: The box of what is loaded shows more key rows in a tall window than in a short one, and never every key it was given.
-    /// Regression: The Pi's box of what is loaded running past the foot of the panel, or showing every key.
-    /// Owner: kit
-    #[test]
-    fn the_box_shows_only_the_key_rows_the_room_holds() {
-        let (tall, short) = (key_presses(1600), key_presses(250));
-        assert!(tall > short, "{tall} {short}");
-        assert!(tall < 10);
     }
 
     /// Invariant: The search row stands still above the scrolling sections in a tall window and scrolls with them in a short one: the scrolling region starts lower when it stands still.
@@ -1575,6 +1587,7 @@ mod tests {
                     |_, _| {},
                     None,
                     None,
+                    None,
                 );
             });
             out.regions[0].view.y
@@ -1582,28 +1595,34 @@ mod tests {
         assert!(region_top(1600) > region_top(300));
     }
 
-    /// Invariant: A page whose panes say its left pane is its own has it drawn at the place the pair gives, beside the tile.
-    /// Regression: The page's own pane never drawn on a menu page.
+    /// Invariant: A page whose panes say its left pane is its own has the pane's declared sections drawn beside the tile where the pair stands, with no tabs; on one column Material's tabs, the pane's and the tile's, stand over the shown one's sections alone, each tab's press the page's.
+    /// Regression: The page's own pane never drawn on a menu page, or drawn on the small panel under the tile with no tabs, so its second card was a scroll away.
     /// Owner: kit
     #[test]
-    fn a_pages_own_left_pane_is_drawn_beside_its_tile() {
-        let drawn = std::cell::Cell::new(false);
-        let own = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
-            drawn.set(true);
-            ui.press(
-                Shape::new(x, y, w, 20.0, 4.0),
-                faraday_atoms::ui::testing::page(),
-                P(77),
-            );
-            20.0
+    fn a_pages_own_left_pane_stands_beside_its_tile_or_under_its_tab() {
+        let page_of = |tile_shown: bool| {
+            page(vec![Section {
+                label: None,
+                body: Body::Tiles(vec![face("Section", 1)]),
+            }])
+            .with_own(OwnPane {
+                sections: vec![Section {
+                    label: None,
+                    body: Body::Tiles(vec![face("Own", 77)]),
+                }],
+                tab: (Shown::plain("Own"), P(90)),
+                tile_tab: (Shown::plain("Tile"), P(91)),
+                tile_shown,
+            })
         };
-        let mut m = page(vec![Section {
-            label: None,
-            body: Body::Tiles(vec![face("Section", 1)]),
-        }]);
-        m.own = Some(&own);
-        let presses = presses_at(&m, false);
-        assert!(drawn.get());
-        assert!(presses.contains(&77) && presses.contains(&1));
+        let wide = presses_at(&page_of(false), false);
+        assert!(wide.contains(&77) && wide.contains(&1));
+        assert!(!wide.contains(&90) && !wide.contains(&91));
+        let pane = presses_at(&page_of(false), true);
+        assert!(pane.contains(&90) && pane.contains(&91));
+        assert!(pane.contains(&77) && !pane.contains(&1));
+        let tile = presses_at(&page_of(true), true);
+        assert!(tile.contains(&90) && tile.contains(&91));
+        assert!(tile.contains(&1) && !tile.contains(&77));
     }
 }

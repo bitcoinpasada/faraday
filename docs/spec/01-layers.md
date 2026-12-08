@@ -24,7 +24,7 @@ on nothing else.
 | Port | The one contract between app and shells: events in, effects out, the frame out | Domain | Kit, application, runtime, adapters, roots |
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
-| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
+| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the key-making part (for `making`, the ways and entry pads New key and Create share, through its state's accessors), the nonce check part (for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
 | Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
@@ -360,7 +360,7 @@ pub trait Page: Present {
   hit targets in the `FrameOut` it returns to the runtime (section 04 §7.1), and a page cannot
   reach state.
 - **Rule V4.** Every user-facing string a model carries comes from the wording crate. Held by
-  `lint-strings` (as on `main`).
+  `lint-strings` (as on `main`); a string no code reads yet is a ratchet, `tools/strings-unused.counts`: a count only falls (07 §5.2's rule).
 
 **Decision: the stages are modules, not crates.** Reason: a feature's stages share its `Msg` and
 model types, and the signature already keeps `draw` from state; three crates per feature would
@@ -448,7 +448,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   or to what one of those reads returns. Its ceiling is the true count, lowered as flows move onto the fill. No rule is added: the types hold the pick's model and rows (built by the fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Seven are a "missing component" and one a "not template-owned", read in the app
+  that change. Nine are a "missing component" and one a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
@@ -474,7 +474,13 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
   crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
   a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
-  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings). A `match`
+  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings); (i) in an app
+  crate outside `faraday-present`, the wallet confirmation sheet's hold (`.wallet_confirm_hold`):
+  the sheet is `faraday-present`'s `confirm`, which a flow declares and the fill places (Core
+  import's own sheet keeps its ceiling); (j) in an app crate outside `faraday-present`, an open
+  vault's key records read (`.vault_keys()`): the rows are `faraday-present`'s `vault_keys`
+  (Convert's own list keeps its ceiling), whose list is crate-private, so a screen reads one row by
+  fingerprint (`row_of`) and the list only through `blocks`. A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models

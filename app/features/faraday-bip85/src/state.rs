@@ -111,6 +111,13 @@ pub struct Bip85 {
     /// Child words wait at "Record it as a child seed?", to go where this says.
     #[lock(public)]
     pub(crate) asking: Option<To>,
+    /// The child words were loaded as this key: the Value card ends on what the key is for.
+    #[lock(public)]
+    pub(crate) loaded: Option<[u8; 4]>,
+    /// The key was taken as the only one loaded, and the person has pressed nothing since: a key
+    /// coming or going before they do stands the flow again as the keys now stand.
+    #[lock(public)]
+    pub(crate) by_itself: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -129,6 +136,8 @@ impl Bip85 {
             ticket: 0,
             reveal: Reveal::new(0),
             asking: None,
+            loaded: None,
+            by_itself: false,
         }
     }
 
@@ -159,9 +168,14 @@ impl Bip85 {
     }
 }
 
-/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+/// The name the open vault shows: its label, else the file it was opened from (as `main`'s Save
+/// into named it); its label alone where the vault read has no name. What Save's button and its
+/// refusals name.
 pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
     let id = view.vaults.current()?;
+    if let Some(name) = view.vaults.name_of(id).filter(|n| !n.is_empty()) {
+        return Some(name.clone());
+    }
     view.vaults
         .open()
         .records(id)
