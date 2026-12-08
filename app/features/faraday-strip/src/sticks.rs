@@ -2,6 +2,7 @@
 //! out, the folders not plugged in as well as the sticks the adapter lists as attached.
 
 use faraday_kernel::View;
+use faraday_organisms_online::strip::Mark;
 use faraday_port::Text;
 use faraday_port::values::Medium;
 use faraday_strings::Strings;
@@ -21,6 +22,8 @@ pub(crate) struct Pill {
     pub(crate) label: Text,
     /// The stick is in.
     pub(crate) inserted: bool,
+    /// What the app asks of the stick: a step waits for the boot stick to be pulled.
+    pub(crate) mark: Mark,
 }
 
 /// The number of a backup stick's folder, `STICK-n`.
@@ -64,6 +67,11 @@ pub(crate) fn pills(view: &View<'_>, s: &Strings) -> Vec<Pill> {
         folder: Text::of(BOOT_FOLDER),
         label: Text::fill(s.stick_pill_state, &[boot_name, state(boot_in)]),
         inserted: boot_in,
+        mark: if boot_in && view.facts.asks_stick_out() {
+            Mark::Flash
+        } else {
+            Mark::No
+        },
     }];
     for n in FIRST_BACKUP..=last {
         let folder = Text::fill("STICK-{}", &[&n.to_string()]);
@@ -73,6 +81,7 @@ pub(crate) fn pills(view: &View<'_>, s: &Strings) -> Vec<Pill> {
             label: Text::fill(s.stick_pill_state, &[name.as_str(), state(inserted)]),
             folder,
             inserted,
+            mark: Mark::No,
         });
     }
     all

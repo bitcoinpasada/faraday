@@ -60,7 +60,11 @@ fn krux_s_own_code_is_read_and_its_entropy_is_a_seed() {
         &mut work,
         test_compute(),
     );
-    assert!(matches!(got, Some(Some(Landing::Seed))));
+    assert!(matches!(
+        got,
+        Some(Some(Landing::Seed(crate::Sealed::Entropy)))
+    ));
+    assert!(r.take_seed().is_some() && r.take_seed().is_none());
 }
 
 /// Invariant: A count above 550,000 needs a second Open, and nothing is asked before it.
@@ -588,7 +592,7 @@ fn landed(plain: &[u8]) -> Option<Landing> {
     .flatten()
 }
 
-/// Invariant: Every secret form `main`'s scanner named (a seed's words, SeedQR digits, a words list's bad checksum, an aezeed, a codex32 secret and share, a SLIP-39 share, a WIF, an extended private key with and without its origin, a Nostr key, a UR seed, a TOTP setup code, vault entries, a paperkey) that a code opens to goes to the scanner and is never shown as a note.
+/// Invariant: Every secret form `main`'s scanner named other than a seed's words and SeedQR digits (a words list's bad checksum, an aezeed, a codex32 secret and share, a SLIP-39 share, a WIF, an extended private key with and without its origin, a Nostr key, a UR seed, a TOTP setup code, vault entries, a paperkey) that a code opens to goes to the scanner and is never shown as a note.
 /// Regression: The read judges a secret by the seed and key readers alone, so a paperkey, a Nostr key, a share, a TOTP code or vault entries opened from a code are shown on the screen as a note.
 /// Owner: app
 #[test]
@@ -596,9 +600,7 @@ fn what_main_read_as_a_secret_goes_to_the_scanner_not_the_screen() {
     let bad_checksum = ["abandon"; 12].join(" ");
     let origin = format!("[00000000/84'/0'/0']{XPRV}");
     let entries = "title: Mail\nusername: me\npassword: hunter2";
-    let forms: [(&str, &str); 16] = [
-        ("words", SEED),
-        ("SeedQR digits", SEEDQR),
+    let forms: [(&str, &str); 14] = [
         ("words, bad checksum", &bad_checksum),
         ("aezeed", AEZEED),
         ("codex32 secret", CODEX32_SECRET),
@@ -621,6 +623,79 @@ fn what_main_read_as_a_secret_goes_to_the_scanner_not_the_screen() {
             "{kind} is not read as a secret"
         );
     }
+}
+
+/// Invariant: A seed sealed as text, BIP-39 words or a SeedQR's digits, lands as a seed in that form, holding the words it reads as, never as a note or for the scanner.
+/// Regression: A code that seals a seed's words or digits ends with "not taken here" and the seed is lost, or the digits are handed on as digits the seed sheet cannot read.
+/// Owner: app
+#[test]
+fn a_seed_sealed_as_text_lands_as_its_words() {
+    for (text, sealed) in [
+        (SEED, crate::Sealed::Words),
+        (SEEDQR, crate::Sealed::Digits),
+    ] {
+        let mut r = read(10_000);
+        let mut work = Waiting::default();
+        let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
+            panic!("open asks")
+        };
+        let got = r.opened(
+            t,
+            Ok((Bytes::new(text.as_bytes().to_vec()), false)),
+            &mut work,
+            test_compute(),
+        );
+        assert_eq!(got, Some(Some(Landing::Seed(sealed))));
+        let words = r.take_seed().expect("the words wait to be handed on");
+        assert_eq!(words.as_str(), SEED);
+    }
+}
+
+/// Invariant: Words with a zero-width space inside one of them are judged as the words they read as, and the seed sheet gets those words.
+/// Regression: The words were split from the raw text the check had cleaned, so the sheet got a word that does not parse and the read ended with no line.
+/// Owner: app
+#[test]
+fn words_with_a_zero_width_space_land_as_the_words_the_check_judged() {
+    let mut text = String::from(SEED);
+    text.insert(3, '\u{200B}');
+    let mut r = read(10_000);
+    let mut work = Waiting::default();
+    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
+        panic!("open asks")
+    };
+    let got = r.opened(
+        t,
+        Ok((Bytes::new(text.into_bytes()), false)),
+        &mut work,
+        test_compute(),
+    );
+    assert_eq!(got, Some(Some(Landing::Seed(crate::Sealed::Words))));
+    assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
+}
+
+/// Invariant: A seed sealed as a numbered word list, one place number and word a line, lands as a seed holding only its words, in order.
+/// Regression: The list was split as it stood, so the seed sheet got the place numbers as words, could not read them, and the read ended with no line.
+/// Owner: app
+#[test]
+fn a_numbered_word_list_lands_as_its_words() {
+    let text: String = SEED
+        .split(' ')
+        .enumerate()
+        .map(|(n, w)| format!("{}. {w}\n", n + 1))
+        .collect();
+    let mut r = read(10_000);
+    let mut work = Waiting::default();
+    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
+        panic!("open asks")
+    };
+    let got = r.opened(
+        t,
+        Ok((Bytes::new(text.into_bytes()), false)),
+        &mut work,
+        test_compute(),
+    );
+    assert_eq!(got, Some(Some(Landing::Seed(crate::Sealed::Words))));
+    assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
 }
 
 /// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
@@ -893,20 +968,30 @@ fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
     assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
 }
 
-/// Invariant: What an open gave that the seed sheet or the scanner would take (a seed's entropy, a secret, a public code) is not shown: the read ends and the card says it is not taken here.
-/// Regression: A seed's entropy or a key opened from a code is drawn as a note or as hex.
+/// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken; a secret the scanner would take ends the read with that line.
+/// Regression: A seed's entropy opened from a code is drawn as a note or as hex, kept in the read, or dropped with "not taken here".
 /// Owner: app
 #[test]
-fn a_seed_an_open_gave_is_never_shown() {
+fn a_seed_an_open_gave_is_handed_up_never_shown() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
-    let _ = give(&mut k, &v, answer(opened(&unhex(PLAIN_20))));
+    let fx = give(&mut k, &v, answer(opened(&unhex(PLAIN_20))));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Seed(seed)] if seed.sealed == crate::Sealed::Entropy && seed.id == b"an id"
+    ));
     assert!(k.read().is_none() && !k.read_pass.holds_any());
     let card = drawn(&k, &v);
-    assert!(card.contains(&Drawn::Lost(strings.krux_handed.to_string())));
+    assert!(!card.contains(&Drawn::Lost(strings.krux_handed.to_string())));
     assert!(!card.iter().any(|d| matches!(d, Drawn::Fact(..))));
+    // A key the scanner would take is still dropped with the line that says so.
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let fx = give(&mut k, &v, answer(opened(WIF.as_bytes())));
+    assert!(fx.outs.is_empty() && k.read().is_none());
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.krux_handed.to_string())));
 }
 
 /// Invariant: Low error correction is a switch row drawn only while version 5 is chosen, off until pressed and on after, and its press is Low.

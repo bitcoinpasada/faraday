@@ -1,5 +1,5 @@
 use faraday_kernel::session::{KefOpened, NoRandomness, OpenFailure as OpenFailed, SealFailure};
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, Public, ScanFor, Ticket};
 use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -81,6 +81,35 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// A seed an open gave, for the seed sheet (`docs/KEF.md` §6). Withheld: it is the seed.
+    #[withheld]
+    Seed(Seed),
+    /// A note used as a passphrase, carried to the next seed's passphrase fields. Withheld: it
+    /// may be a passphrase.
+    #[withheld]
+    Carry(SecretText),
+}
+
+/// How the seed an open gave was sealed: the seed sheet's title names the form.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Sealed {
+    /// As BIP-39 words.
+    Words,
+    /// As a SeedQR's digits.
+    Digits,
+    /// As 16 or 32 bytes of entropy, a CompactSeedQR's.
+    Entropy,
+}
+
+/// A seed an open gave: its words, the form it was sealed in, and the id of the code that held
+/// it, for the seed sheet to show beside the key's fingerprint (`docs/KEF.md` §7.3).
+pub struct Seed {
+    /// The seed's BIP-39 words.
+    pub words: SecretText,
+    /// The form it was sealed in.
+    pub sealed: Sealed,
+    /// The id in the code's header, which is public.
+    pub id: Vec<u8>,
 }
 
 impl core::convert::From<Ending> for Out {
@@ -102,6 +131,10 @@ pub enum Press {
     NotEncrypted,
     /// The note's or bytes' eye: show them, or hide them.
     Eye,
+    /// The note's Use as a passphrase: carried to the next seed's passphrase fields.
+    UsePassphrase,
+    /// The note's Read as a seed, offered for 16 or 32 bytes: they go to the seed sheet.
+    ReadAsSeed,
     /// The passphrase as hex bytes or as text.
     Hex,
     /// Cancel on the read: stops the open under way, else closes the read.

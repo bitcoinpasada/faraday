@@ -1,0 +1,215 @@
+//! A Krux code opened on the device, by presses alone: what it held goes where `docs/KEF.md` §6
+//! says. A seed goes to the seed sheet with the code's id; a note offers its uses.
+
+use faraday_fixture_adapters::Scripted;
+use faraday_krux::{Press as KruxPress, Slot};
+use faraday_port::event::{Input, Key};
+use faraday_present::FlowPress;
+use faraday_strings::{EN, fill};
+
+use super::{KeysPress, Kit, Run, open_keys_page};
+use crate::{AppPress, Page, Press};
+
+/// The passphrase every code here is sealed under.
+const PASSPHRASE: &str = "krux test";
+
+/// A seed's 16 bytes of entropy that are not text: control characters.
+const ENTROPY: [u8; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
+/// A Krux code of `plain` under [`PASSPHRASE`] with `id` in its header.
+fn code(plain: &[u8], id: &str) -> Vec<u8> {
+    faraday_testkit::krux_code(plain, PASSPHRASE, id.as_bytes()).expect("the code is sealed")
+}
+
+/// The device on the small panel with these Krux codes brought into the Inbox from a stick (a
+/// visit's Copy, the stick then pulled), at the Krux tool's Read step, the ink recorded. The kit
+/// holds the stick's folder until the test ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
+    let dir =
+        std::env::temp_dir().join(format!("device-product-krux-{test}-{}", std::process::id()));
+    let stick = dir.join("stick");
+    std::fs::create_dir_all(&stick).expect("the kit folder");
+    for (name, bytes) in codes {
+        std::fs::write(stick.join(name), bytes).expect("the code's file");
+    }
+    let kit = Kit(dir);
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::FILES,
+    ))));
+    run.rest();
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Files(
+                faraday_files_area::Press::StickVisit(faraday_stick_visit::Press::Copy)
+            )))
+        )
+    });
+    run.rest();
+    run.fixtures.input(&[Scripted::Stick(
+        faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        false,
+    )]);
+    run.rest();
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    run.watch_text();
+    (run, kit)
+}
+
+/// A press of the Krux tool's own control that `is`.
+fn krux(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::Krux(
+                FlowPress::Own(k)
+            )))) if is(k)
+        )
+    }
+}
+
+/// A press of the seed sheet that `is`.
+fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Seeds(s)
+            ))) if is(s)
+        )
+    }
+}
+
+/// The Inbox's code at `n` read, its passphrase typed, and Open pressed.
+fn open(run: &mut Run, n: u8) {
+    run.touch_where(krux(|k| *k == KruxPress::File(n)));
+    run.rest();
+    run.touch_where(krux(|k| {
+        matches!(
+            k,
+            KruxPress::Pass(Slot::Read, faraday_pass_field::Press::Box(_))
+        )
+    }));
+    for c in PASSPHRASE.chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.touch_where(krux(|k| *k == KruxPress::Open));
+    run.rest();
+}
+
+fn shows(run: &Run, text: &str) -> bool {
+    run.texts().iter().any(|t| t == text)
+}
+
+/// Invariant: A Krux code that holds a seed's entropy opens the seed sheet, titled for a CompactSeedQR, with the code's id beside the fingerprint, and the read ends without saying it was not taken; the sheet's Cancel leaves the person on the Krux tool's read, ready for another code.
+/// Regression: The entropy is dropped with "What the code held is not taken here", the sheet has no id line, or Cancel leaves the Krux page.
+/// Owner: app
+#[test]
+fn a_krux_code_of_a_seed_opens_the_seed_sheet() {
+    let (mut run, _kit) = at_krux("seed", &[("seed.kef", code(&ENTROPY, "00000000"))]);
+    let page = run.page();
+    open(&mut run, 0);
+    assert!(
+        shows(&run, EN.seed_read_compact_read),
+        "the seed sheet is up: {:?}",
+        run.texts()
+    );
+    assert!(shows(&run, &fill(EN.kef_id_differs, &["00000000"])));
+    assert!(!shows(&run, EN.krux_handed));
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
+    run.rest();
+    assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");
+    assert_eq!(run.page(), page, "the person stays on the Krux tool");
+    assert!(
+        run.draws_where(krux(|k| *k == KruxPress::File(0))),
+        "the read ended: the code is offered again"
+    );
+}
+
+/// Invariant: A note of exactly 16 bytes offers Read as a seed beside Use as a passphrase, and Read as a seed sends those bytes to the seed sheet with the code's id; a note of another length offers only Use as a passphrase.
+/// Regression: A real seed that happens to read as text is shown as a garbled note with no way to load it, or every note offers Read as a seed.
+/// Owner: app
+#[test]
+fn a_note_of_sixteen_bytes_may_be_read_as_a_seed() {
+    let (mut run, _kit) = at_krux(
+        "note",
+        &[
+            ("a-sixteen.kef", code(b"sixteen bytes ok", "an id")),
+            ("b-seventeen.kef", code(b"seventeen bytes!!", "an id")),
+        ],
+    );
+    open(&mut run, 0);
+    assert!(run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)));
+    run.touch_where(krux(|k| *k == KruxPress::ReadAsSeed));
+    run.rest();
+    assert!(
+        shows(&run, EN.seed_read_compact_read),
+        "the seed sheet is up: {:?}",
+        run.texts()
+    );
+    assert!(shows(&run, &fill(EN.kef_id_line, &["an id"])));
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
+    run.rest();
+    open(&mut run, 1);
+    assert!(run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)));
+    assert!(!run.draws_where(krux(|k| *k == KruxPress::ReadAsSeed)));
+}
+
+/// Invariant: A note's Use as a passphrase ends the read and fills the next seed's passphrase fields: the seed sheet opens with them shown, and Use with this passphrase closes it with no typing.
+/// Regression: The note is dropped, or the next seed sheet opens with empty fields and asks for the passphrase again.
+/// Owner: app
+#[test]
+fn a_note_used_as_a_passphrase_fills_the_next_seed_sheet() {
+    let (mut run, _kit) = at_krux(
+        "carry",
+        &[
+            ("a-note.kef", code(b"my passphrase", "an id")),
+            ("b-seed.kef", code(&ENTROPY, "an id")),
+        ],
+    );
+    open(&mut run, 0);
+    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    assert!(
+        !run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)),
+        "the note is no longer shown"
+    );
+    open(&mut run, 1);
+    assert!(run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass)));
+    assert!(!run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass)));
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass));
+    run.rest();
+    assert!(
+        !run.draws_where(seed_sheet(|_| true)),
+        "the carried passphrase was in both fields: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: A note used as a passphrase is dropped when the person leaves the Krux tool: coming back and opening a Krux code that holds a seed opens a seed sheet that offers Add a passphrase, its fields empty.
+/// Regression: The carried note stayed after Back off the tool and filled the next seed sheet, so one press of Use with this passphrase took a passphrase the person had left behind.
+/// Owner: app
+#[test]
+fn leaving_the_krux_tool_drops_a_note_used_as_a_passphrase() {
+    let (mut run, _kit) = at_krux(
+        "carry-left",
+        &[
+            ("a-note.kef", code(b"my passphrase", "an id")),
+            ("b-seed.kef", code(&ENTROPY, "an id")),
+        ],
+    );
+    open(&mut run, 0);
+    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    run.input(Input::Back);
+    run.rest();
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    open(&mut run, 1);
+    assert!(run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass)));
+    assert!(!run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass)));
+}
