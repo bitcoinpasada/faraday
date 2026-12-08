@@ -1,9 +1,9 @@
 //! What the Inbox's files give together, as the Files page lists it above the files: the
 //! wallets they describe that are not loaded (Load the wallet), the seeds they make that no
-//! wallet names and the account keys no wallet uses (Make a wallet). What it shows is the
-//! session owner's `Found` (`main`'s `inbox_panel`), worked out when files, wallets or keys
-//! change and read here by file handle; a press asks for the offer of the first file that gives
-//! the row, as the file's own menu does.
+//! wallet names and the account keys no wallet uses (Make a wallet), and a seed several files
+//! make only together (Load). What it shows is the session owner's `Found` (`main`'s
+//! `inbox_panel`), worked out when files, wallets or keys change and read here by file handle; a
+//! press asks for the offer of the first file that gives the row, as the file's own menu does.
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{FileId, View};
@@ -77,9 +77,14 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
             name: s.label.clone(),
             line: hex(s.fingerprint),
             // A seed one file makes is made a wallet of by that file. A words file with its
-            // passphrase file, or the parts of a split seed, are listed once and offer nothing:
-            // the offer is of one file, and the first of them alone does not make the seed.
-            offer: (s.files.len() == 1).then_some(Offer::MakeWallet(file)),
+            // passphrase file, or the parts of a split seed, are listed once and load together:
+            // every file read, then one key (`together_load`); a seed loaded already offers
+            // nothing.
+            offer: if s.files.len() == 1 {
+                Some(Offer::MakeWallet(file))
+            } else {
+                (!s.loaded).then_some(Offer::LoadTogether(file))
+            },
         });
     }
     for x in &found.xpubs {

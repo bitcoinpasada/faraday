@@ -211,7 +211,7 @@ pub enum Organism<'s, A> {
     /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
-    Target(TargetModel<A>),
+    Target(TargetModel<'s, A>),
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving

@@ -473,6 +473,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::VaultFile(file, name, ask) => {
+                for addr in self.root.vault_file(file, name, ask) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
                     self.build_scope(None);

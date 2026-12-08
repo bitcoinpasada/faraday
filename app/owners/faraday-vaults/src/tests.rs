@@ -8,6 +8,8 @@ use faraday_vault::Record;
 
 use crate::{Msg, State, Vaults};
 
+mod file_asked;
+
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();
     Vaults::start(&mut carried, &view.ctx()).0

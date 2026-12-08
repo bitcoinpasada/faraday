@@ -1,0 +1,231 @@
+//! The load of a seed that several Inbox files make only together, from the Found panel's row
+//! (`main`'s Inbox panel Load): a words file with the passphrase file kept beside it (named
+//! `passphrase-<fingerprint>.txt` for the fingerprint the two make, `main`'s rule, which the
+//! session owner checked when it listed them), or the SLIP-39 shares or codex32 strings of one
+//! split seed. Each file is read back by its handle, one after the other, its text held as a
+//! wiping text until the last read is in; then the session is asked for one `AddKey`: the words
+//! with the passphrase, or the shares. Nothing of a file is kept past that ask, and nothing is
+//! kept of a load a lock, a read refused or a second load ends.
+
+use faraday_kernel::shared::session::{AddKey, FileKind, KeyInput, ReadFile};
+use faraday_kernel::{AtLock, Effects, FileId, Public, Ticket, View, Waiting};
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
+use crate::update::Refusal;
+use crate::{Msg, Out};
+
+/// What one file of the seed holds, as its kind in the Inbox says.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// The words file of a pair.
+    Words,
+    /// The passphrase file kept beside it.
+    Passphrase,
+    /// One SLIP-39 share or codex32 string of a split seed.
+    Share,
+}
+
+/// The files of the seed the Found panel lists with `first` among them, each with what it holds:
+/// `None` where no seed of several files has it, or the seed is loaded already. Compares only.
+pub(crate) fn files_of(view: &View<'_>, first: FileId) -> Option<Vec<(FileId, Part)>> {
+    let found = view.session.found();
+    let seed = found
+        .seeds
+        .iter()
+        .find(|s| s.files.len() > 1 && !s.loaded && s.files.contains(&first))?;
+    let inbox = view.session.inbox();
+    seed.files
+        .iter()
+        .map(|id| {
+            let kind = inbox.iter().find(|f| f.id == *id)?.kind;
+            Some((
+                *id,
+                match kind {
+                    FileKind::Words => Part::Words,
+                    FileKind::SeedPart => Part::Share,
+                    _ => Part::Passphrase,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// The seed's name in the panel, said when it loads.
+fn label_of(view: &View<'_>, first: FileId) -> Text {
+    view.session
+        .found()
+        .seeds
+        .iter()
+        .find(|s| s.files.contains(&first))
+        .map(|s| s.label.clone())
+        .unwrap_or_default()
+}
+
+/// The passphrase a file holds: its text without the one line end an editor adds (as the session
+/// owner read it to pair the files).
+fn passphrase_of(text: &str) -> SecretText {
+    let line = text
+        .strip_suffix('\n')
+        .map(|t| t.strip_suffix('\r').unwrap_or(t))
+        .unwrap_or(text);
+    SecretText::of(line)
+}
+
+/// One share as the session parses it: a codex32 string as written (BIP 93 refuses mixed case),
+/// a SLIP-39 share's words in lower case, as the panel read them.
+fn share_of(text: &str) -> SecretText {
+    let t = text.trim();
+    let codex = t.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("ms1"));
+    let mut share = SecretText::new();
+    for c in t.chars() {
+        if codex {
+            share.push(c);
+        } else {
+            for l in c.to_lowercase() {
+                share.push(l);
+            }
+        }
+    }
+    share
+}
+
+/// The load under way: the files still to read, and what those read hold, wiped at a lock.
+#[derive(AtLock, Default)]
+pub(crate) struct TogetherLoad {
+    /// The step under way (a read, or the add): its ticket, live until it is answered, a second
+    /// load or a lock.
+    #[lock(session)]
+    ask: Waiting,
+    /// The files still to read, in the panel's order.
+    #[lock(public)]
+    left: Vec<(FileId, Part)>,
+    /// The file being read now, with what it holds.
+    #[lock(public)]
+    reading: Option<(FileId, Part)>,
+    /// The seed's name, said when it loads.
+    #[lock(public)]
+    label: Text,
+    /// What each file read holds, in the order read.
+    #[lock(public)]
+    parts: Vec<Part>,
+    /// Each file's text as read, beside its part, until the last read is in.
+    #[lock(typed)]
+    read: Vec<SecretText>,
+}
+
+impl TogetherLoad {
+    /// What was read goes, wiped, and the step's answer will be dropped.
+    fn clear(&mut self) {
+        AtLock::at_lock(self);
+        self.left.clear();
+        self.parts.clear();
+        self.reading = None;
+        self.label = Text::new();
+    }
+
+    /// The Found panel's load of the seed `first` is a file of: every file of it read, then one
+    /// `AddKey`. A load under way is given up for it. Nothing for a seed no longer listed (the
+    /// message is refused before it comes here).
+    pub(crate) fn start(&mut self, first: FileId, view: &View<'_>) -> Effects<Msg, Out> {
+        self.clear();
+        let Some(files) = files_of(view, first) else {
+            return Effects::none();
+        };
+        self.label = label_of(view, first);
+        self.left = files;
+        self.next()
+    }
+
+    /// The next file read, or, with every one read, the key asked for.
+    fn next(&mut self) -> Effects<Msg, Out> {
+        if self.left.is_empty() {
+            return self.add();
+        }
+        let (id, part) = self.left.remove(0);
+        self.reading = Some((id, part));
+        let ticket = self.ask.begin();
+        Effects::none().change(ReadFile(id), ticket, |ticket, done| {
+            Msg::TogetherRead(ticket, done.map_err(|r| r.file_text().unwrap_or_default()))
+        })
+    }
+
+    /// A file read back: its text is held as what it is, and the next is read. A refused read
+    /// ends the load, said; an answer of another ticket is dropped (its bytes wipe as they drop).
+    pub(crate) fn read(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<Bytes, Text>,
+    ) -> Effects<Msg, Out> {
+        if !self.ask.take(ticket) {
+            return Effects::none();
+        }
+        let Some((_, part)) = self.reading.take() else {
+            return Effects::none();
+        };
+        let bytes = match answer {
+            Ok(bytes) => bytes,
+            Err(why) => {
+                self.clear();
+                let why = (!why.is_empty()).then_some(why);
+                return Effects::none().note(Refusal::TogetherNotLoaded(why));
+            }
+        };
+        let text = core::str::from_utf8(bytes.expose()).unwrap_or_default();
+        let held = match part {
+            Part::Words => SecretText::of(faraday_intake::file_words(text).as_str()),
+            Part::Passphrase => passphrase_of(text),
+            Part::Share => share_of(text),
+        };
+        self.parts.push(part);
+        self.read.push(held);
+        self.next()
+    }
+
+    /// Every file is read: one `AddKey`, the words with the passphrase, or the shares (a SLIP-39
+    /// seed's with no passphrase, as the panel worked out its fingerprint; a codex32 set takes
+    /// none). What was read is moved into the ask and nothing of it stays here.
+    fn add(&mut self) -> Effects<Msg, Out> {
+        let mut words = SecretText::new();
+        let mut kept_beside = None;
+        let mut shares = Vec::new();
+        let parts = std::mem::take(&mut self.parts);
+        for (part, text) in parts.into_iter().zip(std::mem::take(&mut self.read)) {
+            match part {
+                Part::Words => words = text,
+                Part::Passphrase => kept_beside = Some(text),
+                Part::Share => shares.push(text),
+            }
+        }
+        let (key, passphrase) = if shares.is_empty() {
+            (KeyInput::Words(words), kept_beside)
+        } else {
+            AtLock::at_lock(&mut words);
+            AtLock::at_lock(&mut kept_beside);
+            (KeyInput::Shares(shares), None)
+        };
+        let ticket = self.ask.begin();
+        Effects::none().change(AddKey { key, passphrase }, ticket, |ticket, done| {
+            Msg::TogetherAdded(ticket, done.map(|_| ()).map_err(|r| r.file_text()))
+        })
+    }
+
+    /// The session's answer to the add: the seed's name said as loaded, or why not. An answer of
+    /// another ticket is dropped.
+    pub(crate) fn added(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<(), Option<Text>>,
+    ) -> Effects<Msg, Out> {
+        if !self.ask.take(ticket) {
+            return Effects::none();
+        }
+        let label = std::mem::take(&mut self.label);
+        self.clear();
+        match answer {
+            Ok(()) => Effects::none().note(Refusal::TogetherLoaded(label)),
+            Err(why) => Effects::none().note(Refusal::TogetherNotLoaded(why)),
+        }
+    }
+}

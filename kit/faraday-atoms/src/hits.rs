@@ -214,6 +214,17 @@ impl<A: Pressed> Ui<'_, A> {
         }
     }
 
+    /// As [`Ui::press`], a press only a pointer or a touch makes: hover and pressed layers, no
+    /// place in the Tab order and no focus ring, so no key reaches it. A held device's target
+    /// (F202), which a keyboard must never press for it.
+    pub fn press_pointer_only(&mut self, shape: Shape, ink: Paint, action: A) {
+        let reach = self.tab.len();
+        self.press_custom(shape.rect(), action, |ui, action| {
+            ui.state_layer(shape.at(), ink, action);
+        });
+        self.tab.truncate(reach);
+    }
+
     /// Today's default, unchanged: on-surface over the box, `SHAPE_S`
     /// corners.
     pub fn press_box(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
