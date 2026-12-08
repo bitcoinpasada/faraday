@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
+    RevealForm, RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -674,6 +674,10 @@ fn item<'s>(
                 show_as_qr(state, view, s, blocks);
             }
         }
+        if which == Secret::Words && allowed && crate::seedqr::offered(state, store.version(id), i)
+        {
+            blocks.push(seedqr_block(state, view, (id, i), s));
+        }
     }
     // An entry with a TOTP secret leads to the codes of every entry (`main`'s entry action).
     if r.kind() == kind::ENTRY && r.has(field::TOTP) {
@@ -718,6 +722,32 @@ fn item<'s>(
         store.read_only(id).is_none(),
         blocks,
     );
+}
+
+/// Show SeedQR under a key's words: the kit's reveal, open on the code made at the device check's
+/// answer, shut on its one masked row and its button.
+fn seedqr_block<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    (id, i): (VaultId, usize),
+    s: &'static Strings,
+) -> Block<'s, Press> {
+    let label = Shown::plain(s.convert_seedqr);
+    let code = state.secrets.seedqr(id, i).map(|code| QrModel {
+        code,
+        caption: label.clone(),
+    });
+    faraday_present::reveal::code_block(
+        &state.secrets.seedqr,
+        (id, i),
+        label,
+        code,
+        RevealForm::Button {
+            offered: gate(state, view, Press::SeedQr),
+            show: Shown::plain(s.vault_show_seedqr),
+            hide: Shown::plain(s.vault_hide_seedqr),
+        },
+    )
 }
 
 /// The row before an entry's TOTP secret: the code, live, or Set the time while no clock is
