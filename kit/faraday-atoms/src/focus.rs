@@ -187,6 +187,7 @@ mod tests {
             target: Rect::default(),
             press,
             layer: 0,
+            beside: false,
         };
         let hits = [hit(first), hit(again), hit(plain)];
         let pick = |reach: &[usize], ring: Option<P>| {

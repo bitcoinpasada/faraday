@@ -579,9 +579,29 @@ pub fn decrypt(
 }
 
 #[cfg(test)]
+mod leak {
+    use super::State;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: AEZ's key schedule wipes its subkeys when it drops.
+    /// Regression: `State`'s `Drop` stopped zeroizing a subkey list, so an aezeed passphrase's key schedule stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_aez_state_wipes_its_subkeys() {
+        let key = b"a leak test's AEZ key, forty-eight bytes long!!!";
+        let form = State::new(key).l[3];
+        assert!(Leak::wiped(&form, || State::new(key)));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Invariant: AEZ deciphers what it enciphered at every length its two branches divide at, with and without a tag.
+    /// Regression: the short-message or long-message branch changed its block split, so a sealed aezeed of that length no longer opens.
+    /// Owner: domain
+    ///
     /// The AES round function AEZ uses is AES's own with the last
     /// round's MixColumns kept and no whitening key, so a ten-round run
     /// under an all-zero key schedule is a fixed permutation. What it

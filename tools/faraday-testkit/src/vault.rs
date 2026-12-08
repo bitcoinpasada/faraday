@@ -7,7 +7,7 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_keys::vault::{Names, OpenVaults, VaultId};
+use faraday_keys::vault::{Names, OpenVaults, VaultId, gpg_field};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 use faraday_vault::Record;
@@ -163,4 +163,17 @@ pub(crate) fn vault_of_codes(n: usize) -> Result<Vec<u8>, Text> {
         })
         .collect();
     kdbx_vault("Codes vault", VAULT_PASSPHRASE, 0x7b, records)
+}
+
+/// A vault under the test passphrase holding one GPG key, made at 1,780,000,000 from fixed seeds,
+/// with no revocation kept.
+pub(crate) fn vault_of_gpg() -> Result<Vec<u8>, Text> {
+    let at = 1_780_000_000u32.to_le_bytes();
+    let key = Record::new(kind::GPG)
+        .with(gpg_field::PRIMARY, &[0x31; 32])
+        .with(gpg_field::CREATED, &at)
+        .with(gpg_field::SUBKEY, &[0x32; 32])
+        .with(gpg_field::SUBKEY_CREATED, &at)
+        .with(gpg_field::USER_ID, b"Faraday test");
+    kdbx_vault("GPG vault", VAULT_PASSPHRASE, 0x7d, vec![key])
 }

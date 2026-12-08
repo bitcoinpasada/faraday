@@ -70,6 +70,19 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
+    /// loads.
+    #[must_use]
+    pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
+    #[must_use]
+    pub fn carry(passphrase: SecretText) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
     /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
     /// whatever page is shown.
     #[must_use]
@@ -96,6 +109,13 @@ impl Msg {
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
+    }
+
+    /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
+    /// start's Make a wallet from this key, asked from the session pane's compact box.
+    #[must_use]
+    pub fn make_from_key(fp: [u8; 4]) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
     }
 
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
@@ -148,6 +168,8 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// A secret for the Secret out sheet: a silent payments wallet's scan key or `sp()` descriptor.
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 /// What a press on a child's page sends.

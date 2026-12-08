@@ -10,6 +10,7 @@ pub mod dice_sheet;
 pub mod guide;
 pub mod how;
 pub mod keyboard;
+pub mod lead;
 pub mod menu;
 pub mod nav;
 pub mod qr_grid;

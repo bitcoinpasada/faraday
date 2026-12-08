@@ -259,6 +259,7 @@ pub(crate) fn sticks(s: &Strings, m: Medium) -> &'static str {
 #[must_use]
 pub fn in_the_way(view: &View<'_>, show: &Show<'_>) -> Option<Text> {
     let s = show.strings();
-    (view.facts.stick_in() && !view.facts.clean)
+    view.facts
+        .asks_stick_out()
         .then(|| Text::fill(s.notices_remove_medium, &[noun(s, view.facts.medium)]))
 }

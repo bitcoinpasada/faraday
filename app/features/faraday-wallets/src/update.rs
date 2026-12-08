@@ -209,6 +209,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.show_wallet(wallet);
             return Effects::none().out(Out::Open(Page::Wallets));
         }
+        Msg::Press(Press::Silent(wallet)) => return Effects::none().out(Out::Silent(wallet)),
         Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
         // The session answers a press on its pane's rows with nothing (04 §12.4).
         Msg::Press(Press::Session(_)) => return Effects::none(),
@@ -357,6 +358,11 @@ impl Feature for Wallets {
                 .session
                 .wallet(*wallet)
                 .is_none()
+                .then_some(Refusal::Gone),
+            Msg::Press(Press::Silent(wallet)) => view
+                .session
+                .wallet(*wallet)
+                .is_none_or(|w| w.policy.silent().is_none())
                 .then_some(Refusal::Gone),
             Msg::Press(Press::FromKey(fp)) => (!crate::loose::loose_keys(view)
                 .iter()

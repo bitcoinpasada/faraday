@@ -1266,6 +1266,30 @@ pub fn ink_text_at(
     })
 }
 
+/// What the ink record drew wholly inside the box (x, y, w, h): its lines of text and the number
+/// of icon glyphs.
+pub fn ink_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> (Vec<String>, usize) {
+    let mut texts = Vec::new();
+    let mut icons = 0;
+    for i in ink.map(|k| k.0.as_slice()).unwrap_or_default() {
+        let r = i.rect;
+        if r.x < x || r.y < y || r.x + r.w > x + w || r.y + r.h > y + h {
+            continue;
+        }
+        match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => {
+                texts.push(text.as_str().to_string())
+            }
+            faraday_draw::canvas::InkKind::Icon(_) => icons += 1,
+            _ => {}
+        }
+    }
+    (texts, icons)
+}
+
 /// Where the ink record drew the line of text `text`: x, y, width and height in pixels.
 pub fn ink_text_rect(
     ink: Option<&faraday_draw::canvas::Ink>,

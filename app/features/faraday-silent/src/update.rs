@@ -20,7 +20,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, same_record};
+use crate::state::{Dns, DnsField, Gather, Shown, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -102,6 +102,7 @@ impl Silent {
             } else {
                 None
             };
+            let dns = self.dns(address.as_ref());
             let shown = Shown {
                 check: Some(check),
                 address,
@@ -109,6 +110,7 @@ impl Silent {
                 held,
                 handed: self.counted(view, &w),
                 record: Some(WalletPolicy::of_silent(w)),
+                dns,
             };
             return (shown, r);
         }
@@ -137,6 +139,7 @@ impl Silent {
         });
         let handed = record.as_ref().map_or(0, |rec| self.counted(view, rec));
         let record = record.map(WalletPolicy::of_silent);
+        let dns = self.dns(address.as_ref());
         let shown = Shown {
             check: None,
             address,
@@ -144,8 +147,58 @@ impl Silent {
             held,
             handed,
             record,
+            dns,
         };
         (shown, r)
+    }
+
+    /// A press, key or drawn line for one of the DNS record's fields, on the Address card only. A
+    /// press on a box gives it the typing.
+    fn typed(
+        &mut self,
+        field: DnsField,
+        m: faraday_text_field::Msg,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Silent> {
+        if self.at != Step::Address {
+            return FlowFx::<Silent>::none();
+        }
+        if matches!(m, faraday_text_field::Msg::Press(_)) {
+            self.focus = Some(field);
+        }
+        let state = match field {
+            DnsField::Name => &mut self.name,
+            DnsField::Domain => &mut self.domain,
+        };
+        let _ = faraday_text_field::update(state, m, cx);
+        self.refresh(cx);
+        FlowFx::<Silent>::none()
+    }
+
+    /// The DNS record the typed name and domain make of `address` (BIP-353): string formatting.
+    /// A part is bad where it is typed and does not make a valid name; both fine alone but too
+    /// long together, the domain is the one to shorten.
+    fn dns(&self, address: Option<&Text>) -> Dns {
+        use faraday_bip::silent::dns_record;
+        let (n, d) = (self.name.read(0).text(), self.domain.read(0).text());
+        let Some(address) = address else {
+            return Dns::default();
+        };
+        let name_bad = !n.is_empty() && dns_record(n, "a", address.as_str()).is_err();
+        let domain_bad = !d.is_empty() && dns_record("a", d, address.as_str()).is_err();
+        let record = if n.is_empty() || d.is_empty() {
+            None
+        } else {
+            dns_record(n, d, address.as_str())
+                .ok()
+                .map(|r| (Text::of(n), Text::of(d), Text::of(r.as_str())))
+        };
+        Dns {
+            name_bad,
+            domain_bad: domain_bad
+                || (!name_bad && !n.is_empty() && !d.is_empty() && record.is_none()),
+            record,
+        }
     }
 
     /// Works the page out again if what it was derived from changed.
@@ -444,6 +497,37 @@ impl Silent {
                     |fp, done| FlowMsg::Own(Own::Put(fp, done)),
                 )
             }
+            // A press on a DNS box is the field's message, made so by `From<Press> for Own`.
+            Press::Name(_) | Press::Domain(_) | Press::Typing(..) => FlowFx::<Silent>::none(),
+            Press::ScanOut => {
+                let (_, r) = self.work(cx);
+                let (Some(r), Some(fp)) = (r, self.key) else {
+                    return FlowFx::<Silent>::none();
+                };
+                let Some(key) = r.scan_key(Reveal::OutboxFile(Part::ScanKey)) else {
+                    return FlowFx::<Silent>::none();
+                };
+                let name = Text::fill("spscan-{}.txt", &[&crate::state::fp_name(fp)]);
+                let out = crate::out::scan_key(name.as_str(), key.as_str());
+                FlowFx::<Silent>::none().out(Out::Secret(Box::new(out)))
+            }
+            Press::DescriptorOut => {
+                let (_, r) = self.work(cx);
+                let Some(fp) = self.key else {
+                    return FlowFx::<Silent>::none();
+                };
+                // A wallet whose key is not loaded has no scan key to write.
+                let Some(r) = r else {
+                    return FlowFx::<Silent>::none().note(Toast::NeedsKey(fp));
+                };
+                let account = self.record(&cx.view).map_or(0, |w| w.account);
+                let Some(d) = r.descriptor(Reveal::OutboxFile(Part::ScanKey), fp, account) else {
+                    return FlowFx::<Silent>::none();
+                };
+                let name = Text::fill("{}-sp-descriptor.txt", &[&crate::state::fp_name(fp)]);
+                let out = crate::out::descriptor(name.as_str(), d.as_str());
+                FlowFx::<Silent>::none().out(Out::Secret(Box::new(out)))
+            }
             Press::Check(file) => {
                 if self.gather.is_some() {
                     return FlowFx::<Silent>::none();
@@ -523,6 +607,7 @@ fn empty() -> Shown {
         held: false,
         handed: 0,
         record: None,
+        dns: Dns::default(),
     }
 }
 
@@ -653,7 +738,12 @@ impl StepFlow for Silent {
                 self.label = 0;
                 self.at = Step::Address;
                 self.refresh(cx);
-                FlowFx::<Silent>::none()
+                FlowFx::<Silent>::none().out(Out::Open)
+            }
+            Own::Name(m) => self.typed(DnsField::Name, m, cx),
+            Own::Domain(m) => self.typed(DnsField::Domain, m, cx),
+            Own::Typed(field, typed) => {
+                self.typed(field, faraday_text_field::Msg::Key(typed.key), cx)
             }
             Own::Taken(id, got) => self.taken(id, got, cx),
             Own::Raised(sent, done) => self.raised(*sent, done, &cx.view),
@@ -728,7 +818,25 @@ impl StepFlow for Silent {
             Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
             Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
             Press::Record => (!usable).then_some(Refusal::NoAddress),
-            Press::Check(_) => None,
+            Press::Check(_) | Press::Name(_) | Press::Domain(_) | Press::Typing(..) => None,
+            Press::ScanOut => {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else {
+                    (!usable).then_some(Refusal::NoAddress)
+                }
+            }
+            // A key waiting for its backup, or a record a loaded key contradicts, goes out by no
+            // tool; an unchecked record is left to the press, which names the key to load.
+            Press::DescriptorOut => {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else {
+                    shown
+                        .is_none_or(|s| s.held || s.check == Some(RecordCheck::Differs))
+                        .then_some(Refusal::NoAddress)
+                }
+            }
             Press::ScanVault => {
                 if view.mode.practice {
                     Some(Refusal::Practice)

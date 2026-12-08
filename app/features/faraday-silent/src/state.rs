@@ -5,6 +5,7 @@ use faraday_kernel::{AtLock, Derived, FileId, Flow, Public, View, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
+use faraday_text_field::{Rules, State as Field};
 
 use crate::Step;
 use crate::check::RecordCheck;
@@ -26,6 +27,8 @@ pub(crate) struct ShownOf {
     /// The page's key waits for its backup.
     pub(crate) held: bool,
     pub(crate) network: Network,
+    /// The DNS record's name and domain as typed.
+    pub(crate) dns: (Text, Text),
 }
 
 /// What the page shows of its key: public values only. The receiver that made them is never kept,
@@ -48,6 +51,27 @@ pub(crate) struct Shown {
     /// The record the page is of (the wallet's, or the key's at account 0): its identity, public
     /// values only. None where no loaded key gives the points of a key's page.
     pub(crate) record: Option<WalletPolicy>,
+    /// The DNS record the typed name and domain make of the address.
+    pub(crate) dns: Dns,
+}
+
+/// The DNS record of the address on show (BIP-353): which typed part is not a valid DNS name,
+/// and once both are filled and valid the name as it reads and the record line.
+#[derive(Public, Default)]
+pub(crate) struct Dns {
+    pub(crate) name_bad: bool,
+    pub(crate) domain_bad: bool,
+    /// The name and the domain that made the record, and the record.
+    pub(crate) record: Option<(Text, Text, Text)>,
+}
+
+/// The two fields of the DNS record.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum DnsField {
+    /// The name before the `@`.
+    Name,
+    /// The domain after it.
+    Domain,
 }
 
 /// The transaction files being read for a check: the one chosen and every other the Inbox holds
@@ -111,10 +135,22 @@ pub struct Silent {
     /// What the last check of a payment came to: public values.
     #[lock(public)]
     pub(crate) answered: Option<Verdict>,
+    /// The DNS record's name, as typed: the text-field part's field.
+    #[lock(typed)]
+    pub(crate) name: Field,
+    /// The DNS record's domain, as typed.
+    #[lock(typed)]
+    pub(crate) domain: Field,
+    /// The field typing goes to, if one.
+    #[lock(public)]
+    pub(crate) focus: Option<DnsField>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
 pub type State = Flow<Silent>;
+
+/// The most characters either DNS field takes: BIP-353's owner name is at most 253.
+const DNS_MAX: usize = 253;
 
 impl Silent {
     pub(crate) fn new() -> Silent {
@@ -130,6 +166,9 @@ impl Silent {
             adding: false,
             gather: None,
             answered: None,
+            name: Field::new(Rules::any().capped(DNS_MAX)),
+            domain: Field::new(Rules::any().capped(DNS_MAX)),
+            focus: None,
         }
     }
 
@@ -182,6 +221,10 @@ impl Silent {
                 .collect(),
             held: fp.is_some_and(|fp| crate::update::held(view, fp)),
             network: keys.network(),
+            dns: (
+                Text::of(self.name.read(0).text()),
+                Text::of(self.domain.read(0).text()),
+            ),
         }
     }
 

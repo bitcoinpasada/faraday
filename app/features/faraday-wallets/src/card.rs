@@ -69,6 +69,7 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
 /// A wallet's card.
 fn card<'s>(
     state: &'s State,
+    view: &View<'s>,
     w: &WalletView,
     loaded: &[Fingerprint],
     s: &'s Strings,
@@ -91,6 +92,14 @@ fn card<'s>(
         press: None,
     }];
     lines.extend(count_line(state.count(w.id), s));
+    // A silent payments wallet's own page: its address, labels, scan key and descriptor.
+    if w.policy.silent().is_some() {
+        lines.push(CardLine {
+            text: Shown::plain(s.silent_silent_payments),
+            tone: Role::OnSurface.paint(),
+            press: Some(gate(state, view, Press::Silent(w.id))),
+        });
+    }
     let (ready, here, need) = ready_of(&w.policy, loaded);
     let (here_n, need_n) = (here.min(need), need);
     let signing = if ready == Ready::Spend {
@@ -239,7 +248,7 @@ pub(crate) fn content<'s>(
         .map(|k| k.fingerprint)
         .collect();
     Content(vec![
-        Block::Part(Organism::WalletCard(card(state, w, &loaded, s))),
+        Block::Part(Organism::WalletCard(card(state, view, w, &loaded, s))),
         Block::Part(Organism::Chart(chart(state, view, w, &held, s))),
     ])
 }

@@ -2,6 +2,7 @@
 
 use faraday_addresses::{ExplorePress, Eye};
 use faraday_device::Press as D;
+use faraday_present::Pressed as _;
 
 use crate::harness::{self, Run};
 
@@ -334,8 +335,8 @@ fn lightning_node_key() {
     harness::nothing_live("the node key after a lock");
 }
 
-/// Invariant: The words Convert wrote for paper are not live in any block once their eye is closed or the page is left, nor after a lock.
-/// Regression: The words shown were kept in a string the page held after the eye closed.
+/// Invariant: The words Convert wrote for paper are not live in any block once the page is left, beyond the copy the session keeps of the key, nor after a lock.
+/// Regression: The words made were kept in the page's state or a string drawn from it after the page was left for Home.
 /// Owner: app
 #[test]
 fn convert_paper_words() {
@@ -344,6 +345,10 @@ fn convert_paper_words() {
     let mut run = Run::tall();
     harness::add_key(&mut run, WORDS);
     harness::open_tool(&mut run, faraday_kernel::Tool::Convert);
+    // The words target writes the key's own words: the session keeps the key's words, so its
+    // copies are counted before the page makes any.
+    harness::watch(&[WORDS.as_bytes()]);
+    let kept = harness::copies();
     run.ink(true);
     let own = |f: fn(&C) -> bool| {
         harness::keys(
@@ -386,8 +391,7 @@ fn convert_paper_words() {
     run.rest();
     // The made value stays held on the page for its eye, until the page is left: not asserted here.
     harness::home(&mut run);
-    // Finding: one copy of the words is still live after the page is left for Home, until the lock
-    // (see the report); only the lock is asserted.
+    harness::no_more_than("the paper words after the page was left for Home", kept);
     harness::lock(&mut run);
     harness::nothing_live("the paper words after a lock");
 }
@@ -511,4 +515,183 @@ fn vault_key_words_eye() {
     // The open vault keeps its records for the session: only the lock is asserted.
     harness::lock(&mut run);
     harness::nothing_live("the vault key's words after a lock");
+}
+
+/// Invariant: The one-time code secret of an entry held in a vault, shown behind the entry's eye, is not live in any block after a lock.
+/// Regression: The secret shown was kept in a string the page held after the lock.
+/// Owner: app
+#[test]
+fn vault_entry_totp_eye() {
+    use faraday_vault_contents::Secret;
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    run.ink(true);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    let before = lines(&run);
+    run.bring_where(contents(|c| matches!(c, Contents::Eye(Secret::Totp))));
+    harness::understood(&mut run);
+    run.rest();
+    if lines(&run) == before {
+        run.bring_where(contents(|c| matches!(c, Contents::Eye(Secret::Totp))));
+        run.rest();
+    }
+    assert!(
+        run.shows("JBSWY3DP"),
+        "the eye drew no secret: the flow does not reach the reveal"
+    );
+    harness::watch(&[b"JBSWY3DPEHPK3PXP"]);
+    run.ink(false);
+    // The open vault keeps its records for the session: only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the entry's one-time code secret after a lock");
+}
+
+/// A press of the GPG key page a vault opens.
+fn gpg(
+    is: impl Fn(&faraday_gpg::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    move |p| matches!(p, faraday_device_product::Press::Vaults(faraday_vaults::Press::Gpg(g)) if is(g))
+}
+
+/// Invariant: The paperkey of a GPG key held in a vault, shown behind its page's eye, is not live in any block once the eye is closed, nor after a lock.
+/// Regression: The paperkey text was kept on the page after its eye closed.
+/// Owner: app
+#[test]
+fn gpg_paperkey_eye() {
+    use faraday_gpg::Press as G;
+    let mut run = Run::tall_with(faraday_testkit::vault_of_gpg().unwrap_or_default());
+    unlocked(&mut run);
+    run.ink(true);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(4))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    let before = lines(&run);
+    run.bring_where(gpg(|g| matches!(g, G::Eye)));
+    harness::understood(&mut run);
+    run.rest();
+    if lines(&run) == before {
+        run.bring_where(gpg(|g| matches!(g, G::Eye)));
+        run.rest();
+    }
+    // The paperkey's lines: each starts with a line number or a hex byte, where the heading and
+    // the Hide button do not.
+    let shown: Vec<String> = fresh(&run, &before)
+        .into_iter()
+        .filter(|l| l.starts_with(|c: char| c.is_ascii_hexdigit()))
+        .collect();
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the reveal"
+    );
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    run.bring_where(gpg(|g| matches!(g, G::Eye)));
+    run.rest();
+    harness::nothing_live("the paperkey after its eye closed");
+    harness::lock(&mut run);
+    harness::nothing_live("the paperkey after a lock");
+}
+
+/// A press of the Krux tool's own control that `is`.
+fn krux(
+    is: impl Fn(&faraday_krux::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    harness::keys(
+        move |k| matches!(k, faraday_keys_area::Press::Krux(faraday_present::FlowPress::Own(p)) if is(p)),
+    )
+}
+
+/// A press of the seed sheet that `is`.
+fn seed_sheet(
+    is: impl Fn(&faraday_seeds::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            faraday_device_product::Press::App(faraday_device_product::AppPress::Device(
+                D::Wallets(faraday_wallets_area::Press::Seeds(s))
+            )) if is(s)
+        )
+    }
+}
+
+/// The Inbox's Krux code at `n` read, its passphrase typed, and Open pressed.
+fn open_krux(run: &mut Run, n: u8) {
+    use faraday_krux::{Press as K, Slot};
+    run.touch_where(krux(|k| *k == K::File(n)));
+    run.rest();
+    run.touch_where(krux(|k| {
+        matches!(k, K::Pass(Slot::Read, faraday_pass_field::Press::Box(_)))
+    }));
+    run.typed(PASSPHRASE);
+    run.touch_where(krux(|k| *k == K::Open));
+    run.rest();
+}
+
+/// Invariant: What a Krux code opened to is not live in any block once it is handed on and done with: a seed's words after the seed sheet's Cancel, and a note used as a passphrase after a lock.
+/// Regression: The read keeps the opened plaintext after handing it to the seed sheet or carrying it on, or the hand-off leaves a copy behind.
+/// Owner: app
+#[test]
+fn krux_opened_seed_and_note() {
+    const NOTE: &str = "a note to carry, 4711";
+    let sealed = |plain: &str| {
+        faraday_testkit::krux_code(plain.as_bytes(), PASSPHRASE, b"leaks").unwrap_or_default()
+    };
+    let kit = std::env::temp_dir().join(format!("leaks-krux-{}", std::process::id()));
+    let stick = kit.join("stick");
+    std::fs::create_dir_all(&stick).expect("the kit folder");
+    std::fs::write(stick.join("a-words.kef"), sealed(WORDS)).expect("the code's file");
+    std::fs::write(stick.join("b-note.kef"), sealed(NOTE)).expect("the code's file");
+    let mut run = Run::tall_with_sticks(&kit);
+    // The codes come in by the stick visit's Copy, the stick then pulled.
+    let rail = |p: &faraday_device_product::Press| {
+        *p == faraday_device_product::Press::App(faraday_device_product::AppPress::Open(
+            faraday_device_product::Page::Device(faraday_device::Page::FILES),
+        ))
+    };
+    if run.draws_where(rail) {
+        run.touch_where(rail);
+    } else {
+        run.touch_where(harness::device(D::Home(faraday_home::Press::Place(
+            faraday_home::Place::Files,
+        ))));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-stick-visit.Copy");
+    run.rest();
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(
+            faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+            false,
+        )]);
+    run.rest();
+    let _ = std::fs::remove_dir_all(&kit);
+    harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
+    harness::watch(&[WORDS.as_bytes(), NOTE.as_bytes()]);
+    open_krux(&mut run, 0);
+    assert!(
+        run.draws_where(seed_sheet(|_| true)),
+        "the seed sheet did not open: the flow does not reach the hand-off"
+    );
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
+    run.rest();
+    harness::nothing_live("a Krux code's seed words after the seed sheet's Cancel");
+    open_krux(&mut run, 1);
+    run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
+    run.rest();
+    // Back off the tool drops the carried note as a lock does.
+    run.input(faraday_port::event::Input::Back);
+    run.rest();
+    harness::nothing_live("a Krux code's note used as a passphrase, after Back off the tool");
+    harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
+    open_krux(&mut run, 1);
+    run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
+    run.rest();
+    harness::lock(&mut run);
+    harness::nothing_live("a Krux code's note used as a passphrase, after a lock");
 }

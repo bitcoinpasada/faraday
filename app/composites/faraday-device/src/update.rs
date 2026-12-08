@@ -291,6 +291,9 @@ impl Feature for Device {
                 state.recording.take();
                 Effects::none()
             }
+            Msg::KruxLeft => Effects::none()
+                .then(Msg::keys_left())
+                .then(Msg::wallets_left()),
             Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
                 faraday_files_area::Msg::UnlockAnswered(ticket, answer),
             )),
@@ -502,7 +505,16 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             faraday_home::Place::Tools => Route::Up(Out::Open(Page::TOOLS)),
             faraday_home::Place::Vaults => Route::Up(Out::Vaults),
             faraday_home::Place::Settings => Route::Up(Out::Settings),
+            faraday_home::Place::Backups => Route::Up(Out::Open(Page::Wallets(
+                faraday_wallets_area::Page::Backups,
+            ))),
         },
+        // The Pi's foot: Lock asks first where something would be lost, as the bar's Lock; Power
+        // off opens the Power sheet.
+        H::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
     }
 }
 
@@ -570,6 +582,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
+        // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
+        K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
     }
 }
 
@@ -591,6 +607,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
     }
 }
@@ -629,6 +646,12 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        // Make a new wallet begins on the key, as Wallets start's Make a wallet from this key.
+        S::MakeWallet(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))
+        }
+        // No Explore page is a destination on this build: the keys are listed on Wallets.
+        S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
         S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
