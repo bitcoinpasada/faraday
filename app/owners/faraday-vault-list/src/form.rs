@@ -429,7 +429,7 @@ impl AtLock for Create {
     fn stick_arrived(&mut self) {
         if let Some(form) = self.form.as_mut() {
             for field in &mut form.phrases {
-                let _ = field;
+                AtLock::stick_arrived(field);
             }
         }
     }

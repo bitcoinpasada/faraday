@@ -107,7 +107,7 @@ boundary is.
   standards set none; Electrum's extension, a kind of its own (`Electrum`), takes any character that is not a
   control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
   the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
-  no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear. A field whose screen or
+  no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear for it (the Krux code item also drops its jobs and starts its fields afresh). A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key
   card, keeps what is typed until the flow is finished, let go or locked),

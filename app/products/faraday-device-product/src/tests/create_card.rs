@@ -137,18 +137,15 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
     );
 }
 
-/// Invariant: A stick put in empties the passphrase typed on Make a new wallet's key card, and pulled out again it stays empty.
-/// Regression: The card's passphrase pair sat in a hand-written lock impl that did not pass a stick's arrival on, so a passphrase typed there survived a stick put in.
-/// Owner: app
-#[test]
-fn a_stick_put_in_empties_the_passphrase_typed_on_the_new_wallets_card() {
+/// Make a new wallet's card on the small panel with the stick of an empty kit pulled out first (a
+/// field takes no key while one is in), the hex pad's key finished, and "zebrapass" typed into
+/// the card's passphrase with its eye open.
+fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     use faraday_fixture_adapters::Scripted;
     use faraday_pass_field::{Press as P, Which};
     let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
-    let kit = super::Kit::with_an_empty_stick();
     let mut run = Run::start_kit(&kit.0, 480, 640, 286);
-    // The stick is pulled out first: a field takes no key while one is in.
-    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
     run.touch(&Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,
@@ -162,14 +159,100 @@ fn a_stick_put_in_empties_the_passphrase_typed_on_the_new_wallets_card() {
     run.typed("zebrapass");
     run.rest();
     assert!(drawn(&run).contains("zebrapass"), "typed: {}", drawn(&run));
+    run
+}
+
+/// Puts away any sheet still up by its drawn Cancel, checks by its drawn title and passphrase box
+/// that the page is still the card's Keys step, and opens the eye again (answering the device
+/// check where Show asks one): every sheet over the page closed it.
+fn back_on_the_card_with_the_eye_open(run: &mut Run) {
+    use faraday_pass_field::{Press as P, Which};
+    let away = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::Away
+            )))
+        )
+    };
+    if run.sheets() > 0 {
+        run.touch_where(away);
+        run.rest();
+    }
+    assert_eq!(run.sheets(), 0, "no sheet is up: {}", drawn(run));
+    // The small panel's bar is the step's title there: it names the way back, Backup, the step
+    // before Keys.
+    let title = faraday_text::Text::fill(
+        faraday_strings::EN.bar_back_to,
+        &[faraday_strings::EN.create_backup],
+    );
+    assert!(
+        run.texts().iter().any(|t| t == title.as_str()),
+        "the page is still the Keys step: {}",
+        drawn(run)
+    );
+    let eye = create_press(C::Pass(P::Eye));
+    assert!(
+        run.draws_where(|p| *p == create_press(C::Pass(P::Box(Which::First)))),
+        "the card's passphrase is still drawn: {}",
+        drawn(run)
+    );
+    run.touch(&eye);
+    run.rest();
+    let asked = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Devices(
+                faraday_devices::Press::Understood
+            )))
+        )
+    };
+    if run.draws_where(asked) {
+        understood(run);
+        run.rest();
+    }
+}
+
+/// Invariant: A stick put in empties the passphrase typed on Make a new wallet's key card: pulled out again, the page still on the card and its eye opened again, the passphrase is not drawn.
+/// Regression: The card's passphrase pair sat in a hand-written lock impl that did not pass a stick's arrival on, so a passphrase typed there survived a stick put in.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_passphrase_typed_on_the_new_wallets_card() {
+    use faraday_fixture_adapters::Scripted;
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = zebrapass_shown_on_the_card(&kit);
     run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
     run.settle();
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the stick raised the Lock sheet");
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
     run.rest();
+    back_on_the_card_with_the_eye_open(&mut run);
     assert!(
         !drawn(&run).contains("zebrapass"),
         "the passphrase is gone: {}",
+        drawn(&run)
+    );
+}
+
+/// Invariant: The Power sheet opened from the menu over Make a new wallet's key card and put away, with no stick put in, keeps the passphrase typed: its eye opened again, the passphrase is drawn.
+/// Regression: A sheet over the page emptied the card's passphrase, so the person lost what they typed to any sheet, or the stick's test above passed only because the sheet closed the eye.
+/// Owner: app
+#[test]
+fn the_power_sheet_put_away_keeps_the_passphrase_typed_on_the_new_wallets_card() {
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = zebrapass_shown_on_the_card(&kit);
+    run.touch(&Press::App(AppPress::More));
+    run.rest();
+    run.touch(&Press::App(AppPress::Power));
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the Power sheet is up: {:?}", run.texts());
+    back_on_the_card_with_the_eye_open(&mut run);
+    assert!(
+        drawn(&run).contains("zebrapass"),
+        "the passphrase is kept: {}",
         drawn(&run)
     );
 }
