@@ -198,7 +198,10 @@ impl WordCheck {
     #[must_use]
     pub fn electrum_extension() -> WordCheck {
         WordCheck {
-            into: Into::Passphrase(pass::State::new(pass::Kind::Electrum)),
+            into: Into::Passphrase(pass::State::new(
+                pass::Kind::Electrum,
+                pass::Where::CopyCheck,
+            )),
             error: None,
             count: 0,
             part: None,
