@@ -130,7 +130,7 @@ fn electrum_words_with_their_extension_load_electrums_key() {
     let small = on_the_electrum_form(Run::start_at(480, 640, 286));
     let thirteen = fill(EN.entry_words_n, &["13"]);
     assert!(
-        small.texts().iter().any(|t| *t == thirteen),
+        small.texts().contains(&thirteen),
         "the small panel's grid offers Electrum's 13 words: {:?}",
         small.texts()
     );
