@@ -24,6 +24,7 @@ mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod explore_wheel;
 mod held;
 mod krux_reads;
 mod lock_truth;
