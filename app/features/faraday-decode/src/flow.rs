@@ -46,6 +46,10 @@ pub enum DecodeOwn {
     /// A scan's answer: the text is read as if typed, and Next pressed.
     #[withheld]
     Scanned(SecretText),
+    /// A scan's answer that is no UTF-8 (a binary PSBT, or a UR or BBQr PSBT assembled to its
+    /// bytes): read as a PSBT, by the reader the typed text takes; the field is left as it was.
+    #[withheld]
+    ScannedCode(Bytes),
     /// The field's Clear.
     Clear,
     /// The transaction's hex is shown or hidden.
@@ -315,6 +319,14 @@ impl StepFlow for DecodeFlow {
                         Some(why) => Fx::none().note(Said::Why(why)),
                         None => Fx::none(),
                     }
+                }
+            }
+            DecodeOwn::ScannedCode(code) => {
+                self.shown = None;
+                // Bytes are no hex: only a PSBT is taken, anything else is refused as typed is.
+                match tx::read(cx.compute, code.expose().as_slice(), true) {
+                    Some(read) => self.take_apart(cx, read, Source::Scanned),
+                    None => Fx::none().note(Said::Why(Why::NotATransaction)),
                 }
             }
             DecodeOwn::Clear => {

@@ -219,6 +219,36 @@ impl Feature for Device {
                 }
                 _ => Effects::none(),
             },
+            // A binary code (a PSBT) goes to the area whose scan asked for a PSBT: the wallets
+            // area's Sweep sheet or the signing area's Decode. Every other area's scan takes
+            // text, so its ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.waiting.scanned() {
+                Some(Area::Wallets) => Self::update(
+                    state,
+                    Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
+                    cx,
+                ),
+                Some(Area::Signing) => Self::update(
+                    state,
+                    Msg::Signing(faraday_signing_area::Msg::ScannedCode(code)),
+                    cx,
+                ),
+                _ => Effects::none(),
+            },
+            Msg::ScanClosed => scan_closed(state, cx),
+            // The scan ended with the way: the area that asked hears it closed, then a private
+            // key's Sweep way opens the Sweep sheet on it. The other ways' areas do not take
+            // them yet.
+            Msg::ScanWay(gone) => {
+                let fx = scan_closed(state, cx);
+                if gone.way == faraday_scan::Way::Sweep {
+                    let code = faraday_port::bytes::Bytes::new(gone.code().to_vec());
+                    let sweep = Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code));
+                    fx.and(Self::update(state, sweep, cx))
+                } else {
+                    fx
+                }
+            }
             Msg::Signing(m) => {
                 // The page the area is told of opens beside that message, as Wallets' does.
                 let shown = match &m {
@@ -791,6 +821,19 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
     }
 }
 
+/// The scan ended with no code: the area that asked is told, once; only the wallets area keeps a
+/// sheet that waits for its scanner (Sweep).
+fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.waiting.scanned() {
+        Some(Area::Wallets) => Device::update(
+            state,
+            Msg::Wallets(faraday_wallets_area::Msg::ScanClosed),
+            cx,
+        ),
+        _ => Effects::none(),
+    }
+}
+
 /// What the scan feature asks of the composite: the camera goes up, and what it read goes to the
 /// area that asked.
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
@@ -798,8 +841,8 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
-        // A whole code that is no UTF-8 and a way over from the read card have no area to take
-        // them yet: nothing here answers them.
-        faraday_scan::Out::Code(..) | faraday_scan::Out::Way(_) => Route::Drop,
+        faraday_scan::Out::Code(_, code) => Route::To(Msg::ScannedCode(code)),
+        faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
+        faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
     }
 }
