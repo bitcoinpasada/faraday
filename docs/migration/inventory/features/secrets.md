@@ -102,6 +102,7 @@ typed passphrase on sixteen screens and sheets.
   - A Krux read's passphrase has no maximum; a field is emptied when either of its texts holds anything (fix 3e14471e0).
   - Lightning's aezeed words and passphrases take no typing with a stick attached and are emptied when one arrives; the screen says keys load only with no stick (fixes ba111ecdb, ffe9ed711).
 - Leaving Add a key by any way out (arrow, Escape, the mouse's back button) wipes the words typed there; one leave hook covers every way out (fixes 8e172237b, c70cdd9c7, 57798af03).
+- Bound: text checked for secrets is at most 16 KiB, and a nested check is always of a strictly shorter text, at most 9 levels deep.
 
 ## Domain calls
 
@@ -161,6 +162,6 @@ None. The word lists come from `faraday-bip`.
 - Rows left out as outside the inventory's scope (copies of secrets in freed memory or on the stack, wipe on unwind): 853e92165, 651fc00a5 and 6b7e8096b, whose compact entry field and SLIP-39 deal parts are locals, not app state.
 - bbbe17f44 is described from its commit message only; its file list was not inspected. 8aa52fad5's file list was not checked. c70cdd9c7 may only have removed duplication, not a live leak.
 - The passphrase field rules come from a direct read of `faraday/faraday-core/src/pass_field/` for this file; only `faraday/faraday-core/src/pass_field/mod.rs:114-124` is inventory-verified.
-- `check` -> `tokens` -> `ur_part` -> `check` has no depth cap in code; input is bounded by `MAX_TEXT`; the termination argument is unverified.
+- Settled against the code at `d89dde5de`: the cycle is in `faraday/faraday-core/src/text_check.rs` (`check` :45, `tokens` :181, `ur_part` :289, back to `check` :309) and always ends. Each level checks a complete `ur:bytes` message, which carries under half as many bytes as the bytewords that spell it, so a text of `MAX_TEXT` (16 KiB) nests at most 9 levels (10537, 5257, ... 1 bytes).
 - `outbox_secret` takes an `OutReason` it discards (`let _ = why;`, `faraday/faraday-core/src/secrets.rs:503`): a dead parameter.
 - The module doc of `faraday/faraday-core/src/pass_field/mod.rs:7-10` says fields not yet moved keep their own state; no typed-passphrase field outside the 16 `Where` rows was found by reading the code (the other `SecretText` fields are keys, seeds, paperkey lines, dice, amounts or text, not passphrases).
