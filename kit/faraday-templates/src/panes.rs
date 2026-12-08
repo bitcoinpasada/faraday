@@ -620,7 +620,9 @@ pub fn draw_with<A: Pressed>(
         match &m.left {
             Left::Session(_) => {
                 if let Some(left) = parts.session {
-                    session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail));
+                    let at = (x0 + p.pane_x, y, p.pane_w, avail);
+                    ui.session_pane_at(at, false);
+                    session_pane::draw_page(left, ui, at);
                 }
             }
             Left::Own => {
@@ -642,6 +644,7 @@ pub fn draw_with<A: Pressed>(
             let at = (x0 + p.pane_x, y, p.pane_w, both);
             let at = glided(ui, at);
             if let Some(left) = parts.session {
+                ui.session_pane_at(at, false);
                 session_pane::draw_page(left, ui, at);
             }
             both

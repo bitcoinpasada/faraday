@@ -1,12 +1,12 @@
 //! A feature of the app: the Starter's Appearance and About.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod build;
 mod model;
 mod msg;
 mod page;
@@ -38,14 +38,15 @@ pub enum Page {
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
+/// Where the Appearance page's scroll stands.
+pub(crate) const APPEARANCE_SCROLL: Anchor = Anchor {
+    scope: "starter_appearance.Appearance",
+    n: 0,
+};
+/// Where About's scroll stands.
+pub(crate) const ABOUT_SCROLL: Anchor = Anchor {
+    scope: "starter_appearance.About",
+    n: 1,
+};
 /// Each page and sheet (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[
-    Anchor {
-        scope: "starter_appearance.Appearance",
-        n: 0,
-    },
-    Anchor {
-        scope: "starter_appearance.About",
-        n: 1,
-    },
-];
+pub const ANCHORS: &[Anchor] = &[APPEARANCE_SCROLL, ABOUT_SCROLL];

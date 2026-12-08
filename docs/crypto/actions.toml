@@ -6593,6 +6593,7 @@ screens = [
   "faraday-public-files",
   "faraday-seed-checks",
   "faraday-seeds",
+  "faraday-print-templates",
   "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
