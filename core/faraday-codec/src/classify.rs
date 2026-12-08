@@ -363,6 +363,9 @@ mod tests {
 
     const XPUB: &str = "xpub6CUGRUonZSQ4TWtTMmzXdrXDtypWKiKrhko4egpiMZbpiaQL2jkwSB1icqYh2cfDfVxdx4df189oLKnC5fSwqPfgyP3hooxujYzAu3fDVmz";
 
+    /// Invariant: A word of a Latin-script list in capitals, or with its accents as one code point each, is found at its place on the published list.
+    /// Regression: Words are looked up as written, so a capitalised or precomposed word from a code or file is not found.
+    /// Owner: domain
     /// A word from a QR or a file, in capitals or with its accents as one
     /// code point each, is found at its place on the published list,
     /// wherever on the list it is.
@@ -411,6 +414,9 @@ mod tests {
         assert_eq!(word_index(Language::Spanish, "ábac0"), None);
     }
 
+    /// Invariant: Each kind of scanned payload, from a SeedQR and a PSBT to a UR part and an address in either case, is classified as its kind.
+    /// Regression: A change to one kind's test reorders the classifier, so a payload of another kind is routed where it does not belong.
+    /// Owner: domain
     #[test]
     #[expect(
         clippy::cognitive_complexity,
@@ -596,6 +602,9 @@ mod tests {
         "07746573742049441400000a4f52a1936c3e3271209e9d64bfb7766f5d5d8a4f908e86e738344c025d8fed54";
     const KRUX_GRIND: &str = "08613165366337653405000001e3c3b2a72967a5711e54d8734bf1fdd02ddc80";
 
+    /// Invariant: A Krux-encrypted code is named an encrypted envelope in each of its published forms.
+    /// Regression: The envelope reader knows one Krux mode only, so a code in another mode is taken for plain text.
+    /// Owner: domain
     #[test]
     fn a_krux_encrypted_code_is_kef_in_every_form() {
         use crate::kef::{Form, encode};
@@ -617,6 +626,9 @@ mod tests {
         }
     }
 
+    /// Invariant: 16 or 32 raw bytes stay a CompactSeedQR even when they also parse as an encrypted envelope.
+    /// Regression: The envelope check runs before the CompactSeedQR check, so a seed's entropy is taken for a Krux envelope.
+    /// Owner: domain
     #[test]
     fn raw_16_and_32_bytes_stay_a_compact_seedqr_even_when_they_parse_as_kef() {
         // Version 5 with an 8-byte id and a payload that fills 32 bytes.
@@ -644,6 +656,9 @@ mod tests {
         assert!(found > 0, "no sample parsed as KEF, so nothing was checked");
     }
 
+    /// Invariant: A code that is not a whole encrypted envelope is not named one.
+    /// Regression: Any code whose first bytes look like an envelope's header is named one, whatever follows.
+    /// Owner: domain
     #[test]
     fn a_code_that_is_not_an_envelope_is_not_kef() {
         use crate::kef::{Form, encode};
@@ -663,6 +678,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The published codex32 vectors are never named encrypted envelopes.
+    /// Regression: The envelope check accepts text of another kind that happens to fit its header.
+    /// Owner: domain
     #[test]
     fn other_kinds_vectors_are_not_taken_as_kef() {
         let v = include_str!("../../../tools/vectors/bip93/vectors.json");
@@ -682,6 +700,9 @@ mod tests {
         }
     }
 
+    /// Invariant: 16 or 32 bytes that no text kind takes are a CompactSeedQR even when they are valid text, and a setup code is not.
+    /// Regression: Any bytes that read as text are classified as text first, so a seed whose entropy is ASCII is read as text (main ee639a4da).
+    /// Owner: domain
     // Entropy bytes that happen to be ASCII text are still a
     // CompactSeedQR, as SeedSigner and Krux read them; text that is
     // a setup code is not.
@@ -698,6 +719,9 @@ mod tests {
         assert!(!is_compact_seedqr(b"otpauth://totp/a?secret=ABCDEFGH"));
     }
 
+    /// Invariant: A PSBT, or text that a text kind takes, of 16 or 32 bytes is not named a CompactSeedQR.
+    /// Regression: The length check runs before the text kinds, so a short PSBT or entries text is taken for a seed.
+    /// Owner: domain
     #[test]
     fn psbt_and_entries_text_of_16_or_32_bytes_is_not_a_seed() {
         let b64 = b"cHNidP8BAHECAAAAAQAAAAAAAAAAAAAA";
@@ -714,6 +738,9 @@ mod tests {
         assert!(!is_compact_seedqr(nbsp));
     }
 
+    /// Invariant: A value that is text only once Unicode whitespace is trimmed is classified as the seed parsers read it, with only ASCII whitespace trimmed at its edges.
+    /// Regression: The classifier trims Unicode whitespace where the seed parsers trim only ASCII, so one scanner calls a code text and another a seed (main f5d745135).
+    /// Owner: domain
     #[test]
     fn a_value_that_is_text_only_inside_non_ascii_whitespace_is_classified_one_way() {
         // An address between no-break spaces (U+00A0, 2 bytes each): a

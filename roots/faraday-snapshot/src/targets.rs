@@ -1,6 +1,6 @@
 //! The touch-target walk (07 §5.2): every press target a frame offers is at least the Material 3
 //! floor square (48 dp, 44 dp on the compact and short layout, at the density the display is laid out at, F342),
-//! unless its control is cut by its own clip or its message kind is an exception named here; the
+//! unless its control is cut by its own clip or a surface over it, or its message kind is an exception named here; the
 //! counts under the floor are held to `tools/touch-targets.counts`, which only falls.
 
 use std::collections::BTreeMap;

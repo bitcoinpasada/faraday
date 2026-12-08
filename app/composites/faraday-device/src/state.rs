@@ -52,6 +52,10 @@ pub struct State {
     /// The typing goes to the one search's field.
     #[lock(public)]
     pub(crate) find_focused: bool,
+    /// The page shown is the backup flow (told by the frame's owner as the page changes): a
+    /// stick arriving then does not take the person to Files.
+    #[lock(public)]
+    pub(crate) backup_flow_shown: bool,
 }
 
 impl State {
@@ -80,6 +84,7 @@ impl State {
             waiting: crate::asked::Waiting::default(),
             find: crate::find::Find::new(),
             find_focused: false,
+            backup_flow_shown: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -88,6 +93,36 @@ impl State {
             .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out))
             .and(signing_fx.lift(Msg::Signing, crate::update::signing_out));
         (state, effects)
+    }
+
+    /// The guide's state: whether it stands, and what its keys do.
+    #[must_use]
+    pub fn guide(&self) -> &faraday_guide_sheet::State {
+        &self.guide
+    }
+
+    /// The guide's section of the step the page stands at, where its flow has one for it
+    /// (`faraday_kernel::StepFlow::guide_part`).
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::Wallets(p) => self.wallets.guide_part(p),
+            _ => None,
+        }
+    }
+
+    /// Whether the page on show keeps the supporting pane's place for its own, so that the guide
+    /// is the sheet there (`docs/LAYOUT.md` section 6): the backup flow's board, and the dice
+    /// column of Make codex32 shares.
+    #[must_use]
+    pub fn keeps_pane(&self, page: crate::Page) -> bool {
+        match page {
+            crate::Page::Wallets(
+                faraday_wallets_area::Page::Backup | faraday_wallets_area::Page::BackupFlow,
+            ) => true,
+            crate::Page::Keys(_) => self.keys.codex_shares().keeps_pane(),
+            _ => false,
+        }
     }
 
     /// The device check's and the held-back inputs' state.
@@ -100,6 +135,12 @@ impl State {
     #[must_use]
     pub fn keys(&self) -> &faraday_keys_area::State {
         &self.keys
+    }
+
+    /// Tell the composite which page is shown, so a stick's visit is not taken over the backup
+    /// flow.
+    pub fn set_shown(&mut self, page: &crate::Page) {
+        self.backup_flow_shown = page.takes_stick();
     }
 
     /// The Secret out sheet's state.
