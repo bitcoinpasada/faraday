@@ -1,0 +1,6 @@
+{
+  "faraday-bip": 18, "faraday-codec": 2, "faraday-codex-shares": 1, "faraday-core-wallet": 1, "faraday-crypto": 1,
+  "faraday-disk": 1, "faraday-entropy": 11, "faraday-handwriting": 1, "faraday-key-making": 2, "faraday-paper": 1,
+  "faraday-psbt": 1, "faraday-stick-adapter": 1, "faraday-text": 2, "faraday-word-grid": 1,
+  "notes": {"faraday-crypto": "`Pinned` keeps its own `Drop`: it wipes, then unlocks and frees its pages, which no derive can say."}
+}

@@ -123,13 +123,14 @@ and the input grab) are `faraday-v4l2`'s `wait_vblank` and `grab_input`, as in `
 ### 2.1 The domain crates
 
 Every crate here is `layer = "domain"`, in `core/`, copied from `main` at `d89dde5de` with its
-own tests (D3). Edges are to workspace crates; `main`'s edges are kept but for those struck in the
+own tests (D3), but for `faraday-crypto-derive`, new on `next`. Edges are to workspace crates; `main`'s edges are kept but for those struck in the
 last column.
 
 | Crate | From `main` | Metadata | Normal edges on `next` | Dev edges | Cut or changed |
 |---|---|---|---|---|---|
 | `faraday-text` | `core/` | `no_std` | none | none | gains `secret::{SecretText, ROOM}` |
-| `faraday-crypto` | `core/` | `no_std` | text | itself, with `unchecked` (its own tests mint with `Compute::unchecked`) | `work::{Hooks, Compute::new(Hooks)}` (05 §5.2) |
+| `faraday-crypto` | `core/` | `no_std` | text, crypto-derive | itself, with `unchecked` (its own tests mint with `Compute::unchecked`) | `work::{Hooks, Compute::new(Hooks)}` (05 §5.2); gains `Wipe` and `Duplicate`, the one way a secret type wipes (01 §8, K-4) |
+| `faraday-crypto-derive` | new, `core/faraday-crypto-derive/` | proc-macro | none | none | new: `#[derive(Wipe)]`, which faraday-crypto re-exports (01 §8, K-4) |
 | `faraday-bip` | `core/` | `no_std` | crypto, text | crypto | |
 | `faraday-psbt` | `core/` | `no_std` | bip, crypto, text | crypto | |
 | `faraday-codec` | `core/` | `no_std` (without `decode`) | bip, crypto, text | crypto | gains `otpauth::is_otpauth`, and `pieces`: the one model of a description arriving in pieces (`docs/WALLETS.md` §2), over every form of §3.2 (a share, key lines, a BSMS signer record, a Coldcard key export, a whole description read by `faraday-intake`; a UR arrives as the text `faraday-qr` decodes it to) |

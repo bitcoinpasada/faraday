@@ -587,6 +587,43 @@ class Camera(Base):
         self.assertEqual(self.found("STICK", alone, role="feature")[0], [])
 
 
+class Wipe(Base):
+    def wipe(self, files, ceiling=None):
+        ws = Workspace([dom("faraday-x", files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.WIPE_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "WIPE"], ll.run.notes
+
+    def test_hand_wipe_ratchet(self):
+        """Invariant: A hand-written `impl Drop` that zeroizes counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A new secret type wrote its own wipe by hand, which can forget a field or the `Drop`, while its crate's count stood still.
+        Owner: tool"""
+        src = {"src/lib.rs": "pub struct K([u8; 32]);\nimpl<T: Zeroize> Drop for K {\n    fn drop(&mut self) { self.0.zeroize(); }\n}\n"}
+        items, _ = self.wipe(src, {"faraday-x": 0})
+        self.assertTrue(items)
+        self.assertIn("src/lib.rs:2", items[0][1])
+        self.assertTrue(self.wipe(src)[0])
+        self.assertEqual(self.wipe(src, {"faraday-x": 1})[0], [])
+        items, notes = self.wipe(src, {"faraday-x": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_only_a_drop_that_zeroizes_counts(self):
+        """Invariant: A `Drop` that does not zeroize, a `Zeroize` impl without a `Drop`, the derive and a test module's `Drop` are not hand wipes.
+        Regression: The count took every `Drop` (a file closed, a lock released) or the derive's users, so it could not fall to what is left to move.
+        Owner: tool"""
+        src = {"src/lib.rs": (
+            "pub struct F(u8);\nimpl Drop for F { fn drop(&mut self) { close(self.0); } }\n"
+            "pub struct Z(u8);\nimpl Zeroize for Z { fn zeroize(&mut self) { self.0.zeroize(); } }\n"
+            "#[derive(Wipe)]\npub struct W([u8; 32]);\n"
+            "#[cfg(test)]\nmod tests {\n    struct T(u8);\n    impl Drop for T { fn drop(&mut self) { self.0.zeroize(); } }\n}\n"
+        )}
+        self.assertEqual(self.wipe(src, {"faraday-x": 0}), ([], []))
+
+
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
     # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and

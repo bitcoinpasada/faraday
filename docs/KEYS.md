@@ -426,10 +426,21 @@ impl Keys {
 
 How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. What holds it now:
 
+- **A secret type wipes through the one derive.** `#[derive(Wipe)]`
+  (faraday-crypto, from `faraday-crypto-derive`) writes the type's `Zeroize`
+  over every field (a field that cannot be wiped does not compile), the
+  `Drop` that calls it, the `ZeroizeOnDrop` marker and a `Debug` that prints
+  the type's name alone; `#[wipe(duplicate)]` adds `duplicate`, a copy that
+  wipes as the first does, field by field through `faraday_crypto::Duplicate`.
+  It is the one way: a type does not write the trio by hand. `lint-layers`
+  rule WIPE counts each hand-written `impl Drop` that zeroizes, per crate,
+  against `tools/lint-layers-wipe.json` (counts only fall); the crates that
+  still write it move onto the derive crate by crate. `Pinned` keeps its own
+  `Drop`, which also unlocks and frees its pages.
 - **A secret type derives no `Clone`, `PartialEq` or `Debug` and has no
   `Display`.** A copy is a function of the type (`duplicate`), a comparison
   one that does not branch on the bytes, a `Debug` one that prints a
-  redaction. costs-lint's secret-types check finds a secret type by what it
+  redaction (the derive's). costs-lint's secret-types check finds a secret type by what it
   holds, and rule 3 holds a file that uses one; `clippy.toml` in the
   secret-holding `core/` crates refuses `clone`, `to_string` and `to_owned`
   where a file turns it on (SECRET-LEAKS §6).
