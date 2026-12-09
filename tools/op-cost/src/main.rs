@@ -52,7 +52,7 @@ const ABANDON: &str =
 const PSBT: &str = include_str!("psbt.txt");
 
 /// The operations, by name.
-const OPERATIONS: [(&str, fn()); 11] = [
+const OPERATIONS: [(&str, fn()); 15] = [
     ("mnemonic-parse-24", mnemonic_parse),
     ("mnemonic-to-seed", mnemonic_to_seed),
     ("seed-xor-combine", seed_xor_combine),
@@ -64,6 +64,10 @@ const OPERATIONS: [(&str, fn()); 11] = [
     ("draw-cards-banded-1366x768", draw_cards_banded),
     ("fade-step-1920x1080", fade_step_1920),
     ("fade-step-3840x2160", fade_step_3840),
+    ("frame-page-480x640", || frame_page(480, 640, 286)),
+    ("frame-page-1920x1080", || frame_page(1920, 1080, 160)),
+    ("frame-page-1892x2079", || frame_page(1892, 2079, 240)),
+    ("frame-page-3840x2160", || frame_page(3840, 2160, 240)),
 ];
 
 /// A sentence of plain English, repeated to about 1 MiB: what a note on a
@@ -274,6 +278,47 @@ fn fade_steps(width: u16, height: u16) {
     for i in 0..FRAMES {
         let t = i as f32 / FRAMES as f32;
         c.show_kept_between((whole, &rows), (&before, &drawn), surface, Kept::Blend(t));
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+/// Whole frames of a page that fills the display at its density, as the runtime draws one on
+/// the canvas it keeps: begun again, cleared to the surface, rows of raised cards across the
+/// page, and the rows of the page's region that scrolls taken for the next frame to move.
+fn frame_page(width: u16, height: u16, dpi: u16) {
+    let scale = Scale::new(dpi);
+    let f = scale.factor();
+    let px = |dp: f32| (dp * f).round() as i32;
+    let mut c = Canvas::part(width, height, scale);
+    let surface = Color::rgb(250, 246, 242);
+    let card = Color::rgb(255, 255, 255);
+    let ink = Color::rgb(30, 28, 26);
+    let page = Rect::new(0, px(64.0), i32::from(width), i32::from(height) - px(64.0));
+    let (w, h, gap) = (px(160.0), px(96.0), px(16.0));
+    for _ in 0..3 {
+        c.begin_again();
+        c.clear(surface);
+        let mut y = page.y + gap;
+        while y + h <= page.bottom() {
+            let mut x = gap;
+            while x + w <= page.right() {
+                let r = Rect::new(x, y, w, h);
+                c.elevation(r, 12.0 * f, 1, f);
+                c.fill_rounded_rect(r, 12.0 * f, card);
+                c.text(
+                    r.x + gap,
+                    r.y + gap,
+                    "Savings wallet",
+                    Font::semibold(16.0 * f),
+                    ink,
+                );
+                x += w + gap;
+            }
+            y += h + gap;
+        }
+        let mut rows = Vec::new();
+        c.copy_region(page, &mut rows);
+        black_box(&rows);
     }
     black_box(c.pixels().rgba[0]);
 }

@@ -81,6 +81,7 @@ mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
 mod rotation_turns;
+mod rows_kept;
 mod seed_compare;
 mod signer_check;
 mod silent;

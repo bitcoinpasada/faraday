@@ -791,7 +791,8 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
   before drew, and only when nothing but a region's motion asked for this frame; a region that
   opts in (`Region::moves`) and was drawn in the same view puts them back moved, paints the strip
   the move uncovered, sees its whole view for hits, and gives the rows it took (`MadeRows`, in
-  `FrameOut::rows`) to be kept again (K16).
+  `FrameOut::rows`) to be kept again (K16); a region whose content fits its view takes none, since
+  no step can move them (`docs/DRAW-COST.md` §3).
   The frame says what it moved to the shell: `FrameOut::slid` gives each moved region's view and
   rows, the runtime hands the biggest as `port::Frame::moved` (composed over frames the shell did
   not take, none after a whole one), and a frame only motion asked for draws nothing hovered, so a
@@ -1007,8 +1008,8 @@ no text of a planted secret is drawn and no kept image of a frame that showed on
   no hook in the kit (01 R4, 07 TS15). By V19 only a step fade's source may have the flag set,
   and none is left at the frame after its fade out, a lock, a hide or a page left; the check holds
   V19. Built: the frost under a sheet is made once when it opens and kept in the runtime
-  (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a page with
-  no sheet and no secret, and none outlives a lock, a hide or the page.
+  (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a region that
+  scrolls on a page with no sheet and no secret, and none outlives a lock, a hide or the page.
 
 ## 12. The UI kit by atomic level
 

@@ -455,8 +455,8 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    frame of a root whose `BANDS_ON_ARM` is set (the device app) is recorded as a call list and
    painted in those bands on an ARM target with more than one core (the Pi; `bands::records`,
    `Canvas::record_calls`), as main did; elsewhere it is painted as the calls are made, which
-   measured faster on a PC before the frame was made cheaper and is to be measured again
-   (`docs/DRAW-COST.md` §6). A region's rows a frame keeps are taken into the room the rows
+   measured faster on a PC, again after the frame was made cheaper
+   (`docs/DRAW-COST.md` §6, §10). A region's rows a frame keeps are taken into the room the rows
    before them were kept in (`Ui::set_spare_rows`), so a frame at rest allocates and wipes none. Threads kept from frame to frame would save
    their start but write borrowed rows, which needs `unsafe` or a new dependency.
 5. Each `Fx::View` order waiting (§3) whose anchor this frame drew moves the motion store: a

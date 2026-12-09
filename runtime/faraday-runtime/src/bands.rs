@@ -7,8 +7,8 @@
 //! (`std::thread::scope`, since a band borrows the frame's rows). A frame of a product that asks
 //! for it ([`crate::Root::BANDS_ON_ARM`], the device app) is recorded as a call list and painted
 //! in bands the same way on an ARM target (the Pi); elsewhere it is painted as it is drawn, as
-//! measured on a PC before the frame was made cheaper, to be measured again
-//! (`docs/DRAW-COST.md` §6). A band panicking is the frame panicking: every band is joined
+//! measured faster on a PC, again after the frame was made cheaper
+//! (`docs/DRAW-COST.md` §6, §10). A band panicking is the frame panicking: every band is joined
 //! first, then the panic goes on.
 
 use faraday_draw::canvas::{Band, RowBand};
