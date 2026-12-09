@@ -306,7 +306,7 @@ Read this table, then only the decision you need.
 | [F293](decisions/F293.md) | A plan whose SLIP-39 set is not its key's keeps that set's placed shares as kept old shares | 2026-11-19 | Active | backup |
 | [F294](decisions/F294.md) | The QR vault is removed from Faraday; a code or file made as one is refused as an unknown code | 2026-11-19 | Active | security |
 | [F295](decisions/F295.md) | No Cryptography button on the top app bar: the Guide's tab is the way in | 2026-11-19 | Active | screens |
-| [F296](decisions/F296.md) | One flow container: one step at a time, at one place, with Your choices beside it | 2026-11-19 | Active | design |
+| [F296](decisions/F296.md) | One flow container: one step at a time, at one place, with Your choices beside it | 2026-11-19 | Amended by F351 | design |
 | [F297](decisions/F297.md) | The Windows programs link with lld and delay-load uxtheme and dwmapi from System32 | 2026-11-20 | Active | starter |
 | [F298](decisions/F298.md) | One menu page container: Home, Tools, Check, Wallets start and Settings in one feed | 2026-11-20 | Amended by F350 | design |
 | [F299](decisions/F299.md) | One registry of the forms a key comes in: every list of forms reads it | 2026-11-20 | Active | keys |
@@ -326,14 +326,14 @@ Read this table, then only the decision you need.
 | [F313](decisions/F313.md) | Home's page stays still and only its box scrolls; the rail's Home has no place tiles | 2026-11-21 | Active | design |
 | [F314](decisions/F314.md) | Home's top row: the search bar and three tonal buttons on one 48 dp row, the box at its width | 2026-11-21 | Active | design |
 | [F315](decisions/F315.md) | Home's "This session" card has two columns on wide windows and is raised at the Scan button's level | 2026-11-21 | Active | design |
-| [F316](decisions/F316.md) | This session is Faraday's hub: one pane of what is loaded, in a few forms, its place set by the page | 2026-11-21 | Amended by F350 | design |
+| [F316](decisions/F316.md) | This session is Faraday's hub: one pane of what is loaded, in a few forms, its place set by the page | 2026-11-21 | Amended by F350, F351 | design |
 | [F317](decisions/F317.md) | Menu pages: each section is one flat card holding a list, several to a row on wide windows | 2026-11-21 | Active | design |
 | [F318](decisions/F318.md) | Motion: two settings, a style (Smooth motion, Crossfade, Off) and a speed (600 ms by default), that never change on their own; the session pane glides, the rest fades through | 2026-11-21 | Amended by F350 | design |
-| [F319](decisions/F319.md) | Your choices stands at the left in every flow; in a flow begun beside the session pane it is the pane's side | 2026-11-21 | Active | design |
-| [F320](decisions/F320.md) | Every flow that produces something ends with one take-away: QRs and ticked files, one Write to stick | 2026-11-21 | Active | design |
+| [F319](decisions/F319.md) | Your choices stands at the left in every flow; in a flow begun beside the session pane it is the pane's side | 2026-11-21 | Amended by F351 | design |
+| [F320](decisions/F320.md) | Every flow that produces something ends with one take-away: QRs and ticked files, one Write to stick | 2026-11-21 | Amended by F351 | design |
 | [F322](decisions/F322.md) | Every page is made of panes: what a page may draw | 2026-11-22 | Amended by F350 | design |
 | [F323](decisions/F323.md) | Home's card shows everything in the session, in groups; its box scrolls when too short | 2026-11-22 | Active | design |
-| [F324](decisions/F324.md) | A flow's pair is one card with an inset divider | 2026-11-22 | Amended by F350 | design |
+| [F324](decisions/F324.md) | A flow's pair is one card with an inset divider | 2026-11-22 | Amended by F350, F351 | design |
 | [F325](decisions/F325.md) | Work kept out of the app may also be held by a build switch that only Faraday Demo's dev build turns on | 2026-11-23 | Active | standards |
 | [F326](decisions/F326.md) | Faraday Demo has a dev build, and only it carries the handwriting reader and ACE | 2026-11-23 | Active | release |
 | [F327](decisions/F327.md) | ACE's implementation and test app live in Faraday, its specification and vectors in their own repository; ACE is offered in Faraday only in Faraday Demo's dev build | 2026-11-23 | Active | standards |
@@ -356,3 +356,4 @@ Read this table, then only the decision you need.
 | [F345](decisions/F345.md) | The structure is held by the layers: no field count, no list of files with an impl Faraday, no code map | 2026-12-07 | Active | repository |
 | [F346](decisions/F346.md) | The new-vault flow's container buttons are held under the touch floor until the flow container's own fix | 2026-12-08 | Active | design |
 | [F350](decisions/F350.md) | Two full-height panes, fixed in place, content centred and still: the three looks go, and between pages the screen only fades | 2026-12-09 | Active | design |
+| [F351](decisions/F351.md) | A flow keeps one Your choices from its first step to its end and asks one thing at a time: a pick stands inside Your choices, and a flow inside a flow is more steps of the same flow | 2026-12-09 | Active | design |

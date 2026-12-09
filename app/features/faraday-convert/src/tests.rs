@@ -1004,7 +1004,7 @@ mod aezeed {
         reason = "A35: the session owner builds this job; the test holds the source it would hold, to convert from it"
     )]
     pub(super) fn held_keys() -> Keys {
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         let mut idx = [0u16; 24];
         for (slot, w) in idx.iter_mut().zip(LND.split_whitespace()) {
             *slot = faraday_bip::bip39::Language::English
@@ -1847,7 +1847,7 @@ mod vault_key {
     }
 
     fn about() -> Fingerprint {
-        let mut keys = faraday_keys::Keys::on(Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(Network::Mainnet, true);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
     }

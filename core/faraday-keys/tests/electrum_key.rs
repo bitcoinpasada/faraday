@@ -58,7 +58,7 @@ fn an_electrum_seed_loads_as_electrums_wallet_key() {
             "standard" => SeedType::Standard,
             _ => SeedType::Segwit,
         };
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let fp = keys.add_electrum(&c, words, extension, "").unwrap();
         assert_eq!(
             fp,
@@ -82,7 +82,7 @@ fn an_electrum_seed_loads_as_electrums_wallet_key() {
 #[test]
 fn a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let two_fa = "science dawn member doll dutch real can brick knife deny drive list";
     let bip39 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let segwit = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
@@ -116,7 +116,7 @@ fn a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused() {
 fn a_copy_in_capitals_matches_and_another_extension_does_not() {
     let c = compute();
     let words = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_electrum(&c, words, "Électrum Pass", "").unwrap();
     let upper = words.to_uppercase();
     assert_eq!(

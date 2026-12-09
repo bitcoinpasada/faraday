@@ -104,7 +104,9 @@ pub(crate) struct Store {
 impl Store {
     pub(crate) fn new(network: Network) -> Store {
         Store {
-            keys: Keys::on(network),
+            // Told the self-test's answer at the session's start and before every message
+            // (`set_self_test`); until then it admits no key.
+            keys: Keys::on(network, false),
             slots: Vec::new(),
             next: 0,
             held: Vec::new(),

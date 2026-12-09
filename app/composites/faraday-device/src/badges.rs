@@ -84,7 +84,8 @@ impl State {
 
     /// Notes which sticks the person has visited: those listed while Files is shown, and the boot
     /// stick at its first look when it holds no file but the settings file (it gives nothing to
-    /// visit). A stick pulled is forgotten, so one put in again waits for its visit.
+    /// visit). Files shown with the boot import's list up is not a visit. A stick pulled is
+    /// forgotten, so one put in again waits for its visit.
     pub(crate) fn follow_sticks(&mut self, files_shown: bool, view: &View<'_>) {
         let listed = &view.facts.sticks.listed;
         self.sticks_seen
@@ -101,7 +102,16 @@ impl State {
                 }
             }
         }
-        if files_shown {
+        // The import's list stands in the place of the stick's card: that is not the visit (F328),
+        // and neither is the look at Files in which Later takes the list down on its way Home.
+        let list = self.files.import_up();
+        if !files_shown {
+            self.list_left = false;
+        } else if self.list_was_up && !list && self.files.import_waits() {
+            self.list_left = true;
+        }
+        self.list_was_up = list;
+        if files_shown && !list && !self.list_left {
             for s in listed {
                 if !self.sticks_seen.contains(&s.id) {
                     self.sticks_seen.push(s.id.clone());

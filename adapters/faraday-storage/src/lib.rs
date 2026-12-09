@@ -54,9 +54,13 @@ impl Storage {
     }
 
     fn over(sticks: Box<dyn Sticks>, keeping: Keeping) -> Self {
+        Self::with_worker(Worker::start(sticks), keeping)
+    }
+
+    fn with_worker(worker: Worker, keeping: Keeping) -> Self {
         Storage {
             keeping,
-            worker: Worker::start(sticks),
+            worker,
             ready: VecDeque::new(),
         }
     }
@@ -64,6 +68,13 @@ impl Storage {
     /// Lets the worker's thread wake the root's loop when it has an answer.
     pub fn wake_with(&mut self, waker: Arc<dyn Waker>) {
         self.worker.wake_with(waker);
+    }
+
+    /// Whether the app is clean (`Order::Clean`): only a clean app has a stick the grant has not
+    /// handed out yet kept from it, for the grant hands it over within a moment; one that is not
+    /// clean is told of every stick at once, to lock first.
+    pub fn clean(&self, on: bool) {
+        self.worker.clean(on);
     }
 
     /// What the previous process kept for this one (02 §4.2): moved out once, the files read
@@ -80,6 +91,11 @@ pub trait Sticks: Send {
     /// The sticks the last listing found unusable: the id, and whether the reason is that the
     /// stick is read-only (else it is not FAT).
     fn problems(&mut self) -> Vec<(StickId, bool)> {
+        Vec::new()
+    }
+    /// The sticks the last listing found in but not handed out yet, by id: nothing on them can
+    /// be read until the grant hands them over, so they are listed with no files.
+    fn waiting(&mut self) -> Vec<StickId> {
         Vec::new()
     }
     /// Reads a file.
@@ -280,6 +296,149 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         panic!("no listing");
+    }
+
+    /// A stick that the grant hands out at its fourth look: before it, the stick is in and holds
+    /// nothing readable.
+    struct Late {
+        looks: usize,
+    }
+
+    impl Late {
+        fn handed(&self) -> bool {
+            self.looks > 3
+        }
+    }
+
+    impl Sticks for Late {
+        fn list(&mut self) -> Vec<StickInfo> {
+            self.looks += 1;
+            vec![StickInfo {
+                id: StickId(Text::of("boot")),
+                label: Text::of("BOOT"),
+                boot: true,
+                serial: None,
+                files: if self.handed() {
+                    vec![(Text::of("a.txt"), 3)]
+                } else {
+                    Vec::new()
+                },
+                vaults: Vec::new(),
+                make: StickMake::default(),
+            }]
+        }
+        fn waiting(&mut self) -> Vec<StickId> {
+            if self.handed() {
+                Vec::new()
+            } else {
+                vec![StickId(Text::of("boot"))]
+            }
+        }
+        fn read(&mut self, _: storage::Read) -> Result<Bytes, Failure> {
+            no()
+        }
+        fn read_codes(&mut self, _: storage::ReadCodes) -> Result<Codes, Failure> {
+            no()
+        }
+        fn write(&mut self, _: storage::Write) -> Result<Written, Failure> {
+            no()
+        }
+        fn wipe(&mut self, _: storage::Wipe) -> Result<Wiped, Failure> {
+            no()
+        }
+        fn space(&mut self, _: storage::Space) -> Result<Room, Failure> {
+            no()
+        }
+        fn zero_free(&mut self, _: storage::ZeroFree) -> Result<Zeroing, Failure> {
+            no()
+        }
+        fn make_empty(&mut self, _: storage::MakeEmpty) -> Result<(), Failure> {
+            no()
+        }
+        fn rename(&mut self, _: storage::Rename) -> Result<(), Unrenamed> {
+            Err(Unrenamed::Failed(Failure::Unsupported))
+        }
+        fn name(&mut self, _: storage::Name) -> Result<(), NameRefused> {
+            Err(NameRefused::Failed(Failure::Unsupported))
+        }
+        fn hash(&mut self, _: storage::Hash) -> Result<Sha256, Failure> {
+            no()
+        }
+        fn has(&self, stick: &StickId) -> bool {
+            stick.0.as_str() == "boot"
+        }
+    }
+
+    /// Every listing the app is told of, until the stick holds its file or `tries` run out.
+    fn told(storage: &mut Storage, tries: usize) -> Vec<Vec<StickInfo>> {
+        let mut all = Vec::new();
+        for _ in 0..tries {
+            while let Some(event) = storage.poll() {
+                if let Event::Sticks(event::SticksFact::Listed(list)) = event {
+                    let done = list.iter().any(|s| !s.files.is_empty());
+                    all.push(list);
+                    if done {
+                        return all;
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        all
+    }
+
+    fn late(hide: std::time::Duration) -> Storage {
+        let worker = Worker::start_with(
+            Box::new(Late { looks: 0 }),
+            hide,
+            std::time::Duration::from_millis(10),
+        );
+        Storage::with_worker(worker, Keeping::memory())
+    }
+
+    /// Invariant: a stick the grant has not handed out yet is not told to a clean app; the app's first listing of it already holds its files.
+    /// Regression: the stick was listed as it came, with nothing on it, so the app's first look at the boot stick saw an empty one and took it for a stick put in.
+    /// Owner: adapter
+    #[test]
+    fn a_stick_not_handed_out_yet_is_kept_from_a_clean_app_until_it_is() {
+        let mut s = late(std::time::Duration::from_secs(30));
+        let listings = told(&mut s, 1000);
+        assert!(
+            listings
+                .iter()
+                .all(|l| l.is_empty() || l.iter().all(|s| !s.files.is_empty())),
+            "an empty stick was told to the app: {listings:?}"
+        );
+        assert!(
+            listings
+                .last()
+                .is_some_and(|l| l.iter().any(|s| !s.files.is_empty())),
+            "the stick was never told once handed out"
+        );
+    }
+
+    /// Invariant: a stick not handed out yet is told at once to an app that is not clean, and to a clean one once the time it is kept for has passed.
+    /// Regression: a stick put in while a secret is held went unseen, so the lock that must come first did not.
+    /// Owner: adapter
+    #[test]
+    fn a_stick_not_handed_out_yet_is_told_to_an_app_that_is_not_clean() {
+        let mut s = late(std::time::Duration::from_secs(30));
+        s.clean(false);
+        let listings = told(&mut s, 1000);
+        assert!(
+            listings
+                .iter()
+                .any(|l| l.iter().any(|s| s.files.is_empty())),
+            "an app that is not clean was not told of the stick: {listings:?}"
+        );
+        let mut s = late(std::time::Duration::from_millis(0));
+        let listings = told(&mut s, 1000);
+        assert!(
+            listings
+                .first()
+                .is_some_and(|l| l.iter().any(|s| s.files.is_empty())),
+            "the stick stayed hidden past its time: {listings:?}"
+        );
     }
 
     /// Invariant: a keep is answered `Kept`, and what it kept is handed over once, whole and in its own order.

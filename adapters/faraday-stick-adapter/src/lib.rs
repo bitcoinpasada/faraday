@@ -61,7 +61,7 @@ use std::sync::{Arc, Mutex};
 
 use faraday_port::event::Key;
 use faraday_port::values::Orientation;
-use faraday_port::{Adapters, Ask, Effect, Event, Waker};
+use faraday_port::{Adapters, Ask, Effect, Event, Order, Waker};
 use faraday_storage::Storage;
 use faraday_text::Text;
 
@@ -226,6 +226,12 @@ impl Adapters for DeviceAdapters {
         match &effect {
             Effect::Ask(_, Ask::Storage(_) | Ask::Keep(_) | Ask::Forget | Ask::Memory) => {
                 self.storage.carry(effect);
+            }
+            // The marker is the stick's; the storage adapter keeps a stick not handed out yet from
+            // an app that is clean, and only from that one.
+            Effect::Order(Order::Clean(on)) => {
+                self.storage.clean(*on);
+                self.stick.carry(effect);
             }
             _ => self.stick.carry(effect),
         }

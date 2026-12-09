@@ -259,7 +259,10 @@ impl StepFlow for Flow {
 
 /// The check's store: the mode's network, and in Practice only the published samples.
 fn fresh_keys(view: &View<'_>) -> Keys {
-    let mut keys = Keys::on(view.mode.network);
+    let mut keys = Keys::on(
+        view.mode.network,
+        matches!(view.facts.selftest, SelfTest::Passed),
+    );
     if view.mode.practice {
         match view.mode.samples {
             None => keys.set_demo(&[], &[], &[]),

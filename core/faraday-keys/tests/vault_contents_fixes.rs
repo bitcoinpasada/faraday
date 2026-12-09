@@ -96,7 +96,7 @@ fn a_key_record_holds_a_key_only_under_the_keys_own_passphrase() {
         )
         .expect("kept");
 
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let plain = keys
         .add_words_with(&c, ABANDON, "", "", None)
         .expect("a key");
@@ -126,7 +126,7 @@ fn a_key_record_holds_a_key_only_under_the_keys_own_passphrase() {
 #[test]
 fn a_key_added_later_with_a_marked_keys_words_under_another_passphrase_is_marked() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let marked = keys
         .add_words_with(&c, ABANDON, "", "", None)
         .expect("a key");

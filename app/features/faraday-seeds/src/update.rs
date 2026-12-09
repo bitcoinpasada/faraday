@@ -7,7 +7,6 @@ use faraday_kernel::session::{
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, ScanFor, View,
 };
-use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_port::values::Medium;
@@ -64,7 +63,7 @@ impl Feature for Seeds {
                 }
                 Effects::none()
             }
-            Msg::Paused => paused(state, cx),
+            Msg::Paused => paused(state),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
             Msg::Added {
                 ticket,
@@ -150,17 +149,11 @@ fn network_of(view: &View<'_>) -> Network {
     view.mode.network
 }
 
-/// The key the words make with `passphrase`, in a store of its own: costs a PBKDF2 and an
-/// elliptic-curve multiplication.
-fn fingerprint_of(
-    c: &Compute,
-    network: Network,
-    words: &str,
-    passphrase: &str,
-) -> Option<Fingerprint> {
-    Keys::on(network)
-        .add_words_with(c, words, passphrase, "", None)
-        .ok()
+/// The fingerprint of the key the words make with `passphrase`, read as the session reads them,
+/// no key held for it: costs a PBKDF2 and an elliptic-curve multiplication. The key itself is
+/// loaded by the session's store, which refuses it before the self-test has passed.
+fn fingerprint_of(c: &Compute, words: &str, passphrase: &str) -> Option<Fingerprint> {
+    faraday_keys::identity::fingerprint_of_words(c, words, passphrase).ok()
 }
 
 /// What the key store refused, as a value the sheet words.
@@ -223,12 +216,11 @@ fn found(view: &View<'_>, wallet: faraday_kernel::WalletId, fp: Fingerprint) -> 
 /// typed words, which says what is wrong with them.
 fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let view = &cx.view;
-    let network = network_of(view);
     // A carried passphrase is for this read alone, seed or not.
     let carried = state.read_mut().carried.take();
     let fx = Effects::none();
     let plain = match &o.source {
-        Source::Words(w) => fingerprint_of(cx.compute, network, w.as_str(), ""),
+        Source::Words(w) => fingerprint_of(cx.compute, w.as_str(), ""),
         Source::Loaded(fp) => Some(*fp),
     };
     let plain_mode = o.wallet.is_none() && o.spend.is_none();
@@ -378,28 +370,26 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
-/// The job's input: the words read, the passphrase to hash them with and the network.
+/// The job's input: the words read and the passphrase to hash them with.
 struct Work {
     ticket: u32,
     step: Step,
     words: SecretText,
     passphrase: SecretText,
-    network: Network,
 }
 
 fn work(w: Work, c: &Compute) -> Msg {
     Msg::Worked {
         ticket: w.ticket,
         step: w.step,
-        fp: fingerprint_of(c, w.network, w.words.as_str(), w.passphrase.as_str()),
+        fp: fingerprint_of(c, w.words.as_str(), w.passphrase.as_str()),
     }
 }
 
 /// Starts the job for the words the camera read; the passphrase it hashes is kept on the sheet
 /// for the answer. A loaded key's words stay in the session: it works the key out in its own job
 /// (`WithPassphrase`, answering the fingerprint and adding nothing).
-fn start(state: &mut State, step: Step, passphrase: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let network = network_of(&cx.view);
+fn start(state: &mut State, step: Step, passphrase: SecretText) -> Effects<Msg, Out> {
     let ticket = state.read_mut().ticket();
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
@@ -435,7 +425,6 @@ fn start(state: &mut State, step: Step, passphrase: SecretText, cx: &Ctx<'_>) ->
             step,
             words,
             passphrase,
-            network,
         },
         work,
     ))
@@ -460,11 +449,11 @@ fn choose(state: &mut State, with_pass: bool, cx: &Ctx<'_>) -> Effects<Msg, Out>
     } else {
         SecretText::new()
     };
-    start(state, Step::Choose { with_pass }, passphrase, cx)
+    start(state, Step::Choose { with_pass }, passphrase)
 }
 
 /// Typing has paused: the key the two fields make is worked out once they match.
-fn paused(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn paused(state: &mut State) -> Effects<Msg, Out> {
     let Some(s) = state.read().sheet() else {
         return Effects::none();
     };
@@ -472,7 +461,7 @@ fn paused(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     let passphrase = s.pass.job_copy();
-    start(state, Step::With, passphrase, cx)
+    start(state, Step::With, passphrase)
 }
 
 fn worked(
