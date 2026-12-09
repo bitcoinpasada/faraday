@@ -119,7 +119,7 @@ bar in the same span.
   (F350, `docs/HUB-LAYOUT.md`), with no cap on a wide window. Its content
   stands in it by what it is: a reading column of at most `COLUMN_MAX`
   centred in the pane, or wide content (a grid of tiles, Settings' cards) centred on
-  the same line, its tiles of one fixed width and as many columns as fit
+  the same line, its grid by the tile rule below
   (`menu_page::page_span`). All the menu pages stand in the same pane, so a person
   moving between them sees it stay where it was.
 - Home's search stands in the top app bar on
@@ -196,9 +196,8 @@ wraps; a section with no label (Wallets start's ways in) has no heading. A
 card out of view is not drawn.
 
 The menu pane takes as many columns of `CATALOG_TILE_MIN` (360 dp) as fit with `MENU_GAP` between them (`menu_page::grid`), at least one, with no most on a wide
-window (F350; the cap of three and Settings' of two go); the tiles keep that width and the grid is centred
-on the pane's centre line. Where the pane holds only one column, the width of the tile is not decided (the
-tile stands as the one-column layouts' do). The one-column layouts take as many columns as fit of at least that width. Each card is as tall as its own
+window (F350; the cap of three and Settings' of two go); the tiles share the width of the pane's column equally, up to a most (`CATALOG_TILE_MAX`, to add: the values are the build's), and the grid is centred
+on the pane's centre line; at a menu pane of 568 dp it is one column. The one-column layouts take as many columns as fit of at least `CATALOG_TILE_MIN`. Each card is as tall as its own
 list. A run of tile sections divides into the columns in reading order
 where the columns come out shortest, then closest in height. The Pi's panel
 and the phone-size window take one column of the same cards.
@@ -413,7 +412,7 @@ template's), what the page puts above the search row, the row full width
   on one column, the compact window too, the keys stand over the content
   where the session holds more than one.
 
-Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS` and `CATALOG_TILE_MIN`, the one tile width; `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are F350's to remove with the cap and the stack.
+Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (to add); `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are F350's to remove with the cap and the stack.
 
 The template is a module of the kit's templates crate beside the step-flow
 template and the pane container: `kit/faraday-templates/src/menu_page.rs`,

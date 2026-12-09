@@ -62,7 +62,7 @@ through Home's, Tools', Check's and Wallets' models). The session pane's glide i
 | Lightning (`faraday-lightning`) | `Session`: the session pane in a supporting role, filtered to the keys Lightning acts on | `Card` | `OneColumn` |
 | Check an address (`faraday-addresses`) | `Own`: the scanner's frame | `Card` | `OneColumn` |
 | Files (`faraday-files-area`, `faraday-stick-visit`) | `Session(Mode::Files)`: In Faraday (F290's list) in the session pane, drawn by the session pane container | `Card`: On the stick | `OneColumn`: primary tabs |
-| List and detail (`faraday-backups-list`) | `Own`: the list | `Detail` | `OneColumn` |
+| Backups (`faraday-backups-list`) | `Session(Mode::Page)` | `Card`: the list, a backup's detail replacing it (a fade), Back returning | `OneColumn`: list and detail |
 | Wallets and a wallet's page (`faraday-wallets`) | `Session(Mode::Wallets)`: Wallets' mode | `Card` | `OneColumn` |
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | `PaneAtRight`, asking only `pane_beside_work`: the flow template gives a full-width step's content that pane (`Ui::set_pane_beside`) and the board's list stands in it, under the places where none is given |
@@ -103,11 +103,11 @@ with no setting: the one shape is F350's. The room is the window less the naviga
   one rule that replaces the thresholds of 1536, 1600 and 1920 dp. With the 240 dp sidebar and the
   480 dp session pane the window is 240 + 24 + 480 + 24 + 560 + 24 + 400 + 24 = 1776 dp. Below it the ? opens the guide as a
   side sheet over the right of the menu pane (`guide_sheet_place`), `SUPPORT_PANE` wide and as
-  high as Guide's pane.
+  high as Guide's pane, Material's modal side sheet: a scrim over the rest, closed by the scrim, Escape, its close button and the ? again.
 - `Panes::column(menu)`, `Panes::wide(menu)`: where content stands in the menu pane. Reading content
   is one column of `COLUMN_MAX` centred in the pane (the pane less `MARGIN_WIDE` at each side where it
   is narrower); wide content takes the pane less `MARGIN_WIDE` at each side, centred on the same
-  line, its tiles of one fixed width and as many columns as fit (§3, "Where content stands").
+  line, its grid by the tile rule (§3, "Where content stands").
 - `at_edge(room)`: a wide flow's place: the card from `MARGIN_WIDE` to the pane at the right edge,
   the work width between them (a full-width step's: the joined card's width).
 - `pane_beside_work(area_w)`: the pane's width at the right of content that fills the menu pane (a
@@ -139,7 +139,7 @@ names (spec 04 §7.3), in place of `main`'s memo written while drawing (spec 04 
   room and Guide's pane alone, never from the page.
 - **Where the pair stands.** From the window width where the menu pane keeps `FLOW_CARD_MIN`: with
   the rail (80 dp) from 1112 dp (80 + 2 × `MARGIN_WIDE` + 400 + `SPACER` + 560) and with the sidebar (240 dp) from
-  1272 dp; below it `narrow` says: one column, as the rail's narrow windows, the phone-size window and the Pi's
+  1280 dp (the sidebar starts there, and needs 1272); below it `narrow` says: one column, as the rail's narrow windows, the phone-size window and the Pi's
   panel have it. The menu pane then is the room less the margins, the gap and the session
   pane: 568 dp at 1280, 654 at 1366, 824 at 1536, 1128 at 1920 and 1768 at 2560 (with the sidebar). A window
   resized across a threshold changes the page by a fade.
@@ -149,8 +149,7 @@ names (spec 04 §7.3), in place of `main`'s memo written while drawing (spec 04 
   loaded" among them, is centred vertically in its pane. Reading content is one column of at most
   `COLUMN_MAX`, centred horizontally in the menu pane, so every reading page, a flow's step among
   them, stands in the same place. Wide content (Settings' tiles, Tools' and Check's grid, tables,
-  worksheets) is centred on the same centre line and is wider; its tiles keep a fixed width
-  and the grid adds columns as the room allows. In the session pane the content fills the pane's width
+  worksheets) is centred on the same centre line and is wider; its grid takes as many columns of at least `CATALOG_TILE_MIN` as the pane's column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX` (to add; one column at 568 dp). In the session pane the content fills the pane's width
   with the same padding and the same top line on every page; what is loaded keeps its place, and a
   page's own part of it (Files' In Faraday) fades in in its own place.
 - **A flow's pair** is the same two places: Your choices at the session pane's place and width, the

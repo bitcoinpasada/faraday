@@ -342,7 +342,7 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
   Settings' tile at level 1, and the Check an address, Explore and Lightning
   node key pairs as
   that card, which scrolls with its page.
-- **Home:** level 1, neutral surface-container-low, Title L.
+- **Home:** level 1, neutral surface-container-low, Title L on the one-column layouts and Title M on the wide layout, where it is every page's pane (F350).
 - **Off Home, beside a page's tile:** the same family (fill, corners, row
   design), the heading Title M, the same level.
 - **In a flow:** the pane and the step card are one card with an inset
@@ -369,7 +369,7 @@ is one column.
 
 1. **Two full-height panes, in the same place on every page** (F350). Where
    the window holds the pair (the menu pane keeps at least `FLOW_CARD_MIN`,
-   560 dp: from 1112 dp with the rail and from 1272 dp with the sidebar,
+   560 dp: from 1112 dp with the rail and from 1280 dp with the sidebar (which starts there; below it the rail),
    `docs/LAYOUT.md` §2), the session pane stands at the left and the menu
    pane, the page's own, at its right, both from the first line under the top
    bar to `MARGIN_WIDE` above the window's foot, `MARGIN_WIDE` from each
@@ -389,8 +389,8 @@ is one column.
    edges and rounded corners stay still while it scrolls; only an empty state
    (DESIGN §4.14), "Nothing loaded" among them, is centred vertically.
    Wide content (Settings' tiles, Tools' and Check's grid, tables,
-   worksheets) is centred on the same centre line and is wider: its tiles keep
-   a fixed width and the grid adds columns as the room allows. In the session
+   worksheets) is centred on the same centre line and is wider: its grid takes
+   as many columns of at least `CATALOG_TILE_MIN` as the column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX`. In the session
    pane the content fills the pane's width with one padding and one top line;
    what is loaded keeps its place and a page's own part (Files' In Faraday)
    fades in in its own.
@@ -691,7 +691,7 @@ window never scrolls as a whole.
    pane's right edge moves left by the guide's width and the gap, its
    centred column with it, and the session pane stays: with the sidebar and
    the 480 dp session pane the window is 1776 dp, the one number the rule gives.
-   Below it the ? opens the guide as a side sheet over the right of the menu
+   Below it the ? opens the guide as a modal side sheet (a scrim; the scrim, Escape, the close button and the ? again close it) over the right of the menu
    pane (§6). The guide stays open across pages and flows, following to each
    page's or step's section; there is no pin. It has no pop-up and no strip
    at the window's foot. This replaces LAYOUT §6's and F310's forms.

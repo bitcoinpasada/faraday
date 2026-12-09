@@ -126,8 +126,8 @@ and the height give the navigation (`Faraday::nav`, LAYOUT §3):
 |---|---|---|
 | Menu | A compact window that is short (the Pi's 2.8" panel). | One column: Home is a menu with a button for each place, and every other page has the top app bar with its way back (§4.1). |
 | Navigation bar | A compact window that is not short. | One column under the top app bar, the 80 dp navigation bar at the foot with the five destinations, Check not among them (§4.1, F255); the ?, the power button and the ⋮ (Settings) in the top app bar; Home leads with the status strip. |
-| Navigation rail | A medium or expanded window, and a low one that is not compact and short (the 7-inch panel). | The 80 dp rail at the left with the shield mark at its top (no wordmark, F307), the six destinations (Check under Home, F255), Settings under a divider; one column at most `COLUMN_MAX` (720) wide, centred beside it, under the top app bar (§4.1); Home leads with the status strip. |
-| Expanded rail | A large or extra-large window that is not low. | The wide layout: the 240 dp expanded rail, its destinations Material's, beside a page that runs to the window's edge (LAYOUT §15), under the top app bar on every page, Home and the step flows included (§4.1). A sheet is centred over the page. The keyboard comes up only from its button. |
+| Navigation rail | A medium or expanded window, a large one under 1280 dp (the sidebar's start, F350), and a low one that is not compact and short (the 7-inch panel). | The 80 dp rail at the left with the shield mark at its top (no wordmark, F307), the six destinations (Check under Home, F255), Settings under a divider; one column at most `COLUMN_MAX` (720) wide, centred beside it, under the top app bar (§4.1); Home leads with the status strip. |
+| Expanded rail | A large window from 1280 dp, or an extra-large one, that is not low. | The wide layout: the 240 dp expanded rail, its destinations Material's, beside a page that runs to the window's edge (LAYOUT §15), under the top app bar on every page, Home and the step flows included (§4.1). A sheet is centred over the page. The keyboard comes up only from its button. |
 
 `Faraday::is_compact` is every navigation but the expanded rail: there
 a step flow is a page per step, a sheet is the window's width less a
@@ -152,12 +152,11 @@ What a page holds sets its width (F114, LAYOUT §14, §17):
   or the window's margin. It never stretches what it draws: it shows
   more of itself, or its cells larger up to a token maximum.
 - **The pair** (F350): where the window holds the session pane and a menu pane
-  of at least `FLOW_CARD_MIN` (1112 dp with the rail, 1272 dp with the sidebar),
+  of at least `FLOW_CARD_MIN` (1112 dp with the rail, 1280 dp with the sidebar, which starts there),
   every page is two full-height panes in fixed places, the session pane at the
   left (`SESSION_PANE` 400, `SESSION_PANE_XL` 480 from 1600 dp) and the page's
   menu pane taking the rest, the content centred in it, each scrolling on its own (LAYOUT §5).
-  **List and detail**: Backups shows its list in a `LIST_PANE` (360) pane and the one
-  chosen beside it; Wallets, Files and Vaults are the pair, and list and detail where the pair does not
+  Wallets, Files, Vaults and Backups are the pair (Backups: its list in the menu pane, a backup's detail replacing it, Back returning), and **list and detail** where the pair does not
   stand. Settings is a list of its sections on compact windows and every
   section on one page from medium up, in the menu pane, as many columns as fit.
 - **The supporting pane**, `SUPPORT_PANE` (400) at the right where the menu

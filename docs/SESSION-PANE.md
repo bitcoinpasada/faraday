@@ -101,8 +101,8 @@ On the wide layout the card is the session pane itself, in the place it has on e
 `docs/HUB-LAYOUT.md`): at the left, `SESSION_PANE` (400 dp) wide and from 1600 dp of window
 `SESSION_PANE_XL` (480 dp), from under the top bar to `MARGIN_WIDE` above the window's foot, resting at
 level 1 (`ELEVATION_SHEET`) on surface-container-low, with a thin outline at High contrast (F331 on
-`main`, everything raised rests at one level). Its heading is "This session" (Title Large,
-`HOME_CARD_HEAD`). The groups stand in one column; each group stands whole, its rows at one top
+`main`, everything raised rests at one level). Its heading is "This session" (Title Medium on the wide layout, like every page's pane, at the same top line, F350; Title Large,
+`HOME_CARD_HEAD`, on the one-column layouts). The groups stand in one column; each group stands whole, its rows at one top
 line and one padding, as on every page. On the one-column layouts the card is as wide as the page
 and the groups stand in as many columns as fit of at least `SESSION_COL_MIN` (336 dp), `SPACER`
 (24 dp) apart, the next group into the shortest column, `HOME_CARD_GAP` under the top bar's row (none where the search stands in the bar, `in_bar`),

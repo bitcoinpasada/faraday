@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). Not decided: how the four buttons stand in the menu pane (a column or fixed-width tiles). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). `guide_key` (`core/faraday-guide`) needs a place for the Tips page, which the build adds. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock, and
 the page a person comes back to between jobs. It answers what is loaded,
@@ -12,7 +12,7 @@ whether or not anything is loaded.
 Home is drawn by layout, not by one model:
 
 - **The wide layout** (the pair stands: the window holds the session pane and a menu pane of at
-  least 560 dp, 1112 dp with the rail and 1272 dp with the sidebar, `docs/LAYOUT.md` §2; F350):
+  least 560 dp, 1112 dp with the rail and 1280 dp with the sidebar, which starts there, `docs/LAYOUT.md` §2; F350):
   two full-height panes stand in the places every menu page has them. At the left is the
   session pane, `SESSION_PANE` (400 dp) wide and from 1600 dp `SESSION_PANE_XL` (480 dp): what is
   going on, the wallets and the keys (`docs/SESSION-PANE.md`), the lead its first item. At the
@@ -153,7 +153,7 @@ search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout t
 Its surface is neutral (surface-container-low) and at the same level as the session pane on every page, level 1 (F331), where on the one-column layouts it is raised at the Scan button's
 elevation (level 3), where Material's elevated card is level 1 (F315); orange
 stands only on what needs something. One heading stands inside the card at its
-top left, "This session" (Title Large, SemiBold; `home_box_heading`); three
+top left, "This session" (Title Large, SemiBold; `home_box_heading` on the one-column layouts; on the wide layout Title Medium at the top line every page's pane has, F350); three
 groups stand under small headings (Title Small), in this order, a group with
 no rows not drawn (F323):
 
@@ -230,7 +230,7 @@ layout has no box: §3's box of list rows is it.
 
 ## 5. The first actions and the search bar
 
-On the wide layout the first actions stand in Home's menu pane (F350 point 10), always, whether or not anything is loaded: **New wallet**, **Restore**, **Spend** and a fourth, **Tips**, which opens the guide at its Tips page (`docs/guide/tips.md`; an explanation belongs to the guide). They stood in the top bar as pills (F314, F323 point 4); the bar keeps the search alone, which fills what the page's name and the bar's actions leave (`screens/bar_search.rs`), and never scrolls. On the rail's windows (one column) the three stand in the page's row as before, as one **Start** button where the field leaves them no room, a down chevron after its label, which opens a menu of them under it; the row of F314 stays as it was there. On the phone-size window the three stand only while nothing is
+On the wide layout the first actions stand in Home's menu pane (F350 point 10) as a row of the same text pills the top bar had, at the top of the menu pane's centred column, wrapping to a second row where the column is too narrow for the four, always, whether or not anything is loaded: **New wallet**, **Restore**, **Spend** and a fourth, **Tips**, which opens the guide at its Tips page (`docs/guide/tips.md`; an explanation belongs to the guide). They stood in the top bar as pills (F314, F323 point 4); the bar keeps the search alone, which fills what the page's name and the bar's actions leave (`screens/bar_search.rs`), and never scrolls. On the rail's windows (one column) the three stand in the page's row as before, as one **Start** button where the field leaves them no room, a down chevron after its label, which opens a menu of them under it; the row of F314 stays as it was there. On the phone-size window the three stand only while nothing is
 loaded, under the search bar, as three like buttons with their full heading
 and no small line, always stacked: **Make a new wallet**, **Restore an
 existing wallet** and **Spend from a backup**. The Pi's menu has none.

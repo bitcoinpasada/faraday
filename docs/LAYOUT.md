@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the one pane shape (F350: two full-height panes in fixed places, the menu pane's content centred, Guide beside it or as a side sheet; §2, §5, §6, §14), and the guide's Tips page (`docs/guide/tips.md`). Not decided: how tiles stand in a menu pane that holds one column of them.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the one pane shape (F350: two full-height panes in fixed places, the menu pane's content centred, Guide beside it or as a side sheet; §2, §5, §6, §14), and the guide's Tips page (`docs/guide/tips.md`). `CATALOG_TILE_MAX` is a token to add, and §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -48,7 +48,7 @@ panes beside the navigation (§5): the session pane at the left,
 taking the rest of the room up to `MARGIN_WIDE` from the window's edge. The
 pair stands where the menu pane keeps at least `FLOW_CARD_MIN` (560 dp): from
 1112 dp of window with the 80 dp rail (80 + 2 × `MARGIN_WIDE` + 400 + `SPACER`
-+ 560) and from 1272 dp with the 240 dp sidebar. Below that the page is one column, as the
++ 560) and from 1280 dp with the 240 dp sidebar (which needs 1272 and starts at 1280: a window of 1200 to 1279 dp has the rail, a static breakpoint). Below that the page is one column, as the
 phone-size window's and the Pi's panel's are always. The Guide's pane stands
 beside the menu pane where the menu pane keeps 560 dp with it too: 1776 dp with
 the sidebar (240 + 24 + 480 + 24 + 560 + 24 + 400 + 24); below that the guide is
@@ -67,9 +67,9 @@ app. A stick is no destination: it is a card of Files (F235, F290).
 |---|---|---|
 | Compact, short (the Pi) | Home is the menu, a button for each place in the rail's order but for the top pair (Wallets, Check, Files, Vaults, Tools, then Guide and Settings); every other page has the 44-unit bar with its back chevron | on Home's menu; Lock and Power off at its foot |
 | Compact | the navigation bar at the foot, 80 dp: Home, Wallets, Files, Vaults, Tools; Check is reached from Home's Check tile, as Material 3 gives the bar three to five destinations (F255). The bar is not drawn on a step of the flow container (a flow, a tool or check drawn on it, the backup board) nor while a stick is written or a key made, and the page takes its room; the top app bar keeps its ⋮ menu, Lock and Power there, and a step is left by its Back. Every other page keeps the bar | the top app bar: the ? (Guide at the page's section), the power button (Lock, Restart, Power off), the ⋮ menu (Settings) |
-| Medium; Expanded | the navigation rail at the left, 80 dp: the shield mark at its top (no wordmark), the six destinations, Check under Home, then Settings under a divider | Settings on the rail; the guide is the top app bar's ?, which opens the page's section; the power button in the top app bar; the bar names the page and has no way back on a destination's top page (F307) |
+| Medium; Expanded; Large under 1280 dp | the navigation rail at the left, 80 dp: the shield mark at its top (no wordmark), the six destinations, Check under Home, then Settings under a divider | Settings on the rail; the guide is the top app bar's ?, which opens the page's section; the power button in the top app bar; the bar names the page and has no way back on a destination's top page (F307) |
 | Expanded and low (the 7-inch panel) | the rail, as above | on the rail |
-| Large; Extra-large | the expanded rail at the left, 240 dp: today's sidebar, its tabs drawn as Material's destinations (icon and label in a row, the current one on an accent pill), Check under Home, its sections under caption headings; nothing at its foot but the idle lock's pill while the lock is held | Settings on the expanded rail, no Guide (the bar's ? opens it, F307), no way back on a destination's top page; the power button in the top app bar |
+| Large from 1280 dp; Extra-large | the expanded rail at the left, 240 dp: today's sidebar, its tabs drawn as Material's destinations (icon and label in a row, the current one on an accent pill), Check under Home, its sections under caption headings; nothing at its foot but the idle lock's pill while the lock is held | Settings on the expanded rail, no Guide (the bar's ? opens it, F307), no way back on a destination's top page; the power button in the top app bar |
 
 **The power button** (owner, 2026-11-21; F304) stands in the top app bar's
 actions beside the ?, on every window that has the bar over its page (the
@@ -253,8 +253,7 @@ place. Content starts at one top line under the bar on every page; a longer
 page scrolls inside the pane while the pane's edges and rounded corners stay
 still; only an empty state is centred vertically (§14). Wide content
 (Settings' tiles, Tools' grid, tables, worksheets) is centred on the same
-centre line, wider; its tiles keep a fixed width and the grid adds columns as
-the room allows. In the session pane the content fills the pane's width, with
+centre line, wider; its grid takes as many columns of at least `CATALOG_TILE_MIN` as the pane's column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX` (one column at a menu pane of 568 dp). In the session pane the content fills the pane's width, with
 the same padding and the same top line on every page; what is loaded keeps its
 place, and a page's own part of it (Files' In Faraday) fades in in its own
 place.
@@ -269,14 +268,14 @@ with its step where the menu's content stood, and nothing moves.
 Wallets is a pair, never stacked: the session pane in Wallets' mode
 (`docs/WORKSPACE.md` §2) and at its right the tile of the wallets (Wallets
 start), replaced by the chosen wallet's page when one is opened, Back
-returning the tile. List and detail holds for Backups and, where the pair does
-not stand, for Wallets, Files and Vaults.
+returning the tile. Backups is the pair too: the session pane at the left, its list in the menu pane, a backup's detail replacing the list there (a fade) and Back returning the list. Where the pair does
+not stand, list and detail holds for Wallets, Files, Vaults and Backups.
 
 Material's canonical layouts, by what a screen shows:
 
 | Screen | One column (below the pair, §2) | Where the pair stands |
 |---|---|---|
-| Wallets, Files, Backups (a list, and the one chosen); Vaults | the list; choosing one opens its page | Wallets, Files and Vaults: **the pair**, the session pane (Files: In Faraday) at the left and the page in the menu pane (Vaults: the tile of vault files; Unlock keeps list and detail). Backups: **list and detail**, the list in a pane `LIST_PANE` (360 dp) wide, the chosen one's page beside it; nothing chosen shows the first |
+| Wallets, Files, Backups (a list, and the one chosen); Vaults | the list; choosing one opens its page | Wallets, Files and Vaults: **the pair**, the session pane (Files: In Faraday) at the left and the page in the menu pane (Vaults: the tile of vault files; Unlock keeps list and detail). Backups: **the pair**, its list in the menu pane and a backup's detail replacing the list there (a fade), Back returning it (F350) |
 | Settings | compact: the list of its sections, each opening as its own page; medium: every section on one page, one column | the pair: the session pane and every section on one page in the menu pane, as tonal group cards, wide content centred, two columns or more where they fit (§17) |
 | Home | §4 | the pair: the session pane and the four first actions (§4) |
 | A form, a sheet's page | one column, at most `COLUMN_MAX` (720 dp), centred in the space beside the navigation | the same in the menu pane, with the session pane at its left; Guide beside or as a side sheet (§6) |
@@ -302,7 +301,7 @@ to a `SPACER` before the guide, and its centred column with it (the one
 movement of a pane, `docs/MOTION.md` §3.5); the session pane does not move.
 Where the menu pane would keep less than 560 dp, the ? opens the guide on top
 as a side sheet over the right of the menu pane, `SUPPORT_PANE` wide, sliding
-in from the window's right edge as Material's side sheet does. Where the pair does not stand (one column, the small panel and the
+in from the window's right edge as Material's modal side sheet does: a scrim over the rest, closed by the scrim, Escape, its close button and the ? again. Where the pair does not stand (one column, the small panel and the
 phone) Guide is the sheet it is today.
 
 A supporting pane holds its place (owner, 2026-10-24): it does not
@@ -940,7 +939,7 @@ below say what each draws.
 | Screen | Rule |
 |---|---|
 | Home | the feed (§4) on the menu page container: the pair where it stands, the four first actions in the menu pane; as many columns as fit tiles `CATALOG_TILE_MIN` wide, centred, on the one-column layouts, each at the row's share, the rest of a short row empty; on the one-column layouts the places a grid by the same rule, two to a row on the Pi's panel; Scan in the sidebar or rail (§15), floating on the Pi's menu and the phone-size window |
-| Wallets, Files, Vaults, Backups | list and detail (§5, L4) in the whole page area: the list `LIST_PANE` at the start, the detail beside it to the right margin; the detail's reading parts at `COLUMN_MAX`, its chart and tables in the detail's width. Files is the pair, In Faraday (the session pane) and On the stick (the menu pane), each from under the bar to a page margin above the page's foot (F290, F350); its stick status chip is in the top bar. The bar of a wallet beside the list names the page and has no back arrow or "Back to Wallets" line, as the list is in view (Material's list-detail shows a back only where one pane hides the other); where the card stands alone, or the trail leads elsewhere ("Back to Home"), the line stays |
+| Wallets, Files, Vaults, Backups | the pair where it stands (§5, F350: the session pane, the page in the menu pane, Backups' detail replacing its list); where it does not, list and detail (§5, L4) in the whole page area, the list first and the detail after it; the detail's reading parts at `COLUMN_MAX`, its chart and tables in the detail's width. Files is the pair, In Faraday (the session pane) and On the stick (the menu pane), each from under the bar to a page margin above the page's foot (F290, F350); its stick status chip is in the top bar. The bar of a wallet beside the list names the page and has no back arrow or "Back to Wallets" line, as the list is in view (Material's list-detail shows a back only where one pane hides the other); where the card stands alone, or the trail leads elsewhere ("Back to Home"), the line stays |
 | The structure chart (a wallet's detail, the chart sheet) | wide content in the detail's width; its nodes keep their size (§8); the wallet's actions lead the card's body, above the facts and the chart (DESIGN §5). A node's sheet is Material's standard side sheet at the window's right edge, `SIDE_SHEET_W` wide, the page's room narrowed by it so the chart and its highlighted lines stand beside it (DESIGN §4.16), and where the room left cannot hold the list pane and a card at least as wide beside it (`panes::screen::fits`), the wallet's card stands alone in it, as on a medium window, until the sheet closes; on the rail's and the bar's windows the centred sheet or the panel's page, as before |
 | Back on a compact window | closes what is open on the page before it leaves it: the search view of a vault's items or of the codes (the bar's back arrow, naming the list, and the system Back close it as Done and Escape do, the query kept and the list filtered), then a Settings section to the list |
 | A tool's page (`Screen::Tools`) | reading content in its own area (`READING_TOOLS_W`), centred: its `TOOLS_COLUMN_W` column after its inset. The sidebar's Tools is the tools' catalogue, the next row |

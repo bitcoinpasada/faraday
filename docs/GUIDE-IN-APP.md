@@ -254,7 +254,7 @@ The guide's sheet and pane (DESIGN §4.12, Explainer; LAYOUT §6):
   the close button, no heading.
 - **Where the pair stands and the menu pane would keep less**, a side sheet over
   the right of the menu pane, 400 dp, sliding in from the window's right edge as
-  Material's side sheet does, with the same header and close button.
+  Material's side sheet does, the modal one: a scrim over the rest, closed by the scrim, Escape, its close button and the ? again, with the same header and close button.
 - **What it shows.** The place's page, its title in Title L pinned under
   the tabs (it stays on screen wherever the page is scrolled, the text
   scrolling under it, and the page does not draw it again at its top), its
