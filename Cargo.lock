@@ -3965,10 +3965,12 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-draw",
  "faraday-entropy",
  "faraday-files",
  "faraday-intake",
  "faraday-psbt",
+ "faraday-tokens",
 ]
 
 [[package]]

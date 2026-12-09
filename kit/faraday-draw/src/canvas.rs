@@ -595,7 +595,8 @@ impl Canvas {
             return;
         }
         let clip = self.clip();
-        surface::shadow(&mut self.surface(), clip, of, color, &mut Vec::new());
+        let mut s = Surface::new(self.pixmap.as_mut(), 0);
+        surface::shadow(&mut s, clip, of, color, self.list.shadow_room());
     }
 
     /// Material 3's shadow of an elevation `level` (1 to 5) under a
