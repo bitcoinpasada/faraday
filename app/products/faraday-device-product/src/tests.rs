@@ -26,6 +26,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod boot_landing;
 mod backup_copy;
 mod backup_copy_scan;
 mod backup_item_bodies;
@@ -1709,6 +1710,11 @@ fn with_typed(words: &str) -> Run {
 
 /// The page of the device app by its destination where one is drawn, else by Home's place.
 fn go_to(run: &mut Run, page: faraday_device::Page, place: faraday_home::Place) {
+    // Already there: the boot stick's list opens Files at the start.
+    let there = faraday_device::anchor(page);
+    if run.page() == (there.scope, there.n) {
+        return;
+    }
     let open = Press::App(AppPress::Open(Page::Device(page)));
     if has(run, &open) {
         run.touch(&open);

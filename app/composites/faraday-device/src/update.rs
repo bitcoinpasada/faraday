@@ -990,6 +990,8 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
         // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
         F::Show => Route::Up(Out::Visit),
+        // The boot import's Later leaves Files for Home, the list kept.
+        F::Home => Route::Up(Out::Open(Page::Home)),
         F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::LockAsk,
         ))),

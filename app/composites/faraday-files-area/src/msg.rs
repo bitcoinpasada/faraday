@@ -141,6 +141,8 @@ pub enum Out {
     Open(Offer),
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,
+    /// The boot import's Later: the parent shows Home, the import waiting (F328 point 4).
+    Home,
     /// A stick came in while the process holds something a lock loses: the parent shows the Lock
     /// sheet, as `main` did, and the visit is not offered.
     LockFirst,

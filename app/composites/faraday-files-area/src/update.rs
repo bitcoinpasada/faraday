@@ -84,7 +84,8 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
         B::Listed => Route::To(Msg::ImportListed),
-        B::Scan(_) | B::Reveal(_) | B::Later | B::Ended => Route::Drop,
+        B::Later => Route::Up(Out::Home),
+        B::Scan(_) | B::Reveal(_) | B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -282,9 +283,16 @@ impl Feature for Files {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
+            // The list of the boot stick's files comes up on Files, On the stick (F328): Files is
+            // shown for it, from the first look and from the stick's return, in a clean process
+            // alone (a lock first is the visit's).
             Msg::ImportListed => {
                 state.stick_tab = true;
-                Effects::none()
+                if cx.view.facts.clean {
+                    Effects::none().out(Out::Show)
+                } else {
+                    Effects::none()
+                }
             }
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),

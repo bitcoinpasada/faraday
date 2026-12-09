@@ -16,6 +16,7 @@ use crate::{Demo, DemoOptions, Press};
 mod backup_copy_gone;
 mod backup_flow_tile;
 mod banded_paint;
+mod boot_landing;
 mod canvas_kept;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.

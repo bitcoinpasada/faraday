@@ -63,6 +63,12 @@ pub struct State {
     /// A stick has been listed since the app started: the boot stick's first look is past.
     #[lock(public)]
     pub(crate) sticks_looked: bool,
+    /// The boot import's list was up at the last look at which sticks are visited.
+    #[lock(public)]
+    pub(crate) list_was_up: bool,
+    /// Later took the list down while Files was shown: it is not the visit until Files is left.
+    #[lock(public)]
+    pub(crate) list_left: bool,
     /// The child that holds the camera (06 §6.2), recorded from the children's outs: the camera's
     /// facts go to it alone.
     #[lock(public)]
@@ -105,6 +111,8 @@ impl State {
             backup_flow_shown: false,
             sticks_seen: Vec::new(),
             sticks_looked: false,
+            list_was_up: false,
+            list_left: false,
             camera: None,
             hiding_sent: false,
             after_pull: None,

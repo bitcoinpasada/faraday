@@ -3,7 +3,8 @@
 **Kind:** Spec
 **Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
-Home is the first page after the self-test and after every lock, and
+Home is the first page after the self-test and after every lock (bar a boot stick holding a file
+to bring in: its import's list opens Files at the first look, F328), and
 the page a person comes back to between jobs. It answers what is loaded,
 what is the next thing to do and, on the wide layout and the rail's
 windows, which keys and wallets are in it. The ways to start stand
