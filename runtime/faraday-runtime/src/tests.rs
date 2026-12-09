@@ -4135,3 +4135,50 @@ fn a_drag_on_a_field_that_keeps_its_caret_selects() {
     at(&mut runtime, 1_050);
     assert_eq!(presses(), 0);
 }
+
+/// What the frame the shell takes says it changed: the whole display, or the rows it names.
+fn said_changed(runtime: &mut Runtime<Device>) -> (bool, Vec<port::frame::Rect>) {
+    let frame = runtime.frame().expect("a frame");
+    assert!(
+        frame.rgba.iter().all(|&b| b == 0),
+        "the page draws nothing: no row differs from a zeroed buffer"
+    );
+    let whole = frame.changed
+        == [port::frame::Rect {
+            x: 0,
+            y: 0,
+            w: i32::from(frame.width),
+            h: i32::from(frame.height),
+        }];
+    (whole, frame.changed.to_vec())
+}
+
+/// Invariant: The frame the shell takes says the whole display changed for the first frame, for the first frame at a new size and for the first frame after a lock, even where the frame differs from nothing kept; a frame drawn again over the same picture says only its first row.
+/// Regression: With the changed rows found only by comparing against the frame buffer, a new size or a lock (which zero the buffer) said only the rows the page paints, so a window or panel keeping its old picture showed the rest of it stale.
+/// Owner: runtime
+#[test]
+fn the_first_frame_a_new_size_and_a_lock_say_the_whole_display() {
+    let mut runtime = drawing(|_, ui| ui.set_page(PAGE));
+    at(&mut runtime, 1_000);
+    assert!(said_changed(&mut runtime).0, "the first frame");
+    at(&mut runtime, 2_000);
+    let (whole, said) = said_changed(&mut runtime);
+    assert!(!whole, "a frame drawn again: {said:?}");
+    let mut display = runtime.facts.facts.display;
+    display.width = 400;
+    runtime.event(Event::Display(display));
+    at(&mut runtime, 3_000);
+    assert!(said_changed(&mut runtime).0, "a new size");
+    at(&mut runtime, 4_000);
+    assert!(!said_changed(&mut runtime).0, "drawn again at that size");
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: true,
+        })),
+    );
+    assert_eq!(runtime.phase(), Phase::Running, "the scope built again");
+    at(&mut runtime, 5_000);
+    assert!(said_changed(&mut runtime).0, "the first frame after a lock");
+}

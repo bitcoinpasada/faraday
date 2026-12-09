@@ -94,9 +94,10 @@ impl Pacer {
         })
     }
 
-    /// Whether an input may move something: the runtime draws what it
-    /// moved at the next tick, with whatever else came before it, so
-    /// input faster than the screen refreshes is one frame a refresh.
+    /// Whether an input may move something or bring a control under the
+    /// pointer: the runtime draws what it moved or hovers at the next
+    /// tick, with whatever else came before it, so input faster than the
+    /// screen refreshes is one frame a refresh.
     pub fn moves(input: &Input) -> bool {
         matches!(
             input,
@@ -105,6 +106,7 @@ impl Pacer {
                 | Input::ScrollEnd { .. }
                 | Input::Touch { .. }
                 | Input::Key(_)
+                | Input::Hover(_)
         )
     }
 

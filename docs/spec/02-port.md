@@ -761,8 +761,9 @@ pub struct Frame<'a> {
     /// Premultiplied RGBA8888, row-major, width x height x 4 bytes; the
     /// adapter converts to its panel's format.
     pub rgba: &'a [u8],
-    /// Rectangles that may have changed since the last frame. Empty is
-    /// unknown, not unchanged: the adapter takes the frame whole.
+    /// Rectangles that may have changed since the last frame the root
+    /// took. Empty is unknown, not unchanged: the adapter takes the
+    /// frame whole.
     pub changed: &'a [Rect],
     /// A band moved by dy since the last frame (a scroll).
     pub moved: Option<Moved>,

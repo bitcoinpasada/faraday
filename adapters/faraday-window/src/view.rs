@@ -104,16 +104,22 @@ impl View {
     pub fn draw(&mut self, frame: &Frame<'_>, pacer: &mut Pacer, render: Duration) -> bool {
         let window = &self.window;
         let size = window.inner_size();
+        // A frame not shown leaves the buffers without what it changed:
+        // what they hold is no longer known, and the next frame is
+        // taken whole.
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            self.shown = Shown::default();
             return false;
         };
         if self.surface.resize(w, h).is_err() {
+            self.shown = Shown::default();
             return false;
         }
         // The compositor may still hold the buffer: the wait for it is
         // part of the gap between frames, and timed.
         let asked = Instant::now();
         let Ok(mut buffer) = self.surface.buffer_mut() else {
+            self.shown = Shown::default();
             return false;
         };
         let begun = Instant::now();

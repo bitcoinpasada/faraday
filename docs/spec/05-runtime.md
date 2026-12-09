@@ -355,7 +355,7 @@ Handling one event:
 | `Input::Touch` | the press of the last frame's hit target under it (R9), through `Root::press` |
 | `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion: the motion store moved against the last frame's `regions` (04 §8.1); no message |
-| `Input::Hover` | the pointer state the next frame reads; no message |
+| `Input::Hover` | the pointer state the next frame reads; no message. A frame is wanted when the pointer comes over another control of the last frame's hits or off the one drawn hovered (none while it moves within one, nor with a button down), drawn at the next tick as motion is |
 | every other `Input` (`Back`, `Forward`, `KeyUp`, `Shift`, `Focus`) | `Root::input` |
 | `Devices(DevicesFact::*)`, `Camera::{Frame, Code, Seen, Ended}`, `Host::{Hovered, Dropped}`, `System(SystemFact::WriteProgress)` | `Root::fact`, after the stream check of §5.5 |
 | `Answer(id, answer)` | the kept reply called (§3.1) and its message to the asker |
@@ -431,8 +431,16 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    across the cores (`runtime/faraday-runtime/src/bands.rs`): as many as the machine has cores,
    at most four, each at least 64 rows and 256 Ki pixels, the first on the root's thread and
    the others on threads started for the pass and joined before it ends (`std::thread::scope`).
-   The pixels are the same for any count of bands. The pixels are copied into the frame buffer
-   (`Secret<Vec<u8>>`, P13), recording the changed rectangles. Reason: such a pass over a large
+   The pixels are the same for any count of bands. The frame drawn is compared with the frame
+   buffer (`Secret<Vec<u8>>`, P13) a row at a time, in the same bands, and only the rows that
+   differ are copied into it (`runtime/faraday-runtime/src/changed.rs`); they become the frame's
+   `changed` list (02 §5), bands of whole rows holding every row the frames drawn since the root
+   last took one changed. The first frame, a frame of a new size and the first after a lock say
+   the whole display; a frame that changed no row says its first, since an empty list means
+   unknown. The window copies, converts, keeps and damages those rows alone, and the stick's panel
+   takes them alone, converted or as they are; a frame either did not put out (one made before a
+   change of size or scale reached the app, one held for the window's first redraw, one that
+   does not fit the panel) makes the next one it puts out compared whole. Reason: such a pass over a large
    window on one thread made every step of the motion slow (main blended in bands too). The
    kit can also paint a recorded call list in bands (`Canvas::record_calls`,
    `Canvas::set_bands`); the runtime does not record, since that measured slower than painting
