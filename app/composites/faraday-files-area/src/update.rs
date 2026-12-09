@@ -108,6 +108,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
+        V::Resume => Route::Up(Out::Resume),
     }
 }
 

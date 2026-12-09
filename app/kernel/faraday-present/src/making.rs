@@ -158,6 +158,10 @@ pub struct PadAt<A> {
     /// A hide of real risk stands (`Facts::hiding`): the entries, the strip and Words so far are
     /// not drawn. Set by `on` from the view, so no host can leave it out.
     pub hidden: bool,
+    /// No stick is in (`Facts::no_stick`). With one in the pad takes nothing and shows nothing of
+    /// the key: the making lends no working, so neither the strip nor Words so far is drawn. Set
+    /// by `on` from the view, so no host can leave it out.
+    pub free: Option<faraday_kernel::NoStick>,
 }
 
 impl<A> PadAt<A> {
@@ -168,6 +172,7 @@ impl<A> PadAt<A> {
             small: crate::help::small_panel(view),
             keys,
             hidden: view.facts.hiding,
+            free: view.facts.no_stick(),
         }
     }
 }
@@ -185,8 +190,14 @@ fn place(n: usize) -> Shown<'static> {
     Shown::plain(PLACES.get(n).copied().unwrap_or(""))
 }
 
-/// The count of entries: "25 of 70 rolls", the entry just made and the bar.
-fn count<'s, A>(making: &'s State, s: &'static Strings, hidden: bool) -> Block<'s, A> {
+/// The count of entries: "25 of 70 rolls", the entry just made and the bar. The entry just made
+/// is the key's own: drawn only with `shown`, the proof that no stick is in where no hide of real
+/// risk stands.
+fn count<'s, A>(
+    making: &'s State,
+    s: &'static Strings,
+    shown: Option<faraday_kernel::NoStick>,
+) -> Block<'s, A> {
     let (have, need) = making.progress();
     let unit = match making.pad_way() {
         Way::DiceFlips | Way::Coins => s.keygen_flips_inline,
@@ -221,7 +232,7 @@ fn count<'s, A>(making: &'s State, s: &'static Strings, hidden: bool) -> Block<'
             (_, face) => Text::of(face),
         }),
     }
-    .filter(|_| !hidden)
+    .filter(|_| shown.is_some())
     .map(|e| Shown::made(Text::fill(s.keygen_last, &[&e])));
     let done = if need == 0 {
         0.0
@@ -401,6 +412,10 @@ pub fn pad_with<'s, A: 'static>(
     offered: &dyn Fn(Press) -> Offered<A>,
     at: PadAt<A>,
 ) -> Vec<Block<'s, A>> {
+    // With a stick in every press of the pad is drawn dimmed and takes nothing; the making's own
+    // `update` refuses them too.
+    let refused = |_: Press| Offered::No;
+    let offered: &dyn Fn(Press) -> Offered<A> = if at.free.is_none() { &refused } else { offered };
     let (have, need) = making.progress();
     let mut blocks = Vec::new();
     if let Some((place, of)) = making.mix_place() {
@@ -415,11 +430,13 @@ pub fn pad_with<'s, A: 'static>(
     }
     let way = making.pad_way();
     if way != Way::Device && way != Way::Mix {
-        blocks.push(count(making, s, at.hidden));
+        blocks.push(count(making, s, at.free.filter(|_| !at.hidden)));
     }
-    // The working shows once an entry is in, and not while a hide stands.
-    let working = making
-        .working()
+    // The working shows once an entry is in, and neither with a stick in (the making lends none)
+    // nor while a hide stands.
+    let working = at
+        .free
+        .and_then(|free| making.working(free))
         .filter(|_| !making.entered().is_empty() && !at.hidden);
     if let Some(w) = working.as_ref()
         && let Some(b) = strip(w, s, offered)
@@ -477,8 +494,12 @@ pub fn pad_with<'s, A: 'static>(
             keys: at.keys,
             edit: None,
             label: Some(Shown::plain(caption)),
-            text: Shown::secret(if at.hidden { "" } else { making.entered() }),
-            focused: true,
+            text: Shown::secret(if at.free.is_some() && !at.hidden {
+                making.entered()
+            } else {
+                ""
+            }),
+            focused: at.free.is_some(),
             error: None,
             offered: offered(Press::Typing(true)),
         }));
@@ -612,7 +633,8 @@ pub struct MakingSheet<'s, A> {
 
 /// The sheet over the pad, where one is open: the BIP-39 list at a word of the key, else on the
 /// Pi's panel Words so far as a page of its own, which the card holds under the pad on a larger
-/// display. Closing the list leaves what was under it as it was. None while a hide of real risk
+/// display. Closing the list leaves what was under it as it was. None with a stick in (`view`'s
+/// `Facts::no_stick`: the making lends nothing of the key then) and while a hide of real risk
 /// stands (`Facts::hiding`): the list shows a word of the key.
 #[must_use]
 pub fn sheet<'s, A: 'static>(
@@ -621,11 +643,12 @@ pub fn sheet<'s, A: 'static>(
     offered: &dyn Fn(Press) -> Offered<A>,
     view: &View<'_>,
 ) -> Option<MakingSheet<'s, A>> {
+    let free = view.facts.no_stick()?;
     if view.facts.hiding {
         return None;
     }
     let small = crate::help::small_panel(view);
-    if let Some(body) = word_list(making) {
+    if let Some(body) = word_list(making, free) {
         return Some(MakingSheet {
             head: s.wordlist_bip_39_english,
             body,
@@ -636,7 +659,7 @@ pub fn sheet<'s, A: 'static>(
     if !small || !making.words_page() || making.entered().is_empty() {
         return None;
     }
-    let w = making.working()?;
+    let w = making.working(free)?;
     Some(MakingSheet {
         head: s.keygen_words_so_far,
         body: Content(vec![rows(&w, s, offered)]),
@@ -648,8 +671,8 @@ pub fn sheet<'s, A: 'static>(
 /// The BIP-39 list open at the word of the key the person pressed, as a sheet's body: every word
 /// with its place and bits, that word marked and brought into view. None while no word is open.
 #[must_use]
-pub fn word_list<'s, A>(making: &State) -> Option<Content<'s, A>> {
-    let i = making.listed()?;
+pub fn word_list<'s, A>(making: &State, free: faraday_kernel::NoStick) -> Option<Content<'s, A>> {
+    let i = making.listed(free)?;
     let word = faraday_bip::bip39::Language::English.word(i);
     Some(Content(vec![Block::Part(Organism::WordList(
         WordListModel {

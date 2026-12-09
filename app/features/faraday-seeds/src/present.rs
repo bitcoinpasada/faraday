@@ -133,7 +133,7 @@ fn read<'s>(
     if let Some(id) = s.code_id() {
         blocks.push(Block::Heading(Shown::made(code_id_line(id, s.plain()))));
     }
-    let typing = view.facts.may_load_keys() && !s.busy();
+    let typing = !s.busy();
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
         blocks.push(Block::Pass(pass_model(

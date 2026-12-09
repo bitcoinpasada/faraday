@@ -21,6 +21,16 @@ fn view() -> TestView {
     TestView::device().with_selftest_passed()
 }
 
+/// The proof that no stick is in, as the test's view has none.
+fn free() -> faraday_kernel::NoStick {
+    view()
+        .ctx()
+        .view
+        .facts
+        .no_stick()
+        .expect("no stick in the test's view")
+}
+
 type Seen = faraday_app_test::Seen<FlowMsg<Step, Own>, Out>;
 
 fn press(kg: &mut KeyGen, p: Press) -> Seen {
@@ -422,7 +432,7 @@ fn the_words_show_only_after_the_device_check_clears_the_press() {
     answer(&mut kg, second);
     let (rows, hide) = drawn_words(&kg);
     let words: Vec<String> = (0..12)
-        .map(|i| kg.making().word(i).unwrap_or_default().to_owned())
+        .map(|i| kg.making().word(i, free()).unwrap_or_default().to_owned())
         .collect();
     assert!(!words[0].is_empty());
     assert_eq!(rows, words);
@@ -844,8 +854,8 @@ fn typed_coins_make_the_words_tapped_coins_make() {
     assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
     assert_eq!((typed.at, tapped.at), (Step::Key, Step::Key));
     for i in 0..12 {
-        assert!(typed.making.word(i).is_some());
-        assert_eq!(typed.making.word(i), tapped.making.word(i));
+        assert!(typed.making.word(i, free()).is_some());
+        assert_eq!(typed.making.word(i, free()), tapped.making.word(i, free()));
     }
 }
 
@@ -885,8 +895,8 @@ fn same_words(way: Way, entry: impl Fn(usize) -> (Key, Making)) {
     assert!(StepFlow::forward(&mut typed, &v.ctx()).is_ok());
     assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
     for w in 0..12 {
-        assert!(typed.making.word(w).is_some());
-        assert_eq!(typed.making.word(w), tapped.making.word(w));
+        assert!(typed.making.word(w, free()).is_some());
+        assert_eq!(typed.making.word(w, free()), tapped.making.word(w, free()));
     }
 }
 
@@ -1053,7 +1063,8 @@ fn a_mix_that_takes_the_generator_keeps_its_words_behind_the_eye() {
 fn the_words_made_from_entries_show_with_no_eye() {
     let mut kg = entered(false);
     assert!(kg.words_shown(), "shown at once");
-    let words: Vec<_> = (0..12).filter_map(|i| kg.word(i)).collect();
+    let tv = view();
+    let words: Vec<_> = (0..12).filter_map(|i| kg.word(i, &tv.ctx().view)).collect();
     assert_eq!(words.len(), 12, "every word is lent to the drawing");
     let show = seen(StepFlow::own(
         &mut kg,

@@ -170,7 +170,22 @@ internal error rather than carrying on.
     the stick is read. While a stick is attached, passphrase fields take
     no typing and no key is loaded; every field of a vault entry or note
     counts as a passphrase field, and an entry or note is not opened for
-    editing, since that puts its secrets in the form.
+    editing, since that puts its secrets in the form. A key's making
+    takes no entry (dice, flips, coins, cards, hex digits, the device's
+    generator) and makes no words, and nothing of it is drawn: not the
+    entry just made, the strip, Words so far, the word list, the words
+    made or the quiz. No reveal opens: everything on show is hidden as
+    the stick arrives, and the device check answers no reveal ask until
+    it is out. Typed seed words and shares take no key either. Typing,
+    entry, reveals and key loads are held where every feature passes: the
+    passphrase field (which takes no typing with a stick in, whatever its
+    owner offers), the secret text field and the word grid, the
+    key-making part (whose working and words are lent to a screen only
+    for the proof `Facts::no_stick` mints), the device check, the
+    runtime's hide at a stick's arrival and the session's key boundary.
+    What a feature still checks itself (a refusal it words, a job's
+    answer it drops, what it lets go at a stick's arrival) is counted by
+    a lint whose counts only fall.
     This holds for a stick the disk process lists and for storage only
     the kernel shows (a card reader, or a stick not yet listed): either
     closes the Krux passphrase sheet and empties the seed read's

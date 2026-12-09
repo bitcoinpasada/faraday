@@ -232,7 +232,10 @@ fn the_working_and_the_words_from_rolls_show_with_no_eye() {
         let _ = press(&mut f, &c, Press::Making(P::Roll(2)));
     }
     tap(&mut f, &tv, &s, Press::Making(P::Finish));
-    assert!(f.word(0).is_some(), "the words made show with no ask");
+    assert!(
+        f.word(0, &tv.ctx().view).is_some(),
+        "the words made show with no ask"
+    );
     assert!(!has_eye(&f, &tv, &s), "no Show words is drawn");
     assert!(
         refused(&f, &c, Press::Making(P::Show)).is_some(),
@@ -240,7 +243,10 @@ fn the_working_and_the_words_from_rolls_show_with_no_eye() {
     );
     // The generator's words stay behind the eye.
     let g = card_with_words(&c, 7);
-    assert!(g.word(0).is_none(), "the generator's words are masked");
+    assert!(
+        g.word(0, &tv.ctx().view).is_none(),
+        "the generator's words are masked"
+    );
     assert!(has_eye(&g, &tv, &s), "its Show words is drawn");
 }
 

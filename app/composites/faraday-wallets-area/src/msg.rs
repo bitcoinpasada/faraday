@@ -79,6 +79,19 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Whether this begins a key's making on Make a new wallet's Keys card, which waits under
+    /// the Pull sheet while a stick is in (`faraday_create::begins_a_making`).
+    #[must_use]
+    pub fn begins_a_making(&self) -> bool {
+        match self {
+            Msg::Create(m) => faraday_create::begins_a_making(m),
+            Msg::Press(Press::Create(p)) => {
+                faraday_create::begins_a_making(&faraday_create::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
     /// loads.
     #[must_use]

@@ -383,10 +383,8 @@ impl Convert {
                 &[&Text::num(typed as u64)],
             ))),
         ];
-        let typing = view.facts.may_load_keys();
         let mut pass = faraday_present::pass_model_keyed(
-            self.pass
-                .read(faraday_pass_field::Which::First, typing, view),
+            self.pass.read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
             faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
         );
@@ -1096,11 +1094,8 @@ impl ShowFlow for Convert {
             );
         }
         if self.at == Step::From && self.entry == Some(crate::Entry::Aezeed) {
-            let typing = view.facts.may_load_keys();
             aids.pass_chip(
-                &self
-                    .pass
-                    .read(faraday_pass_field::Which::First, typing, view),
+                &self.pass.read(faraday_pass_field::Which::First, true, view),
                 Offered::Yes(FlowPress::Own(Press::UseFaraday)),
                 show,
             );

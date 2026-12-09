@@ -197,11 +197,13 @@ impl MakeWallet {
     }
 
     /// The word at `place` of the card's key, lent to the drawing where the words made show: at
-    /// once for a key made from entries on the screen, else only while the eye is open.
-    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+    /// once for a key made from entries on the screen, else only while the eye is open; never
+    /// with a stick in.
+    pub(crate) fn word(&self, place: usize, view: &View<'_>) -> Option<&'static str> {
         let card = self.card.as_ref()?;
+        let free = view.facts.no_stick()?;
         if !card.making.words_behind_eye() || self.reveal.is_open(Shows::Words) {
-            card.making.word(place)
+            card.making.word(place, free)
         } else {
             None
         }

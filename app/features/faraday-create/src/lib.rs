@@ -40,7 +40,7 @@ pub use kind::{
     backup_forms, bip87_of, from_kept_code, quorum_of,
 };
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Msg, Out, Own, Press, begins_a_making};
 pub use refusal::Refusal;
 pub use state::{MakeWallet, State};
 pub use steps::{Answer, Step};

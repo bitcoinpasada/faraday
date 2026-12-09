@@ -147,10 +147,15 @@ impl KeyGen {
         self.making.made() && (!self.making.words_behind_eye() || self.reveal.is_open(Shows::Words))
     }
 
-    /// The word at `place`, lent to the drawing only while the words show.
-    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+    /// The word at `place`, lent to the drawing only while the words show and no stick is in.
+    pub(crate) fn word(
+        &self,
+        place: usize,
+        view: &faraday_kernel::View<'_>,
+    ) -> Option<&'static str> {
+        let free = view.facts.no_stick()?;
         if self.words_shown() {
-            self.making.word(place)
+            self.making.word(place, free)
         } else {
             None
         }

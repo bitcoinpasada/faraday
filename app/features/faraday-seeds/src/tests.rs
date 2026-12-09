@@ -424,7 +424,7 @@ fn seed_xor_is_offered_on_plain_sheets_of_a_part_s_length() {
     assert_eq!(state.read().sheet().map(|s| s.xor()), Some(false));
 }
 
-/// Invariant: A passphrase field takes no press while a stick is in the way, and the stick arriving empties what was typed.
+/// Invariant: A passphrase field takes no press and no key while a stick is in the way, and the stick arriving empties what was typed.
 /// Regression: A passphrase was typed or kept while a stick was attached.
 /// Owner: app
 #[test]
@@ -443,12 +443,15 @@ fn a_stick_in_the_way_refuses_the_field_and_empties_it() {
     let _ = open_words(&mut state, &ready(), &test_words("bacon"));
     let _ = press(&mut state, &ready(), Press::AddPass);
     type_into(&mut state, &ready(), "abc");
-    let msg = Msg::Press(Press::Pass(pass::Press::Box(pass::Which::First)));
-    assert!(matches!(
-        Seeds::refuses(&state, &msg, &with.ctx().view),
-        Some(Refusal::Stick(_))
-    ));
-    assert!(Seeds::refuses(&state, &msg, &ready().ctx().view).is_none());
+    // With the stick in, a press on the field and a key typed change nothing: the field refuses
+    // them itself.
+    let _ = press(
+        &mut state,
+        &with,
+        Press::Pass(pass::Press::Box(pass::Which::First)),
+    );
+    type_into(&mut state, &with, "d");
+    assert_eq!(state.read().sheet().map(|s| s.pass().bytes()), Some(3));
     let cx = with.ctx();
     faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = Seeds::notice(

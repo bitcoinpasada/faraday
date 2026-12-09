@@ -410,20 +410,24 @@ fn a_lock_empties_the_node_and_the_words() {
     });
 }
 
-/// Invariant: With a stick in the way a character typed into the words or the passphrase is refused, and a stick arriving clears the words and the node.
+/// Invariant: With a stick in the way a character typed into the words or the passphrase goes nowhere (both are secret fields and refuse it), and a stick arriving clears the words and the node.
 /// Regression: Words of a key are typed with a stick attached, or a node stays on show after a stick arrives.
 /// Owner: app
 #[test]
 fn a_stick_in_the_way_takes_no_typing_and_clears_the_node() {
     with_key(TestView::device().with_stick_attached(), |cx, fp| {
         let mut flow = LightningFlow::new();
-        let typed = LightningOwn::Words(faraday_text_field::Msg::Key(Key::Char('a')));
-        assert_eq!(
-            flow.refuses(&typed, &cx.view),
-            Some(LightningRefusal::Stick)
+        let _ = flow.own(LightningOwn::Pick(NodeSource::CoreLightning), cx);
+        let _ = flow.own(
+            LightningOwn::Words(faraday_text_field::Msg::Key(Key::Char('a'))),
+            cx,
         );
-        let pass = LightningOwn::Pass(faraday_pass_field::Msg::Key(Key::Char('a'), By::Screen));
-        assert_eq!(flow.refuses(&pass, &cx.view), Some(LightningRefusal::Stick));
+        let _ = flow.own(
+            LightningOwn::Pass(faraday_pass_field::Msg::Key(Key::Char('a'), By::Screen)),
+            cx,
+        );
+        assert!(flow.words().is_empty(), "no word typed");
+        assert!(flow.pass().is_empty(), "no passphrase typed");
         let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
         assert!(flow.node().is_some());
         let _ = flow.notice(&Notice::Facts(FactsChanged::Sticks), cx);

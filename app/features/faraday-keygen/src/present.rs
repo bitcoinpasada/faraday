@@ -174,7 +174,12 @@ impl KeyGen {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressing>> {
         let rows = (0..self.making.words())
-            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
+            .map(|i| {
+                (
+                    Shown::made(Text::of(&(i + 1).to_string())),
+                    self.word(i, view),
+                )
+            })
             .collect();
         if !self.making.words_behind_eye() {
             return faraday_present::making::words_made(view, rows);
@@ -232,7 +237,7 @@ impl KeyGen {
 
     fn quiz_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let making = &self.making;
-        let Some(q) = making.quiz() else {
+        let Some(q) = making.quiz_on_screen(view) else {
             return Vec::new();
         };
         let mut blocks = Vec::new();

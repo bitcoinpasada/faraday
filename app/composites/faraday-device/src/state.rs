@@ -71,6 +71,9 @@ pub struct State {
     /// changes.
     #[lock(public)]
     pub(crate) hiding_sent: bool,
+    /// The press that begins a key's making, held under the Pull sheet while a stick is in.
+    #[lock(session)]
+    pub(crate) after_pull: Option<crate::after_pull::AfterPull>,
 }
 
 impl State {
@@ -104,6 +107,7 @@ impl State {
             sticks_looked: false,
             camera: None,
             hiding_sent: false,
+            after_pull: None,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
