@@ -134,6 +134,23 @@ impl Feature for Wallets {
             .lift(Msg::Restore, restore_out)
             .out(Out::Open(Page::Restore)),
             Msg::SlotTook(_) => Effects::none(),
+            Msg::Codex32Made(made) => when(built::CREATE, || {
+                route::<faraday_create::MakeWallet>(
+                    &mut state.create,
+                    faraday_kernel::FlowMsg::Own(faraday_create::Own::Codex32Made(made)),
+                    cx,
+                )
+                .lift(Msg::Create, create_out)
+            }),
+            Msg::SlotTyped(fp) => when(built::CREATE, || {
+                route::<faraday_create::MakeWallet>(
+                    &mut state.create,
+                    faraday_kernel::FlowMsg::Own(faraday_create::Own::Codex32Typed(fp)),
+                    cx,
+                )
+                .lift(Msg::Create, create_out)
+                .out(Out::Open(Page::Create))
+            }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
@@ -374,6 +391,8 @@ impl Feature for Wallets {
             | Msg::Noted(_)
             | Msg::CreateFrom(_)
             | Msg::SlotTook(_)
+            | Msg::Codex32Made(_)
+            | Msg::SlotTyped(_)
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -670,6 +689,9 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         ))),
         // The descriptor row's code: the QR sheet opens over the flow.
         C::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
+        // it for the slot, and carries its key back as `Own::Codex32Made`.
+        C::Codex32 => Route::Up(Out::Codex32),
     }
 }
 

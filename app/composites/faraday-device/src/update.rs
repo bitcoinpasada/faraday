@@ -139,7 +139,10 @@ impl Feature for Device {
                 Page::Home | Page::Checks(_) => Effects::none(),
             },
             Msg::Keys(m) => {
-                if matches!(m, faraday_keys_area::Msg::Left) {
+                if matches!(
+                    m,
+                    faraday_keys_area::Msg::Left | faraday_keys_area::Msg::PageLeft(_)
+                ) {
                     state.waiting.left();
                 }
                 route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
@@ -647,6 +650,19 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
             added.fingerprint,
         ))),
+        // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
+        // the shares typed there: back to the slot.
+        K::SlotTyped(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTyped(
+            added.fingerprint,
+        ))),
+        // The worksheet begun for Make a new wallet's single key loaded it: back to the slot.
+        K::Codex32Made(made) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::codex32_made(
+            made.key,
+            made.identifier,
+            made.k,
+            made.n,
+            made.length,
+        ))),
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
@@ -688,6 +704,9 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
+        // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
+        // keys area holds, opens for its slot.
+        W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
         // Restore's open slot: Add a key, which the keys area holds, begins for it.
         W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
             faraday_add_key::Begin {

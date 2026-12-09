@@ -112,14 +112,15 @@ impl Msg {
     /// however it was left. The menu pages that hold nothing (Home, the Tools catalog, the Check
     /// menu) tell no one: the flow of the page just opened is begun before this reaches the
     /// area, and a Left then would end it. Files has one page, so it is never opened by the
-    /// page it leaves, and is told.
+    /// page it leaves, and is told. The keys area is told which of its pages was left: Add a
+    /// key's page, opened from another of them, was begun for it.
     #[must_use]
     pub fn page_left(page: &Page) -> Option<Msg> {
         use faraday_checks_area::Page as C;
         use faraday_tools_area::Page as T;
         match page {
             Page::Keys(faraday_keys_area::Page::KefTool) => Some(Msg::KruxLeft),
-            Page::Keys(_) => Some(Msg::keys_left()),
+            Page::Keys(page) => Some(Msg::Keys(faraday_keys_area::Msg::PageLeft(*page))),
             Page::Wallets(_) => Some(Msg::wallets_left()),
             Page::Signing(_) => Some(Msg::Signing(faraday_signing_area::Msg::Left)),
             Page::Checks(C::SeedCheck | C::MultisigCheck) => {

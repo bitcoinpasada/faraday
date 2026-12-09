@@ -209,8 +209,9 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 - **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
   sends `Notice::Left` to the area whose page was left, which tells each of its features
   (the device composite's `Msg::page_left` is the one rule for every area's page; only the
-  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing), and the
-  feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
+  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing; the keys
+  area is told which page, and tells Add a key only when its own page, Entry, was left, since
+  Entry opened from another keys page was begun for it), and the feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
   its answers (it is resumed later) but empties its passphrase fields and hides. Held by
   `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
   that leaves) and by an update test of each feature with a typed secret.

@@ -85,6 +85,22 @@ pub struct SharesSet {
     pub length: usize,
 }
 
+/// What Make codex32 shares answers a single key's slot with once Lock in loaded its key: the
+/// key and its set's plain facts, no string.
+#[derive(Public, PartialEq, Eq)]
+pub struct SharesMade {
+    /// The key loaded.
+    pub key: faraday_kernel::KeyId,
+    /// The set's four-character identifier, lower case.
+    pub identifier: Text,
+    /// How many strings rebuild the key.
+    pub k: u8,
+    /// How many strings were made.
+    pub n: u8,
+    /// Characters per string, `ms1` included: 48 or 74.
+    pub length: usize,
+}
+
 /// A wallet's derivation paths as Check shows them: the one path when every key has it, else each
 /// key's fingerprint and path. A key that came with no origin has none.
 #[derive(Public, PartialEq, Eq)]

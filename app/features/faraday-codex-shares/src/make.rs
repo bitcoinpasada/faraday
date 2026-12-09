@@ -121,6 +121,8 @@ pub struct Make {
     fixed: bool,
     /// A wallet's key, made as shares: the Scheme card offers no "None, the secret alone".
     shares_only: bool,
+    /// Begun for Make a new wallet's single key: the key loaded goes back to its slot.
+    for_wallet: bool,
     id: [u8; 4],
     id_len: u8,
     /// Identifiers already used on this device, with where.
@@ -193,6 +195,7 @@ impl Make {
             other_n: 3,
             fixed: false,
             shares_only: opening.shares_only,
+            for_wallet: opening.for_wallet,
             id: [0; 4],
             id_len: 0,
             taken: opening.taken,
@@ -295,6 +298,12 @@ impl Make {
     }
 
     // ----- What drawing reads -----
+
+    /// Whether the flow was begun for Make a new wallet's single key.
+    #[must_use]
+    pub fn for_wallet(&self) -> bool {
+        self.for_wallet
+    }
 
     /// Whether the flow runs in Practice.
     #[must_use]
