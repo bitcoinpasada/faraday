@@ -6,7 +6,8 @@
 //! - `Zeroize`, which wipes every field (each must be `Zeroize`, so a field that cannot be wiped
 //!   does not compile);
 //! - `Drop`, which calls it, and the `ZeroizeOnDrop` marker;
-//! - a `Debug` that prints the type's name and nothing it holds;
+//! - a `Debug` that prints the type's name and nothing it holds, or with `#[wipe(no_debug)]` no
+//!   `Debug` at all (`Secret<T>`, so a type that holds one cannot derive `Debug` either);
 //! - with `#[wipe(duplicate)]` on the item, `duplicate`, a second copy that wipes as the first
 //!   does, as the `Duplicate` trait and as a method of the type (a secret type derives no `Clone`).
 //!
@@ -383,18 +384,21 @@ fn match_self(item: &Item, arm: &dyn Fn(&str, &Shape) -> String) -> String {
     }
 }
 
-/// `#[derive(Wipe)]`: wipes every field on drop, prints the name alone, and with
-/// `#[wipe(duplicate)]` declares `duplicate` (`docs/KEYS.md` §4).
+/// `#[derive(Wipe)]`: wipes every field on drop, prints the name alone (none with
+/// `#[wipe(no_debug)]`), and with `#[wipe(duplicate)]` declares `duplicate` (`docs/KEYS.md` §4).
 #[proc_macro_derive(Wipe, attributes(wipe))]
 pub fn wipe(input: TokenStream) -> TokenStream {
     let item = parse(input);
     let mut duplicate = false;
+    let mut debug = true;
     for m in &item.marks {
         if m == "duplicate" {
             duplicate = true;
+        } else if m == "no_debug" {
+            debug = false;
         } else {
             return format!(
-                "compile_error!(\"{}: `wipe({m})` is not a mark; the one mark is `wipe(duplicate)`\");",
+                "compile_error!(\"{}: `wipe({m})` is not a mark; the marks are `wipe(duplicate)` and `wipe(no_debug)`\");",
                 item.name
             )
             .parse()
@@ -411,13 +415,19 @@ pub fn wipe(input: TokenStream) -> TokenStream {
     let mut out = format!(
         "{} {{ fn zeroize(&mut self) {{ {wipe_fields} }} }}\
          {} {{ fn drop(&mut self) {{ ::faraday_crypto::Zeroize::zeroize(self); }} }}\
-         {} {{}}\
-         {} {{ fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{ f.write_str(\"{name}\") }} }}",
+         {} {{}}",
         item.header("::faraday_crypto::Zeroize"),
         item.header("::core::ops::Drop"),
         item.header("::faraday_crypto::ZeroizeOnDrop"),
-        item.header("::core::fmt::Debug"),
     );
+    // `wipe(no_debug)` keeps a type with no `Debug` at all, so a type that holds it cannot derive
+    // one either: the compiler refuses it (`Secret<T>`, `docs/KEYS.md` §4).
+    if debug {
+        out.push_str(&format!(
+            "{} {{ fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{ f.write_str(\"{name}\") }} }}",
+            item.header("::core::fmt::Debug"),
+        ));
+    }
     if duplicate {
         let copy = match_self(&item, &|path, shape| {
             rebuild(path, shape, &|b| {

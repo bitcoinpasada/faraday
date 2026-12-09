@@ -6,14 +6,24 @@ use crate::Wipe;
 /// A value that is zeroized when dropped and cannot be printed, cloned or
 /// compared in variable time.
 ///
-/// `Secret` implements none of `Display`, `Clone`, `Copy` or any
-/// serialisation trait, and its `Debug` prints its name alone, so a secret
-/// cannot leave through a formatting macro or an accidental copy. Plaintext is reached only through
+/// `Secret` implements none of `Debug`, `Display`, `Clone`, `Copy` or any
+/// serialisation trait (its derive takes `wipe(no_debug)`), so a secret cannot leave through a
+/// formatting macro or an accidental copy, and a type that holds one cannot derive `Debug` either.
+/// Plaintext is reached only through
 /// [`expose`](Self::expose), [`expose_mut`](Self::expose_mut) or
 /// [`with`](Self::with), which keeps every access point greppable.
 ///
 /// Equality is constant-time and available when `T: AsRef<[u8]>`.
+///
+/// Regression: the derive gave `Secret` a `Debug`, so a type holding one could derive `Debug`.
+/// A secret does not format:
+///
+/// ```compile_fail
+/// let s = faraday_crypto::Secret::new([7u8; 4]);
+/// let _ = format!("{s:?}");
+/// ```
 #[derive(Wipe)]
+#[wipe(no_debug)]
 pub struct Secret<T: Zeroize>(T);
 
 impl<T: Zeroize> Secret<T> {

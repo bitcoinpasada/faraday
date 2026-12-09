@@ -662,8 +662,9 @@ where printed sheets are made.
 - **Rule K-4.** A new secret type takes its wiping, its dropping and its redacting `Debug` from
   one place: `faraday_crypto::Secret<T>` or faraday-crypto's `#[derive(Wipe)]` (from
   `faraday-crypto-derive`), which writes the type's `Zeroize` over every field, its `Drop`, the
-  `ZeroizeOnDrop` marker and a `Debug` that prints the name alone, and with `#[wipe(duplicate)]` its
-  `duplicate()`; it has no `Clone`. It does not write the `Zeroize`, `Drop` and `ZeroizeOnDrop`
+  `ZeroizeOnDrop` marker and a `Debug` that prints the name alone (none with `#[wipe(no_debug)]`, as
+  `Secret<T>` takes, so a type holding one cannot derive `Debug`: held by the compiler), and with
+  `#[wipe(duplicate)]` its `duplicate()`; it has no `Clone`. It does not write the `Zeroize`, `Drop` and `ZeroizeOnDrop`
   trio and a `duplicate()` by hand, as about ninety types on `main` do. A secret held as a plain
   `Vec`, `String` or array, or copied into one, is a secret type missing. Held by `lint-layers`
   rule WIPE, a ratchet per crate in `tools/lint-layers-wipe.json` that counts each hand-written

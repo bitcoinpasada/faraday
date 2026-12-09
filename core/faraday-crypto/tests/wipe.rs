@@ -5,7 +5,7 @@
     reason = "a leak test copies the secret it plants, to name the form it looks for"
 )]
 
-use faraday_crypto::{Duplicate, MnemonicBytes, Secret, SeedBytes, Wipe};
+use faraday_crypto::{Duplicate, MnemonicBytes, SeedBytes, Wipe};
 use faraday_leak_scan::Leak;
 
 #[global_allocator]
@@ -89,7 +89,6 @@ fn debug_prints_the_name_alone() {
     };
     assert_eq!(format!("{seed:?}"), "SeedBytes");
     assert_eq!(format!("{words:?}"), "MnemonicBytes");
-    assert_eq!(format!("{:?}", Secret::new(KEY)), "Secret");
     assert_eq!(format!("{:?}", Held { key: KEY, len: 32 }), "Held");
     assert_eq!(format!("{:?}", Either::Key(KEY)), "Either");
 }
