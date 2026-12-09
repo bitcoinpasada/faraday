@@ -39,8 +39,10 @@ fn offers_new_key(run: &mut Run) -> bool {
     has(run, &new_key())
 }
 
-/// Scrolls to `press` as a person does on the cards: the wheel over the page, and where the
-/// worksheet under it pans across and takes the wheel, over the page's margin beside it.
+/// Scrolls to `press` as a person does on the cards: the wheel over the page, then at the
+/// window's right edge. The worksheet is a view of its own that scrolls within itself, and the
+/// runtime gives the wheel over it to that view even once the view is at its end, so the page
+/// under it moves only with the wheel beside the worksheet.
 fn wheel_beside(run: &mut Run, size: (u16, u16, u16), press: &Press) {
     run.scroll_to(press);
     for _ in 0..60 {
@@ -81,7 +83,11 @@ fn typing(run: &mut Run, text: &str) {
 /// Make a new wallet opened from Home, a native SegWit single key backed up as codex32 shares,
 /// on its Keys card.
 fn on_keys(size: (u16, u16, u16)) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
+    on_keys_from(Run::start_at(size.0, size.1, size.2))
+}
+
+/// [`on_keys`] from a run already started.
+fn on_keys_from(mut run: Run) -> Run {
     run.watch_text();
     tap(
         &mut run,
@@ -104,7 +110,11 @@ fn on_keys(size: (u16, u16, u16)) -> Run {
 /// [`on_keys`], New key pressed, the scheme 2 of 3 kept and the identifier `id` typed: the
 /// Entropy card, its way chosen by its place.
 fn on_the_way(size: (u16, u16, u16), id: &str, way: u8) -> Run {
-    let mut run = on_keys(size);
+    on_the_way_from(on_keys(size), id, way)
+}
+
+/// [`on_the_way`] from the Keys card of a run already started.
+fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
     tap(&mut run, &new_key());
     assert!(has(&run, &sheet(S::Next)), "the codex32 cards are up");
     tap(&mut run, &sheet(S::Next));
@@ -160,8 +170,10 @@ fn the_codex32_cards_opened_for_a_wallet_make_bip93s_second_vector() {
 /// Owner: app
 #[test]
 fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
-    // The wide window alone: on the Pi's panel the Enter card's controls under the dice sheet
-    // take no press yet (the spec's codex-shares Open line).
+    // The wide window alone: on the Pi's panel the cards stop scrolling once no control of
+    // theirs is on screen (the runtime takes the top layer from the controls drawn, so over the
+    // dice sheet's tracks the wheel and the finger go to the page under the cards), and the pad
+    // under the sheet is never reached (the spec's codex-shares Open line).
     let mut run = on_the_way(SIZES[0], "cash", 0);
     // Two of three: the data of two shares, 26 characters each. Each character: the five dice
     // rolled twice, every pair unequal, so none is struck.
@@ -253,8 +265,8 @@ const HAND_MADE: [&str; 2] = [
     "ms12handc7ehtd2yc7ehtd2yc7ehtd2yc7whzczpgggnt640",
 ];
 
-/// Invariant: On the codex32 cards opened from Make a new wallet, shares made by hand go on to Add a key's codex32 form, and the strings typed there whole (each then Add share) load the key, which fills the single key's slot: Make a new wallet's page is up again and goes on to its Check. At a wide window and on the Pi's panel.
-/// Regression: Shares made by hand were typed on an Add a key that had forgotten the slot, so the key loaded on a bare page and the wallet was never made from it.
+/// Invariant: On the codex32 cards opened from Make a new wallet, shares made by hand go on to Add a key's codex32 form, and the strings typed there whole (the first then Add share, the second then Enter) load the key, which fills the single key's slot: Make a new wallet's page is up again and goes on to its Check. At a wide window and on the Pi's panel.
+/// Regression: Shares made by hand were typed on an Add a key that had forgotten the slot, so the key loaded on a bare page and the wallet was never made from it; or Enter on the form did nothing, the device passing it to no feature.
 /// Owner: app
 #[test]
 fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
@@ -264,10 +276,12 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
         let part = Press::App(AppPress::Device(faraday_device::Press::Keys(
             KeysPress::AddKey(faraday_add_key::Press::Part),
         )));
-        for string in HAND_MADE {
-            typing(&mut run, string);
-            tap(&mut run, &part);
-        }
+        // The first string added by its button, the second by Enter, as on a keyboard.
+        typing(&mut run, HAND_MADE[0]);
+        tap(&mut run, &part);
+        typing(&mut run, HAND_MADE[1]);
+        run.input(Input::Key(Key::Enter));
+        run.rest();
         let create = faraday_create::ANCHORS[0];
         assert_eq!(
             run.page(),
@@ -283,4 +297,69 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
             run.texts()
         );
     }
+}
+
+/// Invariant: A lock part way through the codex32 cards opened from Make a new wallet, characters of a share typed on the Enter card, carries none of them: the stick's Lock sheet locks, no file the lock keeps holds the typed characters, the next process starts on Home, and Make a new wallet's New key there opens the cards fresh on their first card. On the Pi's panel.
+/// Regression: The worksheet begun for a wallet kept its typed characters or its wallet past a lock, so the next process showed the share half typed or a slot waiting for it.
+/// Owner: app
+#[test]
+fn a_lock_part_way_through_the_codex32_cards_carries_nothing_typed() {
+    use faraday_fixture_adapters::Scripted;
+    let kit = super::Kit::with_an_empty_stick();
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
+    // The stick seen at the start opens Files: Home is a press away.
+    let home = Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    )));
+    if has(&run, &home) {
+        tap(&mut run, &home);
+    }
+    let mut run = on_the_way_from(on_keys_from(run), "deep", 1);
+    let typed = &SHARES[0][9..20];
+    typing(&mut run, typed);
+    run.fixtures.input(&[Scripted::Stick(stick, true)]);
+    run.settle();
+    run.rest();
+    let lock = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
+    assert!(
+        has(&run, &lock),
+        "the stick raised the Lock sheet: {:?}",
+        run.texts()
+    );
+    tap(&mut run, &lock);
+    let kept = run.fixtures.kept().expect("the lock kept the carry");
+    let carried = kept
+        .inbox
+        .iter()
+        .chain(&kept.outbox)
+        .chain(&kept.kept)
+        .any(|(_, bytes)| {
+            bytes
+                .expose()
+                .windows(typed.len())
+                .any(|w| w == typed.as_bytes())
+        });
+    assert!(!carried, "no file the lock kept holds the typed characters");
+    let next = super::lock_truth::after_the_lock(&run);
+    assert_eq!(next.page(), ("home.Home", 0), "the next process is on Home");
+    let mut next = on_keys_from(next);
+    tap(&mut next, &new_key());
+    let split = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(
+                KeysPress::CodexShares(S::Split(_))
+            )))
+        )
+    };
+    next.scroll_where(split);
+    assert!(
+        next.draws_where(split),
+        "New key opens the cards fresh, on the scheme"
+    );
 }

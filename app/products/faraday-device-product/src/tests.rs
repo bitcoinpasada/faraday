@@ -1,6 +1,7 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod add_key_entry;
 mod address_field;
 mod at_rest;
 mod backup_copy_gone;
