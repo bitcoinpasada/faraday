@@ -12,7 +12,6 @@ use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
 use crate::state::{MakeWallet, OnCard, Shows};
 use crate::steps::{Answer, Step};
-use faraday_forms::Form;
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
@@ -162,11 +161,11 @@ impl MakeWallet {
                 {
                     Some(Refusal::NotOffered)
                 } else if !multi {
-                    match self.draft.backup {
-                        None => Some(Refusal::BackupFormUnanswered),
-                        Some(Form::Words) => None,
-                        Some(_) => Some(Refusal::SharesElsewhere),
-                    }
+                    // Words are made on this card; codex32 shares on the worksheet's cards.
+                    self.draft
+                        .backup
+                        .is_none()
+                        .then_some(Refusal::BackupFormUnanswered)
                 } else {
                     None
                 }
@@ -387,6 +386,12 @@ impl MakeWallet {
                 }
             }
             Press::XpubTake => return self.take_typed(cx),
+            // A single key backed up as codex32 shares is made on the worksheet's cards, New
+            // key's own, which the parent opens for the slot (`main`'s New key, F240).
+            Press::KeyOnCard(_) if self.codex32_single() => {
+                self.close_card();
+                return FlowFx::<MakeWallet>::none().out(Out::Codex32);
+            }
             Press::KeyOnCard(k) => self.open_card(k),
             Press::CardAway => self.close_card(),
             Press::Lock => return self.card_lock(cx),
@@ -783,6 +788,7 @@ impl StepFlow for MakeWallet {
                 .then_some(Refusal::NotOffered),
             Own::MoveFrom(_)
             | Own::Codex32Made(_)
+            | Own::Codex32Typed(_)
             | Own::Followed(..)
             | Own::Added(..)
             | Own::VaultLoaded(..)
@@ -825,12 +831,8 @@ impl MakeWallet {
                 self.draft.moving = Some(id);
                 FlowFx::<MakeWallet>::none()
             }
-            Own::Codex32Made(set) => {
-                if !self.draft.kind.multi() && !self.draft.built() {
-                    self.draft.shares = Some(set);
-                }
-                FlowFx::<MakeWallet>::none()
-            }
+            Own::Codex32Made(made) => self.codex32_made(made, cx),
+            Own::Codex32Typed(fp) => self.codex32_typed(fp, cx),
             Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
             Own::Added(slot, done) => self.card_added(slot, done, cx),
             Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),

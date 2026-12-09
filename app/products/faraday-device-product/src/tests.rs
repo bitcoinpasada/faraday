@@ -36,6 +36,7 @@ mod convert_codex32;
 mod convert_set;
 mod core_wallet;
 mod create_card;
+mod create_codex32;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

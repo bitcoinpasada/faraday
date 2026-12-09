@@ -444,21 +444,21 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
     assert!(matches!(now.outs.as_slice(), [Out::Checked { .. }]));
 }
 
-/// Invariant: A single key backed up as codex32 shares makes its key elsewhere: the Keys card refuses to make it on the card, and a words backup makes it there, the making standing on the slot with no press.
-/// Regression: A Codex32 backup makes its key on the Keys card, so a key is made that the shares' cards never see.
+/// Invariant: A single key backed up as codex32 shares makes its key on the worksheet's cards: New key on its Keys card opens no making of words there and asks the parent for the worksheet, and a words backup makes it on the card, the making standing on the slot with no press.
+/// Regression: New key on a codex32 backup is refused, so no codex32 card can be reached from Make a new wallet; or it makes words on the card, a key the shares' cards never see.
 /// Owner: app
 #[test]
-fn a_codex32_single_key_is_not_made_on_the_keys_card() {
+fn a_codex32_single_key_asks_for_the_worksheet() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
     let mut one = MakeWallet::new();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut one, &c, Press::Backup(Form::Codex32.code()));
     assert_eq!(one.at, Step::Keys);
-    assert!(matches!(
-        refused(&one, &c, Press::KeyOnCard(0)),
-        Some(Refusal::SharesElsewhere)
-    ));
+    assert!(one.card.is_none(), "no making stands on the slot");
+    let asked = press(&mut one, &c, Press::KeyOnCard(0));
+    assert!(matches!(asked.outs.as_slice(), [Out::Codex32]));
+    assert!(one.card.is_none(), "no words are made on the card");
     let mut words = MakeWallet::new();
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut words, &c, Press::Backup(Form::Words.code()));

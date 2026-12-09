@@ -32,6 +32,9 @@ pub enum Back {
     Wallets,
     /// Check a signer: a key that is not the one asked for reads as the wrong seed.
     SignerCheck,
+    /// Make a new wallet's single key, backed up as codex32 shares made by hand: the key added
+    /// fills that slot.
+    Create,
     /// Any other screen.
     Other,
 }
@@ -237,7 +240,7 @@ impl State {
         match b.back {
             Back::Restore => !(b.wants.tells_a_typo() || b.wanted.is_some()),
             Back::SignerCheck => b.wanted.is_none(),
-            Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Other => true,
+            Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Create | Back::Other => true,
         }
     }
 
@@ -251,6 +254,13 @@ impl State {
     #[must_use]
     pub fn for_restore(&self) -> bool {
         self.begun.back == Back::Restore
+    }
+
+    /// Whether Add a key was begun for Make a new wallet's single key: the key it adds is the
+    /// slot's.
+    #[must_use]
+    pub fn for_create(&self) -> bool {
+        self.begun.back == Back::Create
     }
 
     /// The passphrase is asked twice and the two differ: the key waits.
