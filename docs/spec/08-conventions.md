@@ -34,7 +34,7 @@ and section 01 for the layers.
 - **Rule C4.** A rule of the specification says what holds it: a type, a derive, a lint that
   only falls, or "review only", in the table that ends its section. A rule held by a comment, a
   name or a marker is not held (03 A53). A stub, a `todo!()` body or a crate-wide `dead_code`
-  allowance is allowed only while a feature is being ported, is named in the section's **Open:**
+  allowance is allowed only while a feature is being ported, is named in the section's Open
   line, and is not reachable from a press (a `_ => todo!()` over a request the device can receive
   is a refusal instead). Held by `lint-stubs` (a release), review of each section's table.
   **Open:** 32 stubs and crate-wide allowances remain; the device's request match has a reachable
