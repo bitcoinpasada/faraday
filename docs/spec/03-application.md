@@ -1003,6 +1003,11 @@ pub mod vaults {
         /// What a write of the vault file with this SHA-256 names to the disk process: the files
         /// it descends from by seals this device made, and itself, sorted.
         fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]>;
+        /// Where each open vault stands, in the order of `open_names`: read-only, changed, and
+        /// the label of the stick the bytes it was opened from are on (`OnStick`), read at the
+        /// end of every update and notice of the vault owner: the Lock and Power sheets' Kept
+        /// lines (`docs/VAULT.md` §6). Empty outside the vault owner.
+        fn standings(&self) -> &[Standing];
     }
     /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
     /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified
@@ -1161,7 +1166,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not (`main`'s `keys_kept_nowhere`; a copy checked is not built), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. Delete from the stick, in a stick file's ⋮ menu on the visit (F54), takes the error tone too (F332 point 6). Remove from session, the last row of the wallet card's What you can do, takes the error tone too (F332 point 6) and acts at once, as on `main`.
 
-- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
+- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Built:** the sheet names a backup under way the move drops (`Facts::lost_by_move`, "Lock loses {}" in the error tone, 05 §7.4) and has no Kept list: a mode change keeps nothing but the mode, and the files for the stick are under Wiped; the plain Lock sheet's Kept list is 05 §1.1's.
 
 - Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up), or, where GPG's **Sign with {key}** opened it, back to that vault page: every way out of Set the time (Back, Escape, Set, Enter, Keep this time) sends `Top::SetTimeDone`, and the app shows again the page it kept at `Top::SetTimeAndBack` (F63). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 
@@ -1354,6 +1359,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
 | `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
+| `OnStick` | a vault file's SHA-256 (`sha: [u8; 32]`) and the label of the stick the stick visit wrote it to or read it from (`label: Text`) | `()`: kept until power-off, the newest label for each SHA-256 (`vaults.on_stick`, 05 §7.4) |
 | `RaiseLabels` | a silent payments wallet's policy (`WalletPolicy`) and the label count handed out (`u32`) | `Result<(), LabelsRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not raised and why; §7.6 |
 | `KeepTicks` | a wallet's policy as the session holds it, the policy a register sheet asked about and one flag per key of it (boxed in `Change`) | `Result<(), TicksRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not written and why (`ReadOnly`, `Sealing`); the person is told nothing of it, as on `main`; §7 "The register sheet's key ticks" |
 
@@ -1456,8 +1462,7 @@ cosigner's key on another network moves an empty session, and the flow opens aga
 with the key offered again), Spend's (a PSBT of another network moves an empty session, and Spend
 opens again with the PSBT), Restore's wallet offered (section 05 §7.4: a whole description of
 another network, scanned or from Files' Load the wallet, moves an empty session, and Restore opens
-again on its slots), and a backup under way refusing the move (`lost_by_move`). Not built:
-the mode change's own Lock sheet listing a backup under way it drops (with its Kept list); the
+again on its slots), and a backup under way refusing the move (`lost_by_move`). Not built: the
 other features that take in a wallet send no `Follow` (the Core wallet import reads only a file of
 the mode's network, and its file is one a lock drops; the descriptor calculator adds a typed
 descriptor), so each stays refused (A36).

@@ -125,7 +125,7 @@ impl Summaries {
     }
 }
 
-fn put_text(out: &mut Vec<u8>, text: &str) {
+pub(crate) fn put_text(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(&(text.len() as u32).to_le_bytes());
     out.extend_from_slice(text.as_bytes());
 }
@@ -141,12 +141,12 @@ fn take_u32(bytes: &mut &[u8]) -> Option<usize> {
     Some(u32::from_le_bytes(n.try_into().ok()?) as usize)
 }
 
-fn take_text(bytes: &mut &[u8]) -> Option<Text> {
+pub(crate) fn take_text(bytes: &mut &[u8]) -> Option<Text> {
     let n = take_u32(bytes)?;
     Some(Text::of(core::str::from_utf8(take(bytes, n)?).ok()?))
 }
 
-fn take_hash(bytes: &mut &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn take_hash(bytes: &mut &[u8]) -> Option<[u8; 32]> {
     take(bytes, 32)?.try_into().ok()
 }
 

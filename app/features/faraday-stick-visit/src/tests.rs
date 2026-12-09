@@ -772,6 +772,7 @@ fn a_late_write_answer_changes_nothing() {
         inbox: false,
         sha: sha(b"x"),
         size: 1,
+        vault: false,
     });
     let late = run(&mut state, &view, wrote(1));
     assert!(late.changes.is_empty() && state.log.is_empty() && state.sending.len() == 1);
@@ -1260,6 +1261,7 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
             inbox,
             sha: sha(b"bytes"),
             size: 5,
+            vault: true,
         });
         let taken = Msg::Wrote {
             sent: Sent {

@@ -255,7 +255,8 @@ fn go(
     // The vault's own line goes with the write, so that the disk process takes a copy of the
     // same vault on the stick for it and refuses one that is not this session's (`main`'s
     // `vault_copies`, sent with every write).
-    let copies = if faraday_codec::vault_file::is_vault_file(bytes.expose()) {
+    let vault = faraday_codec::vault_file::is_vault_file(bytes.expose());
+    let copies = if vault {
         cx.view
             .vaults
             .vault_copies(&sha.0)
@@ -274,6 +275,7 @@ fn go(
         inbox: send.inbox,
         sha,
         size: bytes.expose().len() as u64,
+        vault,
     });
     Effects::none().ask(
         Write {
@@ -321,6 +323,12 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
     match how {
         Wrote::As(wrote_as) => {
             crate::receipt::add(state, ask, &flight.sha, None, cx);
+            // A vault written: the vault owner keeps the stick its bytes are on.
+            let told = if flight.vault {
+                crate::on_stick::told(&ask.stick, flight.sha.0, cx)
+            } else {
+                Effects::none()
+            };
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
             if wrote_as.eq_ignore_ascii_case(&ask.name) {
@@ -336,10 +344,10 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             if flight.inbox {
                 // A copy from the Inbox stays there, for the next stick.
                 state.from_inbox.retain(|n| *n != ask.name);
-                Effects::none()
+                told
             } else {
                 state.out.retain(|n| *n != ask.name);
-                Effects::none().change(
+                told.change(
                     MarkWritten {
                         file: flight.id,
                         sha: flight.sha,
