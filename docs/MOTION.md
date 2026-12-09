@@ -56,8 +56,8 @@ shell sends `Wheel` for `LineDelta`, `Scroll` for `PixelDelta`,
   deadline, so each frame carries one even step. A tap is not delayed by
   more than one frame. **On next** the runtime holds the frame that input
   only moving a region asks for (a wheel, a trackpad, a finger's drag, a
-  key that scrolls) for the next tick, which draws it with whatever came
-  before it; a press, a key a field takes and anything dispatched draw at
+  key that scrolls) or the pointer coming over another control asks for
+  for the next tick, which draws it with whatever came before it; a press, a key a field takes and anything dispatched draw at
   once (spec 05 §2.5). The window asks for that tick at the screen's next
   refresh (a redraw on Wayland, a tick within a frame under X11), and the
   stick sets its tick a grid step on and raises the CPU clock as the input

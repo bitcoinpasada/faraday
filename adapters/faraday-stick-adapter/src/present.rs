@@ -58,6 +58,10 @@ pub struct Presenter {
     /// `last` converted to the panel's format, turned onto the panel. The
     /// cursor is drawn into the panel's band, never here.
     converted: Zeroizing<Vec<u8>>,
+    /// The panel's kept copy is the frame before the next, as the core handed it, on the path
+    /// that writes the frame as it is: the next frame's changed rows are all that differ from
+    /// it. False before the first such frame, after a frame not put out and after a wipe.
+    follows: bool,
     /// The turn `converted` was made at.
     turn: Option<Turn>,
     /// Rows converted, ever.
@@ -140,6 +144,7 @@ impl Presenter {
         self.last.zeroize();
         self.converted.zeroize();
         self.turn = None;
+        self.follows = false;
     }
 
     /// Forgets the kept frame: the core gave a frame the shell did not
@@ -147,6 +152,7 @@ impl Presenter {
     /// never saw, and the next frame is taken whole.
     pub fn skipped(&mut self) {
         self.last.zeroize();
+        self.follows = false;
     }
 
     /// Costs what [`Presenter::present_parts`] costs, given only what the
@@ -199,8 +205,9 @@ impl Presenter {
             return Ok(());
         }
         if g.depth == Depth::Rgba8888 && turn == Turn::R0 {
-            return self.present_unconverted(rgba, g, panel, timings);
+            return self.present_unconverted(rgba, known.changed, g, panel, timings);
         }
+        self.follows = false;
         let src_row = usize::from(fw) * 4;
         let out_row = g.row_bytes();
         let start = timings.is_some().then(Instant::now);
@@ -384,29 +391,60 @@ impl Presenter {
     /// What the presenter kept for a turned frame is dropped, so a turn
     /// back starts from a whole frame, as the panel (marked stale by
     /// [`Panel::set_turn`]) expects.
+    ///
+    /// Given `changed`, where the panel's kept copy is the frame before
+    /// (nothing skipped or wiped since, the same size, not stale), the
+    /// rows written are the rows of those rectangles and none is
+    /// compared; otherwise every row is compared with the kept copy.
     fn present_unconverted<S: Sink>(
         &mut self,
         rgba: &[u8],
+        changed: Option<&[Changed]>,
         g: Geometry,
         panel: &Mutex<Panel<S>>,
         timings: Option<&mut Timings>,
     ) -> std::io::Result<()> {
+        let rows = usize::from(g.height);
+        let known = changed.filter(|_| self.follows).map(|c| bands_of(c, rows));
         self.wipe();
-        self.turn = None;
-        if self.writer.as_ref().is_some_and(|w| w.is_for(panel)) {
-            return self.present_staged(rgba, g, panel, timings);
-        }
+        let result = if self.writer.as_ref().is_some_and(|w| w.is_for(panel)) {
+            self.present_staged(rgba, known, g, panel, timings)
+        } else {
+            Self::present_written(rgba, known, g, panel, timings)
+        };
+        self.follows = result.is_ok();
+        result
+    }
+
+    /// Costs a comparison of `rgba` with what the panel shows and a
+    /// write of the rows that differ, or a write of the rows `known`
+    /// says alone, on this thread.
+    fn present_written<S: Sink>(
+        rgba: &[u8],
+        known: Option<Vec<(usize, usize)>>,
+        g: Geometry,
+        panel: &Mutex<Panel<S>>,
+        timings: Option<&mut Timings>,
+    ) -> std::io::Result<()> {
         let start = timings.is_some().then(Instant::now);
         let rows = usize::from(g.height);
+        let known = known.filter(|_| !lock(panel).takes_whole(rgba.len()));
+        let bands = known.clone().unwrap_or_else(|| vec![(0, rows - 1)]);
         let mut result = Ok(());
-        let mut first = 0;
-        while first < rows {
-            let last = (first + CHUNK_ROWS - 1).min(rows - 1);
-            result = lock(panel).write_rows(rgba, first, last);
-            if result.is_err() {
-                break;
+        'bands: for (a, b) in bands {
+            let mut first = a;
+            while first <= b {
+                let last = (first + CHUNK_ROWS - 1).min(b);
+                result = if known.is_some() {
+                    lock(panel).write_known(rgba, first, last)
+                } else {
+                    lock(panel).write_rows(rgba, first, last)
+                };
+                if result.is_err() {
+                    break 'bands;
+                }
+                first = last + 1;
             }
-            first = last + 1;
         }
         if result.is_ok() {
             lock(panel).complete();
@@ -427,6 +465,7 @@ impl Presenter {
     fn present_staged<S: Sink>(
         &mut self,
         rgba: &[u8],
+        known: Option<Vec<(usize, usize)>>,
         g: Geometry,
         panel: &Mutex<Panel<S>>,
         mut timings: Option<&mut Timings>,
@@ -439,6 +478,9 @@ impl Presenter {
         let mut bands = Vec::new();
         if lock(panel).takes_whole(rgba.len()) {
             bands.clone_from(&whole);
+        } else if let Some(known) = known {
+            // The frame says which rows differ from the kept copy: none is compared.
+            bands = known;
         } else {
             let mut first = 0;
             while first < rows {
@@ -1287,5 +1329,91 @@ mod tests {
         assert_eq!(spent.converted, 0);
         assert_eq!(spent.written, u64::from(scene.region(0).height));
         assert_eq!(*lock(&panel).sink(), frame);
+    }
+
+    /// The Pi's panel takes `frames` as the core hands them, each saying the rows it changed
+    /// since the one before; `skip` frames are drawn by the core but not put out. On the
+    /// writer thread when `staged`. After each frame put out, the panel shows it, and the rows
+    /// written are the rows said (all of them after a skip or for the first).
+    fn the_pi_takes(staged: bool, skip: &[usize]) {
+        let g = panel_of(Depth::Rgba8888);
+        let panel = Arc::new(Mutex::new(Panel::new(Vec::new(), g)));
+        let mut p = Presenter::default();
+        if staged {
+            p.write_on_thread(&panel, None);
+        }
+        let (w, h) = (usize::from(g.width), usize::from(g.height));
+        let stride = w * 4;
+        let mut frame: Vec<u8> = (0..stride * h).map(|i| (i % 239) as u8).collect();
+        let mut seed: u32 = 548;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 8) as usize % n
+        };
+        let mut whole_next = true;
+        for i in 0..24 {
+            // A few rows changed somewhere, and the bands the core says: each a bound of a
+            // change, a few rows past it, as the core's bands are once it merges them.
+            let mut said = Vec::new();
+            for _ in 0..1 + next(3) {
+                let (y, n) = (next(h), 1 + next(40));
+                let n = n.min(h - y);
+                for r in y..y + n {
+                    frame[r * stride..(r + 1) * stride].fill(i as u8 * 7 + 3);
+                }
+                said.push(Changed {
+                    x: 0,
+                    y: y as u16,
+                    width: g.width,
+                    height: (n + 6).min(h - y) as u16,
+                });
+            }
+            if skip.contains(&i) {
+                p.skipped();
+                whole_next = true;
+                continue;
+            }
+            let before = p.counts(&panel);
+            let known = Known {
+                moved: None,
+                changed: Some(&said),
+            };
+            p.present_parts(&frame, known, g, Turn::R0, &panel, None)
+                .expect("written");
+            p.settle(None).expect("written");
+            let rows_said: u64 = bands_of(&said, h)
+                .iter()
+                .map(|&(a, b)| (b + 1 - a) as u64)
+                .sum();
+            let written = since(p.counts(&panel), before).written;
+            assert!(
+                *lock(&panel).sink() == frame,
+                "frame {i}: the panel shows it"
+            );
+            if !std::mem::take(&mut whole_next) {
+                assert_eq!(
+                    written, rows_said,
+                    "frame {i}: the rows said, unchanged ones too: none compared"
+                );
+            }
+        }
+    }
+
+    /// Invariant: On the Pi's panel (written as it is, no turn), frames that each say only the rows they changed since the one before leave the panel showing each frame, on the writer thread and on the loop's own; the rows written are the rows said.
+    /// Regression: The Pi's path compared every row of every frame with the panel's copy, the changed rows the core said unread.
+    /// Owner: adapter
+    #[test]
+    fn the_pis_panel_given_only_the_rows_said_shows_every_frame() {
+        the_pi_takes(true, &[]);
+        the_pi_takes(false, &[]);
+    }
+
+    /// Invariant: On the Pi's panel, a frame the core drew and the stick did not put out makes the next one compared whole: the panel shows every frame put out, though the next says only what it changed since the one skipped.
+    /// Regression: Taking the next frame's rows alone after a skip would leave the skipped frame's rows as they were on the panel.
+    /// Owner: adapter
+    #[test]
+    fn a_frame_not_put_out_makes_the_next_compared_whole_on_the_pi() {
+        the_pi_takes(true, &[3, 9, 10]);
+        the_pi_takes(false, &[3, 9, 10]);
     }
 }

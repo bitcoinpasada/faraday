@@ -30,6 +30,16 @@ pub(crate) fn for_rows(most: usize, rows: i32) -> usize {
     most.min(usize::try_from(rows).unwrap_or(0) / ROWS).max(1)
 }
 
+/// The fewest pixels of a band a frame is compared in, as the kit's blends in bands.
+const PIXELS: usize = 256 * 1024;
+
+/// How many of `most` bands a frame `width` by `rows` is compared in: each at least [`ROWS`]
+/// rows and [`PIXELS`] pixels, and 1 at the least.
+pub(crate) fn for_pixels(most: usize, width: u16, rows: u16) -> usize {
+    let pixels = usize::from(width) * usize::from(rows);
+    for_rows(most, i32::from(rows)).min(pixels / PIXELS).max(1)
+}
+
 /// Paints the bands, the first on this thread and the others on threads joined before it
 /// returns.
 pub(crate) fn paint(bands: &mut [Band<'_>]) {

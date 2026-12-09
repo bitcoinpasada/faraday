@@ -269,7 +269,14 @@ pub(crate) struct Painted<R: Root> {
     /// The size the buffer was last made for.
     size: (u16, u16),
     calls: Option<Calls>,
+    /// The rows the frames drawn since the shell last took one changed, as bands of whole rows
+    /// (spec 02 §5): what the shell copies, converts and damages.
     changed: Vec<port::frame::Rect>,
+    /// The shell took the last frame: the next frame drawn starts the changed list again.
+    taken: bool,
+    /// The next frame drawn says the whole display changed: the first, and the first after a
+    /// lock zeroed the buffer, whose rows the shell does not hold.
+    whole_next: bool,
     pub(crate) out: Option<FrameOut<R::Press>>,
     /// The number of the last frame drawn.
     number: u64,
@@ -315,6 +322,9 @@ pub(crate) struct Painted<R: Root> {
     glyphs_found: usize,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
+    /// Nothing but the pointer coming over another control asked for the frame about to be
+    /// drawn: it waits for the tick, as motion does, and shows the control hovered.
+    hover_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
     last_hot: bool,
     /// What the frames drawn since the shell last took one did to the rows of a region (05 §9).
@@ -380,6 +390,8 @@ impl<R: Root> Painted<R> {
             size: (0, 0),
             calls: None,
             changed: Vec::new(),
+            taken: false,
+            whole_next: true,
             out: None,
             number: 0,
             orders: Vec::new(),
@@ -406,6 +418,7 @@ impl<R: Root> Painted<R> {
             painted_in: 0,
             glyphs_found: 0,
             motion_only: false,
+            hover_only: false,
             last_hot: false,
             since: Since::Nothing,
             #[cfg(test)]
@@ -440,6 +453,7 @@ impl<R: Root> Painted<R> {
             return None;
         }
         self.fresh = false;
+        self.taken = true;
         let moved = match std::mem::replace(&mut self.since, Since::Nothing) {
             Since::Moved(m) => Some(m),
             Since::Nothing | Since::Whole => None,
@@ -573,12 +587,25 @@ impl<R: Root> Painted<R> {
     pub(crate) fn want(&mut self) {
         self.wanted = true;
         self.motion_only = false;
+        self.hover_only = false;
+    }
+
+    /// A frame is wanted by the pointer coming over another control, or off one: drawn at the
+    /// next tick, with whatever else comes before it. A frame already wanted is left as it is.
+    pub(crate) fn want_hover(&mut self) {
+        if !self.wanted {
+            self.hover_only = true;
+        }
+        self.wanted = true;
     }
 
     /// A frame is wanted by a region's motion: it stays the only reason when nothing else asked.
     pub(crate) fn want_motion(&mut self) {
-        if !self.wanted {
+        // A hover waiting for the tick is motion's too: content moving under the pointer is
+        // hovered once it rests, so the frame stays one a region's rows can stand for.
+        if !self.wanted || self.hover_only {
             self.motion_only = true;
+            self.hover_only = false;
         }
         self.wanted = true;
     }
@@ -1188,7 +1215,10 @@ impl<R: Root> Runtime<R> {
         // scrolls) is drawn at the next tick, with whatever else came before it: a burst of input
         // between two refreshes is one frame, at the last of it. A press, a key a field takes and
         // anything dispatched draw now (§2.5, MOTION §3.2).
-        if self.queue.input && !self.queue.drawn_for() && self.frame.motion_only {
+        if self.queue.input
+            && !self.queue.drawn_for()
+            && (self.frame.motion_only || self.frame.hover_only)
+        {
             return;
         }
         let laid = self.draw(true);
@@ -1525,6 +1555,7 @@ impl<R: Root> Runtime<R> {
         frame.finish_hold();
         frame.wanted = false;
         frame.motion_only = false;
+        frame.hover_only = false;
         // The keyboard rises, goes or changes kind with the focus on a typed field: one more
         // frame shows it.
         let typing = frame.typing_now();
@@ -2035,6 +2066,14 @@ impl<R: Root> Runtime<R> {
                 if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
                     self.frame.want();
                 }
+                // A control shows it is under the pointer: a frame when the pointer comes over
+                // another control or off the one drawn hovered, none while it moves within one
+                // (04 §7.1). A button or a finger down hovers nothing.
+                if !self.frame.pointer.down
+                    && at.and_then(|p| self.frame.hit_at(p)) != self.frame.pointer.hovered
+                {
+                    self.frame.want_hover();
+                }
             }
             // The motion store moves against the last frame's regions (04 §8.1): no message.
             Input::Scroll { at, dx, dy } => {
@@ -2439,6 +2478,7 @@ impl<R: Root> Runtime<R> {
         self.frame.out = None;
         self.facts.facts.flow_shown = false;
         self.frame.changed.clear();
+        self.frame.whole_next = true;
         self.frame.orders.clear();
         self.frame.sent.clear();
         self.frame.down = None;
@@ -2448,9 +2488,6 @@ impl<R: Root> Runtime<R> {
 }
 
 impl<R: Root> Painted<R> {
-    /// The canvas replays its call list into the buffer, recording the changed rectangles. The
-    /// replay is the kit's; the buffer is made the display's size and the whole of it is
-    /// recorded as changed.
     /// The canvas for the next frame: the one kept, begun again, where it was made for this
     /// display at this scale; a new one otherwise (`Canvas::made_for`).
     fn canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {
@@ -2479,26 +2516,54 @@ impl<R: Root> Painted<R> {
         }
     }
 
+    /// Costs a pass over the frame drawn and the one kept, and a copy of the rows that differ
+    /// (`changed::copy_changed`). The canvas's pixels go into the buffer the shell is handed, and
+    /// the rows that differ from the frame before are added to the changed list, which holds
+    /// what every frame drawn since the shell last took one changed. A frame whose change
+    /// cannot be bounded (the first, a new size, the first after a lock, a canvas not the
+    /// display's size) says the whole display; a frame that changed no row says its first, so
+    /// the list is never empty, which would mean unknown (spec 02 §5).
     fn paint(&mut self, width: u16, height: u16, drawn: &[u8]) {
         let len = usize::from(width) * usize::from(height) * 4;
+        let mut whole = std::mem::replace(&mut self.whole_next, false);
         if self.size != (width, height) {
             let buffer = self.buffer.expose_mut();
             buffer.fill(0);
             buffer.clear();
             buffer.resize(len, 0);
             self.size = (width, height);
+            whole = true;
+        }
+        if std::mem::replace(&mut self.taken, false) {
+            self.changed.clear();
         }
         // The canvas paints as it is drawn on: its pixels are the frame, premultiplied.
-        if drawn.len() == len {
+        if drawn.len() != len {
+            whole = true;
+        } else if whole {
             self.buffer.expose_mut().copy_from_slice(drawn);
+        } else {
+            let bands = crate::bands::for_pixels(self.bands, width, height);
+            let runs = crate::changed::copy_changed(
+                self.buffer.expose_mut(),
+                drawn,
+                usize::from(width),
+                bands,
+            );
+            crate::changed::add_rows(&mut self.changed, &runs, width);
+            if self.changed.is_empty() {
+                crate::changed::add_rows(&mut self.changed, &[(0, 1)], width);
+            }
         }
-        self.changed.clear();
-        self.changed.push(port::frame::Rect {
-            x: 0,
-            y: 0,
-            w: i32::from(width),
-            h: i32::from(height),
-        });
+        if whole {
+            self.changed.clear();
+            self.changed.push(port::frame::Rect {
+                x: 0,
+                y: 0,
+                w: i32::from(width),
+                h: i32::from(height),
+            });
+        }
     }
 }
 

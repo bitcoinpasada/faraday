@@ -126,7 +126,10 @@ a tuning; it comes after §2 and is timed first.
   the bands (`faraday/shells/stick/src/present.rs`, `present_unconverted`,
   `present_staged`) and compares the whole frame with the panel's kept
   copy. Taking the bands there, as `Panel::write_known` does on the
-  converting path, removes that comparison on each step.
+  converting path, removes that comparison on each step. On next this is
+  built: the runtime's frame says the rows it changed, and the Pi's path
+  writes those rows alone (`Presenter::present_parts`, `docs/FRAMES.md` §1
+  step 4).
 - **Bands given beside a moved region are not used** (`present.rs`): the
   frame is then compared whole. The bands serve for the rows the move did
   not bring.

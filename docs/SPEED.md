@@ -15,7 +15,7 @@ where it costs nothing the person sees. These are the rules that keep it so; the
 - A frame is drawn after an event that dispatched anything but a quiet notice of the time, at each
   tick while the last frame said `Pace::Moving`, and when the note on show changes; a new wall
   second draws only a screen that shows the time or a running job, and input that only moves a
-  region is drawn at the next tick (spec 05 §2.5). An idle process draws nothing: 120 ticks over
+  region, or the pointer coming over another control, is drawn at the next tick (spec 05 §2.5). An idle process draws nothing: 120 ticks over
   six wall seconds at rest ask for no frame.
 - A fact the layout gives back (a laid fact) is sent only when it differs from the last one sent for
   its anchor, so a fact sent every frame cannot make every frame dispatch and draw again.
