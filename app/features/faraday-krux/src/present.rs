@@ -6,7 +6,9 @@ use faraday_organisms::{
 };
 use faraday_pass_field::Which;
 use faraday_present::take_away;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeNext, pass_model_keyed};
+use faraday_present::{
+    ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow, Take, TakeNext, pass_model_keyed,
+};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -44,6 +46,14 @@ fn time_text(s: &'static Strings, count: u32, rate_ms: u64) -> Text {
         Text::fill(s.kef_seconds, &[&Text::num(ms / 1000)])
     } else {
         Text::fill(s.kef_minutes, &[&Text::num(ms / 60_000)])
+    }
+}
+
+/// A line the flow worded, as text.
+fn said(line: Line) -> Text {
+    match line {
+        Line::Fixed(s) => Text::of(s),
+        Line::Filled(t) => t,
     }
 }
 
@@ -166,39 +176,23 @@ impl Krux {
     fn read_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(read) = self.read.as_ref() else {
             let load = view.facts.may_load_keys();
-            let rows = view
-                .session
-                .inbox()
-                .iter()
-                .filter(|f| Krux::files(view).contains(&f.id))
-                .enumerate()
-                .map(|(i, f)| RowModel {
-                    headline: Shown::made(Text::fill(s.kef_read_file, &[&f.name])),
-                    supporting: Shown::plain(s.kef_open_as),
-                    trailing: None,
-                    offered: match u8::try_from(i) {
-                        Ok(i) if load => Offered::Yes(FlowPress::Own(Press::File(i))),
-                        Ok(_) | Err(_) => Offered::No,
-                    },
-                    chosen: false,
-                    whole: false,
-                    chevron: false,
-                })
-                .collect::<Vec<_>>();
-            let mut blocks = vec![Block::Heading(Shown::plain(s.kef_read_files))];
+            // The files to read are the step's pick (`ShowFlow::pick`).
+            let mut blocks = Vec::new();
             if self.not_code {
                 blocks.push(lost(s.kef_read_not_code));
             }
             if self.handed {
                 blocks.push(lost(s.krux_handed));
             }
-            blocks.push(Block::List {
-                rows,
-                empty: EmptyModel {
-                    line: Shown::plain(s.kef_no_file_in_files),
-                    ways: Vec::new(),
-                },
-            });
+            if Krux::files(view).is_empty() {
+                blocks.push(Block::List {
+                    rows: Vec::new(),
+                    empty: EmptyModel {
+                        line: Shown::plain(s.kef_no_file_in_files),
+                        ways: Vec::new(),
+                    },
+                });
+            }
             if load {
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -620,48 +614,17 @@ impl Krux {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
-        let keys = view.session.key_ids();
-        if !keys.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.kef_tool_which)));
-            let mut picks = vec![button(
+        // The loaded keys are the step's pick (`ShowFlow::pick`); Type it stands in the card.
+        if crate::state::any_key(view) {
+            blocks.push(Block::Buttons(vec![button(
                 self,
                 view,
                 s.kef_tool_type,
                 Style::Tonal,
                 Press::Source(Source::Typed),
                 self.source == Source::Typed,
-            )];
-            let mut offered = false;
-            for &id in &keys {
-                let Some(key) = view.session.key(id) else {
-                    continue;
-                };
-                let fp = key.fingerprint.0;
-                let source = Source::Key(id, fp);
-                let ok = crate::state::key_offer(view, id).is_some();
-                offered |= ok;
-                let label = Text::fill(
-                    s.kef_tool_key_pick,
-                    &[&faraday_crypto::hex::encode_string(&fp), key.name],
-                );
-                let press = Press::Source(source);
-                let own = Own::from(press.clone());
-                let shown = match <Krux as StepFlow>::refuses(self, &own, view) {
-                    None => Offered::Yes(FlowPress::Own(press)),
-                    Some(why) => {
-                        Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
-                    }
-                };
-                picks.push(ButtonModel {
-                    label: Shown::made(label),
-                    style: Style::Tonal,
-                    offered: shown,
-                    chosen: self.source == source,
-                    icon: None,
-                });
-            }
-            blocks.push(Block::Buttons(picks));
-            if !offered {
+            )]));
+            if !crate::state::any_key_offered(view) {
                 blocks.push(lost(s.kef_tool_no_key));
             }
         }
@@ -678,6 +641,58 @@ impl Krux {
 
 impl ShowFlow for Krux {
     type Press = Press;
+
+    /// The Read step takes a held file that may be a code (From Files), the Contents step a
+    /// loaded key (04 §12.6.10). A file reads only while keys may load; a key with no 12 or 24
+    /// English words stays, with why.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        let s = show.strings();
+        match at {
+            Step::Read if self.read.is_none() => {
+                let files = Krux::files(view);
+                if files.is_empty() {
+                    return None;
+                }
+                let stick = (!view.facts.may_load_keys()).then(|| said(Refusal::Stick.words(show)));
+                Some(PickDecl::new(s.kef_read_files).files(move |f| {
+                    let i = files.iter().position(|id| *id == f.id)?;
+                    let take = PickTake::of(false, Press::File(u8::try_from(i).ok()?))
+                        .opens()
+                        .line(Text::of(s.kef_open_as));
+                    Some(match stick.as_ref() {
+                        Some(why) => take.refused(why.duplicate()),
+                        None => take,
+                    })
+                }))
+            }
+            Step::Contents if crate::state::any_key(view) => {
+                let session = view.session;
+                let source = self.source;
+                let none = said(Refusal::NoKey.words(show));
+                Some(PickDecl::new(s.kef_tool_which).keys(move |id, k| {
+                    let fp = k.fingerprint.0;
+                    let take = PickTake::of(
+                        source == Source::Key(id, fp),
+                        Press::Source(Source::Key(id, fp)),
+                    )
+                    .head(Text::fill(
+                        s.kef_tool_key_pick,
+                        &[&faraday_crypto::hex::encode_string(&fp), k.name],
+                    ));
+                    [match crate::state::key_offered(session, id) {
+                        Some(_) => take,
+                        None => take.refused(none.duplicate()),
+                    }]
+                }))
+            }
+            _ => None,
+        }
+    }
 
     fn cancel_question(&self, show: &Show<'_>) -> &'static str {
         show.strings().flow_cancel_krux

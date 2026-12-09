@@ -5,7 +5,7 @@
 //! gate. The flow is handed one item at a time and never the list.
 
 use faraday_kernel::session::{FileView, KeyView, WalletView};
-use faraday_kernel::{KeyId, Show, View};
+use faraday_kernel::{KeyId, Line, Show, View};
 use faraday_organisms::session_pane::{PickGroup, PickKind, PickRow};
 use faraday_organisms::{Icon, Offered, Pressed, Shown};
 use faraday_strings::Strings;
@@ -14,6 +14,10 @@ use faraday_text::Text;
 
 /// What a declaration asks of each item of one kind: the takes, none where it is not listed.
 type Ask<'s, I, P> = Box<dyn Fn(&I) -> Vec<PickTake<P>> + 's>;
+
+/// [`Ask`] for a declaration that reads what the step reads (a refusal the flow words from the
+/// view and the wording).
+type AskIn<'s, I, P> = Box<dyn Fn(&I, &View<'_>, &Show<'_>) -> Vec<PickTake<P>> + 's>;
 
 /// What a declaration asks of each key, by its handle and its view.
 type AskKey<'s, P> = Box<dyn Fn(KeyId, &KeyView<'_>) -> Vec<PickTake<P>> + 's>;
@@ -34,7 +38,10 @@ pub struct PickDecl<'s, P> {
     /// The words a declared group with nothing in it shows in its rows' place.
     none: Option<&'static str>,
     keys: Option<AskKey<'s, P>>,
-    wallets: Option<Ask<'s, WalletView, P>>,
+    /// What the flow holds apart from the session's keys (Convert's aezeed), each a row at the
+    /// end of Keys.
+    apart: Vec<Apart<P>>,
+    wallets: Option<AskIn<'s, WalletView, P>>,
     files: Option<Ask<'s, FileView, P>>,
     ways: Option<WaysOf<'s, P>>,
 }
@@ -47,6 +54,7 @@ impl<'s, P> PickDecl<'s, P> {
             question,
             none: None,
             keys: None,
+            apart: Vec::new(),
             wallets: None,
             files: None,
             ways: None,
@@ -72,13 +80,36 @@ impl<'s, P> PickDecl<'s, P> {
         self
     }
 
+    /// What the flow holds apart from the session's keys and offers as one (Convert's LND aezeed
+    /// or SLIP-39 set it was handed: not a key of the session): a row at the end of Keys with the
+    /// head and the line the flow gives it, and its take.
+    #[must_use]
+    pub fn apart(mut self, head: Text, line: Text, take: PickTake<P>) -> Self {
+        self.apart.push(Apart { head, line, take });
+        self
+    }
+
     /// Takes wallets, asked once for each loaded wallet.
     #[must_use]
     pub fn wallets<T: IntoIterator<Item = PickTake<P>>>(
         mut self,
         take: impl Fn(&WalletView) -> T + 's,
     ) -> Self {
-        self.wallets = Some(Box::new(move |w| take(w).into_iter().collect()));
+        self.wallets = Some(Box::new(move |w, _, _| take(w).into_iter().collect()));
+        self
+    }
+
+    /// Takes wallets as [`wallets`](Self::wallets), the closure given the view and the wording
+    /// too: where a wallet is refused for what the session or the product's facts say, and the
+    /// flow words why (Sign a message's wallets).
+    #[must_use]
+    pub fn wallets_in<T: IntoIterator<Item = PickTake<P>>>(
+        mut self,
+        take: impl Fn(&WalletView, &View<'_>, &Show<'_>) -> T + 's,
+    ) -> Self {
+        self.wallets = Some(Box::new(move |w, v, sh| {
+            take(w, v, sh).into_iter().collect()
+        }));
         self
     }
 
@@ -104,6 +135,13 @@ impl<'s, P> PickDecl<'s, P> {
         self.ways = Some((opening, part, lift));
         self
     }
+}
+
+/// One item the flow holds apart from the session: its head, its line and what the step takes.
+struct Apart<P> {
+    head: Text,
+    line: Text,
+    take: PickTake<P>,
 }
 
 /// What the step takes of one item.
@@ -137,6 +175,15 @@ impl<P> PickTake<P> {
     pub fn refused(mut self, reason: Text) -> Self {
         self.refused = Some(reason);
         self
+    }
+
+    /// Refused for the reason a flow's own wording gives (its `Worded` line).
+    #[must_use]
+    pub fn refused_by(self, why: Line) -> Self {
+        self.refused(match why {
+            Line::Fixed(s) => Text::of(s),
+            Line::Filled(t) => t,
+        })
     }
 
     /// The flow's own second line, in place of the pane's.
@@ -272,10 +319,11 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
         }
         (true, None) => {}
     };
-    if let Some(take) = &decl.keys {
+    if decl.keys.is_some() || !decl.apart.is_empty() {
         let keys = session.keys();
         let mut found = Vec::new();
         for id in session.key_ids() {
+            let Some(take) = &decl.keys else { break };
             let Some(k) = session.key(id) else { continue };
             let head = faraday_organisms::fp_text(k.fingerprint.0);
             let line = keys
@@ -284,6 +332,9 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
                 .map_or_else(Text::new, |info| key_line(info, session.wallets(), s));
             found.extend(rows(take(id, &k), (Icon::Keys, &head, &line), own));
         }
+        for a in decl.apart {
+            found.extend(rows(vec![a.take], (Icon::Keys, &a.head, &a.line), own));
+        }
         group(s.session_group_keys, found);
     }
     if let Some(take) = &decl.wallets {
@@ -291,7 +342,7 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
         for w in session.wallets() {
             let head = wallet_name(w, s);
             let line = faraday_kernel::session::shape(&w.policy, s);
-            found.extend(rows(take(w), (Icon::Wallet, &head, &line), own));
+            found.extend(rows(take(w, view, show), (Icon::Wallet, &head, &line), own));
         }
         group(s.session_group_wallets, found);
     }

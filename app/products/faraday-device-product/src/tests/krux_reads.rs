@@ -24,11 +24,20 @@ fn code(plain: &[u8], id: &str) -> Vec<u8> {
 /// The device on the small panel with these Krux codes brought into the Inbox from a stick (a
 /// visit's Copy, the stick then pulled), at the Krux tool's Read step, the ink recorded. The kit
 /// holds the stick's folder until the test ends.
+fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
+    at_krux_on(test, codes, (480, 640, 286))
+}
+
+/// [`at_krux`] on a window of `size`.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
+pub(super) fn at_krux_on(
+    test: &str,
+    codes: &[(&str, Vec<u8>)],
+    (width, height, dpi): (u16, u16, u16),
+) -> (Run, Kit) {
     let dir =
         std::env::temp_dir().join(format!("device-product-krux-{test}-{}", std::process::id()));
     let stick = dir.join("stick");
@@ -37,7 +46,7 @@ fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
         std::fs::write(stick.join(name), bytes).expect("the code's file");
     }
     let kit = Kit(dir);
-    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    let mut run = Run::start_kit(&kit.0, width, height, dpi);
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::FILES,
     ))));

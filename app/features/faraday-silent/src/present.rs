@@ -2,12 +2,13 @@ use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Icon, Offered, OptionRow,
-    Shown as Said, Style,
+    AddressModel, ButtonModel, FieldEdit, FieldModel, Icon, Offered, Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::take_away;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeCode, TakeNext};
+use faraday_present::{
+    ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow, Take, TakeCode, TakeNext,
+};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
@@ -183,29 +184,6 @@ impl Silent {
         }
     }
 
-    fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = view
-            .session
-            .keys()
-            .all()
-            .map(|k| OptionRow {
-                name: Said::made(Text::fill(
-                    s.silent_silent_payment,
-                    &[&faraday_organisms::fp_text(k.fingerprint.0)],
-                )),
-                line: Said::made(k.label.clone()),
-                on: self.key == Some(k.fingerprint),
-                press: FlowPress::Own(Press::Key(k.fingerprint)),
-                tip: None,
-            })
-            .collect();
-        vec![Block::Choose(ChoiceModel {
-            rows,
-            more: None,
-            enabled: true,
-        })]
-    }
-
     fn address_card<'s>(
         &'s self,
         view: &View<'s>,
@@ -233,11 +211,9 @@ impl Silent {
                     .key
                     .map(|k| faraday_organisms::fp_text(k.0))
                     .unwrap_or_default();
-                let line = if view
-                    .session
-                    .keys()
-                    .all()
-                    .any(|k| Some(k.fingerprint) == self.key)
+                let line = if self
+                    .key
+                    .is_some_and(|k| view.session.keys().position(k).is_some())
                 {
                     Text::fill(s.silent_record_differs, &[&named])
                 } else {
@@ -439,26 +415,12 @@ impl Silent {
                 }),
             }
         }
-        let files: Vec<_> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| is_transaction(f.kind))
-            .map(|f| {
-                self.button(
-                    view,
-                    Said::made(Text::fill(s.silent_check, &[&f.name])),
-                    Press::Check(f.id),
-                )
-            })
-            .collect();
-        if files.is_empty() {
+        // The held transactions are the step's pick (`ShowFlow::pick`); with none the card says so.
+        if !crate::payment::holds_transaction(view) {
             blocks.push(Block::Empty(EmptyModel {
                 line: Said::plain(s.silent_no_transaction),
                 ways: Vec::new(),
             }));
-        } else {
-            blocks.push(Block::Buttons(files));
         }
         blocks
     }
@@ -485,6 +447,32 @@ impl Silent {
 
 impl ShowFlow for Silent {
     type Press = Press;
+
+    /// The Key step's pick: each held key, the one chosen ticked.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at == Step::Check && crate::payment::holds_transaction(view) {
+            // A held transaction to check the key's address against: a press checks it.
+            return Some(PickDecl::new("").files(|f| {
+                is_transaction(f.kind).then(|| PickTake::of(false, Press::Check(f.id)).opens())
+            }));
+        }
+        if at != Step::Key {
+            return None;
+        }
+        let chosen = self.key;
+        // The step's title asks the question.
+        Some(PickDecl::new("").keys(move |_, k| {
+            [PickTake::of(
+                chosen == Some(k.fingerprint),
+                Press::Key(k.fingerprint),
+            )]
+        }))
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         match at {
@@ -561,7 +549,8 @@ impl ShowFlow for Silent {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::Key => self.key_card(view, s),
+            // The held keys are the step's pick (`ShowFlow::pick`).
+            Step::Key => Vec::new(),
             Step::Address => self.address_card(view, s),
             Step::ScanKey => self.scan_card(view, s),
             Step::Check => self.check_card(view, s),

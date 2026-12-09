@@ -64,6 +64,9 @@ mod invoice_no_paste;
 mod dice_working;
 #[cfg(test)]
 mod kept_lists;
+#[cfg(test)]
+mod key_flow_picks;
+#[cfg(test)]
 mod key_mix;
 mod krux_reads;
 mod lightning_out;

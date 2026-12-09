@@ -40,10 +40,31 @@ pub(crate) fn key_has_passphrase(view: &View<'_>, id: faraday_kernel::KeyId) -> 
 /// A loaded key a code can be made of: its master fingerprint and the bytes its entropy has (16
 /// for 12 words, 32 for 24). The words themselves are never read here.
 pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([u8; 4], usize)> {
-    let fp = view.session.key(id)?.fingerprint;
-    let info = view.session.keys().all().find(|k| k.fingerprint == fp)?;
+    key_offered(view.session, id)
+}
+
+/// [`key_offer`] from the session alone, for a pick's closure.
+pub(crate) fn key_offered(
+    session: &dyn faraday_kernel::session::Read,
+    id: faraday_kernel::KeyId,
+) -> Option<([u8; 4], usize)> {
+    let fp = session.key(id)?.fingerprint;
+    let info = session.keys().all().find(|k| k.fingerprint == fp)?;
     info.kef_offered()
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
+}
+
+/// Some loaded key can be a code's contents (12 or 24 English words).
+pub(crate) fn any_key_offered(view: &View<'_>) -> bool {
+    view.session
+        .key_ids()
+        .into_iter()
+        .any(|id| key_offer(view, id).is_some())
+}
+
+/// A key is loaded.
+pub(crate) fn any_key(view: &View<'_>) -> bool {
+    !view.session.key_ids().is_empty()
 }
 
 /// Which of the Options' typed fields a message or a press is for.

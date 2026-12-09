@@ -482,16 +482,20 @@ fn on_a_read(v: &TestView) -> Krux {
 #[test]
 fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
     let strings = &faraday_strings::EN;
-    let file = faraday_text::Text::fill(strings.kef_read_file, &["code.kef"]);
     let v = view();
     let mut k = Krux::new();
-    let card = drawn(&k, &v);
-    assert_eq!(card[0], Drawn::Heading(strings.kef_read_files.to_string()));
-    assert_eq!(card[1], Drawn::Row(file.as_str().to_string(), true));
+    let rows = picked(&k, &v);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "code.kef");
+    assert_eq!(rows[0].1, strings.kef_open_as);
+    assert!(matches!(rows[0].2, Some(Press::File(0))));
     let stuck = view().with_stick_attached();
-    assert_eq!(
-        drawn(&k, &stuck)[1],
-        Drawn::Row(file.as_str().to_string(), false)
+    let rows = picked(&k, &stuck);
+    assert_eq!(rows[0].0, "code.kef");
+    assert_eq!(rows[0].1, strings.read_need_no_stick, "the row says why");
+    assert!(
+        rows[0].2.is_none(),
+        "with a stick in the way it takes no press"
     );
     let first = press(&mut k, &v, Press::File(0));
     let _ = StepFlow::own(&mut k, answered(first, b"not a code".to_vec()), &v.ctx());
@@ -1276,22 +1280,46 @@ fn with_a_key() -> TestView {
         .with_held_key()
 }
 
-/// The press of the key's button on the Contents card.
+/// The rows of the step's pick, as the fill builds them: each row's head, its line, and the
+/// press it takes (none for a row the pick refuses).
+fn picked(k: &Krux, v: &TestView) -> Vec<(String, String, Option<Press>)> {
+    use faraday_organisms::Offered;
+    use faraday_present::FlowPress;
+    v.showing(|view, show| {
+        faraday_present::pick_of(k, StepFlow::at(k), view, show).map_or_else(Vec::new, |pick| {
+            pick.groups()
+                .iter()
+                .flat_map(|g| g.rows())
+                .map(|r| {
+                    let press = match r.offered() {
+                        Offered::Yes(FlowPress::Own(p)) => Some(p.clone()),
+                        _ => None,
+                    };
+                    (
+                        r.head().as_str().to_string(),
+                        r.line().as_str().to_string(),
+                        press,
+                    )
+                })
+                .collect()
+        })
+    })
+}
+
+/// The press of the key's row on the Contents pick.
 fn key_button(k: &Krux, v: &TestView) -> Press {
-    cards(k, v)
-        .1
+    picked(k, v)
         .into_iter()
-        .find_map(|(l, p)| l.ends_with(faraday_strings::EN.kef_tool_key).then_some(p))
+        .find_map(|(l, _, p)| l.ends_with(faraday_strings::EN.kef_tool_key).then_some(p)?)
         .expect("a pressable key")
 }
 
-/// The press of the button of the key named `name` on the Contents card.
+/// The press of the row of the key named `name` on the Contents pick.
 fn named_key_button(k: &Krux, v: &TestView, name: &str) -> Press {
-    cards(k, v)
-        .1
+    picked(k, v)
         .into_iter()
-        .find_map(|(l, p)| {
-            (l.ends_with(faraday_strings::EN.kef_tool_key) && l.contains(name)).then_some(p)
+        .find_map(|(l, _, p)| {
+            (l.ends_with(faraday_strings::EN.kef_tool_key) && l.contains(name)).then_some(p)?
         })
         .expect("a pressable key of that name")
 }
@@ -1384,11 +1412,10 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
         faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
     });
     assert!(line.starts_with("Words of ") && line.contains(&format!("Words of {name} · ")));
-    let button = cards(&k, &v).1;
     assert!(
-        button
+        picked(&k, &v)
             .iter()
-            .any(|(l, _)| l.ends_with(strings.kef_tool_key) && l.contains(&name))
+            .any(|(l, _, _)| l.ends_with(strings.kef_tool_key) && l.contains(&name))
     );
     assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
     assert_eq!(k.at, Step::Make);
