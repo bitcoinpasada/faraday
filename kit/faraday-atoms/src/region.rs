@@ -315,12 +315,13 @@ impl<A: Pressed> Ui<'_, A> {
         self.seen = seen;
         self.c.pop_clip();
         let (view, ground) = (region.view, region.ground);
-        self.region_rows(&region, offset, moved);
         // A keyboard standing over the view's foot: the content scrolls up past it.
         let under = self
             .keyboard_top
             .map_or(0, |top| (view.bottom() - top).max(0));
         let max = reach.down.max(0.0) + under as f32 / self.f;
+        let scrolls = (max * self.f).round() as i32 > 0;
+        self.region_rows(&region, (offset, scrolls), moved);
         let across = reach.across.max(0.0);
         self.regions.push(Scrolled {
             id: region.id,
@@ -370,8 +371,14 @@ impl<A: Pressed> Ui<'_, A> {
 impl<A: Pressed> Ui<'_, A> {
     /// A region that moves: the rows lent are put back moved but for the strip painted, and the
     /// rows are taken again, before the stretch, the fades and the bar are drawn over them. None
-    /// are taken once the frame has shown a secret (V19).
-    fn region_rows(&mut self, region: &Region, offset: f32, moved: Option<(i32, usize)>) {
+    /// are taken once the frame has shown a secret (V19), nor while its content fits the view
+    /// (`scrolls` clear): no step can move them, and the copy costs as much as the view's pixels.
+    fn region_rows(
+        &mut self,
+        region: &Region,
+        (offset, scrolls): (f32, bool),
+        moved: Option<(i32, usize)>,
+    ) {
         let view = region.view;
         if let Some((d, at)) = moved {
             let rows = self.keeps.rows[at].rows;
@@ -381,6 +388,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.keeps.slid.push((view, -d));
         }
         if region.moves
+            && scrolls
             && self.layer == 0
             && !self.secret
             && self.c.bounds().intersect(&view) == view

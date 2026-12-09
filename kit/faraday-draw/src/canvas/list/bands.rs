@@ -497,12 +497,9 @@ impl Band<'_> {
         let (width, top) = (self.width, self.top);
         let h = (self.rows.len() / (width as usize * 4)) as i32;
         let c = color.to_skia().premultiply().to_color_u8();
-        let px = [c.red(), c.green(), c.blue(), c.alpha()];
         let visible = (self.visible - top).clamp(0, h) as usize;
         let n = visible * width as usize * 4;
-        for p in self.rows[..n].chunks_exact_mut(4) {
-            p.copy_from_slice(&px);
-        }
+        crate::canvas::surface::fill_rows(&mut self.rows[..n], width as usize * 4, c);
     }
 
     /// A line of text, glyph by glyph, as `Canvas::text_with_face`
