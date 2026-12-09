@@ -56,7 +56,8 @@ boundary is.
   failed, no key joins the session and no secret comes in by any path: adding a key, the sweep of a
   WIF key, an aezeed read, a SLIP-39 set and every other way a key or a secret is taken in refuse
   alike, before anything is derived. The check is one function the ways in share, not a copy
-  in each (`Keys::gate`). **Open:** the five reveal functions that take a reason and ignore it are
+  in each (`Keys::gate`), which a load, a sweep, an aezeed read as a node or held for Convert, and a
+  SLIP-39 share held, a share made or a set rotated pass first. **Open:** the five reveal functions that take a reason and ignore it are
   to refuse a reason that is not theirs, and `lint-leak-reveals` does not yet read `operations.rs`;
   a key store starts open until it is told the self-test's result.
 - **One stick gate, at the input route** (owner, 2026-12-09). Whether a stick is attached is
