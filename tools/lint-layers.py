@@ -828,6 +828,7 @@ HAND_WRITTEN_AT_LOCK = {
         "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
     },
     "faraday_files_area": {
+        "inbox_load.rs:Asking": "a list of the exports waiting for their account, each with its `AccountAsk`, faraday-silent's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every export waiting unadded, as it ends any sheet",
         "inbox_load.rs:HeldBack": "a list of `WalletConfirm`, faraday-present's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every wallet held back unadded, as it ends any sheet",
     },
     "faraday_krux": {

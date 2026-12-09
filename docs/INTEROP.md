@@ -390,10 +390,17 @@ single-sig account (`faraday_bip::coldcard::silent` reads it on its
 own). An export holding both asks which to load (owner, 2026-10-29):
 **Which account?**, a dialog naming the file, with **Cancel**,
 **Single-sig · BIP-84** (the account read) and **Silent payments ·
-BIP-352** (`Sheet::Account`, `Action::LoadAccount`), the export waiting
-on the session with both wallets read (`faraday-core`'s
-`wallet/account.rs`); a load's choice is kept for the session and the
-press that asked runs again, as the key path sheet's does (F132). Files'
+BIP-352**. On `next` the boot import's Inbox loader asks it
+(`faraday-files-area`'s `inbox_load.rs`, the sheet
+`faraday_silent::account::dialog`): both wallets read once by
+`faraday_bip::coldcard::accounts`, each checked as its own reader checks
+it, the export waiting in the loader, and the account chosen added as any
+wallet file's wallet is (its confirmation sheet where the session asks
+for one); an export one of whose two accounts is refused is refused with
+that account's line, where `read` would take the single-sig one. On
+`main` the export waited on the session (`faraday-core`'s
+`wallet/account.rs`), a load's choice kept for the session and the press
+that asked run again, as the key path sheet's does (F132). Files'
 **Add to vault** asks each time (owner, 2026-11-25) and keeps in the vault
 the account chosen there, loading nothing; that choice does not become the
 one a load uses. It does this even when Files changed under the dialog: it takes the export it

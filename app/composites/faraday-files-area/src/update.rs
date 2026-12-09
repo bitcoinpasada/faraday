@@ -439,6 +439,12 @@ impl Feature for Files {
                 FilesPress::WalletHold | FilesPress::WalletCancel => {
                     state.loader.sheet().is_none().then_some(Refusal::Gone)
                 }
+                // The account sheet's choices and Cancel act on the export whose sheet is up.
+                FilesPress::Account(_) | FilesPress::AccountCancel => state
+                    .loader
+                    .account_sheet()
+                    .is_none()
+                    .then_some(Refusal::Gone),
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
@@ -546,6 +552,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::WalletHold => return state.loader.hold(),
         FilesPress::WalletCancel => return state.loader.cancel(),
+        FilesPress::Account(account) => return state.loader.account(account),
+        FilesPress::AccountCancel => return state.loader.account_cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();

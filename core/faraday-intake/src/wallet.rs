@@ -589,22 +589,62 @@ fn with_chains(d: &str) -> Option<Text> {
 /// `xfp`, the stated first address checked), its refusals in Faraday's
 /// own sentences.
 fn coldcard_export(c: &Compute, text: &str) -> Result<WalletPolicy, Refusal> {
-    use faraday_bip::coldcard::ReadError;
-    let bad = |why: &str| Refusal::NotAWallet(Text::fill(EN.wallet_coldcard_export, &[why]));
     faraday_bip::coldcard::read(c, text)
         .map(|(policy, _)| policy)
-        .map_err(|e| match e {
-            ReadError::NoXfp => bad(EN.wallet_no_xfp),
-            ReadError::NoAccount => bad(EN.wallet_no_single_sig),
-            ReadError::FirstAddress { account, first } => {
-                bad(&Text::fill(EN.wallet_its_first_address, &[account, &first]))
-            }
-            ReadError::NoDeriv(_) => {
-                Refusal::NotAWallet(bip::policy_error(&faraday_bip::policy::Error::Key))
-            }
-            ReadError::Policy(e) => Refusal::NotAWallet(bip::policy_error(&e)),
-            ReadError::Silent(e) => silent_refusal(&e),
-        })
+        .map_err(coldcard_refusal)
+}
+
+/// One account of a Coldcard export a person chooses between: its
+/// wallet, and its BIP as the account sheet names it ("BIP-84",
+/// "BIP-352").
+#[derive(Debug, Clone, PartialEq)]
+pub struct Account {
+    /// The account's wallet.
+    pub policy: WalletPolicy,
+    /// The account's BIP, "BIP-84".
+    pub bip: Text,
+}
+
+/// Costs what `faraday_bip::coldcard::accounts` costs. The accounts of a
+/// Coldcard export a person chooses between: its single-sig account and
+/// its silent payments one (`docs/INTEROP.md` §5, BIP-392 sp()), each
+/// checked as [`read_wallet`] checks it, an export one of whose accounts
+/// is refused refused with that account's sentence. `None` for text that
+/// is no such export.
+pub fn coldcard_accounts(c: &Compute, text: &str) -> Option<Result<Vec<Account>, Refusal>> {
+    if !faraday_bip::coldcard::looks_like_export(text) {
+        return None;
+    }
+    Some(
+        faraday_bip::coldcard::accounts(c, text)
+            .map(|all| {
+                all.into_iter()
+                    .map(|(policy, field)| Account {
+                        policy,
+                        bip: text!("BIP-{}", field.trim_start_matches("bip")),
+                    })
+                    .collect()
+            })
+            .map_err(coldcard_refusal),
+    )
+}
+
+/// The sentence a refused Coldcard export shows.
+fn coldcard_refusal(e: faraday_bip::coldcard::ReadError) -> Refusal {
+    use faraday_bip::coldcard::ReadError;
+    let bad = |why: &str| Refusal::NotAWallet(Text::fill(EN.wallet_coldcard_export, &[why]));
+    match e {
+        ReadError::NoXfp => bad(EN.wallet_no_xfp),
+        ReadError::NoAccount => bad(EN.wallet_no_single_sig),
+        ReadError::FirstAddress { account, first } => {
+            bad(&Text::fill(EN.wallet_its_first_address, &[account, &first]))
+        }
+        ReadError::NoDeriv(_) => {
+            Refusal::NotAWallet(bip::policy_error(&faraday_bip::policy::Error::Key))
+        }
+        ReadError::Policy(e) => Refusal::NotAWallet(bip::policy_error(&e)),
+        ReadError::Silent(e) => silent_refusal(&e),
+    }
 }
 
 /// What a script type is called in a refusal.

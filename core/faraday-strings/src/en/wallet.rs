@@ -145,8 +145,8 @@ macro_rules! words_wallet {
     wallet_musig_one_seed: "Two keys of this wallet come from one seed. This device cannot sign for both.",
     /// The account dialog's title.
     wallet_account_head: "Which account?",
-    /// The account dialog's line. `{}`: the wallet's name.
-    wallet_account_line: "{} holds a single-sig account and a silent payments account",
+    /// The account dialog's label of the file's name.
+    wallet_account_line: "Wallet file",
     /// The account dialog's single-sig choice. `{}`: its BIP, "BIP-84".
     wallet_account_single: "Single-sig · {}",
     /// The account dialog's silent payments choice.
