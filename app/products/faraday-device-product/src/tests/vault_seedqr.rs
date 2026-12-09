@@ -108,3 +108,47 @@ fn the_seedqr_goes_when_the_record_is_left() {
     assert!(!shows(&mut run, EN.vault_hide_seedqr), "{:?}", run.texts());
     assert!(shows(&mut run, EN.vault_show_seedqr));
 }
+
+/// The mask the reveal draws over a secret that is shut: eight bullets.
+const SHUT: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
+/// How many of the page's secrets are drawn shut, behind the mask.
+fn shut(run: &mut Run) -> usize {
+    run.rest();
+    run.texts().iter().filter(|t| *t == SHUT).count()
+}
+
+/// Invariant: With a key record's words shown, Show SeedQR puts the code on the screen with the words taken off it: the code is the only secret shown, on a wide display and a small one.
+/// Regression: The SeedQR came up beside the words, so a camera pointed at the code read the words as well.
+/// Owner: app
+#[test]
+fn show_seedqr_takes_the_shown_words_off_the_screen() {
+    for size in [(1280, 800, 96), SMALL] {
+        let mut run = at_the_key(size);
+        let all_shut = shut(&mut run);
+        run.scroll_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.touch_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.rest();
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert_eq!(shut(&mut run), all_shut - 1, "{size:?}: the words show");
+        show_seedqr(&mut run);
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert!(shows(&mut run, EN.vault_hide_seedqr), "{size:?}: {:?}", run.texts());
+        // The code's mask went and the words' came back: as many shut as with the words shown,
+        // where the words left on show would make one fewer.
+        assert_eq!(
+            shut(&mut run),
+            all_shut - 1,
+            "{size:?}: the words are off the screen: {:?}",
+            run.texts()
+        );
+    }
+}

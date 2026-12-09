@@ -363,8 +363,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         // With a stick in no secret is shown (SECURITY-MODEL, "A stick plugged in while a vault
         // is open"): the ask goes unanswered, so the reveal that asked stays shut. Every reveal
         // of the app and of the vault owners asks here.
-        Msg::Reveal(_) if cx.view.facts.stick_in() => Effects::none(),
-        Msg::Reveal(gate) => reveal(state, gate),
+        Msg::Reveal(_) | Msg::Code(_) if cx.view.facts.stick_in() => Effects::none(),
+        // A code coming on the screen takes every other secret off it first (F123 as amended):
+        // the hide goes to every feature, and the ask after it, which the hide keeps.
+        Msg::Reveal(gate) if gate.is_code() => Effects::none().out(Out::Hide).then(Msg::Code(gate)),
+        Msg::Reveal(gate) | Msg::Code(gate) => reveal(state, gate),
         Msg::Usb(devices) => {
             let a = state.check_mut().usb(&devices);
             arrived(state, a).and(emptied(state))

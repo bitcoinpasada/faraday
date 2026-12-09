@@ -16,6 +16,9 @@ pub enum Msg {
     /// A feature's press would show a secret: answered with `Out::Cleared` at once, or after
     /// the Devices sheet (06 §7).
     Reveal(Gate),
+    /// A code's reveal (`Gate::is_code`), after the hide its `Reveal` sent went to every
+    /// feature: asked as `Reveal` asks, so the code is the only secret on the screen.
+    Code(Gate),
     /// The USB devices attached now.
     Usb(Vec<UsbDevice>),
     /// The screen's EDID as read now.
@@ -143,8 +146,8 @@ pub enum Out {
     Away(FrameSheet),
     /// The press that would show a secret may go on (06 §7).
     Cleared(Gate),
-    /// Something that can capture the screen arrived: every secret on show goes off it, as the
-    /// idle warning's does.
+    /// Something that can capture the screen arrived, or a code is about to come on it: every
+    /// secret on show goes off it, as the idle warning's does.
     Hide,
     /// Power off (a virtual machine's sheet).
     PowerOff,

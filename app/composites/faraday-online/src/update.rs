@@ -176,10 +176,12 @@ impl Feature for Online {
 }
 
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
-/// is put away.
+/// is put away: Lock and its ask, Power, Restart, Uninstall, Devices, New input and the idle
+/// warning. The menu and the guide leave a secret shown as it is: neither is a risk to it, and the
+/// person comes back to it as they left it (F123 as amended).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
     match sheet {
-        None => Effects::none(),
+        None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }

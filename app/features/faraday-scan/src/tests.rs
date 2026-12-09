@@ -343,7 +343,7 @@ fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
     let cx = view.ctx();
     let _ = <Scan as Feature>::update(
         &mut s,
-        Msg::Show(shown("Descriptor", long_text(), false)),
+        Msg::Shown(shown("Descriptor", long_text(), false)),
         &cx,
     );
     let q = s.qr().expect("the view is on show");
@@ -366,7 +366,7 @@ fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
     let _ = send(&mut s, &view, Msg::Press(Press::QrPart(2)));
     assert!(s.qr().is_some_and(|q| q.count() < n));
     // A secret's view offers no format.
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", long_text(), true)), &cx);
     assert!(s.qr().is_some_and(|q| q.formats().is_empty()));
 }
 
@@ -378,15 +378,15 @@ fn a_secrets_code_goes_with_the_idle_warning_and_every_code_with_a_lock() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut s = started(&view);
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", long_text(), true)), &cx);
     s.hide();
     assert!(s.qr().is_none());
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", long_text(), false)), &cx);
     s.hide();
     assert!(s.qr().is_some());
     s.at_lock();
     assert!(s.qr().is_none());
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", long_text(), false)), &cx);
     let _ = send(&mut s, &view, Msg::Press(Press::QrDone));
     assert!(s.qr().is_none());
 }
@@ -941,7 +941,7 @@ fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
     ] {
         let mut s = started(&view);
         let show = crate::QrShow::public(of, faraday_text::Text::of(text));
-        let _ = <Scan as Feature>::update(&mut s, Msg::Show(show), &cx);
+        let _ = <Scan as Feature>::update(&mut s, Msg::Shown(show), &cx);
         assert!(qr_foot(&s, &view) == vec![Press::QrPng, Press::QrDone]);
         let mut fx = seen(<Scan as Feature>::update(
             &mut s,
@@ -977,7 +977,7 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     let text = w.policy.to_descriptor_checksummed();
     let mut s = started(&view);
     let show = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), text.clone());
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(show), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(show), &cx);
     assert_eq!(s.qr().map(crate::QrView::count), Some(1));
     assert!(qr_foot(&s, &view) == vec![Press::QrPng, Press::QrDone]);
     // The picture's words: the shape with its network off Mainnet, the key, the checksum, public.
@@ -1019,7 +1019,7 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     assert_eq!(fx.notes.len(), 1);
     // Codes in turn offer no PNG, and the press writes nothing.
     let long = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), long_text());
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(long), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(long), &cx);
     assert!(s.qr().is_some_and(|q| q.count() > 1));
     assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
     let fx = seen(<Scan as Feature>::update(
@@ -1029,9 +1029,9 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     ));
     assert!(fx.changes.is_empty());
     // A secret, and a code whose opener gave no picture's words, offer none.
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", text.clone(), true)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", text.clone(), true)), &cx);
     assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Spending", text, false)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Spending", text, false)), &cx);
     assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
     // Off Mainnet the shape names the network.
     let kit = faraday_testkit::kits()
@@ -1078,7 +1078,7 @@ fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
     let cx = view.ctx();
     let _ = <Scan as Feature>::update(
         &mut s,
-        Msg::Show(shown("Descriptor", long_text(), false)),
+        Msg::Shown(shown("Descriptor", long_text(), false)),
         &cx,
     );
     let rows = qr_rows(&s, &view);
@@ -1120,7 +1120,7 @@ fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
         s.qr()
             .is_some_and(|q| q.format_now() == faraday_qr::send::Format::Bbqr)
     );
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Shown(shown("Key", long_text(), true)), &cx);
     assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
 }
 
@@ -1133,7 +1133,7 @@ fn a_secret_code_is_one_plain_marked_code_and_a_long_one_makes_none() {
     let cx = view.ctx();
     let mut s = started(&view);
     let show = |text: faraday_text::Text| {
-        Msg::Show(crate::QrShow::secret(
+        Msg::Shown(crate::QrShow::secret(
             faraday_text::Text::of("Mail · TOTP secret"),
             text,
         ))

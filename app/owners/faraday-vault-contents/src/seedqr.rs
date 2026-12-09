@@ -28,7 +28,8 @@ pub(crate) fn press(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !state.secrets_allowed(i) || !offered(state, cx.view.vaults.open().version(id), i) {
         return Effects::none();
     }
-    match state.secrets.seedqr.press((id, i)) {
+    // A code: every other secret goes off the screen before it shows (F123 as amended).
+    match state.secrets.seedqr.press_code((id, i)) {
         Some(gate) => Effects::none().out(Out::RevealPart(gate)),
         None => {
             state.secrets.code = None;

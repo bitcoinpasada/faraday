@@ -1,9 +1,10 @@
 //! The reveal part (04 §12.6.6, 06 §7): what a feature holds for each secret it shows. It asks the
 //! device check under a gate of its own, opens only on the answer to the ask it has out, and
-//! closes at a hide (every step change, a sheet over the page, the idle warning's Hide) and at a
-//! lock. A hide keeps the ask out, since the device check's own sheet hides the page while it
-//! asks; a lock and a forget (Left, the feature's reset) drop it. It holds no secret value: the
-//! feature keeps or makes the value and lends it to the drawing only while its key is open.
+//! closes at a hide (every step change, a frame sheet over the page but the menu and the guide, a
+//! code coming on the screen, the idle warning's Hide) and at a lock. A hide keeps the ask out,
+//! since the device check's own sheet hides the page while it asks; a lock and a forget (Left,
+//! the feature's reset) drop it. It holds no secret value: the feature keeps or makes the value
+//! and lends it to the drawing only while its key is open.
 
 use crate::handle::Gate;
 use crate::lock::{AtLock, Holds};
@@ -55,12 +56,24 @@ impl<K: Copy + Eq> Reveal<K> {
     /// A press on `k`'s Show or eye. On show, it closes and nothing is asked. Otherwise a fresh
     /// gate is asked for, replacing any ask out, and returned for the feature's `Out::Reveal`.
     pub fn press(&mut self, k: K) -> Option<Gate> {
+        self.ask(k, false)
+    }
+
+    /// A press on the Show of `k` where `k` is drawn as a code (a SeedQR): as `press`, but the
+    /// gate is a code's, so the device check takes every other secret off the screen before it
+    /// answers (F123 as amended).
+    pub fn press_code(&mut self, k: K) -> Option<Gate> {
+        self.ask(k, true)
+    }
+
+    fn ask(&mut self, k: K, code: bool) -> Option<Gate> {
         if self.is_open(k) {
             self.open.retain(|o| *o != k);
             return None;
         }
         self.count = self.count.wrapping_add(1);
         let gate = Gate::app(self.count.wrapping_mul(SLOTS) | self.slot);
+        let gate = if code { gate.coded() } else { gate };
         self.asked = Some((gate, k));
         Some(gate)
     }

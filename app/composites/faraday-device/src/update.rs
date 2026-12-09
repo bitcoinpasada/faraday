@@ -1142,5 +1142,6 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Code(_, code) => Route::To(Msg::ScannedCode(code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
+        faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
     }
 }

@@ -18,6 +18,10 @@ pub enum Msg {
     /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
     #[withheld]
     Show(QrShow),
+    /// The QR sheet `Show` asked for, after the hide it sent went to every feature: a code on the
+    /// screen is the only secret on it (F123 as amended). Withheld: it may be a secret.
+    #[withheld]
+    Shown(QrShow),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
     /// The Outbox's answer to the code's picture put there under this name: taken or not.
@@ -120,6 +124,8 @@ pub enum Out {
     /// Cancel or Done: the scan ended with no answer, and the area that asked hears it (a
     /// sheet's own scanner stops waiting).
     Closed,
+    /// A QR sheet is about to come up: every secret on show goes off the screen first.
+    Hide,
 }
 
 /// What a press on this feature's page sends.
