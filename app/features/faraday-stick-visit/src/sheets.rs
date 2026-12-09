@@ -236,7 +236,10 @@ pub(crate) fn sheet<'s>(
                             view,
                         ),
                         Press::RenameName,
-                        KeyFn::new(Press::RenameKey),
+                        KeyFn::new(
+                            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                            Press::RenameKey,
+                        ),
                     ),
                     vec![
                         button(state, view, s.rename_cancel, Style::Text, Press::Cancel),
@@ -277,7 +280,10 @@ pub(crate) fn sheet<'s>(
                             Press::StickNameField,
                             view,
                         ),
-                        KeyFn::new(Press::StickNameKey),
+                        KeyFn::new(
+                            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                            Press::StickNameKey,
+                        ),
                     ),
                     vec![
                         button(state, view, s.rename_cancel, Style::Text, Press::Cancel),

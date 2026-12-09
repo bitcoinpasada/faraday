@@ -205,7 +205,7 @@ impl LightningFlow {
             at: LightningStep::Source,
             source: None,
             chosen: None,
-            words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX).secret()),
+            words: faraday_text_field::State::new(Rules::secret().latin().capped(WORDS_MAX)),
             pass: faraday_pass_field::State::new(
                 Kind::Lightning,
                 faraday_pass_field::Where::Lightning,

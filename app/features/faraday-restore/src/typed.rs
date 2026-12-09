@@ -57,7 +57,7 @@ impl Restore {
     /// now, an xpub's empty. Whatever the field held is wiped first.
     pub(crate) fn open_field(&mut self, typing: Typing, network: Network) {
         self.close_field();
-        let rules = faraday_text_field::Rules::any();
+        let rules = faraday_text_field::Rules::public();
         self.field = match typing {
             Typing::Path => {
                 faraday_text_field::State::filled(rules.capped(PATH_MOST), &self.path(network))

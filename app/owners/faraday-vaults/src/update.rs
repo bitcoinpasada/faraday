@@ -100,20 +100,27 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Press(press) => Vaults::update(state, press.into(), cx),
             Msg::Key(key) => {
-                let to = if state.unlock.picked().is_some() {
-                    Msg::Unlock(faraday_vault_unlock::Msg::Key(key))
+                // Each page says whether the key may be secret (a passphrase, a vault's entry, a
+                // restored key): with a stick in, such a page gets no key from the root, the one
+                // place a vault page's key with no field route of its own is refused
+                // (SECURITY-MODEL, "A stick plugged in while a vault is open").
+                let (to, secret) = if state.unlock.picked().is_some() {
+                    (Msg::Unlock(faraday_vault_unlock::Msg::Key(key)), true)
                 } else if state.list.inner().creating() {
                     // Make a new vault stands over the page it was begun from.
-                    Msg::List(faraday_vault_list::Msg::Key(key))
+                    (Msg::List(faraday_vault_list::Msg::Key(key)), true)
                 } else if state.gpg.is_restoring() {
-                    Msg::Gpg(faraday_gpg::Msg::Key(key))
+                    (Msg::Gpg(faraday_gpg::Msg::Key(key)), true)
                 } else if state.totp.is_up() {
-                    Msg::Totp(faraday_totp::Msg::Key(key))
+                    (Msg::Totp(faraday_totp::Msg::Key(key)), true)
                 } else if state.contents.is_up() {
-                    Msg::Contents(faraday_vault_contents::Msg::Key(key))
+                    (Msg::Contents(faraday_vault_contents::Msg::Key(key)), true)
                 } else {
-                    Msg::List(faraday_vault_list::Msg::Key(key))
+                    (Msg::List(faraday_vault_list::Msg::Key(key)), false)
                 };
+                if secret && cx.view.facts.stick_in() {
+                    return Effects::none();
+                }
                 Vaults::update(state, to, cx)
             }
             Msg::Asked(who, inner) => match state.gates.ask(who, inner) {

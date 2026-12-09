@@ -17,7 +17,7 @@ impl Rounds {
     /// The field showing the default count, 100000.
     pub(crate) fn new() -> Rounds {
         Rounds(TextField::filled(
-            Rules::digits().capped(ROUNDS_CHARS),
+            Rules::public().digits().capped(ROUNDS_CHARS),
             &DEFAULT_COUNT.to_string(),
         ))
     }

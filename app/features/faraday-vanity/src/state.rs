@@ -105,7 +105,7 @@ impl Vanity {
             key: None,
             dial: Dial::Account,
             script: 2,
-            field: Field::new(Rules::any().capped(MAX_PREFIX)),
+            field: Field::new(Rules::public().capped(MAX_PREFIX)),
             cursor: 0,
             running: false,
             began_ms: 0,

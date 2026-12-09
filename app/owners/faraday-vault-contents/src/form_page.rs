@@ -73,7 +73,9 @@ pub(crate) fn page<'s>(
             Offered::No
         };
         // One route for every field; Tab and Shift-Tab are the form's own walk through them.
-        let keys = faraday_organisms::KeyFn::new(Press::FormKey).tab(true);
+        let keys =
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::FormKey)
+                .tab(true);
         blocks.push(Block::Field(match &f.slot {
             Slot::Plain(t) => faraday_present::text_field_model(
                 &t.read(0),
