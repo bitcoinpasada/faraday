@@ -100,6 +100,7 @@ mod restore_slot;
 mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
+mod scan_button;
 mod seed_compare;
 mod signer_check;
 mod silent;
@@ -151,9 +152,22 @@ impl Run {
         Run::start_kit(Path::new(""), width, height, dpi)
     }
 
+    /// Started with these cameras on the machine, listed right after the `Start` as the stick's
+    /// adapter does.
+    fn start_cameras(width: u16, height: u16, dpi: u16, cameras: &[&str]) -> Run {
+        let mut fixtures = Fixtures::device(Path::new(""));
+        fixtures.display_of(width, height, dpi);
+        fixtures.camera(cameras);
+        Run::start_with(fixtures, width, height)
+    }
+
     fn start_kit(kit: &Path, width: u16, height: u16, dpi: u16) -> Run {
         let mut fixtures = Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
+        Run::start_with(fixtures, width, height)
+    }
+
+    fn start_with(fixtures: Fixtures, width: u16, height: u16) -> Run {
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
         let mut run = Run {
             runtime,

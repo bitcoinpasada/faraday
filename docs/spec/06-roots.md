@@ -662,7 +662,9 @@ Faraday Demo sends no `Usb`, `Screen` or `Unread`, so no capture device is seen 
 
 Built: the device frame presents the navigation by the window's size (`faraday_templates::screen::nav_of`, `main`'s `Nav::of`): the rail on a medium or expanded window and on a low one that is not compact and short, with Settings under its divider; the sidebar on a large window that is not low, Settings its last tab; the bar on a compact window that is not short or low; on a compact short window Home is the Pi's menu of places (Settings among them, `faraday_home::small_panel`). Every one of them opens Settings by `AppPress::Open`.
 
-**Open:** the sidebar's Scan is drawn dimmed and takes no press, and the rail has no Scan button, because the device app has no Scan press; the sidebar's lock tag (what holds the idle lock) and the rail's foot (Lock, Power off) are not presented.
+**Built:** the sidebar's Scan and the rail's Scan button are offered while the adapter lists a camera (`CameraFact::Listed` is not empty, the stick's and Faraday Demo's on Linux sent right after their `Start`) and press `faraday_device::Press::OpenScan`, which opens the scan sheet on anything the camera reads (`ScanFor::Any`) with the camera's stream; with no camera listed, or `--no-camera`, the sidebar draws it dimmed taking no press and the rail draws none.
+
+**Open:** the Pi menu's and the phone-size window's floating Scan; the sidebar's lock tag (what holds the idle lock) and the rail's foot (Lock, Power off) are not presented.
 
 ## 8. The tour root
 
