@@ -305,6 +305,12 @@ pub(crate) struct Painted<R: Root> {
     canvas: Option<Canvas>,
     /// The canvases made so far: what `Runtime::seen` tells a check (05 §9).
     canvases: u64,
+    /// The most bands of rows a pass over a frame's pixels runs in: the machine's cores, at most
+    /// four; 1 runs it on the root's thread alone.
+    pub(crate) bands: usize,
+    /// The most bands a pass over the last frame's pixels ran in, as the canvas ran it: what
+    /// `Runtime::seen` tells a check.
+    painted_in: usize,
     /// The glyphs the last frame found cached as it began, for the same.
     glyphs_found: usize,
     /// Nothing but a region's motion asked for the frame about to be drawn.
@@ -396,6 +402,8 @@ impl<R: Root> Painted<R> {
             spare: Secret::new(Vec::new()),
             canvas: None,
             canvases: 0,
+            bands: crate::bands::for_machine(),
+            painted_in: 0,
             glyphs_found: 0,
             motion_only: false,
             last_hot: false,
@@ -1392,6 +1400,11 @@ impl<R: Root> Runtime<R> {
         );
         let show = show_of(memo, notes.up(clock.now_ms), notes.refused());
         let mut canvas = frame.canvas_for(&facts.facts.display, settings.scale_pct);
+        // A kept frame shown over the frame drawn (a change of page, of sheets or of theme) and a
+        // pane's glide run in bands of rows across the cores; the drawing itself is painted as
+        // each call is made (05 §2.5 step 4).
+        let bands = crate::bands::for_rows(frame.bands, canvas.height());
+        canvas.set_bands(bands, crate::bands::paint, crate::bands::rows);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the
@@ -1525,6 +1538,7 @@ impl<R: Root> Runtime<R> {
         frame.number += 1;
         frame.fresh = true;
         let display = &facts.facts.display;
+        frame.painted_in = canvas.painted_in_bands().max(1);
         frame.paint(display.width, display.height, canvas.pixels().rgba);
         frame.canvas = Some(canvas);
         self.memo_frame_end();
@@ -2461,6 +2475,7 @@ impl<R: Root> Painted<R> {
             made: self.canvases,
             glyphs_found: self.glyphs_found,
             glyphs: self.canvas.as_ref().map_or(0, Canvas::cached_glyphs),
+            bands: self.painted_in,
         }
     }
 

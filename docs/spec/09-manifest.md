@@ -1027,7 +1027,7 @@ atoms, draw, crypto, selftest, strings. Dev edges: app-test, alloc-count, leak-s
 
 ```rust
 impl<R: Root> Runtime<R> {
-    // 05 §1: new, event, woken, frame, phase; 05 §9: seen, record_ink
+    // 05 §1: new, event, woken, frame, phase; 05 §9: seen, record_ink, paint_in_bands
     pub fn log(&mut self, on: bool);
     pub fn log_lines(&self) -> impl Iterator<Item = &LogLine> + '_;
 }

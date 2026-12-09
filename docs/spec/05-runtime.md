@@ -21,7 +21,8 @@ The runtime is one crate (`layer = "runtime"`). It depends on the kernel, the po
 domain crates it calls (`faraday-crypto` for `Compute` and the wiping buffer, `faraday-selftest`,
 and `faraday-strings` for the `&'static Strings` it holds, §4.1). It does not depend on
 the presentation kernel (04 §2): the root's one frame function calls `present` and `draw`. It
-names no feature (R1), spawns only its pool's threads and does no I/O (R3).
+names no feature (R1), spawns only its pool's threads and the threads a frame's passes over its
+pixels run on in bands, and does no I/O (R3).
 
 Each product crate (`layer = "app"`, `role = "product"`) implements `Root`. A product crate may
 depend on the runtime; only roots and tools depend on a product crate (01 §1).
@@ -424,8 +425,19 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
 3. `Ui::finish` gives the `FrameOut` (04 §7.1): hits, the `reach` order, anchors, scrolled
    regions, laid facts, the `secret` flag, the pace, the page's `Anchor` and the sheets' anchors
    the screen template set, and the ink record when it is on (§9).
-4. The canvas replays its call list into the frame buffer (`Secret<Vec<u8>>`, P13), recording the
-   changed rectangles, and wipes the list's text (V20).
+4. The drawing is painted as each call is made. The passes over the frame's pixels that read and
+   write each pixel alone (a kept frame shown over the new one at a change of page, of sheets or
+   of theme, `Canvas::show_kept`; a pane's glide, `Canvas::blend_shifted`) run in bands of rows
+   across the cores (`runtime/faraday-runtime/src/bands.rs`): as many as the machine has cores,
+   at most four, each at least 64 rows and 256 Ki pixels, the first on the root's thread and
+   the others on threads started for the pass and joined before it ends (`std::thread::scope`).
+   The pixels are the same for any count of bands. The pixels are copied into the frame buffer
+   (`Secret<Vec<u8>>`, P13), recording the changed rectangles. Reason: such a pass over a large
+   window on one thread made every step of the motion slow (main blended in bands too). The
+   kit can also paint a recorded call list in bands (`Canvas::record_calls`,
+   `Canvas::set_bands`); the runtime does not record, since that measured slower than painting
+   as the calls are made (`docs/DRAW-COST.md` §6). Threads kept from frame to frame would save
+   their start but write borrowed rows, which needs `unsafe` or a new dependency.
 5. Each `Fx::View` order waiting (§3) whose anchor this frame drew moves the motion store: a
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its
    offset to the top. The next frame draws it moved. An order whose anchor no frame has drawn
@@ -1099,6 +1111,9 @@ impl<R: Root> Runtime<R> {
     /// Turn the ink record on (04 V21). The tour root's, the leak crate's and test support's
     /// only (clippy `disallowed-methods`).
     pub fn record_ink(&mut self, on: bool);
+    /// The frames after this run their passes over the pixels in at most `n` bands of rows
+    /// across threads; 1 runs them on the root's thread alone (§2.5). A check's, to compare.
+    pub fn paint_in_bands(&mut self, n: usize);
 }
 pub struct Seen<'a> {
     pub ink: Option<&'a Ink>,        // the last frame's `FrameOut::ink`; None unless the record is on
@@ -1109,7 +1124,7 @@ pub struct Seen<'a> {
     pub turning: bool,               // the last frame is part way through a fade or a turn
     pub canvas: CanvasSeen,          // the canvas kept from frame to frame (§2.5 step 2)
 }
-pub struct CanvasSeen { pub made: u64, pub glyphs_found: usize, pub glyphs: usize }
+pub struct CanvasSeen { pub made: u64, pub glyphs_found: usize, pub glyphs: usize, pub bands: usize }
 pub enum Mark { LockBegun, Hidden, Hides, ModelDropped, ModelBuilt }
 pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: bool, pub pixels: &'a [u8] }
 ```

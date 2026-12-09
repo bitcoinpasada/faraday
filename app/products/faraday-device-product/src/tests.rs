@@ -6,6 +6,7 @@ mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
+mod banded_paint;
 mod bip85;
 mod canvas_kept;
 

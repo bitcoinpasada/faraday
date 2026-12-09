@@ -20,12 +20,15 @@
 //!
 //! Replayed first, whatever is waiting, by the calls that read or write the
 //! canvas's pixels as a whole or take pixels the caller holds: `place`,
-//! `place_scaled`, `restore`, `snapshot`, `snapshot_into`, `blend_between`,
-//! `blend_noting`, `blend_within`, `swap_pixels`, `keep_layer`,
-//! `paste_layer`, `fade_region`, `fade_to_background`. Two readers take
-//! `&self` and so cannot paint what waits: [`Canvas::copy_region`] and the
-//! shell's [`Canvas::frame`] read a canvas with nothing waiting, and the
-//! caller calls [`Canvas::replay`] first.
+//! `place_scaled`, `restore`, `snapshot`, `snapshot_into`, `copy_region`,
+//! `blend_between`, `blend_noting`, `blend_within`, `swap_pixels`,
+//! `keep_layer`, `paste_layer`, `fade_region`, `fade_to_background`. One
+//! reader takes `&self` and so cannot paint what waits: the shell's
+//! [`Canvas::pixels`] reads a canvas with nothing waiting, and the caller
+//! calls [`Canvas::replay`] first.
+//!
+//! What is waiting is painted in the bands [`Canvas::set_bands`] names, or
+//! in one pass on the caller's thread where it names one.
 
 use alloc::vec::Vec;
 use faraday_text::Text;
@@ -167,6 +170,29 @@ impl Canvas {
         }
     }
 
+    /// Has every later replay paint the list in `n` bands of rows, handed to
+    /// `paint`, which paints them all (on threads, or one after the other)
+    /// before it returns ([`Canvas::replay_banded`]), and a pass that reads and
+    /// writes each pixel alone (a kept frame shown, a pane's glide) run in as
+    /// many bands, at most one for each 256 Ki pixels, handed to `rows`. An `n`
+    /// of 1 paints and passes in one go on this thread. Cheap.
+    pub fn set_bands(
+        &mut self,
+        n: usize,
+        paint: fn(&mut [Band<'_>]),
+        rows: fn(&mut [super::RowBand<'_>]),
+    ) {
+        self.bands = (n.max(1), paint, rows);
+    }
+
+    /// The most bands of rows the recorded calls were painted in, or a pass
+    /// over the pixels ran in, since the canvas began again
+    /// ([`Canvas::begin_again`]): 1 for one pass, 0 where there was none. A
+    /// lookup.
+    pub fn painted_in_bands(&self) -> usize {
+        self.painted_in
+    }
+
     /// With nothing waiting, lets the caches drop what is over their
     /// budget, and holds them again if calls are still being recorded.
     pub(super) fn trim_caches(&mut self) {
@@ -196,12 +222,19 @@ impl Canvas {
 
     /// Costs the painting of every call waiting. Paints the recorded
     /// calls on the canvas in the order they were recorded, each under the
-    /// clip it was made under, as one band over all the rows, and empties
-    /// the list, keeping its room.
+    /// clip it was made under, in the bands [`Canvas::set_bands`] named or
+    /// as one band over all the rows, and empties the list, keeping its
+    /// room.
     pub fn replay(&mut self) {
         if self.list.ops.is_empty() {
             return;
         }
+        let (n, mut run, _) = self.bands;
+        if n > 1 {
+            self.replay_banded(n, &mut run);
+            return;
+        }
+        self.painted_in = self.painted_in.max(1);
         let mut list = core::mem::take(&mut self.list);
         // A shadow is painted through the canvas's own list: its room
         // goes with it.

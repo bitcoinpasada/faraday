@@ -528,7 +528,8 @@ secret constructor takes owned text, so a secret is only ever borrowed.
   `disallowed-methods` on `Compute::new` and `Compute::unchecked`, and by `costs-lint`, which
   refuses a mint in a shipped crate's non-test code outside the runtime (`docs/COMPUTE.md` on
   `main`).
-- **Rule R3.** The runtime may spawn threads (the worker pool) and keeps no other I/O: its
+- **Rule R3.** The runtime may spawn threads (the worker pool, and the threads a frame's passes
+  over its pixels run on in bands, started and joined within the pass) and keeps no other I/O: its
   directory's `clippy.toml` refuses `std::fs`, `std::net`, `std::process` and `std::env`.
 - **Rule R4.** The last frame, its call list and its hit targets are the runtime's ordinary
   read-only output, which the root paints through an adapter. A tour reads the same output.

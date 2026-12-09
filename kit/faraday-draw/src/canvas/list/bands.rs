@@ -236,6 +236,7 @@ impl Canvas {
             return;
         }
         let n = n.clamp(1, self.rows.max(1) as usize);
+        self.painted_in = self.painted_in.max(n);
         let mut list = core::mem::take(&mut self.list);
         let was = core::mem::replace(&mut self.mode, Mode::Replay);
         core::mem::swap(&mut self.clips, &mut list.clips);
