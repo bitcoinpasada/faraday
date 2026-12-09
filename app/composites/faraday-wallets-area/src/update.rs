@@ -504,29 +504,20 @@ fn notes(
     Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
 }
 
-/// The device check's answer, given to the child that asked. A child with no input for it asks
-/// nothing today, so there is none to give it to.
+/// The device check's answer, given to the child that asked; a child that does not show a secret
+/// asks nothing, so there is none to give it to.
 fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
-        // The codex32 item's string answers to its gate; the copy items' reveal part to its own
-        // ask: each takes the answer and opens only on its own.
+        // The copy items' and the codex32 item's reveal parts each open only on their own ask.
         Asker::Backup => when(built::BACKUP, || {
             route::<faraday_backup::BackUp>(
                 &mut state.backup,
-                FlowMsg::Own(faraday_backup::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_backup::Own::Revealed(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Backup, backup_out)
-            .and(
-                route::<faraday_backup::BackUp>(
-                    &mut state.backup,
-                    FlowMsg::Own(faraday_backup::Own::Revealed(
-                        faraday_kernel::reveal::Answer::cleared(gate),
-                    )),
-                    cx,
-                )
-                .lift(Msg::Backup, backup_out),
-            )
         }),
         // The words of the key made on Create's card show once their own ask is answered.
         Asker::Create => when(built::CREATE, || {

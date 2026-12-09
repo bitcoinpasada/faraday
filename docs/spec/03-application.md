@@ -659,8 +659,11 @@ composite is the one place the hand-over is written, and its test is one routing
   take the next index the set has not used (`next_index`) or the one replaced, **Rotate the set**
   marks each old string held, lost or exposed and counts those out of reach (`rotation`: from the
   threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
-  the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
-  gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
+  the string made shows through the reveal part (one `Reveal` for the item's strings, keyed by
+  seed and string, drawn by `faraday_present::reveal::block`, its Codex32QR by `qr_block`) only
+  after the ask `Out::Reveal(gate)` its **Show** minted is answered (`Own::Revealed`), and only
+  while that string is the one at hand (another string or the list opened, or the strings made
+  again, closes it), and **Scan my copy** asks for `ScanFor::Text` on a string made
   here of 48 characters alone (the Codex32QR's); a string shown is put away when another item is
   opened. The set's actions are drawn for a split set alone (a threshold of 2 or more) and are
   drawn refused (`Refusal::SetNeedsInput`, Rule A10) until their input has a sender, so no walk to
@@ -718,7 +721,7 @@ composite is the one place the hand-over is written, and its test is one routing
   `PutOutboxPairBeside` with no hold, as the Krux tool's do (`faraday_present::kef_code`: the picture,
   the pair, the toast, the Code card's lines, the copy grid); **Check my code** asks the passphrase once
   more, Continue reads Check and sends `CheckKef` (yes or no from the key store; another seed's code says
-  so); on Paper the drawn copy is scanned (**Scan my copy**, `ScanFor::Krux`, its text back as the wallets
+  so); on Paper the drawn copy is scanned (**Scan my copy**, `ScanFor::CheckCopy`, its text back as the wallets
   area hands every scan to the backup, `Own::StringScanned`, taken by the open Krux code item: a copy that
   reads as the code's very bytes marks it, anything else reads Not this code; nothing scanned is loaded) or the code comes off Paper (**Not on
   Paper**, `faraday_plan::kef_not_on_paper`, refused past the lock); the item is done once its code is
@@ -739,7 +742,8 @@ composite is the one place the hand-over is written, and its test is one routing
   the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
   the kit's mask while shut) behind **Show the seed**, only once the ask `Out::Reveal(gate)` its
   press minted is answered (`Own::Revealed(reveal::Answer)`, which the wallets area makes from the
-  device check's answer beside the codex32 item's `Own::Cleared`), copied once out of
+  device check's answer; the codex32 item's part takes the same answer and opens only on its
+  own ask), copied once out of
   `faraday-keys` through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a
   wiping text and dropped at Hide, at Check my copy, at a scan, when the item closes (left, another
   opened, or closed by a rebuild a key's arrival made), at the idle warning's hide and at a lock;
@@ -2192,7 +2196,13 @@ impl Modes {
 /// `faraday-samples`; the device gives none).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct PracticeSamples { pub handouts: &'static [Handout], pub public: &'static [[u8; 4]],
-                             pub nodes: &'static [[u8; 33]] }
+                             pub nodes: &'static [[u8; 33]], pub signer: Option<&'static SignerSamples>,
+                             pub texts: &'static [SampleText] }   // each sample key as typed, for Use a sample
+/// One sample key's typed text: its form's code (`SAMPLE_AEZEED` for a cipher seed), its parts and
+/// its two fingerprints. `PracticeSamples::next_text` gives the next one not held.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct SampleText { pub form: u8, pub parts: &'static [&'static str],
+                        pub plain: Option<[u8; 4]>, pub with_passphrase: Option<[u8; 4]> }
 /// One sample New key hands out.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Handout { pub name: &'static str, pub words: u8, pub plain: [u8; 4],

@@ -174,6 +174,15 @@ pub enum Press {
     PassKey(faraday_port::event::Typed),
     /// A key typed in the share's box, by the same route.
     ShareKey(faraday_port::event::Typed),
+    /// Practice's **Use a sample**, from the host strip: the sample cipher seed's words in the
+    /// aezeed's box.
+    Sample,
+    /// Practice's **Use faraday**, from the host strip: the sample passphrase in the aezeed's
+    /// passphrase.
+    UseFaraday,
+    /// Practice's **Fill words**, from the host strip: the value made, typed into Check my copy
+    /// (a public sample's own words).
+    FillWords,
     /// Read the aezeed typed.
     Read,
     /// Give the share typed to the set.

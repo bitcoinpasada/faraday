@@ -291,6 +291,8 @@ impl StepFlow for BackUp {
         let before = self.answers().clone();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
+        // A codex32 string on show is only the one at hand.
+        self.codex_mut().settle();
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed.
         if self.begun()
@@ -393,8 +395,6 @@ impl StepFlow for BackUp {
             | Own::SetDestroyed(_)
             | Own::SetLeave
             | Own::ShowString(_)
-            | Own::HideString
-            | Own::Cleared(_)
             | Own::ScanCopy
             | Own::SetK(_)
             | Own::SetN(_)
@@ -615,9 +615,12 @@ impl BackUp {
                 self.copy_scanned(text.as_str().as_bytes(), cx);
                 FlowFx::<BackUp>::none()
             }
-            // A code that is no text (a Compact SeedQR's entropy) is the open copy item's alone.
+            // A code that is no text: a Compact SeedQR's entropy for the open copy item, or a
+            // Krux code read as its raw bytes for the open Krux code item.
             Own::CodeScanned(code) => {
-                if self.open_copy().is_some() {
+                if self.open_kef().is_some() {
+                    self.kef_scanned(code.expose());
+                } else if self.open_copy().is_some() {
                     self.copy_scanned(code.expose(), cx);
                 }
                 FlowFx::<BackUp>::none()
@@ -645,25 +648,16 @@ impl BackUp {
             Own::SetCounted => self.set_action(SetAction::Counted),
             Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j)),
             Own::SetLeave => self.set_action(SetAction::Leave),
-            // The string shows only once the device check has cleared the press.
-            Own::ShowString(j) => {
-                if self.c32_ask_show(j) {
-                    FlowFx::<BackUp>::none().out(Out::Reveal(BackUp::c32_gate()))
-                } else {
-                    FlowFx::<BackUp>::none()
-                }
-            }
-            Own::HideString => {
-                self.c32_hide();
-                FlowFx::<BackUp>::none()
-            }
-            Own::Cleared(gate) => {
-                self.c32_cleared(gate);
-                FlowFx::<BackUp>::none()
-            }
-            // The device check's answer to the reveal part's own ask: the copy item's seed,
-            // passphrase or SeedQR opens only on it.
+            // The string shows only once the device check has answered the press's own ask; a
+            // press while it shows hides it.
+            Own::ShowString(j) => match self.c32_show(j) {
+                Some(gate) => FlowFx::<BackUp>::none().out(Out::Reveal(gate)),
+                None => FlowFx::<BackUp>::none(),
+            },
+            // The device check's answer to a reveal part's own ask: the copy item's seed,
+            // passphrase or SeedQR, or the codex32 item's string, opens only on it.
             Own::Revealed(answer) => {
+                self.c32_revealed(answer);
                 let open = self.open_copy();
                 let place = open.and_then(|of| self.copy_place(of, &cx.view));
                 let seedqr = open.is_some_and(|of| self.copy_seedqr(of, &cx.view));

@@ -42,13 +42,13 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             state.grid_pressed = false;
             Effects::none()
         }
+        // The part owns it: only in Practice, and only into what is empty.
         Press::UseFaraday => {
-            if cx.view.mode.practice {
-                let fill = pass::Msg::Fill(SecretText::of(pass::SAMPLE));
-                let _ = pass::update(&mut state.pass, fill, cx);
-            }
+            let _ = pass::update(&mut state.pass, pass::Msg::UseFaraday, cx);
             Effects::none()
         }
+        Press::Sample => crate::sample::put(state, cx),
+        Press::Paste => crate::sample::paste(state, cx),
         Press::Add => add_words(state, cx),
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
@@ -182,6 +182,13 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
     }
     if state.on_passphrase {
         return pass_key(state, key, cx);
+    }
+    if key == Key::Paste {
+        return crate::sample::paste(state, cx);
+    }
+    if matches!(key, Key::Char(_) | Key::Backspace) {
+        // Typed in the field: Use a sample is gone for the visit (MODES §6.1).
+        state.sample.typed = true;
     }
     match state.form() {
         Form::Words | Form::Electrum => words_key(state, key, cx),

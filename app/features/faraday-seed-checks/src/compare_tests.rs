@@ -181,7 +181,7 @@ fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
     let fx = tap_fx(&mut s, &v, EN.seed_check_compare_scan);
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Any)]
+        [Out::Scan(faraday_kernel::ScanFor::SeedCompare)]
     ));
     let long = "a".repeat(16 * 1024 + 1);
     let fx = seen(<SeedChecks as Feature>::update(
@@ -613,7 +613,7 @@ fn what_the_compares_scan_reads_is_compared() {
     let fx = tap_fx(&mut s, &v, EN.seed_check_compare_scan);
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Any)]
+        [Out::Scan(faraday_kernel::ScanFor::SeedCompare)]
     ));
     let fx = seen(<SeedChecks as Feature>::update(
         &mut s,

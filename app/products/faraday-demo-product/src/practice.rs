@@ -4,8 +4,9 @@
 
 use std::sync::OnceLock;
 
-use faraday_kernel::{Handout, PracticeSamples, SignerSamples};
+use faraday_kernel::{Handout, PracticeSamples, SAMPLE_AEZEED, SampleText, SignerSamples};
 use faraday_samples::SAMPLES;
+use faraday_samples::types::SampleForm;
 
 /// The samples Practice takes, worked out once and kept for the process.
 pub fn practice_samples() -> &'static PracticeSamples {
@@ -37,8 +38,24 @@ pub fn practice_samples() -> &'static PracticeSamples {
             .chain(SAMPLES.inputs.hsm.iter().map(|h| h.node))
             .chain(SAMPLES.inputs.hsm_words_nodes.iter().copied())
             .collect();
+        // What each sample key is typed as, for Use a sample.
+        let texts: Vec<SampleText> = SAMPLES
+            .keys
+            .iter()
+            .filter(|k| !k.parts.is_empty())
+            .map(|k| SampleText {
+                form: match k.form {
+                    SampleForm::Form(f) => f.code(),
+                    SampleForm::Aezeed => SAMPLE_AEZEED,
+                },
+                parts: k.parts,
+                plain: k.plain,
+                with_passphrase: k.with_passphrase,
+            })
+            .collect();
         PracticeSamples {
             handouts: handouts.leak(),
+            texts: texts.leak(),
             public: public.leak(),
             nodes: nodes.leak(),
             // Check a signer's sample pairs, which both its scanners offer (`docs/MODES.md` §5.3).

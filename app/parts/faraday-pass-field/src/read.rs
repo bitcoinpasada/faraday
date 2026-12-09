@@ -72,9 +72,10 @@ impl<'s> Read<'s> {
         self.text().chars().count()
     }
 
-    /// The text, only while the eye is open.
+    /// The text, only while the eye is open, or while it is the sample **Use faraday** put in
+    /// (public, so drawn plain).
     pub fn revealed(&self) -> Option<&'s str> {
-        self.state.shown().then(|| self.text())
+        (self.state.shown() || self.state.sampled).then(|| self.text())
     }
 
     /// The eye is open.

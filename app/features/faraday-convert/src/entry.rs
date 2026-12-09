@@ -41,6 +41,7 @@ impl Convert {
     /// What both cards hold is forgotten; the card open stays.
     pub(crate) fn forget_typed(&mut self) {
         self.words = words_box();
+        self.typed_words = false;
         self.pass = pass_box();
         self.pass_focus = false;
         self.share = share_box();
@@ -55,6 +56,9 @@ impl Convert {
         if self.entry != Some(Entry::Aezeed) {
             return FlowFx::<Convert>::none();
         }
+        if matches!(m, faraday_text_field::Msg::Key(_)) {
+            self.typed_words = true;
+        }
         match m {
             faraday_text_field::Msg::Key(Key::Enter) => return self.read(),
             faraday_text_field::Msg::Key(Key::Escape) => self.close_entry(),
@@ -67,6 +71,66 @@ impl Convert {
             }
         }
         FlowFx::<Convert>::none()
+    }
+
+    /// Whether Practice's Use a sample is on offer: the aezeed's box open and empty, not typed in
+    /// this visit, in Practice with the samples.
+    pub(crate) fn sample_offered(&self, view: &faraday_kernel::View<'_>) -> bool {
+        self.entry == Some(Entry::Aezeed)
+            && view.mode.practice
+            && !self.typed_words
+            && self.words.is_empty()
+            && view.mode.samples.is_some_and(|s| {
+                s.texts
+                    .iter()
+                    .any(|t| t.form == faraday_kernel::SAMPLE_AEZEED)
+            })
+    }
+
+    /// Use a sample: the sample cipher seed's words go into the aezeed's box as typed.
+    pub(crate) fn use_sample(&mut self, cx: &Ctx<'_>) {
+        if !self.sample_offered(&cx.view) {
+            return;
+        }
+        let Some((text, _)) = cx.view.mode.samples.and_then(|s| {
+            s.next_text(cx.view.session.keys(), 0, |t| {
+                t.form == faraday_kernel::SAMPLE_AEZEED
+            })
+        }) else {
+            return;
+        };
+        let words = text.parts.first().copied().unwrap_or("");
+        let fill = faraday_text_field::Msg::Fill(SecretText::of(words));
+        let _ = faraday_text_field::update(&mut self.words, fill, cx);
+        self.pass_focus = false;
+    }
+
+    /// Whether Practice's Fill words is on offer: Check my copy open and empty over a text value,
+    /// in Practice, where every key is a public sample.
+    pub(crate) fn fill_offered(&self, view: &faraday_kernel::View<'_>) -> bool {
+        view.mode.practice
+            && self.check.as_ref().is_some_and(|c| c.text.is_empty())
+            && matches!(self.held, Some(Value::Text(_) | Value::Set(_)))
+    }
+
+    /// Fill words: the value made, typed into Check my copy as a person writing it back would.
+    pub(crate) fn fill_words(&mut self, cx: &Ctx<'_>) {
+        if !self.fill_offered(&cx.view) {
+            return;
+        }
+        let first = match self.held.as_ref() {
+            Some(Value::Text(t)) => t.as_str().to_owned(),
+            Some(Value::Set(parts)) => parts
+                .first()
+                .map(|p| p.as_str().to_owned())
+                .unwrap_or_default(),
+            _ => return,
+        };
+        if let Some(check) = self.check.as_mut() {
+            check.text.set(&first);
+        }
+        self.found = None;
+        self.found_part = None;
     }
 
     /// A key or a press on the aezeed's passphrase: Enter reads, Escape closes the card.

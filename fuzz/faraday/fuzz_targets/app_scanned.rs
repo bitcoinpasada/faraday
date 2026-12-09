@@ -25,7 +25,7 @@ use libfuzzer_sys::fuzz_target;
 const LINES: usize = 64;
 
 fn asked(n: u8) -> ScanFor {
-    match n % 16 {
+    match n % 22 {
         0 => ScanFor::Psbt,
         1 => ScanFor::Key,
         2 => ScanFor::Wallet,
@@ -41,7 +41,13 @@ fn asked(n: u8) -> ScanFor {
         12 => ScanFor::Xpub(1),
         13 => ScanFor::Entries,
         14 => ScanFor::Paperkey,
-        _ => ScanFor::CheckCopy,
+        15 => ScanFor::CheckCopy,
+        16 => ScanFor::ToolText,
+        17 => ScanFor::Invoice,
+        18 => ScanFor::OtsHeader,
+        19 => ScanFor::OtsFileHash,
+        20 => ScanFor::MultisigSetup,
+        _ => ScanFor::SeedCompare,
     }
 }
 

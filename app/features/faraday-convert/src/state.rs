@@ -155,6 +155,9 @@ pub struct Convert {
     /// Typing goes to the passphrase, not the words: the last box pressed.
     #[lock(public)]
     pub(crate) pass_focus: bool,
+    /// The person typed in the aezeed's box this visit: Use a sample is gone for it.
+    #[lock(public)]
+    pub(crate) typed_words: bool,
     /// The share being typed: kept until the session holds it.
     #[lock(typed)]
     pub(crate) share: faraday_text_field::State,
@@ -203,6 +206,7 @@ impl Convert {
             words: words_box(),
             pass: pass_box(),
             pass_focus: false,
+            typed_words: false,
             share: share_box(),
         }
     }

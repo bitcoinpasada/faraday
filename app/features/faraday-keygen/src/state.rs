@@ -43,6 +43,9 @@ pub struct KeyGen {
     /// The key added, by its handle.
     #[lock(public)]
     pub(crate) key: Option<KeyId>,
+    /// The sample Practice added in place of the key made, once it is added.
+    #[lock(public)]
+    pub(crate) handed: Option<faraday_kernel::Handout>,
     /// The session refused the key; the card says why.
     #[lock(public)]
     pub(crate) failed: Option<Why>,
@@ -78,6 +81,7 @@ impl KeyGen {
             passed: Passed::default(),
             adding: false,
             key: None,
+            handed: None,
             failed: None,
             reveal: Reveal::new(0),
             held_offered: false,

@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Home's, Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera) and the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check). The rest is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -19,43 +19,53 @@ pasted on Faraday Demo, `docs/decisions/F75.md`), DESIGN §4.9 (Scanner),
 
 ## 1. The scanners
 
-One sheet (`Sheet::Scan`, drawn by `scan_sheet` in
-`faraday/faraday-core/src/screens/sheets.rs`), opened for a purpose
-(`ScanPurpose` in `faraday/faraday-core/src/qr_view.rs`); one routing
-function for what it reads (`Faraday::scanned` in
-`faraday/faraday-core/src/lib.rs`, `read_code` beside it, and
-`faraday/faraday-core/src/scan_key.rs`).
+One scanner sheet (the `faraday-scan` feature, its state in `faraday-scan-part`), opened for a
+purpose (`ScanFor` in `app/kernel/faraday-kernel/src/handle.rs`) by the feature that asks; what
+each purpose takes is `faraday_scan_part::asked`, which secrets it names `secrets_of`, which
+reads wait for the stick to be out `loads_a_key`, and the scan answers along the path its ask
+came up, to that feature alone, which takes the answer in its own update. This table is the
+binding list: every `ScanFor` and the feature that asks it.
 
-| Purpose | Opened from (button) | Title | Ways in under the picture |
-|---|---|---|---|
-| `Files` | Home's **Scan** (floating, every panel); Files' **Scan a QR code**; Tools' **Scan a QR code**, **Check an address**, Decode a Lightning invoice's **Scan**, and **Sign a transaction** and **Decode a transaction** with nothing to sign or decode in Files; Restore's **Scan it** and **Scan descriptor**; Create's **Scan its xpub** on a key slot; Restore's seeds card's **Scan** (a cosigner's box); Spend's **Scan a copy** at Finish; the Spend tab's **Scan it** and **Scan the PSBT** | "Scan a QR code", from every one of them | Paste (desktop only), Cancel |
-| `Seed` | Add a key's **Scan a SeedQR**; New key's Start, **Scan a SeedQR**; a Restore slot's **Scan a SeedQR**; Tools' **Scan a SeedQR** | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
-| `KeyPart` | Add a key's **Scan a QR code** on the codex32, SLIP-39 and Seed XOR forms | "Scan a QR code" | Paste (desktop), Cancel |
-| `WalletKey(w)` | a wallet's **Scan a key for {wallet}** and **Scan a key**; Spend's Signers **Scan a key**; the Spend tab's signers **Scan a key**; Add a key opened for a wallet | "Scan a key for {wallet}", over a line per missing key ("Key 2 · 1A2B3C4D · Place 2") | Type the words instead, Paste (desktop), Cancel |
-| `Intake` | the Spend tab's **Scan the QR codes you have**, **Scan more**, **Scan the description** | "Scan what you have", over the question's hint | Type the words instead, Paste (desktop), **Done** |
-| `VaultEntry` | Codes' **Scan a setup code**; Vault contents' **Scan a code** (Entries) | "Scan a QR code" | Cancel |
-| `CheckCopy(fp)` | the backup's copy item **Check my copy**; At a glance's **Scan my copy** | "Scan your copy" | Cancel |
-| `CheckCodex32` | a codex32 item's **Scan my copy** | "Scan your copy" | Cancel |
-| `Transfer` | Transfer's **Scan with the camera** (Faraday Demo only) | "Receive into Downloads" | Paste, Cancel |
-| `GpgPublic` | Restore a GPG key's **Scan the public key** (`docs/GPG-PAPERKEY.md` §3) | "Scan the public key" | Paste (desktop), Cancel |
-| `GpgPaperkey` | a GPG restore's step 4, **Scan the paperkey**, while no line is checked (`docs/GPG-PAPERKEY.md` §4.5) | "Scan the paperkey" | Cancel |
-| `CheckConvert(fp, compact)` | Convert a seed's **Scan** of the hand-drawn SeedQR (or CompactSeedQR) copy of the result, for the key with that fingerprint (`docs/SEED-CONVERSION.md` §6) | "Scan your copy" | Cancel |
-| `CheckKef(i)` | the backup checklist's **Scan** on seed `i`'s Krux code item (`docs/KEF.md` §15.1) | "Scan your copy" | Cancel |
-| `OtsHeader` | Check a timestamp's **Scan** on the block header: its 80 bytes or their hex | "Scan a block header" | Paste (desktop), Cancel |
-| `OtsFileHash` | Check a timestamp's **Scan** on the file's hash: 64 hex characters | "Scan the file's SHA-256" | Paste (desktop), Cancel |
-| `MultisigSetup` | Check a multisig setup's **Scan**: a descriptor, a policy or a setup file | "Scan the wallet's setup" | Paste (desktop), Cancel |
-| `Sweep` | the Sweep sheet's **Scan**: a private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
-| `CheckSent` | Check a signer's **Scan** on the Sent card: a PSBT or a finished transaction | "Scan the PSBT sent" | Paste (desktop), Cancel |
-| `CheckReturned` | Check a signer's **Scan** on the Returned card | "Scan the PSBT returned" | Paste (desktop), Cancel |
-| `MessageText` | Sign a message's **Scan**: plain text for the message | "Scan the message" | Paste (desktop), Cancel |
-| `ToolText` | Convert an xpub's, Descriptor checksum's and Miniscript's **Scan**: plain text for the field | "Scan the text" | Paste (desktop), Cancel |
-| `Kef` | **Scan a Krux code** on the Krux tool, on Add a key's Krux code form and on New key's Start card | "Scan a QR code" | Cancel |
-| `SeedCompare` | My seed makes my wallet's **Compare with the wallet app's**: a key, an address or a wallet | "Scan a QR code" | Paste (desktop), Cancel |
+| `ScanFor` | Asked by (feature: button) | Takes | Title | Ways in under the picture |
+|---|---|---|---|---|
+| `Any` | the Spend tab's **Scan it** and What do you have?'s **Scan the QR codes you have** (`faraday-spend-backup`) | every kind, to §4.2's destination | "Scan a QR code" | Paste (desktop only), Cancel |
+| `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
+| `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
+| `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
+| `Key` | New key's Start, **Scan a SeedQR** (`faraday-keygen`); a wallet's **Scan a key** (`faraday-wallets`); My seed makes my wallet's and Check a multisig setup's Seed card **Scan** (`faraday-seed-checks`); Create's **Scan its xpub** (`faraday-create`) | what a seed form routes (`Kind::route`) | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
+| `AddKey` | Add a key's **Scan a SeedQR** (`faraday-add-key`) | as `Key`, and Electrum's seed words | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
+| `Wallet` | Restore's **Scan it** (`faraday-restore`) | a wallet description, split sheets, an account key | "Scan the descriptor" | Paste (desktop), Cancel |
+| `Xpub(n)` | Restore's **Scan** on key slot `n` (`faraday-restore`) | an account key or a wallet description | "Scan Key {n}'s xpub" | Paste (desktop), Cancel |
+| `Cosigner` | nothing asks it | an account key | "Scan a cosigner's key" | Paste (desktop), Cancel |
+| `Address` | Check an address's **Scan** (`faraday-addresses`) | every kind that is no secret | "Scan an address" | Paste (desktop), Cancel |
+| `Message` | Sign a message's **Scan** (`faraday-messages`) | plain text, as the message | "Scan the message" | Paste (desktop), Cancel |
+| `CheckMessage` | Check a message's **Scan** (`faraday-messages`) | a signed message or plain text | "Scan the message" | Paste (desktop), Cancel |
+| `ToolText` | Convert an xpub's, Descriptor checksum's and Miniscript's **Scan** (`faraday-calculators`) | every kind that is no secret, judged by the tool as typed text | "Scan the text" | Paste (desktop), Cancel |
+| `Invoice` | Decode a Lightning invoice's **Scan** (`faraday-lightning`) | a Lightning invoice or offer | "Scan a QR code" | Paste (desktop), Cancel |
+| `Krux` | **Scan a Krux code** on the Krux tool (`faraday-krux`) | a Krux encrypted code | "Scan a Krux code" | Cancel |
+| `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
+| `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
+| `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
+| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`); Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR (`faraday-convert`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
+| `OtsHeader` | Check a timestamp's **Scan** on the block header (`faraday-ots-check`) | text or bytes no other kind takes: its 80 bytes, kept as read, or their hex | "Scan a block header" | Paste (desktop), Cancel |
+| `OtsFileHash` | Check a timestamp's **Scan** on the file's hash (`faraday-ots-check`) | text no other kind takes: 64 hex characters | "Scan the file's SHA-256" | Paste (desktop), Cancel |
+| `MultisigSetup` | Check a multisig setup's Setup card **Scan** (`faraday-seed-checks`) | a wallet description: a descriptor, a policy or a setup file | "Scan the wallet's setup" | Paste (desktop), Cancel |
+| `SeedCompare` | My seed makes my wallet's **Compare with the wallet app's** (`faraday-seed-checks`) | every kind that is no secret: a key, an address or a wallet, judged by the compare | "Scan a QR code" | Paste (desktop), Cancel |
 
-A `CheckSent`, `CheckReturned`, `MessageText`, `ToolText`, `Sweep`,
-`SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scanner files
-nothing, and a scanner for a copy (`CheckCopy`, `CheckConvert`,
-`CheckCodex32`, `CheckKef`) compares and never loads.
+Scanners `main` had that no feature on next asks yet: Home's **Scan**, Files' and Tools' **Scan
+a QR code** (Tools' press is dropped, and nothing takes `Any`'s answer to §4.2's destinations
+from Home); Restore's seeds card's **Scan** (`Cosigner`); Add a key's **Scan a QR code** on the
+codex32, SLIP-39 and Seed XOR forms (`main`'s `KeyPart`); At a glance's **Scan my copy**;
+Restore a GPG key's **Scan the public key** (`main`'s `GpgPublic`); and Transfer's **Scan with
+the camera** on Faraday Demo (`main`'s `Transfer`). Asked wider than this document gives them:
+Create's **Scan its xpub** asks `Key` where `Xpub(n)` takes its account key; What do you have?
+asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan my copy** asks
+`Text` where `CheckCopy` would serve.
+
+A `CheckSent`, `CheckReturned`, `Message`, `CheckMessage`, `ToolText`, `Invoice`, `Sweep`,
+`SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scan files nothing, and a scan for a
+copy (`CheckCopy`, `Text`) compares and never loads: no copy check waits for the stick to be out.
 
 Ways in that are not the camera: Paste on Faraday Demo
 (`Faraday::pasted`, routed as a scan after `pasted_secret`); a PNG on a
