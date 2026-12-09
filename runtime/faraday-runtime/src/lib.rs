@@ -22,7 +22,7 @@ pub mod seen;
 pub use log::LogLine;
 pub use root::{Addr, Nothing, OwnerState, Root, Stream, Tops};
 pub use runtime::{Phase, Runtime, Workers};
-pub use seen::{KeptImage, Mark, Seen};
+pub use seen::{CanvasSeen, KeptImage, Mark, Seen};
 
 #[cfg(test)]
 mod tests;

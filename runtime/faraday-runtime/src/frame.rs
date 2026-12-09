@@ -299,6 +299,14 @@ pub(crate) struct Painted<R: Root> {
     /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
     /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
     spare: Secret<Vec<u8>>,
+    /// The canvas the frames are drawn on, kept from one to the next with its glyph and shape
+    /// caches, so a frame drawn again fills no outline the last one filled (`docs/FRAMES.md`).
+    /// Made anew where the display's size or scale changed; dropped at a lock (§7.2 step 7).
+    canvas: Option<Canvas>,
+    /// The canvases made so far: what `Runtime::seen` tells a check (05 §9).
+    canvases: u64,
+    /// The glyphs the last frame found cached as it began, for the same.
+    glyphs_found: usize,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -386,6 +394,9 @@ impl<R: Root> Painted<R> {
             theme_last: None,
             shade: None,
             spare: Secret::new(Vec::new()),
+            canvas: None,
+            canvases: 0,
+            glyphs_found: 0,
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -1365,7 +1376,7 @@ impl<R: Root> Runtime<R> {
         let scale = units(&facts.facts.display, settings.scale_pct);
         let view = build_view(lent, &facts.facts, mode, clock, running, started);
         let show = show_of(memo, notes.up(clock.now_ms), notes.refused());
-        let mut canvas = Canvas::at_pct(&facts.facts.display, settings.scale_pct);
+        let mut canvas = frame.canvas_for(&facts.facts.display, settings.scale_pct);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the
@@ -1500,6 +1511,7 @@ impl<R: Root> Runtime<R> {
         frame.fresh = true;
         let display = &facts.facts.display;
         frame.paint(display.width, display.height, canvas.pixels().rgba);
+        frame.canvas = Some(canvas);
         self.memo_frame_end();
         if send { pending } else { Vec::new() }
     }
@@ -2381,6 +2393,9 @@ impl<R: Root> Runtime<R> {
     /// §7.2 step 7: the buffer zeroed, the call list and the frame's output dropped.
     pub(crate) fn wipe_frame(&mut self) {
         self.frame.buffer.expose_mut().fill(0);
+        // The canvas goes with it: the last frame's pixels and the record of the glyphs drawn.
+        self.frame.canvas = None;
+        self.frame.glyphs_found = 0;
         self.frame.brought = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
@@ -2407,6 +2422,33 @@ impl<R: Root> Painted<R> {
     /// The canvas replays its call list into the buffer, recording the changed rectangles. The
     /// replay is the kit's; the buffer is made the display's size and the whole of it is
     /// recorded as changed.
+    /// The canvas for the next frame: the one kept, begun again, where it was made for this
+    /// display at this scale; a new one otherwise (`Canvas::made_for`).
+    fn canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {
+        let canvas = match self.canvas.take() {
+            Some(mut kept) if kept.made_for(display, pct) => {
+                kept.begin_again();
+                kept
+            }
+            _ => {
+                self.canvases += 1;
+                Canvas::at_pct(display, pct)
+            }
+        };
+        self.glyphs_found = canvas.cached_glyphs();
+        canvas
+    }
+
+    /// What the canvas kept tells a check: the canvases made, the glyphs the last frame found
+    /// cached as it began, and the glyphs cached now.
+    pub(crate) fn canvas_seen(&self) -> crate::seen::CanvasSeen {
+        crate::seen::CanvasSeen {
+            made: self.canvases,
+            glyphs_found: self.glyphs_found,
+            glyphs: self.canvas.as_ref().map_or(0, Canvas::cached_glyphs),
+        }
+    }
+
     fn paint(&mut self, width: u16, height: u16, drawn: &[u8]) {
         let len = usize::from(width) * usize::from(height) * 4;
         if self.size != (width, height) {

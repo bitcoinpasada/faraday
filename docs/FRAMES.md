@@ -12,7 +12,11 @@ This is how the runtime draws a frame (spec 05 §2.5) and what it keeps between 
    and the note on show, and goes to `present` alone.
 2. A `Ui` is built over the canvas with the last frame's pointer state, the motion store and the
    theme from `view.settings`; `Root::frame` presents then draws. The screen model is a local of
-   `Root::frame` and is dropped when it returns.
+   `Root::frame` and is dropped when it returns. The canvas is the runtime's, kept from frame to
+   frame (`Painted::canvas`): each frame clears its pixels in place (`Canvas::begin_again`) and
+   keeps its glyph and shape caches, so a screen drawn again fills no outline again and allocates
+   no pixels. It is made anew only where the display's size or the scale changed
+   (`Canvas::made_for`), and a lock drops it (05 §7.2 step 7).
 3. `Ui::finish` gives the `FrameOut`: hits, the Tab (`reach`) order, anchors, scrolled regions, laid
    facts, the `secret` flag, the pace and the page's and sheets' anchors.
 4. The canvas replays its call list into the frame buffer (wiping, P13), recording the changed

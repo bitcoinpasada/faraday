@@ -53,6 +53,7 @@ impl<R: Root> Runtime<R> {
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),
             marks: &self.marks,
             turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
+            canvas: self.frame.canvas_seen(),
         }
     }
 
@@ -96,6 +97,21 @@ pub struct Seen<'a> {
     /// The last frame is part way through a step's fade or a change of page or of sheets: what
     /// it shows is not yet the screen the state draws.
     pub turning: bool,
+    /// The canvas the runtime keeps from frame to frame.
+    pub canvas: CanvasSeen,
+}
+
+/// What the canvas kept from frame to frame shows a check: that a frame drawn again starts with
+/// the glyphs the one before filled, and that a lock leaves none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CanvasSeen {
+    /// The canvases made since the runtime started: one, and one more at each change of the
+    /// display's size or scale and at the first frame after a lock.
+    pub made: u64,
+    /// The glyph bitmaps the last frame found cached when it began.
+    pub glyphs_found: usize,
+    /// The glyph bitmaps cached now; none after a lock.
+    pub glyphs: usize,
 }
 
 /// What the runtime marked as it worked.

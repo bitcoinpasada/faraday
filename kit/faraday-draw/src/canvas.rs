@@ -149,6 +149,15 @@ pub enum InkKind {
     Wordmark,
 }
 
+/// The scale [`Canvas::at_pct`] draws `display` at, at the person's Display scale `pct` (F101).
+fn scale_at_pct(display: &Display, pct: u16) -> Scale {
+    Scale::for_class(
+        crate::geom::laid_dpi(display),
+        crate::geom::size_class_of(display),
+    )
+    .at_pct(pct)
+}
+
 /// The fewest rows between a rounded rectangle's corners worth filling
 /// apart from them: below it, one path is as quick as three draws.
 const SPLIT_ROWS: i32 = 64;
@@ -163,15 +172,41 @@ impl Canvas {
     /// A framebuffer for `display` drawn at the person's Display scale, `pct` percent (F101).
     /// Panics on a zero-sized display, as [`Canvas::new`] does.
     pub fn at_pct(display: &Display, pct: u16) -> Self {
-        Canvas::part(
-            display.width,
-            display.height,
-            Scale::for_class(
-                crate::geom::laid_dpi(display),
-                crate::geom::size_class_of(display),
-            )
-            .at_pct(pct),
-        )
+        Canvas::part(display.width, display.height, scale_at_pct(display, pct))
+    }
+
+    /// Whether this canvas is the one [`Canvas::at_pct`] makes for `display` at `pct`: its
+    /// width, its rows and its scale. A canvas kept from frame to frame is made anew only where
+    /// it is not. A lookup.
+    pub fn made_for(&self, display: &Display, pct: u16) -> bool {
+        self.pixmap.width() == u32::from(display.width)
+            && self.all == u32::from(display.height)
+            && self.scale == scale_at_pct(display, pct)
+    }
+
+    /// Starts the next frame on this canvas as on one just made: every pixel cleared to
+    /// nothing, the hidden rows too, and the clips, the ink record, the strings cut, the secret
+    /// mark, the pixels last put back, the damage and any call not painted dropped. The glyph
+    /// and shape caches and the path builders stay, so a frame drawn again fills no outline it
+    /// filled before. One pass over the pixels; it allocates nothing.
+    pub fn begin_again(&mut self) {
+        self.pixmap.data_mut().fill(0);
+        self.rows = self.all;
+        self.clips.clear();
+        self.cut.clear();
+        self.ink = None;
+        self.secret = false;
+        self.kept = None;
+        self.damage = None;
+        self.mode = Mode::Direct;
+        if !self.list.is_empty() {
+            // Dropped whole: its text may be a seed's words, and `Text` wipes as it drops.
+            self.list = List::default();
+        }
+        self.scratch.fill(0);
+        self.scratch.clear();
+        self.layer.fill(0);
+        self.layer.clear();
     }
 
     /// Allocates a framebuffer `width` × `height` drawn at `scale`: a

@@ -409,7 +409,12 @@ and when the note on show changes, the runtime draws one frame, in this order (0
 1. It builds `View` (§4.1) and `Show` (04 §3) with the memo, the note up and the refusal kept.
 2. It builds a `Ui` over the canvas with the last frame's pointer state, the motion store and the
    theme from `view.settings`, and calls `R::frame`, which presents and draws (V5). The screen
-   model is a local of `R::frame` and is dropped when it returns.
+   model is a local of `R::frame` and is dropped when it returns. The canvas is kept from frame to
+   frame with its glyph and shape caches, its pixels cleared in place at each frame
+   (`Canvas::begin_again`); it is made anew only when the display's size or the scale changes
+   (`Canvas::made_for`), and dropped at a lock (§7.2 step 7). Reason: a canvas made for each
+   frame allocated the display's pixels and filled every glyph on the screen from its outline
+   again, every frame.
 3. `Ui::finish` gives the `FrameOut` (04 §7.1): hits, the `reach` order, anchors, scrolled
    regions, laid facts, the `secret` flag, the pace, the page's `Anchor` and the sheets' anchors
    the screen template set, and the ink record when it is on (§9).
@@ -768,7 +773,8 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    is emptied; the log, the note queue, the refused press's note kept (§3) and the `Fx::View` orders waiting are dropped. The frame's
    output is dropped whole: the call list, the hits, the laid facts and the last laid fact kept
    per `Anchor`, the pointer and focus state, the motion state and the kept images; the frame
-   buffer is zeroed. The scope's states are dropped.
+   buffer is zeroed, and the canvas kept from frame to frame is dropped with its pixels and its
+   glyph and shape caches. The scope's states are dropped.
 8. **Keep or not.** Where the lock ends the process (`Abilities::lock_ends_process`, §7.6),
    `Ask::Keep(carry)` is asked and its answer awaited; the runtime holds the carry, and
    `only_copy` aside, until then.
@@ -785,8 +791,10 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
   root whose features record the calls they get.
 - **Rule R20.** The frame buffer is cleared before the scope is dropped (P13): the first frame
   after the hide is painted whole, and at step 7 the buffer is zeroed and the call list (which
-  holds the text drawn) dropped. The adapters' copies are theirs (§7.6). Held by the buffer's type
-  (`Secret<Vec<u8>>`) and a test of the runtime that reads the buffer after a lock.
+  holds the text drawn) and the kept canvas (its pixels and the record of the glyphs drawn)
+  dropped. The adapters' copies are theirs (§7.6). Held by the buffer's type
+  (`Secret<Vec<u8>>`), a test of the runtime that reads the buffer after a lock, and the device
+  and Demo products' tests that read `Seen::canvas` after one.
 
 ### 7.3 `Carried`
 
@@ -1092,11 +1100,17 @@ pub struct Seen<'a> {
     pub page: Anchor,                // `FrameOut::page`, set by the screen template
     pub sheets: &'a [Anchor],        // `FrameOut::sheets`, the lowest first
     pub marks: &'a [Mark],           // for the last event
+    pub turning: bool,               // the last frame is part way through a fade or a turn
+    pub canvas: CanvasSeen,          // the canvas kept from frame to frame (§2.5 step 2)
 }
+pub struct CanvasSeen { pub made: u64, pub glyphs_found: usize, pub glyphs: usize }
 pub enum Mark { LockBegun, Hidden, Hides, ModelDropped, ModelBuilt }
 pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: bool, pub pixels: &'a [u8] }
 ```
 
+- `Seen::canvas` says how many canvases were made, the glyphs the last frame found cached as it
+  began, and the glyphs cached now: a screen drawn again fills none, and none is left after a
+  lock.
 - `Seen::kept` holds the step fade's kept picture (§2, `Painted::fade`); nothing built yet keeps a
   sheet's frost.
 - The ink record keeps every string the frame drew with its box, secret text too, marked secret
