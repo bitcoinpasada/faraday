@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: the one pane shape (F350: two full-height panes, fixed in place, content centred; `SESSION_PANE` and `SESSION_PANE_XL`, the menu pane taking the rest, Guide's edge glide and its side sheet). The container still takes the three looks (F341, replaced) and draws Centred's content-height panes, the stack, Fill the window's set and Files' equal pair (`Tile::Equal`); a page's `stacks` and the stack's `stand_apart` go; Home's pair and Settings' and Explore's panes are declared in part (§1); the panes of every page but Tools, Check, Home, Wallets, Files, Settings and Explore, a flow's side by side holding the pages after it and a flow's pair as the container's one raised card are not built. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1).
+**Open:** F350's pane shape stands on the menu pages (points 1 to 4 and 6). Not built: Backups' pair (its page still places its list and detail with `list_detail` and `LIST_PANE`, point 2), Files' session-pane mode (point 5; Files declares `Left::Own` and `Tile::Card`), Home's menu pane (point 10), a flow's pair as the one raised card at the session pane's place and width (points 7 and 11: `pair_by`, `at_edge`, `glided_pair`, `limits`, `pair_card` and the flow's `LIST_PANE` Your choices stand as before), Guide's edge glide and its side sheet (points 8 and 9: Guide beside still glides the menu pane's edge, `glided_card`, and keeps the strip below the threshold), Settings' cards beyond two columns (`draw_cards` is built for two), and the sidebar's first-frame glide anchors, which still report the session pane's place. Guide's pane and the tile's foot still reach the container as closures, a page's own pane as the template's closure over the sections the page declares, and an open row's details through the page's model (§1).
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -49,7 +49,7 @@ template's, which sets `Ui::stand_guide` for the container; a menu page declares
 (`MenuPageModel::with_own`, `menu_page::OwnPane`, sections) and the template makes the closure it gives; the open
 row's details come through the page's model
 (`Parts::details`, `MenuPageModel::with_details` and `fill_details`, filled by the frame
-through Home's, Tools', Check's and Wallets' models). The session pane's glide is the container's own: it keys its anchor and times the move.
+through Home's, Tools', Check's and Wallets' models). The session pane has no glide of its own: it stands still (F350 point 9).
 
 | Who (crate) | `left` | `tile` | `narrow` |
 |---|---|---|---|
@@ -89,22 +89,22 @@ Built: Tools, Check, Home, Wallets, Files, Settings and Explore declare theirs (
 All of it is arithmetic on the room, with no state and nothing worked out from what is loaded, and
 with no setting: the one shape is F350's. The room is the window less the navigation.
 
-- `Panes::place(room)`: the pair's `Place`, or none. The session pane stands `MARGIN_WIDE` from
+- `Panes::place(room, xl)` (`fixed`): the pair's `Place`, or none. The session pane stands `MARGIN_WIDE` from
   the room's left edge, `SESSION_PANE` (400 dp) wide below the extra-large class (1600 dp,
   `docs/LAYOUT.md` §2) and `SESSION_PANE_XL` (480 dp) from it; a `SPACER` right of it the menu pane
   stands and ends `MARGIN_WIDE` from the room's right edge, with no cap on a wide window. Both run
   from the first line under the top bar (`SUPPORT_PANE_TOP`) to `MARGIN_WIDE` above the window's
   foot: a pane's height is the window's and never its content's. The answer is none where the menu
   pane would be narrower than `FLOW_CARD_MIN` (560 dp): `narrow` says what the page gets then.
-- `Panes::place_by(room, guide)`: the same with Guide's pane beside the menu pane. `guide` is
-  whether the pane stands (it counts only where `holds_guide(room)`); the menu pane's right edge is
+- `Panes::place_by(room, xl, guide)`: the same with Guide's pane beside the menu pane. `guide` is
+  whether the pane stands (it counts only where `holds_guide(room, xl)`); the menu pane's right edge is
   then a `SUPPORT_PANE` and a `SPACER` left of where it was and the session pane stands still.
-- `holds_guide(room)`: whether the menu pane keeps `FLOW_CARD_MIN` with Guide's pane beside it, the
+- `holds_guide(room, xl)`: whether the menu pane keeps `FLOW_CARD_MIN` with Guide's pane beside it, the
   one rule that replaces the thresholds of 1536, 1600 and 1920 dp. With the 240 dp sidebar and the
   480 dp session pane the window is 240 + 24 + 480 + 24 + 560 + 24 + 400 + 24 = 1776 dp. Below it the ? opens the guide as a
   side sheet over the right of the menu pane (`guide_sheet_place`), `SUPPORT_PANE` wide and as
   high as Guide's pane, Material's modal side sheet: a scrim over the rest, closed by the scrim, Escape, its close button and the ? again.
-- `Panes::column(menu)`, `Panes::wide(menu)`: where content stands in the menu pane. Reading content
+- `column(menu)`, `wide(menu)`, `Panes::content(menu)` (the one of the two the page's `Tile` takes): where content stands in the menu pane. Reading content
   is one column of `COLUMN_MAX` centred in the pane (the pane less `MARGIN_WIDE` at each side where it
   is narrower); wide content takes the pane less `MARGIN_WIDE` at each side, centred on the same
   line, its grid by the tile rule (§3, "Where content stands").

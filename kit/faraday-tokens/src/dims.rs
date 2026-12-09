@@ -1246,8 +1246,6 @@ pub const MENU_GAP: f32 = 16.0;
 /// Whether thin inset dividers stand between the rows of a section card
 /// (`docs/MENU-PAGE.md` §4); false draws the rows with none.
 pub const MENU_ROW_DIVIDERS: bool = true;
-/// The most section cards a menu page sets side by side.
-pub const MENU_CARD_COLUMNS: usize = 3;
 /// A section card's icon container beside a row's text.
 pub const MENU_ROW_ICON: f32 = 40.0;
 /// The height of a small tag at a section card's row.

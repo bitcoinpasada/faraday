@@ -673,8 +673,8 @@ pub const STEP_MS: u64 = MOTION_MEDIUM2;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
     use faraday_atoms::Shown;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
 
     const ROOMS: [f32; 6] = [872.0, 1366.0, 1600.0, 1920.0, 2560.0, 3840.0];
 
@@ -787,7 +787,11 @@ mod tests {
         let p = at_right.place(room, false).unwrap();
         assert!(p.card_x + p.card_w + p.gap <= p.pane_x + 0.01);
         assert!(p.pane_x + p.pane_w <= room);
-        assert!(panes(Tile::Card, Narrow::OneColumn).place(room, false).is_none());
+        assert!(
+            panes(Tile::Card, Narrow::OneColumn)
+                .place(room, false)
+                .is_none()
+        );
     }
 
     /// Invariant: A pair's two sides end level at the longer of them, never past the room.

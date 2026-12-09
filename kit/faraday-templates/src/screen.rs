@@ -805,7 +805,7 @@ mod tests {
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
     use faraday_organisms::nav::Dest;
 
-    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
+    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and a 1279 dp window has the rail where 1280 dp has the sidebar, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
     /// Regression: The window's class reads its pixels at a density of one, or leaves the text size out, so Larger text runs past a sidebar's room, or the Pi's panel takes a bar it has no room for.
     /// Owner: kit
     #[test]
@@ -814,6 +814,10 @@ mod tests {
         assert!(matches!(nav_of(1280, 800, 160, 1.4), Nav::Rail));
         assert!(matches!(nav_of(1920, 1080, 160, 1.4), Nav::Sidebar));
         assert!(matches!(nav_of(1280, 800, 160, 2.0), Nav::Rail));
+        // The sidebar starts at 1280 dp: a 1200 to 1279 dp window keeps the rail.
+        assert!(matches!(nav_of(1279, 800, 160, 1.0), Nav::Rail));
+        assert!(matches!(nav_of(1200, 800, 160, 1.0), Nav::Rail));
+        assert!(matches!(nav_of(1280, 800, 160, 1.0), Nav::Sidebar));
         for by in [1.0, 1.2, 1.4] {
             assert!(matches!(nav_of(480, 640, 286, by), Nav::Menu));
         }
