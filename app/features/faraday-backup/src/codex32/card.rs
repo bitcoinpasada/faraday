@@ -1,7 +1,7 @@
 //! The codex32 item's card: the list of strings placed on paper, and the open string typed back.
 
 use faraday_kernel::View;
-use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::content::Block;
 use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RevealForm, RowModel, Shown, Style,
