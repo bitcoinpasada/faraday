@@ -283,7 +283,10 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
     assert!(!done(&state), "the drawn copy on Paper is still to scan");
     let scan = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
     let fx = press_drawn(&mut state, &cx, false, scan);
-    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Krux)]));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(ScanFor::CheckCopy)]
+    ));
     let _ = route(
         &mut state,
         &cx,

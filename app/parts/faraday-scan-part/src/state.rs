@@ -156,8 +156,14 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
         | ScanFor::Krux
-        | ScanFor::Address => Secrets::Named,
-        ScanFor::Message | ScanFor::CheckMessage => Secrets::Message,
+        | ScanFor::Address
+        | ScanFor::Invoice
+        | ScanFor::OtsHeader
+        | ScanFor::OtsFileHash
+        | ScanFor::MultisigSetup
+        | ScanFor::SeedCompare => Secrets::Named,
+        // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
+        ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
@@ -383,7 +389,10 @@ impl State {
                 }
                 Err(()) => return self.refuse(Why::NotAPart),
             };
-            match parts::ur_kept(message, matches!(ask, ScanFor::Message | ScanFor::Text)) {
+            match parts::ur_kept(
+                message,
+                matches!(ask, ScanFor::Message | ScanFor::Text | ScanFor::ToolText),
+            ) {
                 Ok(kept) => item = Some(kept),
                 Err(UrWhy::NotText) => return self.refuse(Why::NotHere(Kind::Unreadable)),
                 Err(UrWhy::Unknown(t)) => return self.refuse(Why::UrUnknown(t)),
@@ -406,6 +415,9 @@ impl State {
                 {
                     // A copy check compares the code as read: a CompactSeedQR's entropy is
                     // seldom text, and the lossy, trimmed text above would never match it.
+                    (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if ask == ScanFor::OtsHeader && core::str::from_utf8(code).is_err() {
+                    // A block header's 80 bytes are seldom text: the check reads them as read.
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if ask == ScanFor::Message && core::str::from_utf8(code).is_err() {
                     // The message is the code's own bytes, which are no text: the lossy text

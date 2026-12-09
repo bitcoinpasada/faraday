@@ -26,6 +26,9 @@ pub enum Msg {
     /// The scan read this text: the child that asked is told.
     #[withheld]
     Scanned(SecretText),
+    /// The scan read a code that is no text: the child that asked is told, if it takes one.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// The Devices sheet was put away without an answer.
     Dropped,
     /// A page of the area was left: what waited for an answer is dropped.

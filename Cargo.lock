@@ -1348,6 +1348,7 @@ dependencies = [
  "faraday-backup-flow",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-calculators",
  "faraday-checks-area",
  "faraday-codex-shares",
  "faraday-convert",

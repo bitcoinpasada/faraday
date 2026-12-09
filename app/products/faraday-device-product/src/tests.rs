@@ -90,6 +90,7 @@ mod restore_load_wallet;
 mod restore_slot;
 mod rotation_turns;
 mod rows_kept;
+mod scan_askers;
 mod seed_compare;
 mod signer_check;
 mod silent;

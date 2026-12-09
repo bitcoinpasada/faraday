@@ -615,9 +615,12 @@ impl BackUp {
                 self.copy_scanned(text.as_str().as_bytes(), cx);
                 FlowFx::<BackUp>::none()
             }
-            // A code that is no text (a Compact SeedQR's entropy) is the open copy item's alone.
+            // A code that is no text: a Compact SeedQR's entropy for the open copy item, or a
+            // Krux code read as its raw bytes for the open Krux code item.
             Own::CodeScanned(code) => {
-                if self.open_copy().is_some() {
+                if self.open_kef().is_some() {
+                    self.kef_scanned(code.expose());
+                } else if self.open_copy().is_some() {
                     self.copy_scanned(code.expose(), cx);
                 }
                 FlowFx::<BackUp>::none()
