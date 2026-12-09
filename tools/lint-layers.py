@@ -827,6 +827,9 @@ HAND_WRITTEN_AT_LOCK = {
     "faraday_device": {
         "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
     },
+    "faraday_files_area": {
+        "inbox_load.rs:HeldBack": "a list of `WalletConfirm`, faraday-present's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every wallet held back unadded, as it ends any sheet",
+    },
     "faraday_krux": {
         "rounds.rs:Rounds": "it holds the text field part, whose own `holds` says typed; the Rounds count is public digits, so `holds` never says typed (a stick after boot still gets its visit) and says session while the count is not the default, and the lock puts back the default count (100000) rather than an empty field, which no field mark can say of a part that marks itself typed and wipes at a lock",
     },
