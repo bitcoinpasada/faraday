@@ -93,8 +93,9 @@ impl Page {
             Page::Wallets(W::Restore | W::Explore | W::CheckAddress | W::Silent) => {
                 T::Public(F::Address)
             }
-            Page::Tools(Tl::Lightning) => T::Private,
-            Page::Tools(Tl::Catalog | Tl::Tools) => T::Public(F::Search),
+            // The calculators: what they hash or count may be a seed or a passphrase.
+            Page::Tools(Tl::Lightning | Tl::Tools) => T::Private,
+            Page::Tools(Tl::Catalog) => T::Public(F::Search),
             Page::Tools(Tl::Invoice | Tl::OtsCheck) => T::Public(F::Message),
             Page::Signing(S::Decode | S::SignerCheck) => T::Private,
             Page::Signing(S::Spend | S::NonceCheck | S::Message | S::CheckMessage) => {

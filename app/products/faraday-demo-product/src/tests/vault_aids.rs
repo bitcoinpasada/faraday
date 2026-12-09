@@ -206,6 +206,7 @@ fn an_owners_page_keeps_the_strip_and_hands_no_aid() {
     )));
     settle(&mut run);
     run.touch(&samples());
+    run.touch(&strip(faraday_strip::Press::All));
     run.touch(&strip(faraday_strip::Press::Load));
     assert!(
         !run.on_screen(&strip(faraday_strip::Press::Load)),
