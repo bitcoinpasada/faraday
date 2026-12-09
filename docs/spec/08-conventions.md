@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** `costs-lint`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the counts of what `costs-lint`, `lint-secrets` and `lint-strings` still find, held in `tools/costs-lint.json`, `tools/lint-secrets.json` and `tools/strings-unused.counts`, falling to none as the code is changed. The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -30,6 +30,15 @@ and section 01 for the layers.
   information before it is pushed, as `main`'s "Everywhere" says. Paths are relative to the
   repository. Held by `lint-docs` (a path into a checkout's private working folder anywhere but `CLAUDE.md` fails, as on
   `main`), by the commit hooks that check for personal information, and by review.
+
+- **Rule C4.** A rule of the specification says what holds it: a type, a derive, a lint that
+  only falls, or "review only", in the table that ends its section. A rule held by a comment, a
+  name or a marker is not held (03 A53). A stub, a `todo!()` body or a crate-wide `dead_code`
+  allowance is allowed only while a feature is being ported, is named in the section's Open
+  line, and is not reachable from a press (a `_ => todo!()` over a request the device can receive
+  is a refusal instead). Held by `lint-stubs` (a release), review of each section's table.
+  **Open:** 32 stubs and crate-wide allowances remain; the device's request match has a reachable
+  `todo!()`.
 
 **Decision: `next`'s `CLAUDE.md` keeps `main`'s shape.** Its parts are the same: a paragraph on
 what the file is, "Everywhere", "Keys, cryptography and what the app takes in", and "By area",
@@ -515,7 +524,10 @@ Rules G1 and G2 are held by review; `CONTRIBUTING.md` states them for anyone sen
 `lint-secrets` (on every application, kit and runtime crate, section 01 K-2), `lint-strings`,
 `lint-tokens`, `lint-docs` (§4.6), `lint-leak-reveals` (section 07 TS19; it also refuses a
 reveal's or a `SecretText`'s text reaching `Memo::get`, section 04 V14, and a reveal's text
-turned into a `Text`, section 04 K12), `lint-touch-targets`
+turned into a `Text`, section 04 K12, each followed by names inside one function of an
+application, kit, runtime, adapter or root crate, and a function of faraday-keys, `operations.rs`
+among them, that takes a `Reveal` and never reads it, `docs/KEYS.md` §4; its `--self-test` plants
+each case and runs in `just lint`), `lint-touch-targets`
 (over the tours, section 07 §5.2), `lint-tree`, `lint-fuzz-parsers`,
 `lint-builds`, `costs-lint` (section 01 R2, V2), `lint-standards`, `docs/crypto/verified.py`,
 `docs/crypto/check.py`, `docs/crypto/gen.py`, `lint-upstream`, the cross-check's `facts.py` and
@@ -552,6 +564,7 @@ unchanged.
 |---|---|---|
 | C1, C2 | `main`'s rules kept unless named here; `CLAUDE.md` states them | review |
 | C3 | nothing about people, machines or the work's organisation | `lint-docs`; the commit hooks; review |
+| C4 | a rule says what holds it; no stub reachable from a press | `lint-stubs`; review of each table |
 | §2 | the rules carried unchanged | as on `main` (its table) |
 | §3.1 | the layers replace `impl Faraday` and area folders | `lint-layers`; the compiler; clippy |
 | §3.2 | standard parts are templates, organisms and parts | `lint-layers` (K6, K8, A3) |

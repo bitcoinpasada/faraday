@@ -307,7 +307,7 @@ impl TestView {
     fn on(network: Network, facts: Facts, mode: Mode) -> Self {
         TestView {
             session: Box::new(TestSession {
-                keys: Keys::on(network),
+                keys: Keys::on(network, true),
                 seeded: false,
                 answers: 0,
                 waiting: Vec::new(),
@@ -438,7 +438,7 @@ impl TestView {
         reason = "test support: a test seed the keys refuse is the test's own mistake"
     )]
     fn rebuild_session(&mut self) {
-        let mut keys = Keys::on(self.mode.network);
+        let mut keys = Keys::on(self.mode.network, true);
         for seed in &self.seeds {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");

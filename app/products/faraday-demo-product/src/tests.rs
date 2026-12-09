@@ -16,6 +16,7 @@ use crate::{Demo, DemoOptions, Press};
 mod backup_copy_gone;
 mod backup_flow_tile;
 mod banded_paint;
+mod boot_landing;
 mod canvas_kept;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
@@ -31,9 +32,12 @@ mod hover;
 mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
+mod scan_button;
 mod scan_camera;
+mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
+mod viewfinder;
 mod wallet_card;
 
 struct NoWake;
@@ -63,6 +67,15 @@ impl Run {
         Run::start_with(1024, 600, 170, carry)
     }
 
+    /// Started with these cameras on the machine, listed right after the `Start` as the
+    /// window's adapter does.
+    fn start_cameras(width: u16, height: u16, dpi: u16, cameras: &[&str]) -> Run {
+        let mut fixtures = Fixtures::demo(Path::new(""));
+        fixtures.display_of(width, height, dpi);
+        fixtures.camera(cameras);
+        Run::start_fixtures(fixtures)
+    }
+
     fn start_with(
         width: u16,
         height: u16,
@@ -74,6 +87,10 @@ impl Run {
         if let Some(carry) = carry {
             fixtures.carrying(carry);
         }
+        Run::start_fixtures(fixtures)
+    }
+
+    fn start_fixtures(fixtures: Fixtures) -> Run {
         let demo = Demo::new(DemoOptions {
             text: None,
             transfer: false,

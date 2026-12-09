@@ -66,7 +66,7 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
     if let Some((text, shown)) = c.masked {
         // The text sits in a field that takes no typing, as `main`'s secret field did.
         blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
             edit: None,
             label: None,
             text: if shown {
@@ -101,6 +101,8 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
         Some(c) => blocks.extend(card(c)),
         None => {
             let mut m = ViewfinderModel::new(Shown::plain(&s.state));
+            m.picture = s.picture;
+            m.seen = s.seen;
             m.parts = s.parts;
             blocks.push(Block::Part(Organism::Viewfinder(m)));
         }

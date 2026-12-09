@@ -437,7 +437,7 @@ fn with_passphrase() -> crate::tests::Held {
     use faraday_bip::bitcoin::bip32::DerivationPath;
     use faraday_kernel::session::{WalletSource, WalletView};
     let c = faraday_app_test::test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seeds = faraday_testkit::test_seeds();
     let fp0 = keys
         .add_words_with(c, seeds[0].words, PASS, seeds[0].name, None)

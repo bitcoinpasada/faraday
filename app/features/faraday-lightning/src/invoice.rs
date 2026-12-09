@@ -102,7 +102,7 @@ impl InvoiceFlow {
     pub(crate) fn new() -> InvoiceFlow {
         InvoiceFlow {
             at: InvoiceStep::Input,
-            field: faraday_text_field::State::new(Rules::any().capped(FIELD_MAX)),
+            field: faraday_text_field::State::new(Rules::public().capped(FIELD_MAX)),
             read: None,
             asked: Waiting::default(),
         }

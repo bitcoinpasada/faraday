@@ -95,23 +95,7 @@ pub(crate) fn key(
     let Some(v) = one(state) else {
         return Effects::none();
     };
-    let Some(view) = cx.view.session.key(key).filter(|k| k.fingerprint == fp) else {
-        return Effects::none();
-    };
-    let keys = cx.view.session.keys();
-    let Some(at) = keys.position(fp) else {
-        return Effects::none();
-    };
-    let flags =
-        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
-    let Some(record) = keys.key_record(
-        cx.compute,
-        at,
-        flags,
-        false,
-        &[],
-        faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
-    ) else {
+    let Some(record) = key_record(key, fp, false, cx) else {
         return Effects::none();
     };
     let written = put_staged(
@@ -122,6 +106,31 @@ pub(crate) fn key(
         cx,
     );
     answered(state, written, cx)
+}
+
+/// Session key `key`, while it is still the key whose fingerprint was offered, as a key record
+/// with its passphrase where `with_passphrase`: the record says its backup is not done while the
+/// key is held, and that it was written on an online computer where it was. Its words leave
+/// `faraday-keys` only in their guard, by the reveal named for a vault's entry.
+pub(crate) fn key_record(
+    key: faraday_kernel::KeyId,
+    fp: faraday_bip::keys::Fingerprint,
+    with_passphrase: bool,
+    cx: &Ctx<'_>,
+) -> Option<faraday_keys::Held<Record>> {
+    let view = cx.view.session.key(key).filter(|k| k.fingerprint == fp)?;
+    let keys = cx.view.session.keys();
+    let at = keys.position(fp)?;
+    let flags =
+        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
+    keys.key_record(
+        cx.compute,
+        at,
+        flags,
+        with_passphrase,
+        &[],
+        faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
+    )
 }
 
 /// Costs a parse of each wallet record of the open vault, and for a silent payments wallet two
@@ -141,8 +150,33 @@ pub(crate) fn wallet(
     let Some(v) = one(state) else {
         return Effects::none();
     };
+    let record = match wallet_record(state, v, wallet, cx) {
+        Ok(Some(record)) => record,
+        Ok(None) => return Effects::none(),
+        Err(why) => return Effects::none().note(why),
+    };
+    let written = put_staged(
+        state,
+        Some(v),
+        faraday_keys::vault::Staged::Made(record),
+        false,
+        cx,
+    );
+    answered(state, written, cx)
+}
+
+/// Costs what [`wallet`] costs. Session wallet `wallet` as the wallet record open vault `v` takes:
+/// its descriptor with its checksum (a silent payments wallet's record) and its name. `None` where
+/// the vault holds the wallet already, its keys in whatever order, or the wallet is gone; a silent
+/// payments record a loaded key contradicts is refused.
+pub(crate) fn wallet_record(
+    state: &State,
+    v: VaultId,
+    wallet: faraday_kernel::WalletId,
+    cx: &Ctx<'_>,
+) -> Result<Option<Record>, Unsaved> {
     let Some(w) = cx.view.session.wallets().iter().find(|w| w.id == wallet) else {
-        return Effects::none();
+        return Ok(None);
     };
     let same = w.policy.same_text();
     let held = state
@@ -154,27 +188,21 @@ pub(crate) fn wallet(
         .filter_map(|t| faraday_bip::policy::WalletPolicy::parse_any(cx.compute, t).ok())
         .any(|p| *p.same_text() == *same);
     if held {
-        return Effects::none();
+        return Ok(None);
     }
     if let Some(silent) = w.policy.silent()
         && faraday_silent::record_check(cx.compute, cx.view.session.keys(), silent)
             == faraday_silent::RecordCheck::Differs
     {
-        return Effects::none().note(Unsaved::SilentDiffers(silent.fingerprint.0));
+        return Err(Unsaved::SilentDiffers(silent.fingerprint.0));
     }
     let text = match w.policy.silent() {
         Some(silent) => Text::of(&silent.to_text()),
         None => w.policy.to_descriptor_checksummed(),
     };
-    let record = Record::new(kind::WALLET)
-        .with(field::WALLET, text.as_bytes())
-        .with(field::WALLET_NAME, w.name.as_bytes());
-    let written = put_staged(
-        state,
-        Some(v),
-        faraday_keys::vault::Staged::Made(record),
-        false,
-        cx,
-    );
-    answered(state, written, cx)
+    Ok(Some(
+        Record::new(kind::WALLET)
+            .with(field::WALLET, text.as_bytes())
+            .with(field::WALLET_NAME, w.name.as_bytes()),
+    ))
 }

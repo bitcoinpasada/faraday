@@ -141,11 +141,17 @@ pub enum Out {
     Open(Offer),
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,
+    /// The boot import's Later: the parent shows Home, the import waiting (F328 point 4).
+    Home,
     /// A stick came in while the process holds something a lock loses: the parent shows the Lock
     /// sheet, as `main` did, and the visit is not offered.
     LockFirst,
     /// The last stick went.
     Pulled,
+    /// The Pull sheet stood when the last stick went: the parent sends again the press it held.
+    Resume,
+    /// The Pull sheet was cancelled: the parent drops the press it held.
+    PullGivenUp,
     /// The import's vault of this file in the Inbox is unlocked with the passphrase typed on the
     /// import's page (`Unlock::vault` is the name the Inbox keeps it under): the parent gives it to
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
@@ -230,4 +236,8 @@ pub enum FilesPress {
     WalletHold,
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
+    /// The account sheet's choice: that account of the Coldcard export it asks about is added.
+    Account(faraday_silent::account::Account),
+    /// The account sheet's Cancel (or its close): neither account is added.
+    AccountCancel,
 }

@@ -25,6 +25,7 @@ static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
 
 mod attached;
 mod bootreport;
+mod camera;
 mod clock;
 mod cursor;
 mod devices_watch;
@@ -37,6 +38,7 @@ mod fb;
 mod files;
 mod hid;
 mod keyboard;
+mod lens;
 mod machine;
 mod notice;
 mod orient;
@@ -59,7 +61,7 @@ use std::sync::{Arc, Mutex};
 
 use faraday_port::event::Key;
 use faraday_port::values::Orientation;
-use faraday_port::{Adapters, Ask, Effect, Event, Waker};
+use faraday_port::{Adapters, Ask, Effect, Event, Order, Waker};
 use faraday_storage::Storage;
 use faraday_text::Text;
 
@@ -133,7 +135,7 @@ pub(crate) enum Wake {
     KeyUp(Key),
     /// An input reader has ended: the device is gone, or a file has been read to the end.
     InputEnded(u32),
-    /// A frame was queued by the capture thread (the camera, which this adapter does not carry).
+    /// A frame was queued by the capture thread (the camera's, `camera::Camera`).
     Frame,
     /// A worker has an answer.
     Work,
@@ -224,6 +226,12 @@ impl Adapters for DeviceAdapters {
         match &effect {
             Effect::Ask(_, Ask::Storage(_) | Ask::Keep(_) | Ask::Forget | Ask::Memory) => {
                 self.storage.carry(effect);
+            }
+            // The marker is the stick's; the storage adapter keeps a stick not handed out yet from
+            // an app that is clean, and only from that one.
+            Effect::Order(Order::Clean(on)) => {
+                self.storage.clean(*on);
+                self.stick.carry(effect);
             }
             _ => self.stick.carry(effect),
         }

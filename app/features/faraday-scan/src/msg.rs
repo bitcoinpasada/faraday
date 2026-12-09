@@ -55,24 +55,29 @@ pub enum Msg {
     #[withheld]
     Pasted(Ticket, Result<SecretText, faraday_port::Failure>),
     /// What one scan pass of a stream saw of a code (`CameraFact::Seen`): it read, it looked at
-    /// the whole frame, and how fine the modules were in tenths of a pixel.
+    /// the whole frame, how fine the modules were and where the code's corners were, for the
+    /// outline drawn over the picture.
     #[withheld]
     Pass {
         /// The stream the pass was of.
         stream: AskId,
-        /// Whether a code was read.
-        read: bool,
-        /// Whether the pass looked at the whole frame.
-        whole: bool,
-        /// The module size in tenths of a pixel.
-        module_tenths: u16,
+        /// What the pass saw.
+        seen: camera::QrSeen,
+    },
+    /// A frame of a stream, for the picture in the viewfinder. A frame of another stream, or one
+    /// that comes when no scan is open, is dropped. Withheld: a frame may picture a seed.
+    #[withheld]
+    Frame {
+        /// The stream the frame is of.
+        stream: AskId,
+        /// The frame: its size, its luma and its chroma where the camera gives one.
+        frame: camera::CameraFrame,
     },
 }
 
 impl Msg {
-    /// What a camera fact of the stream the scan holds is to the scan: a code read, a pass seen,
-    /// the stream's end. A frame is not the scan's (its picture is not drawn), and the camera list
-    /// is the facts'; both are dropped, and a frame wipes as it drops.
+    /// What a camera fact of the stream the scan holds is to the scan: a frame for the picture, a
+    /// code read, a pass seen, the stream's end. The camera list is the facts', and is dropped.
     #[must_use]
     pub fn camera(fact: CameraFact) -> Option<Msg> {
         match fact {
@@ -80,15 +85,10 @@ impl Msg {
                 stream,
                 code: bytes,
             }),
-            CameraFact::Seen { stream, seen } => Some(Msg::Pass {
-                stream,
-                read: seen.read,
-                whole: seen.whole,
-                // `as` saturates: a module wider than the field holds is the widest it says.
-                module_tenths: (seen.module_px * 10.0) as u16,
-            }),
+            CameraFact::Seen { stream, seen } => Some(Msg::Pass { stream, seen }),
             CameraFact::Ended { stream, why } => Some(Msg::Ended { stream, why }),
-            CameraFact::Frame { .. } | CameraFact::Listed(_) => None,
+            CameraFact::Frame { stream, frame } => Some(Msg::Frame { stream, frame }),
+            CameraFact::Listed(_) => None,
         }
     }
 }

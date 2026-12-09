@@ -57,7 +57,10 @@ pub fn chart_sheet<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> O
             body: Content(vec![
                 Block::Headline(Shown::plain(headline)),
                 Block::Field(FieldModel {
-                    keys: KeyFn::new(Press::ChartKey),
+                    keys: KeyFn::new(
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+                        Press::ChartKey,
+                    ),
                     edit: None,
                     label: None,
                     text: Shown::made(Text::of(typed)),

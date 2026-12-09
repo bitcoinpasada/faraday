@@ -472,11 +472,49 @@ impl MakeWallet {
             ],
         ))));
         if !d.built() {
+            blocks.extend(self.slot_pass_blocks(view, s));
             blocks.extend(self.pick_blocks(view, s));
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
+        blocks
+    }
+
+    /// The slot's passphrase fields, opened from Back up's passphrase line, and **Add a
+    /// passphrase** under them: drawn by the pass field part and the card's buttons.
+    fn slot_pass_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let Some(p) = self.slot_pass.as_ref() else {
+            return Vec::new();
+        };
+        let mut blocks: Vec<Block<'s, Pressing>> = [
+            faraday_pass_field::Which::First,
+            faraday_pass_field::Which::Again,
+        ]
+        .into_iter()
+        .map(|which| {
+            Block::Pass(faraday_present::pass_model_keyed(
+                // The field itself takes no key with a stick in (the shared gate).
+                p.field.read(which, true, view),
+                |x| FlowPress::Own(Press::SlotPass(x)),
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::SlotPassKey(t))
+                }),
+            ))
+        })
+        .collect();
+        blocks.push(self.buttons(
+            view,
+            vec![(
+                Shown::plain(s.create_add_a_passphrase),
+                Style::Filled,
+                Press::SlotPassAdd,
+            )],
+        ));
         blocks
     }
 
@@ -546,7 +584,9 @@ impl MakeWallet {
         }
         if d.xpub_slot == Some(slot_n) {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
+                    faraday_organisms::PublicField::Address,
+                )),
                 edit: None,
                 label: Some(Shown::plain(s.create_type_xpub)),
                 text: Shown::made(Text::of(&self.xpub.read(0).shown())),
@@ -571,8 +611,9 @@ impl MakeWallet {
 
     /// A key made on the card (F282): the count, 12 words · 24 words; once one is pressed the
     /// pad of the way chosen, dice that name the words unless Other ways chose another (the
-    /// key-making part's drawing, as New key's), Words so far behind the card's reveal, Make the
-    /// words and Other ways; then the words through the reveal part, Make again, Add a
+    /// key-making part's drawing, as New key's), Words so far, Make the
+    /// words and Other ways; then the words (behind the reveal part's eye only where the
+    /// generator made them), Make again, Add a
     /// passphrase and its pair, and Make the wallet or Lock in.
     fn making_blocks<'s>(
         &'s self,
@@ -584,19 +625,23 @@ impl MakeWallet {
         let mut blocks = Vec::new();
         if making.made() {
             let rows = (0..making.words())
-                .map(|i| (Shown::made(num(i + 1)), self.word(i)))
+                .map(|i| (Shown::made(num(i + 1)), self.word(i, view)))
                 .collect();
-            blocks.push(faraday_present::reveal::block(
-                &self.reveal,
-                Shows::Words,
-                rows,
-                true,
-                RevealForm::Button {
-                    offered: self.gate(view, Press::Making(Making::Show)),
-                    show: Shown::plain(s.keygen_show_words),
-                    hide: Shown::plain(s.keygen_hide_words),
-                },
-            ));
+            if card.making.words_behind_eye() {
+                blocks.push(faraday_present::reveal::block(
+                    &self.reveal,
+                    Shows::Words,
+                    rows,
+                    true,
+                    RevealForm::Button {
+                        offered: self.gate(view, Press::Making(Making::Show)),
+                        show: Shown::plain(s.keygen_show_words),
+                        hide: Shown::plain(s.keygen_hide_words),
+                    },
+                ));
+            } else {
+                blocks.extend(faraday_present::making::words_made(view, rows));
+            }
             if !making.locked() {
                 let mut again = vec![(
                     Shown::plain(s.create_make_again),
@@ -613,15 +658,16 @@ impl MakeWallet {
                 blocks.push(self.buttons(view, again));
             }
             if making.asks_passphrase() && card.passphrase && !making.locked() {
-                let typing = view.facts.may_load_keys();
                 for which in [
                     faraday_pass_field::Which::First,
                     faraday_pass_field::Which::Again,
                 ] {
                     let mut pass = faraday_present::pass_model_keyed(
-                        making.pass().read(which, typing, view),
+                        making.pass().read(which, true, view),
                         |p| FlowPress::Own(Press::Pass(p)),
-                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::PassKey(t))
+                        }),
                     );
                     pass.focused &= card.pass_focus;
                     blocks.push(Block::Pass(pass));
@@ -660,9 +706,9 @@ impl MakeWallet {
                     &gate,
                     faraday_present::making::PadAt::on(
                         view,
-                        Some((&self.reveal, Shows::SoFar)),
-                        false,
-                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::EntryKey(t))
+                        }),
                     ),
                 ));
                 let mut foot = vec![(
@@ -873,8 +919,7 @@ impl ShowFlow for MakeWallet {
             &card.making,
             show.strings(),
             &|p| self.gate(view, Press::Making(p)),
-            (&self.reveal, crate::state::Shows::SoFar),
-            faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,

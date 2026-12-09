@@ -196,7 +196,7 @@ fn a_stick_arriving_while_the_camera_is_on_is_held_back() {
 }
 
 /// Invariant: The boot stick alone at its first look leaves the page as it is, and put back after a pull shows the visit; a listing with another stick shows the visit.
-/// Regression: The visit sent Show for the boot stick at power-on, so the device opened Files where `main` left Home.
+/// Regression: The visit sent Show for the boot stick at power-on, so the device opened Files for a boot stick with nothing to bring in; Files opens for a file to bring in through the import's list (F328), not the visit.
 /// Owner: app
 #[test]
 fn the_boot_stick_alone_at_its_first_look_leaves_the_page() {

@@ -861,7 +861,7 @@ fn a_passphrase_kept_in_another_vault_reads_the_key_again() {
         panic!("the words parse")
     };
     let made = |passphrase: &str| {
-        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network());
+        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network(), true);
         keys.add_words_with(cx.compute, WORDS, passphrase, "", None)
             .expect("the words make a key")
     };
@@ -917,7 +917,7 @@ fn the_open_vaults_say_which_fingerprint_each_key_record_loads_as() {
         panic!("the words parse")
     };
     let made = |passphrase: &str| {
-        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network());
+        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network(), true);
         keys.add_words_with(cx.compute, WORDS, passphrase, "", None)
             .expect("the words make a key")
     };

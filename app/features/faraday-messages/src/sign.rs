@@ -536,7 +536,7 @@ impl SignFlow {
             named: Text::default(),
             index: 0,
             key: None,
-            field: faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST)),
+            field: faraday_text_field::State::new(Rules::public().capped(MESSAGE_MOST)),
             address: Text::default(),
             signed: None,
             signing: false,
@@ -1186,7 +1186,7 @@ impl StepFlow for SignFlow {
     /// ticket moves on, so an answer of a signing still out is never live, and a step that needs
     /// the message goes back to the text.
     fn discard(&mut self) {
-        self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
+        self.field = faraday_text_field::State::new(Rules::public().capped(MESSAGE_MOST));
         self.shown = SecretText::new();
         self.reading = None;
         self.drop_signature();

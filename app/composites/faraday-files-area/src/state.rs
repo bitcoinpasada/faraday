@@ -142,6 +142,19 @@ impl State {
         self.stick_tab
     }
 
+    /// Whether the boot import's list is up on the page, in the place of the stick's own card:
+    /// the stick it lists is not visited while it stands (F328 point 7).
+    #[must_use]
+    pub fn import_up(&self) -> bool {
+        self.boot_import.tile_up()
+    }
+
+    /// Whether the boot import waits for Import to be pressed, its list up or put off by Later.
+    #[must_use]
+    pub fn import_waits(&self) -> bool {
+        self.boot_import.listing()
+    }
+
     /// Whether the boot import's passphrase sheet is up: drawn over whatever page is shown, it
     /// takes the keys typed (`Msg::Key`) wherever the parent sends them.
     #[must_use]

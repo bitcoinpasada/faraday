@@ -52,7 +52,7 @@ fn held(key_seed: [u8; 16]) -> Held {
 /// The key of `key_seed` with the set `facts`, and its wallet.
 fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &key_seed, "Vector").expect("a key");
     assert!(keys.set_codex32(0, Some(facts)));
     let path = "m/84'/0'/0'";

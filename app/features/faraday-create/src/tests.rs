@@ -37,7 +37,7 @@ struct Session {
 
 impl Session {
     fn of(seeds: &[usize]) -> Session {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         for &i in seeds {
             let seed = &test_seeds()[i];
             keys.add_words(test_compute(), seed.words, seed.name, None)
@@ -1279,30 +1279,45 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
     let mut f = card_with_words(&c, 7);
-    assert!(f.word(0).is_none(), "masked before Show");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked before Show"
+    );
     let gate = show_asked(&mut f, &c);
-    assert!(f.word(0).is_none(), "masked until the device check answers");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked until the device check answers"
+    );
     cleared(&mut f, &c, faraday_kernel::Gate::app(99));
-    assert!(f.word(0).is_none(), "another gate's answer shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "another gate's answer shows nothing"
+    );
     cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_some(), "shown once the check answered");
+    assert!(
+        f.word(0, &view().ctx().view).is_some(),
+        "shown once the check answered"
+    );
     // Left with an ask waiting: the card and its words are kept for the flow resumed, and the
     // answer opens nothing on it.
     let gate = {
         // The words shown, Show is their Hide; pressed again, it asks anew.
         let _ = press(&mut f, &c, Press::Making(faraday_key_making::Press::Show));
-        assert!(f.word(0).is_none(), "hidden");
+        assert!(f.word(0, &view().ctx().view).is_none(), "hidden");
         show_asked(&mut f, &c)
     };
     let _ = faraday_app_test::left(&mut f, &c);
     assert!(f.card.is_some(), "the card is kept across a leave");
     cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_none(), "an answer after Left shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "an answer after Left shows nothing"
+    );
     // A lock with an ask waiting: nothing is shown after it.
     let gate = show_asked(&mut f, &c);
     AtLock::at_lock(&mut f);
     cleared(&mut f, &c, gate);
-    assert!(f.card.is_none() && f.word(0).is_none());
+    assert!(f.card.is_none() && f.word(0, &view().ctx().view).is_none());
 }
 
 /// Invariant: Once the words are made and Add a passphrase pressed, the card draws its passphrase pair, each field with its own key route; a passphrase typed on the on-screen keyboard and repeated locks in, and one typed on a hardware keyboard waits for the eye first.
@@ -2031,7 +2046,7 @@ mod vault_key {
     }
 
     pub(super) fn about() -> Fingerprint {
-        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
     }
@@ -2699,12 +2714,12 @@ fn showing_the_cards_words_works_nothing_out() {
     faraday_app_test::forget_counts();
     let gate = show_asked(&mut f, &c);
     cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_some(), "the words show");
+    assert!(f.word(0, &view().ctx().view).is_some(), "the words show");
     let _ = StepFlow::notice(
         &mut f,
         &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
         &c,
     );
-    assert!(f.word(0).is_some(), "they still show");
+    assert!(f.word(0, &view().ctx().view).is_some(), "they still show");
     assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }

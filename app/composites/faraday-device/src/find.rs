@@ -23,7 +23,7 @@ pub(crate) struct Find(faraday_text_field::State);
 impl Find {
     /// An empty field: any character but a control character.
     pub(crate) fn new() -> Find {
-        Find(faraday_text_field::State::new(Rules::any()))
+        Find(faraday_text_field::State::new(Rules::public()))
     }
 }
 
@@ -199,7 +199,11 @@ pub fn find_model<'s>(
         },
         focus: SearchPress::Focus,
         clear: (SearchPress::Clear, Shown::plain(s.vault_search_clear)),
-        keys: KeyFn::new(SearchPress::Key).placed(|p| {
+        keys: KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Search),
+            SearchPress::Key,
+        )
+        .placed(|p| {
             if p.drag {
                 SearchPress::Drag(p.to)
             } else if p.double {

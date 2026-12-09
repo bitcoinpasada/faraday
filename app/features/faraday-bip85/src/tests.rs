@@ -101,7 +101,7 @@ impl session::Read for Session {
 /// The published master of BIP-85's vectors, loaded as a key.
 fn session() -> (Session, [u8; 4]) {
     let master = MASTER;
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys
         .add_xprv(test_compute(), master, "vectors")
         .expect("the published master loads");
@@ -701,35 +701,39 @@ fn load_as_a_key_asks_then_sends_the_child_to_the_session() {
     });
 }
 
-/// Invariant: Load as a key is refused at the press before the self-test has passed and while a stick is attached, before "Record it as a child seed?" is asked.
-/// Regression: The question was asked and the session refused only after the answer, so a person answered for a key that could not load.
+/// Invariant: Load as a key is refused at the press before the self-test has passed, before "Record it as a child seed?" is asked; with a stick in it is offered, and the device's Pull sheet holds the press until the stick is out.
+/// Regression: The question was asked and the session refused only after the answer, so a person answered for a key that could not load; or Load with a stick in was a refusal where FLOWS opens the Pull sheet.
 /// Owner: app
 #[test]
-fn load_as_a_key_is_refused_where_keys_may_not_load() {
+fn load_as_a_key_is_refused_before_the_self_test_and_offered_with_a_stick_in() {
     let (s, fp) = session();
     let before = TestView::device_on(Network::Mainnet);
     let stick = TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
         .with_stick_attached();
-    for (tv, want) in [(&before, true), (&stick, false)] {
-        with_cx(&s, tv, |cx| {
-            let mut flow = Bip85::new();
-            to_value(&mut flow, fp, 0, 12, cx);
-            assert_eq!(
-                drawn(&flow, cx, EN.bip85_load_as_a_key),
-                Some(Drawn::Refused)
-            );
-            assert!(
-                matches!(
-                    flow.refuses(&Own::Press(Press::Load), &cx.view),
-                    Some(Refusal::SelfTest) if want
-                ) || matches!(
-                    flow.refuses(&Own::Press(Press::Load), &cx.view),
-                    Some(Refusal::Stick(_)) if !want
-                )
-            );
-        });
-    }
+    with_cx(&s, &before, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_eq!(
+            drawn(&flow, cx, EN.bip85_load_as_a_key),
+            Some(Drawn::Refused)
+        );
+        assert!(matches!(
+            flow.refuses(&Own::Press(Press::Load), &cx.view),
+            Some(Refusal::SelfTest)
+        ));
+    });
+    with_cx(&s, &stick, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_ne!(
+            drawn(&flow, cx, EN.bip85_load_as_a_key),
+            Some(Drawn::Refused)
+        );
+        assert!(crate::loads_a_key(&faraday_kernel::FlowMsg::Own(
+            Own::Press(Press::Load)
+        )));
+    });
 }
 
 /// Invariant: The session's answer to Load as a key toasts the key added when it carries the live ticket, and an answer of an older ask says nothing.
@@ -878,7 +882,7 @@ fn the_only_loaded_key_is_the_key() {
     let tv = TestView::device_on(Network::Mainnet);
     let any = Changed::Settings(faraday_kernel::settings::Changed::Choices);
     let none = Session {
-        keys: Keys::on(Network::Mainnet),
+        keys: Keys::on(Network::Mainnet, true),
     };
     let (one, fp) = session();
     let mut flow = with_cx(&none, &tv, |cx| {

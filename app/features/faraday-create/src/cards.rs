@@ -42,10 +42,9 @@ impl MakeWallet {
                 | MakingPress::Typing(_)
                 | MakingPress::List(_)
                 | MakingPress::WordsPage(_)
+                | MakingPress::Guide
                 | MakingPress::Show => true,
-                // The strip and its Guide button are New key's own.
-                MakingPress::Guide
-                | MakingPress::Pick(_)
+                MakingPress::Pick(_)
                 | MakingPress::Answer
                 | MakingPress::Retry
                 | MakingPress::Skip
@@ -132,18 +131,19 @@ impl MakeWallet {
         if self.refuses_making(&msg).is_some() {
             return FlowFx::<MakeWallet>::none();
         }
-        // The words, or the words so far under the pad, show only once the device check has
+        // The strip's info button: the Guide opens at the dice's own section.
+        if let MakingMsg::Press(MakingPress::Guide) = &msg {
+            let key = self.guide_part(self.at).unwrap_or("create.keys");
+            return FlowFx::<MakeWallet>::none().out(Out::Guide(key));
+        }
+        // The words a key made by the generator holds show only once the device check has
         // answered this press's own ask; Show while they show hides them. The making's own Show
         // is never pressed here: the reveal part alone says whether the words show.
         if let MakingMsg::Press(MakingPress::Show) = &msg {
-            let shows = if card.making.made() {
-                Shows::Words
-            } else if card.making.has_working() {
-                Shows::SoFar
-            } else {
+            if !(card.making.made() && card.making.words_behind_eye()) {
                 return FlowFx::<MakeWallet>::none();
-            };
-            return match self.reveal.press(shows) {
+            }
+            return match self.reveal.press(Shows::Words) {
                 Some(gate) => FlowFx::<MakeWallet>::none().out(Out::Reveal(gate)),
                 None => FlowFx::<MakeWallet>::none(),
             };
@@ -181,15 +181,14 @@ impl MakeWallet {
     }
 
     /// The device check answered the reveal's ask: the words show while the card holds them
-    /// made, and the words so far while they stand under the pad, on Keys; an answer anywhere
-    /// else, or to the other's ask, opens nothing.
+    /// made behind the eye, on Keys; an answer anywhere else opens nothing.
     pub(crate) fn revealed(&mut self, a: Answer) -> FlowFx<MakeWallet> {
-        if let Some(opened) = self.reveal.answer(a) {
+        if self.reveal.answer(a).is_some() {
             let holds = self.at == Step::Keys
-                && self.card.as_ref().is_some_and(|c| match opened {
-                    Shows::Words => c.making.made(),
-                    Shows::SoFar => !c.making.made() && c.making.has_working(),
-                });
+                && self
+                    .card
+                    .as_ref()
+                    .is_some_and(|c| c.making.made() && c.making.words_behind_eye());
             if !holds {
                 self.reveal.hide();
             }
@@ -197,11 +196,14 @@ impl MakeWallet {
         FlowFx::<MakeWallet>::none()
     }
 
-    /// The word at `place` of the card's key, lent to the drawing only while the words made show.
-    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+    /// The word at `place` of the card's key, lent to the drawing where the words made show: at
+    /// once for a key made from entries on the screen, else only while the eye is open; never
+    /// with a stick in.
+    pub(crate) fn word(&self, place: usize, view: &View<'_>) -> Option<&'static str> {
         let card = self.card.as_ref()?;
-        if self.reveal.is_open(Shows::Words) {
-            card.making.word(place)
+        let free = view.facts.no_stick()?;
+        if !card.making.words_behind_eye() || self.reveal.is_open(Shows::Words) {
+            card.making.word(place, free)
         } else {
             None
         }

@@ -456,7 +456,9 @@ impl InvoiceFlow {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
+                faraday_organisms::PublicField::Message,
+            )),
             label: Some(Shown::plain(s.invoice_field)),
             text: Shown::made(Text::of(r.window())),
             focused: true,
@@ -645,12 +647,13 @@ impl LightningFlow {
 
     /// The passphrase's field.
     fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
-        let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view),
+                .read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(LightningPress::PassKey(t))
+            }),
         );
         pass.focused &= self.pass_focus();
         Block::Pass(pass)
@@ -663,7 +666,7 @@ impl LightningFlow {
         let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| {
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
                 })
                 .placed(words_placed),

@@ -6,7 +6,7 @@
 //! it where the pointer rests.
 
 use faraday_draw::geom::Rect;
-use faraday_tokens::dims::{STATE_FOCUS, STATE_HOVER, alpha_of};
+use faraday_tokens::dims::{FOCUS_RING, SHAPE_XS, STATE_FOCUS, STATE_HOVER, alpha_of};
 use faraday_tokens::palette::{Paint, Role};
 
 use crate::Pressed;
@@ -95,7 +95,7 @@ pub enum Ring {
 /// variant names its case; a new one is the owner's decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plain {
-    /// Beside an open sheet: its way out ([`Ui::hit_around`]).
+    /// Beside an open sheet: its way out (`hit_around`).
     Beside,
     /// A menu's or sheet's own body: a press there closes nothing.
     Body,
@@ -225,6 +225,30 @@ impl<A: Pressed> Ui<'_, A> {
         self.tab.truncate(reach);
     }
 
+    /// As [`Ui::press`], for an item that fills its box edge to edge (a menu's): the layer
+    /// square over the whole box, the ring inside it, since the popup's edge would cut a ring
+    /// outside. The ring shows while the keyboard is on the item, and on every item while
+    /// `ringed` (a menu opened by a key).
+    pub fn press_inset(&mut self, at: (f32, f32, f32, f32), ink: Paint, ringed: bool, action: A) {
+        let (x, y, w, h) = at;
+        self.press_custom(at, action, |ui, a| {
+            ui.state_layer((x, y, w, h, 0.0), ink, a);
+            if ringed || ui.is_focused(a) {
+                let r = FOCUS_RING;
+                let rect = ui.rect(x + r / 2.0, y + r / 2.0, w - r, h - r);
+                let color = ui.col(Role::Secondary);
+                ui.c.stroke_rounded_rect(rect, SHAPE_XS * ui.f, r * ui.f, color);
+            }
+        });
+    }
+
+    /// A press on a control drawn dimmed that still answers it (the app says why it refuses):
+    /// no layer and no ring, as nothing on a dimmed control reacts.
+    pub fn press_dimmed(&mut self, at: (f32, f32, f32, f32), action: A) {
+        let (x, y, w, h) = at;
+        self.hit_drawn(x, y, w, h, action);
+    }
+
     /// Today's default, unchanged: on-surface over the box, `SHAPE_S`
     /// corners.
     pub fn press_box(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
@@ -276,7 +300,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// A press whose layer and ring `draw` lays itself, for the few controls whose layer is not
     /// their box (a switch's handle, a menu item's inset ring); the press is taken on `target`.
     /// A control drawn dimmed takes nothing, unless the app answers it.
-    pub fn press_custom(
+    pub(crate) fn press_custom(
         &mut self,
         target: (f32, f32, f32, f32),
         action: A,
@@ -490,7 +514,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// keyboard on it (and the focus ring) and pressed, in small corners ([`Ui::press`] takes
     /// the control's own), unless it draws its own (a button) or covers so much of the screen
     /// that a layer would light the page. It takes a press at least `TOUCH` square.
-    pub fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
+    pub(crate) fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
         // A control drawn dimmed takes no press, wherever it is drawn.
         if self.answering {
             self.answer_hit((x, y, w, h), action);
@@ -546,7 +570,7 @@ impl<A: Pressed> Ui<'_, A> {
 
     /// [`Ui::hit`] for a region that draws its own hover look: no state layer; the focus ring is
     /// still drawn round it.
-    pub fn hit_quiet(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
+    pub(crate) fn hit_quiet(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
         self.quiet_hover = true;
         self.hit(x, y, w, h, action);
         self.quiet_hover = false;
@@ -554,7 +578,7 @@ impl<A: Pressed> Ui<'_, A> {
 
     /// [`Ui::hit`] for a control that draws its own state layer and focus ring in its own shape
     /// (a button, a segment, the floating action).
-    pub fn hit_drawn(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
+    pub(crate) fn hit_drawn(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
         self.own_ring = true;
         self.hit_quiet(x, y, w, h, action);
         self.own_ring = false;
@@ -562,7 +586,7 @@ impl<A: Pressed> Ui<'_, A> {
 
     /// Presses everywhere outside the box at (x, y), w by h, take `action`: a sheet that a press
     /// beside it closes. No hover look.
-    pub fn hit_around(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
+    pub(crate) fn hit_around(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
         const FAR: f32 = 10_000.0;
         self.quiet_hover = true;
         self.around = true;

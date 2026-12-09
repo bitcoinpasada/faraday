@@ -29,7 +29,7 @@ fn handouts() -> Vec<Handout> {
 }
 
 fn demo_keys() -> Keys {
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.set_demo(&handouts(), &SAMPLES.public(), &SAMPLES.nodes());
     keys
 }
@@ -193,12 +193,12 @@ fn the_lnd_cipher_seed_is_the_one_public_node_and_another_is_refused() {
         .expect("the public node");
     assert_eq!(Some(*node.public()), sample.node);
     // The same cipher seed is not public where the set lists no node.
-    let mut none = Keys::on(Network::Testnet);
+    let mut none = Keys::on(Network::Testnet, true);
     none.set_demo(&handouts(), &SAMPLES.public(), &[]);
     assert!(none.node_from_aezeed(&c, &idx, b"").is_err());
     // Without Practice, as on the stick, any cipher seed reads.
     assert!(
-        Keys::on(Network::Testnet)
+        Keys::on(Network::Testnet, true)
             .node_from_aezeed(&c, &idx, b"")
             .is_ok()
     );
@@ -252,13 +252,13 @@ fn index_zero_children() -> Vec<[u8; 4]> {
             if held.is_none() {
                 continue;
             }
-            let mut keys = Keys::on(Network::Testnet);
+            let mut keys = Keys::on(Network::Testnet, true);
             load(&mut keys, sample, passphrase).unwrap_or_else(|e| panic!("{}: {e}", sample.name));
             for n in faraday_bip::bip85::WORD_COUNTS {
                 let words = keys
                     .bip85_child(&c, 0, App::Words(n), 0, faraday_keys::Reveal::Bip85Child)
                     .expect("a child");
-                let mut child = Keys::on(Network::Testnet);
+                let mut child = Keys::on(Network::Testnet, true);
                 let fp = child
                     .add_words(&c, words.as_str(), "", None)
                     .expect("the child's words load");
@@ -327,7 +327,7 @@ fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet(
         *slot = Language::English.index_of(w).expect("an English word");
     }
     for (network, held) in [(Network::Mainnet, false), (Network::Testnet, true)] {
-        let mut keys = Keys::on(network);
+        let mut keys = Keys::on(network, true);
         let read = keys.aezeed_seed_job(&idx, SecretText::of("")).run(&c);
         let got = keys.aezeed_hold(read);
         assert_eq!(got.is_ok(), held, "{network:?}");
@@ -374,7 +374,7 @@ fn a_sample_slip39_set_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
         .iter()
         .filter(|k| matches!(k.form, SampleForm::Form(Form::Slip39)))
     {
-        let mut main = Keys::on(Network::Mainnet);
+        let mut main = Keys::on(Network::Mainnet, true);
         assert_eq!(
             main.slip39_set_hold(k.parts[0]).err(),
             Some(SetRefused::Sample),
@@ -382,7 +382,7 @@ fn a_sample_slip39_set_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
             k.name
         );
         assert!(main.slip39_set_facts().is_none(), "{}", k.name);
-        let mut test = Keys::on(Network::Testnet);
+        let mut test = Keys::on(Network::Testnet, true);
         assert!(test.slip39_set_hold(k.parts[0]).is_ok(), "{}", k.name);
         assert!(test.slip39_set_facts().is_some(), "{}", k.name);
     }

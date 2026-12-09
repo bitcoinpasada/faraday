@@ -321,15 +321,18 @@ fn passphrase_card<'s>(
             ),
         ])];
     }
-    let typing = view.facts.may_load_keys();
-    let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
+    let keys = || {
+        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+            FlowPress::Own(Press::Key(Field::Pass, t))
+        })
+    };
     let mut blocks = vec![Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::First, typing, view),
+        f.pass.read(pass::Which::First, true, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     ))];
     blocks.push(Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::Again, typing, view),
+        f.pass.read(pass::Which::Again, true, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     )));
@@ -366,8 +369,11 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         return blocks;
     }
     blocks.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Path, t)))
-            .of(faraday_organisms::KeyKind::Path),
+        keys: faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Path),
+            |t| FlowPress::Own(Press::Key(Field::Path, t)),
+        )
+        .of(faraday_organisms::KeyKind::Path),
         edit: None,
         label: Some(Shown::plain(s.seed_check_path)),
         text: Shown::plain(&f.path),
@@ -522,12 +528,14 @@ fn compare_blocks<'s>(
     let read = c.field.read(view.clock.now_ms);
     let edit = read.window_edit();
     let mut blocks = vec![Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Compare, t)))
-            .placed(|p| {
-                FlowPress::Own(Press::CompareField(faraday_text_field::Press::placed(
-                    p.to, p.double, p.drag,
-                )))
-            }),
+        keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+            FlowPress::Own(Press::Key(Field::Compare, t))
+        })
+        .placed(|p| {
+            FlowPress::Own(Press::CompareField(faraday_text_field::Press::placed(
+                p.to, p.double, p.drag,
+            )))
+        }),
         edit: Some(FieldEdit {
             first: read.first(),
             caret: edit.caret,
@@ -621,9 +629,8 @@ impl ShowFlow for Flow {
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
         let mut aids = Aids::new(view);
         if self.begun && self.open_card() == step::PASSPHRASE && self.adding {
-            let typing = view.facts.may_load_keys();
             aids.pass_chip(
-                &self.pass.read(pass::Which::First, typing, view),
+                &self.pass.read(pass::Which::First, true, view),
                 Offered::Yes(FlowPress::Own(Press::UseFaraday)),
                 show,
             );

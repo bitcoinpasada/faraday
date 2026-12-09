@@ -161,13 +161,13 @@ pub fn handle_bip32(name: &str, req: &Value) -> Answer {
         // The keys a person loads by an xprv or a master seed in hex
         // (`docs/KEY-FORMS.md` §6), read by faraday-keys for `network`.
         "keys_xprv" => {
-            let mut keys = faraday_keys::Keys::on(network(req));
+            let mut keys = faraday_keys::Keys::on(network(req), true);
             keys.add_xprv(&c, text(req, "key"), "").map_err(err)?;
             Ok(held_key(&c, &keys))
         }
         "keys_hex_seed" => {
             let seed = faraday_keys::xprv::parse_hex_seed(text(req, "seed")).map_err(err)?;
-            let mut keys = faraday_keys::Keys::on(network(req));
+            let mut keys = faraday_keys::Keys::on(network(req), true);
             keys.add_seed(&c, &seed, "").map_err(err)?;
             Ok(held_key(&c, &keys))
         }

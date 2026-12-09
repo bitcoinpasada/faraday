@@ -353,32 +353,39 @@ extent; a motion left from another screen or sheet is stopped.
   (`Appearance::motion_in_force`); a kept or new choice wins, and
   Settings shows the style in force. Faraday reads no system
   setting for reduced motion (no shell reports one); the HDMI default is
-  F222. Speed sets how long a change of page takes (spec 04 §8.3); every
+  F222. Speed sets how long a change of menu page, a flow's entry and leaving and the guide's slide take, and half of it a step inside a flow (F350 point 9, spec 04 §8.3); every
   other duration below is still the one it names.
+- **The aim** (owner, 2026-12-09, F350): as little motion on screen as the work allows. The panes' surfaces
+  never move; between pages the screen only fades out and in. What moves is the guide's slide beside the panes
+  and the guide's side sheet (below), the small menus' unroll, progress, the dice and toasts.
 - **Motion** (all time-based, all off under Reduce motion):
   - Smooth motion's fade through applies to a change of page or screen
     alone. A sheet or dialog on a computer is not a page change for it: it
     blends over 200 ms (`motion::FADE_MS`), linear, whatever the Speed
     setting, the page staying visible under it, and Off shows it at
     once (owner, 2026-11-23). The guide's tab fades the same way. The
-    guide's pane, on a window that holds it, slides in from the window's
-    right edge as the page or a flow's pair beside it gives way, and goes
-    back out the same way, over the Speed setting's time as the page
-    does (owner, 2026-11-24), its own pixels whole and not faded; the
-    session pane stays where it is. Under
-    Crossfade the pane keeps this blend (a flow's pair crossfades as a
-    page change), and under Off it is there and gone at once. No image is
-    kept of a page that showed a secret, as for any change of page;
+    guide's pane, on a window that holds it beside the menu pane (the menu pane keeps
+    `FLOW_CARD_MIN`, 1776 dp of window with the sidebar), slides in from just off the window's
+    right edge over the Speed setting's time on the emphasized curve while the menu pane's right
+    edge moves left with it, the `SPACER` between them constant and the menu pane's centred
+    column moving half as far as the edge; the session pane and the search stay where they are
+    (owner, 2026-12-09, replacing the pair's glide of 2026-11-24). Closing is the reverse. Where the
+    menu pane would keep less the guide is a side sheet over its right, sliding in from the window's
+    right edge over the same time: the one sheet that slides, the other sheets keeping their
+    200 ms blend. Under Crossfade both blend, and under Off they are there and gone at once. The
+    one movement of a pane is this edge's; nothing else glides. A page that showed a secret
+    is kept as a fade's source like any other, in a wiping buffer, and emptied when the fade ends or is cut short
+    (F350 point 13, `docs/SECRET-LEAKS.md` §5);
   - a toast rises in over 200 ms on Material's standard decelerate
     curve and fades on its standard accelerate (`motion::TOAST_MS`,
     `Out::toast_shown`), shown 4 s (`tokens::TOAST_SHOW_MS`);
   - a change of step in any flow (every step flow is on the container,
     `docs/FLOW-CONTAINER.md`) fades
-    through over 300 ms (`hub_layout::STEP_MS`, Material's medium 2):
+    through over half the Speed setting's time (300 ms by default, F350 point 9; `hub_layout::STEP_MS`; Material's medium 2 at that default):
     on Material's full emphasized curve (`tokens::EASE_EMPHASIZED`), as
     Material's fade through is: the old card goes out to the page's
     surface over the first 35% of the eased progress
-    (`motion::STEP_FADE_OUT`, about the first 48 ms), and the new one
+    (`motion::STEP_FADE_OUT`, about the first 105 ms at 300 ms), and the new one
     comes in over the rest (`motion::step_fade`), at the same place, the
     frame outside the card cross-fading over all of it. Material's fade
     through runs 450 ms with the incoming view scaling up from 92%;
@@ -386,11 +393,10 @@ extent; a motion left from another screen or sheet is stopped.
     keeps 300 ms since a card moves a smaller area than a page (F296). On a
     page scrolled it fades only the card in view and the new step starts
     at its top. With reduce motion the step is there at once. A step that
-    shows or takes a secret, or leaves one that does, fades drawn live:
-    every step draws the card again from the state, the outgoing one
-    at a falling opacity over the first part, the new one at a rising
-    one after, and no frame is kept (the rule below stands). What the
-    step left showed is hidden when the fade out ends. No card grows
+    shows or takes a secret, or leaves one that does, fades like any other, whole
+    (F350 point 13, replacing F337's 48 ms fade out): the outgoing card is a kept copy of the
+    last frame in a wiping buffer, emptied when the fade ends or is cut short, and the incoming
+    card is drawn live; the step's state is dropped at the press. No card grows
     open and nothing glides to an open card: only the current step is
     drawn, at one place, so there is nothing to grow or to glide to
     (the fade through is every flow's step change; `ease_open` serves
@@ -429,20 +435,15 @@ extent; a motion left from another screen or sheet is stopped.
     are longer); Smooth motion fades through: the old page out to
     the surface over the first 35% of the eased progress
     (`motion::STEP_FADE_OUT`) and the new one in over the rest
-    (`Fade::page_through`, the same way as a step's card), and, when the
-    old frame and the new one both have a session pane
-    (`Ui::session_pane_at`, set by the pane container and by a flow's pair), the
-    pane's pixels of both frames are drawn moved by the eased lerp of the
-    two places, clipped to it, no scaling, the old pane's contents
-    fading into the new one's (`Canvas::blend_shifted`,
-    `glide::lerp_rect`), where the rest of the page fades through; the
-    same place on both sides and the pane stays, its changed pixels
-    blending; a pane on one side only and the whole page fades
-    through. Where a flow's pair stands (Your choices and the card) and
-    Learn's pane opens or closes, that is a change of page too: the pair,
-    as one rectangle from Your choices to the card's end, glides between
-    its place beside the pane and its own, the rest of the page fading
-    through; it stands aside only while the pane stands. Off shows the new page at once. A change of page opened mid-fade
+    (`Fade::page_through`, the same way as a step's card). The session pane and the menu
+    pane stand at the one place every page has them (`Ui::session_pane_at`, set by the pane
+    container and by a flow's pair, F350), so nothing is moved: the two panes' pixels where
+    the two frames agree stay, and what differs fades through, the pane's changed pixels
+    blending; a window that is one column on one side and holds the pair on the other
+    fades through whole. The pane's glide between two places
+    (`Canvas::blend_shifted`, `glide::lerp_rect`) goes with the places. Where Learn's pane opens or
+    closes beside the menu pane the edge moves as the guide's slide above says, the rest of the page staying;
+    it is not a change of page. A change of menu page takes the Speed's time (600 ms by default); Off shows the new page at once. A change of page opened mid-fade
     starts from the frame on screen and fades through whole. A step's
     fade, the theme's, a toast's and the chart's side sheet keep their
     own times. The frame that shows the
@@ -473,12 +474,9 @@ extent; a motion left from another screen or sheet is stopped.
     where before every step blended, hashed and converted the whole
     window and gave the compositor every row (`docs/SPEED.md` §13). A step part of the way asks for the
     next itself, so the shell keeps drawing from the first one (the
-    desktop shell answers a frame's own asks after presenting it). At
-    once from a frame drawn while a secret was typed or shown (seed words,
-    a passphrase, a prompt's line: `Faraday::secret_typed`; the vault
-    page's sign list with a file's text shown: `Faraday::secret_shown`), but for a
-    step's change on the container, so no
-    image of it is kept to fade from (`docs/SECRET-LEAKS.md` §5). At
+    desktop shell answers a frame's own asks after presenting it). A frame drawn while a secret was typed or shown fades like any other (F350 point 13): the
+    kept copy of it (`Faraday::secret_typed`, `Faraday::secret_shown`) is the fade's source and is
+    emptied when the fade ends, at a lock, a hide and when the page is left (`docs/SECRET-LEAKS.md` §5). At
     once with reduce motion, and only then: a machine that shows a fade's
     steps far apart shows steps (2026-11-16; a gate that turned fades off
     when the median step gap was over 55 ms, and back on after a run of

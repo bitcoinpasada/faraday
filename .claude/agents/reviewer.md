@@ -41,6 +41,12 @@ Read for the area a change is in; no trailer attests it.
 - A release's fuzz run made of two runs reruns every target whose corpus reaches a changed file or a file naming a changed constant, every target compiling in a change that cannot be followed, and every target after a change to a fuzz crate's manifest, lock, toolchain or the fuzz tools; its record names both runs.
 - Before a release: just, just crosscheck --fresh (or runs combined at its seed, F239), the fuzz run and its corpus.
 
+**One owner** (`docs/spec/01-layers.md` §2.4, `03-application.md` §14, `04-presentation.md` §12.6, `07-tests.md` §8.1)
+
+- A thing with an owner in those tables is read, written, worded or classified through the owner: no new hex, fingerprint, path, date or size formatter, parser of what came in (it is `faraday-intake`'s), refusal wording, English read outside a `Show`, hand ticket beside `Waiting`, hand `AtLock` or secret wipe, model literal where a constructor exists, sheet, wrap or search matcher, or test driver of its own.
+- A new secret type takes the one wiping derive (K-4); a key way in, a sweep, an aezeed or a SLIP-39 set checks the self-test and the one stick gate.
+- A rule a change adds says what holds it (a type, a ratchet that only falls, or "review only").
+
 **Carried from `main`** (`docs/spec/08-conventions.md` §2)
 
 - What the app takes in is a published standard checked against another implementation, or Faraday's own rule that fails closed; unpublished or unreviewed work stays in the repository, compiled out of the app.

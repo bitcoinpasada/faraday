@@ -122,6 +122,8 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
 
 The model is never `Clone` (rule L1), so the drop at step 7 is the only copy there was.
 
+Two flows resume by themselves after a lock (F351): Make a new wallet and Restore ask first about an existing vault, a stick's vault opens only with nothing loaded, and "Lock and start again" is the way to it, so step 5 carries the flow's kind alone under `create.vault_wait` (`docs/spec/05-runtime.md` §7.4); no key, no draft and no answer is carried, step 6 wipes the rest, and Faraday resumes the flow once the vault is unlocked. The backup flow keeps its plan across locks by its own carry (§7.4).
+
 ## 6. What holds the rule
 
 - **The compiler and the derive** hold that every field of every state says what a lock does:

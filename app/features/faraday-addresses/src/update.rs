@@ -37,6 +37,7 @@ impl Feature for Addresses {
             }
             Msg::Found(ticket, step) => explore::update::found(state, cx, ticket, step),
             Msg::Made(ticket, done) => explore::update::made(state, cx, ticket, done),
+            Msg::Revealed(answer) => explore::update::revealed(state, cx, answer),
         }
     }
 

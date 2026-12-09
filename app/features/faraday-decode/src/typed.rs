@@ -35,7 +35,7 @@ pub(crate) struct Typed {
 impl Typed {
     pub(crate) fn new() -> Typed {
         Typed {
-            field: State::new(Rules::any().capped(TYPED_MAX)),
+            field: State::new(Rules::secret().capped(TYPED_MAX)),
             refused: None,
         }
     }

@@ -96,6 +96,19 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Whether this loads a key that waits under the Pull sheet while a stick is in: BIP-85's
+    /// Load as a key (`faraday_bip85::loads_a_key`).
+    #[must_use]
+    pub fn waits_for_the_stick(&self) -> bool {
+        match self {
+            Msg::Bip85(m) => faraday_bip85::loads_a_key(m),
+            Msg::Press(Press::Bip85(p)) => {
+                faraday_bip85::loads_a_key(&faraday_bip85::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// Back on the worksheet: one card back.
     #[must_use]
     pub fn sheet_back() -> Msg {

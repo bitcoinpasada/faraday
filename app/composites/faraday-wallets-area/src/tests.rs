@@ -81,7 +81,7 @@ impl session::Read for Held {
 
 fn spending() -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     for s in faraday_testkit::test_seeds() {
         assert!(keys.add_words(c, s.words, s.name, None).is_ok());
     }
@@ -245,7 +245,7 @@ const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
 /// Owner: app
 #[test]
 fn a_message_to_the_seeds_brings_up_their_sheet() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     assert_eq!(sheets(&view, &state), 0);
@@ -262,7 +262,7 @@ fn a_message_to_the_seeds_brings_up_their_sheet() {
 /// Owner: app
 #[test]
 fn a_lock_takes_the_sweep_sheet_down() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(
@@ -309,7 +309,7 @@ const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
 /// A mainnet key of the vector's seed with its codex32 set on paper, and its wallet.
 fn with_codex_set() -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &VECTOR_SEED, "Vector").expect("a key");
     assert!(keys.set_codex32(
         0,
@@ -1087,7 +1087,11 @@ fn a_message_reaches_explore() {
             faraday_addresses::Eye::Xprv,
         )),
     ));
-    let _ = Wallets::update(&mut state, eye, &cx);
+    let outs = settle(&mut state, eye, &cx);
+    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("the eye asks the device check: {outs:?}");
+    };
+    let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.holds().typed);
     state.at_lock();
     assert!(!state.holds().typed);
@@ -1222,7 +1226,7 @@ fn sweep_scan_asked(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> Vec<crat
 /// Owner: app
 #[test]
 fn a_sweep_scans_wif_reaches_the_sheet_and_another_asks_answer_does_not() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let outs = sweep_scan_asked(&mut state, &cx);

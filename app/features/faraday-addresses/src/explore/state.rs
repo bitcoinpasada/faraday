@@ -103,6 +103,9 @@ pub struct Explore {
     note: Option<Why>,
     #[lock(shown)]
     shown: Shown,
+    /// The eyes' asks of the device check: a secret opens only on its answer (06 §7).
+    #[lock(shown)]
+    reveal: faraday_kernel::reveal::Reveal<super::shown::Eye>,
     #[lock(public)]
     made: Option<Made>,
     /// What a press of Make a wallet refused.
@@ -124,17 +127,18 @@ impl Explore {
     pub(crate) fn new() -> Explore {
         Explore {
             key: None,
-            path: Field::new(Rules::any().capped(PATH_MAX)),
+            path: Field::new(Rules::public().capped(PATH_MAX)),
             edited: false,
             script: Script::Native,
             tab: Tab::Path,
             change: false,
             from: 0,
-            query: Field::new(Rules::any().capped(QUERY_MAX).multiline()),
+            query: Field::new(Rules::public().capped(QUERY_MAX).multiline()),
             depth: 0,
             search: None,
             note: None,
             shown: Shown::default(),
+            reveal: faraday_kernel::reveal::Reveal::new(0),
             made: None,
             make_error: None,
             reading: Derived::default(),
@@ -249,6 +253,11 @@ impl Explore {
 
     pub(crate) fn shown(&self) -> &Shown {
         &self.shown
+    }
+
+    /// The eyes' asks of the device check.
+    pub(crate) fn reveal_mut(&mut self) -> &mut faraday_kernel::reveal::Reveal<super::shown::Eye> {
+        &mut self.reveal
     }
 
     pub(crate) fn shown_mut(&mut self) -> &mut Shown {

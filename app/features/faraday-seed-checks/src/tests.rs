@@ -107,7 +107,7 @@ fn open(s: &State) -> u8 {
 /// Owner: app
 #[test]
 fn the_published_bip84_account_gives_its_xpub_and_addresses() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let s = resulted(&v, Account::NativeSegwit);
     let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
     let shown = made.spelled.as_ref().unwrap_or(&made.plain);
@@ -153,7 +153,7 @@ fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
         ),
     ];
     for (network, account, xpub, receive) in cases {
-        let v = TestView::device_on(network);
+        let v = TestView::device_on(network).with_selftest_passed();
         let s = resulted(&v, account);
         let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
         let shown = made.spelled.as_ref().unwrap_or(&made.plain);
@@ -172,8 +172,10 @@ fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
 /// Owner: app
 #[test]
 fn a_stick_in_the_way_refuses_the_secret_entries() {
-    let none = TestView::device();
-    let stick = TestView::device().with_stick_attached();
+    let none = TestView::device().with_selftest_passed();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
     let mut s = opened(&none);
     let file = Msg::Own(Own::OpenFile {
         words: None,
@@ -227,13 +229,35 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
     );
 }
 
+/// Invariant: Before the self-test has passed, the words read on No passphrase give no key: the check's store refuses them as a key load is refused, and the Account card does not open.
+/// Regression: The check's own key store was told the stick alone, so a seed was read before the self-test passed.
+/// Owner: app
+#[test]
+fn a_failed_self_test_reads_no_seed() {
+    let failed = TestView::device();
+    let mut s = opened(&failed);
+    assert!(tap(&mut s, &failed, EN.seed_check_no_passphrase));
+    let f = s.flow().unwrap();
+    assert!(f.facts.is_none());
+    assert_ne!(f.open, step::ACCOUNT);
+    assert!(matches!(
+        f.problem,
+        Some(Problem::Keys(faraday_keys::Refusal::SelfTest))
+    ));
+    let ready = TestView::device().with_selftest_passed();
+    let s = read_plain(&ready);
+    assert!(s.flow().is_some_and(|f| f.facts.is_some()));
+}
+
 /// Invariant: A stick arriving while the Passphrase card waits clears the words and the passphrase typed and returns to the Seed card.
 /// Regression: Words and a passphrase stay typed on the screen when a stick is plugged in, readable by what is on it.
 /// Owner: app
 #[test]
 fn a_stick_arriving_clears_the_words_and_passphrase() {
-    let none = TestView::device();
-    let stick = TestView::device().with_stick_attached();
+    let none = TestView::device().with_selftest_passed();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
     let mut s = opened(&none);
     press(&mut s, Press::AddPass, &none);
     send(
@@ -263,8 +287,10 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
 /// Owner: app
 #[test]
 fn a_stick_arriving_on_a_reread_card_drops_the_key() {
-    let none = TestView::device();
-    let stick = TestView::device().with_stick_attached();
+    let none = TestView::device().with_selftest_passed();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
     let mut s = resulted(&none, Account::NativeSegwit);
     send(&mut s, FlowMsg::Open(Step::Passphrase), &none);
     assert_eq!(open(&s), step::PASSPHRASE);
@@ -283,7 +309,7 @@ fn a_stick_arriving_on_a_reread_card_drops_the_key() {
 /// Owner: app
 #[test]
 fn a_lock_leaves_no_words_passphrase_or_key() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = opened(&v);
     press(&mut s, Press::AddPass, &v);
     send(
@@ -315,7 +341,7 @@ fn a_lock_leaves_no_words_passphrase_or_key() {
 /// Owner: app
 #[test]
 fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
     send(&mut s, FlowMsg::Open(Step::Account), &v);
     assert_eq!(open(&s), step::ACCOUNT);
@@ -353,7 +379,7 @@ fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
 /// Owner: app
 #[test]
 fn a_path_that_does_not_read_is_refused_with_its_line() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = read_plain(&v);
     press(&mut s, Press::Other, &v);
     type_in(&mut s, "84h//0hz", &v);
@@ -378,7 +404,7 @@ fn a_path_that_does_not_read_is_refused_with_its_line() {
 /// Owner: app
 #[test]
 fn eleven_levels_are_too_deep_and_ten_are_not() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = read_plain(&v);
     press(&mut s, Press::Other, &v);
     type_in(&mut s, "1/2/3/4/5/6/7/8/9/10", &v);
@@ -399,7 +425,7 @@ fn eleven_levels_are_too_deep_and_ten_are_not() {
 /// Owner: app
 #[test]
 fn cancel_leaves_no_words_passphrase_or_key() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
     assert!(s.holds().kept);
     let fx = seen(<SeedChecks as Feature>::update(
@@ -420,7 +446,7 @@ fn cancel_leaves_no_words_passphrase_or_key() {
 /// Owner: app
 #[test]
 fn back_goes_to_the_card_before_and_leaves_from_the_first() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
     send(&mut s, FlowMsg::Back, &v);
     assert_eq!(open(&s), step::ACCOUNT);

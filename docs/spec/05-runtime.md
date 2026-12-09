@@ -186,6 +186,11 @@ lock and broadcast, which would give every feature a way to skip its parents.
 pub enum Top {
     /// Every secret on show off the screen now: the idle warning (§2.3).
     Hide,
+    /// A hide of real risk begins or ends: the device check holds a device that can capture the
+    /// screen (a sheet over the page is not one), or the idle warning's mask stands until the
+    /// person returns. The device composite sends it when the answer changes; the runtime keeps
+    /// it as `Facts::hiding`, draws again at the change and clears it at a lock.
+    Hiding(bool),
     /// What an owner holds came, went or changed; broadcast as `Notice::Shared`.
     Shared(shared::Changed),
     /// Begin a lock of the scope (§7.2).
@@ -388,6 +393,9 @@ children (A21).
   leaving, a problem and the boot medium are not arrivals.
 - `Notice::Shared(changed)` follows each `Top::Shared` from an owner. The owner that changed
   broadcasts it, by its `Out`.
+- `Top::Hiding(on)` sets `Facts::hiding`: what a screen draws from entries on the screen (a key's
+  making) reads it, draws none of it while it is set and draws it again with no press when it
+  falls (`docs/DESIGN.md` §4.3). It is not a notice: nothing is wiped.
 - `Notice::Hide` follows `Top::Hide` and the start of a lock. After each top state's `notice`, the
   runtime calls its `AtLock::hide` (section 03 §2.4).
 - `Notice::LockStopped` follows a `Close` answered as stopped (§7.2 step 3), to every top state.
@@ -489,8 +497,8 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    ("layout settles in one frame"). Reason: a fact sent every frame would make every frame
    dispatch and draw again (01 V2). A laid fact is an answer of the layout and is never refused
    (03 §2.2).
-7. The frame is kept for a fade or a sheet's frost only when its `secret` flag is clear, but as
-   a step fade's source, emptied when that fade out ends or is cut short (04 V19, F337).
+7. The frame is kept for a sheet's frost only when its `secret` flag is clear, but as
+   a fade's source (a step's or a page's), emptied when that fade ends or is cut short (04 V19, F350 point 13).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
    `Runtime::seen().kept` while it is read; `Painted::step_fade` begins, runs and ends it in `draw`
    after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. The
@@ -908,6 +916,14 @@ impl Carried {
 - At `Start`, each file of `kept` becomes an entry by its name; `take` finds it by name alone, so a
   name rebuilt from a file name matches.
 
+- **Rule R28.** What a feature carries across a lock is one `CarryValue` per record, written and
+  read by the kernel's codec; a feature does not write its own byte layout for a carried record. The
+  runtime does not name its top states one by one in five places: the list of tops is declared
+  once (a derive over the root's `Tops`), and a derive crate that parses tokens by hand fails the
+  build when its expansion would give no impl, not silently. **Open:** about 30 hand carry
+  codecs remain; the five hand-written lists of tops and the derive crates' silent
+  expansions are not changed.
+
 ### 7.4 What each feature carries
 
 `carry` is called on the settings owner, then the session, the vaults and the app composite, which
@@ -930,6 +946,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |
 | the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
+| the vault waited for, `create.vault_wait`, not `any_mode` | Make a new wallet and Restore | only from "Lock and start again" at their Vault question (F351): which of the two flows asked, and nothing else (no key, no draft, no answer; the entry is `Public`, R21); a plain lock, a move or an entry that does not read carries none | Make a new wallet or Restore, which opens at Kind with "Vault: <name>" once Files has the stick's vault unlocked, and never before; until then Files shows "Waiting for {stick}" (`docs/FLOWS.md`, the stick in Files). It is a flow that resumes by itself after a lock, and why: a stick's vault opens only with nothing loaded, so the lock is the only way to the question the flow asked |
 | the PSBT offered, `spend.psbt`, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes as Spend took them in, and the name of the file or scan it came from; an entry whose PSBT does not read opens nothing | Spend, which shows its page (the signing area's `Out::Open`) and opens the PSBT again |
 | the signed amounts, `any_mode` | the vault owner (`faraday-vaults`, 03 §7.7) | every transaction noted this power-on, written into a vault or not: each one's hash (32 bytes) and the amount each input stated, oldest first, at most 1,000; none of what was read from a vault; no entry when none was noted | the vault owner, taking them in at `start` |
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
@@ -938,6 +955,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 **Open:** the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
+
+**Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet and Restore do not yet ask the Vault question or resume after the lock.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.
@@ -1174,7 +1193,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
   dropped at a lock.
 - The kept images are the runtime's alone (04 K16), in wiping buffers; `taken_at` is the number
   of the frame they were copied from, so the check knows which frame's text they showed. By V19
-  only a step fade's source has `secret` set, and only while its fade out runs.
+  only a fade's source has `secret` set, and only while its fade runs.
 - `Mark::Hides` is recorded when the event's press was a hiding press (`Pressed::hides`, from the
   `#[hides]` mark on the press type's variant, 04 V24). A lock and a hide are marks too.
   `Notice::Left` is sent inside the app by its navigation and the runtime does not see it (but the
@@ -1194,6 +1213,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 | Rule | What it says, short | Held by |
 |---|---|---|
 | R6 | only the runtime exits, marks clean, keeps and forgets; a lock reaches it as `Top::Lock` | `lint-layers`' module rule |
+| R28 | a carried record is one `CarryValue`; the tops are listed once | review; the kernel's codec |
 | R7, R8 | an event settles first in first out before the next; the cascade is bounded, and a message that answers a change or an ask is carried into the next event | a runtime test |
 | R9 | a press is hit-tested against the frame seen, then gated by `refuses` | a runtime test |
 | R10 | `Compute` minted at two sites | `costs-lint`; `clippy.toml` |

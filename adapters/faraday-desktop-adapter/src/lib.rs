@@ -253,6 +253,7 @@ impl Adapters for Desktop {
 /// knows are written (`text=standard|large|larger`); anything else is refused unwritten.
 fn keep_settings(file: &Path, text: &str) -> Result<(), Failure> {
     let line = text.trim();
+    // not wording: the settings file's own lines
     let known = matches!(line, "text=standard" | "text=large" | "text=larger");
     if !known {
         return Err(Failure::Unsupported);

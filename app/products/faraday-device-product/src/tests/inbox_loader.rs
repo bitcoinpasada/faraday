@@ -305,3 +305,139 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
         assert!(offered(&run), "the wallet is not added: {:?}", run.texts());
     }
 }
+
+/// Coldcard's export of test seed 1 on mainnet: its BIP-84 account and, where `silent`, its
+/// silent payments account beside it.
+fn export(silent: bool) -> String {
+    faraday_testkit::coldcard_export_on(faraday_bip::keys::Network::Mainnet, silent)
+}
+
+fn account(which: faraday_silent::account::Account) -> Press {
+    files_press(faraday_files_area::FilesPress::Account(which))
+}
+
+/// The wallets the Wallets page lists, each by its Open: the page opened from Home.
+fn wallets_listed(run: &mut Run) -> usize {
+    super::open_wallets(run);
+    run.rest();
+    run.runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                    faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(_))
+                )))
+            )
+        })
+        .count()
+}
+
+/// Whether the one wallet's card, opened on the Wallets page, is a silent payments wallet's: its
+/// Silent payments line is drawn.
+fn card_is_silent(run: &mut Run) -> bool {
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(_))
+            )))
+        )
+    });
+    run.rest();
+    run.watch_text();
+    drawn(run, EN.silent_silent_payments)
+}
+
+/// Invariant: A Coldcard export of a single-sig and a silent payments account brought in asks which loads on the account sheet over Files, the import's toast waiting for it; each choice adds that account's wallet alone and the toast counts it; Cancel and Escape put the sheet away with neither added and none counted.
+/// Regression: The Inbox's loader read one account of such an export and never asked, so a person who brought it could get the account they did not want.
+/// Owner: app
+#[test]
+fn a_coldcard_export_of_two_accounts_asks_which_loads() {
+    use faraday_silent::account::Account;
+    let both = export(true);
+    let single_name = faraday_strings::fill(EN.wallet_account_single, &["BIP-84"]);
+    for (way, silent) in [(Account::SingleSig, false), (Account::Silent, true)] {
+        let k = kit("account", &[("coldcard.json", both.as_bytes())]);
+        let mut run = imported(&k);
+        assert!(
+            drawn(&run, EN.wallet_account_head),
+            "the sheet is up: {:?}",
+            run.texts()
+        );
+        assert!(drawn(&run, &single_name) && drawn(&run, EN.wallet_account_silent));
+        assert!(
+            !drawn(&run, &imported_toast(0, 0, 1)) && !drawn(&run, &imported_toast(1, 0, 1)),
+            "the toast waits for the sheet"
+        );
+        run.touch(&account(way));
+        run.rest();
+        assert!(!drawn(&run, EN.wallet_account_head), "the sheet is gone");
+        assert!(
+            comes(&mut run, &imported_toast(1, 0, 1)),
+            "{:?}",
+            run.texts()
+        );
+        assert_eq!(
+            wallets_listed(&mut run),
+            1,
+            "one wallet, the account chosen"
+        );
+        assert_eq!(card_is_silent(&mut run), silent, "{:?}", run.texts());
+    }
+
+    // Cancel, then Escape: neither account is added, and the toast counts none.
+    for way in [None, Some(Key::Escape)] {
+        let k = kit("account-out", &[("coldcard.json", both.as_bytes())]);
+        let mut run = imported(&k);
+        assert!(drawn(&run, EN.wallet_account_head));
+        match way {
+            None => run.touch(&files_press(faraday_files_area::FilesPress::AccountCancel)),
+            Some(k) => key(&mut run, k),
+        }
+        run.rest();
+        assert!(!drawn(&run, EN.wallet_account_head), "the sheet is gone");
+        assert!(
+            comes(&mut run, &imported_toast(0, 0, 1)),
+            "{:?}",
+            run.texts()
+        );
+        assert_eq!(wallets_listed(&mut run), 0, "neither account is added");
+    }
+}
+
+/// Invariant: A Coldcard export of its single-sig accounts alone loads its wallet with no account sheet; one whose silent payments account is damaged loads neither account and is said not loaded with that account's line.
+/// Regression: Every export asked, or a damaged account was dropped and the other loaded without a word.
+/// Owner: app
+#[test]
+fn a_coldcard_export_of_one_account_loads_with_no_sheet_and_a_damaged_one_is_refused() {
+    let one = export(false);
+    let k = kit("account-one", &[("coldcard.json", one.as_bytes())]);
+    let mut run = imported(&k);
+    assert!(!drawn(&run, EN.wallet_account_head), "{:?}", run.texts());
+    assert!(
+        comes(&mut run, &imported_toast(1, 0, 1)),
+        "{:?}",
+        run.texts()
+    );
+    assert_eq!(wallets_listed(&mut run), 1);
+
+    let damaged = export(true).replace("m/352'/0'/0'", "m/352'/1'/0'");
+    let k = kit("account-damaged", &[("coldcard.json", damaged.as_bytes())]);
+    let mut run = imported(&k);
+    assert!(!drawn(&run, EN.wallet_account_head), "{:?}", run.texts());
+    let mut said = false;
+    for _ in 0..60 {
+        // The note may wrap: its lines read in order, joined by the spaces they broke at.
+        if run.texts().join(" ").contains(EN.wallet_sp_origin) {
+            said = true;
+            break;
+        }
+        run.fixtures.advance(250);
+        run.settle();
+        run.rest();
+    }
+    assert!(said, "{:?}", run.texts());
+    assert_eq!(wallets_listed(&mut run), 0);
+}

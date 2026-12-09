@@ -84,7 +84,8 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
         B::Listed => Route::To(Msg::ImportListed),
-        B::Scan(_) | B::Reveal(_) | B::Later | B::Ended => Route::Drop,
+        B::Later => Route::Up(Out::Home),
+        B::Scan(_) | B::Reveal(_) | B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -108,6 +109,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
+        V::Resume => Route::Up(Out::Resume),
+        V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
 }
 
@@ -281,9 +284,16 @@ impl Feature for Files {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
+            // The list of the boot stick's files comes up on Files, On the stick (F328): Files is
+            // shown for it, from the first look and from the stick's return, in a clean process
+            // alone (a lock first is the visit's).
             Msg::ImportListed => {
                 state.stick_tab = true;
-                Effects::none()
+                if cx.view.facts.clean {
+                    Effects::none().out(Out::Show)
+                } else {
+                    Effects::none()
+                }
             }
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
@@ -443,6 +453,12 @@ impl Feature for Files {
                 FilesPress::WalletHold | FilesPress::WalletCancel => {
                     state.loader.sheet().is_none().then_some(Refusal::Gone)
                 }
+                // The account sheet's choices and Cancel act on the export whose sheet is up.
+                FilesPress::Account(_) | FilesPress::AccountCancel => state
+                    .loader
+                    .account_sheet()
+                    .is_none()
+                    .then_some(Refusal::Gone),
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
@@ -528,7 +544,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             let (stem, ext) = names::split(file.name.as_str());
-            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::public(), stem);
             let ext = Text::of(ext);
             menus.close();
             menus.rename = Some(Renaming {
@@ -550,6 +566,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::WalletHold => return state.loader.hold(),
         FilesPress::WalletCancel => return state.loader.cancel(),
+        FilesPress::Account(account) => return state.loader.account(account),
+        FilesPress::AccountCancel => return state.loader.account_cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();

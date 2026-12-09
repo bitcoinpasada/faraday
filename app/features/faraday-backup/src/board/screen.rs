@@ -44,7 +44,10 @@ fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
             caret: e.caret,
             anchor: e.anchor,
         }),
-        keys: KeyFn::new(|t| FlowPress::Own(Press::NameKey(t))),
+        keys: KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+            |t| FlowPress::Own(Press::NameKey(t)),
+        ),
     }
 }
 
@@ -470,6 +473,15 @@ pub fn model<'s>(
         }),
         checks: checks(v),
         warnings,
+        // A single key with no passphrase: the line and its action, which open Create on the
+        // key's slot (`docs/BACKUP-FLOW.md` §10.3).
+        advice: v.check.passphrase_apart.then(|| {
+            Box::new((
+                Shown::plain(EN.plan_passphrase_apart),
+                Shown::plain(EN.plan_add_passphrase),
+                FlowPress::Own(Press::AddPassphrase),
+            ))
+        }),
         let_go: state
             .held
             .map(|_| (Shown::plain(EN.board_menu_cancel), act(BoardPress::LetGo))),

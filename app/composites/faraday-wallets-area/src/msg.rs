@@ -79,6 +79,19 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Whether this begins a key's making on Make a new wallet's Keys card, which waits under
+    /// the Pull sheet while a stick is in (`faraday_create::begins_a_making`).
+    #[must_use]
+    pub fn begins_a_making(&self) -> bool {
+        match self {
+            Msg::Create(m) => faraday_create::begins_a_making(m),
+            Msg::Press(Press::Create(p)) => {
+                faraday_create::begins_a_making(&faraday_create::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
     /// loads.
     #[must_use]
@@ -239,6 +252,9 @@ pub enum Out {
     /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
     /// visit to write (Silent payments' record).
     Write(Vec<faraday_text::Text>),
+    /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
+    /// guide at this section key.
+    Guide(&'static str),
 }
 
 /// What a press on a child's page sends.

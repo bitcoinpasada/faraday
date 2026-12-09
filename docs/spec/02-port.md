@@ -374,7 +374,9 @@ pub enum DevicesFact {
     /// run of failed looks, never as "nothing attached" or "no screen"; the next `Usb` or
     /// `Screen` that is told for that source ends the run. A `WatchDevices(true)` forgets it.
     Unread(Watched),
-    /// The USB devices present when the start window closed.
+    /// The external USB devices present when the start window closed, by name, the stick
+    /// Faraday started from left out: told once that stick is known (its record written, or
+    /// 30 s after the window closed), and not at all when nothing is left.
     BootUsb(Vec<Text>),
     NewInput { id: InputId, name: Text, keyboard: bool, pointer: bool, touch: bool },
     Typed { id: InputId, ch: char },
@@ -909,7 +911,7 @@ pub struct OsError(pub i32);
 | `faraday-core`'s `storage_api` (`StorageCommand`, `StorageEvent`, `StickInfo`, `Files`, `OnTaken`, `Carried`) | The port's `storage` module and §4.1, §4.2. The app's side (what to read, refusing a file too large, constant-time comparison of commands in tests) goes to the features that ask |
 | `faraday-storage`: the `Sticks` trait, `Dirs` (folder sticks), `DiskProcess` (the FIFO client), `Boxes`, the host's Downloads, print folder and opening, the memory read | The storage adapter, re-pointed at the port: it takes `Ask::Storage`, `Keep`, `Forget`, `Host`, `Print`, `Memory` and answers them. It depends on the port, `faraday-files`, `faraday-fat` (through the files crate), `faraday-crypto` (SHA-256, in place of `faraday-core`'s `file_menu::sha256`), `faraday-qr` (`MAX_FILE`). Its edge to `faraday-core` is cut |
 | `faraday-disk` (the disk process) and `faraday-grant` | Unchanged adapter processes (S2). The storage adapter speaks to the disk process over `faraday_files::proto`, as on `main`; the response `Failed` carries the failure's kind (`proto::Kind`: `Gone`, `TooLarge`, `NoRoom`, `ReadOnly`, `NotFat`) beside its words, and the adapter maps it one to one to the port's `Failure` of that name (P24) |
-| The stick shell's disk-work thread, stick scan every 700 ms, `attached`, hiding sticks not yet handed out | The stick adapter. It sends `SticksFact::Attached`, `Listed`, `Problem`, `BootMedium`; it hides a stick the grant has not handed over while `Order::Clean(true)` stands, and tells a process that is not clean at once |
+| The stick shell's disk-work thread, stick scan every 700 ms, `attached`, hiding sticks not yet handed out | The stick adapter and the storage adapter. They send `SticksFact::Attached`, `Listed`, `Problem`, `BootMedium`; the storage adapter's worker keeps a stick the grant has not handed over (the disk process lists it with no files) out of `Listed` for 2 s from the start and from each stick that newly shows, unless `Order::Clean(false)` was given, which `DeviceAdapters` hands it, so the app's first look at the boot stick sees its files; a process that is not clean is told of a stick at once. `Attached` and `BootMedium` are not sent yet |
 | The stick shell's boxes in its RAM directory, `mode` and `input-counts` files | The storage adapter's carry in the RAM directory, read and removed at start into `Start::carried`; the RAM directory's carry files removed at `Exit::Reset` |
 | Faraday Demo's sticks folder, `BOOTSTICK`, `STICK-2`, the pills, the Downloads and camera listing thread | The desktop adapter (a library the Demo and Starter roots share, section 01 §9): folder sticks over the folder `Place` moved out of `faraday-files` (section 01, §2.1), `Order::ToggleStick`, `HostFact::Downloads`, `CameraFact::Listed`. It holds no carry: a lock does not end the process, so the carry stays in the runtime (§4.2) |
 | The Starter's own boxes (memory) and `settings.txt` | The Starter's adapters: no carry (Faraday Demo is the Starter's lock scope, and its carry stays in the runtime, §4.2); `Ask::Settings` for its text size |
@@ -974,6 +976,15 @@ The adapter reads; the app classifies what it read (`features/scanner-qr.md`, "C
 An `Unsupported` row is still answered (§2.1), and the `Abilities` in `Start` say which rows a
 product carries, so the app offers no control whose effect would be refused.
 
+- **Rule P30.** An engine two shells both run (the capture, the storage writes, the sysfs, procfs
+  and EDID reads, the clipboard, the randomness readers) is one adapter library the two shells
+  link; it is not written once per shell. A write is atomic under P11 through one function. A
+  failure leaves an adapter as a typed value (`faraday_files`' failure, `port::Failure`), never as
+  words the app later parses, so rewording a string changes no failure. A predicate two readers
+  share (a screen's EDID, a USB class) is one function. **Open:** the device and desktop shells
+  carry two copies of some engines, their atomic writes, lock-poison handling, option sentinels
+  and sysfs readers differ, and some failures are recovered from their words.
+
 ## 11. Every effect of main and its home
 
 `main`'s effects are `Command` (`faraday-shell-api`), `StorageCommand` (`faraday-core`),
@@ -1031,6 +1042,7 @@ Not carried, each with its reason:
 | Rule | What it says, short | Held by |
 |---|---|---|
 | P5, P6 | one `no_std` crate of types, no I/O, no wording | `lint-layers`; the attribute; `clippy.toml`; `lint-strings` |
+| P30 | an engine two shells run is one library; a failure is a typed value | review; the adapters' tests |
 | P7, P8 | an answer returns as the asker's message; its context is `Public` and its reply a `fn` | the compiler (the kernel's signature) |
 | P9, P10 | stale and wrong answers, each ask's fault; ids echoed | an update test of the runtime |
 | P11, P12 | writes whole or not at all, read back; sizes checked twice | the storage and host adapters; adapter and update tests |

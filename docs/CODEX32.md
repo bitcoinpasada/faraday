@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; Make a new wallet's New key on a codex32 backup opens the cards over New key's page, whose Start is neither answered nor filtered to the Backup card's form, so Back from the Scheme card and Cancel go back to the Keys card rather than to Start (shares made by hand go on to Add a key's codex32 form, whose key fills the slot), and Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; Make a new wallet's New key on a codex32 backup opens the cards over New key's page, whose Start is neither answered nor filtered to the Backup card's form, so Back from the Scheme card and Cancel go back to the Keys card rather than to Start (shares made by hand go on to Add a key's codex32 form, whose key fills the slot), and Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -842,7 +842,9 @@ returns a card at a time; Cancel is F51's.
 
 ### 6.1 Scheme
 
-A Choice per question, in this order:
+A Choice per question, in this order (on `next`, F351, each is a step of its own and its answer a row of
+Your choices, "Length: 48 characters", "Split: 2 of 3"; Other's two steppers are one entry, "Split: 3 of 7";
+when the flow runs inside Make a new wallet's Keys step they are rows under the slot):
 
 - **Length**: 48 characters (ticked) · 74 characters. 127 is not
   offered (owner, §1.1 item 11).

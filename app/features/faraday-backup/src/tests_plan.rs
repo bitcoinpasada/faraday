@@ -55,7 +55,7 @@ pub(crate) fn wallets() -> (WalletPolicy, WalletPolicy) {
 
 pub(crate) fn held_of(policy: &WalletPolicy) -> Held {
     Held::of(
-        Keys::on(Network::Testnet),
+        Keys::on(Network::Testnet, true),
         vec![WalletView {
             id: WalletId::minted(0),
             name: Text::of("Savings"),
@@ -443,4 +443,28 @@ fn a_save_after_new_parts_names_the_set_they_replaced() {
     let sent = saves(seen(flow.own(made, &cx)).changes);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].replaced, vec![(0, old)]);
+}
+
+/// Invariant: A Save into the vault refused is said in a toast that names the vault and gives the vault's reason, here a vault with no room.
+/// Regression: The refusal said only that something failed, so the person could not tell which of the plan's vaults refused or why.
+/// Owner: app
+#[test]
+fn a_refused_save_into_names_the_vault_and_why() {
+    use faraday_kernel::vaults::{BackupRefusal, BackupRefused, PutRefusal};
+    use faraday_kernel::{Line, Worded};
+    let refusal = Refusal::VaultNotSaved(BackupRefused {
+        vault: Text::of("Home vault"),
+        why: BackupRefusal::Put(PutRefusal::NoRoom),
+    });
+    let said = faraday_app_test::with_show(|show| match refusal.words(show) {
+        Line::Fixed(t) => t.to_owned(),
+        Line::Filled(t) => t.as_str().to_owned(),
+    });
+    assert_eq!(
+        said,
+        format!(
+            "Not saved into Home vault: {}",
+            faraday_strings::EN.vaults_slot_too_small
+        )
+    );
 }

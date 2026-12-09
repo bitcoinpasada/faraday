@@ -500,7 +500,7 @@ Scanner is the design they meet. The scanner has no torch.
    (`OnWarning`, `OnOk`), so one of the two reads over any picture
    (`found_outline`). The state line and the parts bar are drawn inside the
    picture, at its bottom, on a translucent dark band
-   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white. Nothing
+   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. Nothing
    is above the picture but the title. The state line shows "Starting the
    camera" before the first frame, then "Hold the QR in front of the
    camera", then the last thing said. Material's linear progress

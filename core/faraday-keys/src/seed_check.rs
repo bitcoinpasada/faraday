@@ -331,7 +331,8 @@ impl Keys {
     /// `taken` holds, moved in whole: nothing is copied. [`Keys::check_take`] gives it back after
     /// the job. Nothing of the key leaves the crate.
     pub fn compare_view_taken(taken: TakenCheck, network: faraday_bip::keys::Network) -> Keys {
-        let mut view = Keys::on(network);
+        // It only holds the check moved in: it is told nothing, so it admits nothing.
+        let mut view = Keys::on(network, false);
         view.check = Some(*taken.held);
         view
     }

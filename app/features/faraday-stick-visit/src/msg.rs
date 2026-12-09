@@ -15,6 +15,10 @@ pub enum Msg {
     Press(Press),
     /// A visit of the stick is asked for from a page: Files opens on it.
     Visit(Origin),
+    /// A press that makes or loads a key was made with a stick in: the Pull sheet asks for every
+    /// stick to be pulled, and once none is in the press carries on (`Out::Resume`). Cancel gives
+    /// it up (FLOWS, "A stick in the way of New key opens the Pull sheet").
+    Pull,
     /// The camera is on, or went off: sent by the page that holds it. A stick that arrived while
     /// it was on is taken when it goes off.
     Camera(bool),
@@ -180,6 +184,12 @@ pub enum Out {
     Pulled(Vec<FileId>),
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
+    /// The Pull sheet stood when the last stick went: the press it waited for carries on, and the
+    /// parent that kept it sends it again.
+    Resume,
+    /// The Pull sheet was cancelled: the press it waited for is given up, and the parent drops
+    /// it.
+    PullGivenUp,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
     /// the card's Delete files, the one file from its menu's Delete from the stick).
     DeleteFiles(StickId, Vec<Text>),
