@@ -431,6 +431,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
                 lines: f.band.is_some(),
             })
             .collect();
+        let mut secret_typed: Vec<A> = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.secret())
+            .map(|f| f.action.clone())
+            .collect();
+        if let (Some(action), Some(keys)) = (&self.focus_action, &self.focus_keys)
+            && keys.secret()
+            && !secret_typed.contains(action)
+        {
+            secret_typed.push(action.clone());
+        }
         let placing = self
             .fields
             .iter()
@@ -477,6 +489,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: self.laid,
             typed,
             keyed,
+            secret_typed,
             placing,
             drawn_focus,
             focus_at,

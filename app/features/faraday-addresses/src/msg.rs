@@ -26,6 +26,8 @@ pub enum Msg {
         Ticket,
         Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>,
     ),
+    /// The device check's answer to an eye's ask.
+    Revealed(faraday_kernel::reveal::Answer),
 }
 
 impl From<Press> for Msg {
@@ -51,6 +53,8 @@ pub enum Out {
     /// Sign a message with the address a find is (`ways::sign`): the signing area's Sign a
     /// message, begun there.
     SignMessage(faraday_kernel::session::MessageAt),
+    /// An eye asks the device check before its secret shows (06 §7).
+    Reveal(faraday_kernel::Gate),
 }
 
 /// What a press on Explore's pages sends.

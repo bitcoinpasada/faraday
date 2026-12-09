@@ -242,7 +242,7 @@ fn a_stick_put_in_mid_making_takes_no_roll_and_shows_nothing_in_the_demo() {
             !working_drawn(&mut run),
             "{size:?}: nothing of the key is drawn"
         );
-        assert_ne!(rolls(&mut run), Some(2), "{size:?}: no roll is taken");
+        assert_eq!(rolls(&mut run), Some(1), "{size:?}: no roll is taken");
         plug(&mut run, false);
         assert!(roll(&mut run), "{size:?}: the pad takes a roll again");
         assert_eq!(rolls(&mut run), Some(2), "{size:?}: a roll counts again");

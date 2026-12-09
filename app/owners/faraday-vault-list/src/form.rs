@@ -123,7 +123,7 @@ impl CreateForm {
             not_here: false,
             preset: Some(preset),
             memory: CUSTOM_START_MIB,
-            name: faraday_text_field::State::new(faraday_text_field::Rules::any()),
+            name: faraday_text_field::State::new(faraday_text_field::Rules::public()),
             phrases: vec![PassField::pair(
                 Kind::Vault,
                 faraday_pass_field::Where::VaultCreate,

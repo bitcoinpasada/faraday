@@ -149,6 +149,7 @@ pub(crate) fn free_member(f: &SetFacts, group: u8, from: u8, step: i8) -> u8 {
 pub(crate) fn refused_text(r: &SetRefused) -> Text {
     let s = &faraday_strings::EN;
     match r {
+        SetRefused::SelfTest => Text::of(s.vault_load_after_selftest),
         SetRefused::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
         SetRefused::Practice => Text::of(s.practice_refused),
         SetRefused::Sample => Text::of(s.published_sample_line),

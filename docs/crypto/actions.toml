@@ -1920,6 +1920,7 @@ functions = [
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::wif",
   "app/features/faraday-addresses/src/explore/shown.rs::address_path",
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::toggle_wif",
+  "app/features/faraday-addresses/src/explore/update.rs::wif_path",
 ]
 code = [
   "core/faraday-keys/src/session.rs::Keys::wif_at",

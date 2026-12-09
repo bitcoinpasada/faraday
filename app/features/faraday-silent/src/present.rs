@@ -313,12 +313,14 @@ impl Silent {
             let edit = read.window_edit();
             blocks.push(Block::Field(FieldModel {
                 keys: match field {
-                    DnsField::Name => faraday_organisms::KeyFn::new(|t| {
-                        FlowPress::Own(Press::Typing(DnsField::Name, t))
-                    }),
-                    DnsField::Domain => faraday_organisms::KeyFn::new(|t| {
-                        FlowPress::Own(Press::Typing(DnsField::Domain, t))
-                    }),
+                    DnsField::Name => faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                        |t| FlowPress::Own(Press::Typing(DnsField::Name, t)),
+                    ),
+                    DnsField::Domain => faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                        |t| FlowPress::Own(Press::Typing(DnsField::Domain, t)),
+                    ),
                 }
                 .placed(move |p| {
                     let press = faraday_text_field::Press::placed(p.to, p.double, p.drag);
