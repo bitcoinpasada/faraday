@@ -2680,3 +2680,24 @@ fn the_pad_is_dimmed_after_its_last_entry() {
     assert!(!drawn.contains(&Press::Making(P::Hex('0'))));
     assert!(drawn.contains(&Press::Making(P::Undo)));
 }
+
+/// Invariant: Showing the card's made words works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the words having been made before the press.
+/// Regression: The words were made or turned to words again for the answer or for each message while they showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_cards_words_works_nothing_out() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = card_with_words(&c, 7);
+    faraday_app_test::forget_counts();
+    let gate = show_asked(&mut f, &c);
+    cleared(&mut f, &c, gate);
+    assert!(f.word(0).is_some(), "the words show");
+    let _ = StepFlow::notice(
+        &mut f,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &c,
+    );
+    assert!(f.word(0).is_some(), "they still show");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}
