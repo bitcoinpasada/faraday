@@ -423,10 +423,10 @@ pub struct Keys {
     /// step with the sticks the shell reports by the one place they
     /// change ([`Keys::set_stick_attached`]).
     stick: Option<&'static str>,
-    /// Whether the app has said the self-test has not passed
-    /// ([`Keys::set_self_test_passed`]): while it has said so, no key is
-    /// added. `true` until it says otherwise, so a store the app does not
-    /// gate (the core's own tests) takes keys as before.
+    /// Whether the self-test has passed, as the store was told when it was
+    /// made ([`Keys::on`]) and since ([`Keys::set_self_test_passed`]): while
+    /// it has not, no key is added. A store is never made without the answer,
+    /// so one nobody told takes no key.
     self_test_passed: bool,
     /// What every key's signing context is blinded from: the session's
     /// randomness as the app last handed it down ([`Keys::reblind`]), and
@@ -466,21 +466,18 @@ pub struct Keys {
     from_vault: Vec<Fingerprint>,
 }
 
-impl Default for Keys {
-    fn default() -> Self {
-        Keys::on(Network::Mainnet)
-    }
-}
-
 impl Keys {
-    /// A store on `network`, with no keys.
-    pub fn on(network: Network) -> Keys {
+    /// A store on `network`, with no keys, told whether the self-test has
+    /// passed: while it has not, every way a key is added refuses
+    /// ([`Keys::gate`]). The answer is given here because a store has no
+    /// answer of its own to fall back on (it fails closed).
+    pub fn on(network: Network, self_test_passed: bool) -> Keys {
         Keys {
             entries: Vec::new(),
             network,
             demo: None,
             stick: None,
-            self_test_passed: true,
+            self_test_passed,
             blind: None,
             sweep: None,
             check: None,
@@ -640,6 +637,11 @@ impl Keys {
     /// is derived.
     pub fn set_self_test_passed(&mut self, passed: bool) {
         self.self_test_passed = passed;
+    }
+
+    /// Whether the self-test has passed, as the store was last told.
+    pub fn self_test_passed(&self) -> bool {
+        self.self_test_passed
     }
 
     /// The one gate every way a key or a secret comes in passes first, before
@@ -2466,7 +2468,7 @@ impl Keys {
         reason = "an Arc count and public facts, not a copy of a key"
     )]
     pub fn job_view(&self) -> Keys {
-        let mut view = Keys::on(self.network);
+        let mut view = Keys::on(self.network, self.self_test_passed);
         view.entries = self
             .entries
             .iter()
@@ -2503,7 +2505,7 @@ impl Keys {
         reason = "an Arc count, and the words for the job's time only"
     )]
     pub fn compare_view(&self, loaded: Option<usize>) -> Option<Keys> {
-        let mut view = Keys::on(self.network);
+        let mut view = Keys::on(self.network, self.self_test_passed);
         match loaded {
             None => view.check = Some(self.check.as_ref()?.job_copy()),
             Some(i) => {
@@ -2541,7 +2543,7 @@ impl Keys {
     )]
     pub fn search_view(&self, loaded: usize) -> Option<Keys> {
         let e = self.entries.get(loaded)?;
-        let mut view = Keys::on(self.network);
+        let mut view = Keys::on(self.network, self.self_test_passed);
         view.entries = vec![Entry {
             key: Key {
                 master: std::sync::Arc::clone(&e.key.master),

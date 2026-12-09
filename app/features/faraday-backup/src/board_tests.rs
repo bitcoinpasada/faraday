@@ -568,7 +568,7 @@ fn the_krux_row_is_offered_only_for_a_12_or_24_word_english_seed_before_the_lock
 /// The first key of 15 words and its single-key wallet.
 fn fifteen_words() -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon address";
     assert!(keys.add_words(c, words, "Fifteen", None).is_ok());
     let fp = keys.all().next().map(|k| k.fingerprint).expect("a key");

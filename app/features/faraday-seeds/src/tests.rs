@@ -33,7 +33,7 @@ fn fp(n: u8) -> [u8; 4] {
 
 /// The key text of test seed `i` at `path` on `network`, as a cosigner's account key.
 fn account_key(words: &str, network: Network, path: &str) -> Text {
-    let mut keys = Keys::on(network);
+    let mut keys = Keys::on(network, true);
     let _ = keys.add_words(test_compute(), words, "k", None);
     let spec = Spec::Path(path.parse().unwrap_or_default());
     keys.key_text(test_compute(), 0, &spec)
@@ -1012,7 +1012,7 @@ fn scanner_view() -> (
     let path = "m/48'/0'/0'/2'";
     let net = Network::Mainnet;
     let with_pass = {
-        let mut keys = Keys::on(net);
+        let mut keys = Keys::on(net, true);
         let _ = keys.add_words_with(test_compute(), seeds[0].words, "x", "k", None);
         let spec = Spec::Path(path.parse().unwrap_or_default());
         keys.key_text(test_compute(), 0, &spec)

@@ -539,7 +539,7 @@ impl session::Read for Held {
 /// is the one the words make with that passphrase.
 fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
     let c = test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seed = test_seeds()[0];
     let fp = keys
         .add_words_with(c, seed.words, "faraday", seed.name, None)
@@ -1206,7 +1206,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
 /// A session holding the test seed 0 with no passphrase, its backup done, and the savings wallet.
 fn savings_held() -> (Held, State, WalletId) {
     let c = test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seed = test_seeds()[0];
     assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     let id = WalletId::minted(1);
@@ -1840,7 +1840,7 @@ const ELECTRUM_WALLETS: [ElectrumCase; 4] = [
 
 /// A session holding the one key `add` loads, on mainnet.
 fn held_one(add: impl FnOnce(&mut faraday_keys::Keys) -> Fingerprint) -> (Held, Fingerprint) {
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     let fp = add(&mut keys);
     let held = Held {
         keys,

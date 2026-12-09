@@ -55,7 +55,7 @@ pub(crate) fn wallets() -> (WalletPolicy, WalletPolicy) {
 
 pub(crate) fn held_of(policy: &WalletPolicy) -> Held {
     Held::of(
-        Keys::on(Network::Testnet),
+        Keys::on(Network::Testnet, true),
         vec![WalletView {
             id: WalletId::minted(0),
             name: Text::of("Savings"),

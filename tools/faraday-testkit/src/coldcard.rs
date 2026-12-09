@@ -32,7 +32,7 @@ pub(crate) fn export_on(network: Network, silent: bool) -> Result<String, Text> 
         if coin == 0 { "BTC" } else { "XTN" }
     );
     if silent {
-        let mut keys = Keys::on(network);
+        let mut keys = Keys::on(network, true);
         keys.add_words(&c, crate::test_seeds()[0].words, "test", None)
             .map_err(|e| text!("{e:?}"))?;
         let scan = keys
