@@ -1,7 +1,6 @@
 # A second implementation of each cryptographic step
 
-**Kind:** Spec
-**Open:** the area oracles' requests and answers are a string table and a copy of `fn err` per area, not a schema (07 TS27).
+**Kind:** Reference
 
 ## 1. The idea
 
@@ -95,6 +94,14 @@ and say so, where the program is missing under plain `just`, and the run
 starts them with `FARADAY_JUDGES_REQUIRED=1`, under which a missing program
 fails the test, so that a cross-check never passes by not running (07
 TS27; ESTABLISHED §9.2, rule 4).
+
+Every request and every answer is held to one schema, `tools/crosscheck/schema.json`: each op
+(`area.name`) lists its fields and their types, and the shape of its `ok` answer. The Rust command
+(`src/schema.rs`) refuses a request that does not fit, and an answer of its own that does not;
+the Python side (`schema.py`) refuses both again before sending and after reading. A refusal is a
+harness error and stops the area, named: `bad_envelope`, `unknown_op`, `missing_field`,
+`unexpected_field` or `wrong_type`, for the request or the answer, with the op and the field. A
+new op or field is one change to `schema.json` (07 TS27).
 
 How it runs (a random stream for each case, the batches and the pool of
 workers, the report the same for any number of workers, PyPy, watching a

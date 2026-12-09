@@ -1,8 +1,20 @@
-//! Reading a request's fields and writing hex. A malformed request is a
-//! harness bug, not a refusal, so it panics and the answer says so.
+//! Reading a request's fields, writing hex, and the one refusal conversion. A request that
+//! reaches a reader has passed `schema` (every field there, of its type), so a reader that
+//! panics is a handler that reads a field the schema does not name; the answer says so.
 
 use bitcoin::secp256k1::{PublicKey, SecretKey};
 use serde_json::Value;
+
+/// A refusal as the answer's text: the library's error as `Debug` writes it. The one
+/// conversion every area shares, so the refusals the Python side compares read the same.
+pub fn err<E: core::fmt::Debug>(e: E) -> String {
+    format!("{e:?}")
+}
+
+/// A refusal as the answer's text, from an error that writes its own message.
+pub fn err_text<E: core::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
 
 /// Lowercase hex of `bytes`.
 pub fn hex(bytes: &[u8]) -> String {
