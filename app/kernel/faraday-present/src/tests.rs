@@ -458,6 +458,32 @@ fn back_leaves_from_the_first_step_and_forward_again_reopens() {
     assert_eq!(flow.again(), None);
 }
 
+/// Invariant: A button a page makes through the gate offers its press where the feature allows the message and is refused where it does not.
+/// Regression: The helper makes its button without asking the feature, so a refused action is drawn as available.
+/// Owner: app
+#[test]
+fn a_button_made_by_the_gate_is_offered_as_the_feature_decides() {
+    use faraday_organisms::{Offered, Shown, Style};
+    let tv = TestView::device();
+    let made = |setup: u16| {
+        let flow = started(setup);
+        tv.showing(|view, _| {
+            crate::button::<FlowPress<Step, Press>, Two>(
+                Shown::plain("Go"),
+                Style::Filled,
+                (&flow, &FlowMsg::Own(Own::Go), FlowPress::Own(Press::Go)),
+                view,
+            )
+            .offered
+        })
+    };
+    assert!(matches!(made(0), Offered::Yes(FlowPress::Own(Press::Go))));
+    assert!(matches!(
+        made(GO_DENIED),
+        Offered::Refused(FlowPress::Own(Press::Go), _)
+    ));
+}
+
 /// Invariant: Cancel ends the flow at once where it asks nothing, waits for the person's answer where it asks, and is refused where the flow offers none.
 /// Regression: The runner ended the flow at Cancel without asking, or at Keep going.
 /// Owner: app

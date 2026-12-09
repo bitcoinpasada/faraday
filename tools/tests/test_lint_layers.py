@@ -663,6 +663,12 @@ class K9(Base):
         "f btc fn": ("f", "src/present.rs", "pub(crate) fn btc(sat: u64) -> Text { t }\n"),
         "f to_btc": ("f", "src/present.rs", "fn f(a: Amount) { let _ = a.to_btc(); }\n"),
         "f eight places": ("f", "src/present.rs", "fn f(s: u64) { let _ = format!(\"{}.{:08}\", s / 1, s % 1); }\n"),
+        "n button": ("n", "src/present.rs", "fn f() { let _ = ButtonModel { label, style, offered, chosen: false, icon: None }; }\n"),
+        "n row": ("n", "src/present.rs", "fn f() { let _ = RowModel { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
+        "n path": ("n", "src/present.rs", "fn f() { let _ = faraday_organisms::RowModel { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
+        "n spread": ("n", "src/present.rs", "fn f() { let _ = RowModel { chevron: true, ..other() }; }\n"),
+        "n use rename": ("n", "src/present.rs", "use faraday_organisms::ButtonModel as Btn;\nfn f() { let _ = Btn { label, style, offered, chosen: false, icon: None }; }\n"),
+        "n type alias": ("n", "src/present.rs", "type Item<'s> = RowModel<'s, Press>;\nfn f() { let _ = Item { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
         "m literal": ("m", "src/present.rs", "fn f() { let _ = FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
         "m path": ("m", "src/present.rs", "fn f() { let _ = faraday_organisms::FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
         "m in a block": ("m", "src/present.rs", "fn f() { b.push(Block::Field(FieldModel { keys, edit, label, text, focused, error, offered })); }\n"),
@@ -686,6 +692,8 @@ class K9(Base):
         "d neutral": ("src/present.rs", "fn f() { let status = text(Role::OnSurface); }\n"),
         "d accent press": ("src/present.rs", "fn f() { let ink = Role::Primary; let go = button(ink); }\n"),
         "e tag": ("src/present.rs", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
+        "n constructors": ("src/present.rs", "fn f() { let _ = (ButtonModel::new(l, Style::Filled, o).chosen(true), RowModel::info(h, s), RowModel::pick(h, s, o), RowModel::opens(h, s, o)); }\n"),
+        "n type position": ("src/present.rs", "fn f<'s>(b: ButtonModel<'s, Press>) -> RowModel<'s, Press> { g(b) }\n"),
         "m helper call": ("src/present.rs", "fn f() { let _ = faraday_present::text_field_model(&r, label, focused, offered, to, keys); }\n"),
         "m return type": ("src/present.rs", "fn f<'s>() -> FieldModel<'s, Press> { g() }\n"),
     }  # fmt: skip
@@ -771,6 +779,20 @@ class K9(Base):
         self.assertEqual(self.k9(src, {"e": {"f": 1}})[0], [])
         self.assertTrue(self.k9(src, {"e": {"g": 1}})[0])
         items, _ = self.k9(src, {"e": {"f": 2}})
+        self.assertTrue(any("lower it" in i[2] for i in items))
+
+    def test_a_new_hand_built_button_or_row_is_over_the_ceiling(self):
+        """Invariant: A crate's hand-written `ButtonModel` and `RowModel` literals are counted together against its ceiling: one more than the ceiling is refused, naming the rule, and a crate not in the file has a ceiling of none.
+        Regression: A page writes one more button or row by hand beside the constructors, and the count only rises.
+        Owner: tool"""
+        one = {"src/present.rs": self.BAD["n button"][2]}
+        two = {"src/present.rs": self.BAD["n button"][2] + self.BAD["n row"][2]}
+        self.assertEqual(self.k9(one, {"n": {"f": 1}})[0], [])
+        items, _ = self.k9(two, {"n": {"f": 1}})
+        self.assertTrue(items and all("rule n," in i[2] and "counts only fall" in i[2] for i in items), items)
+        self.assertTrue(self.k9(one, {"n": {}})[0])
+        self.assertTrue(self.k9(one, {"n": {"f": 1}}, name="g")[0])
+        items, _ = self.k9({"src/present.rs": "fn f() {}\n"}, {"n": {"f": 1}})
         self.assertTrue(any("lower it" in i[2] for i in items))
 
 
