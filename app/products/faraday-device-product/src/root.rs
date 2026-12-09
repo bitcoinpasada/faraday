@@ -208,7 +208,7 @@ impl Root for Device {
             Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds.
             // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
-            // uses it (Vanity's Start, Child keys' and New key's Next, Files' Rename popups).
+            // uses it (Vanity's Start, Child keys' and New key's Next, Add a key's Add, Files' Rename popups).
             Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
                 device_page.map(|page| Addr::App(Msg::Device(faraday_device::Msg::Key(page, *k))))
             }
@@ -493,7 +493,7 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
         Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
         Key::Enter => matches!(
             page,
-            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen)
+            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen | K::Entry)
                 | faraday_device::Page::Files(_)
         ),
         _ => false,

@@ -52,6 +52,4 @@ pub enum Refusal {
     /// A control drawn for a part that is not built on this branch yet (bringing in a vault's
     /// stick in this flow, BACKUP-FLOW §10.2 step 1): refused, not live.
     NotBuilt,
-    /// A single key backed up as codex32 shares is made by the codex32 cards, not on this card.
-    SharesElsewhere,
 }

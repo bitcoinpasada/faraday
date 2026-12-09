@@ -1,6 +1,7 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod add_key_entry;
 mod address_field;
 mod at_rest;
 mod backup_copy_gone;
@@ -36,6 +37,7 @@ mod convert_codex32;
 mod convert_set;
 mod core_wallet;
 mod create_card;
+mod create_codex32;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

@@ -542,7 +542,7 @@ fn single_on_rolls(tv: &TestView, s: &Session) -> Run {
     flow
 }
 
-/// Invariant: Another backup form chosen under the card puts it away with its making: after Codex32 is chosen over words made from rolls and a passphrase typed, no card is open, nothing of the words or the passphrase is held, and Keys refuses the card because codex32 shares are made elsewhere.
+/// Invariant: Another backup form chosen under the card puts it away with its making: after Codex32 is chosen over words made from rolls and a passphrase typed, no card is open, nothing of the words or the passphrase is held, and New key on Keys asks for the codex32 worksheet instead of a card.
 /// Regression: The words card stays live under a codex32 backup, and Make the wallet makes a single key from words though its backup is codex32 shares.
 /// Owner: app
 #[test]
@@ -573,10 +573,10 @@ fn another_backup_form_puts_away_the_card() {
     run_tap(&mut flow, &tv, &s, Press::Backup(Form::Codex32.code()));
     assert_eq!(flow.inner().at, Step::Keys);
     assert!(flow.inner().card.is_none(), "no card under codex32");
-    assert!(matches!(
-        refused(flow.inner(), &cx(&tv, &s), Press::KeyOnCard(0)),
-        Some(Refusal::SharesElsewhere)
-    ));
+    assert!(
+        refused(flow.inner(), &cx(&tv, &s), Press::KeyOnCard(0)).is_none(),
+        "New key asks for the worksheet"
+    );
 }
 
 /// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls, and a kind that keeps a single key backed up as words stands a fresh making there, no count chosen and nothing rolled; the kind already ticked, pressed again, keeps the card and its rolls.

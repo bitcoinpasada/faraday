@@ -5,17 +5,20 @@ use faraday_templates::menu_page;
 use crate::{CodexShares, Model, Press};
 
 /// Where the sheet's body stands in its scroll: a body taller than the window (the small panel,
-/// where the worksheet is below the strings) scrolls by the wheel, a finger and Tab.
-const SCROLL: Anchor = Anchor {
-    scope: "codex_shares.Body",
-    n: 0,
-};
+/// where the worksheet is below the strings) scrolls by the wheel, a finger and Tab. Each begin
+/// is a place of its own, so a worksheet begun afresh opens at its top.
+fn scroll(round: u32) -> Anchor {
+    Anchor {
+        scope: "codex_shares.Body",
+        n: round,
+    }
+}
 
 impl faraday_present::Page for CodexShares {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        menu_page::draw_content(&model.blocks, ui, SCROLL);
+        menu_page::draw_content(&model.blocks, ui, scroll(model.round));
         if let Some(cell) = &model.cell {
             // Nothing under the dialog is within reach; a press beside it closes it.
             ui.clear_hits();

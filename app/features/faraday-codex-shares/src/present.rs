@@ -116,6 +116,7 @@ impl Present for CodexShares {
             make,
             blocks: Content(screen::blocks(make, note)),
             cell: crate::cell_view::dialog(make),
+            round: state.round(),
         }
     }
 

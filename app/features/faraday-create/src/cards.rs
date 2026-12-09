@@ -2,6 +2,7 @@
 //! network each moves the session to (`main`'s `keygen::on_card`, `create_pass_lock`,
 //! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
 
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_forms::Form;
 use faraday_kernel::reveal::Answer;
@@ -257,6 +258,58 @@ impl MakeWallet {
         FlowFx::<MakeWallet>::none().change(add, card.slot, |slot, done| {
             FlowMsg::Own(Own::Added(slot, done))
         })
+    }
+
+    /// Whether the wallet is a single key backed up as codex32 shares: its key is made on the
+    /// worksheet's cards, not on this card.
+    pub(crate) fn codex32_single(&self) -> bool {
+        !self.draft.kind.multi() && self.draft.backup == Some(Form::Codex32)
+    }
+
+    /// Make codex32 shares loaded the key of the set made for the single key's slot: the slot
+    /// holds it, the set is kept for Check and Back up, and the wallet is made at once, as a key
+    /// made on the card is. The worksheet holds the key until its backup is done.
+    pub(crate) fn codex32_made(
+        &mut self,
+        made: crate::draft::SharesMade,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        let Some(fp) = cx.view.session.key(made.key).map(|k| k.fingerprint) else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        if !self.codex32_single() || self.draft.built() || self.at != Step::Keys {
+            return FlowFx::<MakeWallet>::none();
+        }
+        self.close_card();
+        self.close_xpub();
+        self.draft.shares = Some(crate::draft::SharesSet {
+            fingerprint: fp,
+            identifier: made.identifier,
+            k: made.k,
+            n: made.n,
+            length: made.length,
+        });
+        self.draft.set_slot(0, Source::Here(fp));
+        self.flight.card_key = Some(fp);
+        FlowFx::<MakeWallet>::none().then(FlowMsg::Forward)
+    }
+
+    /// Add a key's codex32 form loaded the key of the shares made by hand for the single key's
+    /// slot: the slot holds it and the wallet is made at once, as from the worksheet's cards. The
+    /// set was written by hand, so it is not held here for a backup.
+    pub(crate) fn codex32_typed(&mut self, fp: Fingerprint, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        if cx.view.session.keys().position(fp).is_none()
+            || !self.codex32_single()
+            || self.draft.built()
+            || self.at != Step::Keys
+        {
+            return FlowFx::<MakeWallet>::none();
+        }
+        self.close_card();
+        self.close_xpub();
+        self.draft.shares = None;
+        self.draft.set_slot(0, Source::Here(fp));
+        FlowFx::<MakeWallet>::none().then(FlowMsg::Forward)
     }
 
     /// The session answered the key added: the slot holds it, the key is held until its backup is
