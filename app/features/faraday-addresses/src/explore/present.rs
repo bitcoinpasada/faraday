@@ -3,10 +3,13 @@
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::ScriptType;
-use faraday_kernel::{CodeOf, Show, View};
+use faraday_kernel::{CodeOf, KeyId, Show, View};
 use faraday_keys::{Reveal, Revealed};
 use faraday_organisms::FieldEdit;
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
 use faraday_strings::Strings;
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 use faraday_text_field::State as Field;
 
@@ -15,7 +18,7 @@ use super::state::{AccountOf, ListOf, MakeWhy, preset, script_of};
 use super::update::{account_of, read_of};
 use super::{ExplorePress, PRESETS, Tab};
 use crate::path::{DEPTHS, PAGE, PathError, account_of as account_of_path, implied_script};
-use crate::{Addresses, Script, State, Why};
+use crate::{Addresses, Press, Script, State, Why};
 
 /// A secret text lent for one frame: held by Explore's eyes, or lent by the key store.
 pub enum Lent<'s> {
@@ -95,10 +98,52 @@ pub struct TableLine {
     pub label: &'static str,
 }
 
-/// What Explore's page draws.
+/// What Explore's page draws: its items in the card, and the session pane in a supporting role at
+/// its left (the keys Explore acts on), which the frame fills in.
 pub struct ExploreModel<'s> {
     /// The items of the page, in order.
     pub items: Vec<Item<'s>>,
+    /// The panes it declares (`docs/HUB-LAYOUT.md` §1).
+    pub(crate) panes: Panes,
+    /// The key Explore works on, as the session names it: the pane's marked row.
+    chosen: Option<KeyId>,
+    /// The session pane, in this page's press, filled in by the frame.
+    pub(crate) session: Option<SessionPaneModel<'s, Press>>,
+}
+
+impl<'s> ExploreModel<'s> {
+    fn new(items: Vec<Item<'s>>, chosen: Option<KeyId>) -> Self {
+        ExploreModel {
+            items,
+            panes: Panes {
+                left: Left::Session(Mode::Keys),
+                tile: Tile::Card,
+                stacks: false,
+                narrow: Narrow::OneColumn,
+                tile_scroll: super::TILE_SCROLL,
+            },
+            chosen,
+            session: None,
+        }
+    }
+
+    /// A page with nothing to show.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::new(Vec::new(), None)
+    }
+
+    /// The frame fills the session pane in: what the session owner built, in this page's press,
+    /// with only the keys kept and the key Explore works on marked.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        let pane = pane
+            .map(|p| Press::Explore(ExplorePress::Row(p)))
+            .in_mode(Mode::Keys);
+        self.session = Some(match self.chosen {
+            Some(id) => pane.selecting(&Press::Explore(ExplorePress::Row(SessionPress::Key(id)))),
+            None => pane,
+        });
+    }
 }
 
 /// Explore is drawn by [`crate::Addresses::draw_explore`], not as a page, and offers no aid of
@@ -192,15 +237,19 @@ impl Addresses {
         let place = key.and_then(|fp| keys.position(fp));
         let Some(place) = place else {
             items.push(Item::Para(Text::of(s.explore_load_a_key)));
-            return ExploreModel { items };
+            return ExploreModel::new(items, None);
         };
+        let chosen = sess
+            .key_ids()
+            .into_iter()
+            .find(|id| sess.key(*id).is_some_and(|k| Some(k.fingerprint) == key));
         let of = account_of(e, view);
         match e.tab() {
             Tab::Path => path_page(&mut items, s, state, view, place, coin, of.as_ref()),
             Tab::Addresses => addresses_page(&mut items, s, state, of.as_ref()),
             Tab::Find => find_page(&mut items, s, state, view, of.as_ref()),
         }
-        ExploreModel { items }
+        ExploreModel::new(items, chosen)
     }
 }
 
@@ -248,23 +297,6 @@ fn path_page<'s>(
     of: Option<&AccountOf>,
 ) {
     let e = state.explore();
-    let keys = view.session.keys();
-    if keys.len() > 1 {
-        let chosen = e.key_of(keys);
-        items.push(Item::Buttons(
-            keys.all()
-                .enumerate()
-                .map(|(i, k)| Btn {
-                    label: Text::fill(
-                        "{} {}",
-                        &[k.label.trim(), &faraday_text::text!("{}", k.fingerprint)],
-                    ),
-                    press: ExplorePress::Key(i as u8),
-                    chosen: Some(k.fingerprint) == chosen,
-                })
-                .collect(),
-        ));
-    }
     let (typed, edit) = if e.edited() {
         window(e.path_field())
     } else {

@@ -678,7 +678,7 @@ composite is the one place the hand-over is written, and its test is one routing
   band, stripe and outlined tags, the stick box, the vault box under its solid band), the places
   in as many columns as a wide window holds with a place's boxes side by side, **+ stick** and
   **+ place** dashed, a chip's glyph (fingerprint, passphrase, lock) and its warning, link
-  (a vault kept at more than one place) and lock (a chip placed in a vault) marks, the plan's three checks and warnings under the board, and in the narrow
+  (a vault kept at more than one place) and lock (a chip placed in a vault) marks, the plan's three checks and warnings under the board, on a wide window the list at the right of the places in the pane the step-flow template gives a full-width step (`pane_beside_work`, `Ui::set_pane_beside`), and in the narrow
   column the list behind **Add**. Its rules and
   refusals are `main`'s: the zones' `takes`, the last form of a chip staying on, the places' limit of
   one a key, the empty sticks, the vault (its x, its Take off, its keeps-a-copy-of-the-plan checkbox)
