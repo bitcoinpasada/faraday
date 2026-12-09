@@ -216,8 +216,10 @@ impl Kind {
 /// Whether a scan for `ask` takes `kind` into its flow, and so hands it on rather than showing
 /// the read card (`main`'s `scan_read::asked`, `docs/SCANNING.md` §4.3). A lookup.
 ///
-/// Home's Scan and a copy check take every kind (`Any`, `Text`); a file or address scan takes
-/// every kind that is no secret; a PSBT scan
+/// Home's Scan, a text scan and a backup copy's check take every kind (`Any`, `Text`,
+/// `CheckCopy`): a copy check compares whatever it reads and never loads it, and Back up's
+/// comparison names what is not a SeedQR. A file or address scan takes every kind that is no
+/// secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
 /// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
 /// what a seed form routes (`Kind::route`), and Add a key's own Scan Electrum's seed words too;
@@ -255,6 +257,9 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // `entry_code_scanned`, `gpg_paperkey_scanned`).
         ScanFor::Entries => matches!(kind, Kind::Totp | Kind::Entries),
         ScanFor::Paperkey => true,
+        // A backup copy's check compares whatever it reads and never loads it: every read goes
+        // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
+        ScanFor::CheckCopy => true,
     }
 }
 
