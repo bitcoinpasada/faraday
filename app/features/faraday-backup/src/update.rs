@@ -209,6 +209,14 @@ impl StepFlow for BackUp {
                     }
                     return Ok(self.kef_forward(cx));
                 }
+                // Check my copy, and a passphrase's Compare, are a copy item's Continue (and
+                // Enter) until it is done.
+                if let Some(of) = self.open_copy()
+                    && !self.rows().get(n).is_some_and(|r| r.done)
+                {
+                    self.copy_forward(of, cx);
+                    return Ok(FlowFx::<BackUp>::none());
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -229,6 +237,11 @@ impl StepFlow for BackUp {
                 Some(Item::KefCode(_)) if self.kef().working() => Onward::Hidden,
                 Some(Item::KefCode(_)) if self.kef_onward() != Some(KefOnward::Item) => {
                     Onward::of(self.kef_refusal(view))
+                }
+                Some(item) if self.copy_onward(item) => Onward::Ready,
+                // The words are compared as the last is typed: the check has no Continue.
+                Some(Item::Copy(i)) if self.copy().check(crate::copy::Of::Words(i)).is_some() => {
+                    Onward::Hidden
                 }
                 Some(item) => Onward::of(self.next_refusal(item)),
                 None => Onward::Hidden,
@@ -392,7 +405,22 @@ impl StepFlow for BackUp {
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
             | Own::PartChecked { .. }
-            | Own::Kef(_) => None,
+            | Own::Kef(_)
+            | Own::CopyShow
+            | Own::CopySeedQr
+            | Own::Revealed(_)
+            | Own::CodeScanned(_)
+            | Own::CopyKey(_)
+            | Own::CopyPick(_)
+            | Own::CopyAt(_)
+            | Own::CopyPass(_)
+            | Own::CopyClear
+            | Own::CopyCompact(_)
+            | Own::CopyBlock(_)
+            | Own::CopyRows(_)
+            | Own::CopyScan
+            | Own::CopyKeepWords
+            | Own::CopyWhich(_) => None,
         }
     }
 
@@ -516,10 +544,14 @@ impl BackUp {
                 self.remark();
                 FlowFx::<BackUp>::none()
             }
+            // Every form of the seed's copy matched: its words typed back and its SeedQR scanned.
             Own::Copied { seed } => {
                 let marks = self.marks_mut();
-                if !marks.copied.contains(&seed) {
-                    marks.copied.push(seed);
+                if !marks.typed.contains(&seed) {
+                    marks.typed.push(seed);
+                }
+                if !marks.scanned.contains(&seed) {
+                    marks.scanned.push(seed);
                 }
                 self.remark();
                 FlowFx::<BackUp>::none()
@@ -557,6 +589,17 @@ impl BackUp {
             // or a codex32 string.
             Own::StringScanned(text) if self.open_kef().is_some() => {
                 self.kef_own(crate::KefMsg::Scanned(text), cx)
+            }
+            Own::StringScanned(text) if self.open_copy().is_some() => {
+                self.copy_scanned(text.as_str().as_bytes(), cx);
+                FlowFx::<BackUp>::none()
+            }
+            // A code that is no text (a Compact SeedQR's entropy) is the open copy item's alone.
+            Own::CodeScanned(code) => {
+                if self.open_copy().is_some() {
+                    self.copy_scanned(code.expose(), cx);
+                }
+                FlowFx::<BackUp>::none()
             }
             Own::StringScanned(text) => {
                 self.c32_scanned(&text);
@@ -597,6 +640,81 @@ impl BackUp {
                 self.c32_cleared(gate);
                 FlowFx::<BackUp>::none()
             }
+            // The device check's answer to the reveal part's own ask: the copy item's seed,
+            // passphrase or SeedQR opens only on it.
+            Own::Revealed(answer) => {
+                let open = self.open_copy();
+                let place = open.and_then(|of| self.copy_place(of, &cx.view));
+                let seedqr = open.is_some_and(|of| self.copy_seedqr(of, &cx.view));
+                self.copy_mut().revealed(answer, open, place, seedqr, cx);
+                FlowFx::<BackUp>::none()
+            }
+            // The seed, passphrase or SeedQR shows only once the device check has answered the
+            // press's own ask.
+            Own::CopyShow => self.copy_show(self.open_copy().map(crate::copy::Shows::Text)),
+            Own::CopySeedQr => self.copy_show(match self.open_copy() {
+                Some(crate::copy::Of::Words(i))
+                    if self.copy_seedqr(crate::copy::Of::Words(i), &cx.view) =>
+                {
+                    Some(crate::copy::Shows::SeedQr(i))
+                }
+                _ => None,
+            }),
+            Own::CopyKey(key) => {
+                self.copy_key(key, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyPick(n) => {
+                self.copy_grid(faraday_word_grid::Msg::Pick(n), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyAt(to) => {
+                self.copy_grid(faraday_word_grid::Msg::Place(to), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyPass(press) => {
+                if let Some(of) = self.open_copy()
+                    && let Some(check) = self.copy_mut().check_mut(of)
+                {
+                    check.pass_press(press, cx);
+                }
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyClear => {
+                self.copy_mut().clear(false);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyCompact(compact) => {
+                let place = self
+                    .open_copy()
+                    .and_then(|of| self.copy_place(of, &cx.view));
+                self.copy_mut().set_compact(compact, place, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyBlock(b) => {
+                self.copy_mut().mark(b);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyRows(r) => {
+                self.copy_mut().mark_rows(r);
+                FlowFx::<BackUp>::none()
+            }
+            // Only a seed copied as a SeedQR has a drawn copy to scan.
+            Own::CopyScan => {
+                if self.copy_scan_offered(&cx.view) {
+                    FlowFx::<BackUp>::none().out(Out::Scan(ScanFor::CheckCopy))
+                } else {
+                    FlowFx::<BackUp>::none()
+                }
+            }
+            Own::CopyKeepWords => {
+                self.copy_keep_words(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyWhich(p) => {
+                self.copy_which(p);
+                FlowFx::<BackUp>::none()
+            }
             Own::SetK(d) => self.set_action(SetAction::K(d)),
             Own::SetN(d) => self.set_action(SetAction::N(d)),
             Own::SetMake => {
@@ -628,6 +746,14 @@ impl BackUp {
                     FlowFx::<BackUp>::none()
                 }
             }
+        }
+    }
+
+    /// Show (or Hide) `k` of the open copy item: an ask of the device check, or nothing.
+    fn copy_show(&mut self, k: Option<crate::copy::Shows>) -> FlowFx<BackUp> {
+        match k.and_then(|k| self.copy_mut().press_show(k)) {
+            Some(gate) => FlowFx::<BackUp>::none().out(Out::Reveal(gate)),
+            None => FlowFx::<BackUp>::none(),
         }
     }
 
