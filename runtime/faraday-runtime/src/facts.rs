@@ -327,8 +327,9 @@ impl<R: Root> Runtime<R> {
             return;
         };
         // The hits the last frame drew, where a held device's press is placed.
-        let hits = self.frame.last().map_or(&[][..], |out| out.hits.as_slice());
-        let tops = tops.with_hits(hits);
+        let last = self.frame.last();
+        let hits = last.map_or(&[][..], |out| out.hits.as_slice());
+        let tops = tops.with_hits(hits, last.map_or(0, |out| out.top_layer()));
         if let Some(addr) = self.root.fact(&tops, stream) {
             self.queue.push(Item::Msg(addr));
         }

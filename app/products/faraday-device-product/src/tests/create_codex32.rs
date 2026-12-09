@@ -39,10 +39,8 @@ fn offers_new_key(run: &mut Run) -> bool {
     has(run, &new_key())
 }
 
-/// Scrolls to `press` as a person does on the cards: the wheel over the page, then at the
-/// window's right edge. The worksheet is a view of its own that scrolls within itself, and the
-/// runtime gives the wheel over it to that view even once the view is at its end, so the page
-/// under it moves only with the wheel beside the worksheet.
+/// Scrolls to `press` as a person does on the cards: the wheel over the middle of the window,
+/// over the worksheet, a view of its own that passes the wheel on at its ends.
 fn wheel_beside(run: &mut Run, size: (u16, u16, u16), press: &Press) {
     run.scroll_to(press);
     for _ in 0..60 {
@@ -51,7 +49,7 @@ fn wheel_beside(run: &mut Run, size: (u16, u16, u16), press: &Press) {
         }
         run.input(Input::Wheel {
             at: faraday_port::values::Point {
-                x: i32::from(size.0) - 20,
+                x: i32::from(size.0) / 2,
                 y: i32::from(size.1) / 2,
             },
             dx: 0,
@@ -170,32 +168,30 @@ fn the_codex32_cards_opened_for_a_wallet_make_bip93s_second_vector() {
 /// Owner: app
 #[test]
 fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
-    // The wide window alone: on the Pi's panel the cards stop scrolling once no control of
-    // theirs is on screen (the runtime takes the top layer from the controls drawn, so over the
-    // dice sheet's tracks the wheel and the finger go to the page under the cards), and the pad
-    // under the sheet is never reached (the spec's codex-shares Open line).
-    let mut run = on_the_way(SIZES[0], "cash", 0);
-    // Two of three: the data of two shares, 26 characters each. Each character: the five dice
-    // rolled twice, every pair unequal, so none is struck.
-    for _ in 0..52 {
-        for face in [1, 2, 1, 2, 1, 2, 1, 2, 1, 2] {
-            run.touch(&sheet(S::Face(face)));
+    for size in SIZES {
+        let mut run = on_the_way(size, "cash", 0);
+        // Two of three: the data of two shares, 26 characters each. Each character: the five dice
+        // rolled twice, every pair unequal, so none is struck.
+        for _ in 0..52 {
+            for face in [1, 2, 1, 2, 1, 2, 1, 2, 1, 2] {
+                run.touch(&sheet(S::Face(face)));
+            }
         }
+        run.rest();
+        locked_in(&mut run, &[None, None, None]);
+        assert!(
+            has(&run, &sheet(S::Next)),
+            "the Made card's Done: {:?}",
+            run.texts()
+        );
+        tap(&mut run, &sheet(S::Next));
+        assert!(!has(&run, &sheet(S::Next)), "the codex32 cards are down");
+        assert!(
+            shows(&run, "codex32 cash · 2 of 3"),
+            "Check names the set: {:?}",
+            run.texts()
+        );
     }
-    run.rest();
-    locked_in(&mut run, &[None, None, None]);
-    assert!(
-        has(&run, &sheet(S::Next)),
-        "the Made card's Done: {:?}",
-        run.texts()
-    );
-    tap(&mut run, &sheet(S::Next));
-    assert!(!has(&run, &sheet(S::Next)), "the codex32 cards are down");
-    assert!(
-        shows(&run, "codex32 cash · 2 of 3"),
-        "Check names the set: {:?}",
-        run.texts()
-    );
 }
 
 /// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.

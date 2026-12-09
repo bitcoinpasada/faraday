@@ -2075,6 +2075,33 @@ fn a_held_press_is_placed_on_the_control_as_drawn_never_its_grown_target() {
     assert_eq!(pressed, vec![Some(Press(false)), None]);
 }
 
+/// Invariant: A held device's press and a finger's tap over a sheet none of whose controls is on screen land on nothing: the page's control under the sheet is not pressed.
+/// Regression: The top layer is taken from the controls drawn alone, so a sheet with no control on screen reads as the page and a press on it reaches the page's control under it.
+/// Owner: runtime
+#[test]
+fn a_press_over_a_sheet_with_no_control_on_screen_reaches_nothing_under_it() {
+    use port::event::TouchPhase::{Down, Up};
+    let mut runtime = drawing(draw_sheet_without_a_control);
+    at(&mut runtime, 1_000);
+    let rect = runtime.hits()[0].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    PRESSED.with(|p| p.borrow_mut().clear());
+    runtime.event(Event::Devices(port::event::DevicesFact::Tapped {
+        id: port::devices::InputId(1),
+        at: on,
+    }));
+    assert_eq!(PRESSED.with(|p| p.borrow_mut().split_off(0)), vec![None]);
+    take_log();
+    touch(&mut runtime, on, Down);
+    at(&mut runtime, 1_050);
+    touch(&mut runtime, on, Up);
+    at(&mut runtime, 1_100);
+    assert_eq!(presses(), 0, "the finger lands on the sheet");
+}
+
 /// Invariant: A hold sends its press once when it is held to its end, sends nothing when the contact lifts before, and sends nothing more when it lifts after.
 /// Regression: A hold that sends on lift fires when let go early; one sent at its end and again at the lift fires twice.
 /// Owner: runtime
