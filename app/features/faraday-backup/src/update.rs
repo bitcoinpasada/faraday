@@ -215,7 +215,7 @@ impl StepFlow for BackUp {
                     && !self.rows().get(n).is_some_and(|r| r.done)
                 {
                     self.copy_forward(of, cx);
-                    return Ok(FlowFx::<BackUp>::none());
+                    return Ok(self.dating_fx(cx));
                 }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
@@ -289,7 +289,8 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
-        let fx = self.own_step(m, cx);
+        // A copy matched and known by its place is dated in the plan's notes.
+        let fx = self.own_step(m, cx).and(self.dating_fx(cx));
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed.
         if self.begun()
@@ -405,6 +406,7 @@ impl StepFlow for BackUp {
             | Own::Copied { .. }
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
+            | Own::Dated(_)
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
@@ -414,6 +416,7 @@ impl StepFlow for BackUp {
             | Own::CopyKey(_)
             | Own::CopyPick(_)
             | Own::CopyAt(_)
+            | Own::CopyField
             | Own::CopyPass(_)
             | Own::CopyClear
             | Own::CopyCompact(_)
@@ -421,7 +424,8 @@ impl StepFlow for BackUp {
             | Own::CopyRows(_)
             | Own::CopyScan
             | Own::CopyKeepWords
-            | Own::CopyWhich(_) => None,
+            | Own::CopyWhich(_)
+            | Own::ShowDescriptor => None,
         }
     }
 
@@ -535,7 +539,11 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             // An answer with no backup begun (one that ended) has nothing to mark.
-            Own::Shown | Own::Copied { .. } | Own::Phrased { .. } | Own::PartChecked { .. }
+            Own::Shown
+            | Own::ShowDescriptor
+            | Own::Copied { .. }
+            | Own::Phrased { .. }
+            | Own::PartChecked { .. }
                 if !self.begun() =>
             {
                 FlowFx::<BackUp>::none()
@@ -544,6 +552,18 @@ impl BackUp {
                 self.marks_mut().shown = true;
                 self.remark();
                 FlowFx::<BackUp>::none()
+            }
+            // The wallet's code on its sheet, which the watch-only software reads: the item is
+            // done once it is shown (`main`'s `QrWallet`).
+            Own::ShowDescriptor => {
+                let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
+                    return FlowFx::<BackUp>::none();
+                };
+                let text = wallet.policy.to_descriptor_checksummed();
+                let code = Out::Code(faraday_kernel::CodeOf::Descriptor(wallet.id), text);
+                self.marks_mut().shown = true;
+                self.remark();
+                FlowFx::<BackUp>::none().out(code)
             }
             // Every form of the seed's copy matched: its words typed back and its SeedQR scanned.
             Own::Copied { seed } => {
@@ -673,6 +693,8 @@ impl BackUp {
                 self.copy_grid(faraday_word_grid::Msg::Place(to), cx);
                 FlowFx::<BackUp>::none()
             }
+            // The grid is focused by its own caret; the press has nothing more to do.
+            Own::CopyField => FlowFx::<BackUp>::none(),
             Own::CopyPass(press) => {
                 if let Some(of) = self.open_copy()
                     && let Some(check) = self.copy_mut().check_mut(of)
@@ -716,6 +738,11 @@ impl BackUp {
                 self.copy_which(p);
                 FlowFx::<BackUp>::none()
             }
+            // No vault open keeps the plan: the date is not kept, and nothing is said (`main`).
+            Own::Dated(Ok(()) | Err(faraday_kernel::vaults::PlanRefusal::NoVault)) => {
+                FlowFx::<BackUp>::none()
+            }
+            Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
             Own::SetK(d) => self.set_action(SetAction::K(d)),
             Own::SetN(d) => self.set_action(SetAction::N(d)),
             Own::SetMake => {
@@ -817,6 +844,31 @@ impl BackUp {
         }));
         FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::PlanSaved(done))
+        })
+    }
+
+    /// The copy just matched, known by its place, dated in the notes of the plan each open vault
+    /// keeps for the wallet (`main`'s `dated_add`): what the Backups list reads as when that copy
+    /// was last checked. Today is the person's local day, empty while the clock is not checked
+    /// (the backups list's dating). A vault that keeps no plan for the wallet takes no note.
+    pub(crate) fn dating_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes};
+        let Some((p, what)) = self.copy_mut().take_dated() else {
+            return FlowFx::<BackUp>::none();
+        };
+        let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
+            return FlowFx::<BackUp>::none();
+        };
+        let change = PlanChange::Notes(Box::new(PlanNotes {
+            policy: wallet.policy.clone(),
+            edit: NoteEdit::Check {
+                things: vec![(faraday_plan::At::Place(p), what)],
+                date: crate::copy::today(&cx.view.clock, cx.view.settings.zone_min),
+            },
+            plan: None,
+        }));
+        FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::Dated(done))
         })
     }
 

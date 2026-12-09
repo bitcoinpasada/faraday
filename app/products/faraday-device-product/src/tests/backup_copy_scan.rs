@@ -20,13 +20,15 @@ use crate::{App, AppPress, DeviceApp, Msg, Page, Press};
 
 /// "bacon" twenty-four times, the first test seed, as a Compact SeedQR: its 256 bits of entropy,
 /// worked out from the BIP-39 word list outside Faraday. No UTF-8.
-const BACON_COMPACT: &str = "1142284508a1142284508a1142284508a1142284508a1142284508a114228450";
+pub(super) const BACON_COMPACT: &str =
+    "1142284508a1142284508a1142284508a1142284508a1142284508a114228450";
 
 /// "zebra" twenty-four times, as a Compact SeedQR: another seed's.
-const ZEBRA_COMPACT: &str = "ff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7";
+pub(super) const ZEBRA_COMPACT: &str =
+    "ff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7";
 
 /// The bytes of a hex string.
-fn hex(s: &str) -> Vec<u8> {
+pub(super) fn hex(s: &str) -> Vec<u8> {
     (0..s.len())
         .step_by(2)
         .map(|k| u8::from_str_radix(&s[k..k + 2], 16).expect("hex"))
@@ -35,11 +37,16 @@ fn hex(s: &str) -> Vec<u8> {
 
 /// The device with a camera listed, the first test seed loaded and the Spending wallet made of
 /// it.
-fn view() -> TestView {
+pub(super) fn view() -> TestView {
+    view_of("Spending")
+}
+
+/// As [`view`], the wallet the testkit's kit `name` makes.
+pub(super) fn view_of(name: &str) -> TestView {
     let [seed, ..] = faraday_testkit::test_seeds();
     let kit = faraday_testkit::kits()
         .into_iter()
-        .find(|k| k.name == "Spending")
+        .find(|k| k.name == name)
         .expect("the kit's wallet");
     TestView::device_on(Network::Testnet)
         .with_key(seed)
@@ -50,17 +57,30 @@ fn view() -> TestView {
         }])
 }
 
-/// Sends `msg` through the app and everything it sends itself, as the runtime does.
-fn send(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) {
+/// Sends `msg` through the app and everything it sends itself, as the runtime does; a plan the
+/// app hands the vault owner is answered as a vault that keeps it answers.
+pub(super) fn send(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) {
     let mut waiting = vec![msg];
     while let Some(msg) = waiting.pop() {
-        let fx = route::<App>(state, msg, cx);
-        waiting.extend(seen(fx).thens);
+        let fx = seen(route::<App>(state, msg, cx));
+        waiting.extend(fx.thens);
+        for change in fx.changes {
+            let (any, reply) = faraday_app_test::changed(change);
+            if let faraday_kernel::shared::AnyChange::Vaults(
+                faraday_kernel::vaults::Change::Plan(_),
+            ) = any
+            {
+                let done = faraday_kernel::shared::Done::Vaults(
+                    faraday_kernel::vaults::Done::Plan(Ok(())),
+                );
+                waiting.push(reply(done).0);
+            }
+        }
     }
 }
 
 /// The app's screen as drawn: its lines of text and its presses.
-fn drawn(state: &DeviceApp, cx: &Ctx<'_>) -> (Vec<String>, Vec<Press>) {
+pub(super) fn drawn(state: &DeviceApp, cx: &Ctx<'_>) -> (Vec<String>, Vec<Press>) {
     let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), cx);
     faraday_app_test::with_show(|show| {
         let screen = crate::present::screen(state, &settings, None, &cx.view, show)
@@ -73,22 +93,22 @@ fn drawn(state: &DeviceApp, cx: &Ctx<'_>) -> (Vec<String>, Vec<Press>) {
 }
 
 /// A press of Back up's flow, as the container draws it.
-fn back_up(p: FlowPress<faraday_backup::Step, faraday_backup::Press>) -> Press {
+pub(super) fn back_up(p: FlowPress<faraday_backup::Step, faraday_backup::Press>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Backup(p),
     )))
 }
 
-fn own(p: faraday_backup::Press) -> Press {
+pub(super) fn own(p: faraday_backup::Press) -> Press {
     back_up(FlowPress::Own(p))
 }
 
-fn board(p: BoardPress) -> Press {
+pub(super) fn board(p: BoardPress) -> Press {
     own(faraday_backup::Press::Board(Box::new(p)))
 }
 
 /// Presses `press`, which the screen must draw.
-fn press(state: &mut DeviceApp, cx: &Ctx<'_>, press: Press) {
+pub(super) fn press(state: &mut DeviceApp, cx: &Ctx<'_>, press: Press) {
     let (_, hits) = drawn(state, cx);
     assert!(hits.contains(&press), "the screen draws {}", press.kind());
     let Press::App(p) = press else {
@@ -107,6 +127,17 @@ fn wallets(p: faraday_wallets::Press) -> Press {
 /// Back up), its seed's first paper copy made a SeedQR as well, the checklist made and walked by
 /// its presses to the copy item.
 fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
+    at_the_copy_with(
+        cx,
+        &[
+            BoardPress::Customize,
+            BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1),
+        ],
+    )
+}
+
+/// As [`at_the_copy`], the board's `plan` pressed on the plan before the checklist is made.
+pub(super) fn at_the_copy_with(cx: &Ctx<'_>, plan: &[BoardPress]) -> DeviceApp {
     let mut state = <App as Feature>::start(&mut Carried::empty(), cx).0;
     let wallet = WalletId::minted(0);
     // Wallets by its destination where the navigation draws one, else by Home's place.
@@ -127,8 +158,26 @@ fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
             wallet,
             act: faraday_wallets::Act::BackUp,
         }),
-        board(BoardPress::Customize),
-        board(BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1)),
+    ] {
+        press(&mut state, cx, p);
+    }
+    for p in plan {
+        let (_, hits) = drawn(&state, cx);
+        let on_board: Vec<BoardPress> = hits
+            .iter()
+            .filter_map(|h| match h {
+                Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                    faraday_wallets_area::Press::Backup(FlowPress::Own(
+                        faraday_backup::Press::Board(b),
+                    )),
+                ))) => Some(**b),
+                _ => None,
+            })
+            .collect();
+        assert!(on_board.contains(p), "the board draws {p:?}: {on_board:?}");
+        press(&mut state, cx, board(*p));
+    }
+    for p in [
         super::back_up_continue(),
         own(faraday_backup::Press::Open(Item::Templates)),
         super::back_up_continue(),
@@ -139,7 +188,7 @@ fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
 }
 
 /// Presses Scan my copy, and the camera reads `code` in the stream it named.
-fn scan_reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: Vec<u8>) {
+pub(super) fn scan_reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: Vec<u8>) {
     press(state, cx, own(faraday_backup::Press::CopyScan));
     let scan = |m| Msg::Device(faraday_device::Msg::Scan(m));
     let stream = AskId {

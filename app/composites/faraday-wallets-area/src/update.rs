@@ -808,6 +808,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
+        B::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 
