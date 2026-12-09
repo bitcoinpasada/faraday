@@ -263,6 +263,7 @@ extent; a motion left from another screen or sheet is stopped.
   `v ← v · e^(−dt/τ)`, τ = 325 ms (Android's and iOS's "normal" feel
   sit between 300 and 500 ms), and stops below 0.02 px/ms. A coast
   is cancelled by any new touch, pan or wheel.
+- **Nested regions**: a wheel, a key or a finger goes to the innermost region under it that can still move that way (the distance still to glide counted), else to the one outside it, so a region at its end passes the wheel outward. Only the top layer's regions take any; the top layer is the highest layer of any control or region drawn.
 - **Wheel**: each `Wheel` adds to a remaining distance; each tick moves
   `remaining · (1 − e^(−dt/τ))`, τ = 45 ms, so a notch settles in about
   140 ms, and notches that arrive while it glides add up and speed it.

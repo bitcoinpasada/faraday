@@ -405,6 +405,7 @@ impl Note {
 }
 
 /// What an update may ask of the view (04 §8.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewOrder {
     /// Bring the anchor's place into view, gliding unless Reduce motion.
     Reveal(faraday_port::values::Anchor),

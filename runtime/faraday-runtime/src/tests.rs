@@ -2396,6 +2396,111 @@ fn a_pull_past_the_end_springs_back() {
     assert_eq!(region_state(&runtime), (0.0, 0.0), "back at its end");
 }
 
+const INNER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+    scope: "test",
+    n: 5,
+};
+const OVER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+    scope: "test",
+    n: 6,
+};
+
+/// Where the region `id` of the page stands, units.
+fn offset_of(runtime: &Runtime<Device>, id: faraday_atoms::Anchor) -> f32 {
+    runtime
+        .motion
+        .offset_of(&faraday_atoms::ComponentId(PAGE, id))
+}
+
+/// A page region with a control under it, and a sheet over both whose own region draws no
+/// control at all (the dice sheet's tracks on the small panel).
+fn draw_sheet_without_a_control(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
+        |ui| {
+            ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+            600.0_f32
+        },
+    );
+    ui.backdrop(SHEET);
+    ui.add_sheet(SHEET);
+    ui.layer += 1;
+    ui.region(
+        faraday_atoms::region::Region::new(OVER, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
+        |_| 600.0_f32,
+    );
+}
+
+/// The wheel turned over (50, 50), `dy` pixels, and the clock let run until the glide ends.
+fn wheel_over(runtime: &mut Runtime<Device>, now_ms: &mut u64, dy: i16) {
+    wheel(runtime, dy);
+    for _ in 0..40 {
+        *now_ms += 16;
+        at(runtime, *now_ms);
+    }
+}
+
+/// Invariant: A sheet over the page takes the wheel wherever its controls are: with none of them on screen it still scrolls its own region, and the page under it does not move.
+/// Regression: The top layer is worked out from the controls drawn alone, so a sheet none of whose controls is on screen reads as the page and the wheel scrolls the page under it.
+/// Owner: runtime
+#[test]
+fn a_sheet_with_no_control_on_screen_takes_the_wheel() {
+    let mut runtime = drawing(draw_sheet_without_a_control);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    assert!(offset_of(&runtime, OVER) > 0.0, "the sheet scrolls");
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page does not");
+}
+
+/// A page region holding a smaller one, both with room to scroll.
+fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 400)),
+        |ui| {
+            ui.region(
+                faraday_atoms::region::Region::new(
+                    INNER,
+                    faraday_draw::geom::Rect::new(20, 20, 160, 160),
+                ),
+                |_| 120.0_f32,
+            );
+            800.0_f32
+        },
+    );
+}
+
+/// Invariant: The wheel over a region inside another goes to the inner one while it can still move that way, and to the one outside it once the inner is at its end; turned back, it goes to the inner one again.
+/// Regression: The wheel goes to the innermost region with any room even at its end, so a worksheet with its own scroll area keeps the page from moving.
+/// Owner: runtime
+#[test]
+fn the_wheel_passes_outward_at_a_regions_end() {
+    let mut runtime = drawing(draw_nested_regions);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    let first = offset_of(&runtime, INNER);
+    assert!(first > 0.0, "the inner region scrolls first");
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the outer one stays");
+    for _ in 0..4 {
+        wheel_over(&mut runtime, &mut now_ms, 48);
+    }
+    assert_eq!(offset_of(&runtime, INNER), 120.0, "the inner at its end");
+    assert!(
+        offset_of(&runtime, REGION) > 0.0,
+        "the outer takes the rest"
+    );
+    let outer = offset_of(&runtime, REGION);
+    wheel_over(&mut runtime, &mut now_ms, -48);
+    assert!(
+        offset_of(&runtime, INNER) < 120.0,
+        "turned back, the inner moves"
+    );
+    assert_eq!(offset_of(&runtime, REGION), outer, "and the outer holds");
+}
+
 fn draw_shown(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let shown = ui.shown_fraction(SHEET, 400, [0.0, 0.0, 1.0, 1.0]);

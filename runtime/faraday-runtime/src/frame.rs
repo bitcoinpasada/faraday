@@ -1368,11 +1368,11 @@ impl<R: Root> Painted<R> {
         let Some(out) = self.out.as_ref() else {
             return;
         };
-        let top = out.hits.iter().map(|hit| hit.layer).max();
+        let top = out.top_layer();
         let on_top = out
             .hits
             .iter()
-            .any(|hit| Some(hit.layer) == top && hit.press == *down);
+            .any(|hit| hit.layer == top && hit.press == *down);
         if !self.hold_sent && on_top && out.held.contains(down) {
             if self.hold_full {
                 self.hold_sent = true;
@@ -1402,7 +1402,7 @@ impl<R: Root> Painted<R> {
     /// drawn wins (04 §7.1).
     fn hit_at(&self, at: Point) -> Option<R::Press> {
         let out = self.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max()?;
+        let top = out.top_layer();
         out.hits
             .iter()
             .rev()
@@ -1560,6 +1560,7 @@ impl<R: Root> Runtime<R> {
         let laid = self.draw(true);
         self.osk_follow();
         self.bring_follow();
+        self.carry_views();
         // A hold held to its end sends its press as any press is sent (V24's mark included).
         let held = self.frame.hold_ready.take();
         if laid.is_empty() && held.is_none() {
@@ -1577,6 +1578,7 @@ impl<R: Root> Runtime<R> {
             self.draw(false);
             self.osk_follow();
             self.bring_follow();
+            self.carry_views();
         }
     }
 
@@ -1631,6 +1633,90 @@ impl<R: Root> Runtime<R> {
                 let by = rect.y - view.y;
                 if by != 0 {
                     self.glide(id, by as f32 / f, room as f32 / f);
+                }
+            }
+        }
+    }
+
+    /// `ViewOrder::Top` and `ViewOrder::Reveal` (04 §8.2): each order whose anchor the last frame
+    /// drew moves the motion store. `Top` puts the region named at its top at once. `Reveal`
+    /// glides the region the anchor's place is in (the innermost of the highest layer) until the
+    /// place is at the view's top, or as far as the region goes, at once under Reduce motion. The
+    /// next frame draws it moved. Where the same region has both, `Top` goes first and `Reveal`
+    /// is worked from where the frame drew the place, so a guide opens at its section from the
+    /// top. An order whose anchor the frame did not draw waits, one of the same anchor replaced
+    /// by the later.
+    fn carry_views(&mut self) {
+        if self.frame.orders.is_empty() {
+            return;
+        }
+        let Some(out) = self.frame.out.as_ref() else {
+            return;
+        };
+        let f = self.scale().max(0.1);
+        let now_ms = self.clock.now_ms;
+        // Each move: the region, how far it scrolls (units) and where it goes (units), none for
+        // the top.
+        let mut moves: Vec<(ComponentId, f32, Option<f32>)> = Vec::new();
+        let mut kept: Vec<ViewOrder> = Vec::new();
+        for order in std::mem::take(&mut self.frame.orders) {
+            let found = match order {
+                ViewOrder::Top(anchor) => out
+                    .regions
+                    .iter()
+                    .find(|r| r.id == anchor)
+                    .map(|r| (r, None)),
+                ViewOrder::Reveal(anchor) => out
+                    .anchors
+                    .iter()
+                    .find(|(a, _)| *a == anchor)
+                    .and_then(|(_, rect)| {
+                        let top = out.regions.iter().map(|r| r.layer).max()?;
+                        let holds = |r: &&faraday_atoms::Scrolled| {
+                            let offset = self.motion.offset_of(&ComponentId(out.page, r.id)) * f;
+                            let from = r.view.y - offset.round() as i32;
+                            rect.x >= r.view.x
+                                && rect.x < r.view.right()
+                                && rect.y >= from
+                                && rect.y < from + r.extent.h
+                        };
+                        let region = (0..=top).rev().find_map(|layer| {
+                            out.regions.iter().filter(|r| r.layer == layer).find(holds)
+                        })?;
+                        let offset = self.motion.offset_of(&ComponentId(out.page, region.id));
+                        let to = offset + (rect.y - region.view.y) as f32 / f;
+                        Some((region, Some(to)))
+                    }),
+                ViewOrder::Focus(_) => {
+                    kept.push(order);
+                    continue;
+                }
+            };
+            match found {
+                Some((r, to)) => {
+                    let max = (r.extent.h - r.view.h).max(0) as f32 / f;
+                    moves.push((ComponentId(out.page, r.id), max, to));
+                }
+                None => {
+                    kept.retain(|k| *k != order);
+                    kept.push(order);
+                }
+            }
+        }
+        self.frame.orders = kept;
+        for (id, max, to) in moves {
+            self.sync_motion();
+            match to {
+                None => {
+                    if self.motion.top_region(id, max, now_ms) {
+                        self.frame.want_motion();
+                    }
+                }
+                Some(to) => {
+                    let by = to.clamp(0.0, max) - self.motion.offset_of(&id);
+                    if by != 0.0 {
+                        self.glide(id, by, max);
+                    }
                 }
             }
         }
@@ -1971,7 +2057,7 @@ impl<R: Root> Runtime<R> {
                     return;
                 }
                 // A touch stops a coast where it is.
-                if let Some((id, _, _)) = self.region_at(at)
+                if let Some((id, _, _)) = self.region_at(at, 0.0)
                     && self.motion.stop_coast(id)
                 {
                     self.frame.touch_from = None;
@@ -2476,24 +2562,32 @@ impl<R: Root> Runtime<R> {
         units(&self.facts.facts.display, pct)
     }
 
-    /// The region of the top layer under `at`: its entry, how far it scrolls and how tall it is
-    /// seen, in units.
-    fn region_at(&self, at: Point) -> Option<(ComponentId, f32, f32)> {
+    /// The region of the top layer under `at` that takes a move toward `toward` (down is
+    /// positive, 0 for no direction): its entry, how far it scrolls and how tall it is seen, in
+    /// units. A region is reported once it is drawn, so one inside another comes first: the
+    /// innermost that can still move that way takes the wheel and the fingers, and one at its end
+    /// passes them to the region outside it. Where none can, the innermost that has somewhere to
+    /// go keeps them (it stretches), else the outermost.
+    fn region_at(&self, at: Point, toward: f32) -> Option<(ComponentId, f32, f32)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
-        // A region is reported once it is drawn, so one inside another comes first: the
-        // innermost that has somewhere to go takes the wheel and the fingers, else the outermost.
-        let region = out
-            .regions
-            .iter()
-            .find(|r| r.layer == top && r.view.contains(at.x, at.y) && r.extent.h > r.view.h)
-            .or_else(|| {
-                out.regions
-                    .iter()
-                    .rev()
-                    .find(|r| r.layer == top && r.view.contains(at.x, at.y))
-            })?;
+        let top = out.top_layer();
+        let here = || {
+            out.regions
+                .iter()
+                .filter(move |r| r.layer == top && r.view.contains(at.x, at.y))
+        };
+        let region = here()
+            .filter(|_| toward != 0.0)
+            .find(|r| {
+                let max = (r.extent.h - r.view.h).max(0) as f32 / f;
+                r.extent.h > r.view.h
+                    && self
+                        .motion
+                        .can_move(&ComponentId(out.page, r.id), toward, max)
+            })
+            .or_else(|| here().find(|r| r.extent.h > r.view.h))
+            .or_else(|| here().next_back())?;
         let max = (region.extent.h - region.view.h).max(0) as f32 / f;
         Some((
             ComponentId(out.page, region.id),
@@ -2508,7 +2602,7 @@ impl<R: Root> Runtime<R> {
     fn bar_strip_at(&self, at: Point) -> Option<(ComponentId, f32, faraday_draw::geom::Rect)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let strip = (faraday_atoms::BAR_GRAB * f).round() as i32;
         let region = out.regions.iter().find(|r| {
             r.layer == top
@@ -2577,7 +2671,7 @@ impl<R: Root> Runtime<R> {
     /// once under Reduce motion).
     fn scroll(&mut self, at: Point, dy: f32) {
         let f = self.scale().max(0.1);
-        let Some((id, max, _)) = self.region_at(at) else {
+        let Some((id, max, _)) = self.region_at(at, dy) else {
             return;
         };
         self.glide(id, dy / f, max);
@@ -2588,7 +2682,7 @@ impl<R: Root> Runtime<R> {
     fn across_at(&self, at: Point) -> Option<(ComponentId, f32)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let region = out
             .regions
             .iter()
@@ -2628,7 +2722,7 @@ impl<R: Root> Runtime<R> {
         let f = self.scale().max(0.1);
         let found = at.and_then(|at| self.across_at(at)).or_else(|| {
             let out = self.frame.out.as_ref()?;
-            let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+            let top = out.top_layer();
             let region = out
                 .regions
                 .iter()
@@ -2688,8 +2782,13 @@ impl<R: Root> Runtime<R> {
                 y: hit.rect.y + hit.rect.h / 2,
             })
         });
+        let toward = match key {
+            Key::Down | Key::PageDown | Key::End => 1.0,
+            Key::Up | Key::PageUp | Key::Home => -1.0,
+            _ => 0.0,
+        };
         let region = at
-            .and_then(|at| self.region_at(at))
+            .and_then(|at| self.region_at(at, toward))
             .or_else(|| self.top_region());
         let Some((id, max, view)) = region else {
             return false;
@@ -2732,7 +2831,7 @@ impl<R: Root> Runtime<R> {
     /// The last region the top layer drew, as `region_at` gives one.
     fn top_region(&self) -> Option<(ComponentId, f32, f32)> {
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let region = out
             .regions
             .iter()
@@ -2755,7 +2854,7 @@ impl<R: Root> Runtime<R> {
         let state = match self.frame.pan {
             Some(state) => state,
             None => {
-                let Some((id, max, view)) = self.region_at(at) else {
+                let Some((id, max, view)) = self.region_at(at, dy) else {
                     return;
                 };
                 PanState {

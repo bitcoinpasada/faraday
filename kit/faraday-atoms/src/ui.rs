@@ -762,6 +762,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.anchors.push((id, at));
     }
 
+    /// A place a later Reveal names, at `rect` as it stands in the page now: not cut by the
+    /// clip, so a place scrolled out of sight, above the screen as well as below it, keeps
+    /// where it stands and the runtime can work out how far to scroll.
+    pub fn anchor_at(&mut self, id: Anchor, rect: Rect) {
+        self.anchors.push((id, rect));
+    }
+
     /// Reports where the session pane stands in this frame, the box `(x, y, w, h)` in units, so
     /// that a change of page glides it between its two places (`motion::pane_glide`): a flow's
     /// pair (`flow`) or a menu page's pane. Only the pane container and the flow template call it.

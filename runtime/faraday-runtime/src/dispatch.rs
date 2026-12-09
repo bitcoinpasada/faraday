@@ -145,7 +145,7 @@ impl<R: Root> Runtime<R> {
                 // presses), never queued (04 §12.6.2).
                 Fx::Refused(note) => {
                     if let Some(out) = self.frame.out.as_ref() {
-                        let layer = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+                        let layer = out.top_layer();
                         if let Some(on) = crate::frame::shown_on(out, layer) {
                             self.notes.refuse(note, layer, on);
                             self.frame.want();

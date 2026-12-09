@@ -44,7 +44,7 @@ This is how the runtime draws a frame (spec 05 §2.5) and what it keeps between 
 - The last frame's `FrameOut`, the pointer (position, down, the focused press) and the focus
   order. No model or state holds any of them (V3).
 - A press is hit-tested against the last frame handed out, the one the person saw: the top layer
-  drawn takes presses and, of its hits, the last drawn wins. The press is sent when the contact
+  drawn (the highest layer of any control or scroll region) takes presses and, of its hits, the last drawn wins. The press is sent when the contact
   lifts on the hit it went down on, then passes `refuses` against the current state (R9).
 - Tab and Back-tab move the focus along `reach`; Enter presses the focused control; any other key
   is the root's `input`.

@@ -468,8 +468,15 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    in glides once for each ask's serial so the part's top is in view, then its first press in
    `reach` takes the keyboard focus once; a scroll the person makes ends it, and a serial is
    never taken twice (a lock forgets it). It differs from step 5: the bring is a template's ask
-   made by the frame it draws, and `Fx::View`'s `Reveal`, which is still unbuilt, is an owner's
-   effect waiting for its anchor.
+   made by the frame it draws, and `Fx::View`'s `Reveal` is an owner's effect waiting for its
+   anchor.
+   Built: `Reveal` and `Top` are carried out after the frame (`carry_views`). `Top` sets the
+   region's offset to 0 at once. `Reveal` finds the region the anchor's place is in (of the
+   highest layer, the innermost) and glides it until the place is at the view's top, or as far as
+   it goes; the place is the rectangle the anchor was drawn at, not cut by the clip (`Ui::anchor_at`),
+   so one scrolled out of sight above the screen is as good as one below it. Where the same region
+   has a `Top` before the `Reveal`, the glide starts from the top. An order for an anchor no frame
+   drew waits, and one made again for the same anchor replaces it.
 6. The laid facts are compared with the last one sent for each `Anchor` (V17); the fact of an
    anchor this frame did not draw is forgotten first, so a page drawn again reports afresh. Each
    that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a

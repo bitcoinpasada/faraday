@@ -401,8 +401,8 @@ fn on_the_pi_words_so_far_stand_behind_their_button() {
     }
 }
 
-/// Invariant: The info button after "Word being made" and the bar's ? on the dice step both open the Guide at "How dice make your words", at a wide display and on the Pi's panel.
-/// Regression: The dice step offers no way to the rules of how rolls make words, or the ? opens New key's page from its top.
+/// Invariant: The info button after "Word being made" and the bar's ? on the dice step both open the Guide scrolled to "How dice make your words", in view as it opens, at a wide display and on the Pi's panel.
+/// Regression: The dice step offers no way to the rules of how rolls make words, or the ? opens New key's page from its top (the view order to the section was never carried out).
 /// Owner: app
 #[test]
 fn the_strips_info_and_the_bars_guide_open_how_dice_make_your_words() {
@@ -446,7 +446,8 @@ fn the_strips_info_and_the_bars_guide_open_how_dice_make_your_words() {
                 run.touch_where(expand);
                 run.rest();
             }
-            // The guide is up, on New key's page: read down it to the dice's section.
+            // The guide is up, on New key's page, opened at the dice's section: it is in view
+            // without a turn of the wheel.
             let done = |p: &Press| {
                 matches!(
                     p,
@@ -459,25 +460,65 @@ fn the_strips_info_and_the_bars_guide_open_how_dice_make_your_words() {
                 run.draws_where(done),
                 "{size:?} info {info}: the guide is up"
             );
-            let mut seen = run.texts();
-            for _ in 0..120 {
-                if seen.iter().any(|t| t == SECTION) {
-                    break;
-                }
-                let (w, h) = (i32::from(size.0), i32::from(size.1));
-                run.input(Input::Wheel {
-                    at: run.over_the_page(w / 2, h / 2),
-                    dx: 0,
-                    dy: 20,
-                });
-                run.rest();
-                seen = run.texts();
-            }
+            let seen = run.texts();
             assert!(
                 seen.iter().any(|t| t == SECTION),
-                "{size:?} info {info}: the Guide's dice section: {seen:?}"
+                "{size:?} info {info}: the Guide opens at its dice section: {seen:?}"
             );
         }
+    }
+}
+
+/// Invariant: The Guide opened again from the dice step comes to "How dice make your words" in the same place as the first time, whether the last opening was read down past it or back up above it.
+/// Regression: The view orders to start the guide at its top and at a section were never carried out, so it came back where it was left; or a section above the screen was taken for the screen's top edge.
+/// Owner: app
+#[test]
+fn the_guide_opened_again_comes_back_to_its_dice_section() {
+    const SECTION: &str = "How dice make your words";
+    let guide = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Guide(
+                faraday_guide_sheet::Press::Open(_)
+            )))
+        )
+    };
+    let close = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Guide(
+                faraday_guide_sheet::Press::Close
+            )))
+        )
+    };
+    // The small panel: the guide is a sheet there, with no pane or strip to take the place.
+    let mut run = new_key_way(SIZES[1], Way::DiceWords);
+    run.typed("3");
+    run.rest();
+    let section = |run: &Run| faraday_app_test::ink_text_rect(run.runtime.seen().ink, SECTION);
+    let settle = |run: &mut Run| {
+        for _ in 0..4 {
+            run.rest();
+        }
+    };
+    run.touch_where(guide);
+    settle(&mut run);
+    let first = section(&run).expect("the section is in view");
+    for dy in [60_i16, -60] {
+        for _ in 0..16 {
+            run.input(Input::Wheel {
+                at: run.over_the_page(240, 320),
+                dx: 0,
+                dy,
+            });
+        }
+        settle(&mut run);
+        assert_ne!(section(&run), Some(first), "read away from the section");
+        run.touch_where(close);
+        run.rest();
+        run.touch_where(guide);
+        settle(&mut run);
+        assert_eq!(section(&run), Some(first), "opened again at its section");
     }
 }
 
