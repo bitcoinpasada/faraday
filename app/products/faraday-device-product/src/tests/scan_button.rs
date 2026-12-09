@@ -52,7 +52,10 @@ fn with_a_camera_listed_scan_is_drawn_and_opens_the_scan() {
 fn scan_follows_the_cameras_listed() {
     for (w, h, dpi) in WINDOWS {
         let mut run = Run::start_at(w, h, dpi);
-        assert!(!run.draws_where(|p| *p == open_scan()), "none yet at {w}x{h}");
+        assert!(
+            !run.draws_where(|p| *p == open_scan()),
+            "none yet at {w}x{h}"
+        );
         run.fixtures.camera(&["Camera"]);
         run.settle();
         assert!(run.draws_where(|p| *p == open_scan()), "listed at {w}x{h}");

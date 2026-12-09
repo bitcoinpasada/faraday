@@ -332,6 +332,7 @@ fn capture(
         SUSTAINED,
         |size, format, stats| {
             say(format!(
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 "camera after {} s: {}x{} {format}, dequeued {}, flagged {}, short {}",
                 SUSTAINED.as_secs(),
                 size.width,

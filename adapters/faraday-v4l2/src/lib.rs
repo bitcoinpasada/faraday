@@ -305,6 +305,7 @@ impl Camera {
         let caps = cap.node_caps();
         if caps & abi::CAP_VIDEO_CAPTURE == 0 || caps & abi::CAP_STREAMING == 0 {
             return Err(io::Error::other(format!(
+                // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                 "{} is not a streaming video capture device",
                 path.display()
             )));
@@ -313,6 +314,7 @@ impl Camera {
         let pix = negotiate(fd, want)?;
         let step = convert::luma_step(pix.pixelformat).ok_or_else(|| {
             io::Error::other(format!(
+                // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                 "{} offers no pixel format this shell can read",
                 path.display()
             ))
@@ -328,6 +330,7 @@ impl Camera {
         };
         if width == 0 || height == 0 || stride.saturating_mul(height) > MAX_FRAME_BYTES {
             return Err(io::Error::other(format!(
+                // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                 "{} reports an unusable frame size {width}x{height}",
                 path.display()
             )));
@@ -409,6 +412,7 @@ impl Camera {
         let index = buf.index as usize;
         let Some(mapped) = self.buffers.get(index) else {
             return Err(io::Error::other(format!(
+                // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                 "the driver returned buffer {index}, which it never mapped"
             )));
         };
@@ -484,6 +488,7 @@ impl Camera {
         ioctl(fd, abi::VIDIOC_REQBUFS, &raw mut req)?;
         if req.count < 2 {
             return Err(io::Error::other(format!(
+                // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                 "the driver granted {} capture buffers, which is too few",
                 req.count
             )));
@@ -499,6 +504,7 @@ impl Camera {
             let len = buf.length as usize;
             if len == 0 || len > MAX_FRAME_BYTES {
                 return Err(io::Error::other(format!(
+                    // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
                     "the driver reports a {len}-byte capture buffer"
                 )));
             }
@@ -781,6 +787,7 @@ fn negotiate_with(
     }
     let Some(format) = substitute else {
         return Err(refused.unwrap_or_else(|| {
+            // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
             io::Error::other("the camera offers none of YUYV, NV12, YU12 or GREY")
         }));
     };
@@ -789,6 +796,7 @@ fn negotiate_with(
         Ok(fmt)
     } else {
         Err(io::Error::other(
+            // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
             "the camera would not settle on a pixel format",
         ))
     }
