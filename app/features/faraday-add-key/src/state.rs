@@ -9,7 +9,7 @@ use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::slip39;
 use faraday_forms::Form;
-use faraday_kernel::{AtLock, Public, WalletId, Wiped, plain_at_lock};
+use faraday_kernel::{AtLock, Public, Waiting, WalletId, Wiped, plain_at_lock};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::xprv::{HexSeedRefusal, XprvFacts};
 use faraday_pass_field as pass;
@@ -130,6 +130,8 @@ pub(crate) enum Problem {
     Keys(KeysRefusal),
     /// The passphrase field refused the key just typed.
     Pass(pass::Refused),
+    /// Words pasted that are not a key's count: how many there were.
+    PastedCount(usize),
     /// Words on the Electrum form that are no Electrum seed Faraday reads: a pre-2.0 seed, a 2FA
     /// seed, or none (`docs/KEY-FORMS.md` §8.1).
     Electrum(faraday_bip::electrum::Error),
@@ -191,6 +193,12 @@ pub struct State {
     /// next key.
     #[lock(session)]
     pub(crate) refused: bool,
+    /// What Use a sample keeps: which sample comes next, and whether the field was typed in.
+    #[lock(session)]
+    pub(crate) sample: Sample,
+    /// The clipboard's answer to Paste words is waited for.
+    #[lock(public)]
+    pub(crate) paste: Waiting,
     /// A key is on its way to the session and its answer has not come.
     #[lock(session)]
     pub(crate) adding: bool,
@@ -225,6 +233,8 @@ impl State {
             already: false,
             problem: None,
             refused: false,
+            sample: Sample::default(),
+            paste: Waiting::default(),
             adding: false,
             as_given: false,
         }
@@ -347,7 +357,21 @@ impl State {
     }
 }
 
+/// What Use a sample keeps beside the field it fills (`docs/MODES.md` §6): public, and gone with
+/// the step's state, so a step left and opened again starts with the aid.
+#[derive(Default)]
+pub(crate) struct Sample {
+    /// The person typed in the words or parts field this visit: the aid is gone for it.
+    pub(crate) typed: bool,
+    /// Where the next press looks first among the words samples, for each word count chosen.
+    pub(crate) next_words: [u8; 5],
+    /// Where the next press looks first among the sets of a form of parts.
+    pub(crate) next_set: u8,
+    /// The sample whose parts are being collected: its place among the samples given.
+    pub(crate) begun: Option<u8>,
+}
+
 /// What a line on the xprv form says of itself (`faraday_keys::xprv::facts`).
 pub(crate) struct XprvRead(pub(crate) XprvFacts);
 
-plain_at_lock!(Problem, XprvRead);
+plain_at_lock!(Problem, XprvRead, Sample);

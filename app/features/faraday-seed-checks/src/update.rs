@@ -225,7 +225,9 @@ impl StepFlow for Flow {
             Own::OpenFile { .. } => None,
             // The passphrase fields take nothing with a stick in the way, and a passphrase typed
             // is not used.
-            Own::Press(Press::AddPass | Press::Pass(pass::Press::Box(_))) if stick => {
+            Own::Press(Press::AddPass | Press::UseFaraday | Press::Pass(pass::Press::Box(_)))
+                if stick =>
+            {
                 Some(Refusal::Stick(card))
             }
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
@@ -691,6 +693,12 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         Press::Pass(p) => {
             let _ = pass::update(&mut f.pass, pass::Msg::Press(p), cx);
             f.path_focus = false;
+        }
+        // The field owns it: only in Practice, and only into what is empty.
+        Press::UseFaraday => {
+            if f.adding {
+                let _ = pass::update(&mut f.pass, pass::Msg::UseFaraday, cx);
+            }
         }
         Press::UsePass => {
             if f.pass.waits() {

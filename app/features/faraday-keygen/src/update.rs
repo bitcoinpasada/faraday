@@ -78,12 +78,19 @@ impl KeyGen {
     /// Lock in: adds the key the words make, once the gate is met. The step moves on when the
     /// session answers.
     fn lock_in(&mut self, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
-        if faraday_key_making::lock_refusal(&self.making, &cx.view).is_some() || self.adding {
+        if StepFlow::refuses(self, &Own::Press(Press::Lock), &cx.view).is_some() || self.adding {
             return FlowFx::<KeyGen>::none();
         }
-        let Some(add) = faraday_key_making::add_key(&self.making) else {
+        // In Practice the sample stands in for the key made (MODES §7).
+        let handout = self.handout(&cx.view);
+        let add = match &handout {
+            Some(h) => Some(Self::handout_key(h)),
+            None => faraday_key_making::add_key(&self.making),
+        };
+        let Some(add) = add else {
             return FlowFx::<KeyGen>::none();
         };
+        self.handed = handout;
         self.adding = true;
         self.failed = None;
         FlowFx::<KeyGen>::none().change(add, false, |_, done| FlowMsg::Own(Own::Added(done)))
@@ -507,7 +514,21 @@ impl StepFlow for KeyGen {
                 (!self.starts().contains(&start)).then_some(Refusal::NotOffered)
             }
             Own::Press(Press::Lock) if self.at == Step::Key => {
-                faraday_key_making::lock_refusal(&self.making, view).map(Refusal::Lock)
+                match faraday_key_making::lock_refusal(&self.making, view) {
+                    // A sample stands in for the key made: the refusal is Practice's own only
+                    // where every sample of the length is loaded; the self-test and a stick
+                    // refuse as they do outside it.
+                    Some(LockRefusal::Practice) if self.handout(view).is_some() => {
+                        if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) {
+                            Some(Refusal::Lock(LockRefusal::SelfTest))
+                        } else if view.facts.stick_in() {
+                            Some(Refusal::Lock(LockRefusal::Stick))
+                        } else {
+                            None
+                        }
+                    }
+                    r => r.map(Refusal::Lock),
+                }
             }
             Own::Press(_)
             | Own::Making(_)

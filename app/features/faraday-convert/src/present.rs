@@ -7,6 +7,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldEdit, FieldModel, Look, Offered,
     OptionRow, QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
 };
+use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -1081,6 +1082,38 @@ impl Convert {
 
 impl ShowFlow for Convert {
     type Press = Press;
+
+    /// Practice's aids, handed to the host strip and never drawn in a card: **Use a sample** and
+    /// **Use faraday** on the aezeed's card, **Fill words** in Check my copy.
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if self.sample_offered(view) {
+            aids.offer(
+                Shown::plain(s.use_a_sample),
+                Shown::plain(s.samples_aid_short),
+                Offered::Yes(FlowPress::Own(Press::Sample)),
+            );
+        }
+        if self.at == Step::From && self.entry == Some(crate::Entry::Aezeed) {
+            let typing = view.facts.may_load_keys();
+            aids.pass_chip(
+                &self
+                    .pass
+                    .read(faraday_pass_field::Which::First, typing, view),
+                Offered::Yes(FlowPress::Own(Press::UseFaraday)),
+                show,
+            );
+        }
+        if self.at == Step::Result && self.fill_offered(view) {
+            aids.offer(
+                Shown::plain(s.fill_words),
+                Shown::plain(s.fill_words),
+                Offered::Yes(FlowPress::Own(Press::FillWords)),
+            );
+        }
+        aids
+    }
 
     /// The From step's pick: each held key with where it was loaded from, then what the flow
     /// holds apart from the keys (04 §12.6.10): the LND aezeed the session holds for it and the

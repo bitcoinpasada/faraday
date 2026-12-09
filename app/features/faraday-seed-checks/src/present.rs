@@ -9,6 +9,7 @@ use faraday_organisms::{
     RowModel, Shown, Style,
 };
 use faraday_pass_field as pass;
+use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -613,6 +614,22 @@ fn compare_blocks<'s>(
 
 impl ShowFlow for Flow {
     type Press = Press;
+
+    /// Practice's **Use faraday** while the passphrase pair is open and offers it (empty and
+    /// untouched this visit): handed to the host strip, never drawn in the card. The pair hands
+    /// one, which fills both.
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
+        let mut aids = Aids::new(view);
+        if self.begun && self.open_card() == step::PASSPHRASE && self.adding {
+            let typing = view.facts.may_load_keys();
+            aids.pass_chip(
+                &self.pass.read(pass::Which::First, typing, view),
+                Offered::Yes(FlowPress::Own(Press::UseFaraday)),
+                show,
+            );
+        }
+        aids
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();

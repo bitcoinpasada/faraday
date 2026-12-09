@@ -38,3 +38,42 @@ fn leaving_add_a_key_empties_the_words_typed_there() {
     assert!(before, "the words typed are drawn on the page");
     assert!(!after, "the words are gone when the page is shown again");
 }
+
+/// Whether a control of Add a key whose press `is` is drawn on the page.
+fn add_key_draws(run: &Run, is: impl Fn(&faraday_add_key::Press) -> bool) -> bool {
+    run.draws_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(
+                faraday_keys_area::Press::AddKey(a)
+            ))) if is(a)
+        )
+    })
+}
+
+/// Invariant: The device app offers none of Practice's aids on Add a key (Use a sample, Paste words, Use faraday), and a Ctrl+V on its words takes nothing from a clipboard: it has none.
+/// Regression: Practice's aids reached the device app, so a sample or a pasted seed could be put in a screen that handles real keys.
+/// Owner: app
+#[test]
+fn the_device_offers_no_sample_and_takes_no_paste_on_add_a_key() {
+    let mut run = typed_on_add_key("");
+    run.fixtures.clipboard(
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+    );
+    run.input(Input::Key(Key::Paste));
+    run.rest();
+    for aid in [
+        faraday_add_key::Press::Sample,
+        faraday_add_key::Press::Paste,
+        faraday_add_key::Press::UseFaraday,
+    ] {
+        assert!(
+            !add_key_draws(&run, |a| *a == aid),
+            "the device draws an aid of Practice's"
+        );
+    }
+    assert!(
+        !run.texts().iter().any(|t| t.contains("abandon")),
+        "Ctrl+V put words in the grid of the device"
+    );
+}

@@ -929,6 +929,16 @@ impl Convert {
                 return forgot;
             }
             Press::Read => return self.read(),
+            Press::Sample => self.use_sample(cx),
+            Press::UseFaraday => {
+                // The field owns it: only in Practice, and only into what is empty.
+                let _ = faraday_pass_field::update(
+                    &mut self.pass,
+                    faraday_pass_field::Msg::UseFaraday,
+                    cx,
+                );
+            }
+            Press::FillWords => self.fill_words(cx),
             Press::UseShare => return self.use_share(),
             // Each becomes its box's own message (`Own::from`).
             Press::Words(_)
@@ -1310,6 +1320,11 @@ impl StepFlow for Convert {
                     .then_some(Refusal::NotOffered),
                 Press::UseShare => (self.entry != Some(crate::Entry::Set) || self.share.is_empty())
                     .then_some(Refusal::NotOffered),
+                Press::Sample => (!self.sample_offered(view)).then_some(Refusal::NotOffered),
+                Press::UseFaraday => (self.entry != Some(crate::Entry::Aezeed)
+                    || !view.mode.practice)
+                    .then_some(Refusal::NotOffered),
+                Press::FillWords => (!self.fill_offered(view)).then_some(Refusal::NotOffered),
                 Press::Words(_)
                 | Press::Pass(_)
                 | Press::Share(_)

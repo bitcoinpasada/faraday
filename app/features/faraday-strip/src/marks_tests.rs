@@ -15,6 +15,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     public: &[],
     nodes: &[],
     signer: None,
+    texts: &[],
 };
 
 fn stick(folder: &str) -> StickInfo {

@@ -2192,7 +2192,13 @@ impl Modes {
 /// `faraday-samples`; the device gives none).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct PracticeSamples { pub handouts: &'static [Handout], pub public: &'static [[u8; 4]],
-                             pub nodes: &'static [[u8; 33]] }
+                             pub nodes: &'static [[u8; 33]], pub signer: Option<&'static SignerSamples>,
+                             pub texts: &'static [SampleText] }   // each sample key as typed, for Use a sample
+/// One sample key's typed text: its form's code (`SAMPLE_AEZEED` for a cipher seed), its parts and
+/// its two fingerprints. `PracticeSamples::next_text` gives the next one not held.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct SampleText { pub form: u8, pub parts: &'static [&'static str],
+                        pub plain: Option<[u8; 4]>, pub with_passphrase: Option<[u8; 4]> }
 /// One sample New key hands out.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Handout { pub name: &'static str, pub words: u8, pub plain: [u8; 4],

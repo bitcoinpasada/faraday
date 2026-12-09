@@ -377,6 +377,73 @@ pub struct PracticeSamples {
     /// The PSBTs Check a signer's scanners offer, where the product gives them
     /// (`docs/MODES.md` §5.3).
     pub signer: Option<&'static SignerSamples>,
+    /// The text of each sample key as a person types it, for Use a sample on the steps that take a
+    /// key (`docs/MODES.md` §6): public data the product gives from its samples; empty where it
+    /// has none.
+    pub texts: &'static [SampleText],
+}
+
+/// The form code of a sample that is an LND cipher seed, which is no form of Add a key.
+pub const SAMPLE_AEZEED: u8 = u8::MAX;
+
+/// One sample key's typed text (`docs/MODES.md` §6): what a press of Use a sample puts into the
+/// step that takes the key, as if typed.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct SampleText {
+    /// The form it is typed on: a code of the forms registry, or [`SAMPLE_AEZEED`].
+    pub form: u8,
+    /// What is typed, one text per part: the phrase, the shares, the codex32 strings, the Seed XOR
+    /// parts' words, the hex master seed, the cipher seed's words.
+    pub parts: &'static [&'static str],
+    /// The master fingerprint with no passphrase; none for a cipher seed.
+    pub plain: Option<[u8; 4]>,
+    /// The master fingerprint with the passphrase `faraday`, for a form that takes one.
+    pub with_passphrase: Option<[u8; 4]>,
+}
+
+impl SampleText {
+    /// How many words the first part has: a words sample's count.
+    #[must_use]
+    pub fn words(&self) -> usize {
+        self.parts
+            .first()
+            .map_or(0, |p| p.split_whitespace().count())
+    }
+
+    /// Whether the session holds this key, with the passphrase or without it.
+    #[must_use]
+    pub fn held(&self, keys: &faraday_keys::Keys) -> bool {
+        [self.plain, self.with_passphrase]
+            .into_iter()
+            .flatten()
+            .any(|fp| keys.position_of(fp).is_some())
+    }
+}
+
+impl PracticeSamples {
+    /// The sample out of those `of` takes that a press gives: the first not held from `cursor` on,
+    /// wrapping; the one at `cursor` when all are held. With the cursor to leave afterwards. A
+    /// lookup against the keys held, never a derivation (MODES §6, Cost).
+    #[must_use]
+    pub fn next_text(
+        &self,
+        keys: &faraday_keys::Keys,
+        cursor: u8,
+        of: impl Fn(&SampleText) -> bool,
+    ) -> Option<(&'static SampleText, u8)> {
+        let found: Vec<&'static SampleText> = self.texts.iter().filter(|t| of(t)).collect();
+        let n = found.len();
+        if n == 0 {
+            return None;
+        }
+        let start = usize::from(cursor) % n;
+        let at = (0..n)
+            .map(|k| (start + k) % n)
+            .find(|&i| !found[i].held(keys))
+            .unwrap_or(start);
+        let next = u8::try_from((at + 1) % n).unwrap_or(0);
+        Some((found[at], next))
+    }
 }
 
 /// Check a signer's sample pairs in Practice (`docs/MODES.md` §5.3): each scanner hands over

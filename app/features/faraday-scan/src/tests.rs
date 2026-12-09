@@ -498,6 +498,7 @@ fn check_a_signers_scanners_offer_practices_sample_pairs() {
         public: &[],
         nodes: &[],
         signer: Some(&SIGNER),
+        texts: &[],
     };
     let practice = TestView::demo().with_selftest_passed().with_samples(&SET);
     let device = TestView::device().with_selftest_passed();
