@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** `costs-lint`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the counts of what `costs-lint`, `lint-secrets` and `lint-strings` still find, held in `tools/costs-lint.json`, `tools/lint-secrets.json` and `tools/strings-unused.counts`, falling to none as the code is changed. The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions

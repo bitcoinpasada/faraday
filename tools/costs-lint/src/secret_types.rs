@@ -53,6 +53,7 @@ const NAMED: &[&str] = &[
 /// - handwriting order.rs `Item`: a word box and the line number read beside it
 /// - vault-contents msg.rs `Secret`: which secret of a record an eye is on, a tag that holds no byte
 /// - codec pieces.rs `Key`: one key of a wallet piece, a fingerprint, a derivation and an extended public key
+/// - starter-home checks.rs `Item`: one line of the Starter's checklist (Make a stick, Start, Secure Boot on)
 const NAMED_OK: &[(&str, &str)] = &[
     ("core/faraday-bip/src/slip132.rs", "Key"),
     ("kit/faraday-draw/src/fonts.rs", "Key"),
@@ -65,6 +66,7 @@ const NAMED_OK: &[(&str, &str)] = &[
     ("core/faraday-handwriting/src/order.rs", "Item"),
     ("app/owners/faraday-vault-contents/src/msg.rs", "Secret"),
     ("core/faraday-codec/src/pieces.rs", "Key"),
+    ("app/features/faraday-starter-home/src/checks.rs", "Item"),
 ];
 
 /// The types that keep a derive: file, type, the derives it excepts
@@ -192,6 +194,12 @@ const KEPT: &[(&str, &str, &str, &str)] = &[
         "LightningPress",
         "Clone,PartialEq",
         "holds Press-kind tags and Typed, one key in flight whose own derives are Clone, Copy and PartialEq and whose Debug shows nothing; the words and passphrase are held by the text and pass fields",
+    ),
+    (
+        "app/features/faraday-convert/src/msg.rs",
+        "Press",
+        "Clone,PartialEq",
+        "holds Typed, one key in flight whose own derives are Clone, Copy and PartialEq and whose Debug shows nothing; the aezeed's words, passphrase and the share are held by the text and pass fields",
     ),
     (
         "core/faraday-vault/src/qr.rs",
