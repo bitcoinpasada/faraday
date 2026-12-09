@@ -1,4 +1,5 @@
 use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_organisms::viewfinder::{Picture, Seen};
 use faraday_organisms::{Offered, Shown, Style};
 use faraday_port::values::Medium;
 use faraday_present::aids::Aids;
@@ -180,6 +181,26 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
     }
 }
 
+/// The newest frame, lent to the viewfinder.
+fn picture(state: &State) -> Option<Picture<'_>> {
+    state.frame.as_ref().map(|f| Picture {
+        width: f.width,
+        height: f.height,
+        luma: f.luma.expose().as_slice(),
+        chroma: f.chroma.as_ref().map(|c| c.expose().as_slice()),
+    })
+}
+
+/// The code the scanner saw in the last few frames, where it was in the frame it scanned.
+fn outline(state: &State) -> Option<Seen> {
+    state.seen.map(|s| Seen {
+        width: s.width,
+        height: s.height,
+        corners: s.corners,
+        read: s.read,
+    })
+}
+
 impl Present for Scan {
     type Model<'s> = Model<'s>;
 
@@ -222,6 +243,8 @@ impl Present for Scan {
                     title: title(ask),
                     state: Text::new(),
                     parts: None,
+                    picture: None,
+                    seen: None,
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: label(kind, &EN),
@@ -243,16 +266,21 @@ impl Present for Scan {
                 }))
             }
             None => {
-                // The line inside the picture: what the scan last said, else what the camera
-                // is doing, or that there is none.
+                // The line inside the picture: what the scan last said, else why the camera gives
+                // none, else that it has sent nothing for `NO_PICTURE_MS`, else what it is doing.
                 let line = match read.note() {
                     Some(note) => crate::note(note, &EN),
-                    None if state.no_camera => Text::of(EN.event_no_camera),
-                    None if state.stream.is_none() => Text::of(EN.scan_starting_the_camera),
-                    None => Text::of(EN.scan_hold_the_code),
+                    None => match state.failed {
+                        Some(why) => crate::words::camera_failed(why, &EN),
+                        None if state.silent => Text::of(EN.scan_no_picture),
+                        None if state.frame.is_none() => Text::of(EN.scan_starting_the_camera),
+                        None => Text::of(EN.scan_hold_the_code),
+                    },
                 };
                 Model::Scan(Box::new(Sheet {
                     title: title(ask),
+                    picture: picture(state),
+                    seen: outline(state),
                     state: line,
                     parts: read.parts_read(),
                     card: None,

@@ -33,6 +33,7 @@ mod tests_names;
 #[cfg(test)]
 mod tests_plan;
 mod update;
+mod vault;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;

@@ -8,6 +8,7 @@
 )]
 
 mod add_file;
+mod backup_save;
 #[cfg(test)]
 mod codes_tests;
 #[cfg(test)]

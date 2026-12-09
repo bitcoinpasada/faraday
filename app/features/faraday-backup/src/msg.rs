@@ -62,6 +62,10 @@ pub enum Own {
     },
     /// The vault owner's answer to the plan Make the checklist put in the open vaults.
     PlanSaved(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// Add a passphrase, under the plan's passphrase line.
+    AddPassphrase,
+    /// The vault owner's answer to a vault item's Save into.
+    VaultSaved(Result<(), faraday_kernel::vaults::BackupRefused>),
     /// The vault owner's answer to dating a copy matched in the plan's notes.
     Dated(Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on the board.
@@ -270,6 +274,9 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// Add a passphrase to this key: Create opens on its Keys card with the key in its slot and
+    /// the passphrase's fields open.
+    AddPassphrase(faraday_bip::keys::Fingerprint),
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
@@ -285,6 +292,8 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// Change the plan.
     ChangePlan,
+    /// Add a passphrase to the single key: Create opens on its slot.
+    AddPassphrase,
     /// Open the row of this item.
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
@@ -393,6 +402,7 @@ impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::ChangePlan => Own::ChangePlan,
+            Press::AddPassphrase => Own::AddPassphrase,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
             Press::Rename(p) => Own::Rename(p),
