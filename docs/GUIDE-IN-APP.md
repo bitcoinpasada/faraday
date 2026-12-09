@@ -1,7 +1,7 @@
 # The guide: one guide, in the app, opened where the person is
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Not built: the guide beside the menu pane where it keeps 560 dp (1776 dp with the sidebar) and as a side sheet over it below that, in place of the supporting pane from 1600 dp and the strip below it (F350, §4.2), and Home's fourth button, Tips, opening the guide at `docs/guide/tips.md`, which no place of `guide_key` reaches yet. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The guide replaces Learn. Wherever the person is (a flow and its
 step, a screen and its part), the guide button opens the guide at the
@@ -228,7 +228,7 @@ contents), and on every step of a flow.
 | Compact (480 × 640, a narrow window, a 7-inch panel in portrait) | On the top app bar, by the same rule. |
 | The stick at 1024 × 600 and other expanded windows; medium | On the top app bar; **Guide** in the rail under the divider, in Learn's place. |
 | Large (Faraday Demo's 1280 × 800) | On the top app bar; **Guide** on the expanded rail, in Learn's place. |
-| Extra-large (1600 dp and over) | On the bar and the expanded rail; it opens the supporting pane (§4.2). |
+| Where the menu pane keeps 560 dp beside the guide (1776 dp with the sidebar) | On the bar and the expanded rail; it opens the supporting pane (§4.2). |
 
 The rail's and the menu's **Guide** opens the guide exactly as the bar's
 button does, at the place's section: it is no destination of its
@@ -240,14 +240,21 @@ The button opens the section of the step that is open. Nothing here moves the st
 
 The guide's sheet and pane (DESIGN §4.12, Explainer; LAYOUT §6):
 
-- **Below extra-large, a sheet** over the page, as a sheet is
+- **Where the pair does not stand** (one column: a compact window and the Pi's
+  panel, and a rail window under 1112 dp), a sheet over the page, as a sheet is
   (the window's width less its margins on a compact window and the Pi's
   panel; the reading column, about 70 characters, from medium up). Its
   tabs (where there are any) stand at its head, no heading; at its foot
   **Done**.
-- **On extra-large, the supporting pane** at the right, 400 dp, beside
-  the page, laid out in the room left of it; its header row holds
+- **Where the pair stands and the menu pane keeps at least 560 dp beside the guide**
+  (1776 dp of window with the sidebar and the 480 dp session pane, one rule in place of the
+  thresholds of 1536, 1600 and 1920 dp), the supporting pane at the right, 400 dp,
+  beside the menu pane, whose right edge and centred column move left by its width and the gap
+  as it comes (the session pane stays; F350, LAYOUT §6); its header row holds
   the close button, no heading.
+- **Where the pair stands and the menu pane would keep less**, a side sheet over
+  the right of the menu pane, 400 dp, sliding in from the window's right edge as
+  Material's side sheet does, with the same header and close button.
 - **What it shows.** The place's page, its title in Title L pinned under
   the tabs (it stays on screen wherever the page is scrolled, the text
   scrolling under it, and the page does not draw it again at its top), its
@@ -272,7 +279,7 @@ The guide's sheet and pane (DESIGN §4.12, Explainer; LAYOUT §6):
   back button) closes the guide (F77: the screen under it keeps its state, and Back
   over the screen reopens the sheet). On a page opened from the
   contents, Back returns to the contents, then to the place's page.
-- **Staying open.** The pane stays open across pages and flows until it
+- **Staying open.** The pane and the side sheet stay open across pages and flows until it
   is closed; it has no pin (LAYOUT §6).
 - **Nothing on it is acted on** but scrolling, Contents, the pages it
   lists, the tabs and closing it. It never starts or changes

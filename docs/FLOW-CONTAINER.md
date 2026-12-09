@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -175,7 +175,7 @@ out and the new one fades in, at the same place; where the card is raised (F331)
 card stays and its content fades out to the card's own fill and in from it. As in Material's own
 fade through, the whole fade runs on Material's full emphasized curve
 (`faraday_tokens::motion::EASE_EMPHASIZED`), the outgoing part taking the first 35% of the eased
-progress (about 48 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (Medium 2),
+progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, half the Speed setting's time (300 ms by default, F350 point 9),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
 choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as
@@ -186,13 +186,12 @@ page keeps one picture of the card's place in the frame before (the step's ancho
 wide template clips to the card; the compact one names the page area), shows it fading out to
 the surface for the fade out, then fades the live card in from the surface. Reduce motion shows the new card at once.
 
-- **A secret on screen.** A card that shows or takes a secret fades like any other. Here `next`
-  decided differently from `main` on purpose (F337, 04 §8.3 rule V19): what the card shows of a
-  secret leaves the step's state at the press, by the runner's `hide` (what was typed stays, §2), and the fade out reads the one kept
-  copy of the last frame, in a wiping buffer, emptied when the fade out ends or is cut short
-  (another change, a lock, a hide, the page left). The incoming card towards a secret card is drawn
-  live and no copy of it is kept. `main`'s live drawing of the outgoing card from state, which held
-  the secret about 48 ms past the press, is not carried. A press that closes a sheet and moves the
+- **A secret on screen.** A card that shows or takes a secret fades like any other (F350 point 13, 04 §8.3 rule V19,
+  replacing F337's 48 ms fade out): what the card shows of a
+  secret leaves the step's state at the press, by the runner's `hide` (what was typed stays, §2), and the fade reads the one kept
+  copy of the last frame, in a wiping buffer, emptied when the fade ends or is cut short
+  (another change, a lock, a hide, the page left); a step's fade takes its whole time. The incoming card towards a secret card is drawn
+  live and no copy of it is kept. `main`'s live drawing of the outgoing card from state is not carried. A press that closes a sheet and moves the
   step together (the hold on a wallet's confirmation sheet, which makes the wallet and opens Check)
   fades the same way.
 - No step card grows open and nothing glides to the open card: only the current step is drawn, at
@@ -203,28 +202,26 @@ the surface for the fade out, then fades the live card in from the surface. Redu
 
 ## 4. Your choices
 
-**Wide layout** (the expanded rail: a large or extra-large window that is not low). A step whose
-card is a column stands as a pair, one card: Your choices at the LEFT, `LIST_PANE` (360 dp), one
-`SPACER` gap, and the step card at its right, up to `COLUMN_MAX`, the pair centred in the room
-beside the navigation (`panes::pair`, `docs/HUB-LAYOUT.md`). The page is the surface; the pair is
+**Wide layout** (the pair stands: the window holds the session pane and a menu pane of at least `FLOW_CARD_MIN`, `docs/LAYOUT.md` §2). A step whose
+card is a column stands as a pair, one card: Your choices at the LEFT at exactly the session pane's place and
+width (`SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600 dp of window), and the step at exactly the menu pane's place,
+both from the first line under the top bar to `MARGIN_WIDE` above the window's foot (F350, `docs/HUB-LAYOUT.md`). The step's column is the
+`COLUMN_MAX` column, centred in the menu pane, so a step stands where the menu's content stood. The page is the surface; the pair is
 one card (F331, everything raised rests at one level and in a flow the flow's card alone
 is raised): `SHAPE_L`, filled surface-container-low, at level 3 (`ELEVATION_FAB`), with a thin
 outline (`OutlineVariant`) at High contrast only, a padding outside the pair's left and right edges
 and foot and a padding above the content, which starts half a padding lower than a flat page's,
-ending a padding above the window's foot where the pair is taller, so the pane and the step scroll
-inside it (`panes::card`, `panes::pair_card`, `panes::limits`, `panes::level`). Entering a flow,
-in the movement in which the two panes become one card, that card rises and everything else that
-had a height (the sidebar, the search, the pills, This session) drops to none; leaving puts it
+so the pane and the step scroll inside it (`panes::card`, `panes::pair_card`, `panes::limits`).
+Entering a flow, in the fade in which the two panes become one card (the panes stand still), that card rises and everything else that
+had a height (the sidebar, the search, This session) drops to none; leaving puts it
 back; with Motion Off both are at once (F331 point 2). A flow with one column and no pair, on a
 window with a rail, raises its one column the same way. The step scrolls in the card's flat part, a
 corner's radius inside its top and foot. The card is drawn to the foot measured in the same frame:
 here `next` decided differently from `main`'s card drawn to where it ended last and drawn again
-(04 §12.4, `pair_card`). In the pair a divider at the middle of the gap, inset at top and bottom by
-the card's padding, is the only line between the two, and runs to where the taller side ends
-(`panes::divider`): a pair ends level, tops and bottoms in line, in the Centred look the pane
-never stretched to the window's foot; in Full height and Fill the window the pair runs to
-`MARGIN_WIDE` above the window's foot, and in Fill the window the card takes the room right of the
-pane (F341, `docs/HUB-LAYOUT.md` §3). Where the pair does not fit, the pane stands at the right as Make a new vault's does
+(04 §12.4, `pair_card`). In the pair a divider centred in the gap the two panes had, inset at top and bottom by
+the card's padding, is the only line between the two, and runs the card's height
+(`panes::divider`); content stands `FLOW_DIVIDER_CLEAR` (24 dp) clear of it on each side, so the step's content starts at least 24 dp to its right. A pane
+never narrows in a flow. Where the pair does not fit, the pane stands at the right as Make a new vault's does
 (`panes::pane_at_right`, and for the wide content that stands at the navigation's edge,
 `panes::at_edge`, which gives the card the work width between;
 `panes::side_panel_w`: 31% of the page area, 240 to 320 dp), with the same divider at the middle of
@@ -324,18 +321,14 @@ folded into the ⋮ as a row where the bar has no room); only the small panel ke
 *Not built on next:* the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
-the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). Your choices
-then stays at its place and the card ends left of the pane's room where that leaves `FLOW_CARD_MIN`
-(not at all when it already fits), else the pair moves left only as far as the pane needs, and returns to
-its own place when the pane closes (`panes::pair_by` with the guide). The pane has the pair card's
-top and foot. The pair slides between the two places as the pane comes or goes, at the Speed
-setting and Motion style of a change of page (the pane container's glide, `Motion::Glide`). To make
-room, the card's column narrows from 720 to `FLOW_CARD_MIN` (560 dp) first and then Your choices
-from 360 to `CHOICES_PANE_MIN` (240 dp), each only as far as the room needs. Below that room Guide is
-the sheet. The rectangle the fade treats as the card is the step card alone, not the pair. The
+the menu pane keeps at least `FLOW_CARD_MIN` with it (`panes::holds_guide`; with the sidebar and the 480 dp session pane, 1776 dp of window). Your choices
+and the session pane's place then stay, the menu pane's right edge ends a `SPACER` left of the pane's room and the step's column, centred in what is left, moves half as far as the edge
+(`panes::place_by` with the guide). The pane has the pair card's
+top and foot. The edge moves as the pane comes or goes, over the Speed
+setting's time (`docs/MOTION.md` §3.5). Where the menu pane would keep less, the ? opens Guide as the side sheet over its right. The rectangle the fade treats as the card is the step card alone, not the pair. The
 full-width steps and the steps whose card stands at the navigation's edge (wide content) have their
-own pane or none, and Guide is the sheet there. *Not built on next:* `flow::wide` places the pair
-with `panes::pair`, never beside Guide's pane, and nothing glides.
+own pane or none, and Guide is the side sheet there. *Not built on next:* `flow::wide` places the pair
+with `panes::pair`, never beside Guide's pane, and nothing slides.
 
 **The two sizes named:**
 
@@ -360,9 +353,8 @@ next:* the scanner in the pane; Check an address's Scan opens the scanner sheet.
   left side holds the window without scrolling, the worksheet's view taking the height left.
 - **The backup board** (Back up's plan, a wallet's backup flow).
 
-On these the step answers `Width::Full`: Your choices' pane is hidden and the step takes the whole
-room beside the navigation; the bar's Your choices button stands, as on a narrow window, and opens
-the sheet. The card's head keeps its place. Leaving the step brings the pane back with the fade.
+On these the step answers `Width::Full`: the card is the joined card of every flow, spanning the session pane's and the menu pane's area, so its outer edges never move at any desktop size (F350 point 11); Your choices fades out into the bar's Your choices button, which stands as on a narrow window and opens
+the sheet, and the step takes the card's whole width. The navigation does not change for these steps (the sidebar does not fold to the rail). The card's head keeps its place. Leaving the step brings the pane back with the fade.
 The backup board's list stays in its own supporting pane at the right of the step (the template
 gives the step's content the pane's width, `pane_beside_work`, and the board's list stands in it on
 the wide layout; where none is given it stands under the places); Your choices

@@ -765,7 +765,7 @@ pub enum Motion {
 pub enum Turn { Page, Step }
 ```
 
-Built: the session pane's place is not kept under a page's anchor: the pane container and the step-flow template report it each frame under `motion::PANE_MENU` or `PANE_FLOW` (`Ui::session_pane_at`, an entry of `FrameOut::anchors`), the same on every page, so a change of page reads the old frame's place and the new one's (`motion::pane_glide`) and the runtime glides the pane between them (§8.3); a pane's glide within a page stays a `Motion::Glide` under the page. The store also keeps, per component anchor, a list of part heights under a key of the width,
+Built: the session pane's place is not kept under a page's anchor: the pane container and the step-flow template report it each frame under `motion::PANE_MENU` or `PANE_FLOW` (`Ui::session_pane_at`, an entry of `FrameOut::anchors`), the same on every page (F350: the pane never moves between pages, so no glide reads it; `motion::pane_glide` is built and goes); a pane's glide within a page stays a `Motion::Glide` under the page. The store also keeps, per component anchor, a list of part heights under a key of the width,
 the text size, the scale and the parts (`Ui::keep_heights`, `Ui::kept_heights`); the How blocks
 write each part's measured height there while drawing and the next frame under the same key
 passes over a part out of view without measuring it (V15's channel, not feature state). A wheel or a finger over a region writes its offset and `bar_shown_ms` from the frame's
@@ -848,13 +848,14 @@ before; a step's fade through blends a kept copy of the card's place (`main`'s `
 P13).
 
 - **Rule V19.** The runtime keeps one copy of a frame whose `FrameOut::secret` is set, and only
-  one: the source of a step's fade through (`Turn::Step`) away from a card that shows a secret
-  (F337). That copy is read only while the fade out runs (`STEP_FADE_OUT_MS`, about 48 ms of the 300 ms `STEP_FADE_MS`, which the
-  Motion speed setting does not scale), and is emptied when the fade out ends, when it is cut
-  short (another change, a lock, a hide, the page left), whichever comes first. A step's fade
-  through towards a card that shows a secret runs too (F337 point 3): its incoming card is drawn
-  live, and no copy of it is kept. Every other kept copy of such a frame is refused: no page
-  turn's source, no frost under a sheet, no moved-frame reuse. Held by the
+  one: the source of a fade through, a step's (`Turn::Step`) or a change of page's, away from a card or page that shows a secret
+  (F337, replaced by F350 point 13: a frame kept to fade over a secret is no concern, a secret being
+  wiped at the lock). That copy is read while the fade runs (the whole of its time: `STEP_MS`, half the
+  Motion speed setting's, for a step, the Speed's for a page), and is emptied when the fade ends, when it is cut
+  short (another change, a lock, a hide, the page left), whichever comes first. A fade
+  towards a card that shows a secret runs too: its incoming card is drawn
+  live, and no copy of it is kept. Every other kept copy of such a frame is refused: no frost under a sheet,
+  no moved-frame reuse. Held by the
   runtime, which reads the flag before keeping a copy, by §11, which sets it, and by the runtime
   test of 07 §8 (V19). On `main` the fade from such a card was drawn live from state (F318 point 7
   and F296 point 2); on `next` the step's state is dropped at the press (03 A29's `hide`), so the
@@ -959,7 +960,7 @@ note when the person moved away.
 ## 11. Secrets on the screen
 
 A kit model's text says whether it is a secret, so that a frame that shows one is known and no
-copy of it is kept but a step fade's source (V19). 01 §6.5 names the type.
+copy of it is kept but a fade's source (V19). 01 §6.5 names the type.
 
 ```rust
 /// In the kit's atoms: every text a kit model holds. Its variants are private.
@@ -1017,8 +1018,8 @@ no text of a planted secret is drawn and no kept image of a frame that showed on
   turn's and a step fade's source frames, and a moved frame's reused rows. The motion store holds
   no pixels (K9). The runtime gives them read-only beside the last frame, each with the `secret`
   flag of the frame it was copied from, in wiping buffers (02 P13), so the check reads them with
-  no hook in the kit (01 R4, 07 TS15). By V19 only a step fade's source may have the flag set,
-  and none is left at the frame after its fade out, a lock, a hide or a page left; the check holds
+  no hook in the kit (01 R4, 07 TS15). By V19 only a fade's source may have the flag set,
+  and none is left at the frame after its fade, a lock, a hide or a page left; the check holds
   V19. Built: the frost under a sheet is made once when it opens and kept in the runtime
   (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a region that
   scrolls on a page with no sheet and no secret, and none outlives a lock, a hide or the page.
@@ -1159,7 +1160,7 @@ template says where (K8).
   uses only templates and organisms like any other. Turned down: the frame as the root's own
   drawing, which would put atoms in a root.
 - **The pane container** (`docs/HUB-LAYOUT.md` on `main`, `features/pane-container.md`): a model
-  of `Panes { left, tile, stacks, narrow, tile_scroll }` as on `main`, a declaration that holds no
+  of `Panes { left, tile, narrow, tile_scroll }` (F350: no `stacks`; built still has it), a declaration that holds no
   model, and what fills the panes, all of it data the template draws through components:
   - the session pane where the page declares `Left::Session(mode)`: the session owner presents it
     and the product frame fills it (06 §4.4); with it come the open row's details, which the
@@ -1180,12 +1181,13 @@ template says where (K8).
   What a template hands the container is `Parts`, the templates' own type (`pub(crate)`), built
   by the templates alone from their models; no closure that draws reaches a
   template from a page.
-  It owns where the pair stands, the stack under This session's card, the level ends and the
+  It owns where the two panes stand, the same on every page (F350; built still places the stack under This session's card and the look's level ends), and the
   dividers; a change of page is the runtime's (§8.3). It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`screen.rs`, `panes.rs`, `faraday-guide-sheet`): Guide beside the page. `ScreenModel::guide` (`faraday-present`) holds the Guide feature's model through `GuideDrawn`; the screen template stands it as the pane at `panes::guide_place` where the page area holds a flow's pair at its narrowest and the pane (`guide_fit`, 1536 dp of window beside the sidebar), else as the strip `GUIDE_STRIP_H` tall at the window's foot (`GuideKind`), and tells the page through `Ui::stand_guide`, which the pane container (`draw_with`) and the step-flow template read, so the pair stands left of the pane's room: the left pane stays and the card ends left of the pane where that leaves `FLOW_CARD_MIN`, else the pair moves left only as far as the pane needs (a card at the navigation's edge narrows). The ? on the bar (`guide_tool`) carries the window's room (`Opens`), and a page that keeps the supporting pane's place for its own (the backup flow's board) sends `place_free: false`, so Guide is the sheet there. The strip opens the sheet over the page (`Press::Expand`), Done returns to it, and its close puts Guide away. The small panel has the sheet.
   **Open:** the ? and the follows give a step's own section only where its feature gives `guide_part`; the features held by other work (spend, gpg, keygen, seed checks, the checks area, the session's present, the code sheet) open at their own page's lead section until they do.
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; what fills the panes comes in `Parts`, not in `Panes`.
+  **Open:** F350's one pane shape is not built: the container takes the three looks, draws the stack, Fill the window's set, Files' `Tile::Equal` and the glide of the pane between pages, and the menu pane's content is not centred in one place; `docs/HUB-LAYOUT.md` §1 to §3 say the shape.
   **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane and the tile's foot as closures (`OwnPane`, `FootPane`), and a menu page declares its own pane as data (`MenuPageModel::with_own`, `menu_page::OwnPane`: its sections), from which the template makes the closure; Files is the one page that declares one (`Left::Own`, `app/composites/faraday-files-area/src/present.rs`). Guide's pane is not in `Parts`: the screen template draws it (below).
   **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick` (its rows taking an `Offered`, built only by the step flow's fill).
@@ -1301,7 +1303,7 @@ own: a drawing only one screen needs is still an organism with a model (§12.3).
   fill (§5) fills a flow's model, and the product frame (06 §4.4) calls each owner's `present`,
   the session owner's for the session pane (its rows, a row's details, its compact mode on the
   small panel), the Guide feature's for Guide's pane, and its own for the destination badges, the
-  busy lines and the notices that stay (the pane's glide is the pane container's own, §12.4). A part counts as owned only where a new screen
+  busy lines and the notices that stay (the pane's place is the pane container's own, §12.4). A part counts as owned only where a new screen
   could not get it wrong: an owner held by review alone, or by "there is nothing else to draw
   with", does not count. Held by the models' types (a model has no field for what its owner
   fills, and no field takes a closure), by `Page`, which has no `draw` (§2), by each holder in
@@ -1370,7 +1372,7 @@ is built and finds none on a screen the walk does not reach.
 | A session row's details | the session pane organism, from the session's own state; the open row kept by the frame; the pane container places them in the tile's place | nothing | no page's model has a field for them; `RowDetailsModel` built only by the session owner | the organism; not their path (they still come through the page's `MenuPageModel`, §12.4) |
 | A page's drawing | the screen template: one template call for every page | its model, a template's | `Page` has no `draw` (§2); a `lint-layers` ratchet counts the pages that still define it | no |
 | Destination badges, and the number of flows in progress on a tab of the expanded rail | the product frame: the device composite's `badges` (`NavBadges`) fills both products' navigation from the session, the open vaults, the sticks listed and the flows' `begun()` | nothing | `lint-layers` K8 rule g (01 K8): a `Badge::Count` or `Badge::Dot`, a `NavModel {` or `Dest {` literal outside the two product frames and the device composite's `badges`, ceiling zero | the Files badge (the Inbox's count, else the dot for a stick not visited), Wallets' (the wallets that need a PSBT signed or a key backed up, the session's own rule), Vaults' (the vaults open) and the flows' numbers under Wallets and Tools; not Vaults' flows (Create a vault's `begun()` is false, so it is never listed) and not Spend's "Signatures n of m" as a need |
-| The pane's glide on a change of page | the pane container and the step-flow template report the place; the runtime glides it | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
+| The pane's place | the pane container and the step-flow template report the place, the same on every page (F350: nothing glides) | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` rule CAM refuses a `Route::Drop` of a `Camera(` out, with no `quiet:` way out | yes |
@@ -1828,7 +1830,7 @@ How `main`'s cases land (inventory file in brackets):
 | V13, V14 | a memo key holds every input; entries and inputs Public, no `Compute` | the refill check inside `Memo::get`; the bounds; `lint-leak-reveals` |
 | V15 to V17 | layout facts to the next frame or as messages; no coordinate; settle in one frame | the signatures; `Laid`; the runtime; a runtime test |
 | V18 | one-shot and timed changes outside drawing | `Fx::View`; the runtime's clock |
-| V19, K12 | no kept copy of a frame that shows a secret but a step fade's source, emptied when its fade out ends; secret text is marked | `FrameOut::secret`; `Shown`'s constructors; `lint-leak-reveals` |
+| V19, K12 | no kept copy of a frame that shows a secret but a fade's source, emptied when its fade ends; secret text is marked | `FrameOut::secret`; `Shown`'s constructors; `lint-leak-reveals` |
 | V20, V21 | drawn text wiped after paint; the ink record only for tours | the canvas's wiping types; the runtime; `disallowed-methods` on `Runtime::record_ink` |
 | V22, V23 | costly work in update or a job, kept by inputs; layout arithmetic is drawing | V2; `costs-lint`; `Derived`'s bounds; timings |
 | K9 to K11 | the motion store: numbers only, keyed by anchor, bounded | `Motion`; the kit's signatures; a runtime test |
