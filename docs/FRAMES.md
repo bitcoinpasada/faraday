@@ -21,8 +21,16 @@ This is how the runtime draws a frame (spec 05 §2.5) and what it keeps between 
    facts, the `secret` flag, the pace and the page's and sheets' anchors.
 4. The drawing is painted as each call is made; a kept frame shown over the new one and a pane's
    glide run in bands of rows across the cores, the first on the root's thread
-   (`runtime/faraday-runtime/src/bands.rs`, spec 05 §2.5 step 4), and the pixels go into the
-   frame buffer (wiping, P13), recording the changed rectangles.
+   (`runtime/faraday-runtime/src/bands.rs`, spec 05 §2.5 step 4). The frame drawn is compared
+   with the frame buffer (wiping, P13) a row at a time, in bands of at least 64 rows and 256 Ki
+   pixels, and only the rows that differ are copied into it
+   (`runtime/faraday-runtime/src/changed.rs`): the frame's changed list is those rows, for every
+   frame drawn since the root last took one, so the window copies, converts, keeps and damages
+   them alone (`adapters/faraday-window`, `Shown::copy`, `keep_into`) and the stick's panel takes
+   them alone, converted or as they are (`Presenter::present_parts`). The first frame, a new size
+   and the first frame after a lock say the whole display. A frame the window or the stick did
+   not put out makes the next one it puts out compared whole, since the next list counts from
+   the frame not put out.
 5. The laid facts are compared with the last one sent for each anchor. Each that differs, or is the
    first, becomes the root's `press(press)` and is handled as one event after the frame; one more
    frame is drawn if that dispatched anything. A fact that changes again in that frame is sent after

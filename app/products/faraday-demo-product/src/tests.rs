@@ -24,7 +24,9 @@ mod aids;
 #[cfg(test)]
 mod electrum_words;
 mod explore_keys;
+mod frame_rows;
 mod host;
+mod hover;
 mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
@@ -103,6 +105,7 @@ impl Run {
         }
         // The frame drawn, so its hits are the ones a touch meets.
         if let Some(f) = self.runtime.frame() {
+            self.fixtures.present(&f);
             self.last = f.rgba.to_vec();
         }
     }

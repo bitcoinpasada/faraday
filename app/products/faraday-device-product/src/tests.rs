@@ -49,6 +49,7 @@ mod explore_keys;
 mod explore_wheel;
 mod files_foot;
 mod files_stick;
+mod frame_rows;
 mod gpg_restore;
 mod gpg_sign_time;
 mod guide_beside;
@@ -157,6 +158,7 @@ impl Run {
         }
         // The frame drawn, so its hits are the ones a touch meets.
         if let Some(f) = self.runtime.frame() {
+            self.fixtures.present(&f);
             self.last = f.rgba.to_vec();
         }
     }
