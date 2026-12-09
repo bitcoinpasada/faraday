@@ -1103,7 +1103,7 @@ mod tests {
                 let m = panes(Tile::Card, false, Narrow::OneColumn);
                 let pane = session();
                 let foot = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
-                    ui.hit(x, y, w, 40.0, P(2));
+                    ui.press_box(x, y, w, 40.0, P(2));
                     40.0
                 };
                 let mut parts = Parts::none();
@@ -1111,7 +1111,7 @@ mod tests {
                 parts.scroll = Some(scroll);
                 parts.foot = Some(&foot);
                 draw_with(&m, ui, (0.0, 1366.0), 8.0, parts, |ui, (x, y, w)| {
-                    ui.hit(x, y, w, 40.0, P(1));
+                    ui.press_box(x, y, w, 40.0, P(1));
                     list
                 });
             });

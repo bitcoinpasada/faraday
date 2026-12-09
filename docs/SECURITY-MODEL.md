@@ -216,7 +216,8 @@ internal error rather than carrying on.
   never believed; a held keyboard's notice, which says to type any key on it, stays until its × or a key typed on a waiting keyboard, and a pointer's is a timed toast. The code's boxes mark the longest ending of what was typed that is a start of the code. Every keyboard and pointer is read exclusively by Faraday while it runs, a held one too, so
   the kernel's own terminal is given none of what is typed. What is plugged in while Faraday starts is trusted, as
   the person chose it, and one notice lists the external USB devices for
-  10 s, which only its × or Escape from a trusted keyboard dismisses, never a held device (F202). A held device used while the lock notice
+  10 s (never the stick Faraday started from: the notice waits until that
+  stick is known, up to 30 s), which only its × or Escape from a trusted keyboard dismisses, never a held device (F202). A held device used while the lock notice
   after an idle lock shows takes the screen with its sheet, the notice
   waits under it and returns once the device is let in or kept out; the
   device's input does not put the lock or the power-off off, which may come while its sheet is up. A new
@@ -258,8 +259,10 @@ internal error rather than carrying on.
   a KVM swapped in mid-session is held and takes the secrets on show off
   the screen as a device does. On a PC the firmware's framebuffer gives no
   such event: Faraday reads the EDID the firmware passed at start, and a
-  swap behind the firmware's framebuffer is not seen unless the kernel's
-  DRM connector reports it.
+  swap behind the firmware's framebuffer is not seen. The PC's image has
+  no DRM driver, so there is no connector to look at again and nothing
+  about the screen is said to be unreadable: a laptop on its own panel
+  starts with no question about it.
 - **Also absent:** swap, suspend, hibernation, core dumps, `/dev/mem`,
   `/proc/kcore`, kexec, debugfs, BPF, kernel probes and tracing,
   io_uring, asynchronous I/O, System V IPC, the kernel keyring, one
