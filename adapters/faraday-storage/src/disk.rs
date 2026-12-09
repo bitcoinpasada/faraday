@@ -35,6 +35,8 @@ pub struct DiskSticks {
     dead: bool,
     ids: Vec<StickId>,
     problems: Vec<(StickId, bool)>,
+    /// The sticks the last listing found not handed out yet.
+    waiting: Vec<StickId>,
 }
 
 /// Eight bytes from `/dev/urandom`.
@@ -85,6 +87,7 @@ impl DiskSticks {
             dead: false,
             ids: Vec::new(),
             problems: Vec::new(),
+            waiting: Vec::new(),
         })
     }
 
@@ -148,6 +151,11 @@ impl Sticks for DiskSticks {
                 Some(p) => Some((StickId(s.id.clone()), p == Problem::ReadOnly)),
             })
             .collect();
+        self.waiting = sticks
+            .iter()
+            .filter(|s| s.problem == Some(Problem::NotYet))
+            .map(|s| StickId(s.id.clone()))
+            .collect();
         let found: Vec<StickInfo> = sticks
             .into_iter()
             .map(|s| StickInfo {
@@ -170,6 +178,10 @@ impl Sticks for DiskSticks {
 
     fn problems(&mut self) -> Vec<(StickId, bool)> {
         self.problems.clone()
+    }
+
+    fn waiting(&mut self) -> Vec<StickId> {
+        self.waiting.clone()
     }
 
     fn read(&mut self, ask: storage::Read) -> Result<Bytes, Failure> {

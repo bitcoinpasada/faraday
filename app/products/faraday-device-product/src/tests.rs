@@ -32,6 +32,7 @@ mod backup_copy_scan;
 mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_vault_save;
+mod boot_landing;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -1714,6 +1715,11 @@ fn with_typed(words: &str) -> Run {
 
 /// The page of the device app by its destination where one is drawn, else by Home's place.
 fn go_to(run: &mut Run, page: faraday_device::Page, place: faraday_home::Place) {
+    // Already there: the boot stick's list opens Files at the start.
+    let there = faraday_device::anchor(page);
+    if run.page() == (there.scope, there.n) {
+        return;
+    }
     let open = Press::App(AppPress::Open(Page::Device(page)));
     if has(run, &open) {
         run.touch(&open);

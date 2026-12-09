@@ -563,6 +563,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             Out::Scan(_)
             | Out::Reveal(_)
             | Out::Show
+            | Out::Home
             | Out::LockFirst
             | Out::Pulled
             | Out::Resume

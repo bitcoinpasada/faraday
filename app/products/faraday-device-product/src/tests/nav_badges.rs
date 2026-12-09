@@ -8,7 +8,7 @@
 #![cfg(test)]
 
 use faraday_create::NewKind;
-use faraday_present::FlowPress;
+use faraday_present::{FlowPress, Pressed as _};
 use faraday_templates::screen::{Nav, nav_of};
 use faraday_vault_contents::Press as Contents;
 
@@ -125,8 +125,8 @@ fn files_carries_the_count_of_the_files_the_inbox_holds() {
     );
 }
 
-/// Invariant: A boot stick holding files, put in at the start, leaves the person on Home and the Files destination wears a dot; opening Files, which is the visit, takes the dot away, and it stays away while the stick stays in.
-/// Regression: No badge was drawn, so a stick attached and not visited showed nowhere on the navigation.
+/// Invariant: A boot stick holding files, put in at the start, shows its import's list on Files and Files wears a dot, which stays after Later takes the person Home; opening Files again, which is the visit, takes the dot away, and it stays away while the stick stays in.
+/// Regression: No badge was drawn, so a stick attached and not visited showed nowhere on the navigation; and the dot went the moment Files opened by itself for the list.
 /// Owner: app
 #[test]
 fn files_wears_a_dot_for_a_stick_not_visited_until_files_is_opened() {
@@ -134,9 +134,12 @@ fn files_wears_a_dot_for_a_stick_not_visited_until_files_is_opened() {
     let mut run = started(&kit, BAR);
     assert!(
         dotted(&run, &files()),
-        "the stick waits for its visit: a dot on Files"
+        "the list is up, the stick waits for its visit: a dot on Files"
     );
     assert!(counts(&run, &files()).is_empty(), "a dot carries no count");
+    run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
+    run.rest();
+    assert!(dotted(&run, &files()), "Later is not the visit");
     run.touch(&files());
     run.rest();
     run.touch(&home());
