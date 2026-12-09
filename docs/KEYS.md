@@ -52,12 +52,27 @@ boundary is.
   shell lists change and where the kernel's view of attached storage
   changes, which also sees a stick the listing does not show;
   `docs/SECURITY-MODEL.md`).
-- **No key joins before the self-test has passed.** The same ways refuse
-  while the app says the self-test has not passed
-  (`Keys::set_self_test_passed`). Both are one gate, `Keys::gate`, which
-  every way a key or secret comes in passes first: a load, a sweep, an
-  aezeed read as a node or held for Convert, and a SLIP-39 share held, a
-  share made or a set rotated.
+- **The self-test binds every way a key comes in** (owner, 2026-12-09). While the self-test has
+  failed, no key joins the session and no secret comes in by any path: adding a key, the sweep of a
+  WIF key, an aezeed read, a SLIP-39 set and every other way a key or a secret is taken in refuse
+  alike, before anything is derived. The check is one function the ways in share, not a copy
+  in each (`Keys::gate`), which a load, a sweep, an aezeed read as a node or held for Convert, and a
+  SLIP-39 share held, a share made or a set rotated pass first. **Open:** the five reveal functions that take a reason and ignore it are
+  to refuse a reason that is not theirs, and `lint-leak-reveals` does not yet read `operations.rs`;
+  a key store starts open until it is told the self-test's result.
+- **One stick gate, at the input route** (owner, 2026-12-09). Whether a stick is attached is
+  decided once, where input enters the app, and every field is declared public or secret with no
+  default: a secret field takes nothing while a stick is attached or listed (`Facts::stick_in`),
+  and a public one is the only kind a feature may declare without saying so. A feature does not
+  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself. **Open:**
+  features still ask for themselves (`lint-layers`' GATE counts them, a ratchet that only falls), and
+  the declaration is not yet a field every input has.
+- **A secret the session needs again is kept until a lock** (owner, 2026-12-09). A vault's
+  passphrase is kept in the open vault, in a wiping type and never read back by a screen, for as
+  long as the vault is open, so that the vault is sealed again with it; it is wiped when the vault
+  is dropped and at a lock, which drops every open vault. The same holds of any secret a held
+  thing needs for its next step: it lives with that thing in `faraday-keys`, never in a screen's
+  state, and ends with it. A feature does not keep its own copy for the same purpose.
 - **Leaving.** Key material leaves only through `reveal(id, Reveal::…)`.
   It returns a guard that borrows the store and wipes its copy on drop,
   but for `VaultLent`, below, which makes no copy.

@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{BackLink, WaysModel};
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailButton, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
@@ -376,6 +376,11 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     })
 }
 
+/// The press of the sidebar's and the rail's Scan, while the adapter lists a camera.
+fn scan_press(view: &View<'_>) -> Option<Press> {
+    faraday_device::frame::scan_open(view).map(|p| Press::App(AppPress::Device(p)))
+}
+
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
@@ -457,8 +462,12 @@ pub(crate) fn frame_model<'s>(
                     .chain(under.iter().copied().map(dest_of))
                     .collect(),
                 foot: Vec::new(),
-                // Scan has no press in the device app yet.
-                button: None,
+                // Scan, while a camera is listed; with none, no button.
+                button: scan_press(view).map(|press| RailButton {
+                    icon: Icon::Scan,
+                    label: Shown::plain(s.home_scan),
+                    press,
+                }),
                 mark: true,
             };
             (Vec::new(), Side::Rail(rail))
@@ -475,11 +484,11 @@ pub(crate) fn frame_model<'s>(
                     .chain(std::iter::once(guide_dest()))
                     .collect(),
                 many: many(),
-                // Scan has no press in the device app yet: drawn dimmed, taking none.
+                // Scan, enabled while a camera is listed, dimmed with none.
                 scan: ButtonModel {
                     label: Shown::plain(s.home_scan),
                     style: Style::Tonal,
-                    offered: Offered::No,
+                    offered: scan_press(view).map_or(Offered::No, Offered::Yes),
                     chosen: false,
                     icon: Some(Icon::Scan),
                 },

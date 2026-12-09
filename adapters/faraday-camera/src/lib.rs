@@ -20,23 +20,47 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Makes a frame; on a platform without a camera it is empty.
+    /// Makes a frame from plain vectors, which it takes over and wipes when it is dropped.
     #[must_use]
-    pub fn new(_width: u16, _height: u16, _luma: Vec<u8>, _chroma: Option<Vec<u8>>) -> Frame {
-        todo!()
+    pub fn new(width: u16, height: u16, luma: Vec<u8>, chroma: Option<Vec<u8>>) -> Frame {
+        Frame {
+            width,
+            height,
+            luma,
+            chroma,
+        }
     }
 
-    /// A frame from an NV12 plane, scaled down to `max_width` at most.
+    /// Copies an NV12 buffer's two planes into a frame: the `stride` the device lays each one's
+    /// rows out at is honoured, and a frame wider than `max_width` pixels is shrunk by an integer
+    /// factor.
+    ///
+    /// `chroma` is plane 1 and its own bytes per row. `None`, or a plane shorter than the rows it
+    /// claims, leaves the preview grey.
+    ///
+    /// `None` when the luma plane is shorter than the rows it claims, or when the result would not
+    /// fit a `u16`.
     #[must_use]
     pub fn from_nv12(
-        _plane: &[u8],
-        _width: usize,
-        _height: usize,
-        _stride: usize,
-        _chroma: Option<(&[u8], usize)>,
-        _max_width: usize,
+        plane: &[u8],
+        width: usize,
+        height: usize,
+        stride: usize,
+        chroma: Option<(&[u8], usize)>,
+        max_width: usize,
     ) -> Option<Frame> {
-        todo!()
+        let luma = nv12::luma(plane, width, height, stride)?;
+        let factor = scale::scale_factor(width, height, max_width);
+        let uv = chroma
+            .and_then(|(plane, stride)| nv12::chroma(plane, width, height, stride))
+            .map(|uv| scale::downscale_chroma(uv, width, height, factor));
+        let (width, height, luma) = scale::downscale(luma, width, height, factor);
+        Some(Frame::new(
+            u16::try_from(width).ok()?,
+            u16::try_from(height).ok()?,
+            luma,
+            uv,
+        ))
     }
 }
 
@@ -51,8 +75,62 @@ pub enum Failure {
     NotFound,
 }
 
-/// The cameras this machine has, as `(path, name)`.
+/// The cameras this machine has, as `(path, name)`: every
+/// `/dev/videoN` whose sysfs node is its device's first (`index` 0), which
+/// is how a UVC camera's metadata node and a Pi's ISP nodes are told from
+/// the capture node without opening any of them. The name is the one the
+/// device gives.
 #[must_use]
 pub fn list() -> Vec<(String, String)> {
-    todo!()
+    let mut out: Vec<(u32, String, String)> = Vec::new();
+    let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else {
+        return Vec::new();
+    };
+    for e in dir.flatten() {
+        let node = e.file_name().to_string_lossy().into_owned();
+        let Some(n) = node
+            .strip_prefix("video")
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let read = |f: &str| {
+            std::fs::read_to_string(e.path().join(f))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        };
+        if read("index").parse::<u32>().unwrap_or(0) != 0 {
+            continue;
+        }
+        let name = match read("name") {
+            n if n.is_empty() => node.clone(),
+            n => n,
+        };
+        out.push((n, format!("/dev/{node}"), name));
+    }
+    out.sort();
+    out.into_iter().map(|(_, p, n)| (p, n)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Invariant: an NV12 buffer becomes a frame of the width it claims, shrunk by a whole factor when it is wider than the most asked for, with its chroma.
+    /// Regression: a frame wider than the shell's most reached the scanner whole, or its chroma plane was not shrunk with its luma.
+    /// Owner: adapter
+    #[test]
+    fn an_nv12_frame_is_copied_and_shrunk_to_the_most_asked_for() {
+        let luma = vec![8u8; 8 * 4];
+        let uv = vec![5u8; 4 * 2 * 2];
+        let whole = Frame::from_nv12(&luma, 8, 4, 8, Some((&uv, 8)), 8).expect("a frame");
+        assert_eq!((whole.width, whole.height), (8, 4));
+        assert_eq!(whole.luma.len(), 32);
+        assert_eq!(whole.chroma.as_ref().map(Vec::len), Some(16));
+        let half = Frame::from_nv12(&luma, 8, 4, 8, Some((&uv, 8)), 4).expect("a frame");
+        assert_eq!((half.width, half.height), (4, 2));
+        assert_eq!(half.luma.len(), 8);
+        assert_eq!(half.chroma.as_ref().map(Vec::len), Some(4));
+        assert!(Frame::from_nv12(&luma[..10], 8, 4, 8, None, 8).is_none());
+    }
 }

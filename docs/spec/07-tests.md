@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
+**Open:** §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -590,6 +590,43 @@ product's tests press drawn hits, and the walk of every flow at both sizes is no
 A refusal is one invariant; a press refused for two reasons is two tests. A32's test of a press is
 also that press's A10 test: one test, not two.
 
+### 8.1 One test per shared rule
+
+**Decision (owner, 2026-12-09): a rule many features share is tested once, over every feature
+that holds it, and a feature's own test exists only for what its own code adds.** Reason: the
+table above names one test per feature for the lock's wipe (A12), a stale answer (A25), a gate's
+refusal (A10, A32) and the lock's holds, and about three hundred tests said the same thing; a new
+feature copied one more. Turned down: a test per feature for a rule the kernel or a derive already
+holds for all of them.
+
+- **Rule TS24.** A rule the kernel, a derive, a template or a shared owner holds for every feature
+  (A11 and A12's wipe, A13's left, A25's stale answer, a gate's refusal, a press's `Offered`) has
+  one conformance test, in the layer that holds the rule, run over every registered holder of the
+  rule (a list the test reads from the registry, so a new feature joins it without an edit). A
+  feature's update test of that rule is written only for hand-written code the rule does not reach
+  (an enum's hand `AtLock`, a flow's own `left`), and its Regression line says which.
+  **Open:** the conformance tests are not written; the per-feature tests of the table above
+  still stand, and a new feature's author writes its own until they are.
+- **Rule TS25.** A test drives the product through the one driver in `faraday-app-test`: it
+  presses a drawn hit (`touch`), sends a key (`input`), runs to rest, types a string and reads the
+  page a person sees, and it builds an open store, a sealed vault, a stick and a session from the
+  test support's builders. It does not write its own `press`, `drive`, `settle`, type-a-string loop,
+  `session::Read` or `vaults::Read` fake, or product `Run`. **Open:** the shared driver, the
+  public store builder and the one product runner are not built (`Run` exists three times, in
+  the device and Demo product tests and the leak crate); about forty test files write their own
+  `fn press`.
+- **Rule TS26.** A test never reads private state, never uses the code under test as its own
+  oracle, and never states a geometry, a token, a wording, a library's behaviour or `main`'s
+  (TS4, TS7, TS11 to TS14). Composite and product tests do not re-test a child's rule (TS2). Held
+  by review and the header; no lint reads the body of a test. **Open:** about four hundred
+  tests of the survey's count state one of these, and are to be removed or changed when the
+  area is next worked.
+- **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
+  one rule (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
+  the cross-check's run. A request and an answer of the oracle have a schema, not a string table
+  and a copy of `fn err` per area. **Open:** the head and vault-reader tests skip when the tool
+  is missing and are not in the run; the oracle's requests are read by hand.
+
 ## 9. Running the suite
 
 - **Rule TS21.** Every check runs to its end and reports every failure in one run (`cargo build
@@ -616,6 +653,10 @@ also that press's A10 test: one test, not two.
 | TS11 | no token in a test | `lint-test-headers` (check 7) |
 | TS12 to TS14 | no library behaviour, no geometry, no wording | review; A30 |
 | TS15, TS16 | tours read the frame only and run to their end; a tour may name its window | R4; the tour root's test |
+| TS24 | one conformance test per shared rule, over every holder | the registry the test reads; review |
+| TS25 | one driver, one builder, one product runner | review; no ratchet yet |
+| TS26 | no private state, no self-oracle, no geometry, token, wording or library | review; the header |
+| TS27 | a cross-check with a missing tool fails; the oracle has a schema | `FARADAY_JUDGES_REQUIRED`; review |
 | TS23 | the settings tour reaches Settings through the ⋮ menu on the bar's window | TS16's test |
 | §5.2 | press targets at Material's floor | `lint-touch-targets`; `structure.ratchet-raised` |
 | TS17 | the screens check's events | the tour root; the derive |
