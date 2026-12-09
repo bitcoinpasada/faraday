@@ -79,6 +79,13 @@ impl<R: Root> Runtime<R> {
     pub fn record_ink(&mut self, on: bool) {
         self.frame.ink = on;
     }
+
+    /// The frames after this run their passes over the pixels (a kept frame shown, a pane's
+    /// glide) in at most `n` bands of rows across threads; 1 runs them on the root's thread
+    /// alone. A check's, to compare the two.
+    pub fn paint_in_bands(&mut self, n: usize) {
+        self.frame.bands = n.max(1);
+    }
 }
 
 /// What the runtime saw of a frame.
@@ -112,6 +119,9 @@ pub struct CanvasSeen {
     pub glyphs_found: usize,
     /// The glyph bitmaps cached now; none after a lock.
     pub glyphs: usize,
+    /// The most bands of rows a pass over the last frame's pixels ran in, across threads; 1
+    /// where it ran on the root's thread alone, or there was none.
+    pub bands: usize,
 }
 
 /// What the runtime marked as it worked.

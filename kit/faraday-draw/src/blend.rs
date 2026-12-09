@@ -38,6 +38,25 @@ pub struct BlendBand<'a> {
     what: What<'a>,
 }
 
+/// One band of rows of a pass that reads and writes each pixel alone (a kept frame shown over
+/// the frame drawn, a pane's glide): the canvas's rows it writes, its first row, and the pass.
+pub struct RowBand<'a> {
+    rows: &'a mut [u8],
+    top: usize,
+    work: &'a (dyn Fn(&mut [u8], usize) + Sync),
+}
+
+impl RowBand<'_> {
+    /// Runs the pass over the band's rows.
+    pub fn run(&mut self) {
+        (self.work)(self.rows, self.top);
+    }
+}
+
+/// The fewest pixels a band of a pass over the pixels is given: under it a
+/// thread costs more than it saves.
+const ROW_BAND_PIXELS: usize = 256 * 1024;
+
 /// What a band blends.
 enum What<'a> {
     /// Every pixel; for each of its rows, the span inside a ring `ring`
@@ -92,6 +111,38 @@ fn split<'a>(
 }
 
 impl Canvas {
+    /// Runs `work` over the canvas's `rows`, split into the bands
+    /// [`Canvas::set_bands`] names, at most one for each 256 Ki pixels, each
+    /// given its rows (from their first byte) and the canvas row of the first.
+    /// The pass reads and writes each pixel alone, so any split gives the same
+    /// bytes.
+    fn over_rows(&mut self, rows: Range<usize>, work: &(dyn Fn(&mut [u8], usize) + Sync)) {
+        let stride = self.pixmap.width() as usize * 4;
+        let count = rows.len();
+        let pixels = count * self.pixmap.width() as usize;
+        let (most, run) = (self.bands.0, self.bands.2);
+        let n = most.min(pixels / ROW_BAND_PIXELS).clamp(1, count.max(1));
+        self.painted_in = self.painted_in.max(n);
+        let data = &mut self.pixmap.data_mut()[rows.start * stride..rows.end * stride];
+        if n == 1 {
+            work(data, rows.start);
+            return;
+        }
+        let mut rest = data;
+        let mut bands = Vec::with_capacity(n);
+        for i in 0..n {
+            let (a, b) = (i * count / n, (i + 1) * count / n);
+            let (mine, tail) = core::mem::take(&mut rest).split_at_mut((b - a) * stride);
+            rest = tail;
+            bands.push(RowBand {
+                rows: mine,
+                top: rows.start + a,
+                work,
+            });
+        }
+        run(&mut bands);
+    }
+
     /// Shows `t` (0 to 1) of the way from `before` to `after`, two
     /// [`Canvas::snapshot`]s of this canvas, without drawing either
     /// again: a step of a cross-fade whose new frame is kept aside
@@ -316,7 +367,6 @@ impl Canvas {
         let height = self.rows as i32;
         let fill = u32::from_le_bytes(fill);
         let wanted = drawn;
-        let data = self.pixmap.data_mut();
         let seen = |frame: &[u8], pane: Rect, shift: (i32, i32), x: i32, y: i32| -> u32 {
             let (sx, sy) = (x - shift.0, y - shift.1);
             if sx < 0 || sy < 0 || sx >= width || sy >= height || !pane.contains(sx, sy) {
@@ -329,14 +379,19 @@ impl Canvas {
             (to.x - from.0.x, to.y - from.0.y),
             (to.x - from.1.x, to.y - from.1.y),
         );
-        for y in wanted.y..wanted.bottom() {
-            for x in wanted.x..wanted.right() {
-                let was = seen(frames.0, from.0, go, x, y);
-                let will = seen(frames.1, from.1, come, x, y);
-                let i = (y as usize * width as usize + x as usize) * 4;
-                data[i..i + 4].copy_from_slice(&lerp(was, will, t).to_le_bytes());
+        let stride = width as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (k, row) in data.chunks_exact_mut(stride).enumerate() {
+                let y = (top + k) as i32;
+                for x in wanted.x..wanted.right() {
+                    let was = seen(frames.0, from.0, go, x, y);
+                    let will = seen(frames.1, from.1, come, x, y);
+                    let i = x as usize * 4;
+                    row[i..i + 4].copy_from_slice(&lerp(was, will, t).to_le_bytes());
+                }
             }
-        }
+        };
+        self.over_rows(wanted.y as usize..wanted.bottom() as usize, &work);
     }
 }
 
@@ -371,24 +426,27 @@ impl Canvas {
         let share = |t: f32| (t.clamp(0.0, 1.0) * 256.0) as u32;
         let stride = self.pixmap.width() as usize * 4;
         let n = r.w as usize * 4;
-        let data = self.pixmap.data_mut();
-        for row in r.y..r.bottom() {
-            let at = row as usize * stride + r.x as usize * 4;
-            let now = data[at..at + n].chunks_exact_mut(4);
-            for (px, was) in now.zip(kept[at..at + n].chunks_exact(4)) {
-                if px == was {
-                    continue;
+        let x = r.x as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let at = (top + i) * stride + x;
+                let now = row[x..x + n].chunks_exact_mut(4);
+                for (px, was) in now.zip(kept[at..at + n].chunks_exact(4)) {
+                    if px == was {
+                        continue;
+                    }
+                    let drawn = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
+                    let was = u32::from_le_bytes([was[0], was[1], was[2], was[3]]);
+                    let shown = match how {
+                        Kept::Blend(t) => lerp(was, drawn, share(t)),
+                        Kept::Out(t) => lerp(bg, was, share(t)),
+                        Kept::In(t) => lerp(bg, drawn, share(t)),
+                    };
+                    px.copy_from_slice(&shown.to_le_bytes());
                 }
-                let drawn = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
-                let was = u32::from_le_bytes([was[0], was[1], was[2], was[3]]);
-                let shown = match how {
-                    Kept::Blend(t) => lerp(was, drawn, share(t)),
-                    Kept::Out(t) => lerp(bg, was, share(t)),
-                    Kept::In(t) => lerp(bg, drawn, share(t)),
-                };
-                px.copy_from_slice(&shown.to_le_bytes());
             }
-        }
+        };
+        self.over_rows(r.y as usize..r.bottom() as usize, &work);
     }
 }
 

@@ -1,7 +1,7 @@
 # Frames: what the runtime draws, keeps and hands out
 
 **Kind:** Spec
-**Open:** The runtime builds `View` and `Show`, calls the root's frame, keeps the hit targets, the Tab order, the pointer state and the laid facts and sends the laid facts once; the painting of the kit's call list into the buffer, the motion store's moves (scrolling, `Fx::View` orders, page offsets), the frames kept for fades and sheets and the hold control's completion are the kit's and wait for it (spec 04 §7, §8).
+**Open:** The runtime builds `View` and `Show`, calls the root's frame, keeps the hit targets, the Tab order, the pointer state and the laid facts and sends the laid facts once, and runs the blends of a change of page, of sheets or of theme in bands across the cores; the painting of the kit's call list into the buffer in bands, the motion store's moves (scrolling, `Fx::View` orders, page offsets), the frames kept for fades and sheets and the hold control's completion are the kit's and wait for it (spec 04 §7, §8).
 
 This is how the runtime draws a frame (spec 05 §2.5) and what it keeps between frames. The kit draws
 (spec 04); the runtime owns what outlives a frame.
@@ -19,8 +19,10 @@ This is how the runtime draws a frame (spec 05 §2.5) and what it keeps between 
    (`Canvas::made_for`), and a lock drops it (05 §7.2 step 7).
 3. `Ui::finish` gives the `FrameOut`: hits, the Tab (`reach`) order, anchors, scrolled regions, laid
    facts, the `secret` flag, the pace and the page's and sheets' anchors.
-4. The canvas replays its call list into the frame buffer (wiping, P13), recording the changed
-   rectangles.
+4. The drawing is painted as each call is made; a kept frame shown over the new one and a pane's
+   glide run in bands of rows across the cores, the first on the root's thread
+   (`runtime/faraday-runtime/src/bands.rs`, spec 05 §2.5 step 4), and the pixels go into the
+   frame buffer (wiping, P13), recording the changed rectangles.
 5. The laid facts are compared with the last one sent for each anchor. Each that differs, or is the
    first, becomes the root's `press(press)` and is handled as one event after the frame; one more
    frame is drawn if that dispatched anything. A fact that changes again in that frame is sent after
