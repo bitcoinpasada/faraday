@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the three looks of the panes (F341: Centred, Full height, Fill the window; §5, §6, §14).
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the one pane shape (F350: two full-height panes in fixed places, the menu pane's content centred, Guide beside it or as a side sheet; §2, §5, §6, §14), and the guide's Tips page (`docs/guide/tips.md`). `CATALOG_TILE_MAX` is a token to add, and §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -41,6 +41,20 @@ the squares do not share their overlap.
 Every class lays the screen out again at its own width. Nothing is
 scaled to fill a window.
 
+**The pair** (F350). Where the window holds it, a page is two full-height
+panes beside the navigation (§5): the session pane at the left,
+`SESSION_PANE` (400 dp) wide below the extra-large class and
+`SESSION_PANE_XL` (480 dp) from 1600 dp, and the menu pane, the page's own,
+taking the rest of the room up to `MARGIN_WIDE` from the window's edge. The
+pair stands where the menu pane keeps at least `FLOW_CARD_MIN` (560 dp): from
+1112 dp of window with the 80 dp rail (80 + 2 × `MARGIN_WIDE` + 400 + `SPACER`
++ 560) and from 1280 dp with the 240 dp sidebar (which needs 1272 and starts at 1280: a window of 1200 to 1279 dp has the rail, a static breakpoint). Below that the page is one column, as the
+phone-size window's and the Pi's panel's are always. The Guide's pane stands
+beside the menu pane where the menu pane keeps 560 dp with it too: 1776 dp with
+the sidebar (240 + 24 + 480 + 24 + 560 + 24 + 400 + 24); below that the guide is
+a side sheet (§6). A person resizing a window across either width sees the page
+change by a fade.
+
 ## 3. Navigation
 
 Faraday's places: **Home, Check, Wallets, Files, Vaults, Tools** (the
@@ -53,9 +67,9 @@ app. A stick is no destination: it is a card of Files (F235, F290).
 |---|---|---|
 | Compact, short (the Pi) | Home is the menu, a button for each place in the rail's order but for the top pair (Wallets, Check, Files, Vaults, Tools, then Guide and Settings); every other page has the 44-unit bar with its back chevron | on Home's menu; Lock and Power off at its foot |
 | Compact | the navigation bar at the foot, 80 dp: Home, Wallets, Files, Vaults, Tools; Check is reached from Home's Check tile, as Material 3 gives the bar three to five destinations (F255). The bar is not drawn on a step of the flow container (a flow, a tool or check drawn on it, the backup board) nor while a stick is written or a key made, and the page takes its room; the top app bar keeps its ⋮ menu, Lock and Power there, and a step is left by its Back. Every other page keeps the bar | the top app bar: the ? (Guide at the page's section), the power button (Lock, Restart, Power off), the ⋮ menu (Settings) |
-| Medium; Expanded | the navigation rail at the left, 80 dp: the shield mark at its top (no wordmark), the six destinations, Check under Home, then Settings under a divider | Settings on the rail; the guide is the top app bar's ?, which opens the page's section; the power button in the top app bar; the bar names the page and has no way back on a destination's top page (F307) |
+| Medium; Expanded; Large under 1280 dp | the navigation rail at the left, 80 dp: the shield mark at its top (no wordmark), the six destinations, Check under Home, then Settings under a divider | Settings on the rail; the guide is the top app bar's ?, which opens the page's section; the power button in the top app bar; the bar names the page and has no way back on a destination's top page (F307) |
 | Expanded and low (the 7-inch panel) | the rail, as above | on the rail |
-| Large; Extra-large | the expanded rail at the left, 240 dp: today's sidebar, its tabs drawn as Material's destinations (icon and label in a row, the current one on an accent pill), Check under Home, its sections under caption headings; nothing at its foot but the idle lock's pill while the lock is held | Settings on the expanded rail, no Guide (the bar's ? opens it, F307), no way back on a destination's top page; the power button in the top app bar |
+| Large from 1280 dp; Extra-large | the expanded rail at the left, 240 dp: today's sidebar, its tabs drawn as Material's destinations (icon and label in a row, the current one on an accent pill), Check under Home, its sections under caption headings; nothing at its foot but the idle lock's pill while the lock is held | Settings on the expanded rail, no Guide (the bar's ? opens it, F307), no way back on a destination's top page; the power button in the top app bar |
 
 **The power button** (owner, 2026-11-21; F304) stands in the top app bar's
 actions beside the ?, on every window that has the bar over its page (the
@@ -71,8 +85,8 @@ the expanded rail after Tools, on the bar in place of Tools (Tools stays
 on Home's grid). The bar never gives Tools up for a stick.
 
 **The stick in Files** (F235, F290): Files is one page whether a stick is
-in or not, two cards from under the top app bar to a page margin above the page's foot, **In
-Faraday** and **On the stick**: side by side from expanded windows up;
+in or not, two panes from under the top app bar to a page margin above the page's foot, **In
+Faraday**, the session pane at the left of the page filtered to what Faraday holds, and **On the stick**, the menu pane: side by side where the pair stands (§2);
 on compact and medium windows primary tabs **In Faraday · On {stick}**,
 both always present; on the Pi each tab draws its column as the Pi's
 compact pages do. On the small panel, an On the stick tab taller than the
@@ -160,10 +174,10 @@ Home is Material's feed layout: the lead tile while something is under
 way or waiting (`docs/FLOWS.md`, Home), then the tiles in a grid. On the
 windows with the page area to themselves, the whole page (the search
 bar, the lead, the first actions, the wallets and the Keys) is drawn by the
-menu page container (`docs/MENU-PAGE.md`): at most `MENU_PAGE_W` wide,
-`PAGE_INSET` in from each side and centred in the room beside the
-navigation, so Home's tiles start and end where Tools' grid does, and
-where the room is narrower they take all of it, as Tools' do.
+menu page container (`docs/MENU-PAGE.md`), in the two panes every page has where the
+pair stands (§2, §5, F350): Home's session pane at the left and a menu pane
+holding the first actions at its right; on the one-column layouts the page
+takes the area less `MARGIN_COMPACT` at each side.
 
 - **The box of what is loaded** (every window without the expanded
   rail, the small panel included, but not the rail's windows, which have
@@ -191,20 +205,20 @@ where the room is narrower they take all of it, as Tools' do.
   line saying none matches when none does; a result opens as its Tools tile does and
   clears the search.
 - **The first actions** (every window but the small panel's menu; on the
-  phone-size window only while nothing is loaded): **Make a new wallet**, **Restore an existing wallet** and
+  phone-size window only while nothing is loaded): on the wide layout **New wallet**,
+  **Restore**, **Spend** and **Tips** in Home's menu pane (`docs/HOME.md` §5; Tips
+  opens the guide at its Tips page); on the rail's windows (one column) **Make a new wallet**, **Restore an existing wallet** and
   **Spend from a backup** as like buttons, heading only, the whole button
-  the press, under the bar: on the
-  wide layout always one row of three equal columns, a long heading
-  wrapping to a second line; on the rail's windows one row where three
+  the press, under the bar: one row where three
   columns leave each heading room within two lines, else one under the
   other at full width; the phone-size window always stacks them.
 - **The lead tile**: its icon, its line and its one button at its end,
   as wide as that needs and at most `LEAD_MAX` (560 dp); the plain Import
   lead has no button and is pressed whole.
 - **The tiles**: each its icon beside its name and one line under the
-  name, at least `CATALOG_TILE_MIN` (360 dp) wide, as every menu page's
+  name, `CATALOG_TILE_MIN` (360 dp) wide in the menu pane and at least that on the one-column layouts, as every menu page's
   tiles are (`docs/MENU-PAGE.md` §4). The grid takes as many columns as
-  fit, at least one and at most three; a row with fewer tiles than columns leaves the rest
+  fit, at least one, centred in the menu pane; a row with fewer tiles than columns leaves the rest
   empty. The Pi's panel menu keeps its places two to a row, the icon over
   the name: the one page that holds its columns whatever the minimum. The tiles keep their order, the fourth Check's, always, and none
   for Vaults (`docs/FLOWS.md`, Home; F255).
@@ -219,68 +233,81 @@ all take the room.
 
 ## 5. Panes
 
-On the wide layout Tools and Check take the whole room beside the navigation
-(`Area::Work`) and place their own column or pair (`docs/WORKSPACE.md` §4):
-stacked under Home's card at its width and place where the tile fits above a
-`MARGIN_WIDE` margin, else the flow's pair; in the Fill the window look they
-never stack (F341).
+Where the pair stands (§2), every page is two panes (F350): the **session
+pane** at the left and the **menu pane**, the page's own, at its right. Both
+run from the top app bar to `MARGIN_WIDE` above the window's foot, with
+`MARGIN_WIDE` at the start of the room and at its end and `SPACER` between,
+and no cap on a wide window. They stand in the same place and at the same
+width on every page, Home, Check, Wallets, Files, Vaults, Tools, Settings and
+Explore among them, and nothing about them moves when a person goes from one
+page to another, enters a flow or leaves it: the screen fades (the aim is the
+least motion on screen, `docs/MOTION.md` §3.5). A pane's height is the
+window's, never its content's. Tools and Check do not stack under This
+session's card; their grid stands in the menu pane.
 
-**The looks** (F341). From the Large class (1200 dp) Settings › Appearance
-chooses how the panes stand; below it, on the Pi's panel and in the Starter's
-held frame, they stand as in Centred. **Centred** (the default): the pair
-centred in the room beside the navigation, its top under the top bar, both
-sides ending level at the height the taller side's content needs. **Full
-height**: Centred's widths and place, every pane running from the top bar to
-`MARGIN_WIDE` above the window's foot, longer content scrolling inside it.
-**Fill the window**: the session pane `LIST_PANE` wide at the left, the page's
-or flow's pane taking the rest of the room, both the window's height as in
-Full height; the set at most 1680 dp wide (the room `MENU_TILE_WIDE_MAX` is
-worked out from) and centred in a wider room; nothing scaled to fill (§2). In
-every look content starts at a pane's top, and a list with nothing in it is
-centred in its pane. `docs/HUB-LAYOUT.md` §3 holds the detail.
+**What stands in the menu pane.** Reading content (lists, rows, fields, text,
+a flow's step) is one column of at most `COLUMN_MAX` (720 dp), centred
+horizontally in the menu pane, the column the pane less `MARGIN_WIDE` at each
+side where the pane is narrower; every reading page stands in exactly the same
+place. Content starts at one top line under the bar on every page; a longer
+page scrolls inside the pane while the pane's edges and rounded corners stay
+still; only an empty state is centred vertically (§14). Wide content
+(Settings' tiles, Tools' grid, tables, worksheets) is centred on the same
+centre line, wider; its grid takes as many columns of at least `CATALOG_TILE_MIN` as the pane's column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX` (one column at a menu pane of 568 dp). In the session pane the content fills the pane's width, with
+the same padding and the same top line on every page; what is loaded keeps its
+place, and a page's own part of it (Files' In Faraday) fades in in its own
+place.
 
+**A flow's two panes are one card** (F324, F350): Your choices at the session
+pane's place and width, the step at the menu pane's place, the divider centred
+in the gap the panes had and content at least 24 dp clear of it on each side,
+so the step's content starts at least 24 dp right of the line. The step's
+column is the same 720 dp column, centred in the step's area, so a flow opens
+with its step where the menu's content stood, and nothing moves.
 
-Wallets on the wide layout is a pair, never stacked: the session pane in
-Wallets' mode at the left (`docs/WORKSPACE.md` §2) and at its right the tile
-of the wallets (Wallets start), replaced by the chosen wallet's page when one
-is opened, Back returning the tile; both at the flow pair's place. The list
-pane and detail below hold for Files and Backups, for Vaults where the pair does not fit, and for Wallets on
-the rail's windows.
+Wallets is a pair, never stacked: the session pane in Wallets' mode
+(`docs/WORKSPACE.md` §2) and at its right the tile of the wallets (Wallets
+start), replaced by the chosen wallet's page when one is opened, Back
+returning the tile. Backups is the pair too: the session pane at the left, its list in the menu pane, a backup's detail replacing the list there (a fade) and Back returning the list. Where the pair does
+not stand, list and detail holds for Wallets, Files, Vaults and Backups.
 
 Material's canonical layouts, by what a screen shows:
 
-| Screen | Compact, Medium | Expanded and up |
+| Screen | One column (below the pair, §2) | Where the pair stands |
 |---|---|---|
-| Wallets, Files, Backups (a list, and the one chosen); Vaults, where the pair fits, is Wallets' pair (`screens/vaults_pair.rs`: the session pane and the tile of vault files; Unlock keeps list and detail) | the list; choosing one opens its page | **list and detail**: the list in a pane `LIST_PANE` (360 dp) wide, the chosen one's page beside it; nothing chosen shows the first |
-| Settings | compact: the list of its sections, each opening as its own page; medium: every section on one page, one column | every section on one page, as tonal group cards in one tile, two columns where they fit (§17) |
-| Home | §4 | §4 |
-| A form, a sheet's page | one column, at most `COLUMN_MAX` (720 dp), centred in the space beside the navigation | the same; on extra-large, Guide in the supporting pane (§6) |
-| A flow's step (every step flow; `docs/FLOW-CONTAINER.md`) | one card at one fixed place, the column's first heading; the page scrolls when the card is taller; Your choices is a sheet (§6) | the same card in the column, Your choices in a pane at its right, the two centred as one unit (in Fill the window, the pane at the left and the card taking the rest, F341), and Guide's pane at the window's right when they fit (§6) |
-| The backup board, the structure chart, Explore | the whole space beside the navigation | the same |
+| Wallets, Files, Backups (a list, and the one chosen); Vaults | the list; choosing one opens its page | Wallets, Files and Vaults: **the pair**, the session pane (Files: In Faraday) at the left and the page in the menu pane (Vaults: the tile of vault files; Unlock keeps list and detail). Backups: **the pair**, its list in the menu pane and a backup's detail replacing the list there (a fade), Back returning it (F350) |
+| Settings | compact: the list of its sections, each opening as its own page; medium: every section on one page, one column | the pair: the session pane and every section on one page in the menu pane, as tonal group cards, wide content centred, two columns or more where they fit (§17) |
+| Home | §4 | the pair: the session pane and the four first actions (§4) |
+| A form, a sheet's page | one column, at most `COLUMN_MAX` (720 dp), centred in the space beside the navigation | the same in the menu pane, with the session pane at its left; Guide beside or as a side sheet (§6) |
+| A flow's step (every step flow; `docs/FLOW-CONTAINER.md`) | one card at one fixed place, the column's first heading; the page scrolls when the card is taller; Your choices is a sheet (§6) | the two panes one card: Your choices at the session pane's place and width, the step's column centred in the menu pane's place (§5), and Guide beside or as a side sheet (§6) |
+| The backup board, the structure chart | the whole space beside the navigation | the board: the whole joined card's width (F350 point 11); the chart: the menu pane |
+| Explore | the card with the keys over it | the pair: the session pane filtered to the keys at the left, its card in the menu pane |
 | A sheet | the window's width less a margin (compact), centred at most `SHEET_MAX` (560 dp) wide otherwise | the same |
 
 Panes are separated by a 24 dp spacer and each has its own scroll. Every
 step flow draws one step's card at a time; no flow stacks its finished
 steps above the open one. A flow's full-width step (Make codex32 shares'
-entry, the backup board) takes no pane for Your choices (§6).
+entry, the backup board) takes the whole joined card's width and no pane for Your choices (§6, §16; F350 point 11).
 
 ## 6. The supporting pane
 
-From 1536 dp of window, Guide opens as a pane at the right, `SUPPORT_PANE`
-(400 dp) wide, beside the page it explains, instead of the Guide
-sheet over it; it follows the page's steps as the person moves on,
-stays open across pages and flows, and its close button puts it away. On the wide layout below that
-(the rail's and the sidebar's windows too narrow for the pane) Guide opens as a strip
-at the window's foot, `GUIDE_STRIP_H` tall, naming the page on show, which opens
-the whole guide as the sheet over the page when it is pressed and has its own
-close button; Done on the sheet returns to the strip. The small panel and the
-phone have the sheet.
+Guide opens as a pane at the right, `SUPPORT_PANE` (400 dp) wide, beside the menu
+pane it explains, where the menu pane keeps at least `FLOW_CARD_MIN` (560 dp)
+with it: one rule, and one number once the sidebar and the 480 dp session pane
+are counted, 240 + 24 + 480 + 24 + 560 + 24 + 400 + 24 = 1776 dp (F350). It
+follows the page's steps as the person moves on, stays open across pages and
+flows, and its close button puts it away. The menu pane's right edge moves left
+to a `SPACER` before the guide, and its centred column with it (the one
+movement of a pane, `docs/MOTION.md` §3.5); the session pane does not move.
+Where the menu pane would keep less than 560 dp, the ? opens the guide on top
+as a side sheet over the right of the menu pane, `SUPPORT_PANE` wide, sliding
+in from the window's right edge as Material's modal side sheet does: a scrim over the rest, closed by the scrim, Escape, its close button and the ? again. Where the pair does not stand (one column, the small panel and the
+phone) Guide is the sheet it is today.
 
 A supporting pane holds its place (owner, 2026-10-24): it does not
 scroll with the page, which scrolls beside it, and a pane taller than
 the window scrolls within itself. Its top is the page content's first
-line under the top app bar (`SUPPORT_PANE_TOP`), its foot `MARGIN_WIDE` above the window's in
-every look of the panes (F341), against the right edge with the 24 dp margin
+line under the top app bar (`SUPPORT_PANE_TOP`), its foot `MARGIN_WIDE` above the window's (F350), against the right edge with the 24 dp margin
 (`MARGIN_WIDE`) and the 24 dp spacer from the page (`SPACER`). On a
 window too narrow for the page beside it, what the person acts on in
 it sits in a strip pinned at the window's foot that opens to the whole
@@ -290,23 +317,18 @@ and for Guide (`screens/guide_pane.rs`). The "Demo only" card that stood here is
 Faraday Demo's host strip now, outside the app (F118,
 `docs/DESKTOP-HOST.md`).
 
-Guide's pane, from 1536 dp of window (the page area beside the sidebar holds a flow's pair at its narrowest and the pane): the ? and the
-bar's Cryptography, open it beside the page, so nothing of the page is
-under it and the page takes presses as before. A pair (a menu page's,
-Files', Wallets', Vaults', and Check an address's, Explore's and
-Lightning's where they stand as one) is placed in the whole room, its
-left pane staying and its card ending left of the pane's room where that leaves the card `FLOW_CARD_MIN`, else moving left only as far as the pane needs; Tools' and Check's wide tile
-takes its narrower form where it does not fit beside the pane. A stacked
-or one-column page is laid out in the room left of the pane. That is so in
-the Centred and Full height looks; in Fill the window (F341) Guide's pane is
-the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5). Home's
-search results and a row's details keep the place they have with the
-guide shut and move left only as far as the pane needs, as a pair does.
+Guide's pane, where the menu pane keeps `FLOW_CARD_MIN` beside it: the ? and the
+bar's Cryptography open it beside the menu pane, so nothing of the page is
+under it and the page takes presses as before. The session pane and the
+panes' tops, feet and heights stay; the menu pane ends a `SPACER` left of the
+guide, and its centred column is centred in what is left, moving half as far as
+the pane's edge. Home's search results and a row's details are in the menu pane
+and move with it.
 Beside every page, a pair and a page of one column alike, the pane is
 the window's full height within the usual margins: it runs from
 `SUPPORT_PANE_TOP` to `MARGIN_WIDE` above the window's foot, however
-tall the page is, in every look; opening or closing it changes no pane's
-height (F341). The top bar's search and Home's pills stand where they do with the guide shut, placed from the bar's whole room (the pane stands under the bar), at every width; nothing else opens it, on any screen or size (owner,
+tall the page is; opening or closing it changes no pane's
+height (F350). The top bar's search stands where it does with the guide shut, placed from the bar's whole room (the pane stands under the bar), at every width; nothing else opens it, on any screen or size (owner,
 2026-10-29). The pane
 is a card in the surface-container role, Material's large shape. Its
 header row, as Material's side sheet has, holds, at its end, the close
@@ -326,23 +348,18 @@ stays open across pages and flows until it is closed, and has no pin
 that screen's page of the guide, at the section of the step.
 One pane stands at a time: the codex32 entry (its dice sheet's
 column), Back up and a wallet's backup flow (the board's lists) keep
-the place for their own, and Guide is the sheet there; a pane open on
-arriving there waits and comes back after it. A flow whose card is a column is not one of
-them: Guide's pane stands beside its unit from 1536 dp, not 1600
-(`docs/FLOW-CONTAINER.md` §4). A window resized across 1600 dp moves
-Guide between the pane and the sheet, on the page it shows.
+the place for their own, and Guide is the side sheet there; a pane open on
+arriving there waits and comes back after it. Every other flow, one whose card is a column too, has the one rule above (`docs/FLOW-CONTAINER.md` §4). A window resized across the width of 1776 dp (with the sidebar) moves
+Guide between the pane and the side sheet, on the page it shows.
 
 **Your choices** (`docs/FLOW-CONTAINER.md` §4) stands among the panes for
-every flow (all draw on the container): on the wide layout a pane at
-the right of the card, `side_panel_w` wide, scrolling within itself and
-holding its place as the page scrolls; on every one-column layout a sheet
-the top app bar's Your choices button opens (`docs/DESIGN.md` §4.1). On
-the wide layout the card and Your choices stand as one unit, centred in the
-room beside the navigation (Centred and Full height; Fill the window places
-it as §5 says, F341), and Guide's pane stands at the window's right
-beside the unit, whose left pane stays and whose card ends left of the pane's room where that leaves `FLOW_CARD_MIN`, else the unit moves left only as far as it needs, when the room
-holds both (the unit's narrowest, 560 dp for the card and 240 for Your
-choices, and the pane: 1536 dp of window); below that Guide is the sheet.
+every flow (all draw on the container): on the wide layout it is the session
+pane's place, at its width, scrolling within itself and holding its place as the
+page scrolls, and it and the step are one card (§5); on every one-column layout a sheet
+the top app bar's Your choices button opens (`docs/DESIGN.md` §4.1). Guide's pane
+stands beside the card by the rule above, the menu pane's edge moving and
+Your choices not; where the menu pane would keep less than 560 dp the guide
+is the side sheet.
 Your choices scrolls within its pane, by one
 offset for every flow, set back to the top when a flow is opened. On a
 full-width step (Make codex32 shares' entry, the backup board) no Your
@@ -589,13 +606,12 @@ A page holds two kinds of content, and each has its own width:
   room to show more of itself at once, or its cells larger up to a
   token maximum (§16.1).
 
-In a flow on the container the work width ends before the Your choices
-pane (a `SPACER` left of it), and the card's wide content stops there; on
+In a flow on the container where the pair stands the work width is the menu pane's, the room right of the divider; on
 a full-width step, which has no pane, it ends `MARGIN_WIDE` before the
-area's edge. The card's own rules no longer run the work width (F296).
+joined card's edge (the card spans both panes' area). The card's own rules no longer run the work width (F296).
 
 A page of reading content only is centred in the room beside the
-navigation (left of a supporting pane where one stands), whenever the room is wider than its area, whatever the window; in the Fill the window look (F341, §5) reading content keeps `COLUMN_MAX` and is centred in its pane, and wide content takes the pane's width; in a held app (the Starter's, `docs/STARTER.md` §3.1d) the room is the whole frame, as it has no navigation. New key is such a page until it holds Make codex32 shares, whose
+navigation (left of a supporting pane where one stands), whenever the room is wider than its area, whatever the window; where the pair stands (§2), reading content keeps `COLUMN_MAX` and is centred in the menu pane (F350), and wide content is centred on the same line and is wider, its tiles of one fixed width; in a held app (the Starter's, `docs/STARTER.md` §3.1d) the room is the whole frame, as it has no navigation. New key is such a page until it holds Make codex32 shares, whose
 sheets and input panel are wide content and take the work width. The quick paper backup after Make a new wallet is one too: its column and its side panel centred as a pair, where the board's page starts at the navigation. A page that
 holds wide content starts at the navigation's edge plus its margin: its
 reading parts keep their width at the start, and its wide parts run on
@@ -658,9 +674,11 @@ room it took.
 
 Make codex32 shares is a run of steps of Make a new key, drawn by the
 container (`docs/FLOW-CONTAINER.md` §5): while its sheet, tracks, tree and
-input panel are on screen the step is full width, taking the whole room
-beside the navigation, with no Your choices pane; the bar's Your choices
-button opens the list as a sheet. Its cards carry step numbers of their
+input panel are on screen the step is full width, taking the whole joined
+card's width at every desktop size (the card spans the session pane's and the
+menu pane's area, its outer edges never moving; the sidebar stays as it is), with no Your choices pane: Your choices fades out into the bar's Your choices
+button, which opens the list as a sheet (F350 point 11). At 1280 dp a 48-character
+worksheet pans slightly (about 992 dp of work width against about 1008 at the smallest cell): accepted. Its cards carry step numbers of their
 own in Make a new key's order, and its made card ends the flow.
 
 ### 16.1 The checksum worksheet fits where the window allows
@@ -920,18 +938,18 @@ below say what each draws.
 
 | Screen | Rule |
 |---|---|
-| Home | the feed (§4) on the menu page container: a page at most `MENU_PAGE_W` wide, `PAGE_INSET` in from each side and centred in the room beside the navigation, as Tools' is: as many columns as fit tiles at least `CATALOG_TILE_MIN` wide, at most three, each at the row's share, the rest of a short row empty; on the one-column layouts the places a grid by the same rule, two to a row on the Pi's panel; Scan in the sidebar or rail (§15), floating on the Pi's menu and the phone-size window |
-| Wallets, Files, Vaults, Backups | list and detail (§5, L4) in the whole page area: the list `LIST_PANE` at the start, the detail beside it to the right margin; the detail's reading parts at `COLUMN_MAX`, its chart and tables in the detail's width. Files is two cards from under the bar to a page margin above the page's foot, In Faraday and On the stick (F290); its stick status chip is in the top bar. The bar of a wallet beside the list names the page and has no back arrow or "Back to Wallets" line, as the list is in view (Material's list-detail shows a back only where one pane hides the other); where the card stands alone, or the trail leads elsewhere ("Back to Home"), the line stays |
+| Home | the feed (§4) on the menu page container: the pair where it stands, the four first actions in the menu pane; as many columns as fit tiles `CATALOG_TILE_MIN` wide, centred, on the one-column layouts, each at the row's share, the rest of a short row empty; on the one-column layouts the places a grid by the same rule, two to a row on the Pi's panel; Scan in the sidebar or rail (§15), floating on the Pi's menu and the phone-size window |
+| Wallets, Files, Vaults, Backups | the pair where it stands (§5, F350: the session pane, the page in the menu pane, Backups' detail replacing its list); where it does not, list and detail (§5, L4) in the whole page area, the list first and the detail after it; the detail's reading parts at `COLUMN_MAX`, its chart and tables in the detail's width. Files is the pair, In Faraday (the session pane) and On the stick (the menu pane), each from under the bar to a page margin above the page's foot (F290, F350); its stick status chip is in the top bar. The bar of a wallet beside the list names the page and has no back arrow or "Back to Wallets" line, as the list is in view (Material's list-detail shows a back only where one pane hides the other); where the card stands alone, or the trail leads elsewhere ("Back to Home"), the line stays |
 | The structure chart (a wallet's detail, the chart sheet) | wide content in the detail's width; its nodes keep their size (§8); the wallet's actions lead the card's body, above the facts and the chart (DESIGN §5). A node's sheet is Material's standard side sheet at the window's right edge, `SIDE_SHEET_W` wide, the page's room narrowed by it so the chart and its highlighted lines stand beside it (DESIGN §4.16), and where the room left cannot hold the list pane and a card at least as wide beside it (`panes::screen::fits`), the wallet's card stands alone in it, as on a medium window, until the sheet closes; on the rail's and the bar's windows the centred sheet or the panel's page, as before |
 | Back on a compact window | closes what is open on the page before it leaves it: the search view of a vault's items or of the codes (the bar's back arrow, naming the list, and the system Back close it as Done and Escape do, the query kept and the list filtered), then a Settings section to the list |
 | A tool's page (`Screen::Tools`) | reading content in its own area (`READING_TOOLS_W`), centred: its `TOOLS_COLUMN_W` column after its inset. The sidebar's Tools is the tools' catalogue, the next row |
 | The tools' catalogue, Check, Wallets' first page | a grid of tiles on the menu page container (`docs/MENU-PAGE.md`): each tile as tall as its own list (`docs/MENU-PAGE.md` §4); as many columns as `CATALOG_TILE_MIN` leaves room for with `MENU_GAP` between, at least one and at most three (`MENU_CARD_COLUMNS`) (no column floor, so a tile is never narrower than its minimum unless the page is), each at the row's share, in a page at most `MENU_PAGE_W` wide, centred in the room beside the navigation (`READING_MENU_W`); a tile shows its name and line, its standards only as what Find searches; Tools' search bar stands still while the tiles scroll under it |
-| Transfer, Files | reading content, each in its own area centred in the room: Transfer's Send and Receive side by side, `TRANSFER_W` at most (`READING_TRANSFER_W`); Files, its two cards, each at most `COLUMN_MAX`, `VISIT_GAP` apart (`READING_VISIT_W`); each between two `PAGE_INSET`s |
+| Transfer | reading content in its own area centred in the room: Send and Receive side by side, `TRANSFER_W` at most (`READING_TRANSFER_W`), between two `PAGE_INSET`s |
 | The backup board | wide content: the places laid out in as many columns as the work width holds at the board's place width, so three places stand side by side at 2560 and two at 1920; the board's lists (seeds, vaults, watch-only software) a supporting pane at the right edge (§15); the page it is on (Back up, a wallet's backup flow) starts at the navigation on every card, so its cards stand still when the board's card opens, and the open card's rules run the work width (§14) |
 | Explore | reading content: the path field as wide as a path (§8), the values in mono in the column, wrapping in groups; the addresses table as wide as its columns, at the start. On the Path page with a key loaded and room for the pair (`flow::pair`) the keys stand in a pane at the left of the card and the page takes the work width (`Area::Work`), the pair centred in it |
 | Spend and every step flow | reading content in the column, centred (§14); a table in a step (Spend's transaction) as wide as its columns; on extra-large Guide in the supporting pane (§6, L6) |
-| Settings | (owner, 2026-10-25) On a compact window, the Pi panel and narrow windows, Material's list and detail one pane at a time: the sections as list items, Mode first with the mode it is on, opening the mode sheet; any other opens that section's card as its own page, the top app bar naming it, and Back (the bar's and the app's) returns to the list where it was scrolled. From medium windows up, no list: every section's card on one page of the menu page container (`docs/MENU-PAGE.md`), at the menu page's width, all of them inside one tile (a raised card, `PAD` in from its edge, the cards in it tonal, as Tools' tile holds its sections; owner, 2026-11-22), in two columns where each is at least a tile's minimum (`CATALOG_TILE_MIN`, 360 dp) wide, else one, `MENU_GAP` between cards. The cards stand in the order of `docs/WORKSPACE.md` §9, Mode first as in the compact list (owner, 2026-11-25), and read down the first column and then the second, divided where the two columns' heights come out closest at the window's width, text size and scale (owner, 2026-11-21); a card may move between the columns as these change. Medium keeps one page: measured at 160 dpi with no keys loaded, the page is 2,235 dp tall at 600 × 900 (2.7 screens), 2,039 dp at 768 × 1024 (2.1) and 1,981 dp at 800 × 1280 (1.6; 2.0), at or under about three screens, which a list would only split into a press and a Back per section |
-| Guide | the sheet below extra-large; the supporting pane on extra-large (§6, L6), at the right edge (§15), except on the codex32 entry, where it stays a sheet and the Demo only card keeps the pane (owner, 2026-10-24), and on Back up and a wallet's backup flow, whose board's lists keep it; in a flow whose card is a column it stands from 1536 dp, beside the card and Your choices (§6) |
+| Settings | (owner, 2026-10-25) On a compact window, the Pi panel and narrow windows, Material's list and detail one pane at a time: the sections as list items, Mode first with the mode it is on, opening the mode sheet; any other opens that section's card as its own page, the top app bar naming it, and Back (the bar's and the app's) returns to the list where it was scrolled. From medium windows up, no list: every section's card on one page of the menu page container (`docs/MENU-PAGE.md`), where the pair stands in the menu pane beside the session pane (F350), all of them inside one tile (a card at the pane's level, `PAD` in from its edge, the cards in it tonal, as Tools' tile holds its sections; owner, 2026-11-22), wide content centred in the pane, in as many columns as fit at a tile's width (`CATALOG_TILE_MIN`, 360 dp), else one, `MENU_GAP` between cards. The cards stand in the order of `docs/WORKSPACE.md` §9, Mode first as in the compact list (owner, 2026-11-25), and read down the first column and then the second, divided where the two columns' heights come out closest at the window's width, text size and scale (owner, 2026-11-21); a card may move between the columns as these change. Medium keeps one page: measured at 160 dpi with no keys loaded, the page is 2,235 dp tall at 600 × 900 (2.7 screens), 2,039 dp at 768 × 1024 (2.1) and 1,981 dp at 800 × 1280 (1.6; 2.0), at or under about three screens, which a list would only split into a press and a Back per section |
+| Guide | the sheet where the pair does not stand; where it does, the supporting pane beside the menu pane where it keeps 560 dp (1776 dp with the sidebar), else the side sheet (§6, L6), at the right edge (§15), except on the codex32 entry, where it stays a sheet and the Demo only card keeps the pane (owner, 2026-10-24), and on Back up and a wallet's backup flow, whose board's lists keep it; a flow whose card is a column has the same rule, beside the card (§6) |
 | The Starter | the same rules (`docs/STARTER.md` §3.1d): its page area is the window less the rail, its top bar's actions at the window's edge, a destination's cards in a column of at most `CONTENT_MAX` and a task page's text in `COL_W`, centred in the room beside the rail; nothing is capped by the window |
 | Sheets and dialogs | as §5: `SHEET_MAX`, centred |
 | The Pi panel and compact windows | unchanged by §14 to §17, but for the input panel on compact windows that are not short (§16.3) |

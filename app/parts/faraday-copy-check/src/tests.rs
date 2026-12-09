@@ -115,7 +115,7 @@ const ELECTRUM_WORDS: &str =
     "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
 
 fn electrum_key(v: &TestView, extension: &str) -> Keys {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_electrum(v.ctx().compute, ELECTRUM_WORDS, extension, "")
         .unwrap();
     keys
@@ -173,7 +173,7 @@ fn a_standard_electrum_copy_of_twelve_or_thirteen_words_is_compared_as_its_key()
         "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
         "cram swing cover prefer miss modify ritual silly deliver chunk behind inform able",
     ] {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_electrum(v.ctx().compute, words, "", "").unwrap();
         assert_eq!(compared(&keys, &v, &format!("{words} "), None), Some(true));
         let last = words.rsplit(' ').next().unwrap();
@@ -193,7 +193,7 @@ fn a_key_without_an_extension_is_checked_by_its_words_alone() {
     let words = format!("{ELECTRUM_WORDS} ");
     assert_eq!(compared(&keys, &v, &words, None), Some(true));
     assert_eq!(compared(&keys, &v, &words, Some("stray")), Some(true));
-    let mut bip39 = Keys::on(Network::Mainnet);
+    let mut bip39 = Keys::on(Network::Mainnet, true);
     bip39
         .add_words(
             v.ctx().compute,

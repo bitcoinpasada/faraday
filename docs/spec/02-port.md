@@ -374,7 +374,9 @@ pub enum DevicesFact {
     /// run of failed looks, never as "nothing attached" or "no screen"; the next `Usb` or
     /// `Screen` that is told for that source ends the run. A `WatchDevices(true)` forgets it.
     Unread(Watched),
-    /// The USB devices present when the start window closed.
+    /// The external USB devices present when the start window closed, by name, the stick
+    /// Faraday started from left out: told once that stick is known (its record written, or
+    /// 30 s after the window closed), and not at all when nothing is left.
     BootUsb(Vec<Text>),
     NewInput { id: InputId, name: Text, keyboard: bool, pointer: bool, touch: bool },
     Typed { id: InputId, ch: char },

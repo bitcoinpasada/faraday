@@ -49,6 +49,9 @@ enum Source {
 struct Work {
     id: ChangeId,
     network: Network,
+    /// Whether the self-test has passed, as the session's store was last told: the store the job
+    /// reads words or a seed into is told the same.
+    self_test_passed: bool,
     source: Source,
     fingerprint: Fingerprint,
     without: Option<Fingerprint>,
@@ -67,6 +70,7 @@ fn run(work: Work, c: &Compute) -> Msg {
     let Work {
         id,
         network,
+        self_test_passed,
         source,
         fingerprint,
         without,
@@ -81,14 +85,14 @@ fn run(work: Work, c: &Compute) -> Msg {
         Source::Loaded(keys) => (*keys, false, false),
         Source::Check(keys) => (*keys, true, true),
         Source::Words(words, passphrase) => {
-            let mut keys = Keys::on(network);
+            let mut keys = Keys::on(network, self_test_passed);
             if let Err(e) = keys.check_read(c, words.as_str(), passphrase.as_str()) {
                 return Msg::Compared(id, Err(e), None);
             }
             (keys, true, false)
         }
         Source::Seed(seed) => {
-            let mut keys = Keys::on(network);
+            let mut keys = Keys::on(network, self_test_passed);
             if let Err(e) = keys.check_read_seed(c, seed.expose()) {
                 return Msg::Compared(id, Err(e), None);
             }
@@ -486,6 +490,7 @@ pub(crate) fn start(
                 Work {
                     id,
                     network,
+                    self_test_passed: state.store.keys().self_test_passed(),
                     source,
                     fingerprint,
                     without,

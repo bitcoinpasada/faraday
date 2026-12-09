@@ -73,7 +73,7 @@ pub(crate) const NESTED: u32 = 2;
 /// a nested SegWit one over the same key. Key one is loaded unless `loaded` is empty.
 pub(crate) fn session(loaded: &[usize], held: bool) -> Session {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let mut fingerprints = Vec::new();
     for &n in loaded {
         let seed = test_seeds()[n];
@@ -297,7 +297,7 @@ fn checked(flow: &CheckFlow) -> Option<&crate::Report> {
 
 fn main_session() -> Session {
     let mut s = session(&[], false);
-    s.keys = Keys::on(Network::Mainnet);
+    s.keys = Keys::on(Network::Mainnet, true);
     s.wallets.clear();
     s
 }

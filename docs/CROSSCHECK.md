@@ -1,7 +1,7 @@
 # A second implementation of each cryptographic step
 
 **Kind:** Spec
-**Open:** `just crosscheck` is not a recipe yet (`tools/crosscheck/crosscheck.just` is not imported by the `justfile`), and the judges' harness lint (`judges.py harness`) is still in `lint-carried` and does not pass on next.
+**Open:** the area oracles' requests and answers are a string table and a copy of `fn err` per area, not a schema (07 TS27).
 
 ## 1. The idea
 
@@ -87,6 +87,14 @@ The inputs are every published vector under `tools/vectors/` and a
 corpus of random inputs drawn from a fixed seed, so that a failure is
 reproduced by running again. Secrets in the cross-check are test data
 only.
+
+The judged tests (the test files that run an outside program on what
+Faraday writes: a FAT volume by mtools and dosfstools, a vault file by
+pykeepass and KeePassXC, a Secure Boot file by OpenSSL and sbverify) skip,
+and say so, where the program is missing under plain `just`, and the run
+starts them with `FARADAY_JUDGES_REQUIRED=1`, under which a missing program
+fails the test, so that a cross-check never passes by not running (07
+TS27; ESTABLISHED §9.2, rule 4).
 
 How it runs (a random stream for each case, the batches and the pool of
 workers, the report the same for any number of workers, PyPy, watching a

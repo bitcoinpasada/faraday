@@ -62,7 +62,7 @@ pub use faraday_molecules::words::Tone;
 pub use faraday_molecules::words::WordCell;
 pub use faraday_molecules::words::{Listed, WordGridModel};
 pub use faraday_tokens::dims::{
-    BODY_M, BODY_S, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_FIVE_GAP, ROLLER_PAIR_DIE,
-    ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY,
+    BODY_M, BODY_S, NO_PICTURE_MS, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_FIVE_GAP,
+    ROLLER_PAIR_DIE, ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY,
 };
 pub use faraday_tokens::palette::{Paint, Role};

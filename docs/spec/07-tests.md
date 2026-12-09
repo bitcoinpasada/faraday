@@ -569,7 +569,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 | A15 | an event and the messages it causes settle before the next event | `runtime` | one |
 | A23, P9 | a stale or wrong answer is dropped or reaches the feature as its fault | `runtime` | case |
 | A28 | a lock waits for a running job's answer and drops it | `runtime` | one, with a job that blocks until stopped |
-| V19 | a step fade's kept source from a card that shows a secret is empty when the fade out ends, at a lock, at a hide and when the page is left; a fade towards such a card keeps no copy of it | `runtime` | way the copy ends, and the fade towards |
+| V19 | a fade's kept source from a card or page that shows a secret is empty when the fade ends, at a lock, at a hide and when the page is left; a fade towards such a card keeps no copy of it | `runtime` | way the copy ends, and the fade towards |
 | §3.3 of 03 | a handle whose thing is gone reads `None`, and an id is never reused in a model | `app` | the session owner |
 | P11, A34 | a write that fails part-way leaves no file and zeroes what it wrote | `adapter` | way it fails (TS9) |
 | P12 | a file over the limit is refused before the ask | `app` | feature that reads |
@@ -624,8 +624,13 @@ holds for all of them.
 - **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
   one rule (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
   the cross-check's run. A request and an answer of the oracle have a schema, not a string table
-  and a copy of `fn err` per area. **Open:** the head and vault-reader tests skip when the tool
-  is missing and are not in the run; the oracle's requests are read by hand.
+  and a copy of `fn err` per area. **Built:** every outside-reader test of a vault or a
+  header (faraday-files' `head`; faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
+  `attachments`) fails under `FARADAY_JUDGES_REQUIRED` when its tool (python3, pykeepass,
+  `keepassxc-cli`, `mkfs.fat`) is missing, and is in `just crosscheck`'s judged run; the GnuPG,
+  paperkey, OpenSSL and sbverify tests fail without their tool in plain `just`. **Open:** the
+  oracle's requests are read by hand, a string table and a copy of `fn err` per area, with no
+  schema.
 
 ## 9. Running the suite
 

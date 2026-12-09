@@ -211,6 +211,8 @@ impl MakeWallet {
             Press::EntryKey(_) => None,
             // The passphrase pair is on the card once Add a passphrase was pressed over the words
             // made, until Lock in.
+            Press::SlotPass(_) | Press::SlotPassKey(_) => self.refuses_slot_pass(),
+            Press::SlotPassAdd => self.refuses_slot_pass_add(),
             Press::Pass(_) | Press::PassKey(_) => {
                 self.card_on_keys().or_else(|| match self.card.as_ref() {
                     Some(c) if c.pair_open() => None,
@@ -393,6 +395,9 @@ impl MakeWallet {
             Press::CardAway => self.close_card(),
             Press::Lock => return self.card_lock(cx),
             Press::MakeAgain => self.make_again(),
+            Press::SlotPassAdd => return self.slot_pass_add(),
+            // Turned into the fields' own message (`From<Press>`).
+            Press::SlotPass(_) | Press::SlotPassKey(_) => {}
             Press::AddPassphrase => {
                 if let Some(card) = self.card.as_mut() {
                     card.passphrase = true;
@@ -764,6 +769,8 @@ impl StepFlow for MakeWallet {
             | Own::Offered(_)
             | Own::From(_)
             | Own::FromKey(_)
+            | Own::AddPassphrase(_)
+            | Own::SlotPass(_)
             | Own::Key(_) => true,
             _ => false,
         };
@@ -794,12 +801,13 @@ impl StepFlow for MakeWallet {
                 .and_then(|w| NewKind::of(&w.policy))
                 .is_none()
                 .then_some(Refusal::NotOffered),
-            Own::FromKey(fp) => view
+            Own::FromKey(fp) | Own::AddPassphrase(fp) => view
                 .session
                 .keys()
                 .position(*fp)
                 .is_none()
                 .then_some(Refusal::NotOffered),
+            Own::SlotPass(_) => self.refuses_slot_pass(),
             Own::MoveFrom(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
@@ -807,6 +815,7 @@ impl StepFlow for MakeWallet {
             | Own::Added(..)
             | Own::VaultLoaded(..)
             | Own::Held
+            | Own::SlotPassed(_)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
             | Own::Marked(_)
@@ -839,6 +848,15 @@ impl MakeWallet {
             Own::FromKey(fp) => {
                 self.begin_from_key(fp, cx);
                 FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::AddPassphrase(fp) => {
+                self.begin_add_passphrase(fp, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::SlotPass(msg) => self.slot_pass_msg(msg, cx),
+            Own::SlotPassed(done) => {
+                self.slot_passed(done, cx);
+                FlowFx::<MakeWallet>::none()
             }
             Own::MoveFrom(id) => {
                 AtLock::at_lock(self);

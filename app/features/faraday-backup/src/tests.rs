@@ -95,7 +95,7 @@ impl session::Read for Held {
 /// first one given a Seed XOR set of `parts` parts when it is.
 pub(crate) fn held(name: &str, load: bool, parts: usize) -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let seeds = faraday_testkit::test_seeds();
     if load {
         for s in seeds {
@@ -141,7 +141,7 @@ pub(crate) fn on<'a>(view: &'a TestView, held: &'a Held) -> Ctx<'a> {
 /// The first test seed's single-key native SegWit wallet on Mainnet, at the standard account.
 fn mainnet_spending(path: &str) -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     for s in faraday_testkit::test_seeds() {
         assert!(keys.add_words(c, s.words, s.name, None).is_ok());
     }
@@ -665,7 +665,7 @@ fn a_backup_never_begun_or_already_ended_holds_nothing() {
 fn a_key_loaded_without_words_gets_a_vault_and_is_not_on_its_own_device() {
     let view = TestView::device();
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let fp = keys.add_seed(c, &[7u8; 32], "seed").expect("a seed");
     let derivation: faraday_bip::bitcoin::bip32::DerivationPath =
         "m/84'/1'/0'".parse().expect("a path");
@@ -690,7 +690,7 @@ fn a_key_loaded_without_words_gets_a_vault_and_is_not_on_its_own_device() {
             .is_some_and(|m| m.map.iter().any(|s| s.at == At::Away))
     };
     assert!(!away(&flow));
-    let none = Held::of(Keys::on(Network::Testnet), vec![wallet(policy)]);
+    let none = Held::of(Keys::on(Network::Testnet, true), vec![wallet(policy)]);
     let cx = on(&view, &none);
     let flow = begun(&cx);
     assert!(!flow.shape().seeds[0].shares);

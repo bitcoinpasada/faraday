@@ -2,12 +2,15 @@
 //! program, and prints every item under §7's names with the values
 //! pykeepass reads back; `--field KIND.FIELD --out FILE` writes one value's
 //! bytes and nothing else, to a new file only its owner can read
-//! (`docs/VAULT.md` §10). The file vectors are skipped, and it is said, where
-//! Python or pykeepass is missing (DEVELOPING.md).
+//! (`docs/VAULT.md` §10). Where Python or pykeepass is missing
+//! (DEVELOPING.md) the file vectors are skipped, and it is said, under plain
+//! `just`, and fail under `just crosscheck` (`judges`).
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples mint their own work token and keys; library code does not"
 )]
+
+mod judges;
 
 #[path = "../examples/vectors.rs"]
 mod vectors;
@@ -30,7 +33,7 @@ fn vector(name: &str) -> PathBuf {
 fn run_open_py(file: &Path, passphrase: &str, extra: &[&str]) -> Option<Output> {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = Command::new("python3")
+    let child = Command::new("python3")
         .arg("-B")
         .arg(repo("tools/vault/open.py"))
         .arg(file)
@@ -38,8 +41,8 @@ fn run_open_py(file: &Path, passphrase: &str, extra: &[&str]) -> Option<Output> 
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .ok()?;
+        .spawn();
+    let mut child = judges::started("python3", child)?;
     let _ = child
         .stdin
         .take()?
@@ -55,7 +58,7 @@ fn open_py_on(file: &Path, passphrase: &str, extra: &[&str]) -> Option<Output> {
         && (err.contains("ModuleNotFoundError")
             || err.contains("needs the distribution's pykeepass"))
     {
-        eprintln!("pykeepass is not installed: skipped");
+        judges::missing("pykeepass");
         return None;
     }
     Some(out)

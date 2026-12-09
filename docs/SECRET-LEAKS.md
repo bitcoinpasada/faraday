@@ -132,7 +132,7 @@ frame after **a lock**, **a hide** and **leaving a page or a sheet**, it reads:
 - the text the frame drew, against every text form of the planted test secrets;
 - every image the runtime keeps across frames (a sheet's frost, a fade's frame): a kept image holds
   pixels, not text, so a kept image whose frame showed a secret and that is still kept after the
-  event is a hit.
+  event is a hit, but the source of a fade still running (F350 point 13), which is emptied when the fade ends or is cut short by a lock or a hide.
 
 The events are the runtime's marks (a lock, a hide, `Mark::Hides` for a hiding press) and a change
 of the frame's page or sheets between two frames (rule TS17). A hiding press is one whose variant of
@@ -140,9 +140,9 @@ the page's press type carries `#[hides]`. A hit fails the tour run (rule TS16).
 
 What stays rightly shown is not a hit. A sheet opened over a page does not leave the page: its
 frosted copy and the fade into the sheet hold it rightly. Leaving a sheet may leave only what the
-page under it shows; leaving the page, from under a sheet too, leaves nothing. A fade does not start
-from a frame drawn while a secret was typed or shown (`docs/MOTION.md` §3.5), and a step change
-inside a flow on the container drops what the step showed (F337, `docs/FLOW-CONTAINER.md`).
+page under it shows; leaving the page, from under a sheet too, leaves nothing. A fade may start
+from a frame drawn while a secret was typed or shown (F350 point 13, `docs/MOTION.md` §3.5): the kept copy is the fade's source, in a wiping buffer, and it is no hit while the fade runs. A step change
+inside a flow on the container drops what the step showed (`docs/FLOW-CONTAINER.md`).
 
 It runs on every frame of those kinds, so a screen added later is covered without its author listing
 it.

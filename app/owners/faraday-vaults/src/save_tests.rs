@@ -52,7 +52,7 @@ fn a_wallet_saved_twice_is_written_once() {
 #[test]
 fn a_silent_wallet_saved_twice_is_written_once() {
     let seed = faraday_testkit::test_seeds()[0];
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     assert!(
         keys.add_words(
             faraday_app_test::test_compute(),
@@ -148,7 +148,7 @@ fn a_wallet_save_during_a_lock_says_the_vault_is_sealing() {
 #[test]
 fn a_silent_record_a_loaded_key_contradicts_is_not_saved() {
     let seeds = faraday_testkit::test_seeds();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     for seed in &seeds[..2] {
         assert!(
             keys.add_words(
@@ -214,4 +214,54 @@ fn a_key_save_into_a_full_vault_says_so() {
     ));
     assert_eq!(state.open.store.records(id).of(kind::KEY).count(), 0);
     assert_eq!(said(&fx), vec![EN.vaults_slot_too_small.to_owned()]);
+}
+
+/// Invariant: Back up's Save into a vault with no room for the seed writes nothing and is answered refused, naming the vault the toast names and the vault's reason.
+/// Regression: A refused Save into answered as saved, or with no vault named, so the checklist marked the item done or the toast could not say which vault refused.
+/// Owner: app
+#[test]
+fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
+    use faraday_kernel::vaults::{BackupRefusal, BackupRefused, BackupSave, Done, PutRefusal};
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    state.open.store.lower_limit(1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
+                vault: id,
+                keys: vec![(faraday_kernel::KeyId::minted(0), fp, false)],
+                wallet: None,
+                plan: None,
+            }))),
+        ),
+        &cx,
+    ));
+    assert_eq!(state.open.store.records(id).of(kind::KEY).count(), 0);
+    // The name the vault shows on Vaults' list, as the update left it.
+    let shown = state.open.name_of(id).cloned().expect("the vault's name");
+    assert!(!shown.is_empty());
+    let answers: Vec<_> = fx
+        .dones
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            faraday_kernel::Done::Vaults(Done::BackupSave(a)) => Some(a),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        answers,
+        vec![Err(BackupRefused {
+            vault: shown,
+            why: BackupRefusal::Put(PutRefusal::NoRoom),
+        })]
+    );
 }

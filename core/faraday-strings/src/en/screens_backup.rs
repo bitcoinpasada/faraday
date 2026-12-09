@@ -454,6 +454,8 @@ macro_rules! words_screens_backup {
     backup_items_left: "Items are left on the checklist",
     /// Refusal of the checklist: a vault of the plan holds no seed.
     backup_vault_holds_nothing: "A vault of the plan holds no seed",
+    /// Toast of a vault item's Save into that stopped. `{}`: the vault's name, why.
+    backup_vault_not_saved: "Not saved into {}: {}",
     /// Your choices: the checklist's answer. `{}`: the items done, the items.
     backup_items_done: "{} of {} items done",
         }

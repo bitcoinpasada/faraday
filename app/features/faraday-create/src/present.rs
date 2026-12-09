@@ -472,11 +472,49 @@ impl MakeWallet {
             ],
         ))));
         if !d.built() {
+            blocks.extend(self.slot_pass_blocks(view, s));
             blocks.extend(self.pick_blocks(view, s));
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
+        blocks
+    }
+
+    /// The slot's passphrase fields, opened from Back up's passphrase line, and **Add a
+    /// passphrase** under them: drawn by the pass field part and the card's buttons.
+    fn slot_pass_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let Some(p) = self.slot_pass.as_ref() else {
+            return Vec::new();
+        };
+        let mut blocks: Vec<Block<'s, Pressing>> = [
+            faraday_pass_field::Which::First,
+            faraday_pass_field::Which::Again,
+        ]
+        .into_iter()
+        .map(|which| {
+            Block::Pass(faraday_present::pass_model_keyed(
+                // The field itself takes no key with a stick in (the shared gate).
+                p.field.read(which, true, view),
+                |x| FlowPress::Own(Press::SlotPass(x)),
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::SlotPassKey(t))
+                }),
+            ))
+        })
+        .collect();
+        blocks.push(self.buttons(
+            view,
+            vec![(
+                Shown::plain(s.create_add_a_passphrase),
+                Style::Filled,
+                Press::SlotPassAdd,
+            )],
+        ));
         blocks
     }
 
