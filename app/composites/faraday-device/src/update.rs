@@ -712,6 +712,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
+        W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
         // keys area holds, opens for its slot.
         W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),

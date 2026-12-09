@@ -108,12 +108,11 @@ impl KeyGen {
         }
     }
 
-    /// What the reveal opens on this step: the words made, on Key and Words; the words so far,
-    /// on Entries.
+    /// What the reveal opens on this step: the words made, on Key and Words. The working on
+    /// Entries has no eye: its rolls are on the screen.
     fn revealable(&self) -> Option<Shows> {
         match self.at {
             Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
-            Step::Enter if self.making.has_working() => Some(Shows::SoFar),
             _ => None,
         }
     }
@@ -138,12 +137,10 @@ impl KeyGen {
                 | Making::WordsPage(_)
                 | Making::Guide
                 | Making::Draw => self.at == Step::Enter,
-                // A word of the key opens in the list only while Words so far shows it.
-                Making::List(Some(_)) => {
-                    self.at == Step::Enter && self.reveal.is_open(Shows::SoFar)
-                }
+                // A word of the key opens in the list at once: the working has no eye.
+                Making::List(Some(_)) => self.at == Step::Enter,
                 Making::List(None) => true,
-                Making::Show => matches!(self.at, Step::Enter | Step::Key | Step::Words),
+                Making::Show => matches!(self.at, Step::Key | Step::Words),
                 Making::Pick(_)
                 | Making::Answer
                 | Making::Retry
@@ -158,7 +155,7 @@ impl KeyGen {
         if !takes {
             return FlowFx::<KeyGen>::none();
         }
-        // The words, or on Entries the words so far, show only once the device check has
+        // The words show only once the device check has
         // answered this press's own ask; Show while they show hides them. The making's own Show
         // is never pressed here: the reveal part alone says whether the words show.
         if let M::Press(Making::Show) = &msg {
@@ -468,8 +465,8 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
-            // The words open only on Key and Words, made, and the words so far only on Entries:
-            // an answer on another step, or to the other's ask, opens nothing.
+            // The words open only on Key and Words, made:
+            // an answer on another step opens nothing.
             Own::Reveal(a) => {
                 if let Some(opened) = self.reveal.answer(a)
                     && self.revealable() != Some(opened)

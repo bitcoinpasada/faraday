@@ -36,6 +36,14 @@ pub(crate) struct OnCard {
 }
 
 impl OnCard {
+    /// Whether the words made stay behind Show words. A key made from entries on the screen
+    /// (dice, flips, coins, cards, hex, a mix) shows its working and its words with no eye; only
+    /// the generator's, whose rolls are not on screen, hides them. Where the owner says the
+    /// generator's words show too, this is `false` and nothing else changes.
+    pub(crate) fn words_behind_eye(&self) -> bool {
+        self.making.way() == faraday_key_making::Way::Device
+    }
+
     pub(crate) fn new(slot: u8) -> OnCard {
         // A key made for a wallet's slot asks a passphrase, and starts on the dice that name
         // the words (F282); the other ways are behind Other ways.
@@ -67,13 +75,11 @@ impl OnCard {
     }
 }
 
-/// What the card's reveal opens: the words made, or the words so far under the pad.
+/// What the card's reveal opens: the words made.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     /// The words made.
     Words,
-    /// Words so far, under the pad.
-    SoFar,
 }
 
 /// What waits for the session's answer.
@@ -117,8 +123,8 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
-    /// The words' reveal on the card, the words made or the words so far: on screen only once the
-    /// device check answered its own ask.
+    /// The words' reveal on the card, for the words made behind the eye (`OnCard::words_behind_eye`):
+    /// on screen only once the device check answered its own ask.
     pub(crate) reveal: Reveal<Shows>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,

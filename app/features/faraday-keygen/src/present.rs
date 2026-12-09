@@ -151,8 +151,8 @@ impl KeyGen {
         faraday_present::making::ways(&self.making, s, |p| FlowPress::Own(Press::Making(p)))
     }
 
-    /// The pad of the way chosen, as the key-making part draws it, with Words so far behind the
-    /// words' reveal.
+    /// The pad of the way chosen, as the key-making part draws it, with the working and Words so far
+    /// in the clear: the entries are on the screen.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         faraday_present::making::pad_with(
             &self.making,
@@ -160,8 +160,6 @@ impl KeyGen {
             &|p| self.offered(view, Press::Making(p)),
             faraday_present::making::PadAt::on(
                 view,
-                Some((&self.reveal, crate::state::Shows::SoFar)),
-                true,
                 faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
             ),
         )
@@ -384,7 +382,6 @@ impl ShowFlow for KeyGen {
             &self.making,
             show.strings(),
             &|p| self.offered(view, Press::Making(p)),
-            (&self.reveal, crate::state::Shows::SoFar),
             faraday_present::help::small_panel(view),
         )?;
         Some(faraday_present::FlowSheet {

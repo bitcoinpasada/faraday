@@ -13,13 +13,11 @@ pub(crate) struct Passed {
     pub(crate) words: bool,
 }
 
-/// What the flow's reveal opens: the words made (Key and Words) or the words so far (Entries).
+/// What the flow's reveal opens: the words made (Key and Words).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     /// The words made.
     Words,
-    /// Words so far, under the pad.
-    SoFar,
 }
 
 /// The flow's own state: the making, and the cards around it.
@@ -49,7 +47,7 @@ pub struct KeyGen {
     /// The session refused the key; the card says why.
     #[lock(public)]
     pub(crate) failed: Option<Why>,
-    /// The words' reveal, and Words so far's: each on screen only once the device check answered
+    /// The words' reveal: on screen only once the device check answered
     /// its own ask.
     #[lock(shown)]
     pub(crate) reveal: Reveal<Shows>,

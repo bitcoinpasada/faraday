@@ -96,6 +96,8 @@ pub enum Out {
     /// New key on a single key backed up as codex32 shares: the parent opens the worksheet's
     /// cards for the slot, and answers with `Own::Codex32Made`.
     Codex32,
+    /// The strip's info button: the Guide opens at this section key.
+    Guide(&'static str),
 }
 
 impl core::convert::From<Ending> for Out {

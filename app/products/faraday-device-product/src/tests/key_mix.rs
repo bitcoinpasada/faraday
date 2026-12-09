@@ -1,6 +1,6 @@
 //! New key's mix on the device as a person makes a key with it: the sources picked, each entered
 //! from the keyboard in turn, and the words they make are the known answer of `tools/vectors/mix`.
-//! Words so far under the coins' pad, behind the words' reveal.
+//! Words so far under the coins' pad, in the clear.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
@@ -19,9 +19,6 @@ const WORDS: [&str; 12] = [
     "alley", "enlist", "city", "inflict", "gadget", "token", "next", "addict", "shallow",
     "mountain", "away", "sheriff",
 ];
-
-/// A masked row's value, as the kit draws it shut.
-const MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
 
 /// The vector's 128 flips.
 fn flips() -> String {
@@ -144,7 +141,7 @@ fn shows(run: &Run, word: &str) -> bool {
     run.texts().iter().any(|t| t == word)
 }
 
-/// Invariant: A mix of dice and coins, each entered to its full count one after the other and each taken by its own Make the words, makes the published vector's words, shown after Show on the small panel and a wide display alike.
+/// Invariant: A mix of dice and coins, each entered to its full count one after the other and each taken by its own Make the words, makes the published vector's words, shown at once with no Show on the small panel and a wide display alike.
 /// Regression: The mix's sources are combined out of the order they were taken in, a source's entries stay in the next source's count, or the first source's Make the words makes a key alone.
 /// Owner: app
 #[test]
@@ -167,10 +164,8 @@ fn a_mix_of_dice_and_coins_makes_the_vectors_words() {
         run.rest();
         run.touch(&create_press(C::Making(M::Finish)));
         run.rest();
-        run.touch(&create_press(C::Making(M::Show)));
-        run.rest();
-        understood(&mut run);
-        run.rest();
+        // No eye: the entries are on the screen, so the words show as they are made.
+        assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
         // The words stand among the slot's ways and the card's own rows, taller than either
         // window: read as the wheel takes the page from its top to its foot, each of the
         // vector's words is drawn after its number, on the small panel's page too.
@@ -317,11 +312,11 @@ fn undo_after_a_mixs_words_enters_its_last_source_again() {
     );
 }
 
-/// Invariant: On New key's coins pad each eleven flips name a word, which Words so far holds masked until its eye is answered by the device check; it never holds the checksum word, and a step change hides it again, the words made included.
-/// Regression: The key's words are drawn plainly under the pad with no eye, the checksum word among them, and stay up after a hide or Back from the words made.
+/// Invariant: On New key's coins pad each eleven flips name a word, which Words so far holds in the clear with no eye (the flips are on the screen); it never holds the checksum word, and Back from the words made finds Words so far as they were, the last word now made.
+/// Regression: The working is masked behind an eye the person must press, the checksum word is drawn among the words so far, or a step change takes Words so far off the screen.
 /// Owner: app
 #[test]
-fn words_so_far_are_masked_and_never_hold_the_checksum() {
+fn words_so_far_stand_with_no_eye_and_never_hold_the_checksum() {
     for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
         let mut run = new_key_way(Run::start_at(w, h, dpi), Way::Coins, &[]);
         run.watch_text();
@@ -335,21 +330,15 @@ fn words_so_far_are_masked_and_never_hold_the_checksum() {
             run.touch(&page);
             run.rest();
         }
-        let eye = making(M::Show);
-        assert!(drawn(&mut run, |p| *p == eye), "Words so far's eye");
         assert!(
-            !shows(&run, "abandon"),
-            "masked before the eye: {:?}",
-            run.texts()
+            !drawn(&mut run, |p| *p == making(M::Show)),
+            "{w}: no eye over Words so far"
         );
-        run.touch(&eye);
+        run.wheel_until(&|_| false, -40);
         run.rest();
-        understood(&mut run);
-        run.rest();
-        run.scroll_to(&eye);
         assert!(
             shows(&run, "abandon"),
-            "shown once answered: {:?}",
+            "{w}: shown as made: {:?}",
             run.texts()
         );
         // The last row and what stands under it.
@@ -372,13 +361,12 @@ fn words_so_far_are_masked_and_never_hold_the_checksum() {
             run.touch(&page);
             run.rest();
         }
-        // Back on Entries, at the foot of Words so far: their last rows stand masked.
+        // Back on Entries, at the foot of Words so far: their last rows stand as they were.
         run.wheel_until(&|_| false, 40);
         run.rest();
-        assert!(shows(&run, MASK), "{w}: masked rows: {:?}", run.texts());
         assert!(
-            !shows(&run, "abandon") && !shows(&run, "about"),
-            "hidden by the step change: {:?}",
+            shows(&run, "abandon") && shows(&run, "about"),
+            "{w}: Words so far as they were, the checksum word made: {:?}",
             run.texts()
         );
     }

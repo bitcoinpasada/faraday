@@ -571,8 +571,9 @@ impl MakeWallet {
 
     /// A key made on the card (F282): the count, 12 words · 24 words; once one is pressed the
     /// pad of the way chosen, dice that name the words unless Other ways chose another (the
-    /// key-making part's drawing, as New key's), Words so far behind the card's reveal, Make the
-    /// words and Other ways; then the words through the reveal part, Make again, Add a
+    /// key-making part's drawing, as New key's), Words so far, Make the
+    /// words and Other ways; then the words (behind the reveal part's eye only where the
+    /// generator made them), Make again, Add a
     /// passphrase and its pair, and Make the wallet or Lock in.
     fn making_blocks<'s>(
         &'s self,
@@ -586,17 +587,21 @@ impl MakeWallet {
             let rows = (0..making.words())
                 .map(|i| (Shown::made(num(i + 1)), self.word(i)))
                 .collect();
-            blocks.push(faraday_present::reveal::block(
-                &self.reveal,
-                Shows::Words,
-                rows,
-                true,
-                RevealForm::Button {
-                    offered: self.gate(view, Press::Making(Making::Show)),
-                    show: Shown::plain(s.keygen_show_words),
-                    hide: Shown::plain(s.keygen_hide_words),
-                },
-            ));
+            if card.words_behind_eye() {
+                blocks.push(faraday_present::reveal::block(
+                    &self.reveal,
+                    Shows::Words,
+                    rows,
+                    true,
+                    RevealForm::Button {
+                        offered: self.gate(view, Press::Making(Making::Show)),
+                        show: Shown::plain(s.keygen_show_words),
+                        hide: Shown::plain(s.keygen_hide_words),
+                    },
+                ));
+            } else {
+                blocks.extend(faraday_present::making::words_made(rows));
+            }
             if !making.locked() {
                 let mut again = vec![(
                     Shown::plain(s.create_make_again),
@@ -660,8 +665,6 @@ impl MakeWallet {
                     &gate,
                     faraday_present::making::PadAt::on(
                         view,
-                        Some((&self.reveal, Shows::SoFar)),
-                        false,
                         faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
                     ),
                 ));
@@ -873,7 +876,6 @@ impl ShowFlow for MakeWallet {
             &card.making,
             show.strings(),
             &|p| self.gate(view, Press::Making(p)),
-            (&self.reveal, crate::state::Shows::SoFar),
             faraday_present::help::small_panel(view),
         )?;
         Some(faraday_present::FlowSheet {
