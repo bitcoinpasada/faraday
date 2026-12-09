@@ -17,6 +17,7 @@ faraday-text = { path = "../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-atoms = { path = "../faraday-atoms", features = ["testing"] }
+faraday-crypto = { path = "../../core/faraday-crypto", features = ["unchecked"] }
 
 [lints]
 workspace = true
