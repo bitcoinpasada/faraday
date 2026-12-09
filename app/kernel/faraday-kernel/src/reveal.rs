@@ -107,8 +107,11 @@ impl<K: Copy + Eq> Reveal<K> {
 }
 
 impl<K: Copy + Eq> AtLock for Reveal<K> {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
+    // A stick arrived: everything off the screen and the ask out dropped, so an answer the
+    // device check gives later opens nothing (SECURITY-MODEL).
+    fn stick_arrived(&mut self) {
+        Reveal::forget(self);
+    }
 
     fn holds(&self) -> Holds {
         Holds::secret(!self.open.is_empty())

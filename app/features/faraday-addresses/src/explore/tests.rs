@@ -49,6 +49,21 @@ fn press(state: &mut State, view: &TestView, p: X) -> Seen<Msg, Out> {
     ))
 }
 
+/// The device check's answer to the reveal `seen` asked, as the wallets area routes it, when it
+/// asked one.
+fn answered(state: &mut State, view: &TestView, seen: &Seen<Msg, Out>) {
+    if let [Out::Reveal(gate)] = seen.outs.as_slice() {
+        let answer = faraday_kernel::reveal::Answer::cleared(*gate);
+        let _ = deliver(state, view, Msg::Revealed(answer));
+    }
+}
+
+/// An eye pressed, and the device check's answer to its ask.
+fn eye(state: &mut State, view: &TestView, e: Eye) {
+    let seen = press(state, view, X::Eye(e));
+    answered(state, view, &seen);
+}
+
 fn deliver(state: &mut State, view: &TestView, m: Msg) -> Seen<Msg, Out> {
     seen(Addresses::update(state, m, &view.ctx()))
 }
@@ -273,16 +288,16 @@ fn an_open_eye_closes_at_a_step_change_hide_and_leaving() {
     let view = view();
     let mut state = opened(&view);
     assert!(!has(&shown(&view, &state), "xprv"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
+    eye(&mut state, &view, Eye::Xprv);
     assert!(has(&shown(&view, &state), "xprv"));
     let _ = press(&mut state, &view, X::Page(Tab::Addresses));
     let _ = press(&mut state, &view, X::Page(Tab::Path));
     assert!(!has(&shown(&view, &state), "xprv"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    eye(&mut state, &view, Eye::Secret);
     assert!(has(&shown(&view, &state), "abandon abandon"));
     let _ = notice(&mut state, &view, Notice::Hide);
     assert!(!has(&shown(&view, &state), "abandon abandon"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Wif));
+    eye(&mut state, &view, Eye::Wif);
     assert!(state.explore().shown().any());
     let _ = notice(&mut state, &view, Notice::Left);
     assert!(!state.explore().shown().any());
@@ -296,8 +311,8 @@ fn a_lock_wipes_what_explore_holds() {
     let view = view();
     let mut state = opened(&view);
     typed(&mut state, &view, "1");
-    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
-    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    eye(&mut state, &view, Eye::Xprv);
+    eye(&mut state, &view, Eye::Secret);
     let _ = search_for(
         &mut state,
         &view,
@@ -604,7 +619,8 @@ fn an_addresses_key_button_opens_and_closes_its_key() {
     assert!(drawn.contains(FIRST) && drawn.contains(SECOND), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Private key (WIF)"), "{texts:?}");
     let row = drawn_row_press(&view, &state, 0);
-    let _ = deliver(&mut state, &view, Msg::Press(row.clone()));
+    let seen = deliver(&mut state, &view, Msg::Press(row.clone()));
+    answered(&mut state, &view, &seen);
     assert!(
         shown(&view, &state)
             .iter()

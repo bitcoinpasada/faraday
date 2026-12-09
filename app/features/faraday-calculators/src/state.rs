@@ -128,7 +128,7 @@ impl Entry {
         Entry {
             // Typing is capped by characters in `update`; a fill by `FILL_MAX` characters, which
             // is at most four bytes each.
-            field: Field::new(Rules::any().capped(FILL_MAX * 4)),
+            field: Field::new(Rules::secret().capped(FILL_MAX * 4)),
             unit: 0,
         }
     }

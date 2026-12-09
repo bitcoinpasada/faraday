@@ -365,8 +365,10 @@ impl Convert {
         let typed = self.words.secret().as_str().split_whitespace().count();
         let mut blocks = vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::WordsKey(t)))
-                    .placed(words_placed),
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::WordsKey(t))
+                })
+                .placed(words_placed),
                 label: Some(Shown::plain(s.convert_lnd_aezeed)),
                 text: Shown::made(Text::of(r.window())),
                 focused: !self.pass_focus,
@@ -386,7 +388,9 @@ impl Convert {
         let mut pass = faraday_present::pass_model_keyed(
             self.pass.read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::PassKey(t))
+            }),
         );
         pass.focused &= self.pass_focus;
         blocks.push(Block::Pass(pass));
@@ -407,9 +411,11 @@ impl Convert {
         let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::ShareKey(t)))
-                    .tab(tab)
-                    .placed(share_placed),
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::ShareKey(t))
+                })
+                .tab(tab)
+                .placed(share_placed),
                 label: Some(Shown::plain(s.convert_set_field)),
                 text: Shown::made(Text::of(r.window())),
                 focused: true,
@@ -889,7 +895,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],

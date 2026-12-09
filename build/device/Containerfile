@@ -1,7 +1,8 @@
 # The build container for the device's binaries (docs/DEVELOPING.md §5): the
 # app, faraday-disk and faraday-grant for the stick (x86-64, static against
 # musl) and for the Pi (armv7, static against glibc), `just faraday-stick-bin`
-# and `just faraday-pi-bin`.
+# and `just faraday-pi-bin`, and qemu-user, which starts the Pi's app as the
+# board's CPU (build.sh).
 #
 # The base image is pinned by digest, not by tag (what debian:bookworm-slim
 # pointed at on 2026-09-16, the digest build/image/Dockerfile builds on).
@@ -22,7 +23,8 @@ RUN printf '%s\n' \
     && apt-get -o Acquire::Check-Valid-Until=false update \
     && apt-get install -y --no-install-recommends \
         binutils binutils-arm-linux-gnueabihf ca-certificates curl file gcc \
-        gcc-arm-linux-gnueabihf git libc6-dev libc6-dev-armhf-cross xz-utils \
+        gcc-arm-linux-gnueabihf git libc6-dev libc6-dev-armhf-cross qemu-user \
+        xz-utils \
     && apt-get clean && find /var/lib/apt/lists -type f -delete
 
 ARG RUST_VERSION=1.97.0

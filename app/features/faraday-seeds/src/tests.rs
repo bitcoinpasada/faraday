@@ -520,6 +520,24 @@ fn the_typed_key_is_lost_on_a_refusal_and_the_other_network_is_refused() {
     assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
 }
 
+/// Invariant: Before the self-test has passed, a private key typed into the sweep is refused and none is held.
+/// Regression: The sweep sheet's key store was told of the stick alone, so a WIF was taken before the self-test passed.
+/// Owner: app
+#[test]
+fn the_sweep_takes_no_key_before_the_self_test_has_passed() {
+    let view = TestView::device();
+    let mut state = State::new();
+    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+    let sheet = state.sweep().sheet();
+    assert!(sheet.is_some_and(|s| !s.has_key()));
+    assert_eq!(
+        sheet.and_then(|s| s.problem()),
+        Some(&SweepProblem::SelfTest)
+    );
+    sweep_with(&mut state, &ready(), &wif(1, NetworkKind::Main));
+    assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
+}
+
 /// Invariant: The field takes the characters a WIF is written in and no others.
 /// Regression: A space or a symbol was typed into the private key's field.
 /// Owner: app

@@ -18,6 +18,8 @@ pub enum Asker {
     CoreImport,
     /// The Check an address flow, which asks for a scan.
     Check,
+    /// Explore, whose eyes ask for a reveal.
+    Explore,
     /// The silent payments feature.
     Silent,
     /// The backup feature.

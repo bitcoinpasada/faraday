@@ -245,7 +245,7 @@ const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
 /// Owner: app
 #[test]
 fn a_message_to_the_seeds_brings_up_their_sheet() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     assert_eq!(sheets(&view, &state), 0);
@@ -262,7 +262,7 @@ fn a_message_to_the_seeds_brings_up_their_sheet() {
 /// Owner: app
 #[test]
 fn a_lock_takes_the_sweep_sheet_down() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(
@@ -1113,7 +1113,11 @@ fn a_message_reaches_explore() {
             faraday_addresses::Eye::Xprv,
         )),
     ));
-    let _ = Wallets::update(&mut state, eye, &cx);
+    let outs = settle(&mut state, eye, &cx);
+    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("the eye asks the device check: {outs:?}");
+    };
+    let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.holds().typed);
     state.at_lock();
     assert!(!state.holds().typed);
@@ -1248,7 +1252,7 @@ fn sweep_scan_asked(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> Vec<crat
 /// Owner: app
 #[test]
 fn a_sweep_scans_wif_reaches_the_sheet_and_another_asks_answer_does_not() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let outs = sweep_scan_asked(&mut state, &cx);

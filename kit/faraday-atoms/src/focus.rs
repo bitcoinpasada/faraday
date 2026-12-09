@@ -41,7 +41,12 @@ impl<A: Pressed> Ui<'_, A> {
     /// `r`: its content colour laid over it, faint while the pointer is
     /// over it, stronger while the keyboard is on it, strongest while it
     /// is pressed.
-    pub fn state_layer(&mut self, at: (f32, f32, f32, f32, f32), content: Paint, action: &A) {
+    pub(crate) fn state_layer(
+        &mut self,
+        at: (f32, f32, f32, f32, f32),
+        content: Paint,
+        action: &A,
+    ) {
         let (x, y, w, h, r) = at;
         // The pointer is over the control's target while a press draws its layer, over the
         // layer's own box otherwise.
@@ -64,7 +69,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// The focus ring round a control at (x, y), w by h with corners of
     /// `r`, when the keyboard is on `action`: [`FOCUS_RING`] thick,
     /// [`FOCUS_OFFSET`] outside it, in secondary (`docs/THEMES.md` §7).
-    pub fn focus_ring(&mut self, at: (f32, f32, f32, f32, f32), action: &A) {
+    pub(crate) fn focus_ring(&mut self, at: (f32, f32, f32, f32, f32), action: &A) {
         let (x, y, w, h, r) = at;
         if !self.is_focused(action) {
             return;
@@ -179,7 +184,7 @@ mod tests {
         use crate::KeyFn;
         use crate::hits::Hit;
         use crate::ui::testing::P;
-        let keys = KeyFn::new(|_| P(9));
+        let keys = KeyFn::new(crate::Typing::Private, |_| P(9));
         let (first, again, plain) = (P(1), P(2), P(3));
         let fields = [(&first, Some(&keys)), (&again, Some(&keys)), (&plain, None)];
         let hit = |press| Hit {

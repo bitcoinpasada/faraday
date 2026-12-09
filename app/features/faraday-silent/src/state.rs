@@ -178,8 +178,8 @@ impl Silent {
             adding: false,
             gather: None,
             answered: None,
-            name: Field::new(Rules::any().capped(DNS_MAX)),
-            domain: Field::new(Rules::any().capped(DNS_MAX)),
+            name: Field::new(Rules::public().capped(DNS_MAX)),
+            domain: Field::new(Rules::public().capped(DNS_MAX)),
             focus: None,
             record: None,
         }

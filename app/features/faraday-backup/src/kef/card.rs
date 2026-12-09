@@ -67,7 +67,9 @@ impl BackUp {
                     blocks.push(Block::Pass(pass_model_keyed(
                         kef.pass.read(which, true, view),
                         |p| FlowPress::Own(Press::KefPass(p)),
-                        KeyFn::new(|t| FlowPress::Own(Press::KefKey(t))),
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::KefKey(t))
+                        }),
                     )));
                 }
             }
@@ -160,7 +162,9 @@ impl BackUp {
                     Block::Pass(pass_model_keyed(
                         kef.check_pass.read(Which::First, true, view),
                         |p| FlowPress::Own(Press::KefCheckPass(p)),
-                        KeyFn::new(|t| FlowPress::Own(Press::KefCheckKey(t))),
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::KefCheckKey(t))
+                        }),
                     )),
                 ];
                 match kef.check() {
