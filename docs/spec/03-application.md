@@ -2311,9 +2311,9 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   (A30), and no crate reads `faraday_strings::EN` outside a `present` module or a `Show`. Plurals,
   joins, units and limits are arguments to the one string, not pieces a feature joins; the word for
   the medium ("stick", "card or stick") is a table on `Show`, chosen once from the product, never
-  a `card: bool` at a site. Dev-only text is marked by the type that makes it dev-only, not by a
-  `// not shown` comment. **Open:** `lint-strings` is not run in the check and is scoped to a crate
-  `next` lacks; about 22 crates read `EN` outside a `Show`; the medium table is not built.
+  a `card: bool` at a site. Text no screen shows (a log line, an adapter's error kept for the
+  console) carries `// not shown: <why>`, the mark `lint-strings` reads. **Open:** about 22 crates
+  read `EN` outside a `Show`; the medium table is not built.
 - **Rule A47. Every notice is answered by name.** A feature's `notice` names each arm it handles
   and says what it does with the rest in one place; a `_ =>` that silently drops a notice is refused
   in review, and a feature never lists a notice it ignores arm by arm for the sake of listing.
