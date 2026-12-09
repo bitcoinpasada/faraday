@@ -116,6 +116,7 @@ impl State {
     pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
         match page {
             crate::Page::Wallets(p) => self.wallets.guide_part(p),
+            crate::Page::Keys(p) => self.keys.guide_part(p),
             _ => None,
         }
     }

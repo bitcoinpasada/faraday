@@ -275,8 +275,8 @@ impl Silent {
         held
     }
 
-    /// Sends again each raise a vault could not take for want of memory or a seal that could not
-    /// write, as `main` did at every press and storage event.
+    /// Sends again each raise a vault could not take for want of memory, while it was being sealed
+    /// or because a seal could not write it, as `main` did at every press and storage event.
     fn again(&self, fx: FlowFx<Silent>) -> FlowFx<Silent> {
         self.pending
             .iter()
@@ -285,7 +285,8 @@ impl Silent {
 
     /// The vault owner's answer to the count `sent`: each refusal is told once (a read-only or
     /// full vault, until its version moves; another, until the count is raised in that record
-    /// again); one that memory or the seal caused is kept for its record and sent again.
+    /// again); one that memory, a seal under way or a seal that could not write caused is kept for
+    /// its record and sent again.
     fn raised(
         &mut self,
         sent: WalletPolicy,
@@ -304,13 +305,20 @@ impl Silent {
                     .retain(|p| !(same(p, &sent) && labels(p) <= labels(&sent)));
                 return FlowFx::<Silent>::none();
             }
-            Err(LabelsRefusal::NoVault) => return FlowFx::<Silent>::none(),
+            // No open vault holds the record any more (the one that refused closed): nothing
+            // waits for it; a vault that opens later is raised at `Changed::Opened`.
+            Err(LabelsRefusal::NoVault) => {
+                self.pending.retain(|p| !same(p, &sent));
+                return FlowFx::<Silent>::none();
+            }
             Err(LabelsRefusal::NotAll(refused)) => refused,
         };
-        if refused
-            .iter()
-            .any(|r| matches!(r.why, Unraised::Short(_) | Unraised::Unwritable))
-        {
+        if refused.iter().any(|r| {
+            matches!(
+                r.why,
+                Unraised::Short(_) | Unraised::Unwritable | Unraised::Sealing
+            )
+        }) {
             match self.pending.iter_mut().find(|p| same(p, &sent)) {
                 Some(p) if labels(p) < labels(&sent) => *p = sent.clone(),
                 Some(_) => {}
@@ -323,10 +331,6 @@ impl Silent {
         let store = view.vaults.open();
         let mut tell = Vec::new();
         for r in refused {
-            // A vault being sealed is sent again when it changes: not told.
-            if r.why == Unraised::Sealing {
-                continue;
-            }
             let held = matches!(r.why, Unraised::ReadOnly | Unraised::NoRoom);
             let version = store.version(r.vault);
             let told = self.told.iter().position(|(v, n, h, t)| {
@@ -359,6 +363,13 @@ impl Silent {
         } else {
             FlowFx::<Silent>::none().note(Toast::NotSaved(tell))
         }
+    }
+
+    /// Costs what `work` costs. The record the page gives, as the record file and its code
+    /// carry it: none where no loaded key gives it.
+    fn recorded(&self, cx: &Ctx<'_>) -> Option<SilentWallet> {
+        let (_, r) = self.work(cx);
+        r.and_then(|r| self.wallet_of(&cx.view, &r))
     }
 
     /// The record of the key the page gives, as a wallet.
@@ -456,11 +467,16 @@ impl Silent {
                 if let Some(rec) = &raised {
                     self.keep(rec);
                 }
-                self.refresh(cx);
-                match raised {
-                    Some(rec) => raise(FlowFx::<Silent>::none(), WalletPolicy::of_silent(rec)),
+                let fx = match &raised {
+                    // The session's own wallet of the record is raised too (03 §7.6).
+                    Some(rec) => raise(
+                        counted_in_session(FlowFx::<Silent>::none(), &cx.view, rec),
+                        WalletPolicy::of_silent(rec.clone()),
+                    ),
                     None => FlowFx::<Silent>::none(),
-                }
+                };
+                self.refresh(cx);
+                fx
             }
             Press::Code => {
                 let (Some(fp), Some(shown)) = (self.key, self.shown(&cx.view)) else {
@@ -474,9 +490,27 @@ impl Silent {
                     None => FlowFx::<Silent>::none(),
                 }
             }
+            Press::RecordCode => match (self.key, self.recorded(cx)) {
+                (Some(fp), Some(w)) => FlowFx::<Silent>::none().out(Out::Code(
+                    faraday_kernel::CodeOf::SilentRecord(fp.0),
+                    Text::of(&w.to_text()),
+                )),
+                _ => FlowFx::<Silent>::none(),
+            },
+            Press::DnsCode => {
+                let record = self
+                    .shown(&cx.view)
+                    .filter(|s| s.address.is_some())
+                    .and_then(|s| s.dns.record.as_ref())
+                    .map(|(_, _, record)| record.clone());
+                match (self.key, record) {
+                    (Some(fp), Some(record)) => FlowFx::<Silent>::none()
+                        .out(Out::Code(faraday_kernel::CodeOf::SilentDns(fp.0), record)),
+                    _ => FlowFx::<Silent>::none(),
+                }
+            }
             Press::Record => {
-                let (_, r) = self.work(cx);
-                let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
+                let Some(w) = self.recorded(cx) else {
                     return FlowFx::<Silent>::none();
                 };
                 // A file's name is the record's content, formed here as the Outbox's other names
@@ -598,8 +632,7 @@ impl Silent {
                 if self.adding {
                     return FlowFx::<Silent>::none();
                 }
-                let (_, r) = self.work(cx);
-                let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
+                let Some(w) = self.recorded(cx) else {
                     return FlowFx::<Silent>::none();
                 };
                 let name = crate::state::fp_name(w.fingerprint);
@@ -616,6 +649,31 @@ impl Silent {
             }
         }
     }
+}
+
+/// `fx` and the count `rec` hands out raised in each of the session's wallets of the same record
+/// that holds fewer: the session keeps its own wallet's count, raised by `AddWallet` sent again
+/// (03 §7.6, `main`'s `silent_handed.raise`). The answer is told to no one.
+fn counted_in_session(fx: FlowFx<Silent>, view: &View<'_>, rec: &SilentWallet) -> FlowFx<Silent> {
+    view.session
+        .wallets()
+        .iter()
+        .filter_map(|w| w.policy.silent())
+        .filter(|held| same_record(held, rec) && held.labels < rec.labels)
+        .fold(fx, |fx, held| {
+            fx.change(
+                AddWallet {
+                    policy: WalletPolicy::of_silent(SilentWallet {
+                        labels: rec.labels,
+                        ..held.clone()
+                    }),
+                    name: None,
+                    source: WalletSource::Named(crate::state::fp_name(held.fingerprint)),
+                },
+                (),
+                |(), _| FlowMsg::Own(Own::Counted),
+            )
+        })
 }
 
 /// `fx` and the raise of `sent`'s count in the open vaults' records.
@@ -804,6 +862,7 @@ impl StepFlow for Silent {
             }
             Own::Put(_, Err(why)) => FlowFx::<Silent>::none().note(put_refused(why, &cx.view)),
             Own::Memory(need, free) => FlowFx::<Silent>::none().note(Toast::Short(need, free)),
+            Own::Counted => FlowFx::<Silent>::none(),
             Own::Added(done) => {
                 self.adding = false;
                 FlowFx::<Silent>::none().note(match done {
@@ -843,7 +902,10 @@ impl StepFlow for Silent {
                     _ => fx,
                 };
             }
-            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
+            // A lock stopped at the seal: a vault being sealed is open again, and what it refused
+            // while it was sealed is sent again.
+            Notice::LockStopped => return self.again(FlowFx::<Silent>::none()),
+            Notice::Left | Notice::Hide | Notice::Facts(_) => {}
         }
         FlowFx::<Silent>::none()
     }
@@ -863,7 +925,11 @@ impl StepFlow for Silent {
             Press::Key(_) => None,
             Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
             Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
-            Press::Record | Press::Code => (!usable).then_some(Refusal::NoAddress),
+            Press::Record | Press::Code | Press::RecordCode => {
+                (!usable).then_some(Refusal::NoAddress)
+            }
+            Press::DnsCode => (!usable || shown.is_none_or(|s| s.dns.record.is_none()))
+                .then_some(Refusal::NoAddress),
             Press::Check(_)
             | Press::Name(_)
             | Press::Domain(_)

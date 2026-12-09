@@ -209,8 +209,9 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 - **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
   sends `Notice::Left` to the area whose page was left, which tells each of its features
   (the device composite's `Msg::page_left` is the one rule for every area's page; only the
-  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing), and the
-  feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
+  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing; the keys
+  area is told which page, and tells Add a key only when its own page, Entry, was left, since
+  Entry opened from another keys page was begun for it), and the feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
   its answers (it is resumed later) but empties its passphrase fields and hides. Held by
   `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
   that leaves) and by an update test of each feature with a typed secret.
@@ -317,6 +318,9 @@ pub enum Fx<M, O> {
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
     DropNotes(Fingerprint),
+    /// What this state shows changed at a wall second and nothing else says so: the frame
+    /// is drawn (section 05, §2.5).
+    Shown,
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -338,6 +342,7 @@ impl<M: Message, O: Message> Effects<M, O> {
     /// waiting; every other note keeps its turn.
     pub fn drop_notes(self, key: Fingerprint) -> Self;
     pub fn view(self, v: ViewOrder) -> Self;
+    pub fn shown(self) -> Self;
     /// A composite takes a child's effects into its own (§6).
     pub fn lift<N: Message, P: Message>(self, msg: fn(M) -> N, out: fn(O) -> Route<N, P>) -> Effects<N, P>;
     /// The runtime's only: the list, in the order it was made (section 05, §3).
@@ -1716,15 +1721,17 @@ still follow it. Turned down: a `WalletId`, which names only the session's walle
 Silent payments sends `RaiseLabels` each time it hands out a label, and again at
 `Changed::Opened` while its count is above what the opened vault may hold. A `NoRoom` or
 `ReadOnly` refusal is not tried again until the vault's version changes, as on `main`; a `Short`,
-`Unwritable` or `Sealing` one is. While a `Short` or `Unwritable` count waits, the feature tries
-again at every press, every storage event and every worker answer it gets, as `main`'s catch-up
-did (memory may have come, or a seal ended, with no change the vault shows), so a count refused for
-memory is saved before a Lock seals; a `Sealing` one is tried again at `Changed::Edited` (a seal
-ended or the vault changed), and a count above what an opened vault may hold again at
-`Changed::Opened`. Nothing on `next` holds "a write waits" yet: the feature is the silent
-payments ticket's, so this rule is the spec's alone until it is built. It words a refusal
-with the vault's name read from `view.vaults.open()`, once until what is refused changes (`main`'s
-`silent_label_count_not_saved`); which refusals it has told is its own state.
+`Unwritable` or `Sealing` one is. While such a count waits, the feature tries again at every
+press, every storage event (a `Changed::Edited` or `Closed` among them) and every worker answer it
+gets, as `main`'s catch-up did (memory may have come, or a seal ended, with no change the vault
+shows), and at `Notice::LockStopped` (a lock stopped at the seal, the vault open again), so a count
+refused for memory is saved before a Lock seals; a count above what an opened vault may hold is
+sent again at `Changed::Opened`, and a waiting count ends when the answer is `NoVault` (the vault
+that refused it closed). It words a refusal with the vault's name read from `view.vaults.open()`,
+once until what is refused changes (`main`'s `silent_label_count_not_saved`; a `Sealing` one as
+"The vault is being sealed", which `main` did not tell); which refusals it has told is its own
+state. The session's own wallet of the record is raised by `AddWallet` sent again at each label
+handed out past its count; its answer is told to no one.
 
 - **Rule A39.** `RaiseLabels` never lowers a count, writes only records of the same wallet, and
   is answered once with each vault it could not raise. Held by update tests of the vault owner:

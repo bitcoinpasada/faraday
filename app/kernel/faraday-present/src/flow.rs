@@ -4,7 +4,7 @@ use faraday_kernel::{
     CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Reach, Show, StepFlow, View, Width, Worded,
 };
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::sheet::{DialogModel, SheetModel};
+use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, FlowText, HoldModel, HoldTone, Offered, Pressed, Shown,
     Style, Ui,
@@ -192,6 +192,17 @@ where
         None
     }
 
+    /// A sheet the flow holds open over its card: its head, what it holds and the press of its
+    /// way out (New key's BIP-39 list, open at a word of the key being made). The fill places it
+    /// as a dialog with Close at its foot; a press beside it closes it too.
+    fn sheet<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<FlowSheet<'s, Self::Step, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// A question the flow waits on, drawn over its card as a basic dialog where the Cancel
     /// sheet stands (BIP-85's "Record it as a child seed?").
     fn question(
@@ -201,6 +212,19 @@ where
     ) -> Option<Question<<Self as ShowFlow>::Press>> {
         None
     }
+}
+
+/// A sheet a flow holds open over its card: what the fill places as a dialog.
+pub struct FlowSheet<'s, S, P> {
+    /// The sheet's head.
+    pub head: &'static str,
+    /// What it holds.
+    pub body: Content<'s, FlowPress<S, P>>,
+    /// Its way out: Close, a press beside it, Back and Escape.
+    pub close: P,
+    /// Which opening of the sheet this is: what it holds scrolls apart for each, so each
+    /// opening starts at its top.
+    pub opening: u32,
 }
 
 /// A question a flow asks over its card: what the fill places as a basic dialog. Its answers
@@ -789,6 +813,33 @@ where
                 scroll: Anchor {
                     scope: "flow notice",
                     n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    } else if let Some(sheet) = inner.sheet(view, show) {
+        let close = FlowPress::Own(sheet.close.clone());
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                // The sheet's head: its icon and title, as every sheet's.
+                head: Some(Head {
+                    icon: faraday_organisms::Icon::List.into(),
+                    tone: HeadTone::Plain.paint(),
+                    title: Shown::plain(sheet.head),
+                }),
+                body: sheet.body,
+                foot: ButtonsModel::row(vec![ButtonModel {
+                    label: Shown::plain(strings.flow_choices_close),
+                    style: Style::Text,
+                    offered: own(sheet.close),
+                    chosen: false,
+                    icon: None,
+                }]),
+                beside: Some(close.clone()),
+                close: faraday_organisms::Close::Press(close),
+                scroll: Anchor {
+                    scope: "flow sheet",
+                    n: sheet.opening,
                 },
             },
             want: 0.0,

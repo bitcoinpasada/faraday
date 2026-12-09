@@ -15,7 +15,9 @@ use crate::{Demo, DemoOptions, Press};
 
 mod backup_copy_gone;
 mod backup_flow_tile;
+mod banded_paint;
 mod canvas_kept;
+mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod aids;
@@ -23,7 +25,9 @@ mod aids;
 #[cfg(test)]
 mod electrum_words;
 mod explore_keys;
+mod frame_rows;
 mod host;
+mod hover;
 mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
@@ -102,6 +106,7 @@ impl Run {
         }
         // The frame drawn, so its hits are the ones a touch meets.
         if let Some(f) = self.runtime.frame() {
+            self.fixtures.present(&f);
             self.last = f.rgba.to_vec();
         }
     }

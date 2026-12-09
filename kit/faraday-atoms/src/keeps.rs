@@ -72,6 +72,8 @@ pub(crate) struct Keeps<'f, A: Pressed> {
     /// The rows lent, and the rows this frame took.
     pub(crate) rows: &'f [KeptRows<'f>],
     pub(crate) made_rows: Vec<MadeRows>,
+    /// Room the runtime gives back for the rows this frame takes, so a frame allocates none.
+    pub(crate) spare_rows: Vec<Vec<u8>>,
     /// Regions drawn as moved frames.
     pub(crate) moved: usize,
     /// Where they moved: each region's view and how many rows its rows now stand lower (higher
@@ -89,6 +91,7 @@ impl<'f, A: Pressed> Keeps<'f, A> {
             made: Vec::new(),
             rows,
             made_rows: Vec::new(),
+            spare_rows: Vec::new(),
             moved: 0,
             slid: Vec::new(),
             holds: Vec::new(),

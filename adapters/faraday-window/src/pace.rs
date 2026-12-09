@@ -94,20 +94,28 @@ impl Pacer {
         })
     }
 
-    /// An event is about to be delivered. What may start something
-    /// moving is followed by a tick within a frame, so the motion starts
-    /// at once. With the compositor pacing the frames, the redraw it
-    /// asks for brings that tick itself.
+    /// Whether an input may move something or bring a control under the
+    /// pointer: the runtime draws what it moved or hovers at the next
+    /// tick, with whatever else came before it, so input faster than the
+    /// screen refreshes is one frame a refresh.
+    pub fn moves(input: &Input) -> bool {
+        matches!(
+            input,
+            Input::Wheel { .. }
+                | Input::Scroll { .. }
+                | Input::ScrollEnd { .. }
+                | Input::Touch { .. }
+                | Input::Key(_)
+                | Input::Hover(_)
+        )
+    }
+
+    /// An event is about to be delivered. What may move something is
+    /// followed by a tick within a frame, which draws it. With the
+    /// compositor pacing the frames, the redraw the window asks for
+    /// brings that tick with the screen's next refresh instead.
     pub fn before(&mut self, input: &Input) {
-        if !self.paced
-            && matches!(
-                input,
-                Input::Wheel { .. }
-                    | Input::Scroll { .. }
-                    | Input::ScrollEnd { .. }
-                    | Input::Touch { .. }
-            )
-        {
+        if !self.paced && Pacer::moves(input) {
             self.next_tick = self.next_tick.min(Instant::now() + FRAME);
         }
     }

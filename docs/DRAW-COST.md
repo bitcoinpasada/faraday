@@ -1,7 +1,7 @@
 # Cheaper drawing: what is left
 
 **Kind:** Spec
-**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and the bands are not yet painted on threads. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** all but these changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once, the glyph blit a row at a time and the clear as a copy of memory (§7), a region's rows kept only where it scrolls (§3, §10), and a fade's later steps drawing nothing and blending only the rows that differ, in bands (§6), are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made. A recorded frame painted in bands on threads measured slower on a PC than painting it as it is drawn (§6), and on the desktop that was measured again after §10 and still holds, so the runtime records and paints a whole frame in bands on the Pi alone. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 `docs/SPEED.md` holds what keeps costly work out of drawing and
 `docs/FRAMES.md` how a frame reaches the panel at its refresh rate. This
@@ -109,6 +109,14 @@ each such frame both ways on every screen and compares the bytes, with a
 whole frame wherever the rectangle cannot be told. This is new design, not
 a tuning; it comes after §2 and is timed first.
 
+Built beside it: a region takes its rows for a later step to move only
+while its content does not fit its view (`kit/faraday-atoms/src/region.rs`,
+`region_rows`): no step can move a region that does not scroll, and the
+copy, and its wipe when the next frame replaces it, cost as much as the
+view's pixels. The rows are taken into room sized for them at once
+(`Canvas::copy_region`), not grown a row at a time. Held by the device
+product's `rows_kept` test and measured in §10.
+
 ## 4. What the core knows about a frame and the shells do not use
 
 - **Faraday Demo's host** gives the window no moved region and no changed
@@ -126,7 +134,10 @@ a tuning; it comes after §2 and is timed first.
   the bands (`faraday/shells/stick/src/present.rs`, `present_unconverted`,
   `present_staged`) and compares the whole frame with the panel's kept
   copy. Taking the bands there, as `Panel::write_known` does on the
-  converting path, removes that comparison on each step.
+  converting path, removes that comparison on each step. On next this is
+  built: the runtime's frame says the rows it changed, and the Pi's path
+  writes those rows alone (`Presenter::present_parts`, `docs/FRAMES.md` §1
+  step 4).
 - **Bands given beside a moved region are not used** (`present.rs`): the
   frame is then compared whole. The bands serve for the rows the move did
   not bring.
@@ -166,11 +177,53 @@ is not proposed.
   gives the same bytes. Counted on `draw-cards-banded-1366x768` with each
   band painted alone: the largest of four bands fell from 88.1 to 77.6
   million instructions, an eighth; the four together cost 2 per cent more
-  (more shapes cross an edge and go through a band's scratch). What it
-  gives on threads is timed when the bands are painted on them.
-- **Threads are started for each run of calls between barriers and for
-  each step of a fade** (`faraday/faraday-core/src/fade/bands.rs`,
-  `std::thread::scope`). Threads kept from frame to frame, given the same
+  (more shapes cross an edge and go through a band's scratch).
+- **A frame recorded and painted in four bands on threads was slower than
+  painted as it is drawn on a PC**, so the runtime records it on the Pi
+  alone (the device app on an ARM target with more than one core,
+  `bands::records`), as main did there (main's Pi 3B+: a mean frame of 13.1
+  ms fell to 9.5, the slowest of five seconds from 36 to 16.5). On the desktop
+  painting as it is drawn stayed faster when measured again after §10.
+  Timed in
+  Faraday Demo (release, the build machine, twelve threads; Settings
+  opened and left six times, a tick each 16 ms, the time of the runtime's
+  draw per tick): the drawing and its paint took 2.6 ms whole and 3.1 ms
+  banded at 1366x768, 4.4 and 6.5 at 1920x1080, 15 and 27 at 3840x2160 at
+  1.5. The four bands' own times added up to 6.1 ms at 1366x768, 2.3 times
+  the whole drawing on one thread; callgrind puts most of it in tiny-skia's
+  path fill: a band paints every path that crosses into it whole, into a
+  scratch the canvas's size, and every path in a band but the first goes
+  through that scratch. Painting a path wholly inside a band straight into
+  its rows, moved up by the band's top, changes pixels (the band tests
+  fail), so that is not a way. What is left: a path rasterized once for
+  all the bands it crosses.
+- **A kept frame shown over the new one and a pane's glide run in bands of
+  rows** (`Canvas::show_kept`, `Canvas::blend_shifted`; the kit's
+  `Canvas::over_rows`, the runtime's `bands.rs`): at most four, each at
+  least 256 Ki pixels. Built. The same timing per tick of a change of page:
+  4.6 ms on one thread and 4.2 in bands at 1366x768, 9.3 and 7.7 at
+  1920x1080, 32.7 and 30.5 at 3840x2160 at 1.5 (8 bands: 29.5). A step's
+  card fade (`fade_region`, `fade_to_background`) runs in the same bands.
+- **A fade's later steps draw nothing.** Built: the frame as drawn is kept
+  and each step shows the kept frame over it in the rows the two differ in
+  alone (`Canvas::show_kept_between`, the kit's `Canvas::over_runs` sharing
+  those rows among the bands; the runtime's `Painted::step_kept`), the same
+  bytes as drawing the frame again. Counted with callgrind on one band, the
+  device app's Home to Settings, five steps 16 ms apart (a scratch bench, the
+  release profile): 186.5 million instructions a step
+  before and 126.6 after at 1920x1080, 593.6 and 411.3 at 3840x2160 at 1.5
+  (the first of the five steps is still drawn, since the press left its
+  control hovered; the figures include the test harness's own copy of each
+  frame). `tools/op-cost` holds the step itself
+  (`fade-step-1920x1080`, `fade-step-3840x2160`, six steps over every row).
+- **A frame at rest takes a region's rows into the room of the rows kept
+  before** (`Ui::set_spare_rows`): no allocation, wipe or free at each
+  frame. Counted the same way, a frame of Home drawn again at rest:
+  58.9 million instructions before and 31.0 after at
+  1920x1080, 346.8 and 113.7 at 3840x2160 at 1.5. No ARM count: callgrind
+  was run on the build machine only.
+- **Threads are started for each pass** (`runtime/faraday-runtime/src/bands.rs`,
+  `std::thread::scope`, as main's `faraday/faraday-core/src/fade/bands.rs`). Threads kept from frame to frame, given the same
   rows, save their starting: 0.1 to 0.3 ms a whole frame on the Pi, a
   guess. `docs/FRAMES.md` §7 measured what a round of threads costs when it
   tried the frost in bands.
@@ -207,7 +260,12 @@ is not proposed.
   that is easy to get wrong.
 - **`Canvas::text` and `Canvas::icon`** find the face at every call; `Ui`
   keeps it (`docs/FRAMES.md` §7).
-- **The clear** writes a pixel at a time (`canvas.rs`); the camera preview
+- **The clear** is a copy of memory. Built: it writes the first row a
+  pixel at a time and then copies what is filled after itself, doubling
+  (`surface.rs`, `fill_rows`, for the canvas and a band alike): the same
+  bytes, at the speed of a copy whatever the optimizer makes of the loop.
+  At 3840x2160 it fell from 33 million instructions a frame to about 5
+  million, nearly all of them the copy (§10). The camera preview
   divides in floating point for each pixel (`surface.rs`, `luma`), on the
   scanner sheet alone; `fade_to_background` blends a channel at a time, on
   a disabled control alone.
@@ -242,3 +300,48 @@ gain for typing, waiting and a clock in view; it follows §2, so that the
 whole frame it falls back to is already cheaper. §5 to §7 are each on
 their own. Each is timed before and after as `docs/SPEED.md` §7 says, and
 on a Pi's dev card with `--timings` where the gain is the Pi's.
+
+## 10. A whole frame at desktop sizes
+
+Measured on next's device product (release, symbols kept, one thread;
+Home, Vault contents with the test vault's wallets loaded, and Files, each
+drawn whole again at rest, nothing moving), the build machine, the median
+of 21 frames; and with callgrind, the instructions of the runtime's
+`draw` over 36 frames (nine of each screen), divided by them. A frame at 480x640 cost no more than main's,
+but it grew with the pixels three times as fast: at 3840x2160 at scale 1.5
+it was 285 million instructions a frame, and 55 ms for Home. Where it grew, per frame at 3840x2160:
+
+| What | Before | After |
+|---|---|---|
+| The wipe of the region's rows kept the frame before (`zeroize`, when the next frame replaced them) | 158 M | 0 on a page that fits |
+| The copy of the region's rows (`Canvas::copy_region`, grown as it was filled) | 32 M | 0 on a page that fits; one copy where it scrolls |
+| The clear (`Canvas::clear`) | 33 M | under 1 M of its own, about 5 M in the copy it makes |
+| The shadows (`surface::shadow`) | 35 M | 35 M |
+| The whole `draw` | 285 M | 66 M |
+
+At 480x640 the whole `draw` went from 17.4 to 13.7 million; main's whole
+frame at 3840x2160 was 137 million on one band (`docs/FRAMES.md` §1's session). In wall time
+(ms, before and after, Home, Vault contents, Files):
+
+| Size | Home | Vault contents | Files |
+|---|---|---|---|
+| 480x640@286 | 0.92 → 0.72 | 1.10 → 1.09 | 0.52 → 0.25 |
+| 1920x1080@160 | 4.8 → 2.3 | 3.9 → 2.5 | 5.8 → 2.8 |
+| 1892x2079@240 | 9.5 → 5.0 | 8.9 → 6.0 | 13.6 → 8.7 |
+| 3840x2160@240 | 54.9 → 10.0 | 33.3 → 11.8 | 56.2 → 17.3 |
+
+Of what is left at 3840x2160, the copy into the frame buffer
+(`Painted::paint`, 2.9 to 5.2 ms) and the canvas zeroed as it begins again
+(1.6 to 2.0 ms) are each a pass over the whole frame. `tools/op-cost`
+holds a frame of a page of cards at each of the four sizes
+(`frame-page-*`; 1967.6 million instructions before and 1883.9 million
+after at 3840x2160, a page of shadowed cards where the shadows weigh
+most).
+
+**Bands on the desktop**, measured again after this in Faraday Demo
+(Home drawn whole, the drawing recorded and painted in four bands on
+threads against painted as it is drawn, the build machine, the median of
+41 frames): 1.63 against 2.14 ms at 1366x768, 2.86 against 5.04 at
+1920x1080, 6.09 against 10.68 at 1892x2079 and 10.42 against 20.89 at
+3840x2160. Painting as it is drawn stays the desktop's way; §6 says why
+bands are slower.

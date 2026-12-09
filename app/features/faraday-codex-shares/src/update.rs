@@ -6,7 +6,7 @@ use faraday_kernel::{
 
 use crate::make::Make;
 use crate::types::Card;
-use crate::{CodexShares, Msg, Out, Press, State};
+use crate::{CodexShares, Locked, Msg, Out, Press, State};
 
 /// What the Lock in press is refused for, before `update` sees it (`main`'s `keygen_codex32_lock`:
 /// no key is accepted before the self-test passes, nor with a stick in the way, and only a set
@@ -90,7 +90,7 @@ impl Feature for CodexShares {
             Msg::Press(Press::Next)
                 if state.make().locked() && state.make().open() == Some(Card::Made) =>
             {
-                *state = State::new();
+                state.reset();
                 Effects::none().out(Out::Done)
             }
             Msg::Back => {
@@ -99,8 +99,8 @@ impl Feature for CodexShares {
             }
             // Cancel puts the worksheet away: what it held is dropped, and wipes.
             Msg::Press(Press::Cancel) => {
-                *state = State::new();
-                Effects::none()
+                state.reset();
+                Effects::none().out(Out::Cancelled)
             }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) => {
@@ -170,7 +170,17 @@ impl Feature for CodexShares {
                             // A set made here is held until its backup is done (`main`'s
                             // made-here mark); one typed in or corrected is not.
                             if let (Some(key), true) = (key, made_here) {
-                                return Effects::none().change(Hold(key), false, |_, ()| Msg::Held);
+                                let (k, n) = state.make().k_n();
+                                let locked = Locked {
+                                    key,
+                                    identifier: state.make().identifier(),
+                                    k,
+                                    n,
+                                    length: state.make().length().chars(),
+                                };
+                                return Effects::none()
+                                    .change(Hold(key), false, |_, ()| Msg::Held)
+                                    .out(Out::Locked(locked));
                             }
                         }
                     }
@@ -184,14 +194,15 @@ impl Feature for CodexShares {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
             // What was entered is dropped however the flow was left (A13).
-            Notice::Left => *state = State::new(),
+            Notice::Left => state.reset(),
             // The sheets are masked and the code put away; what was entered stays.
             Notice::Hide => state.hide(),
             // The dice tumble and land as time goes on.
             Notice::Facts(FactsChanged::Time) => {
                 let now = cx.view.clock.now_ms;
-                let _ = state.make_mut().five_tick(cx.compute, now, reduced(cx));
-                return ask_five(state);
+                let landed = state.make_mut().five_tick(cx.compute, now, reduced(cx));
+                let fx = ask_five(state);
+                return if landed { fx.shown() } else { fx };
             }
             Notice::Facts(
                 FactsChanged::Sticks

@@ -372,3 +372,17 @@ pub(crate) fn silent_picture(fp: [u8; 4], s: &'static Strings) -> Picture {
         lines: Vec::new(),
     }
 }
+
+/// A silent payments record's code as a picture (`main`'s `silent-{fp}-record`): titled as the
+/// sheet is, with the key it is of and that it is public.
+pub(crate) fn silent_record_picture(fp: [u8; 4], s: &'static Strings) -> Picture {
+    let fp = faraday_organisms::fp_text(fp);
+    Picture {
+        name: Text::fill("silent-{}-record.png", &[fp.as_str()]),
+        title: Text::of(s.silent_silent_payments_record),
+        lines: vec![
+            Text::fill(s.silent_silent_payment, &[fp.as_str()]),
+            Text::of(s.silent_public_watch),
+        ],
+    }
+}

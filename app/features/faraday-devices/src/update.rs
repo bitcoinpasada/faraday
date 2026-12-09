@@ -317,7 +317,8 @@ impl Feature for Devices {
                     .is_some_and(|since| cx.view.clock.now_ms >= since + BOOT_LIST_MS) =>
             {
                 state.set_boot(None);
-                Effects::none()
+                // The boot list goes from the screen.
+                Effects::none().shown()
             }
             // The Devices sheet is not on show any more (Back, a lock's sheet over it): what
             // waited for the check is dropped, and Continue anyway asks again. The New input

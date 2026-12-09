@@ -77,6 +77,8 @@ pub struct FrameOut<R: Pressed> {
     pub frosts: Vec<crate::keeps::MadeFrost>,
     /// The rows taken of each region that moves, for the runtime to keep (K16).
     pub rows: Vec<crate::keeps::MadeRows>,
+    /// The room given for rows (`Ui::set_spare_rows`) that no region took.
+    pub spare_rows: Vec<Vec<u8>>,
     /// How many regions were drawn as moved frames: their rows put back, only the strip painted.
     pub moved: usize,
     /// Where each of them moved: the region's view and the rows its kept rows now stand lower
@@ -199,6 +201,18 @@ impl<R> FocusAt<R> {
 }
 
 impl<R: Pressed> FrameOut<R> {
+    /// The top layer this frame drew: the highest layer of any control or scroll region, 0 for
+    /// the page. A sheet none of whose controls is on screen (the dice sheet's tracks over a
+    /// small panel) is still the top layer, so it takes the wheel and the finger and what is
+    /// under it takes neither (04 §7.1).
+    #[must_use]
+    pub fn top_layer(&self) -> u8 {
+        let hits = self.hits.iter().map(|h| h.layer);
+        hits.chain(self.regions.iter().map(|r| r.layer))
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The press that puts the caret of the field pressed with `press` where a press at pixel
     /// `(x, y)` landed: between the two characters nearest it on the line under it, or the
     /// nearest line, as this frame drew them; `double` where it is a second press soon after one

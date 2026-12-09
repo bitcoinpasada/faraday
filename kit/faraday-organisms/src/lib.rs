@@ -6,6 +6,7 @@ pub mod board;
 pub mod chart;
 pub mod content;
 pub mod dice_sheet;
+pub mod dice_work;
 pub mod guide;
 pub mod how;
 pub mod keyboard;
@@ -23,6 +24,7 @@ pub mod target;
 pub mod tooltip;
 pub mod viewfinder;
 pub mod ways_in;
+pub mod word_list;
 pub mod worksheet;
 
 pub use faraday_atoms::{

@@ -54,7 +54,14 @@ shell sends `Wheel` for `LineDelta`, `Scroll` for `PixelDelta`,
   that drew nothing returns to the 50 ms idle tick.
 - Input that arrives between deadlines is collected and goes in at the
   deadline, so each frame carries one even step. A tap is not delayed by
-  more than one frame.
+  more than one frame. **On next** the runtime holds the frame that input
+  only moving a region asks for (a wheel, a trackpad, a finger's drag, a
+  key that scrolls) or the pointer coming over another control asks for
+  for the next tick, which draws it with whatever came before it; a press, a key a field takes and anything dispatched draw at
+  once (spec 05 §2.5). The window asks for that tick at the screen's next
+  refresh (a redraw on Wayland, a tick within a frame under X11), and the
+  stick sets its tick a grid step on and raises the CPU clock as the input
+  is taken in, before the frame it causes.
 - **The wait is the display adapter's** (next, spec 02 §1). The loop
   never sleeps a fixed time: the window's pump waits until input, a
   wake from a worker, the compositor's frame callback or the next tick,
@@ -256,6 +263,7 @@ extent; a motion left from another screen or sheet is stopped.
   `v ← v · e^(−dt/τ)`, τ = 325 ms (Android's and iOS's "normal" feel
   sit between 300 and 500 ms), and stops below 0.02 px/ms. A coast
   is cancelled by any new touch, pan or wheel.
+- **Nested regions**: a wheel, a key or a finger goes to the innermost region under it that can still move that way (the distance still to glide counted), else to the one outside it, so a region at its end passes the wheel outward. Only the top layer's regions take any; the top layer is the highest layer of any control or region drawn.
 - **Wheel**: each `Wheel` adds to a remaining distance; each tick moves
   `remaining · (1 − e^(−dt/τ))`, τ = 45 ms, so a notch settles in about
   140 ms, and notches that arrive while it glides add up and speed it.

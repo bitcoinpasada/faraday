@@ -525,7 +525,7 @@ pub(crate) fn added(
                 }))
         }
         // Words already loaded are taken as given by a Restore slot, Spend from a backup,
-        // Wallets and Check a signer, and by Add a key itself: the screen goes on as for a key just loaded. A key of
+        // Wallets, Check a signer and Make a new wallet's slot, and by Add a key itself: the screen goes on as for a key just loaded. A key of
         // any other form that is loaded already is refused with its text (`main`'s `form_key`);
         // a SLIP-39 key made here and released by its shares is not built, so it is refused too.
         Err(KeysRefusal::Duplicate(fingerprint))
@@ -537,6 +537,7 @@ pub(crate) fn added(
                         | Back::SpendBackup
                         | Back::Wallets
                         | Back::SignerCheck
+                        | Back::Create
                 ) =>
         {
             state.reset(begun);

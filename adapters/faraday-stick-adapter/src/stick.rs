@@ -502,6 +502,7 @@ impl Stick {
 
     /// Takes in what the readers sent since the last look, turned into the port's events.
     fn take_wakes(&mut self) {
+        let queued = self.queue.len();
         let mut batch: Vec<Wake> = Vec::new();
         while let Ok(wake) = self.rx.try_recv() {
             match wake {
@@ -558,6 +559,14 @@ impl Stick {
         if let Some(c) = self.cursor.clone() {
             let released = lock(&c).due(Instant::now());
             self.deliver(released);
+        }
+        // Input is drawn at the grid's next step, with whatever else comes before it, and the
+        // CPU clock is raised before the frame it causes is drawn, not after (`docs/MOTION.md`
+        // §3.2).
+        if self.queue.len() > queued {
+            let now = Instant::now();
+            self.boost.moving(now);
+            self.due.moving(now, self.step);
         }
     }
 
@@ -1160,6 +1169,40 @@ mod tests {
                 Input::Key(Key::Char('a'))
             ]
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: A touch raises the CPU's lowest clock as it is taken in, before the frame it causes is drawn, and the motion's tick comes a grid step on rather than at the idle tick.
+    /// Regression: The clock was raised only after a frame that moved was drawn, so the first frame after a touch was drawn at the idle clock, slowly.
+    /// Owner: adapter
+    #[test]
+    fn a_touch_raises_the_clock_before_its_frame() {
+        let (mut stick, path) = open("boost");
+        let cpufreq = std::env::temp_dir().join(format!("faraday-cpufreq-{}", std::process::id()));
+        let policy = cpufreq.join("policy0");
+        std::fs::create_dir_all(&policy).expect("a policy");
+        for (name, value) in [
+            ("scaling_governor", "schedutil"),
+            ("cpuinfo_min_freq", "600000"),
+            ("cpuinfo_max_freq", "1800000"),
+            ("scaling_min_freq", "600000"),
+        ] {
+            std::fs::write(policy.join(name), value).expect("written");
+        }
+        stick.boost = crate::clock::Boost::at(&cpufreq, false);
+        let _ = stick.poll();
+        stick
+            .tx
+            .send(Wake::Touch(Touch {
+                x: 10,
+                y: 20,
+                phase: TouchPhase::Down,
+            }))
+            .expect("sent");
+        until(&mut stick, |e| matches!(e, Event::Input(_)).then_some(()));
+        let min = std::fs::read_to_string(policy.join("scaling_min_freq")).unwrap_or_default();
+        assert_eq!(min.trim(), "1800000", "raised before any frame");
+        let _ = std::fs::remove_dir_all(&cpufreq);
         let _ = std::fs::remove_file(path);
     }
 

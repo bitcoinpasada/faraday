@@ -909,8 +909,8 @@ fn qr_foot(s: &State, view: &TestView) -> Vec<Press> {
     })
 }
 
-/// Invariant: A Lightning node id's sheet and a silent payments address's sheet each keep their one code as a picture named for what it holds, written to the Outbox with no hold, and offer no picture past the one code or for a secret.
-/// Regression: Only a wallet's descriptor had a picture; the node id and the silent payments address were codes with none.
+/// Invariant: A Lightning node id's sheet, a silent payments address's and a silent payments record's each keep their one code as a picture named for what it holds, written to the Outbox with no hold, and offer no picture past the one code or for a secret.
+/// Regression: Only a wallet's descriptor had a picture; the node id, the silent payments address and its record were codes with none.
 /// Owner: app
 #[test]
 fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
@@ -930,6 +930,11 @@ fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
             CodeOf::SilentAddress([1, 2, 3, 4]),
             "sp1qqexample",
             "silent-01020304.png",
+        ),
+        (
+            CodeOf::SilentRecord([1, 2, 3, 4]),
+            "silent-payments 1\nsp1qqexample",
+            "silent-01020304-record.png",
         ),
     ] {
         let mut s = started(&view);

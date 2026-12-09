@@ -69,8 +69,9 @@ impl Feature for Randomness {
             }
             // The one die tumbles and lands as time goes on.
             Notice::Facts(FactsChanged::Time) => {
-                state.dice.tick(cx.view.clock.now_ms, reduced(cx));
-                ask_draw(state)
+                let landed = state.dice.tick(cx.view.clock.now_ms, reduced(cx));
+                let fx = ask_draw(state);
+                if landed { fx.shown() } else { fx }
             }
             // Nothing of the batch is on a screen that a hide would take off.
             Notice::Facts(
