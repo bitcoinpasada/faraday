@@ -98,6 +98,7 @@ WORD_GRID_CRATE = "faraday-word-grid"
 KEY_MAKING_CRATE = "faraday-key-making"
 # 01 §1: and the nonce check part, for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings.
 NONCE_CHECK_CRATE = "faraday-nonce-check"
+TEXT_FIELD_CRATE = "faraday-text-field"
 PASS_FIELD_READ_VIEW = "Read"
 # S10: the device composite.
 DEVICE_COMPOSITE = "faraday-device"
@@ -328,9 +329,10 @@ def _table(a, b, ka, kb, dev):
                 WORD_GRID_CRATE,
                 KEY_MAKING_CRATE,
                 NONCE_CHECK_CRATE,
+                TEXT_FIELD_CRATE,
             ):
                 return None
-            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part, the ways-in part, the word grid part, the key-making part and the nonce check part, not on a {kb} crate")
+            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part, the ways-in part, the word grid part, the key-making part, the nonce check part and the text field part, not on a {kb} crate")
         if ka == "part":
             return None if kb in ("kernel", "part") else ("A2", f"a part depends on the kernel and other parts, not on a {kb} crate")
         if ka == "feature":
@@ -898,6 +900,7 @@ HAND_WRITTEN_AT_LOCK = {
     },
     "faraday_text_field": {
         "state.rs:State": "`holds` is whether the text is non-empty; the lock is `clear()`",
+        "plain.rs:Plain": "it wraps `State` but says what it holds as `session`, never `typed` (a file's new name typed while a stick is in must not shut the stick's page); a derive would pass `State`'s `typed` through",
     },
     "faraday_word_grid": {
         "state.rs:State": "`holds` is `holds_any()` and the lock is `wipe()`, over several cells",
@@ -1312,12 +1315,13 @@ K9_RULES = {
     "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
+    "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1715,6 +1719,25 @@ def _k9_k(c, sfs):
     return out
 
 
+K9_FIELD_MODEL = "FieldModel"
+
+
+def _k9_m(c, sfs):
+    """Rule m: a `FieldModel` struct literal (under any name the crate gives the type)."""
+    out = []
+    names = _k9_local_names(sfs, (K9_FIELD_MODEL,))
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind != "id" or t.text not in names or i + 1 >= len(toks) or toks[i + 1].text != "{":
+                continue
+            before = toks[i - 1].text if i > 0 else ""
+            if before in ("struct", "impl", "for", "enum", "type", "use"):
+                continue
+            out.append(("m", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1745,6 +1768,8 @@ def _k9_hits(c, sfs):
         out += _k9_f(c, sfs)
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
+        if c.name != K9_PRESENT_CRATE:
+            out += _k9_m(c, sfs)
         if c.role in K9_REVEAL_ROLES:
             out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):

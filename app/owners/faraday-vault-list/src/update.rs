@@ -175,6 +175,17 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 }
             }
         }
+        CreatePress::Name(p) => {
+            if let Some(form) = state.create.form.as_mut() {
+                state.create.focus = Some(Focus::Name);
+                let _ = faraday_text_field::update(
+                    &mut form.name,
+                    faraday_text_field::Msg::Press(p),
+                    cx,
+                );
+            }
+        }
+        CreatePress::NameKey(t) => return typed(state, t.key, cx),
         CreatePress::Pass(i, p) => {
             if let Some(form) = state.create.form.as_mut()
                 && let Some(field) = form.phrases.get_mut(i)
@@ -297,14 +308,16 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     };
     match state.create.focus {
         Some(Focus::Name) => match key {
-            Key::Char(c) if !c.is_control() => form.name.push(c),
-            Key::Backspace => {
-                form.name.pop();
-            }
             Key::Tab | Key::Enter => {
                 state.create.focus = Some(Focus::Phrase(0, false));
             }
-            _ => {}
+            key => {
+                let _ = faraday_text_field::update(
+                    &mut form.name,
+                    faraday_text_field::Msg::Key(key),
+                    cx,
+                );
+            }
         },
         Some(Focus::Phrase(i, second)) => {
             let last = i + 1 == form.phrases.len();
@@ -508,7 +521,7 @@ pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) 
     state.pending.phrase = Some(form.first_copy());
     state.making = Some(Making {
         id: [0; 16],
-        typed: form.name.clone(),
+        typed: Text::of(form.name_text()),
         key,
         held,
         file,

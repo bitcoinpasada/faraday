@@ -21,7 +21,7 @@ fn codes_press(is: impl Fn(&faraday_totp::Press) -> bool) -> impl Fn(&Press) -> 
 
 /// The product on a `width` by `height` display with a vault of three entries with TOTP secrets in
 /// the session's Outbox, opened, its clock checked on Set the time, and the codes screen up.
-fn at_the_codes(width: u16, height: u16, dpi: u16) -> Run {
+pub(super) fn at_the_codes(width: u16, height: u16, dpi: u16) -> Run {
     let file = faraday_testkit::vault_of_codes(3).unwrap_or_default();
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(width, height, dpi);

@@ -146,10 +146,13 @@ fn back_ends_a_restore_under_way() {
     restore_begun(&mut run);
     // Line 1 typed whole ends by itself at its last digit.
     run.typed(paperkey.lines().next().unwrap_or_default());
-    assert!(run.draws_where(|p| *p == gpg(faraday_gpg::Press::Next)));
     assert!(line_shown(&run, 2), "line 1 is checked: {:?}", run.texts());
     run.input(Input::Back);
-    assert!(!run.draws_where(|p| *p == gpg(faraday_gpg::Press::Next)));
+    assert!(
+        !line_shown(&run, 2),
+        "the lines are gone with the restore: {:?}",
+        run.texts()
+    );
     assert!(run.draws_where(contents(|c| matches!(c, Contents::RestoreGpg))));
     assert!(!another_key(&mut run, &before));
     restore_begun(&mut run);
@@ -198,4 +201,31 @@ fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
     restore_begun(&mut run);
     assert_eq!(run.sheets(), 0);
     assert!(line_shown(&run, 1), "the restore asks for line 1");
+}
+
+/// Invariant: The paperkey line of a restore is a plain field of the text-field part with the paperkey's own rule on what goes in: hex digits come out in capitals, Left and Delete work at the caret, a press on the line places it, and a letter that is no hex digit is refused and the line kept.
+/// Regression: The line was a string the page pushed characters onto and popped from, so a caret key and Delete did nothing and a press on it only focused it.
+/// Owner: app
+#[test]
+fn the_paperkey_line_takes_a_caret_a_delete_and_a_press() {
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let mut run = at_the_gpg_keys(cert);
+    run.watch_text();
+    restore_begun(&mut run);
+    run.typed("ab12");
+    run.rest();
+    assert!(run.texts().iter().any(|t| t == "AB12"), "{:?}", run.texts());
+    run.input(Input::Key(Key::Left));
+    run.input(Input::Key(Key::Delete));
+    run.rest();
+    assert!(run.texts().iter().any(|t| t == "AB1"), "{:?}", run.texts());
+    let at = super::along(&run, "AB1", 1, 3);
+    super::press_at(&mut run, at);
+    run.typed("fg");
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t == "AFB1"),
+        "f goes in at the caret in capitals and g is refused: {:?}",
+        run.texts()
+    );
 }

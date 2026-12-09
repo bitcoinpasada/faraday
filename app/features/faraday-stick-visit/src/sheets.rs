@@ -42,11 +42,11 @@ fn button(
 }
 
 /// The sheet on show with its anchor, none when none is.
-pub(crate) fn sheet(
-    state: &State,
+pub(crate) fn sheet<'s>(
+    state: &'s State,
     view: &View<'_>,
     show: &faraday_kernel::Show<'_>,
-) -> Option<(Anchor, DialogModel<'static, Press>)> {
+) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s: &'static Strings = show.strings();
     let m = view.facts.medium;
     let which = state.sheet?;
@@ -227,7 +227,7 @@ pub(crate) fn sheet(
                 bare(
                     faraday_present::file_sheet::rename(
                         r.from.as_str(),
-                        r.stem.as_str(),
+                        &r.stem.read(0),
                         line,
                         offer::<Press, StickVisit>(
                             state,
@@ -235,6 +235,8 @@ pub(crate) fn sheet(
                             Press::RenameField,
                             view,
                         ),
+                        Press::RenameName,
+                        KeyFn::new(Press::RenameKey),
                     ),
                     vec![
                         button(state, view, s.rename_cancel, Style::Text, Press::Cancel),
@@ -358,11 +360,11 @@ pub(crate) fn sheet(
 
 /// A sheet of the visit with no head: its blocks over its buttons; Cancel, a press beside it and
 /// its close all cancel.
-fn bare(
-    body: Vec<Block<'static, Press>>,
-    foot: Vec<ButtonModel<'static, Press>>,
+fn bare<'s>(
+    body: Vec<Block<'s, Press>>,
+    foot: Vec<ButtonModel<'s, Press>>,
     n: u32,
-) -> DialogModel<'static, Press> {
+) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
             head: None,

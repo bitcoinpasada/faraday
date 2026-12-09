@@ -627,6 +627,11 @@ class K9(Base):
         "f btc fn": ("f", "src/present.rs", "pub(crate) fn btc(sat: u64) -> Text { t }\n"),
         "f to_btc": ("f", "src/present.rs", "fn f(a: Amount) { let _ = a.to_btc(); }\n"),
         "f eight places": ("f", "src/present.rs", "fn f(s: u64) { let _ = format!(\"{}.{:08}\", s / 1, s % 1); }\n"),
+        "m literal": ("m", "src/present.rs", "fn f() { let _ = FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
+        "m path": ("m", "src/present.rs", "fn f() { let _ = faraday_organisms::FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
+        "m in a block": ("m", "src/present.rs", "fn f() { b.push(Block::Field(FieldModel { keys, edit, label, text, focused, error, offered })); }\n"),
+        "m use rename": ("m", "src/present.rs", "use faraday_organisms::FieldModel as Typed;\nfn f() { let _ = Typed { keys, edit, label, text, focused, error, offered }; }\n"),
+        "m type alias": ("m", "src/present.rs", "type Box2<'s> = FieldModel<'s, Press>;\nfn f() { let _ = Box2 { keys, edit, label, text, focused, error, offered }; }\n"),
     }  # fmt: skip
     GOOD = {
         "f kit call": ("src/present.rs", "fn f(s: u64, k: [u8; 4]) { let _ = (btc(s), fp_text(k), faraday_organisms::btc(s)); }\n"),
@@ -645,6 +650,8 @@ class K9(Base):
         "d neutral": ("src/present.rs", "fn f() { let status = text(Role::OnSurface); }\n"),
         "d accent press": ("src/present.rs", "fn f() { let ink = Role::Primary; let go = button(ink); }\n"),
         "e tag": ("src/present.rs", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
+        "m helper call": ("src/present.rs", "fn f() { let _ = faraday_present::text_field_model(&r, label, focused, offered, to, keys); }\n"),
+        "m return type": ("src/present.rs", "fn f<'s>() -> FieldModel<'s, Press> { g() }\n"),
     }  # fmt: skip
 
     def k9(self, files, ceiling=None, name="f", extra=()):

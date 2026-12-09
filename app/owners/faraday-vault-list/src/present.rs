@@ -1,9 +1,7 @@
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
-use faraday_organisms::{
-    BODY_M, ButtonModel, FieldModel, FlowText, Icon, Offered, RowModel, Shown, Style,
-};
+use faraday_organisms::{BODY_M, ButtonModel, FlowText, Icon, Offered, RowModel, Shown, Style};
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
 use faraday_present::aids::Aids;
@@ -377,21 +375,23 @@ impl NewVault {
         s: &'static Strings,
     ) -> Vec<Block<'s, P>> {
         let typing = !view.facts.stick_in();
-        let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            edit: None,
-            label: Some(Shown::plain(s.vault_name)),
-            text: Shown::made(form.name.clone()),
-            focused: self.create.focus == Some(Focus::Name),
-            error: None,
-            offered: self.offer(view, CreatePress::Card(Card::Name)),
-        })];
+        let mut blocks = vec![Block::Field(faraday_present::text_field_model(
+            &form.name.read(0),
+            Some(Shown::plain(s.vault_name)),
+            self.create.focus == Some(Focus::Name),
+            self.offer(view, CreatePress::Card(Card::Name)),
+            |p| FlowPress::Own(CreatePress::Name(p)),
+            // Tab leaves the name for the passphrase, as the field's own key does.
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(CreatePress::NameKey(t))).tab(true),
+        ))];
         if let Some(field) = form.phrases.first() {
             for which in [Which::First, Which::Again] {
-                blocks.push(Block::Pass(pass_model(
-                    field.read(which, typing, view),
-                    |p| FlowPress::Own(CreatePress::Pass(0, p)),
-                )));
+                let mut pass = pass_model(field.read(which, typing, view), |p| {
+                    FlowPress::Own(CreatePress::Pass(0, p))
+                });
+                // Typing goes to the one field the form's focus is on: the name, or a box.
+                pass.focused &= self.create.focus == Some(Focus::Phrase(0, which == Which::Again));
+                blocks.push(Block::Pass(pass));
             }
         }
         let (_, mem, passes) = form.cost(here_limit(self.free_mib, new_file_len()));
@@ -417,7 +417,7 @@ impl NewVault {
         if matches!(form.key, KeyChoice::Make) {
             // The key file drawn is saved without encryption: the hold asks first and makes the
             // vault.
-            let names = crate::name::key_file_name(&form.name, view);
+            let names = crate::name::key_file_name(form.name_text(), view);
             blocks.extend(faraday_present::plain_hold(
                 s,
                 view.facts.medium,
@@ -555,7 +555,7 @@ impl ShowFlow for NewVault {
             .iter()
             .chain(view.session.inbox())
             .map(|f| f.name.as_str());
-        let file = crate::name::free_vault_name(&crate::name::vault_stem(&form.name), names);
+        let file = crate::name::free_vault_name(&crate::name::vault_stem(form.name_text()), names);
         let mut blocks = vec![
             Block::Heading(Shown::plain(s.vault_will_create)),
             Block::Heading(Shown::made(Text::fill(

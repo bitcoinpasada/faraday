@@ -64,6 +64,7 @@ mod nav_badges;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod plain_fields;
 mod public_codes;
 mod public_files;
 mod remove_keys;

@@ -98,13 +98,10 @@ pub const ANCHORS: &[Anchor] = &[
 /// The sheet on show, with its anchor: none when none is. The Files page draws it through the
 /// sheet template, in its own press.
 #[must_use]
-pub fn sheet(
-    state: &State,
+pub fn sheet<'s>(
+    state: &'s State,
     view: &faraday_kernel::View<'_>,
     show: &faraday_kernel::Show<'_>,
-) -> Option<(
-    Anchor,
-    faraday_organisms::sheet::DialogModel<'static, Press>,
-)> {
+) -> Option<(Anchor, faraday_organisms::sheet::DialogModel<'s, Press>)> {
     sheets::sheet(state, view, show)
 }

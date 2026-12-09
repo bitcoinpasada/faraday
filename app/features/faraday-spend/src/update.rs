@@ -424,7 +424,15 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Key(key) => {
-                let _ = self.register_key(key);
+                let _ = self.register_key(key, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterName(p)) => {
+                self.register_placed(p, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterKey(t)) => {
+                let _ = self.register_key(t.key, cx);
                 FlowFx::<Spend>::none()
             }
             Own::Registered(done) => self.registered(done, cx),

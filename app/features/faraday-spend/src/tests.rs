@@ -449,14 +449,14 @@ fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
     assert!(s.open().expect("opened").work.register.is_none());
     // The sheet as an offer would open it.
     let ask = crate::RegisterAsk::new("savings-unsigned.psbt");
-    assert_eq!(ask.name, "Savings Unsigned");
+    assert_eq!(ask.name_text(), "Savings Unsigned");
     let mut ask = ask;
-    assert!(!ask.key(faraday_port::event::Key::Char('x')));
+    assert!(!ask.key(faraday_port::event::Key::Char('x'), &cx));
     ask.typing = true;
-    assert!(ask.key(faraday_port::event::Key::Char('x')));
-    assert_eq!(ask.name, "Savings Unsignedx");
-    assert!(ask.key(faraday_port::event::Key::Backspace));
-    assert_eq!(ask.name, "Savings Unsigned");
+    assert!(ask.key(faraday_port::event::Key::Char('x'), &cx));
+    assert_eq!(ask.name_text(), "Savings Unsignedx");
+    assert!(ask.key(faraday_port::event::Key::Backspace, &cx));
+    assert_eq!(ask.name_text(), "Savings Unsigned");
 }
 
 /// The `Follow` a spend offered asked, answered with `done`: the network it asked for.

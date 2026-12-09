@@ -536,6 +536,34 @@ impl AtLock for faraday_text::secret::SecretText {
     }
 }
 
+/// What the value inside holds, whole and unchanged: a state boxed to keep a large one off the
+/// stack behaves at a lock exactly as it did unboxed.
+impl<T: AtLock + ?Sized> AtLock for Box<T> {
+    fn holds(&self) -> Holds {
+        (**self).holds()
+    }
+
+    fn hide(&mut self) {
+        (**self).hide();
+    }
+
+    fn at_lock(&mut self) {
+        (**self).at_lock();
+    }
+
+    fn stick_arrived(&mut self) {
+        (**self).stick_arrived();
+    }
+
+    fn held_files(&self, into: &mut HeldFiles) {
+        (**self).held_files(into);
+    }
+
+    fn lost_by_move(&self) -> Losses {
+        (**self).lost_by_move()
+    }
+}
+
 /// What the value inside holds; a lock wipes it and puts `None`.
 impl<T: AtLock> AtLock for Option<T> {
     fn holds(&self) -> Holds {

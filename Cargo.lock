@@ -1509,6 +1509,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-zeroing",
 ]
 
@@ -1557,6 +1558,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
 ]
 
@@ -2150,6 +2152,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
  "faraday-word-grid",
@@ -2581,6 +2584,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
+ "faraday-text-field",
  "serde_json",
 ]
 
@@ -2779,6 +2783,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]
@@ -2921,6 +2926,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
 ]
 
@@ -3019,6 +3025,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
 ]
 
@@ -3039,6 +3046,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
 ]
 

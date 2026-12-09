@@ -25,7 +25,7 @@ pub enum Over<'s> {
     File(DialogModel<'s, Press>),
     /// The stick visit's sheet (Already on the stick, a vault's name taken, Write out, Pull, a
     /// stick file's menu), in the visit's own press.
-    Visit(DialogModel<'static, faraday_stick_visit::Press>),
+    Visit(DialogModel<'s, faraday_stick_visit::Press>),
     /// The boot import's passphrase or picture step, drawn by the import.
     Import(faraday_boot_import::Model<'s>),
     /// The zeroing sheet's model.

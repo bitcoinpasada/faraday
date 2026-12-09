@@ -193,6 +193,11 @@ pub enum FilesPress {
     Rename(FileId),
     /// The Rename popup's field, pressed.
     Field,
+    /// A press on the Rename popup's name: the caret goes where it landed (the text-field part's
+    /// own press).
+    Name(faraday_text_field::Press),
+    /// A key typed while the Rename popup is up.
+    NameKey(faraday_port::event::Typed),
     /// The Rename popup's **Rename**.
     RenameGo,
     /// **Details**.

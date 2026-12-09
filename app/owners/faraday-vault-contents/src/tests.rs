@@ -410,7 +410,7 @@ fn search_matches_public_titles_in_three_kinds() {
         Msg::Key(Key::Char('m')),
         &cx,
     ));
-    assert_eq!(state.place.query.as_str(), "m");
+    assert_eq!(state.place.query_text(), "m");
     assert!(state.place.item.is_none());
     let _ = seen(VaultContents::update(
         &mut state,
@@ -1233,7 +1233,7 @@ fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
         &cx,
     ));
     assert!(state.loads.prompt.is_none());
-    assert_eq!(state.place.query.as_str(), "a");
+    assert_eq!(state.place.query_text(), "a");
 }
 
 /// Invariant: a stick arriving empties the passphrase typed for a load, and the field is drawn as taking no typing while a stick is in.

@@ -138,6 +138,11 @@ pub enum Press {
     RegisterOpen,
     /// The register sheet's name field.
     RegisterField,
+    /// A press on the register sheet's name: the caret goes where it landed (the text-field
+    /// part's own press).
+    RegisterName(faraday_text_field::Press),
+    /// A key typed in the register sheet's name field.
+    RegisterKey(faraday_port::event::Typed),
     /// The register sheet reads the keys as reading `k`.
     RegisterReading(u8),
     /// Tick key `i` of the register sheet as compared with its own device.

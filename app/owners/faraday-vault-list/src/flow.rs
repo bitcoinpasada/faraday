@@ -116,7 +116,7 @@ impl StepFlow for NewVault {
                 Some(Answer::Cost(k, mem))
             }
             Step::Phrases if form.phrases.iter().all(|f| f.ready()) => {
-                Some(Answer::Phrases(form.name.clone()))
+                Some(Answer::Phrases(Text::of(form.name_text())))
             }
             Step::Where | Step::Cost | Step::Phrases => None,
         }
