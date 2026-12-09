@@ -2277,8 +2277,86 @@ hold a secret (P14).
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
+| A43 to A53 | the shared structures every feature takes from the kernel (§14) | review; the ratchet each rule's Open names where it has one |
 | A42 | the flow container draws Continue from the step's `onward`; no feature names `FlowPress::Forward` | `lint-layers` |
 | A40, A41 | the signed amounts are the vault owner's, compared and noted whatever the setting says, written (setting on only) at a sealing lock and at a vault's own Lock, never over a record the vault holds | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
+
+## 14. What every feature takes from the kernel
+
+These rules say how new code is written until each shared structure has every caller. Each names
+the one owner, what is not written beside it, and, in its **Open:** line, what is not built.
+
+- **Rule A43. A wait is the kernel's.** A late answer is counted only through `Waiting` and
+  `Ticket` (A25); a feature has no `wrapping_add(1)` ticket, no ask-id field, no "round" or
+  "pending" flag of its own. A set of live asks of one kind (an Outbox file's, one per slot) is a
+  keyed `Waiting`, and a wait a reset must keep (Another in BIP-85, a fresh Keygen) survives the
+  rebuild by `#[lock(keep)]` or by `Waiting`'s own equal. **Open:** the keyed set and the wait that
+  survives a reset are not in the kernel (`Waiting::at_lock` ends the wait today), and about
+  175 hand tickets in features and 150 tests count the wait by hand; no ratchet counts them.
+- **Rule A44. A lock's wipe is derived.** An `AtLock` is derived on a struct (A11); a state that
+  holds nothing says so with `plain_at_lock!`, and a `Holds` with nothing set is `Holds::NONE`,
+  never a literal or an empty hand-written body. A hand `AtLock` is written only for an enum or a
+  struct `HAND_WRITTEN_AT_LOCK` names. A fresh state that must keep a count across a lock says so
+  on the field. **Open:** 61 hand `impl AtLock` and 138 `Holds {` literals remain; `#[lock(keep)]`
+  is not built; A11's lint counts only unlisted structs, not enum or macro impls.
+- **Rule A45. A refusal is worded once, by the domain's table.** A refusal whose type is a domain's
+  (`faraday_keys::Refusal`, a PSBT reason, a vault put, a time-stamp's) is worded by one words
+  table for that domain beside `faraday_present::refused::refusal_words`, and a feature wraps the
+  domain's type (A30), never a mirror enum of its own variants, a local `match` that words them,
+  or the empty `enum Refusal {}` with a stub `Worded`. A feature with no refusal says so with
+  `Never`. **Open:** `Never` does not implement `Worded` or `Refused`, so 18 features carry an
+  empty enum; only keys' refusals have a table; the sealed `Public` makes a mirror (about 55) where
+  a domain type is not `Public` (A30, by design until the list is opened).
+- **Rule A46. English is the wording crate's.** No `update`, `state` or `msg` module forms text
+  (A30), and no crate reads `faraday_strings::EN` outside a `present` module or a `Show`. Plurals,
+  joins, units and limits are arguments to the one string, not pieces a feature joins; the word for
+  the medium ("stick", "card or stick") is a table on `Show`, chosen once from the product, never
+  a `card: bool` at a site. Dev-only text is marked by the type that makes it dev-only, not by a
+  `// not shown` comment. **Open:** `lint-strings` is not run in the check and is scoped to a crate
+  `next` lacks; about 22 crates read `EN` outside a `Show`; the medium table is not built.
+- **Rule A47. Every notice is answered by name.** A feature's `notice` names each arm it handles
+  and says what it does with the rest in one place; a `_ =>` that silently drops a notice is refused
+  in review, and a feature never lists a notice it ignores arm by arm for the sake of listing.
+  The default for `Feature::notice` (§2.1: none) stays the owner's open choice and is not made
+  here. **Open:** `_ =>` arms remain in the session and settings owners.
+- **Rule A48. A flow's steps are the runner's** (owner, 2026-12-09). The runner keeps which steps
+  are done: a step's done mark, the first step not done, Back and Open follow from them, and a flow
+  gives only each step's answer, so `back` and `open` become defaults a flow overrides when a
+  step is not reachable. A flow runs on the runner (§9) and has no hand-kept step order or done
+  flags, and codex-shares' worksheet and Add a key are flows. **Open:** `back` and `open` are
+  required methods today (the trait above), the ledger is not in the runner, and codex-shares and
+  Add a key do not use it.
+- **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's
+  name, the inbox's filters, "waits for its backup" and a key's block are read through one
+  accessor of the session's reader (`PickDecl`, `kind_line`, `key_block`), not worked out by each
+  reader; there is one rule for a key's display name, owned by the session reader. **Open:** five
+  key-naming rules disagree today, that one function is not built, and the lookups are written in each feature.
+- **Rule A50. Routing is derived and declared once.** A composite's fan-out over its children,
+  an out mapped to its own out, "open this area with an argument", a press that mirrors another
+  (`Press` and `Own`), who asked for an answer and a built flag beside `wired` are derived from the
+  child list or a registry, not written per child or per pair; an out or an answer is never
+  dropped without being named (`Route::Drop` names its reason). A feature's anchors, `JOBS` and
+  `CARRY` are declared once beside its state, every anchor drawn is declared, and no two features
+  share a scope (09). **Open:** no derive exists; about 330 sites are written by hand,
+  272 `Anchor {` literals are not checked against what is drawn (five misses are known), and the Demo
+  and the device keep their own `warning_takes`.
+- **Rule A51. A feature uses the shared ask structures.** Reading a file as text, asking for N
+  files with their counters, a camera stream's state, two or more flows hosted in one feature,
+  progress and stepped work, keyed sets and caches, a search box and its tick list, and the
+  settings' declaration are each one kernel or part structure (the nearest today: the Inbox
+  asks, the camera's holder in 06 §6.2, `Compute::progress`), and a feature does not rebuild one
+  as a flag, parallel options or a field list; a press is addressed by a typed id, never by its
+  position in a list. There is one search matcher. **Open:** none of these is a shared part yet
+  (the three search owners use three matchers), and `Offered` has no methods for what features
+  lift by hand.
+- **Rule A52. The vault owners write through one gate.** A vault's write gate, its check, its
+  caches and its after-write steps are the vault owner's, written once and used by the owners
+  of the contents, the seal and the list; a feature calls it and does not repeat a refusal or a
+  cache. **Open:** they repeat today.
+- **Rule A53. A rule is held by a type or a lint, or it is not held.** A rule held by a comment, a
+  name, a marker (`// not shown`), a call order or a name chosen to pass a lint is not held; the
+  rule is a type, a derive or a ratchet that only falls, or it is written as "review only" in
+  the table that lists it. **Open:** about 240 sites hold a rule by comment, name or marker.
 
 ## Changes asked of earlier sections
 

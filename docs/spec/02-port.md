@@ -974,6 +974,15 @@ The adapter reads; the app classifies what it read (`features/scanner-qr.md`, "C
 An `Unsupported` row is still answered (§2.1), and the `Abilities` in `Start` say which rows a
 product carries, so the app offers no control whose effect would be refused.
 
+- **Rule P30.** An engine two shells both run (the capture, the storage writes, the sysfs, procfs
+  and EDID reads, the clipboard, the randomness readers) is one adapter library the two shells
+  link; it is not written once per shell. A write is atomic under P11 through one function. A
+  failure leaves an adapter as a typed value (`faraday_files`' failure, `port::Failure`), never as
+  words the app later parses, so rewording a string changes no failure. A predicate two readers
+  share (a screen's EDID, a USB class) is one function. **Open:** the device and desktop shells
+  carry two copies of some engines, their atomic writes, lock-poison handling, option sentinels
+  and sysfs readers differ, and some failures are recovered from their words.
+
 ## 11. Every effect of main and its home
 
 `main`'s effects are `Command` (`faraday-shell-api`), `StorageCommand` (`faraday-core`),
@@ -1031,6 +1040,7 @@ Not carried, each with its reason:
 | Rule | What it says, short | Held by |
 |---|---|---|
 | P5, P6 | one `no_std` crate of types, no I/O, no wording | `lint-layers`; the attribute; `clippy.toml`; `lint-strings` |
+| P30 | an engine two shells run is one library; a failure is a typed value | review; the adapters' tests |
 | P7, P8 | an answer returns as the asker's message; its context is `Public` and its reply a `fn` | the compiler (the kernel's signature) |
 | P9, P10 | stale and wrong answers, each ask's fault; ids echoed | an update test of the runtime |
 | P11, P12 | writes whole or not at all, read back; sizes checked twice | the storage and host adapters; adapter and update tests |
