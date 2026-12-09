@@ -46,7 +46,7 @@ pub struct FrameOut<R: Pressed> {
     /// no route, or under a sheet, is left out.
     pub keyed: Vec<Keyed<R>>,
     /// Of the typed lines, routed or not, the ones that declared what they take secret
-    /// (`Typing::Secret`): with a stick in the runtime sends them no key (SECURITY-MODEL).
+    /// (`Typing::Private`): with a stick in the runtime sends them no key (SECURITY-MODEL).
     pub secret_typed: Vec<R>,
     /// The lines of the fields whose owner keeps the caret, each with the edges it drew its
     /// characters at: what a press on one turns into a place for the caret (`place_at`).

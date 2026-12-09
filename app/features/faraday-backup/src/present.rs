@@ -382,7 +382,7 @@ impl crate::BackUp {
                     blocks.push(Block::Pass(faraday_present::pass_model_keyed(
                         pass.read(faraday_pass_field::Which::First, true, view),
                         |p| FlowPress::Own(Press::CopyPass(p)),
-                        KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
                             FlowPress::Own(Press::CopyKey(t))
                         }),
                     )));

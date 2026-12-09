@@ -578,7 +578,7 @@ mod tests {
 
     fn field(error: Option<&'static str>, offered: Offered<P>) -> Block<'static, P> {
         Block::Field(FieldModel {
-            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Secret),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
             label: Some(Shown::plain("Word")),
             text: Shown::plain("abandn"),
             focused: false,

@@ -1046,7 +1046,9 @@ mod tests {
                 CardName::Typing {
                     typed: Shown::plain("Savings"),
                     press: P(1),
-                    keys: faraday_atoms::field::KeyFn::new(faraday_atoms::Typing::Secret, |_| P(1)),
+                    keys: faraday_atoms::field::KeyFn::new(faraday_atoms::Typing::Private, |_| {
+                        P(1)
+                    }),
                 }
             } else {
                 CardName::Shown {

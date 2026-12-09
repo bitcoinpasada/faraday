@@ -183,9 +183,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Rename popup, a file's own or a stick file's. Home and Checks have no field.
         // With a stick in, a page that may take a secret gets no key from the root: the one
         // place a key with no field route of its own is refused (SECURITY-MODEL).
-        Msg::Key(page, _)
-            if cx.view.facts.stick_in() && page.typing() == faraday_organisms::Typing::Secret =>
-        {
+        Msg::Key(page, _) if cx.view.facts.stick_in() && page.typing().is_private() => {
             Effects::none()
         }
         Msg::Key(page, key) => match page {

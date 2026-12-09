@@ -143,11 +143,11 @@ impl Facts {
 }
 
 /// No stick is in now: minted only by [`Facts::no_stick`], so a screen that draws a secret behind
-/// it cannot draw it with a stick in. It borrows the facts it was minted from, so it lives no
-/// longer than the one view (one frame, one message): no state can keep it for after a stick
-/// arrives.
+/// it cannot draw it with a stick in. Its lifetime is the borrow of the facts it was minted from
+/// (`Facts::no_stick`'s `&self`), so it lives no longer than the one view (one frame, one message):
+/// no state can keep it for after a stick arrives. It holds no `Facts` itself, which hold secrets.
 #[derive(Clone, Copy)]
-pub struct NoStick<'v>(core::marker::PhantomData<&'v Facts>);
+pub struct NoStick<'v>(core::marker::PhantomData<&'v ()>);
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {

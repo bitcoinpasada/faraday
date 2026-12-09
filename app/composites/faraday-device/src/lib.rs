@@ -81,20 +81,22 @@ impl Page {
                 | faraday_checks_area::Page::SeedCheck
                 | faraday_checks_area::Page::MultisigCheck,
             ) => T::Public(F::Search),
-            Page::Keys(K::KeyGen | K::Randomness | K::Entry | K::KefTool | K::Convert) => T::Secret,
+            Page::Keys(K::KeyGen | K::Randomness | K::Entry | K::KefTool | K::Convert) => {
+                T::Private
+            }
             Page::Keys(K::Vanity) => T::Public(F::Address),
             Page::Keys(K::Bip85) => T::Public(F::Number),
-            Page::Wallets(W::Create | W::CoreWallet | W::Backup | W::SpendBackup) => T::Secret,
+            Page::Wallets(W::Create | W::CoreWallet | W::Backup | W::SpendBackup) => T::Private,
             Page::Wallets(W::WalletsStart | W::Wallets | W::BackupFlow | W::Backups) => {
                 T::Public(F::Name)
             }
             Page::Wallets(W::Restore | W::Explore | W::CheckAddress | W::Silent) => {
                 T::Public(F::Address)
             }
-            Page::Tools(Tl::Lightning) => T::Secret,
+            Page::Tools(Tl::Lightning) => T::Private,
             Page::Tools(Tl::Catalog | Tl::Tools) => T::Public(F::Search),
             Page::Tools(Tl::Invoice | Tl::OtsCheck) => T::Public(F::Message),
-            Page::Signing(S::Decode | S::SignerCheck) => T::Secret,
+            Page::Signing(S::Decode | S::SignerCheck) => T::Private,
             Page::Signing(S::Spend | S::NonceCheck | S::Message | S::CheckMessage) => {
                 T::Public(F::Message)
             }

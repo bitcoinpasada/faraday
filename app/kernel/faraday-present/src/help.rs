@@ -148,7 +148,7 @@ pub fn pass_model<'s, A: Pressed>(
     pass_model_keyed(
         v,
         to,
-        faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret),
+        faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
     )
 }
 

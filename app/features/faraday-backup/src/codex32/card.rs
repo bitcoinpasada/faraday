@@ -158,7 +158,7 @@ impl BackUp {
                     ],
                 ))));
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret),
+                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(st.typed()),
@@ -280,7 +280,7 @@ impl BackUp {
                     ]));
                 }
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret),
+                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_new_identifier)),
                     text: Shown::secret(st.typed()),
@@ -396,7 +396,7 @@ impl BackUp {
                 let typed = st.map_or("", |s| s.typed());
                 blocks.push(Block::Heading(Shown::made(name(j))));
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret),
+                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(typed),

@@ -413,7 +413,7 @@ fn restore_blocks<'s>(
             true,
             offer::<Press, Gpg>(state, &Msg::Press(Press::Line), Press::Line, view),
             Press::LineAt,
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, Press::LineKey),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::LineKey),
         );
         line.error = live
             .error

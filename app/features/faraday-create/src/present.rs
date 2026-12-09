@@ -627,7 +627,7 @@ impl MakeWallet {
                     let mut pass = faraday_present::pass_model_keyed(
                         making.pass().read(which, true, view),
                         |p| FlowPress::Own(Press::Pass(p)),
-                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                             FlowPress::Own(Press::PassKey(t))
                         }),
                     );
@@ -668,7 +668,7 @@ impl MakeWallet {
                     &gate,
                     faraday_present::making::PadAt::on(
                         view,
-                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                             FlowPress::Own(Press::EntryKey(t))
                         }),
                     ),

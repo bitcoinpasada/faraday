@@ -330,8 +330,9 @@ impl Feature for Devices {
             // waited for the check is dropped, and Continue anyway asks again. The New input
             // sheet stays until its device is decided (F202), so this does not touch it.
             // A stick arrived: what waited for the check is dropped unanswered, so no reveal
-            // opens on it (SECURITY-MODEL, "A stick plugged in while a vault is open").
-            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
+            // opens on it (SECURITY-MODEL, "A stick plugged in while a vault is open"). No ask is
+            // taken while one is in (`step`), so at a stick's pull there is none to drop.
+            Notice::Facts(FactsChanged::Sticks) => {
                 state.wait(None);
                 Effects::none()
             }
@@ -370,12 +371,13 @@ fn state_with(mut state: State, _held: bool, fx: Fx) -> (State, Fx) {
 
 /// What a message does; `update` then starts or ends the Enter line's wait.
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
+    let stick_in = cx.view.facts.stick_in();
     match msg {
-        Msg::Press(p) => press(state, p, cx.view.facts.stick_in()),
+        Msg::Press(p) => press(state, p, stick_in),
         // With a stick in no secret is shown (SECURITY-MODEL, "A stick plugged in while a vault
         // is open"): the ask goes unanswered, so the reveal that asked stays shut. Every reveal
         // of the app and of the vault owners asks here.
-        Msg::Reveal(_) if cx.view.facts.stick_in() => Effects::none(),
+        Msg::Reveal(_) if stick_in => Effects::none(),
         Msg::Reveal(gate) => reveal(state, gate),
         Msg::Usb(devices) => {
             let a = state.check_mut().usb(&devices);

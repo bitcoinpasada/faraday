@@ -1578,7 +1578,7 @@ This completes §7.1's reach order. A field declares its keys with its model: `k
 (`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
 (`KeyFn::new(typing, Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
 on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. Every
-`KeyFn`, `KeyFn::root(typing)` included, declares what the field takes (`Typing::Secret`, or
+`KeyFn`, `KeyFn::root(typing)` included, declares what the field takes (`Typing::Private`, or
 `Typing::Public` naming the public thing: a search, a name, a label, an address, a path, a number
 or a message), with no constructor and no default without it; the frame lists the secret ones
 drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate

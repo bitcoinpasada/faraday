@@ -651,7 +651,7 @@ impl LightningFlow {
             self.pass()
                 .read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(LightningPress::PassKey(t))
             }),
         );
@@ -666,7 +666,7 @@ impl LightningFlow {
         let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
                 })
                 .placed(words_placed),

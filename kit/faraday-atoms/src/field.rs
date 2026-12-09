@@ -50,8 +50,17 @@ pub enum Typing {
     /// What is typed is no secret, and says what it is.
     Public(PublicField),
     /// What is typed is secret: a seed's words, a share, a passphrase, a private key, entropy, a
-    /// vault entry.
-    Secret,
+    /// vault entry. (Not named `Secret`: that is the wiping type's name, which `lint-secrets`
+    /// keys on.)
+    Private,
+}
+
+impl Typing {
+    /// The field takes a secret.
+    #[must_use]
+    pub fn is_private(self) -> bool {
+        matches!(self, Typing::Private)
+    }
 }
 
 /// What a public field takes: the reason it may take keys with a stick in.
@@ -155,7 +164,7 @@ impl<A> Eq for KeyFn<A> {}
 
 impl<A: 'static> KeyFn<A> {
     /// The press a key makes, as the page's press variant takes it
-    /// (`KeyFn::new(Typing::Secret, Press::Key)`), and whether what is typed is secret.
+    /// (`KeyFn::new(Typing::Private, Press::Key)`), and whether what is typed is secret.
     pub fn new(typing: Typing, press: fn(Typed) -> A) -> KeyFn<A> {
         KeyFn(
             Some(Arc::new(press)),
@@ -181,7 +190,7 @@ impl<A: 'static> KeyFn<A> {
 
     /// Whether the field declared what is typed in it secret.
     pub fn secret(&self) -> bool {
-        self.5 == Typing::Secret
+        self.5 == Typing::Private
     }
 
     /// The field takes `kind`: the keyboard that rises for it is that kind's.
@@ -628,7 +637,7 @@ impl<A: Pressed> Ui<'_, A> {
             first: from,
             edges,
             band: None,
-            keys: KeyFn::root(crate::Typing::Secret),
+            keys: KeyFn::root(crate::Typing::Private),
         });
         edge[to] - edge[from]
     }
@@ -808,7 +817,7 @@ mod tests {
         frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
             let m = crate::field::FieldModel {
-                keys: crate::KeyFn::root(crate::Typing::Secret),
+                keys: crate::KeyFn::root(crate::Typing::Private),
                 label: None,
                 text: crate::Shown::plain("abcde"),
                 focused: true,
@@ -881,7 +890,7 @@ mod tests {
             (out, (x, y + h / 2, w))
         };
         let (out, (x, y, w)) =
-            draw(crate::KeyFn::root(crate::Typing::Secret).placed(|p| P(100 + p.to as u8)));
+            draw(crate::KeyFn::root(crate::Typing::Private).placed(|p| P(100 + p.to as u8)));
         let between = |chars: i32| x + w * chars / 5;
         // Just past the second character's middle: between the second and the third.
         assert_eq!(
@@ -891,7 +900,7 @@ mod tests {
         assert_eq!(out.place_at(&P(1), (x - 40, y), false), Some(P(110)));
         assert_eq!(out.place_at(&P(1), (x + w + 40, y), false), Some(P(115)));
         assert_eq!(out.place_at(&P(2), (between(2), y), false), None);
-        let (out, _) = draw(crate::KeyFn::root(crate::Typing::Secret));
+        let (out, _) = draw(crate::KeyFn::root(crate::Typing::Private));
         assert_eq!(out.place_at(&P(1), (between(2), y), false), None);
     }
 

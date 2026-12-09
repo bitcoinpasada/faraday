@@ -103,6 +103,8 @@ mod scan_askers;
 mod seed_compare;
 mod signer_check;
 mod silent;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
+#[cfg(test)]
 mod stick_secrets;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

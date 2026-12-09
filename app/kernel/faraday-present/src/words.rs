@@ -180,7 +180,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         never: Shown::plain(""),
         candidates: Shown::made(line),
         none_match,
-        keys: KeyFn::new(faraday_organisms::Typing::Secret, g.key)
+        keys: KeyFn::new(faraday_organisms::Typing::Private, g.key)
             .of(kind)
             .tab(tab_finishes)
             .live(mask)

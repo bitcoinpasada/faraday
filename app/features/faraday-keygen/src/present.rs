@@ -160,7 +160,7 @@ impl KeyGen {
             &|p| self.offered(view, Press::Making(p)),
             faraday_present::making::PadAt::on(
                 view,
-                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(Press::EntryKey(t))
                 }),
             ),

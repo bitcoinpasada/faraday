@@ -322,7 +322,7 @@ fn passphrase_card<'s>(
         ])];
     }
     let keys = || {
-        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
             FlowPress::Own(Press::Key(Field::Pass, t))
         })
     };
@@ -528,7 +528,7 @@ fn compare_blocks<'s>(
     let read = c.field.read(view.clock.now_ms);
     let edit = read.window_edit();
     let mut blocks = vec![Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+        keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
             FlowPress::Own(Press::Key(Field::Compare, t))
         })
         .placed(|p| {

@@ -72,28 +72,28 @@ fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<
         Slot::Read => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Read, p)),
-            KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(Press::Key(Slot::Read, t))
             }),
         ),
         Slot::Text => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Text, p)),
-            KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(Press::Key(Slot::Text, t))
             }),
         ),
         Slot::Make => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Make, p)),
-            KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(Press::Key(Slot::Make, t))
             }),
         ),
         Slot::Check => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Check, p)),
-            KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(Press::Key(Slot::Check, t))
             }),
         ),

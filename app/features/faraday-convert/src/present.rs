@@ -365,7 +365,7 @@ impl Convert {
         let typed = self.words.secret().as_str().split_whitespace().count();
         let mut blocks = vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(Press::WordsKey(t))
                 })
                 .placed(words_placed),
@@ -388,7 +388,7 @@ impl Convert {
         let mut pass = faraday_present::pass_model_keyed(
             self.pass.read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(Press::PassKey(t))
             }),
         );
@@ -411,7 +411,7 @@ impl Convert {
         let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(Press::ShareKey(t))
                 })
                 .tab(tab)
@@ -895,7 +895,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret),
+                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],

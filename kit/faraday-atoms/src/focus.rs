@@ -179,7 +179,7 @@ mod tests {
         use crate::KeyFn;
         use crate::hits::Hit;
         use crate::ui::testing::P;
-        let keys = KeyFn::new(crate::Typing::Secret, |_| P(9));
+        let keys = KeyFn::new(crate::Typing::Private, |_| P(9));
         let (first, again, plain) = (P(1), P(2), P(3));
         let fields = [(&first, Some(&keys)), (&again, Some(&keys)), (&plain, None)];
         let hit = |press| Hit {
