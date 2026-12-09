@@ -102,7 +102,7 @@ pub struct Canvas {
     list: List,
     /// How many bands of rows the list is painted in, and what paints them
     /// ([`Canvas::set_bands`]).
-    bands: (usize, fn(&mut [Band<'_>]), fn(&mut [RowBand<'_>])),
+    bands: BandPainters,
     /// The most bands the list was painted in, or a pass over the pixels ran
     /// in, since the canvas began again.
     painted_in: usize,
@@ -111,6 +111,10 @@ pub struct Canvas {
 /// What one frame drew, in drawing order; kept only while the record is on (04 §9, V21).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ink(pub Vec<Inked>);
+
+/// How many bands of rows a canvas paints in, what paints a list's bands, and
+/// what runs a pass over the pixels' bands.
+type BandPainters = (usize, fn(&mut [Band<'_>]), fn(&mut [RowBand<'_>]));
 
 /// The call list a frame records and the canvas replays in bands.
 pub struct Calls(List);

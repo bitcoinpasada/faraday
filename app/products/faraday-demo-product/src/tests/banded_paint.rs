@@ -34,7 +34,7 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
 
 /// Invariant: In Faraday Demo at 1366 by 768, Settings opened from Home (the change of page part way and at rest), its Testnet sheet over the frosted page, and Back draw every frame the same, pixel for pixel, with the kept frame shown over the new one in bands of rows across threads as on one thread, and the bands are used.
 /// Regression: Every step of a change of page blended the whole frame on the root's thread, its other cores idle (slow motion on a large window); a split that left rows out or blended a band from the wrong rows would show seams.
-/// Owner: runtime
+/// Owner: app
 #[test]
 fn a_change_of_page_blended_in_bands_is_the_one_blended_on_one_thread() {
     let mut runs = [Run::start_at(1366, 768, 160), Run::start_at(1366, 768, 160)];
