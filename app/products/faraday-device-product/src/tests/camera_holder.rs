@@ -82,7 +82,10 @@ fn cancel_back_and_escape_end_the_scan_with_the_camera_off() {
         way(&mut run);
         run.rest();
         assert!(!sheet_up(&run), "way {i}: the sheet stands");
-        assert!(!run.fixtures.camera_running(), "way {i}: the camera runs on");
+        assert!(
+            !run.fixtures.camera_running(),
+            "way {i}: the camera runs on"
+        );
         assert_eq!(run.page(), decode_page(), "way {i}: Decode left");
     }
 }
@@ -114,7 +117,11 @@ fn a_stick_put_in_while_the_camera_is_on_waits_until_it_is_off() {
     run.touch(&scan(faraday_scan::Press::Cancel));
     run.rest();
     let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n), "Files opens once the camera is off");
+    assert_eq!(
+        run.page(),
+        (files.scope, files.n),
+        "Files opens once the camera is off"
+    );
 }
 
 /// Invariant: With no camera, the scan sheet says there is none and keeps Cancel, and a stick put in then is not held back: Files opens on it.
@@ -144,7 +151,11 @@ fn with_no_camera_the_sheet_says_so_and_a_stick_is_not_held_back() {
     );
     stick(&mut run, true);
     let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n), "the stick was held back");
+    assert_eq!(
+        run.page(),
+        (files.scope, files.n),
+        "the stick was held back"
+    );
 }
 
 /// Invariant: An idle lock while the scan's camera is on turns the camera off, and no scan sheet stands after it.

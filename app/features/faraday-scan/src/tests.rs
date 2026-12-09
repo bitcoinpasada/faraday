@@ -1206,13 +1206,22 @@ fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
     let fx = seen(route::<Scan>(&mut s, Msg::Ask(ScanFor::Psbt), &cx));
     assert!(matches!(fx.orders.as_slice(), [Order::CameraOff]));
     assert_eq!(fx.asks.len(), 1);
-    assert!(matches!(fx.outs.as_slice(), [Out::Camera(true)]), "no off told");
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Camera(true)]),
+        "no off told"
+    );
     let cancel = Msg::Press(Press::Cancel);
     let fx = seen(route::<Scan>(&mut s, cancel, &cx));
     assert!(matches!(fx.orders.as_slice(), [Order::CameraOff]));
-    assert!(matches!(fx.outs.as_slice(), [Out::Camera(false), Out::Closed]));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Camera(false), Out::Closed]
+    ));
     let late = seen(route::<Scan>(&mut s, Msg::Streaming(stream(2)), &cx));
-    assert!(matches!(late.orders.as_slice(), [Order::CameraOff]), "a late stream runs on");
+    assert!(
+        matches!(late.orders.as_slice(), [Order::CameraOff]),
+        "a late stream runs on"
+    );
 
     let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
     let none = faraday_port::camera::Failure::Unavailable;
@@ -1235,5 +1244,9 @@ fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
         &faraday_kernel::Notice::LockStopped,
         &cx,
     ));
-    assert_eq!(again.asks.len(), 1, "a lock that stopped asks the camera again");
+    assert_eq!(
+        again.asks.len(),
+        1,
+        "a lock that stopped asks the camera again"
+    );
 }

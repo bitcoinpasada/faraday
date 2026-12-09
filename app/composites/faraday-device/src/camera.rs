@@ -19,7 +19,12 @@ pub enum CameraChild {
 /// another holds it takes it, and the other is told its camera is gone; an off from a child that
 /// does not hold it (a late one, or one taken from) changes nothing. While any child holds it the
 /// stick visit holds a stick back, and the parent hears only a change.
-pub(crate) fn held(state: &mut State, child: CameraChild, on: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn held(
+    state: &mut State,
+    child: CameraChild,
+    on: bool,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let before = state.camera.is_some();
     let taken = match state.camera {
         Some(old) if on && old != child => Some(old),

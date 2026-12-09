@@ -3,8 +3,8 @@
 //! holder (`docs/spec/06-roots.md` §6.2, the camera's holder).
 
 use faraday_fixture_adapters::Scripted;
-use faraday_present::SearchPress as S;
 use faraday_present::Pressed as _;
+use faraday_present::SearchPress as S;
 use faraday_strings::EN;
 
 use super::Run;
@@ -15,7 +15,11 @@ const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-ori
 
 /// Decode a PSBT, opened through the Demo's search.
 fn at_decode(run: &mut Run) {
-    let find = |s: S| Press::App(faraday_online::Press::Device(faraday_device::Press::Find(s)));
+    let find = |s: S| {
+        Press::App(faraday_online::Press::Device(faraday_device::Press::Find(
+            s,
+        )))
+    };
     run.touch(&find(S::Focus));
     for c in "decode".chars() {
         run.fixtures
@@ -46,14 +50,20 @@ fn a_pages_scan_opens_the_sheet_with_paste_and_the_camera_reads_into_the_page() 
     let mut run = Run::start();
     run.fixtures.camera(&["Camera"]);
     at_decode(&mut run);
-    let scan = Press::App(faraday_online::Press::Device(faraday_device::Press::Signing(
-        faraday_signing_area::Press::Decode(faraday_present::FlowPress::Own(
-            faraday_decode::DecodePress::Scan,
+    let scan = Press::App(faraday_online::Press::Device(
+        faraday_device::Press::Signing(faraday_signing_area::Press::Decode(
+            faraday_present::FlowPress::Own(faraday_decode::DecodePress::Scan),
         )),
-    )));
+    ));
     run.touch_where(&|p| *p == scan);
-    assert!(run.on_screen_where(|p| scan_kind(p, "Paste")), "Paste is drawn");
-    assert!(run.on_screen_where(|p| scan_kind(p, "Cancel")), "Cancel is drawn");
+    assert!(
+        run.on_screen_where(|p| scan_kind(p, "Paste")),
+        "Paste is drawn"
+    );
+    assert!(
+        run.on_screen_where(|p| scan_kind(p, "Cancel")),
+        "Cancel is drawn"
+    );
     assert!(run.fixtures.camera_running(), "the camera is on");
     run.fixtures.camera_code(PSBT.trim().as_bytes());
     run.settle();
@@ -62,7 +72,10 @@ fn a_pages_scan_opens_the_sheet_with_paste_and_the_camera_reads_into_the_page() 
         run.fixtures.advance(100);
         run.settle();
     }
-    assert!(!run.on_screen_where(|p| scan_kind(p, "Cancel")), "the sheet went");
+    assert!(
+        !run.on_screen_where(|p| scan_kind(p, "Cancel")),
+        "the sheet went"
+    );
     assert!(!run.fixtures.camera_running(), "the camera is off");
     let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
     assert!(

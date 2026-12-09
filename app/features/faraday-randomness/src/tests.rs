@@ -422,7 +422,11 @@ fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() 
     };
     let mut state = State::new(Offers::default());
     let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
-    let _ = run(&mut state, &view, Msg::Camera(Ok(Started { stream: stream() })));
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Camera(Ok(Started { stream: stream() })),
+    );
     let _ = run(&mut state, &view, fact(frame(other)));
     assert!(!state.page.frame_live(), "another stream's frame was taken");
     let _ = run(&mut state, &view, fact(frame(stream())));
@@ -440,13 +444,21 @@ fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() 
 
     let mut state = State::new(Offers::default());
     let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
-    let _ = run(&mut state, &view, Msg::Camera(Ok(Started { stream: stream() })));
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Camera(Ok(Started { stream: stream() })),
+    );
     let again = seen(<Randomness as faraday_kernel::Feature>::notice(
         &mut state,
         &Notice::LockStopped,
         &view.ctx(),
     ));
-    assert_eq!(again.asks.len(), 1, "a lock that stopped asks the camera again");
+    assert_eq!(
+        again.asks.len(),
+        1,
+        "a lock that stopped asks the camera again"
+    );
     let s = run(&mut state, &view, Msg::Taken);
     assert!(matches!(s.outs.as_slice(), [Out::Camera(false)]));
     assert!(s.orders.is_empty(), "the new holder's stream runs");

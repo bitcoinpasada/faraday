@@ -1339,7 +1339,11 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
     let with = TestView::device().with_sticks(vec![stick]);
     let mut state = Device::start(&mut Carried::empty(), &quiet.ctx()).0;
     let opened = |outs: &[Out]| outs.iter().any(|o| matches!(o, Out::Visit));
-    let on = settle(&mut state, Msg::Camera(CameraChild::Scan, true), &quiet.ctx());
+    let on = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Scan, true),
+        &quiet.ctx(),
+    );
     assert!(on.iter().any(|o| matches!(o, Out::Camera(true))));
     let fx = seen(Device::notice(
         &mut state,
@@ -1351,9 +1355,20 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
         outs.extend(settle(&mut state, then, &with.ctx()));
     }
     assert!(!opened(&outs), "Files opened over the camera");
-    let stray = settle(&mut state, Msg::Camera(CameraChild::Keys, false), &with.ctx());
-    assert!(!opened(&stray), "an off from a child that holds no camera opened Files");
-    let off = settle(&mut state, Msg::Camera(CameraChild::Scan, false), &with.ctx());
+    let stray = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Keys, false),
+        &with.ctx(),
+    );
+    assert!(
+        !opened(&stray),
+        "an off from a child that holds no camera opened Files"
+    );
+    let off = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Scan, false),
+        &with.ctx(),
+    );
     assert!(opened(&off), "Files did not open once the camera was off");
 }
 
@@ -1606,17 +1621,30 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
     );
     assert_eq!(camera(&settle(&mut state, ask, &cx)), Vec::<bool>::new());
     assert!(state.scan.open(), "the scan is open");
-    let stream = AskId { generation: 1, n: 2 };
-    let _ = settle(&mut state, Msg::Scan(faraday_scan::Msg::Streaming(stream)), &cx);
+    let stream = AskId {
+        generation: 1,
+        n: 2,
+    };
+    let _ = settle(
+        &mut state,
+        Msg::Scan(faraday_scan::Msg::Streaming(stream)),
+        &cx,
+    );
     let code = |stream| {
         Msg::CameraFact(CameraFact::Code {
             stream,
             bytes: Bytes::new(b"hello".to_vec()),
         })
     };
-    let other = AskId { generation: 1, n: 1 };
+    let other = AskId {
+        generation: 1,
+        n: 1,
+    };
     let _ = settle(&mut state, code(other), &cx);
-    assert!(state.scan.open(), "a code of another stream reached the scan");
+    assert!(
+        state.scan.open(),
+        "a code of another stream reached the scan"
+    );
     let read = settle(&mut state, code(stream), &cx);
     assert!(!state.scan.open(), "the scan's code did not reach it");
     assert_eq!(camera(&read), vec![false], "the camera is off once read");

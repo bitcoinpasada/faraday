@@ -129,9 +129,7 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // The scan and QR sheets come over everything, as the page that asked for them is under
     // them; the scan feature gives one of them at a time.
     let qr = match <faraday_scan::Scan as Present>::present(&state.scan, view, show) {
-        model @ faraday_scan::Model::Scan(_) => {
-            Some((faraday_scan::ANCHORS[0], Over::Scan(model)))
-        }
+        model @ faraday_scan::Model::Scan(_) => Some((faraday_scan::ANCHORS[0], Over::Scan(model))),
         model @ faraday_scan::Model::Qr(_) => Some((faraday_scan::ANCHORS[1], Over::Scan(model))),
         faraday_scan::Model::Closed => None,
     }

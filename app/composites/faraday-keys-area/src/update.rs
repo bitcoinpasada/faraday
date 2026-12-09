@@ -162,12 +162,10 @@ impl Feature for Keys {
                 state.camera = on;
                 Effects::none().out(Out::Camera(on))
             }
-            Msg::CameraFact(fact) if state.camera => {
-                match faraday_randomness::Msg::camera(fact) {
-                    Some(m) => Self::update(state, Msg::Randomness(m), cx),
-                    None => Effects::none(),
-                }
-            }
+            Msg::CameraFact(fact) if state.camera => match faraday_randomness::Msg::camera(fact) {
+                Some(m) => Self::update(state, Msg::Randomness(m), cx),
+                None => Effects::none(),
+            },
             Msg::CameraFact(_) => Effects::none(),
             // The area no longer holds the camera; Add randomness hears its camera is off.
             Msg::CameraTaken if state.camera => {
