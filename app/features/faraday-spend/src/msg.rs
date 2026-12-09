@@ -159,6 +159,8 @@ pub enum Press {
     Write,
     /// Finish's Decode it: the finished transaction taken apart on Decode.
     DecodeFinished,
+    /// The Path step's choice of way `k`, in the wallet's order of its ways.
+    Way(u8),
 }
 
 impl core::convert::From<Press> for Own {
