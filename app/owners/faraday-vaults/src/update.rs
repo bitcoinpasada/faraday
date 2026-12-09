@@ -745,6 +745,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::Put(answer)))
                 .and(put_told(state, written.ok(), cx))
         }
+        // Back up's Save into: the plan's seeds, wallet and plan into one open vault.
+        AnyChange::Vaults(Change::BackupSave(save)) => {
+            let (answer, told) = crate::backup_save::save(state, *save, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
+                .and(told)
+        }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
@@ -1013,7 +1020,7 @@ fn plan_change(
 /// The plan saved into the vault that keeps it (`keepers`), else the current one, and into the
 /// flow's other vaults; the vaults the answers leave out lose theirs. `main`'s `plan_save_vaults`
 /// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted.
-fn save_plan(
+pub(crate) fn save_plan(
     state: &mut State,
     save: &vaults::PlanSave,
     ids: &[faraday_keys::vault::VaultId],

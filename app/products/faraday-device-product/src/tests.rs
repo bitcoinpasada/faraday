@@ -30,6 +30,7 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_item_bodies;
 mod backup_list_beside;
+mod backup_vault_save;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

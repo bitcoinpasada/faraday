@@ -21,6 +21,7 @@ mod model;
 mod msg;
 mod present;
 mod refusal;
+mod slot_pass;
 mod state;
 mod steps;
 #[cfg(test)]
