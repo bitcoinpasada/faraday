@@ -36,6 +36,7 @@ mod scan_camera;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
+mod viewfinder;
 mod wallet_card;
 
 struct NoWake;

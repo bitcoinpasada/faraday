@@ -25,8 +25,7 @@ use faraday_tokens::dims::{
     HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON,
     ICON_SMALL, LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON,
     PAD, PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H,
-    SCAN_PANE_RADIUS, SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M,
-    TITLE_S,
+    SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M, TITLE_S,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -1106,14 +1105,6 @@ fn scan_content<A: Pressed>(
             let h = (cw * SCAN_PANE_ASPECT).min((room - (cy - y) - under).max(SCAN_PANE_MIN_H));
             let fw = h / SCAN_PANE_ASPECT;
             let fx = cx + (cw - fw) / 2.0;
-            ui.fill(
-                fx,
-                cy,
-                fw,
-                h,
-                SCAN_PANE_RADIUS,
-                Role::SurfaceContainerHighest,
-            );
             viewfinder::draw(&cam.finder, ui, (fx, cy, fw, h));
             cy += h + GAP;
             cy += buttons::draw(&cam.ways, ui, (cx, cy, cw));
