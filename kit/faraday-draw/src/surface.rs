@@ -504,9 +504,9 @@ mod tests {
     use tiny_skia::PixmapMut;
 
     use super::{ShadowOf, ShadowRoom, Surface, blit_glyph, div255, shadow};
+    use crate::Color;
     use crate::fonts::Coverage;
     use crate::geom::Rect;
-    use faraday_tokens::palette::Color;
 
     const W: u32 = 120;
     const H: u32 = 100;
@@ -727,8 +727,8 @@ mod tests {
         // Edges of coverage, nothing and whole, as a glyph has.
         let full: Vec<u8> = (0..w * h)
             .map(|i| match i % 7 {
-                0 | 1 => 0,
-                2 | 3 | 4 => 255,
+                0..=1 => 0,
+                2..=4 => 255,
                 k => (k * 61 + i) as u8,
             })
             .collect();
