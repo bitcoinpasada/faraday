@@ -1008,8 +1008,11 @@ rule of its flow.
   existing vault as part of their backup, it must be in Faraday before the keys are loaded, or loaded
   at the same time as them, and before a new key is created; the keys can come from anywhere, only the
   vault is bound. With nothing loaded a yes opens it there (stick, passphrase) and its row names it
-  ("Vault: Family"); with keys loaded a yes on a stick shows a warning that it cannot be opened now, so
-  only the existing vaults already open can back the wallet up. A new vault is not bound: the plan sets
+  ("Vault: Family"); with keys loaded a yes on a stick shows a warning that it cannot be opened now, because keys are loaded, with
+  three actions: each existing vault already open as an answer, **Continue without it** ("Vault: none"), and
+  **Lock and start again** (confirmed first, "This clears the loaded keys and ends this flow"; it locks, opens Files
+  with the stick pane "Waiting for {stick}", and once the stick is in and its vault unlocked Faraday resumes the flow
+  by itself at "Vault: <name>", going on from Kind; `docs/BACKUP-FLOW.md` §10.2); Back returns to the question. A new vault is not bound: the plan sets
   one up (`docs/BACKUP-FLOW.md` §4.8, §10.2). **Keys** asks for each slot in turn "Where does Key N come
   from?", the loaded keys (with the open vaults' keys) standing in Your choices under the choices made and
   the other answers (Make a new key, Scan its xpub, Type or paste an xpub, Someone else adds it later,
@@ -1664,8 +1667,7 @@ with its backup finished.
   question is "Use a vault you already have on a stick?" (`docs/BACKUP-FLOW.md` §10.2, F351): an existing
   vault used in the backup must be in Faraday before the keys are loaded, or loaded at the same time
   as them, and before a new key is created, because a stick's vault cannot be opened while keys are
-  loaded; Restore asks nothing about vaults of its own and has the same answer on a key's question while
-  no key is held. The plan that follows the keys sets up the new vaults it
+  loaded; Restore asks the same question first, with the same warning and actions. The plan that follows the keys sets up the new vaults it
   wants, a plan that wants one not set up taking one guided round inside
   the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
   the wallet sits at one place the check lines say so in `WARN`; they
