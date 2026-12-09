@@ -153,6 +153,35 @@ impl Pacer {
             .is_some_and(|t| t.frame(wait, render, blit, now))
     }
 
+    /// A frame was shown at `now`, which cost `cost` to render and copy,
+    /// on a screen that refreshes every `refresh`; `moving` when it says
+    /// something moves. Without the compositor's pacing the grid's step
+    /// follows the cost, and a moving frame has its tick within a step,
+    /// so a motion an input started (a press, a key) moves at once rather
+    /// than at the idle tick; a tick already sooner, on the grid of a
+    /// motion running, is kept.
+    pub fn shown(&mut self, moving: bool, cost: Duration, now: Instant, refresh: Duration) {
+        self.animating = moving;
+        if self.paced {
+            return;
+        }
+        self.drew(cost, refresh);
+        if moving {
+            self.next_tick = self.next_tick.min(now + refresh * self.steps);
+        }
+    }
+
+    /// Whether a tick is due at `now`; if so, it counts as sent and the
+    /// next one is set ([`Pacer::ticked_at`]) on a screen that refreshes
+    /// every `refresh()`, asked only then.
+    pub fn due(&mut self, now: Instant, refresh: impl FnOnce() -> Duration) -> bool {
+        if now < self.next_tick {
+            return false;
+        }
+        self.ticked_at(now, refresh());
+        true
+    }
+
     /// The tick due at `now` has been sent: when the next one is.
     /// Without the compositor's pacing, a motion runs on a grid of
     /// frames from its first tick, not a frame after each pass, so the
@@ -170,6 +199,16 @@ impl Pacer {
             now + TICK
         };
     }
+}
+
+/// How long the window's pump may wait at `now` for a tick due at `due`:
+/// in whole milliseconds rounded up, since the window system's wait counts
+/// in them and one cut short would wake the loop to find the tick not
+/// yet due.
+pub fn wait_until(due: Instant, now: Instant) -> Duration {
+    let left = due.saturating_duration_since(now);
+    let ms = left.as_micros().div_ceil(1000);
+    Duration::from_millis(u64::try_from(ms).unwrap_or(u64::MAX))
 }
 
 /// What a second's frames cost: the render, the copy into the window,
@@ -243,5 +282,81 @@ impl FrameTimings {
             ..FrameTimings::new()
         };
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One pass of the window under X11 at `now`: the wait the pump is given.
+    fn waits(p: &Pacer, now: Instant) -> Duration {
+        wait_until(p.next_tick, now)
+    }
+
+    /// Invariant: on a window the compositor does not pace (X11), a motion a press starts gets its first tick within a refresh, then one tick every refresh until it settles, and the window waits the idle tick once it has.
+    /// Regression: the Demo's loop slept 50 ms whenever a pass drew nothing, and the first tick of a motion came at the idle tick: a crossfade got three to five frames.
+    /// Owner: adapter
+    #[test]
+    fn a_motion_a_press_starts_is_ticked_every_refresh() {
+        let mut p = Pacer::new(false);
+        let opened = p.epoch;
+        p.next_tick = opened + TICK;
+        let cost = Duration::from_millis(3);
+        // The press, 5 ms after the window opened: the pump returns with it at once and the
+        // runtime's frame says a crossfade runs.
+        let mut now = opened + Duration::from_millis(5) + cost;
+        p.shown(true, cost, now, FRAME);
+        let first = waits(&p, now);
+        assert!(
+            first <= FRAME + Duration::from_millis(1),
+            "first tick in {first:?}"
+        );
+        // The crossfade: each wait ends at the tick due, whose frame moves until 250 ms.
+        let ends = now + Duration::from_millis(250);
+        let mut frames = 0;
+        let mut ticks = Vec::new();
+        loop {
+            let wait = waits(&p, now);
+            assert!(
+                wait <= FRAME + Duration::from_millis(1),
+                "a wait of {wait:?} mid-motion"
+            );
+            now += wait;
+            if !p.due(now, || FRAME) {
+                continue;
+            }
+            ticks.push(now);
+            now += cost;
+            let moving = now < ends;
+            p.shown(moving, cost, now, FRAME);
+            frames += 1;
+            if !moving {
+                break;
+            }
+        }
+        assert!(frames >= 14, "{frames} frames over a 250 ms motion");
+        for pair in ticks.windows(2) {
+            let gap = pair[1] - pair[0];
+            assert!(
+                gap <= FRAME + Duration::from_millis(1),
+                "ticks {gap:?} apart"
+            );
+        }
+        // Settled: the next tick is the idle one.
+        p.due(p.next_tick, || FRAME);
+        assert!(waits(&p, now) > FRAME * 2);
+    }
+
+    /// Invariant: the pump is never given a wait that ends before the tick is due, so a wait does not wake the loop to find nothing to do.
+    /// Regression: none yet; the window system counts its wait in whole milliseconds.
+    /// Owner: adapter
+    #[test]
+    fn the_pumps_wait_ends_no_earlier_than_the_tick() {
+        let now = Instant::now();
+        let due = now + Duration::from_micros(16_667);
+        assert_eq!(wait_until(due, now), Duration::from_millis(17));
+        assert_eq!(wait_until(now, now), Duration::ZERO);
+        assert_eq!(wait_until(now, due), Duration::ZERO);
     }
 }

@@ -1,10 +1,13 @@
 //! An adapter: the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens
 //! (`ReadMode::Full`) (09 §6).
 //!
-//! The root's loop owns the pace: `poll` lets the window system speak (winit's pump, no waiting),
-//! sends a `Time` when one is due and hands out the events queued, one at a time; `carry` takes the
-//! effects of the window's family (the camera, the clipboard, randomness, the preview size, the
-//! reset and the end); `paint` shows the runtime's frame.
+//! The window owns the root's wait (02 §1): `wait` is the loop's one wait, winit's pump blocked
+//! until the window system speaks (input, a redraw, the compositor's frame callback), a worker or
+//! an adapter thread wakes it through [`Window::waker`], or the next tick is due, one frame away
+//! while something moves (`docs/MOTION.md` §3.2). `poll` lets the window system speak without
+//! waiting, sends a `Time` when one is due and hands out the events queued, one at a time; `carry`
+//! takes the effects of the window's family (the camera, the clipboard, randomness, the preview
+//! size, the reset and the end); `paint` shows the runtime's frame with what it cost to make.
 
 mod camera;
 mod clipboard;
@@ -19,7 +22,7 @@ pub mod system32;
 mod view;
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes, EntropySource};
@@ -31,7 +34,7 @@ use faraday_text::Text;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Window as OsWindow, WindowAttributes, WindowId};
 use zeroize::Zeroize;
@@ -40,7 +43,7 @@ use crate::clipboard::Clipboard;
 use crate::drag::TitleDrag;
 use crate::input::Pointer;
 use crate::lens::Lens;
-use crate::pace::{Pacer, TICK};
+use crate::pace::{FRAME, Pacer, TICK};
 use crate::panel::Panel;
 use crate::view::View;
 
@@ -55,6 +58,10 @@ const SMALLEST: (f64, f64) = (640.0, 400.0);
 
 /// How long `open` waits for the window system to show the window.
 const OPENING: Duration = Duration::from_secs(10);
+
+/// How long `open` waits, on a compositor that gives the window its scale only once it exists
+/// (Wayland), for that scale, so the first frame is drawn at it rather than stretched.
+const SCALE_WAIT: Duration = Duration::from_millis(100);
 
 /// The window icon: 8-bit RGBA pixels, row by row, decoded by the root.
 #[derive(Clone)]
@@ -100,9 +107,9 @@ pub struct WindowOptions {
 pub struct Window {
     event_loop: EventLoop<()>,
     shell: Shell,
-    /// Given by the root; the pass wakes through winit's own pump, and the adapter's threads (the
-    /// capture, the scanner) are read on each pass.
-    _waker: Arc<dyn Waker>,
+    /// Wakes the pump from another thread: the root gives it to the runtime's workers and to its
+    /// other adapters.
+    waker: Arc<PumpWaker>,
     /// The window system ended the loop.
     ended: bool,
     /// The `Start` went out (P17: once, first).
@@ -113,7 +120,7 @@ pub struct Window {
 
 impl Window {
     /// Opens the window, or says why not: a `--panel` that cannot be shown, no window system.
-    pub fn open(o: WindowOptions, waker: Arc<dyn Waker>) -> Result<Self, Failure> {
+    pub fn open(o: WindowOptions) -> Result<Self, Failure> {
         let panel = match o.panel.as_ref() {
             Some(inches) => match Panel::from_options(inches, o.aspect.as_ref(), o.ppi) {
                 Ok(p) => {
@@ -156,12 +163,25 @@ impl Window {
         if shell.view.is_none() {
             return Err(Failure::Unavailable);
         }
+        // A compositor that paces the frames (Wayland) gives the window its scale after it exists:
+        // the window waits a moment for it, so the `Start` and the first frame are at the scale
+        // shown, not drawn for scale 1 and stretched. Elsewhere the scale is known already.
+        if shell.view.as_ref().is_some_and(View::paced) {
+            let until = Instant::now() + SCALE_WAIT;
+            while !shell.scale_told && Instant::now() < until {
+                let left = until.saturating_duration_since(Instant::now());
+                if let PumpStatus::Exit(_) = event_loop.pump_app_events(Some(left), &mut shell) {
+                    break;
+                }
+            }
+        }
         // What the first passes made is the opening's, not the app's.
         shell.queue.clear();
+        let waker = Arc::new(PumpWaker(Mutex::new(event_loop.create_proxy())));
         Ok(Window {
             event_loop,
             shell,
-            _waker: waker,
+            waker,
             ended: false,
             started: false,
             no_camera: o.no_camera,
@@ -173,9 +193,54 @@ impl Window {
         self.shell.display()
     }
 
-    /// Shows a frame of the runtime's.
-    pub fn paint(&mut self, f: &Frame<'_>) {
-        self.shell.paint(f);
+    /// What wakes the loop's wait from another thread: the root gives it to the runtime's workers
+    /// and to its other adapters, so one wait serves input, ticks and work.
+    pub fn waker(&self) -> Arc<dyn Waker> {
+        Arc::clone(&self.waker) as Arc<dyn Waker>
+    }
+
+    /// Shows a frame of the runtime's, which took `render` to make (the runtime's handling and
+    /// drawing, timed by the root): for `--timings`, and for the step of the frame grid where the
+    /// window keeps it (`docs/MOTION.md` §3.2).
+    pub fn paint(&mut self, f: &Frame<'_>, render: Duration) {
+        self.shell.paint(f, render);
+    }
+
+    /// The loop's one wait, when a pass found nothing to do: until the window system speaks, a
+    /// worker or an adapter thread wakes the loop ([`Window::waker`]), or the next tick is due,
+    /// one frame away while something moves. Returns at once while an event waits.
+    pub fn wait(&mut self) {
+        if !self.started || !self.shell.queue.is_empty() {
+            return;
+        }
+        if self.ended {
+            // The window system ended: no event comes from it again, and the root's other
+            // adapters are read at the idle tick's pace until the runtime ends.
+            std::thread::sleep(TICK);
+            return;
+        }
+        let timeout = self.shell.wait_for(Instant::now());
+        if let PumpStatus::Exit(_) = self
+            .event_loop
+            .pump_app_events(Some(timeout), &mut self.shell)
+        {
+            self.ended = true;
+        }
+    }
+}
+
+/// Wakes the window's pump from any thread: a user event through winit's proxy, which ends the
+/// pump's wait. The proxy is not `Sync` on every system, so it is held behind a lock.
+struct PumpWaker(Mutex<EventLoopProxy<()>>);
+
+impl Waker for PumpWaker {
+    fn wake(&self) {
+        // The loop is gone once the window closed: nothing is left to wake.
+        let _ = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send_event(());
     }
 }
 
@@ -292,6 +357,8 @@ struct Shell {
     kept: Option<Kept>,
     /// The window changed size or scale since a frame was shown: the kept one is drawn again.
     stale: bool,
+    /// The window system has said the window's scale since it opened.
+    scale_told: bool,
 }
 
 impl Shell {
@@ -314,7 +381,19 @@ impl Shell {
             regions: Vec::new(),
             kept: None,
             stale: false,
+            scale_told: false,
         }
+    }
+
+    /// How long the loop may wait from `now`: until the next tick is due, and no longer than a
+    /// frame while the camera runs, whose frames and reads are taken on each pass.
+    fn wait_for(&self, now: Instant) -> Duration {
+        let due = if self.lens.running() {
+            self.pace.next_tick.min(now + FRAME)
+        } else {
+            self.pace.next_tick
+        };
+        pace::wait_until(due, now)
     }
 
     /// The window's own display, for the app to lay itself out in.
@@ -373,13 +452,13 @@ impl Shell {
         view::identify(attributes, APP_ID, self.look.icon.as_ref())
     }
 
-    /// Shows a frame, and keeps what is needed to show it again.
-    fn paint(&mut self, f: &Frame<'_>) {
+    /// Shows a frame that took `render` to make, and keeps what is needed to show it again.
+    fn paint(&mut self, f: &Frame<'_>, render: Duration) {
         self.regions = f.regions.iter().map(|Region::MovesWindow(r)| *r).collect();
         self.keep(f);
         self.stale = false;
         if let Some(view) = self.view.as_mut() {
-            view.draw(f, &mut self.pace);
+            view.draw(f, &mut self.pace, render);
         }
     }
 
@@ -419,7 +498,8 @@ impl Shell {
             regions: &[],
             pace: k.pace,
         };
-        view.draw(&frame, &mut self.pace);
+        // Shown again, not made again: no render.
+        view.draw(&frame, &mut self.pace, Duration::ZERO);
     }
 
     /// Whether a point is where a press is the window's.
@@ -521,6 +601,7 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.scale = scale_factor;
+                self.scale_told = true;
                 // A device's screen stays the same size in this screen's pixels at any scale.
                 if let (Some(p), Some(view)) = (self.panel, self.view.as_ref()) {
                     let (w, h) = p.pixels();
@@ -579,11 +660,9 @@ impl ApplicationHandler for Shell {
         }
         // The newest camera frame, and whatever the scanner has read since.
         self.lens.pump(&mut self.queue);
-        let now = Instant::now();
-        if now >= self.pace.next_tick {
+        let window = self.view.as_ref().map(|v| &*v.window);
+        if self.pace.due(Instant::now(), || view::refresh(window)) {
             self.send_tick();
-            let refresh = view::refresh(self.view.as_ref().map(|v| &*v.window));
-            self.pace.ticked_at(now, refresh);
         }
     }
 

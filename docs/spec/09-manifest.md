@@ -1123,8 +1123,13 @@ pub struct Frame { pub width: u16, pub height: u16, pub luma: Vec<u8>, pub chrom
 pub struct WindowOptions { pub size: Option<(u16, u16)>, pub panel: Option<Text>, pub aspect: Option<Text>,
     pub ppi: Option<u16>, pub timings: bool, pub no_camera: bool }
 pub struct Window { /* */ }
-impl Window { pub fn open(o: WindowOptions, waker: Arc<dyn Waker>) -> Result<Self, Failure>;
-              pub fn paint(&mut self, f: &port::Frame<'_>); }
+impl Window { pub fn open(o: WindowOptions) -> Result<Self, Failure>;
+              /// what the root gives the runtime and its other adapters: wakes `wait` (02 §1)
+              pub fn waker(&self) -> Arc<dyn Waker>;
+              /// `render`: the runtime's handling and drawing, timed by the root
+              pub fn paint(&mut self, f: &port::Frame<'_>, render: Duration);
+              /// the loop's one wait: input, a wake, or the next tick (02 §1)
+              pub fn wait(&mut self); }
 // faraday-os-adapter
 pub struct System { /* */ }
 impl System { pub fn new(waker: Arc<dyn Waker>) -> Self; }

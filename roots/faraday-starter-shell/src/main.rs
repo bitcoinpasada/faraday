@@ -50,7 +50,9 @@ impl Adapters for StarterAdapters {
     }
 }
 
-/// The loop, shared in form by each root and by a journey (06 §8).
+/// The loop, shared in form by each root and by a journey (06 §8). As in the Demo's, a pass that
+/// found nothing to do waits on the window (`Window::wait`), whose waker (`Window::waker`) the
+/// runtime's workers and the other adapters hold (02 §1).
 fn run<R: Root, A: Adapters>(_rt: &mut Runtime<R>, _adapters: A) -> ExitCode {
     todo!()
 }

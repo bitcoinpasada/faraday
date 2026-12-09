@@ -55,6 +55,14 @@ shell sends `Wheel` for `LineDelta`, `Scroll` for `PixelDelta`,
 - Input that arrives between deadlines is collected and goes in at the
   deadline, so each frame carries one even step. A tap is not delayed by
   more than one frame.
+- **The wait is the display adapter's** (next, spec 02 §1). The loop
+  never sleeps a fixed time: the window's pump waits until input, a
+  wake from a worker, the compositor's frame callback or the next tick,
+  whichever comes first (`faraday-window`, `Window::wait`), and on the
+  stick a pacer thread sleeps to each tick's deadline and wakes the
+  loop's gate (`faraday-stick-adapter`, `due.rs`). The frame that starts
+  a motion has its first tick a step later, not at the idle tick, and
+  the ticks after it are on the grid from there.
 - Animation positions are computed from `now_ms`, so a slow frame does
   not slow the motion, it only skips a step.
 - The pan's sub-pixel remainder is carried (`cursor.rs`).
