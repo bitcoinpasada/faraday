@@ -52,6 +52,12 @@ boundary is.
   shell lists change and where the kernel's view of attached storage
   changes, which also sees a stick the listing does not show;
   `docs/SECURITY-MODEL.md`).
+- **No key joins before the self-test has passed.** The same ways refuse
+  while the app says the self-test has not passed
+  (`Keys::set_self_test_passed`). Both are one gate, `Keys::gate`, which
+  every way a key or secret comes in passes first: a load, a sweep, an
+  aezeed read as a node or held for Convert, and a SLIP-39 share held, a
+  share made or a set rotated.
 - **Leaving.** Key material leaves only through `reveal(id, Reveal::…)`.
   It returns a guard that borrows the store and wipes its copy on drop,
   but for `VaultLent`, below, which makes no copy.

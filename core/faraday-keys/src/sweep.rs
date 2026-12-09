@@ -26,6 +26,8 @@ pub enum Refusal {
         /// Whether the key is mainnet's.
         mainnet: bool,
     },
+    /// The self-test has not passed: no key joins before it has.
+    SelfTest,
     /// A stick is attached: no key joins while one is
     /// (`docs/SECURITY-MODEL.md`).
     StickAttached,
