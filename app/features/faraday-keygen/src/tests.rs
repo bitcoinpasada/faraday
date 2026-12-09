@@ -982,3 +982,22 @@ fn the_dice_step_opens_the_guide_at_how_dice_make_your_words() {
         );
     }
 }
+
+/// Invariant: Showing the made words works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the words having been made before the press.
+/// Regression: The words were made or worked on again for the answer or for each message while they showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_words_works_nothing_out() {
+    let mut kg = entered(false);
+    faraday_app_test::forget_counts();
+    let gate = show_asked(&mut kg);
+    answer(&mut kg, gate);
+    assert!(!masked(&kg), "the words show");
+    let _ = StepFlow::notice(
+        &mut kg,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &view().ctx(),
+    );
+    assert!(!masked(&kg), "the words still show");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}

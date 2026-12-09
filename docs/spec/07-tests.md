@@ -527,9 +527,22 @@ shown secret is worked out once per press (`docs/SPEED.md` §7, the budget tests
 **Decision: each budget is held where its rule now sits.**
 - A frame works out nothing: held by the compiler (V2: `present` has no `Compute`, `draw` has
   only its model). No test.
-- A message works out no more than its rule allows (a pointer move or a scroll nothing; a press
-  that shows a secret, the derivation once; Check's second card, the only costly press of a
-  compare): an update test reads the test `Compute`'s count by kind after `route`. Owner `app`.
+- A message works out no more than its rule allows (a press that shows a secret, the derivation
+  once; Check's second card, the only costly press of a compare): an update test reads the test
+  `Compute`'s count by kind after `route`. Owner `app`. Built: each feature with a reveal has one
+  (`faraday-bip85`, the only one that derives at the answer: one `KeyDerive`; `faraday-keygen`,
+  `faraday-create`, `faraday-convert`, `faraday-krux`, `faraday-vanity`, `faraday-lightning` and
+  `faraday-backup`'s copy: nothing, the value being made before the press), `faraday-decode`'s
+  Check a signer (nothing before the second card's answer; the result once, by it; a frame
+  nothing) and the codes' one HMAC for each period (`faraday-totp`, `faraday-vault-contents`).
+- A pointer move, a wheel turn and a drag are not messages on `next`: the runtime moves the
+  motion store and asks a frame, and no feature's `update` runs, so no update test can hold them.
+  The device product's `motion_cost` tests hold it over the runtime's log: after a pointer swept
+  over the window, a wheel and a drag over each menu page (Home, Check, Wallets, Tools, Settings,
+  on the small panel and on a desktop window), a step flow's heaviest step, a vault and the codes,
+  no message was dispatched. Nothing draws at rest: `at_rest` holds 120 ticks over six wall
+  seconds with no frame for a menu page, a step flow, a sheet over a page and a scrolled page at
+  its end, and one a second where the page shows the time.
 - A named costly operation's instruction count: `lint-op-cost` (F238), as on `main`.
 - A frame's allocations and drawn text lines: measured when a change is timed (section 08,
   §3.3) with the counting allocator, not held by a test. Reason: on `next` a frame can call no
