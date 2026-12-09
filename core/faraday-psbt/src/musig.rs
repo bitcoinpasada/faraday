@@ -249,6 +249,17 @@ pub fn picked_partials(
     picked(&partial_sigs(input).unwrap_or_default(), session)
 }
 
+/// Costs a scan of the input's entries. The public nonce each participant
+/// of `session` counts for on `input`, read as [`picked_partials`] reads
+/// partial signatures: the screen's round 1 rows say a participant's nonce
+/// is in only where the signer would take it.
+pub fn picked_nonces(
+    input: &Input,
+    session: &crate::inspect::MusigInput,
+) -> Vec<(PublicKey, PubNonce)> {
+    picked(&pub_nonces(input).unwrap_or_default(), session)
+}
+
 /// The public nonces of every participant of `session` on input `index`,
 /// in the participants' order, and the BIP-341 key-path sighash the
 /// input asks for: what BIP-327's `PartialSigVerify` needs besides the key

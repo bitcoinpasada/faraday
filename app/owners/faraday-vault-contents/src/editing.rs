@@ -10,7 +10,7 @@ use faraday_port::event::Key;
 use faraday_vault::records::{field, kind};
 
 use crate::edit::{Done, Edit, Refused};
-use crate::form::{Form, Memory, Trim, Typed};
+use crate::form::{Form, Memory, Slot, Trim, Typed};
 use crate::kinds;
 use crate::loading;
 use crate::said::Said;
@@ -50,6 +50,15 @@ pub(crate) fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<
         Press::FormFocus(i) => {
             if let Some(f) = state.forms.form.as_mut().filter(|f| i < f.fields.len()) {
                 f.focus = i;
+            }
+            Effects::none()
+        }
+        Press::FormName(i, p) => {
+            if let Some(f) = state.forms.form.as_mut().filter(|f| i < f.fields.len()) {
+                f.focus = i;
+                if let Some(Slot::Plain(t)) = f.fields.get_mut(i).map(|f| &mut f.slot) {
+                    let _ = faraday_text_field::update(t, faraday_text_field::Msg::Press(p), cx);
+                }
             }
             Effects::none()
         }

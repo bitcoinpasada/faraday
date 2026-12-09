@@ -51,6 +51,16 @@ pub enum Press {
     Skip,
     /// Takes the ask to skip back.
     SkipNot,
+    /// Typed (true) or Buttons chosen for dice and flips.
+    Typing(bool),
+    /// Opens the BIP-39 list at a word of the key, by its number, or closes it (none). The
+    /// number is a word of the key: printed by name only.
+    List(Option<u16>),
+    /// Words so far opened as its own page (the Pi's panel), or closed.
+    WordsPage(bool),
+    /// The strip's info button: the Guide opens where the dice's rules are. The step that offers
+    /// it takes it; the making keeps nothing.
+    Guide,
 }
 
 impl fmt::Debug for Press {
@@ -76,6 +86,10 @@ impl fmt::Debug for Press {
             Press::Retry => "Retry",
             Press::Skip => "Skip",
             Press::SkipNot => "SkipNot",
+            Press::Typing(_) => "Typing",
+            Press::List(_) => "List",
+            Press::WordsPage(_) => "WordsPage",
+            Press::Guide => "Guide",
         };
         f.write_str(name)
     }
@@ -156,6 +170,8 @@ fn press_on(state: &mut State, press: Press) {
         && !matches!(
             press,
             Press::Show
+                | Press::List(_)
+                | Press::WordsPage(_)
                 | Press::Pick(_)
                 | Press::Answer
                 | Press::Retry
@@ -194,6 +210,11 @@ fn press_on(state: &mut State, press: Press) {
         Press::Retry => state.quiz_retry(),
         Press::Skip => state.skip(),
         Press::SkipNot => state.skip_not(),
+        Press::Typing(on) => state.set_typing(on),
+        Press::List(i) => state.list(i),
+        Press::WordsPage(open) => state.set_words_page(open),
+        // The step that offers the button sends the Guide out.
+        Press::Guide => {}
     }
 }
 

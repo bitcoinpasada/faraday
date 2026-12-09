@@ -12,6 +12,7 @@ mod board_layout_tests;
 mod board_tests;
 mod checklist;
 mod codex32;
+mod copy;
 mod kef;
 mod model;
 mod msg;
@@ -23,6 +24,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_codex32;
+#[cfg(test)]
+mod tests_copy;
 #[cfg(test)]
 mod tests_kef;
 #[cfg(test)]

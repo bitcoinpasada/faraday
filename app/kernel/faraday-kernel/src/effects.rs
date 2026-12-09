@@ -41,6 +41,10 @@ pub enum Fx<M, O> {
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
     DropNotes(Fingerprint),
+    /// What this state shows changed at a wall second and nothing else says so: the frame is
+    /// drawn (05 §2.5). A notice of the time draws nothing without it, or another effect that
+    /// reaches the screen, unless the last frame read the clock.
+    Shown,
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -137,6 +141,11 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::DropNotes(key))
     }
 
+    /// Says that what the state shows changed, with no other effect to say it (05 §2.5).
+    pub fn shown(self) -> Self {
+        self.push(Fx::Shown)
+    }
+
     /// Adds an order to the runtime's motion store.
     pub fn view(self, v: ViewOrder) -> Self {
         self.push(Fx::View(v))
@@ -168,6 +177,7 @@ impl<M: Message, O: Message> Effects<M, O> {
                 Fx::Refused(n) => lifted.push(Fx::Refused(n)),
                 Fx::View(v) => lifted.push(Fx::View(v)),
                 Fx::DropNotes(k) => lifted.push(Fx::DropNotes(k)),
+                Fx::Shown => lifted.push(Fx::Shown),
             }
         }
         Effects(lifted)
@@ -395,6 +405,7 @@ impl Note {
 }
 
 /// What an update may ask of the view (04 §8.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewOrder {
     /// Bring the anchor's place into view, gliding unless Reduce motion.
     Reveal(faraday_port::values::Anchor),

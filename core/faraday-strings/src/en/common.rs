@@ -971,6 +971,12 @@ macro_rules! words_common {
     app_path: "Path",
     /// Text in `STEPS`.
     app_nonces: "Nonces",
+    /// A MuSig2 spend's Nonces step (WALLETS §4.2).
+    app_round_nonces: "Round 1: nonces",
+    /// A MuSig2 spend's Sign step.
+    app_round_sign: "Round 2: sign",
+    /// A MuSig2 spend's Collect step.
+    app_collect_partials: "Collect partial signatures",
     /// Text in `SOFTWARE_ROWS`.
     app_sparrow: "Sparrow",
     /// Text in `SOFTWARE_ROWS`.
@@ -1027,8 +1033,6 @@ macro_rules! words_common {
     message_sign_a_message: "Sign a message",
     /// Text in `message_body`. `{}`: `m.index`.
     message_receive_address: "Receive address 0/{}",
-    /// Text in `message_body`. `{}`: the change address's index.
-    message_change_address: "Change address 1/{}",
     /// Text in `Session::sign_message_at`: the key behind a found address is
     /// no longer loaded. `{}`: the key's fingerprint.
     message_key_not_loaded: "Key {} is not loaded here",

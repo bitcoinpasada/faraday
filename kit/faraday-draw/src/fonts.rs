@@ -7,7 +7,7 @@
 //! once, in font units, and filled with tiny-skia at whatever pixel size
 //! a display asks for.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, btree_map};
 use alloc::vec::Vec;
 
 use tiny_skia::{FillRule, Mask, PathBuilder, Transform};
@@ -354,6 +354,17 @@ impl Coverage<'_> {
     pub fn get(&self, i: usize) -> u8 {
         self.data.get(i).copied().unwrap_or(0)
     }
+
+    /// Samples a test makes up.
+    #[cfg(test)]
+    pub(crate) fn of(data: &[u8]) -> Coverage<'_> {
+        Coverage { data }
+    }
+
+    /// The samples in `range`, if the bitmap holds all of them.
+    pub(crate) fn samples(&self, range: core::ops::Range<usize>) -> Option<&[u8]> {
+        self.data.get(range)
+    }
 }
 
 /// One rasterised glyph: its metrics and its coverage bitmap.
@@ -458,6 +469,9 @@ impl GlyphCache {
 
     /// The glyph for `c` in `face`, filling and caching it on a miss.
     /// Falls back to `?` as the outlines do.
+    ///
+    /// One search of the cache: a cache the last miss took over its
+    /// budget is emptied before the search, not as the miss is filled.
     pub fn glyph(&mut self, face: &SizedFace, c: char) -> Option<Glyph<'_>> {
         let resolved = face.outlines.glyph_or_fallback(c)?;
         let key = Key {
@@ -465,15 +479,18 @@ impl GlyphCache {
             px: face.px,
             code_point: resolved.code_point,
         };
-        if !self.entries.contains_key(&key) {
-            let entry = rasterise(face, &resolved);
-            if !self.held && self.bytes + entry.bitmap.len() > CACHE_BUDGET {
-                self.clear();
-            }
-            self.bytes += entry.bitmap.len();
-            self.entries.insert(key, entry);
+        if !self.held && self.bytes > CACHE_BUDGET {
+            self.clear();
         }
-        Some(self.entries.get(&key)?.as_glyph())
+        let entry = match self.entries.entry(key) {
+            btree_map::Entry::Occupied(o) => o.into_mut(),
+            btree_map::Entry::Vacant(v) => {
+                let entry = rasterise(face, &resolved);
+                self.bytes += entry.bitmap.len();
+                v.insert(entry)
+            }
+        };
+        Some(entry.as_glyph())
     }
 }
 

@@ -13,7 +13,7 @@ use core::ops::Range;
 use tiny_skia::{Paint, PathBuilder, PixmapMut, Stroke, Transform};
 
 use super::{Entry, List, Mode, Op};
-use crate::canvas::surface::{self, ShadowOf, Surface};
+use crate::canvas::surface::{self, ShadowOf, ShadowRoom, Surface};
 use crate::canvas::{
     Canvas, SPLIT_ROWS, circle_path, closed_path, closed_stroke, contours_path, give_back,
     line_path, line_stroke, rounded_ends_path, rounded_rect_path,
@@ -34,7 +34,7 @@ pub(crate) struct Room {
     /// The first and the one past the last row of the scratch written.
     dirty: (i32, i32),
     paths: Vec<PathBuilder>,
-    fall: Vec<u32>,
+    shadow: ShadowRoom,
 }
 
 /// One band of the canvas's rows, and what it paints them from.
@@ -62,6 +62,104 @@ pub struct Band<'a> {
 /// The first row of band `i` of `n` over `rows` rows.
 fn edge(rows: i32, n: usize, i: usize) -> i32 {
     (i as i64 * i64::from(rows) / n as i64) as i32
+}
+
+/// Where the bands of a run start, kept from frame to frame.
+#[derive(Default)]
+pub(super) struct Split {
+    /// For each visible row, the pixels the run's calls reach in it,
+    /// as differences from the row above.
+    weights: Vec<i64>,
+    /// The first row of each band, and the visible rows' end.
+    edges: Vec<i32>,
+}
+
+impl Split {
+    /// Costs a pass over the run's calls and the visible rows. Shares
+    /// the `visible` rows out among `n` bands by the pixels the run's
+    /// calls reach in each row, so that each band has about as much to
+    /// paint. Any split paints the same pixels; with nothing to weigh the
+    /// rows are shared out evenly.
+    fn share(&mut self, list: &List, calls: Range<usize>, (visible, width): (i32, i32), n: usize) {
+        let rows = visible.max(0) as usize;
+        self.weights.clear();
+        self.weights.resize(rows + 1, 0);
+        let all = Rect::new(0, 0, width, visible);
+        for e in &list.ops[calls] {
+            let Some(r) = reach(e, list) else {
+                continue;
+            };
+            let r = r.intersect(&e.clip).intersect(&all);
+            if r.is_empty() {
+                continue;
+            }
+            self.weights[r.y as usize] += i64::from(r.w);
+            self.weights[r.bottom() as usize] -= i64::from(r.w);
+        }
+        // From differences to the running total of every row above.
+        let (mut row, mut sum) = (0i64, 0i64);
+        for w in &mut self.weights {
+            row += *w;
+            sum += row;
+            *w = sum;
+        }
+        let total = self.weights[rows.saturating_sub(1).min(self.weights.len() - 1)];
+        self.edges.clear();
+        self.edges.push(0);
+        let mut at = 0usize;
+        for i in 1..n {
+            let next = if total <= 0 {
+                edge(visible, n, i)
+            } else {
+                let goal = total * i as i64 / n as i64;
+                while at < rows && self.weights[at] <= goal {
+                    at += 1;
+                }
+                at as i32
+            };
+            let last = *self.edges.last().unwrap_or(&0);
+            self.edges.push(next.clamp(last, visible));
+        }
+        self.edges.push(visible);
+    }
+}
+
+/// The pixels a call can reach, for sharing out the rows: its box, or
+/// for a line of text the rows of its line and about as many columns as
+/// it has characters. `None` for a call that reaches nothing a box says.
+fn reach(e: &Entry, list: &List) -> Option<Rect> {
+    Some(match e.op {
+        Op::Clear => e.clip,
+        Op::FillRect(r) | Op::Rounded(r, _) | Op::Icon(r, ..) => r,
+        Op::Luma { rect, .. } => rect,
+        Op::Cells { at, n, cell, .. } => {
+            let side = n as i32 * cell;
+            Rect::new(at.0, at.1, side, side)
+        }
+        Op::Shadow {
+            rect,
+            radius,
+            blur,
+            spread,
+            dy,
+        } => {
+            ShadowOf {
+                rect,
+                radius,
+                blur,
+                spread,
+                dy,
+            }
+            .reach()
+            .1
+        }
+        Op::Text { face, x, y, s } => {
+            let lh = face.line_height();
+            let chars = (s.1 - s.0) as i32;
+            Rect::new(x, y, chars.saturating_mul(lh / 2 + 1), lh)
+        }
+        _ => path_box(&e.op, list)?,
+    })
 }
 
 fn grown(x0: f32, y0: f32, x1: f32, y1: f32, by: f32) -> Rect {
@@ -106,7 +204,7 @@ impl Default for Room {
             scratch: Vec::new(),
             dirty: (i32::MAX, i32::MIN),
             paths: Vec::new(),
-            fall: Vec::new(),
+            shadow: ShadowRoom::default(),
         }
     }
 }
@@ -138,6 +236,7 @@ impl Canvas {
             return;
         }
         let n = n.clamp(1, self.rows.max(1) as usize);
+        self.painted_in = self.painted_in.max(n);
         let mut list = core::mem::take(&mut self.list);
         let was = core::mem::replace(&mut self.mode, Mode::Replay);
         core::mem::swap(&mut self.clips, &mut list.clips);
@@ -150,7 +249,11 @@ impl Canvas {
                 end += 1;
             }
             if end > at {
-                self.paint_run(&list, &mut rooms[..n], at..end, run);
+                let mut split = core::mem::take(&mut list.split);
+                let size = (self.rows as i32, self.pixmap.width() as i32);
+                split.share(&list, at..end, size, n);
+                self.paint_run(&list, &mut rooms[..n], (at..end, &split.edges), run);
+                list.split = split;
             }
             if end < list.ops.len() {
                 let e = list.ops[end];
@@ -172,7 +275,7 @@ impl Canvas {
         &mut self,
         list: &List,
         rooms: &mut [Room],
-        calls: Range<usize>,
+        (calls, edges): (Range<usize>, &[i32]),
         run: &mut dyn FnMut(&mut [Band<'_>]),
     ) {
         let n = rooms.len();
@@ -183,12 +286,8 @@ impl Canvas {
         let mut rest = self.pixmap.data_mut();
         let mut bands = Vec::with_capacity(n);
         for (i, room) in rooms.iter_mut().enumerate() {
-            let a = edge(visible, n, i);
-            let b = if i + 1 == n {
-                total
-            } else {
-                edge(visible, n, i + 1)
-            };
+            let a = edges[i];
+            let b = if i + 1 == n { total } else { edges[i + 1] };
             let (mine, tail) = core::mem::take(&mut rest).split_at_mut((b - a) as usize * stride);
             rest = tail;
             bands.push(Band {
@@ -212,6 +311,12 @@ impl Canvas {
 }
 
 impl Band<'_> {
+    /// How many rows of the canvas the band holds.
+    #[cfg(test)]
+    pub(crate) fn row_count(&self) -> usize {
+        self.rows.len() / (self.width as usize * 4)
+    }
+
     /// Costs the painting of the run's calls. Paints the calls of the
     /// run into this band's rows, in the order recorded.
     pub fn paint(&mut self) {
@@ -281,7 +386,7 @@ impl Band<'_> {
                     dy,
                 };
                 let mut s = surf!();
-                surface::shadow(&mut s, clip, of, color, &mut self.room.fall);
+                surface::shadow(&mut s, clip, of, color, &mut self.room.shadow);
             }
             Op::Luma {
                 rect,
@@ -392,12 +497,9 @@ impl Band<'_> {
         let (width, top) = (self.width, self.top);
         let h = (self.rows.len() / (width as usize * 4)) as i32;
         let c = color.to_skia().premultiply().to_color_u8();
-        let px = [c.red(), c.green(), c.blue(), c.alpha()];
         let visible = (self.visible - top).clamp(0, h) as usize;
         let n = visible * width as usize * 4;
-        for p in self.rows[..n].chunks_exact_mut(4) {
-            p.copy_from_slice(&px);
-        }
+        crate::canvas::surface::fill_rows(&mut self.rows[..n], width as usize * 4, c);
     }
 
     /// A line of text, glyph by glyph, as `Canvas::text_with_face`

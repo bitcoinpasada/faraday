@@ -44,6 +44,8 @@ pub enum Own {
     Raised(Box<WalletPolicy>, Result<(), LabelsRefusal>),
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
+    /// The session's answer to its own wallet's label count raised (03 §7.6): told to no one.
+    Counted,
 }
 
 /// What the flow tells its parent.
@@ -57,7 +59,8 @@ pub enum Out {
     Open,
     /// A secret for the Secret out sheet: the scan key, or the `sp()` descriptor that carries it.
     Secret(Box<SecretOut>),
-    /// The address as a code on the QR sheet: what it holds and its text.
+    /// A public value as a code on the QR sheet: what it holds (the address, the record or the
+    /// DNS record) and its text.
     Code(faraday_kernel::CodeOf, Text),
     /// The take-away's Write: the record file that waits in the Outbox, by name, for the stick's
     /// visit to write.
@@ -81,6 +84,10 @@ pub enum Press {
     LabelDown,
     /// The address as a code.
     Code,
+    /// The record file's text as a code (Record as QR).
+    RecordCode,
+    /// The address's DNS record as a code (DNS record as QR).
+    DnsCode,
     /// The record as a file in the Outbox.
     Record,
     /// The take-away's Write to stick: the record file, where it waits in the Outbox.

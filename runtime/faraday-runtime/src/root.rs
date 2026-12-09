@@ -32,6 +32,10 @@ pub trait Root: Sized + 'static {
     /// Whether the root has a part outside the lock scope (the Starter, §7.9): true when
     /// `Outside` is a feature of its own, false for `Nothing` (§1).
     const OUTSIDE: bool;
+    /// Whether a whole frame is recorded and painted in bands of rows across the cores on an
+    /// ARM target with more than one (the Pi): the device app's. Default false: painted as it
+    /// is drawn (`docs/DRAW-COST.md` §6).
+    const BANDS_ON_ARM: bool = false;
 
     /// The mode the scope is built in: the carried one, or the root's own (§7.5).
     fn mode(&self, carried: &mut Carried, facts: &Facts) -> Mode;
@@ -187,6 +191,8 @@ pub struct Tops<'a, R: Root> {
     app: Option<&'a <R::App as Feature>::State>,
     outside: &'a <R::Outside as Feature>::State,
     hits: &'a [Hit<R::Press>],
+    /// The top layer the last frame drew, which `hits` alone may not show.
+    top: u8,
 }
 
 impl<'a, R: Root> Tops<'a, R> {
@@ -200,12 +206,13 @@ impl<'a, R: Root> Tops<'a, R> {
             app: built.app.as_ref(),
             outside: built.outside.as_ref()?,
             hits: &[],
+            top: 0,
         })
     }
 
     /// The runtime's: the same, with the hits the last frame drew, for a stream fact.
-    pub(crate) fn with_hits(self, hits: &'a [Hit<R::Press>]) -> Tops<'a, R> {
-        Tops { hits, ..self }
+    pub(crate) fn with_hits(self, hits: &'a [Hit<R::Press>], top: u8) -> Tops<'a, R> {
+        Tops { hits, top, ..self }
     }
 
     /// The press drawn at pixel `at` by the last frame (05 §1): of its top layer, the last drawn
@@ -214,9 +221,9 @@ impl<'a, R: Root> Tops<'a, R> {
     /// the hits. What a held device pressed is resolved here: a press the root cannot place on a
     /// control is a press beside it.
     pub fn pressed_at(&self, at: port::values::Point) -> Option<&'a R::Press> {
-        let hits = self.hits;
-        let top = hits.iter().map(|h| h.layer).max()?;
-        hits.iter()
+        let top = self.top;
+        self.hits
+            .iter()
             .rev()
             .find(|h| h.layer == top && h.rect.contains(at.x, at.y))
             .map(|h| &h.press)

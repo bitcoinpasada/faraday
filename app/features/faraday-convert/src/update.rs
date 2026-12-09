@@ -1200,6 +1200,7 @@ impl StepFlow for Convert {
                 | session::Changed::WalletGone(_)
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)
+                | session::Changed::Held(_)
                 | session::Changed::HeldReleased(_)
                 | session::Changed::Network(_),
             )) => {

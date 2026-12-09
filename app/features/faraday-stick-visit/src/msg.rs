@@ -236,6 +236,11 @@ pub enum Press {
     Rename,
     /// The Rename popup's field, pressed.
     RenameField,
+    /// A press on the Rename popup's name: the caret goes where it landed (the text-field part's
+    /// own press).
+    RenameName(faraday_text_field::Press),
+    /// A key typed while the Rename popup is up.
+    RenameKey(Typed),
     /// The Rename popup's **Rename**: the disk process is asked to rename the file.
     RenameGo,
     /// **Rename stick**: the popup for the stick's own name opens.

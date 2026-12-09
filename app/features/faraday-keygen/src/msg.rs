@@ -41,6 +41,8 @@ pub enum Out {
     Codex32,
     /// A key already held was chosen: Add a key's form, by its code in the forms registry.
     AddKey(u8),
+    /// The strip's info button: the Guide opens at this section key.
+    Guide(&'static str),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -61,12 +63,17 @@ pub enum Press {
     /// A press on the making: an entry, an option, the words, the quiz. A press that carries an
     /// entry prints its name only.
     Making(faraday_key_making::Press),
+    /// A key typed into the rolls' or flips' box, from the route the runtime sends keys through
+    /// (04 §12.6.7): taken as a key typed on the page.
+    EntryKey(faraday_port::event::Typed),
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Making(p) => Own::Making(faraday_key_making::Msg::Press(p)),
+            // A typed key is an entry, a secret: it becomes the withheld key message.
+            Press::EntryKey(t) => Own::Key(t.key),
             other => Own::Press(other),
         }
     }

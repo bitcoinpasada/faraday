@@ -1,7 +1,7 @@
 //! The form of an entry, a note or a vault's name, and the Trim dialog: what is typed and where.
 //! A typed secret (a password, an entry's notes, a TOTP secret, a note's text) is held and
 //! filtered by `pass_field` alone and never copied but into the `Edit` that saves it; a title, a
-//! username, a URL and a name are public and are held as text. `main`'s `Form`
+//! username, a URL and a name are public and are the text-field part's. `main`'s `Form`
 //! (`vault/area.rs:2301-2320`) and `vault_form` (`vault/mod.rs:1917-1978`).
 
 use faraday_crypto::Zeroizing;
@@ -16,9 +16,17 @@ use faraday_vault::records::{field, kind};
 
 use crate::edit::{Edit, Refused, part_of};
 
+/// A public field's text: the text-field part's, so a caret, a selection and a delete are the
+/// part's.
+pub(crate) type TextField = faraday_text_field::State;
+
+fn plain(text: &str) -> TextField {
+    TextField::filled(faraday_text_field::Rules::any(), text)
+}
+
 /// What one field holds: public text, or a typed secret.
 pub(crate) enum Slot {
-    Plain(Text),
+    Plain(TextField),
     Secret(PassField),
 }
 
@@ -114,7 +122,7 @@ impl Form {
                 }
                 Slot::Secret(pass)
             } else {
-                Slot::Plain(Text::of(
+                Slot::Plain(plain(
                     existing
                         .and_then(|r| r.public_text(*number))
                         .unwrap_or_default(),
@@ -146,12 +154,12 @@ impl Form {
             match (&mut f.slot, f.number) {
                 (Slot::Plain(t), field::TITLE) if t.is_empty() => {
                     if let Some((title, _)) = &names {
-                        *t = title.clone();
+                        *t = plain(title.as_str());
                     }
                 }
                 (Slot::Plain(t), field::USERNAME) if t.is_empty() => {
                     if let Some((_, account)) = &names {
-                        *t = account.clone();
+                        *t = plain(account.as_str());
                     }
                 }
                 (Slot::Secret(pass), field::TOTP) => {
@@ -244,13 +252,9 @@ impl Form {
             }
             // With a stick attached no field of an entry or note takes typing (`stick::refuses`).
             Slot::Plain(_) if stick && secret => {}
-            Slot::Plain(text) => match key {
-                Key::Char(c) if !c.is_control() => text.push(c),
-                Key::Backspace => {
-                    text.pop();
-                }
-                _ => {}
-            },
+            Slot::Plain(text) => {
+                let _ = faraday_text_field::update(text, faraday_text_field::Msg::Key(key), cx);
+            }
         }
         Typed::Nothing
     }
@@ -260,7 +264,7 @@ impl Form {
     pub(crate) fn edit(&self) -> Edit {
         if self.kind == kind::SLOT_LABEL {
             let name = match self.fields.first().map(|f| &f.slot) {
-                Some(Slot::Plain(t)) => t.clone(),
+                Some(Slot::Plain(t)) => Text::of(t.secret().as_str()),
                 _ => Text::new(),
             };
             return Edit::Rename(name);
@@ -270,7 +274,7 @@ impl Form {
             .iter()
             .map(|f| {
                 let bytes = match &f.slot {
-                    Slot::Plain(t) => t.as_bytes().to_vec(),
+                    Slot::Plain(t) => t.secret().as_str().as_bytes().to_vec(),
                     Slot::Secret(p) => p.secret().as_str().as_bytes().to_vec(),
                 };
                 (f.number, Zeroizing::new(bytes))
@@ -291,7 +295,7 @@ impl Form {
                     let _ = faraday_pass_field::update(p, PassMsg::Clear, cx);
                 }
                 (Slot::Secret(p), None) => AtLock::at_lock(p),
-                (Slot::Plain(t), _) => t.clear(),
+                (Slot::Plain(t), _) => AtLock::at_lock(t),
             }
         }
     }

@@ -115,9 +115,10 @@ impl Worded for Toast {
                     .map(|(name, why)| {
                         let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
                         let why = match why {
-                            Unraised::ReadOnly | Unraised::Unwritable | Unraised::Sealing => {
+                            Unraised::ReadOnly | Unraised::Unwritable => {
                                 Text::of(s.vaults_cannot_write)
                             }
+                            Unraised::Sealing => Text::of(s.vault_save_sealing),
                             Unraised::NoRoom => Text::of(s.vaults_slot_too_small),
                             Unraised::Short(mib) => {
                                 Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))])
@@ -290,6 +291,7 @@ impl Silent {
                 Said::made(Text::fill(s.silent_record, &[&named])),
                 Press::Record,
             ),
+            self.button(view, Said::plain(s.silent_record_as_qr), Press::RecordCode),
             self.button(
                 view,
                 Said::plain(s.silent_add_as_a_wallet),
@@ -378,6 +380,11 @@ impl Silent {
                 value: Said::plain(""),
                 mono: true,
             });
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Said::plain(s.silent_dns_record_as_qr),
+                Press::DnsCode,
+            )]));
         }
     }
 
@@ -506,8 +513,8 @@ impl ShowFlow for Silent {
         })
     }
 
-    /// The record file the Outbox took, ticked, with the address as a code, Write to stick and
-    /// Make another record, at the last step (`docs/WORKSPACE.md` §15).
+    /// The record file the Outbox took, ticked, with the address and the record as codes, Write to
+    /// stick and Make another record, at the last step (`docs/WORKSPACE.md` §15).
     fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, Pressing>> {
         let file = self.record.as_ref().filter(|_| self.at == Step::Check)?;
         let s = show.strings();
@@ -524,16 +531,24 @@ impl ShowFlow for Silent {
                 write: None,
                 next: Vec::new(),
             });
+        // The address and the record the file holds, each as a code.
         take.codes = self
             .shown(view)
             .filter(|shown| shown.address.is_some())
-            .map(|_| TakeCode {
-                name: Said::plain(s.silent_address),
-                line: Said::plain(s.take_away_code),
-                tag: Said::plain(s.show_as_qr),
-                offered: self.offered(view, Press::Code),
+            .map(|_| {
+                [
+                    (s.silent_address, Press::Code),
+                    (s.silent_silent_payments_record, Press::RecordCode),
+                ]
+                .map(|(name, press)| TakeCode {
+                    name: Said::plain(name),
+                    line: Said::plain(s.take_away_code),
+                    tag: Said::plain(s.show_as_qr),
+                    offered: self.offered(view, press),
+                })
             })
             .into_iter()
+            .flatten()
             .collect();
         take.next = vec![TakeNext {
             label: Said::plain(s.silent_make_another_record),

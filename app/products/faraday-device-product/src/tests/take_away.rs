@@ -295,13 +295,14 @@ fn at_the_last_step(test: &str) -> (Run, Kit) {
     (run, kit)
 }
 
-/// Invariant: When a record was put in the Outbox, Silent payments' last step ends with the take-away: the record's file waiting for a stick, the address as a code to show, Write to stick dimmed and Make another record; Make another record starts the flow again at its key.
+/// Invariant: When a record was put in the Outbox, Silent payments' last step ends with the take-away: the record's file waiting for a stick, the address and the record as codes to show, Write to stick dimmed and Make another record; Make another record starts the flow again at its key.
 /// Regression: The flow ended with its own buttons only, so the record file had no row and no Write, or Make another record left the old key and label standing.
 /// Owner: app
 #[test]
 fn silent_payments_ends_with_its_record_and_a_next_step() {
     let (mut run, _kit) = at_the_last_step("silent-rows");
-    run.scroll_where(silent_press(|k| *k == faraday_silent::Press::Another));
+    // The take-away stands under its head with the record's file waiting, in view before the
+    // page is scrolled.
     assert!(shows(&run, EN.take_away_head), "{:?}", run.texts());
     assert!(
         run.texts()
@@ -311,6 +312,11 @@ fn silent_payments_ends_with_its_record_and_a_next_step() {
         run.texts()
     );
     assert!(shows(&run, &waiting()), "{:?}", run.texts());
+    // The record has its code row beside the address's, above the next step.
+    let record_code = silent_press(|k| *k == faraday_silent::Press::RecordCode);
+    run.scroll_where(&record_code);
+    assert!(run.draws_where(&record_code), "{:?}", run.texts());
+    run.scroll_where(silent_press(|k| *k == faraday_silent::Press::Another));
     assert!(shows(&run, EN.show_as_qr));
     assert!(shows(&run, EN.silent_make_another_record));
     assert!(!run.draws_where(silent_press(|k| *k == faraday_silent::Press::Write)));

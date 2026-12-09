@@ -311,7 +311,7 @@ fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
                 .expect("parses");
         crate::paths::paths(&held, &policy, &faraday_psbt::Psbt::from(inner))
             .into_iter()
-            .map(|p| (p.locks.is_empty(), p.sequence_ok))
+            .map(|p| (p.locks.is_empty(), p.aged()))
             .collect::<Vec<_>>()
     };
     // The way with no wait is always open; the waiting one counts blocks of its sequence.
@@ -449,14 +449,14 @@ fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
     assert!(s.open().expect("opened").work.register.is_none());
     // The sheet as an offer would open it.
     let ask = crate::RegisterAsk::new("savings-unsigned.psbt");
-    assert_eq!(ask.name, "Savings Unsigned");
+    assert_eq!(ask.name_text(), "Savings Unsigned");
     let mut ask = ask;
-    assert!(!ask.key(faraday_port::event::Key::Char('x')));
+    assert!(!ask.key(faraday_port::event::Key::Char('x'), &cx));
     ask.typing = true;
-    assert!(ask.key(faraday_port::event::Key::Char('x')));
-    assert_eq!(ask.name, "Savings Unsignedx");
-    assert!(ask.key(faraday_port::event::Key::Backspace));
-    assert_eq!(ask.name, "Savings Unsigned");
+    assert!(ask.key(faraday_port::event::Key::Char('x'), &cx));
+    assert_eq!(ask.name_text(), "Savings Unsignedx");
+    assert!(ask.key(faraday_port::event::Key::Backspace, &cx));
+    assert_eq!(ask.name_text(), "Savings Unsigned");
 }
 
 /// The `Follow` a spend offered asked, answered with `done`: the network it asked for.

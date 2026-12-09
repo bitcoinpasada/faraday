@@ -17,6 +17,7 @@ faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }

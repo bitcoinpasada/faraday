@@ -57,6 +57,10 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
         M::Wallet(id) => Route::Up(Out::Wallet(id)),
         M::Write(name) => Route::Up(Out::Write(name)),
         M::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // Check a signed message's Open Files: the Files page, where a signed message comes in.
+        M::Files => Route::Up(Out::Files),
+        // Practice's Use a sample on Check a signed message: the sample comes into the Inbox.
+        M::Sample(ask) => Route::Up(Out::Sample(ask)),
     }
 }
 
@@ -71,11 +75,10 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             Msg::Decode(faraday_decode::Msg::signer_scanned(text)),
             cx,
         ),
+        // The message to sign stays a secret text from the scan on: it may itself be a seed.
         Asker::Message => Signing::update(
             state,
-            Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
-                faraday_messages::SignOwn::Message(Text::of(&text)),
-            ))),
+            Msg::Messages(faraday_messages::Msg::scanned_message(text)),
             cx,
         ),
         Asker::CheckMessage => Signing::update(
@@ -125,9 +128,11 @@ impl Feature for Signing {
         (state, spend_fx.lift(Msg::Spend, spend_out))
     }
 
-    /// Only Spend carries: the PSBT offered, across a move.
+    /// Spend carries the PSBT offered, across a move, and the messages the signed messages'
+    /// files, so a file held for its key's backup stays held over a lock.
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_spend::Spend as Feature>::carry(&mut state.spend, into);
+        <faraday_messages::Messages as Feature>::carry(&mut state.messages, into);
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -185,6 +190,11 @@ impl Feature for Signing {
             // The Nonce check's Decode it: Decode opens on the file.
             Msg::DecodeOpen(id) => {
                 Self::update(state, Msg::decode_file(id), cx).out(Out::Open(Page::Decode))
+            }
+            // Sign a message begun at an address a check found, and its page opened.
+            Msg::SignAt(at) => {
+                Self::update(state, Msg::Messages(faraday_messages::Msg::sign_at(at)), cx)
+                    .out(Out::Open(Page::Message))
             }
             // Sign a message begins afresh where it is opened; the others stand as left.
             Msg::Show(page) => match page {
@@ -258,6 +268,7 @@ impl Feature for Signing {
             Msg::Press(_)
             | Msg::DecodeAsked(_)
             | Msg::DecodeOpen(_)
+            | Msg::SignAt(_)
             | Msg::Asked(_)
             | Msg::SpendAsked(_)
             | Msg::Scanned(_)

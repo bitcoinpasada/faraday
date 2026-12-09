@@ -86,8 +86,8 @@ pub struct CreateForm {
     pub(crate) preset: Option<usize>,
     /// A custom cost's memory, MiB.
     pub(crate) memory: u32,
-    /// The vault's name, which its file is named after. Not a secret.
-    pub(crate) name: Text,
+    /// The vault's name, which its file is named after: the text-field part's field. Not a secret.
+    pub(crate) name: faraday_text_field::State,
     /// Each passphrase, typed twice.
     pub(crate) phrases: Vec<PassField>,
     from_dice: Vec<Option<DiceMade>>,
@@ -96,6 +96,11 @@ pub struct CreateForm {
 }
 
 impl CreateForm {
+    /// The vault's name as typed.
+    pub(crate) fn name_text(&self) -> &str {
+        self.name.secret().as_str()
+    }
+
     /// The name of the key file chosen, or none.
     pub fn key_name(&self) -> &str {
         match &self.key {
@@ -118,7 +123,7 @@ impl CreateForm {
             not_here: false,
             preset: Some(preset),
             memory: CUSTOM_START_MIB,
-            name: Text::default(),
+            name: faraday_text_field::State::new(faraday_text_field::Rules::any()),
             phrases: vec![PassField::pair(
                 Kind::Vault,
                 faraday_pass_field::Where::VaultCreate,
@@ -219,7 +224,7 @@ impl CreateForm {
             AtLock::at_lock(field);
         }
         self.from_dice.clear();
-        self.name = Text::default();
+        AtLock::at_lock(&mut self.name);
     }
 
     fn holds_secret(&self) -> bool {

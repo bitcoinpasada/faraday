@@ -115,7 +115,8 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
 6. **Wipe.** `AtLock::at_lock` on every top state; in a debug build the runtime asserts every
    `holds()` is now all false (rule A12, `runtime/faraday-runtime/src/lock.rs`).
 7. **Drop.** The replies waiting, the memo, the log, the frame's output and the scope's states are
-   dropped, and the frame buffer is zeroed (R20).
+   dropped, and the frame buffer is zeroed and the canvas kept from frame to frame, with its
+   glyph cache, dropped (R20).
 8. **Keep, then exit.** Where a lock ends the process the carry is kept first; otherwise the next
    scope is built in process.
 

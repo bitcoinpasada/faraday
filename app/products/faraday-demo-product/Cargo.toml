@@ -27,6 +27,7 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-strip = { path = "../../features/faraday-strip" }
 
 [dev-dependencies]
+faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-restore = { path = "../../features/faraday-restore" }
@@ -45,12 +46,15 @@ faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
+faraday-create = { path = "../../features/faraday-create" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-decode = { path = "../../features/faraday-decode" }
+faraday-messages = { path = "../../features/faraday-messages" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
+faraday-files-area = { path = "../../composites/faraday-files-area" }
 
 [lints]
 workspace = true

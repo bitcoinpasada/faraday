@@ -6,12 +6,12 @@ use faraday_port::values::Orientation;
 
 use super::{Input, Kit, Press, Run, settings_page, settings_row};
 
-fn rotation(o: Orientation) -> Press {
+pub(super) fn rotation(o: Orientation) -> Press {
     Press::Settings(faraday_settings::Press::Choose(Choice::Rotation(o)))
 }
 
 /// Whether the drawn controls reach farther down than across: the screen is portrait.
-fn portrait(run: &mut Run) -> bool {
+pub(super) fn portrait(run: &mut Run) -> bool {
     let hits = run.runtime.hits();
     let across = hits.iter().map(|h| h.rect.x + h.rect.w).max().unwrap_or(0);
     let down = hits.iter().map(|h| h.rect.y + h.rect.h).max().unwrap_or(0);
@@ -20,7 +20,7 @@ fn portrait(run: &mut Run) -> bool {
 
 /// Wheels the page until the control is drawn whole, as a person scrolls to a segment cut by the
 /// screen's foot.
-fn in_view(run: &mut Run, press: &Press) {
+pub(super) fn in_view(run: &mut Run, press: &Press) {
     for _ in 0..40 {
         let whole = run
             .runtime

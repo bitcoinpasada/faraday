@@ -136,6 +136,9 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
+    /// A backup copy's Scan my copy: a SeedQR, a CompactSeedQR or the seed's words, compared by
+    /// the asker and never loaded or filed; a code that is no UTF-8 goes up as its bytes whole.
+    CheckCopy,
 }
 
 /// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code
@@ -157,6 +160,13 @@ pub enum CodeOf {
     /// A silent payments address, as the page prints it, of the key with this fingerprint: one
     /// static code, given out many times; its picture names the key.
     SilentAddress([u8; 4]),
+    /// A silent payments record (`silent-{fp}.txt`'s text) of the key with this fingerprint: the
+    /// sheet shows it whole under the code, offers the formats a wallet reads text in, and keeps
+    /// one static code as a picture, as a wallet's descriptor.
+    SilentRecord([u8; 4]),
+    /// The BIP-353 DNS record of a silent payments address of the key with this fingerprint: one
+    /// plain code, the record line whole under it, no picture (it is entered once at the domain).
+    SilentDns([u8; 4]),
     /// A finished transaction, as hex: the sheet offers the formats a wallet reads text in.
     Transaction,
     /// A signed message as its file holds it (the address, the signature and the message): the
@@ -337,6 +347,8 @@ pub enum SampleAsk {
     Codex32,
     /// The loaded sample wallet's spend, read as a scanned PSBT.
     Spend,
+    /// The sample signed message, put in the Inbox for Check a signed message.
+    Message,
     /// The open tool's sample text, typed into its field.
     ToolText(Tool),
 }

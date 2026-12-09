@@ -206,6 +206,18 @@ fn a_page_change_moves_the_open_guide_to_the_flows_own_page() {
     ))));
     run.rest();
     assert!(run.draws_where(guide(closes)), "the pane stays open");
+    // The pane follows to the step's own section, below the page's lead: read back up to it.
+    for _ in 0..60 {
+        if create_page(&run) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 1600, y: 350 },
+            dx: 0,
+            dy: -40,
+        });
+        run.rest();
+    }
     assert!(create_page(&run), "the guide shows the flow's own page");
 }
 

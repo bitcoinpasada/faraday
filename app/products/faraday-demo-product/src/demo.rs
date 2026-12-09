@@ -471,7 +471,7 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
         Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
         Key::Enter => matches!(
             page,
-            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen)
+            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen | K::Entry)
                 | faraday_device::Page::Files(_)
         ),
         _ => false,

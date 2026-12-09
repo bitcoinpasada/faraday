@@ -21,7 +21,8 @@ The runtime is one crate (`layer = "runtime"`). It depends on the kernel, the po
 domain crates it calls (`faraday-crypto` for `Compute` and the wiping buffer, `faraday-selftest`,
 and `faraday-strings` for the `&'static Strings` it holds, §4.1). It does not depend on
 the presentation kernel (04 §2): the root's one frame function calls `present` and `draw`. It
-names no feature (R1), spawns only its pool's threads and does no I/O (R3).
+names no feature (R1), spawns only its pool's threads and the threads a frame's passes over its
+pixels run on in bands, and does no I/O (R3).
 
 Each product crate (`layer = "app"`, `role = "product"`) implements `Root`. A product crate may
 depend on the runtime; only roots and tools depend on a product crate (01 §1).
@@ -42,6 +43,9 @@ pub trait Root: Sized + 'static {
     /// Whether the root has a part outside the lock scope: true for the Starter, false where
     /// `Outside` is `Nothing`. The runtime reads this and never compares types.
     const OUTSIDE: bool;
+    /// Whether a whole frame is recorded and painted in bands of rows on an ARM target with
+    /// more than one core (the Pi): the device app's. Default false (`docs/DRAW-COST.md` §6).
+    const BANDS_ON_ARM: bool = false;
 
     /// The mode the scope is built in: the carried one, or the root's own (§7.5).
     fn mode(&self, carried: &mut Carried, facts: &Facts) -> Mode;
@@ -330,7 +334,7 @@ Handling one event:
 4. The orders and asks collected in steps 2 and 3 are returned to the root, in the order made.
 5. The clean marker is worked out (§4.3); at `Start`, and when it changed, `Order::Clean` is
    appended.
-6. A frame is drawn if anything was dispatched (§2.5).
+6. A frame is drawn if anything was dispatched but a quiet notice of the time (§2.5).
 
 - **Rule R7.** An event and every message it causes (a `Then`, a routed `Out`, a change and its
   `Done`, a notice) are handled before the next event, first in first out, so each message is
@@ -350,11 +354,11 @@ Handling one event:
 |---|---|
 | `Start` | the model (§7.5); once per process, in `Starting`; a later one is dropped and noted (P17) |
 | `Display`, `Sticks(SticksFact::*)`, `Host(HostFact::Downloads)`, `Camera(CameraFact::Listed)`, `System(SystemFact)` but `WriteProgress` | the field of `Facts` replaced (`Facts::system` for the Starter's system facts), then `Notice::Facts` (`Downloads`, `System` for those two) to every top state |
-| `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
+| `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second, which asks for a frame only when its handler returns an effect that reaches the screen (a `Then`, an `Out`, a note, a view order, `Fx::Shown`), when the last frame read the clock, or when a job runs; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
 | `Input::Touch` | the press of the last frame's hit target under it (R9), through `Root::press` |
 | `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion: the motion store moved against the last frame's `regions` (04 §8.1); no message |
-| `Input::Hover` | the pointer state the next frame reads; no message |
+| `Input::Hover` | the pointer state the next frame reads; no message. A frame is wanted when the pointer comes over another control of the last frame's hits or off the one drawn hovered (none while it moves within one, nor with a button down), drawn at the next tick as motion is |
 | every other `Input` (`Back`, `Forward`, `KeyUp`, `Shift`, `Focus`) | `Root::input` |
 | `Devices(DevicesFact::*)`, `Camera::{Frame, Code, Seen, Ended}`, `Host::{Hovered, Dropped}`, `System(SystemFact::WriteProgress)` | `Root::fact`, after the stream check of §5.5 |
 | `Answer(id, answer)` | the kept reply called (§3.1) and its message to the asker |
@@ -403,18 +407,58 @@ children (A21).
 
 ### 2.5 Frames
 
-After an event that dispatched anything, at each tick while the last frame said `Pace::Moving`,
-and when the note on show changes, the runtime draws one frame, in this order (04 §1):
+After an event that dispatched anything but a quiet notice of the time, at each tick while the
+last frame said `Pace::Moving`, and when the note on show changes, the runtime draws one frame, in
+this order (04 §1). A notice of a new wall second is quiet when its handler returned nothing that
+reaches the screen: a screen at rest draws no frame however long it rests. A new second draws
+when the last frame read the clock (the frame's `View::clock` notes each read, `ClockLent`), so a
+clock, a countdown and an elapsed time move on, when a job runs, and when a handler that changed
+what it shows with no other effect says so with `Fx::Shown`. Reason: every second's notice drew a
+whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
 
 1. It builds `View` (§4.1) and `Show` (04 §3) with the memo, the note up and the refusal kept.
 2. It builds a `Ui` over the canvas with the last frame's pointer state, the motion store and the
    theme from `view.settings`, and calls `R::frame`, which presents and draws (V5). The screen
-   model is a local of `R::frame` and is dropped when it returns.
+   model is a local of `R::frame` and is dropped when it returns. The canvas is kept from frame to
+   frame with its glyph and shape caches, its pixels cleared in place at each frame
+   (`Canvas::begin_again`); it is made anew only when the display's size or the scale changes
+   (`Canvas::made_for`), and dropped at a lock (§7.2 step 7). Reason: a canvas made for each
+   frame allocated the display's pixels and filled every glyph on the screen from its outline
+   again, every frame.
 3. `Ui::finish` gives the `FrameOut` (04 §7.1): hits, the `reach` order, anchors, scrolled
    regions, laid facts, the `secret` flag, the pace, the page's `Anchor` and the sheets' anchors
    the screen template set, and the ink record when it is on (§9).
-4. The canvas replays its call list into the frame buffer (`Secret<Vec<u8>>`, P13), recording the
-   changed rectangles, and wipes the list's text (V20).
+4. The drawing is painted as each call is made. The passes over the frame's pixels that read and
+   write each pixel alone (a kept frame shown over the new one at a change of page, of sheets or
+   of theme, `Canvas::show_kept`; a pane's glide, `Canvas::blend_shifted`) run in bands of rows
+   across the cores (`runtime/faraday-runtime/src/bands.rs`): as many as the machine has cores,
+   at most four, each at least 64 rows and 256 Ki pixels, the first on the root's thread and
+   the others on threads started for the pass and joined before it ends (`std::thread::scope`).
+   The pixels are the same for any count of bands. A fade's later steps that nothing but the
+   fade asks for draw nothing: where one fade runs, the frame drawn showed no secret and the root
+   drew it at rest with nothing hovered or pressed, the frame as drawn is kept (wiping, P13)
+   with the rows in which it and the kept frame differ, and each later step shows the kept frame
+   over it in those rows alone (`Canvas::show_kept_between`, `Painted::step_kept`), the same
+   pixels as the frame drawn again; input, a note, a clock read or anything dispatched draws
+   the frame. Its last step puts those rows back as drawn. Reason: each step drew the whole
+   frame again before blending (47 to 60 ms a step at 4K, where main took 33). The frame drawn is compared with the frame
+   buffer (`Secret<Vec<u8>>`, P13) a row at a time, in the same bands, and only the rows that
+   differ are copied into it (`runtime/faraday-runtime/src/changed.rs`); they become the frame's
+   `changed` list (02 §5), bands of whole rows holding every row the frames drawn since the root
+   last took one changed. The first frame, a frame of a new size and the first after a lock say
+   the whole display; a frame that changed no row says its first, since an empty list means
+   unknown. The window copies, converts, keeps and damages those rows alone, and the stick's panel
+   takes them alone, converted or as they are; a frame either did not put out (one made before a
+   change of size or scale reached the app, one held for the window's first redraw, one that
+   does not fit the panel) makes the next one it puts out compared whole. Reason: such a pass over a large
+   window on one thread made every step of the motion slow (main blended in bands too). The
+   frame of a root whose `BANDS_ON_ARM` is set (the device app) is recorded as a call list and
+   painted in those bands on an ARM target with more than one core (the Pi; `bands::records`,
+   `Canvas::record_calls`), as main did; elsewhere it is painted as the calls are made, which
+   measured faster on a PC, again after the frame was made cheaper
+   (`docs/DRAW-COST.md` §6, §10). A region's rows a frame keeps are taken into the room the rows
+   before them were kept in (`Ui::set_spare_rows`), so a frame at rest allocates and wipes none. Threads kept from frame to frame would save
+   their start but write borrowed rows, which needs `unsafe` or a new dependency.
 5. Each `Fx::View` order waiting (§3) whose anchor this frame drew moves the motion store: a
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its
    offset to the top. The next frame draws it moved. An order whose anchor no frame has drawn
@@ -424,8 +468,15 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    in glides once for each ask's serial so the part's top is in view, then its first press in
    `reach` takes the keyboard focus once; a scroll the person makes ends it, and a serial is
    never taken twice (a lock forgets it). It differs from step 5: the bring is a template's ask
-   made by the frame it draws, and `Fx::View`'s `Reveal`, which is still unbuilt, is an owner's
-   effect waiting for its anchor.
+   made by the frame it draws, and `Fx::View`'s `Reveal` is an owner's effect waiting for its
+   anchor.
+   Built: `Reveal` and `Top` are carried out after the frame (`carry_views`). `Top` sets the
+   region's offset to 0 at once. `Reveal` finds the region the anchor's place is in (of the
+   highest layer, the innermost) and glides it until the place is at the view's top, or as far as
+   it goes; the place is the rectangle the anchor was drawn at, not cut by the clip (`Ui::anchor_at`),
+   so one scrolled out of sight above the screen is as good as one below it. Where the same region
+   has a `Top` before the `Reveal`, the glide starts from the top. An order for an anchor no frame
+   drew waits, and one made again for the same anchor replaces it.
 6. The laid facts are compared with the last one sent for each `Anchor` (V17); the fact of an
    anchor this frame did not draw is forgotten first, so a page drawn again reports afresh. Each
    that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
@@ -770,7 +821,8 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    is emptied; the log, the note queue, the refused press's note kept (§3) and the `Fx::View` orders waiting are dropped. The frame's
    output is dropped whole: the call list, the hits, the laid facts and the last laid fact kept
    per `Anchor`, the pointer and focus state, the motion state and the kept images; the frame
-   buffer is zeroed. The scope's states are dropped.
+   buffer is zeroed, and the canvas kept from frame to frame is dropped with its pixels and its
+   glyph and shape caches. The scope's states are dropped.
 8. **Keep or not.** Where the lock ends the process (`Abilities::lock_ends_process`, §7.6),
    `Ask::Keep(carry)` is asked and its answer awaited; the runtime holds the carry, and
    `only_copy` aside, until then.
@@ -787,8 +839,10 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
   root whose features record the calls they get.
 - **Rule R20.** The frame buffer is cleared before the scope is dropped (P13): the first frame
   after the hide is painted whole, and at step 7 the buffer is zeroed and the call list (which
-  holds the text drawn) dropped. The adapters' copies are theirs (§7.6). Held by the buffer's type
-  (`Secret<Vec<u8>>`) and a test of the runtime that reads the buffer after a lock.
+  holds the text drawn) and the kept canvas (its pixels and the record of the glyphs drawn)
+  dropped. The adapters' copies are theirs (§7.6). Held by the buffer's type
+  (`Secret<Vec<u8>>`), a test of the runtime that reads the buffer after a lock, and the device
+  and Demo products' tests that read `Seen::canvas` after one.
 
 ### 7.3 `Carried`
 
@@ -1087,6 +1141,9 @@ impl<R: Root> Runtime<R> {
     /// Turn the ink record on (04 V21). The tour root's, the leak crate's and test support's
     /// only (clippy `disallowed-methods`).
     pub fn record_ink(&mut self, on: bool);
+    /// The frames after this run their passes over the pixels in at most `n` bands of rows
+    /// across threads; 1 runs them on the root's thread alone (§2.5). A check's, to compare.
+    pub fn paint_in_bands(&mut self, n: usize);
 }
 pub struct Seen<'a> {
     pub ink: Option<&'a Ink>,        // the last frame's `FrameOut::ink`; None unless the record is on
@@ -1094,11 +1151,17 @@ pub struct Seen<'a> {
     pub page: Anchor,                // `FrameOut::page`, set by the screen template
     pub sheets: &'a [Anchor],        // `FrameOut::sheets`, the lowest first
     pub marks: &'a [Mark],           // for the last event
+    pub turning: bool,               // the last frame is part way through a fade or a turn
+    pub canvas: CanvasSeen,          // the canvas kept from frame to frame (§2.5 step 2)
 }
+pub struct CanvasSeen { pub made: u64, pub glyphs_found: usize, pub glyphs: usize, pub bands: usize }
 pub enum Mark { LockBegun, Hidden, Hides, ModelDropped, ModelBuilt }
 pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: bool, pub pixels: &'a [u8] }
 ```
 
+- `Seen::canvas` says how many canvases were made, the glyphs the last frame found cached as it
+  began, and the glyphs cached now: a screen drawn again fills none, and none is left after a
+  lock.
 - `Seen::kept` holds the step fade's kept picture (§2, `Painted::fade`); nothing built yet keeps a
   sheet's frost.
 - The ink record keeps every string the frame drew with its box, secret text too, marked secret

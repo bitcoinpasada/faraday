@@ -214,6 +214,9 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) forward: Option<A>,
     /// Guide's pane stands at the page area's right edge this frame ([`Ui::guide_stands`]).
     pub(crate) guide: bool,
+    /// The width of the pane that stands at the right of the content being drawn, which the step-flow
+    /// template sets where a step's wide content fills the room ([`Ui::pane_beside`]).
+    pub(crate) beside: Option<f32>,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
@@ -327,6 +330,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             flow_way: None,
             forward: None,
             guide: false,
+            beside: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
@@ -406,6 +410,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.keeps.rows = rows;
     }
 
+    /// Room for the rows this frame takes of the regions that move, each overwritten before it
+    /// is given back as a region's rows: the rows the runtime kept before, which it no longer
+    /// needs, so a frame at rest allocates and wipes nothing (04 K16). What is not used comes
+    /// back in `FrameOut::spare_rows`. The runtime's only.
+    pub fn set_spare_rows(&mut self, spare: Vec<Vec<u8>>) {
+        self.keeps.spare_rows = spare;
+    }
+
     /// The runtime's only.
     pub fn finish(self) -> FrameOut<A> {
         let typed = self.fields.iter().map(|f| f.action.clone()).collect();
@@ -476,6 +488,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             held: self.keeps.held,
             frosts: self.keeps.made,
             rows: self.keeps.made_rows,
+            spare_rows: self.keeps.spare_rows,
             moved: self.keeps.moved,
             slid: self.keeps.slid,
             caret: self.caret_drawn,
@@ -610,8 +623,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
             flow_way: None,
             forward: None,
             guide: self.guide,
+            beside: self.beside,
             press: PhantomData,
-            keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
+            keeps: crate::keeps::Keeps {
+                spare_rows: core::mem::take(&mut self.keeps.spare_rows),
+                ..crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows)
+            },
             seen: self.seen,
             refusal: self.refusal.take(),
         };
@@ -700,6 +717,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.cut.extend(cut);
         self.keeps.made.extend(keeps.made);
         self.keeps.made_rows.extend(keeps.made_rows);
+        self.keeps.spare_rows = keeps.spare_rows;
         self.keeps.moved += keeps.moved;
         self.keeps.slid.extend(keeps.slid);
         self.keeps.holds.extend(keeps.holds.into_iter().map(lift));
@@ -742,6 +760,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
         // The spec's `anchor` takes no rect: the place is the clip drawn in.
         let at = self.seen_clip();
         self.anchors.push((id, at));
+    }
+
+    /// A place a later Reveal names, at `rect` as it stands in the page now: not cut by the
+    /// clip, so a place scrolled out of sight, above the screen as well as below it, keeps
+    /// where it stands and the runtime can work out how far to scroll.
+    pub fn anchor_at(&mut self, id: Anchor, rect: Rect) {
+        self.anchors.push((id, rect));
     }
 
     /// Reports where the session pane stands in this frame, the box `(x, y, w, h)` in units, so
@@ -828,6 +853,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// template place the page's panes left of its room.
     pub fn stand_guide(&mut self, on: bool) {
         self.guide = on;
+    }
+
+    /// Records the width of the pane that stands at the right of the content drawn from now on
+    /// (`None` for none): the step-flow template sets it where a step's wide content fills the
+    /// room, and the content's list stands in it (the backup board's).
+    pub fn set_pane_beside(&mut self, w: Option<f32>) {
+        self.beside = w;
+    }
+
+    /// The width of the pane that stands at the right of the content being drawn, where the
+    /// template that placed it gave one.
+    #[must_use]
+    pub fn pane_beside(&self) -> Option<f32> {
+        self.beside
     }
 
     /// Whether Guide's pane stands at the page area's right edge this frame.

@@ -68,10 +68,14 @@ impl Feature for Feat {
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
-            // Left, a Restore slot's begin or Check a signer's seed step goes: Add a key opened
-            // next is its own, and a key added there fills no slot and answers no signer.
+            // Left, a Restore or Make a new wallet slot's begin or Check a signer's seed step
+            // goes: Add a key opened next is its own, and a key added there fills no slot and
+            // answers no signer.
             Notice::Left => {
-                let begun = if matches!(state.begun.back, Back::Restore | Back::SignerCheck) {
+                let begun = if matches!(
+                    state.begun.back,
+                    Back::Restore | Back::Create | Back::SignerCheck
+                ) {
                     Begin::add_a_key()
                 } else {
                     state.begun.clone()

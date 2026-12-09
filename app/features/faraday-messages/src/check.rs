@@ -4,13 +4,15 @@
 use faraday_kernel::session::{FileKind, ReadFile};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
-    Onward, Public, StepFlow, Steps, View, WalletId,
+    Onward, Public, SampleAsk, StepFlow, Steps, Ticket, View, Waiting, WalletId,
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
+use faraday_port::ask::{Clipboard, Failure};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::bitcoin::Address;
 use faraday_psbt::message::{Error, Format as Standard, parse_signed, verify};
+use faraday_text::secret::SecretText;
 
 use crate::Out;
 use crate::sign::Format;
@@ -153,9 +155,12 @@ pub struct CheckFlow {
     /// The file of the Inbox being read, until the session answers.
     #[lock(public)]
     reading: Option<FileId>,
-    /// Why the last file pressed was not checked, shown on the pick.
+    /// Why the last file pressed or the paste was not checked, shown on the pick.
     #[lock(public)]
     problem: Option<CheckRefusal>,
+    /// The clipboard's read under way: only its latest answer is taken.
+    #[lock(public)]
+    paste: Waiting,
 }
 
 faraday_kernel::plain_at_lock!(Outcome);
@@ -168,6 +173,8 @@ pub enum Source {
     Named(Text),
     /// The message came from a scan.
     Scanned,
+    /// The message came from the clipboard.
+    Pasted,
 }
 
 impl Source {
@@ -175,6 +182,7 @@ impl Source {
         match self {
             Source::Named(name) => Source::Named(name.duplicate()),
             Source::Scanned => Source::Scanned,
+            Source::Pasted => Source::Pasted,
         }
     }
 }
@@ -207,6 +215,17 @@ pub enum CheckOwn {
     OpenWallet,
     /// Scan a message in.
     Scan,
+    /// Paste a message: the clipboard is read.
+    Paste,
+    /// The clipboard's answer, for the read that asked. Withheld from the log: the text is the
+    /// clipboard's, which may be anything.
+    #[withheld]
+    Clipboard(Ticket, Result<SecretText, Failure>),
+    /// Open Files, where a signed message comes in.
+    Files,
+    /// Practice's Use a sample: the sample signed message comes into the Inbox, where the pick
+    /// lists it.
+    Sample,
 }
 
 /// Why a press is refused, or a file brought in was not checked.
@@ -219,6 +238,8 @@ pub enum CheckRefusal {
     FileGone,
     /// The file is not text (`address_check_not_text`).
     NotText,
+    /// The clipboard held nothing (`pasted_nothing`).
+    PastedNothing,
 }
 
 impl CheckFlow {
@@ -230,6 +251,7 @@ impl CheckFlow {
             ticket: 0,
             reading: None,
             problem: None,
+            paste: Waiting::default(),
         }
     }
 
@@ -361,6 +383,18 @@ impl StepFlow for CheckFlow {
             CheckOwn::Scan => {
                 FlowFx::<CheckFlow>::none().out(Out::Scan(faraday_kernel::ScanFor::CheckMessage))
             }
+            // Only where the product has a clipboard: Paste is drawn nowhere else.
+            CheckOwn::Paste if cx.view.facts.abilities.clipboard => {
+                self.problem = None;
+                let ticket = self.paste.begin();
+                FlowFx::<CheckFlow>::none().ask(Clipboard, ticket, |t, a| {
+                    FlowMsg::Own(CheckOwn::Clipboard(t, a))
+                })
+            }
+            CheckOwn::Paste => FlowFx::<CheckFlow>::none(),
+            CheckOwn::Clipboard(ticket, answer) => self.pasted(cx, ticket, answer),
+            CheckOwn::Files => FlowFx::<CheckFlow>::none().out(Out::Files),
+            CheckOwn::Sample => FlowFx::<CheckFlow>::none().out(Out::Sample(SampleAsk::Message)),
         }
     }
 
@@ -373,6 +407,7 @@ impl StepFlow for CheckFlow {
     fn left(&mut self) {
         self.reading = None;
         self.ticket = self.ticket.wrapping_add(1);
+        self.paste.forget();
     }
 
     fn refuses(&self, m: &CheckOwn, view: &View<'_>) -> Option<CheckRefusal> {
@@ -385,7 +420,11 @@ impl StepFlow for CheckFlow {
             | CheckOwn::Brought { .. }
             | CheckOwn::Scanned(_)
             | CheckOwn::Another
-            | CheckOwn::Scan => None,
+            | CheckOwn::Scan
+            | CheckOwn::Paste
+            | CheckOwn::Clipboard(..)
+            | CheckOwn::Files
+            | CheckOwn::Sample => None,
         }
     }
 
@@ -407,12 +446,37 @@ impl CheckFlow {
         FlowFx::<CheckFlow>::none()
     }
 
-    /// Back to the pick, with nothing on show; the ticket moves on, so a read still out is
-    /// dropped.
+    /// Back to the pick, with nothing on show; the tickets move on, so a read or a paste still
+    /// out is dropped.
     fn again(&mut self) {
         let ticket = self.ticket;
+        let mut paste = std::mem::take(&mut self.paste);
+        paste.forget();
         *self = CheckFlow::new();
         self.ticket = ticket.wrapping_add(1);
+        self.paste = paste;
+    }
+
+    /// The clipboard's answer to the live paste: its text is checked, as a pasted message; an
+    /// empty clipboard is said on the pick.
+    fn pasted(
+        &mut self,
+        cx: &Ctx<'_>,
+        ticket: Ticket,
+        answer: Result<SecretText, Failure>,
+    ) -> FlowFx<CheckFlow> {
+        if !self.paste.take(ticket) {
+            return FlowFx::<CheckFlow>::none();
+        }
+        match answer {
+            Ok(text) if !text.as_str().trim().is_empty() => {
+                self.bring(cx, Source::Pasted, &Text::of(text.as_str()))
+            }
+            Ok(_) | Err(_) => {
+                self.problem = Some(CheckRefusal::PastedNothing);
+                FlowFx::<CheckFlow>::none()
+            }
+        }
     }
 
     /// Asks the session for the file's bytes under a new ticket; the pick waits for the answer.

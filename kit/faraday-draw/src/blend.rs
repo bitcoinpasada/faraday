@@ -38,6 +38,27 @@ pub struct BlendBand<'a> {
     what: What<'a>,
 }
 
+/// One band of rows of a pass that reads and writes each pixel alone (a kept frame shown over
+/// the frame drawn, a pane's glide): the canvas's rows it writes, its first row, and the pass.
+pub struct RowBand<'a> {
+    /// The band's runs of rows, each with the canvas row of its first.
+    rows: Vec<(&'a mut [u8], usize)>,
+    work: &'a (dyn Fn(&mut [u8], usize) + Sync),
+}
+
+impl RowBand<'_> {
+    /// Runs the pass over the band's rows.
+    pub fn run(&mut self) {
+        for (rows, top) in &mut self.rows {
+            (self.work)(rows, *top);
+        }
+    }
+}
+
+/// The fewest pixels a band of a pass over the pixels is given: under it a
+/// thread costs more than it saves.
+const ROW_BAND_PIXELS: usize = 256 * 1024;
+
 /// What a band blends.
 enum What<'a> {
     /// Every pixel; for each of its rows, the span inside a ring `ring`
@@ -92,6 +113,79 @@ fn split<'a>(
 }
 
 impl Canvas {
+    /// Runs `work` over the canvas's `rows`, split into the bands
+    /// [`Canvas::set_bands`] names, at most one for each 256 Ki pixels, each
+    /// given its rows (from their first byte) and the canvas row of the first.
+    /// The pass reads and writes each pixel alone, so any split gives the same
+    /// bytes.
+    pub(super) fn over_rows(
+        &mut self,
+        rows: Range<usize>,
+        work: &(dyn Fn(&mut [u8], usize) + Sync),
+    ) {
+        self.over_runs(&[(rows.start, rows.end)], work);
+    }
+
+    /// [`Canvas::over_rows`] over `runs` of rows (`(first, end)`, top to bottom, apart), their
+    /// rows shared out among the bands as one: a band may hold the end of one run and the start
+    /// of the next.
+    pub(super) fn over_runs(
+        &mut self,
+        runs: &[(usize, usize)],
+        work: &(dyn Fn(&mut [u8], usize) + Sync),
+    ) {
+        let stride = self.pixmap.width() as usize * 4;
+        let count: usize = runs.iter().map(|&(a, b)| b.saturating_sub(a)).sum();
+        if count == 0 {
+            return;
+        }
+        let pixels = count * self.pixmap.width() as usize;
+        let (most, run) = (self.bands.0, self.bands.2);
+        let n = most.min(pixels / ROW_BAND_PIXELS).clamp(1, count);
+        self.painted_in = self.painted_in.max(n);
+        let mut rest = self.pixmap.data_mut();
+        // The canvas row `rest` starts at.
+        let mut at = 0;
+        let mut bands: Vec<RowBand<'_>> = (0..n)
+            .map(|_| RowBand {
+                rows: Vec::new(),
+                work,
+            })
+            .collect();
+        // Rows given out so far, over all the runs.
+        let mut given = 0;
+        for &(first, end) in runs {
+            if first >= end || first < at {
+                continue;
+            }
+            let tail = core::mem::take(&mut rest)
+                .split_at_mut((first - at) * stride)
+                .1;
+            rest = tail;
+            at = first;
+            while at < end {
+                // The band the next row falls in, and the rows left to it.
+                let i = (0..n)
+                    .find(|&i| given < (i + 1) * count / n)
+                    .unwrap_or(n - 1);
+                let left = (i + 1) * count / n - given;
+                let take = left.min(end - at).max(1);
+                let (mine, tail) = core::mem::take(&mut rest).split_at_mut(take * stride);
+                rest = tail;
+                bands[i].rows.push((mine, at));
+                at += take;
+                given += take;
+            }
+        }
+        if n == 1 {
+            for band in &mut bands {
+                band.run();
+            }
+            return;
+        }
+        run(&mut bands);
+    }
+
     /// Shows `t` (0 to 1) of the way from `before` to `after`, two
     /// [`Canvas::snapshot`]s of this canvas, without drawing either
     /// again: a step of a cross-fade whose new frame is kept aside
@@ -316,7 +410,6 @@ impl Canvas {
         let height = self.rows as i32;
         let fill = u32::from_le_bytes(fill);
         let wanted = drawn;
-        let data = self.pixmap.data_mut();
         let seen = |frame: &[u8], pane: Rect, shift: (i32, i32), x: i32, y: i32| -> u32 {
             let (sx, sy) = (x - shift.0, y - shift.1);
             if sx < 0 || sy < 0 || sx >= width || sy >= height || !pane.contains(sx, sy) {
@@ -329,14 +422,19 @@ impl Canvas {
             (to.x - from.0.x, to.y - from.0.y),
             (to.x - from.1.x, to.y - from.1.y),
         );
-        for y in wanted.y..wanted.bottom() {
-            for x in wanted.x..wanted.right() {
-                let was = seen(frames.0, from.0, go, x, y);
-                let will = seen(frames.1, from.1, come, x, y);
-                let i = (y as usize * width as usize + x as usize) * 4;
-                data[i..i + 4].copy_from_slice(&lerp(was, will, t).to_le_bytes());
+        let stride = width as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (k, row) in data.chunks_exact_mut(stride).enumerate() {
+                let y = (top + k) as i32;
+                for x in wanted.x..wanted.right() {
+                    let was = seen(frames.0, from.0, go, x, y);
+                    let will = seen(frames.1, from.1, come, x, y);
+                    let i = x as usize * 4;
+                    row[i..i + 4].copy_from_slice(&lerp(was, will, t).to_le_bytes());
+                }
             }
-        }
+        };
+        self.over_rows(wanted.y as usize..wanted.bottom() as usize, &work);
     }
 }
 
@@ -366,29 +464,118 @@ impl Canvas {
             return;
         }
         self.damaged(r);
-        let c = surface.to_skia().premultiply().to_color_u8();
-        let bg = u32::from_le_bytes([c.red(), c.green(), c.blue(), c.alpha()]);
-        let share = |t: f32| (t.clamp(0.0, 1.0) * 256.0) as u32;
+        let bg = premultiplied(surface);
         let stride = self.pixmap.width() as usize * 4;
         let n = r.w as usize * 4;
-        let data = self.pixmap.data_mut();
-        for row in r.y..r.bottom() {
-            let at = row as usize * stride + r.x as usize * 4;
-            let now = data[at..at + n].chunks_exact_mut(4);
-            for (px, was) in now.zip(kept[at..at + n].chunks_exact(4)) {
-                if px == was {
-                    continue;
+        let x = r.x as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let at = (top + i) * stride + x;
+                let now = row[x..x + n].chunks_exact_mut(4);
+                for (px, was) in now.zip(kept[at..at + n].chunks_exact(4)) {
+                    if px == was {
+                        continue;
+                    }
+                    let shown = shown(how, bg, word(was), word(px));
+                    px.copy_from_slice(&shown.to_le_bytes());
                 }
-                let drawn = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
-                let was = u32::from_le_bytes([was[0], was[1], was[2], was[3]]);
-                let shown = match how {
-                    Kept::Blend(t) => lerp(was, drawn, share(t)),
-                    Kept::Out(t) => lerp(bg, was, share(t)),
-                    Kept::In(t) => lerp(bg, drawn, share(t)),
-                };
-                px.copy_from_slice(&shown.to_le_bytes());
             }
+        };
+        self.over_rows(r.y as usize..r.bottom() as usize, &work);
+    }
+
+    /// Costs a pass over the pixels of `rect` in `rows`. [`Canvas::show_kept`] of `kept` over
+    /// `drawn`, a [`Canvas::snapshot`] of the frame as it was drawn, whatever the canvas holds
+    /// now: each pixel of `rect` in `rows` (`(first, end)` runs, top to bottom) is written, as
+    /// drawn where the two frames agree. The same bytes as [`Canvas::show_kept`] over that frame
+    /// where `rows` hold every row of `rect` in which the two differ: a fade's step that draws
+    /// nothing. Frames of another size leave the canvas as it is.
+    pub fn show_kept_between(
+        &mut self,
+        (rect, rows): (Rect, &[(usize, usize)]),
+        (kept, drawn): (&[u8], &[u8]),
+        surface: Color,
+        how: Kept,
+    ) {
+        self.sync();
+        (self.counter)(Work::FullCanvas);
+        let len = self.visible().len();
+        let r = rect.intersect(&self.bounds());
+        if r.is_empty() || kept.len() != len || drawn.len() != len {
+            return;
         }
+        let bg = premultiplied(surface);
+        let stride = self.pixmap.width() as usize * 4;
+        let n = r.w as usize * 4;
+        let x = r.x as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let at = (top + i) * stride + x;
+                let now = row[x..x + n].chunks_exact_mut(4);
+                let from = kept[at..at + n].chunks_exact(4);
+                for ((px, was), new) in now.zip(from).zip(drawn[at..at + n].chunks_exact(4)) {
+                    if was == new {
+                        px.copy_from_slice(new);
+                    } else {
+                        px.copy_from_slice(&shown(how, bg, word(was), word(new)).to_le_bytes());
+                    }
+                }
+            }
+        };
+        let (top, bottom) = (r.y as usize, r.bottom() as usize);
+        let runs: Vec<(usize, usize)> = rows
+            .iter()
+            .map(|&(first, end)| (first.max(top), end.min(bottom)))
+            .filter(|(a, b)| a < b)
+            .collect();
+        if let (Some(&(a, _)), Some(&(_, b))) = (runs.first(), runs.last()) {
+            self.damaged(Rect::new(r.x, a as i32, r.w, (b - a) as i32));
+        }
+        self.over_runs(&runs, &work);
+    }
+
+    /// Costs a copy of the pixels of `rect`. Puts the pixels of `rect` back as `frame`, a
+    /// [`Canvas::snapshot`] of a frame of this size, has them. A `frame` of another size leaves
+    /// the canvas as it is.
+    pub fn put_back(&mut self, rect: Rect, frame: &[u8]) {
+        self.sync();
+        let r = rect.intersect(&self.bounds());
+        if r.is_empty() || frame.len() != self.visible().len() {
+            return;
+        }
+        self.damaged(r);
+        let stride = self.pixmap.width() as usize * 4;
+        let n = r.w as usize * 4;
+        let x = r.x as usize * 4;
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let at = (top + i) * stride + x;
+                row[x..x + n].copy_from_slice(&frame[at..at + n]);
+            }
+        };
+        self.over_rows(r.y as usize..r.bottom() as usize, &work);
+    }
+}
+
+/// A pixel's four bytes as one word.
+fn word(px: &[u8]) -> u32 {
+    u32::from_le_bytes([px[0], px[1], px[2], px[3]])
+}
+
+/// The surface's colour, premultiplied, as one word.
+fn premultiplied(surface: Color) -> u32 {
+    let c = surface.to_skia().premultiply().to_color_u8();
+    u32::from_le_bytes([c.red(), c.green(), c.blue(), c.alpha()])
+}
+
+/// What a pixel that differs between the kept frame (`was`) and the frame drawn shows, as `how`
+/// says, `bg` being the surface a fade through goes through.
+fn shown(how: Kept, bg: u32, was: u32, drawn: u32) -> u32 {
+    let share = |t: f32| (t.clamp(0.0, 1.0) * 256.0) as u32;
+    match how {
+        Kept::Blend(t) => lerp(was, drawn, share(t)),
+        Kept::Out(t) => lerp(bg, was, share(t)),
+        Kept::In(t) => lerp(bg, drawn, share(t)),
     }
 }
 

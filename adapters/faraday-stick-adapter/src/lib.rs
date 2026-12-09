@@ -29,6 +29,7 @@ mod clock;
 mod cursor;
 mod devices_watch;
 mod devnodes;
+mod due;
 #[cfg(test)]
 mod edid_density;
 mod evdev;

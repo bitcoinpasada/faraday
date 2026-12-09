@@ -20,12 +20,15 @@
 //!
 //! Replayed first, whatever is waiting, by the calls that read or write the
 //! canvas's pixels as a whole or take pixels the caller holds: `place`,
-//! `place_scaled`, `restore`, `snapshot`, `snapshot_into`, `blend_between`,
-//! `blend_noting`, `blend_within`, `swap_pixels`, `keep_layer`,
-//! `paste_layer`, `fade_region`, `fade_to_background`. Two readers take
-//! `&self` and so cannot paint what waits: [`Canvas::copy_region`] and the
-//! shell's [`Canvas::frame`] read a canvas with nothing waiting, and the
-//! caller calls [`Canvas::replay`] first.
+//! `place_scaled`, `restore`, `snapshot`, `snapshot_into`, `copy_region`,
+//! `blend_between`, `blend_noting`, `blend_within`, `swap_pixels`,
+//! `keep_layer`, `paste_layer`, `fade_region`, `fade_to_background`. One
+//! reader takes `&self` and so cannot paint what waits: the shell's
+//! [`Canvas::pixels`] reads a canvas with nothing waiting, and the caller
+//! calls [`Canvas::replay`] first.
+//!
+//! What is waiting is painted in the bands [`Canvas::set_bands`] names, or
+//! in one pass on the caller's thread where it names one.
 
 use alloc::vec::Vec;
 use faraday_text::Text;
@@ -33,6 +36,7 @@ use faraday_text::Text;
 mod bands;
 pub use bands::Band;
 
+use super::surface::ShadowRoom;
 use super::{Canvas, ShapeKey};
 use faraday_tokens::palette::Color;
 
@@ -122,11 +126,20 @@ pub(super) struct List {
     clips: Vec<Rect>,
     /// What each band keeps between frames.
     rooms: Vec<bands::Room>,
+    /// The room a shadow painted on the whole canvas is worked out in.
+    shadow: ShadowRoom,
+    /// Where the bands of a run start.
+    split: bands::Split,
 }
 
 impl List {
     pub(super) fn is_empty(&self) -> bool {
         self.ops.is_empty()
+    }
+
+    /// The room a shadow painted on the whole canvas is worked out in.
+    pub(super) fn shadow_room(&mut self) -> &mut ShadowRoom {
+        &mut self.shadow
     }
 
     fn clear(&mut self) {
@@ -155,6 +168,29 @@ impl Canvas {
             self.glyphs.hold();
             self.shapes.hold();
         }
+    }
+
+    /// Has every later replay paint the list in `n` bands of rows, handed to
+    /// `paint`, which paints them all (on threads, or one after the other)
+    /// before it returns ([`Canvas::replay_banded`]), and a pass that reads and
+    /// writes each pixel alone (a kept frame shown, a pane's glide) run in as
+    /// many bands, at most one for each 256 Ki pixels, handed to `rows`. An `n`
+    /// of 1 paints and passes in one go on this thread. Cheap.
+    pub fn set_bands(
+        &mut self,
+        n: usize,
+        paint: fn(&mut [Band<'_>]),
+        rows: fn(&mut [super::RowBand<'_>]),
+    ) {
+        self.bands = (n.max(1), paint, rows);
+    }
+
+    /// The most bands of rows the recorded calls were painted in, or a pass
+    /// over the pixels ran in, since the canvas began again
+    /// ([`Canvas::begin_again`]): 1 for one pass, 0 where there was none. A
+    /// lookup.
+    pub fn painted_in_bands(&self) -> usize {
+        self.painted_in
     }
 
     /// With nothing waiting, lets the caches drop what is over their
@@ -186,14 +222,23 @@ impl Canvas {
 
     /// Costs the painting of every call waiting. Paints the recorded
     /// calls on the canvas in the order they were recorded, each under the
-    /// clip it was made under, as one band over all the rows, and empties
-    /// the list, keeping its room.
+    /// clip it was made under, in the bands [`Canvas::set_bands`] named or
+    /// as one band over all the rows, and empties the list, keeping its
+    /// room.
     pub fn replay(&mut self) {
         if self.list.ops.is_empty() {
             return;
         }
-        let list = core::mem::take(&mut self.list);
-        let mut list = list;
+        let (n, mut run, _) = self.bands;
+        if n > 1 {
+            self.replay_banded(n, &mut run);
+            return;
+        }
+        self.painted_in = self.painted_in.max(1);
+        let mut list = core::mem::take(&mut self.list);
+        // A shadow is painted through the canvas's own list: its room
+        // goes with it.
+        core::mem::swap(&mut self.list.shadow, &mut list.shadow);
         let was = core::mem::replace(&mut self.mode, Mode::Replay);
         core::mem::swap(&mut self.clips, &mut list.clips);
         let mut at = 0;
@@ -207,6 +252,7 @@ impl Canvas {
         core::mem::swap(&mut self.clips, &mut list.clips);
         self.mode = was;
         list.clear();
+        core::mem::swap(&mut self.list.shadow, &mut list.shadow);
         self.list = list;
         self.trim_caches();
     }
@@ -878,6 +924,55 @@ mod tests {
             }
             assert!(bad.is_empty(), "alpha {alpha} {bad:?}");
         }
+    }
+
+    /// Invariant: A frame painted in bands shares its rows out by what the calls paint in them, and paints the frame drawn whole.
+    /// Regression: The bands hold equal rows, so the band over the busy rows paints most of the frame alone.
+    /// Owner: kit
+    #[test]
+    fn bands_share_the_rows_out_by_what_they_paint() {
+        let ink = Color::rgb(30, 90, 200);
+        // Everything but the clear in the top fifty rows; the rest is
+        // the background alone.
+        let draw = |c: &mut Canvas| {
+            c.clear(Color::rgb(240, 236, 230));
+            for i in 0..6 {
+                let y = 2 + 8 * i;
+                c.fill_rect(Rect::new(0, y, 200, 6), ink);
+                c.text(
+                    4,
+                    y,
+                    "Wallets and files and keys",
+                    Font::regular(14.0),
+                    Color::WHITE,
+                );
+            }
+            c.shadow(
+                Rect::new(20, 10, 160, 30),
+                8.0,
+                6.0,
+                1.0,
+                3,
+                Color::BLACK.with_alpha(80),
+            );
+        };
+        let mut direct = canvas();
+        draw(&mut direct);
+        let mut banded = canvas();
+        banded.record_calls(true);
+        draw(&mut banded);
+        let mut rows = Vec::new();
+        banded.replay_banded(4, &mut |bands| {
+            rows.extend(bands.iter().map(|b| b.row_count()));
+            for b in bands {
+                b.paint();
+            }
+        });
+        assert!(rows.iter().sum::<usize>() >= 160, "{rows:?}");
+        // An even share is forty rows; the busy rows are shared among
+        // the first three bands and the last holds the quiet rest.
+        assert!(rows[0] < 30 && rows[1] < 30 && rows[3] > 60, "{rows:?}");
+        assert!(direct.pixels().rgba == banded.pixels().rgba);
     }
 
     /// Invariant: A band's scratch holds only zeros once the band is painted.

@@ -11,6 +11,7 @@ use faraday_organisms::content::Block;
 use faraday_port::Text;
 use faraday_present::ShowFlow;
 use faraday_testkit::{kits, test_seeds};
+use faraday_text::secret::SecretText;
 
 use crate::{CheckFlow, CheckOwn, Format, Outcome, SignFlow, SignOwn, SignRefusal, Verdict, Why};
 
@@ -179,7 +180,7 @@ fn sign_runs_every_rule_before_the_key() {
             flow.refuses(&SignOwn::Sign, &cx.view),
             Some(SignRefusal::NotWritten)
         );
-        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Hello World")), cx);
         assert_eq!(flow.refuses(&SignOwn::Sign, &cx.view), None);
         let asked = faraday_app_test::seen(flow.own(SignOwn::Sign, cx));
         assert_eq!(asked.changes.len(), 1);
@@ -199,7 +200,7 @@ fn sign_runs_every_rule_before_the_key() {
         // A wallet that is no longer single-key when Sign is pressed is refused as `main` words it.
         let mut flow = SignFlow::new();
         let _ = flow.own(SignOwn::Wallet(wallet(SAVINGS)), cx);
-        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Hello World")), cx);
         assert_eq!(
             flow.refuses(&SignOwn::Sign, &cx.view),
             Some(SignRefusal::MessagesAre)
@@ -209,7 +210,7 @@ fn sign_runs_every_rule_before_the_key() {
     with_cx(&waiting, |cx| {
         let mut flow = SignFlow::new();
         let _ = flow.own(SignOwn::Wallet(wallet(SPENDING)), cx);
-        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Hello World")), cx);
         assert_eq!(
             flow.refuses(&SignOwn::Sign, &cx.view),
             Some(SignRefusal::WaitsBackup)
@@ -453,7 +454,7 @@ fn a_lock_empties_the_message_and_the_check() {
         let words = "bacon ".repeat(24);
         let _ = route::<SignFlow>(
             &mut state.sign,
-            FlowMsg::Own(SignOwn::Message(Text::of(&words))),
+            FlowMsg::Own(SignOwn::Scanned(SecretText::of(&words))),
             cx,
         );
         let _ = route::<CheckFlow>(

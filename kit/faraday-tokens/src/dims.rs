@@ -1498,6 +1498,12 @@ pub const DICE_STRIP_BIT_W: f32 = 22.0;
 pub const DICE_STRIP_BIT_H: f32 = 28.0;
 /// How far a face rolled again drops before it is gone.
 pub const DICE_STRIP_DROP: f32 = 14.0;
+/// The dice strip's inset from its outline, and the gap after each cell of Words so far's rows.
+pub const DICE_STRIP_INSET: f32 = 12.0;
+/// The share of a dice strip slot its face takes; its bits stand in the rest.
+pub const DICE_STRIP_FACE_SHARE: f32 = 0.6;
+/// The most bits of the dice strip's number a line holds, its 11 and room for the number after.
+pub const DICE_STRIP_BITS_ACROSS: f32 = 16.0;
 /// A die's column of the rolls across the input panel: its marker (the
 /// first roll) beside its die (the second), and the gap to the next.
 pub const INPUT_ROLLS_COL: f32 = 76.0;

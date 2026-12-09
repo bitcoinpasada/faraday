@@ -1,4 +1,5 @@
-use faraday_kernel::{CodeOf, Ending, FileId, FlowMsg, Message, ScanFor, WalletId};
+use faraday_kernel::session::MessageAt;
+use faraday_kernel::{CodeOf, Ending, FileId, FlowMsg, Message, SampleAsk, ScanFor, WalletId};
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
 
@@ -16,15 +17,12 @@ pub enum Msg {
 }
 
 impl Msg {
-    /// Sign a message begun at an address a check found in a single-key wallet: its chain and
-    /// index (a change address is signed at the key's full path).
+    /// Sign a message begun at an address Check an address found: a wallet's receive address by
+    /// the wallet, any other (a change address, a key's standard account's) at the key's full
+    /// path.
     #[must_use]
-    pub fn sign_at(wallet: WalletId, change: bool, index: u32) -> Msg {
-        Msg::Sign(FlowMsg::Own(SignOwn::At {
-            wallet,
-            change,
-            index,
-        }))
+    pub fn sign_at(at: MessageAt) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::At(at)))
     }
 
     /// The message to sign, as a scan read it: a secret text from the scan on.
@@ -71,6 +69,11 @@ pub enum Out {
     Write(faraday_text::Text),
     /// Show this text as a code on the public code sheet.
     Code(CodeOf, faraday_text::Text),
+    /// Check a signed message's Open Files: the Files page, where a signed message comes in.
+    Files,
+    /// Practice's Use a sample on Check a signed message: the sample signed message comes into
+    /// the Inbox.
+    Sample(SampleAsk),
 }
 
 impl From<Ending> for Out {
@@ -122,6 +125,12 @@ pub enum CheckPress {
     File(FileId),
     /// Scan a signed message.
     Scan,
+    /// Paste a signed message: the clipboard's text is checked.
+    Paste,
+    /// Open Files, where a signed message comes in.
+    Files,
+    /// Practice's Use a sample: the sample signed message comes into the Inbox.
+    Sample,
     /// Start again with another message.
     Another,
     /// Open the wallet the address was found in.
@@ -133,6 +142,9 @@ impl From<CheckPress> for CheckOwn {
         match press {
             CheckPress::File(id) => CheckOwn::File(id),
             CheckPress::Scan => CheckOwn::Scan,
+            CheckPress::Paste => CheckOwn::Paste,
+            CheckPress::Files => CheckOwn::Files,
+            CheckPress::Sample => CheckOwn::Sample,
             CheckPress::Another => CheckOwn::Another,
             CheckPress::OpenWallet => CheckOwn::OpenWallet,
         }

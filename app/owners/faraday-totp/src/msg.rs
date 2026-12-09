@@ -54,6 +54,11 @@ pub enum Press {
     Row(usize),
     /// The search box, to type in it.
     Search,
+    /// A press on the search box's words: the caret goes where it landed (the text-field part's
+    /// own press).
+    SearchAt(faraday_text_field::Press),
+    /// A key typed in the search box.
+    SearchKey(faraday_port::event::Typed),
     /// The search box emptied.
     SearchClear,
     /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the

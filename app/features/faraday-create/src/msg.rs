@@ -4,7 +4,7 @@ use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::draft::SharesSet;
+use crate::draft::SharesMade;
 use crate::steps::Step;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
@@ -33,8 +33,12 @@ pub enum Own {
     /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
     /// on Keys; the flow's page opens.
     FromKey(Fingerprint),
-    /// Make codex32 shares' Lock in for a single key's slot: the set's plain facts.
-    Codex32Made(SharesSet),
+    /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
+    /// facts.
+    Codex32Made(SharesMade),
+    /// Add a key's codex32 form, opened for a single key's shares made by hand, loaded the key
+    /// the shares typed there make: its fingerprint, for the slot.
+    Codex32Typed(Fingerprint),
     /// The session's answer to `Follow` for the cosigner key offered for a slot.
     Followed(u8, Text, Result<Followed, faraday_keys::Refusal>),
     /// The session's answer to the key added for a slot: its handle, or why it was refused.
@@ -89,6 +93,9 @@ pub enum Out {
     },
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// New key on a single key backed up as codex32 shares: the parent opens the worksheet's
+    /// cards for the slot, and answers with `Own::Codex32Made`.
+    Codex32,
 }
 
 impl core::convert::From<Ending> for Out {
@@ -159,6 +166,9 @@ pub enum Press {
     /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
     /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
     PassKey(faraday_port::event::Typed),
+    /// A key typed into the rolls' or flips' box of the key made on the card, from the same
+    /// route: taken as a key typed on the page.
+    EntryKey(faraday_port::event::Typed),
     /// Keys' row, a vault already on a stick.
     ExistingVault(bool),
     /// Check's Path Change: the made wallet taken back.
@@ -186,6 +196,7 @@ impl core::convert::From<Press> for Own {
             Press::PassKey(t) => Own::Making(faraday_key_making::Msg::Pass(
                 faraday_pass_field::Msg::Key(t.key, t.by.into()),
             )),
+            Press::EntryKey(t) => Own::Key(t.key),
             other => Own::Press(other),
         }
     }

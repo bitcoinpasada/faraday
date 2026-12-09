@@ -1952,6 +1952,7 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
         dx: 0,
         dy: 40,
     }));
+    refresh(&mut runtime);
     let shown = pixels(&mut runtime);
     assert_ne!(before, shown, "the scroll draws");
     assert_eq!(runtime.frame.pace(), Pace::Moving);
@@ -2072,6 +2073,33 @@ fn a_held_press_is_placed_on_the_control_as_drawn_never_its_grown_target() {
     runtime.event(tapped(target.x + 1, target.y + 1));
     let pressed = PRESSED.with(|p| p.borrow_mut().split_off(0));
     assert_eq!(pressed, vec![Some(Press(false)), None]);
+}
+
+/// Invariant: A held device's press and a finger's tap over a sheet none of whose controls is on screen land on nothing: the page's control under the sheet is not pressed.
+/// Regression: The top layer is taken from the controls drawn alone, so a sheet with no control on screen reads as the page and a press on it reaches the page's control under it.
+/// Owner: runtime
+#[test]
+fn a_press_over_a_sheet_with_no_control_on_screen_reaches_nothing_under_it() {
+    use port::event::TouchPhase::{Down, Up};
+    let mut runtime = drawing(draw_sheet_without_a_control);
+    at(&mut runtime, 1_000);
+    let rect = runtime.hits()[0].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    PRESSED.with(|p| p.borrow_mut().clear());
+    runtime.event(Event::Devices(port::event::DevicesFact::Tapped {
+        id: port::devices::InputId(1),
+        at: on,
+    }));
+    assert_eq!(PRESSED.with(|p| p.borrow_mut().split_off(0)), vec![None]);
+    take_log();
+    touch(&mut runtime, on, Down);
+    at(&mut runtime, 1_050);
+    touch(&mut runtime, on, Up);
+    at(&mut runtime, 1_100);
+    assert_eq!(presses(), 0, "the finger lands on the sheet");
 }
 
 /// Invariant: A hold sends its press once when it is held to its end, sends nothing when the contact lifts before, and sends nothing more when it lifts after.
@@ -2393,6 +2421,111 @@ fn a_pull_past_the_end_springs_back() {
         at(&mut runtime, 1_000 + 16 * i);
     }
     assert_eq!(region_state(&runtime), (0.0, 0.0), "back at its end");
+}
+
+const INNER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+    scope: "test",
+    n: 5,
+};
+const OVER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+    scope: "test",
+    n: 6,
+};
+
+/// Where the region `id` of the page stands, units.
+fn offset_of(runtime: &Runtime<Device>, id: faraday_atoms::Anchor) -> f32 {
+    runtime
+        .motion
+        .offset_of(&faraday_atoms::ComponentId(PAGE, id))
+}
+
+/// A page region with a control under it, and a sheet over both whose own region draws no
+/// control at all (the dice sheet's tracks on the small panel).
+fn draw_sheet_without_a_control(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
+        |ui| {
+            ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+            600.0_f32
+        },
+    );
+    ui.backdrop(SHEET);
+    ui.add_sheet(SHEET);
+    ui.layer += 1;
+    ui.region(
+        faraday_atoms::region::Region::new(OVER, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
+        |_| 600.0_f32,
+    );
+}
+
+/// The wheel turned over (50, 50), `dy` pixels, and the clock let run until the glide ends.
+fn wheel_over(runtime: &mut Runtime<Device>, now_ms: &mut u64, dy: i16) {
+    wheel(runtime, dy);
+    for _ in 0..40 {
+        *now_ms += 16;
+        at(runtime, *now_ms);
+    }
+}
+
+/// Invariant: A sheet over the page takes the wheel wherever its controls are: with none of them on screen it still scrolls its own region, and the page under it does not move.
+/// Regression: The top layer is worked out from the controls drawn alone, so a sheet none of whose controls is on screen reads as the page and the wheel scrolls the page under it.
+/// Owner: runtime
+#[test]
+fn a_sheet_with_no_control_on_screen_takes_the_wheel() {
+    let mut runtime = drawing(draw_sheet_without_a_control);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    assert!(offset_of(&runtime, OVER) > 0.0, "the sheet scrolls");
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page does not");
+}
+
+/// A page region holding a smaller one, both with room to scroll.
+fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 400)),
+        |ui| {
+            ui.region(
+                faraday_atoms::region::Region::new(
+                    INNER,
+                    faraday_draw::geom::Rect::new(20, 20, 160, 160),
+                ),
+                |_| 120.0_f32,
+            );
+            800.0_f32
+        },
+    );
+}
+
+/// Invariant: The wheel over a region inside another goes to the inner one while it can still move that way, and to the one outside it once the inner is at its end; turned back, it goes to the inner one again.
+/// Regression: The wheel goes to the innermost region with any room even at its end, so a worksheet with its own scroll area keeps the page from moving.
+/// Owner: runtime
+#[test]
+fn the_wheel_passes_outward_at_a_regions_end() {
+    let mut runtime = drawing(draw_nested_regions);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    let first = offset_of(&runtime, INNER);
+    assert!(first > 0.0, "the inner region scrolls first");
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the outer one stays");
+    for _ in 0..4 {
+        wheel_over(&mut runtime, &mut now_ms, 48);
+    }
+    assert_eq!(offset_of(&runtime, INNER), 120.0, "the inner at its end");
+    assert!(
+        offset_of(&runtime, REGION) > 0.0,
+        "the outer takes the rest"
+    );
+    let outer = offset_of(&runtime, REGION);
+    wheel_over(&mut runtime, &mut now_ms, -48);
+    assert!(
+        offset_of(&runtime, INNER) < 120.0,
+        "turned back, the inner moves"
+    );
+    assert_eq!(offset_of(&runtime, REGION), outer, "and the outer holds");
 }
 
 fn draw_shown(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
@@ -2772,12 +2905,13 @@ fn the_frost_under_a_sheet_is_made_once_and_gone_when_the_sheet_closes() {
     assert!(seen.kept[0].pixels.iter().any(|&b| b != 0));
     DRAW.set(Some(|_, ui| ui.set_page(PAGE)));
     at(&mut runtime, 3_000);
-    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend.
+    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend,
+    // and the page as drawn for the blend's later steps.
     let kept = runtime.seen().kept;
-    assert_eq!(kept.len(), 1);
-    assert_eq!(
-        kept[0].id,
-        faraday_atoms::ComponentId(PAGE, PAGE),
+    assert_eq!(kept.len(), 2);
+    assert!(
+        kept.iter()
+            .all(|k| k.id == faraday_atoms::ComponentId(PAGE, PAGE)),
         "the sheet's blend alone"
     );
     at(&mut runtime, 3_000 + faraday_atoms::motion::SHEET_FADE_MS);
@@ -2904,6 +3038,45 @@ fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
     assert_ne!(into, live, "not yet whole at 150 ms");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
     assert_ne!(live, old);
+}
+
+/// A refresh at `now_ms` and nothing else: the clock moves on.
+fn refresh_at(runtime: &mut Runtime<Device>, now_ms: u64) {
+    runtime.event(Event::Time(Time {
+        now_ms,
+        unix_secs: now_ms / 1000,
+    }));
+}
+
+/// Invariant: A step's fade through, its fade out from the kept picture and its fade in, takes every step after the change with nothing drawn, and each frame is pixel for pixel the one drawing each step shows, to the step at rest.
+/// Regression: Every step of a step's fade drew the page again; or a step taken without drawing faded from the card as the step before left it, not as it was drawn.
+/// Owner: runtime
+#[test]
+fn a_steps_fade_steps_without_drawing_and_shows_what_drawing_shows() {
+    let mut runs = [on_a_step(&[]), on_a_step(&[])];
+    runs[1].draw_each_step(true);
+    for run in &mut runs {
+        pixels(run);
+        to_step(run, 1, 2_000);
+    }
+    let shown: Vec<Vec<u8>> = runs.iter_mut().map(pixels).collect();
+    assert!(shown[0] == shown[1], "the change");
+    let drawn = runs[0].seen().canvas.drawn;
+    for ms in (2_016..=2_304).step_by(16) {
+        let shown: Vec<Vec<u8>> = runs
+            .iter_mut()
+            .map(|run| {
+                refresh_at(run, ms);
+                pixels(run)
+            })
+            .collect();
+        assert!(!shown[0].is_empty(), "a frame at {ms}");
+        assert!(shown[0] == shown[1], "the frame at {ms}");
+    }
+    assert_eq!(runs[0].frame.pace(), port::values::Pace::Rest);
+    assert_eq!(runs[0].seen().canvas.drawn, drawn, "no step drawn");
+    assert!(runs[0].seen().canvas.steps_kept >= 18);
+    assert!(runs[0].seen().kept.is_empty(), "nothing kept at rest");
 }
 
 /// Invariant: The kept picture of a step's fade out is empty when the fade is cut short: by another step change, a lock, an end of the scope, or the page left.
@@ -3082,7 +3255,8 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the old page at the change");
-    assert_eq!(kept_secret(&runtime), (0, 1));
+    // The page before, and the new page as drawn for the turn's later steps.
+    assert_eq!(kept_secret(&runtime), (0, 2));
     at(&mut runtime, 2_300);
     let mid = pixels(&mut runtime);
     assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
@@ -3370,6 +3544,17 @@ fn wheel(runtime: &mut Runtime<Device>, dy: i16) {
         dx: 0,
         dy,
     }));
+    refresh(runtime);
+}
+
+/// The screen's next refresh, at once: the tick a window sends after input, which draws what
+/// the input moved (05 §2.5).
+fn refresh(runtime: &mut Runtime<Device>) {
+    let now_ms = runtime.clock.now_ms;
+    runtime.event(Event::Time(Time {
+        now_ms,
+        unix_secs: now_ms / 1000,
+    }));
 }
 
 /// The press targets of the last frame, as text.
@@ -3404,6 +3589,52 @@ fn a_scrolled_list_draws_what_a_full_redraw_draws() {
         moved.frame.moved
     );
     assert_eq!(whole.frame.moved, 0);
+}
+
+/// Invariant: Scrolls that come faster than the screen refreshes draw no frame of their own; the next tick draws one frame, the list where the last of them left it, as one scroll of the whole distance draws it; a key that scrolls waits for the tick too, and a press is drawn at once.
+/// Regression: Each wheel, trackpad or finger event drew and handed out a whole frame at once, several between two refreshes, so motion stuttered behind the input.
+/// Owner: runtime
+#[test]
+fn a_burst_of_scrolls_is_drawn_once_at_the_next_tick() {
+    let scroll = |runtime: &mut Runtime<Device>, dy| {
+        runtime.event(Event::Input(port::event::Input::Scroll {
+            at: port::values::Point { x: 50, y: 50 },
+            dx: 0,
+            dy,
+        }));
+    };
+    let mut burst = drawing(draw_rows);
+    let mut once = drawing(draw_rows);
+    at(&mut burst, 1_000);
+    at(&mut once, 1_000);
+    let rest = pixels(&mut burst);
+    let _ = pixels(&mut once);
+    for _ in 0..5 {
+        scroll(&mut burst, 7);
+        assert!(burst.frame().is_none(), "a scroll drew a frame of its own");
+    }
+    scroll(&mut once, 35);
+    refresh(&mut burst);
+    refresh(&mut once);
+    let drawn = pixels(&mut burst);
+    assert_ne!(drawn, rest, "the tick draws the list moved");
+    assert_eq!(drawn, pixels(&mut once), "where the last scroll left it");
+    assert!(burst.frame().is_none(), "one frame for the burst");
+    burst.event(Event::Input(port::event::Input::Key(
+        port::event::Key::Down,
+    )));
+    assert!(
+        burst.frame().is_none(),
+        "a key that scrolls waits for the tick"
+    );
+    refresh(&mut burst);
+    assert!(burst.frame().is_some(), "and the tick draws it");
+    touch(
+        &mut burst,
+        port::values::Point { x: 50, y: 50 },
+        port::event::TouchPhase::Down,
+    );
+    assert!(burst.frame().is_some(), "a press is drawn at once");
 }
 
 /// Invariant: No row of a frame that showed a secret is kept for a moved frame, and none outlives a lock.
@@ -3685,6 +3916,7 @@ fn wheel_dx(runtime: &mut Runtime<Device>, dx: i16, dy: i16) {
         dx,
         dy,
     }));
+    refresh(runtime);
 }
 
 /// Invariant: A wheel or a trackpad with a sideways part pans a region whose content is wider than its view, at once and within its content, shows its bar along the foot until it fades, and moves a region that fits not at all.
@@ -4075,4 +4307,51 @@ fn a_drag_on_a_field_that_keeps_its_caret_selects() {
     touch(&mut runtime, to, TouchPhase::Up);
     at(&mut runtime, 1_050);
     assert_eq!(presses(), 0);
+}
+
+/// What the frame the shell takes says it changed: the whole display, or the rows it names.
+fn said_changed(runtime: &mut Runtime<Device>) -> (bool, Vec<port::frame::Rect>) {
+    let frame = runtime.frame().expect("a frame");
+    assert!(
+        frame.rgba.iter().all(|&b| b == 0),
+        "the page draws nothing: no row differs from a zeroed buffer"
+    );
+    let whole = frame.changed
+        == [port::frame::Rect {
+            x: 0,
+            y: 0,
+            w: i32::from(frame.width),
+            h: i32::from(frame.height),
+        }];
+    (whole, frame.changed.to_vec())
+}
+
+/// Invariant: The frame the shell takes says the whole display changed for the first frame, for the first frame at a new size and for the first frame after a lock, even where the frame differs from nothing kept; a frame drawn again over the same picture says only its first row.
+/// Regression: With the changed rows found only by comparing against the frame buffer, a new size or a lock (which zero the buffer) said only the rows the page paints, so a window or panel keeping its old picture showed the rest of it stale.
+/// Owner: runtime
+#[test]
+fn the_first_frame_a_new_size_and_a_lock_say_the_whole_display() {
+    let mut runtime = drawing(|_, ui| ui.set_page(PAGE));
+    at(&mut runtime, 1_000);
+    assert!(said_changed(&mut runtime).0, "the first frame");
+    at(&mut runtime, 2_000);
+    let (whole, said) = said_changed(&mut runtime);
+    assert!(!whole, "a frame drawn again: {said:?}");
+    let mut display = runtime.facts.facts.display;
+    display.width = 400;
+    runtime.event(Event::Display(display));
+    at(&mut runtime, 3_000);
+    assert!(said_changed(&mut runtime).0, "a new size");
+    at(&mut runtime, 4_000);
+    assert!(!said_changed(&mut runtime).0, "drawn again at that size");
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: true,
+        })),
+    );
+    assert_eq!(runtime.phase(), Phase::Running, "the scope built again");
+    at(&mut runtime, 5_000);
+    assert!(said_changed(&mut runtime).0, "the first frame after a lock");
 }

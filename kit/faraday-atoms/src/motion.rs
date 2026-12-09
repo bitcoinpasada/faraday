@@ -138,6 +138,53 @@ impl MotionStore {
         true
     }
 
+    /// How far the region `id` is scrolled, units (a glide under way not counted); none kept is 0.
+    pub fn offset_of(&self, id: &ComponentId) -> f32 {
+        self.region_of(id).0
+    }
+
+    /// The region `id` starts at its top at once (a `ViewOrder::Top`): a glide, a coast or a
+    /// stretch ends. Returns whether anything moved.
+    pub fn top_region(&mut self, id: ComponentId, max: f32, now_ms: u64) -> bool {
+        let gliding = self.glides.iter().any(|(k, _)| *k == id);
+        self.glides.retain(|(k, _)| *k != id);
+        let (offset, _, stretch, _) = self.region_of(&id);
+        if offset == 0.0 && stretch == 0.0 {
+            return gliding;
+        }
+        self.set(
+            id,
+            Motion::Region {
+                offset: 0.0,
+                velocity: 0.0,
+                stretch: 0.0,
+                extent: max,
+                bar_shown_ms: now_ms.max(1),
+            },
+        );
+        true
+    }
+
+    /// Whether the region `id`, scrolling `0..=max` units, can still move in the direction of
+    /// `by` (down is positive), counting a glide still under way: it is not at that end. The
+    /// wheel goes to the innermost region that can, else the next one out.
+    pub fn can_move(&self, id: &ComponentId, by: f32, max: f32) -> bool {
+        let (offset, ..) = self.region_of(id);
+        let left = self
+            .glides
+            .iter()
+            .find(|(k, _)| k == id)
+            .map_or(0.0, |(_, l)| *l);
+        let at = (offset + left).clamp(0.0, max.max(0.0));
+        if by > 0.0 {
+            at < max - f32::EPSILON
+        } else if by < 0.0 {
+            at > f32::EPSILON
+        } else {
+            max > 0.0
+        }
+    }
+
     /// Where the region `id` is panned across, units: the entry that goes with its own
     /// ([`MotionStore::pan_across`]); none kept is 0.
     pub fn across_of(&self, id: &ComponentId) -> f32 {

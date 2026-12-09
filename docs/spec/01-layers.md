@@ -479,9 +479,11 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   by hand, ceiling zero in every crate (`faraday-devices`, the check that answers, and
   `faraday-vaults`, which routes its own gates, stay outside); (h) in a feature crate, a bullet
   (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
-  crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
-  a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
-  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings); (i) in an app
+  crate; the kit's mask is not re-exported to features), a `RevealModel` built under any name, or
+  a `Shown::secret` anywhere but a field's own `text` (a secret shown by hand as a fact's or a
+  row's value): a secret is masked and shown by `faraday_present::reveal::block` (`qr_block` for a
+  code copied square by square) and the kit's `Block::Reveal` (Codex32 shares', Seeds' and
+  Convert's Check my copy's input masks, and the secrets shown by hand today, keep their ceilings); (i) in an app
   crate outside `faraday-present`, the wallet confirmation sheet's hold (`.wallet_confirm_hold`):
   the sheet is `faraday-present`'s `confirm`, which a flow declares and the fill places (Core
   import's own sheet keeps its ceiling); (j) in an app crate outside `faraday-present`, an open
@@ -526,7 +528,8 @@ secret constructor takes owned text, so a secret is only ever borrowed.
   `disallowed-methods` on `Compute::new` and `Compute::unchecked`, and by `costs-lint`, which
   refuses a mint in a shipped crate's non-test code outside the runtime (`docs/COMPUTE.md` on
   `main`).
-- **Rule R3.** The runtime may spawn threads (the worker pool) and keeps no other I/O: its
+- **Rule R3.** The runtime may spawn threads (the worker pool, and the threads a frame's passes
+  over its pixels run on in bands, started and joined within the pass) and keeps no other I/O: its
   directory's `clippy.toml` refuses `std::fs`, `std::net`, `std::process` and `std::env`.
 - **Rule R4.** The last frame, its call list and its hit targets are the runtime's ordinary
   read-only output, which the root paints through an adapter. A tour reads the same output.

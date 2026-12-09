@@ -63,7 +63,7 @@ impl Feature for Gpg {
             }
             Msg::Cleared(gate) => cleared(state, gate, cx),
             Msg::Key(key) => {
-                typed(state, key);
+                typed(state, key, cx);
                 Effects::none()
             }
             Msg::Begin(file, names) => {
@@ -269,7 +269,10 @@ impl Feature for Gpg {
                 | Press::SetTime
                 | Press::Reason(_)
                 | Press::RevocationCancel
-                | Press::Key(_),
+                | Press::Key(_)
+                | Press::Line
+                | Press::LineKey(_)
+                | Press::LineAt(_),
             ) => None,
             Msg::Show(..)
             | Msg::Cleared(_)
@@ -440,6 +443,21 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::Key(t) => typed_revoking(state, t.key, cx),
+        Press::Line => Effects::none(),
+        Press::LineKey(t) => {
+            typed(state, t.key, cx);
+            Effects::none()
+        }
+        Press::LineAt(p) => {
+            if let Some(live) = state.restore.as_mut() {
+                let _ = faraday_text_field::update(
+                    &mut live.typed,
+                    faraday_text_field::Msg::Press(p),
+                    cx,
+                );
+            }
+            Effects::none()
+        }
     }
 }
 
@@ -1048,15 +1066,9 @@ fn typed_revoking(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out
     Effects::none()
 }
 
-fn typed(state: &mut State, key: Key) {
-    let Some(live) = state.restore.as_mut() else {
-        return;
-    };
-    match key {
-        Key::Char(c) if !c.is_control() => live.push(c),
-        Key::Backspace => live.back(),
-        Key::Enter => live.hand_in(false),
-        _ => {}
+fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) {
+    if let Some(live) = state.restore.as_mut() {
+        live.key(key, cx);
     }
 }
 
