@@ -327,7 +327,13 @@ rule's reach is written down):
   Silent payments' address row is pressable the same way
   (`CodeOf::SilentAddress(fp)`: the address whole in groups of four
   under the code, the sheet's picture `silent-{fp}.png` titled "Silent
-  payment address · {fp}"), and so is Decode's **Show as QR** under a
+  payment address · {fp}"); beside it its **Record as QR**
+  (`CodeOf::SilentRecord(fp)`: the record file's text whole under the
+  code, the formats a wallet reads text in, and one static code's
+  picture `silent-{fp}-record.png`, as a wallet's descriptor) and,
+  under a DNS record made, **DNS record as QR** (`CodeOf::SilentDns(fp)`:
+  one plain code, the line whole under it, no picture: it is entered
+  once at the domain); and so is Decode's **Show as QR** under a
   transaction taken apart (`CodeOf::Transaction`: the hex as text, the
   formats a wallet reads text in, no picture). The receive address rows
   have no page on `next` yet. Create's Check

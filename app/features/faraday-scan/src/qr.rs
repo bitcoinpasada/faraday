@@ -62,6 +62,8 @@ impl QrShow {
             CodeOf::Descriptor(_) => (Some(text.clone()), false),
             CodeOf::Transaction => (None, false),
             CodeOf::SilentAddress(_) => (Some(faraday_organisms::grouped(text.as_str())), true),
+            CodeOf::SilentRecord(_) => (Some(text.clone()), false),
+            CodeOf::SilentDns(_) => (Some(text.clone()), true),
             CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
             CodeOf::Message => (None, false),
         };
@@ -245,6 +247,9 @@ impl QrView {
                 Some(crate::words::node_picture(kind, text.as_str(), &EN))
             }
             Title::Of(CodeOf::SilentAddress(fp)) => Some(crate::words::silent_picture(fp, &EN)),
+            Title::Of(CodeOf::SilentRecord(fp)) => {
+                Some(crate::words::silent_record_picture(fp, &EN))
+            }
             _ => None,
         }
     }
@@ -265,6 +270,8 @@ impl QrView {
                 | CodeOf::ExtendedKey
                 | CodeOf::NodeId(_)
                 | CodeOf::SilentAddress(_)
+                | CodeOf::SilentRecord(_)
+                | CodeOf::SilentDns(_)
                 | CodeOf::Transaction
                 | CodeOf::Message,
             )

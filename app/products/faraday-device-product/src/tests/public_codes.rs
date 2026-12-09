@@ -1,13 +1,15 @@
 //! Public values opened as a code on the sheet, from the page that holds them, by drawn presses:
-//! a Lightning node id, a silent payments address and a decoded transaction.
+//! a Lightning node id, a silent payments address, its record and its DNS record, and a decoded
+//! transaction.
 
 use faraday_decode::DecodePress;
 use faraday_lightning::{LightningPress, NodeSource};
+use faraday_strings::EN;
 
 use super::decode_ways::{FINISHED, TALL, decode, is_file, open_decode, with_inbox};
 use super::lightning_out::lightning;
-use super::silent::{at_the_address, own};
-use super::{Run, with_the_key_loaded};
+use super::silent::{at_the_address, own, type_the_dns_record};
+use super::{Run, shows, with_the_key_loaded};
 use crate::{AppPress, Press};
 
 fn scan_press(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&Press) -> bool {
@@ -72,6 +74,62 @@ fn a_silent_payments_address_opens_its_code_with_a_picture() {
         run.draws_where(|p| *p == own(faraday_silent::Press::Code)),
         "the address row is drawn again"
     );
+}
+
+/// Invariant: Record as QR opens the silent payments record as a code on the sheet, titled as the record, which offers its picture for the stick; Done puts it away and the page stands as it was.
+/// Regression: Silent payments' record could be written to the Outbox but not shown as a code (no Record as QR).
+/// Owner: app
+#[test]
+fn a_silent_payments_record_opens_its_code_with_a_picture() {
+    let mut run = at_the_address();
+    let record_code = own(faraday_silent::Press::RecordCode);
+    run.scroll_to(&record_code);
+    assert!(!sheet_is_up(&run));
+    assert!(!shows(&run, EN.silent_silent_payments_record));
+    run.touch_where(|p| *p == record_code);
+    run.rest();
+    assert!(sheet_is_up(&run), "the code sheet is up");
+    assert!(
+        shows(&run, EN.silent_silent_payments_record),
+        "the sheet is titled as the record: {:?}",
+        run.texts()
+    );
+    assert!(offers_png(&run), "the record's picture is offered");
+    run.touch_where(scan_press(|s| *s == faraday_scan::Press::QrDone));
+    run.rest();
+    assert!(!sheet_is_up(&run), "Done puts the sheet away");
+    assert!(run.draws_where(|p| *p == record_code));
+}
+
+/// Invariant: Once a name and a domain make the DNS record, DNS record as QR opens the record line as one plain code on the sheet, titled as the DNS record, with no picture and no format choice; before they are typed it is not offered.
+/// Regression: The DNS record was shown as text only: no press on Silent payments opened it as a code.
+/// Owner: app
+#[test]
+fn a_silent_payments_dns_record_opens_its_code() {
+    let mut run = at_the_address();
+    let dns_code = own(faraday_silent::Press::DnsCode);
+    assert!(!run.draws_where(|p| *p == dns_code), "no record, no code");
+    type_the_dns_record(&mut run);
+    run.scroll_to(&dns_code);
+    run.touch_where(|p| *p == dns_code);
+    run.rest();
+    assert!(sheet_is_up(&run), "the code sheet is up");
+    assert!(
+        shows(&run, EN.silent_silent_payments_dns_record),
+        "the sheet is titled as the DNS record: {:?}",
+        run.texts()
+    );
+    assert!(!offers_png(&run), "the DNS record has no picture");
+    assert!(
+        !run.draws_where(scan_press(|s| matches!(
+            s,
+            faraday_scan::Press::QrFormat(_)
+        ))),
+        "one plain code has no format choice"
+    );
+    run.touch_where(scan_press(|s| *s == faraday_scan::Press::QrDone));
+    run.rest();
+    assert!(!sheet_is_up(&run), "Done puts the sheet away");
 }
 
 /// Invariant: A transaction taken apart opens as a code on the sheet that offers the formats a wallet reads it in and no picture, and Done puts the sheet away.

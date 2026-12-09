@@ -19,7 +19,7 @@ Each loaded key has a button with its fingerprint and name. Choosing one opens *
 
 **-** and **+** step the label: **No label** is the plain address, and each label number gives another address of the same wallet, so payers can be told apart. Once a label is shown it counts as handed out, and the record lists it from then on.
 
-**Show as QR** shows the address, **As a bitcoin: link** as a link. Record writes the public record to Files, and **Record as QR** and **Record as PNG** give it as a code or an image. **Add as a wallet** adds it to Wallets while it is not one. **Another** starts again; **Done** goes back to where Silent payments was opened from.
+**Show as QR** shows the address, **As a bitcoin: link** as a link. Record writes the public record to Files, and **Record as QR** gives it as a code, which its sheet also saves as an image. **Add as a wallet** adds it to Wallets while it is not one. **Another** starts again; **Done** goes back to where Silent payments was opened from.
 
 With the key not loaded, the address is marked not checked; labels, the scan key and a check need the key, and **Add its key** loads it. A record the loaded key contradicts shows no address.
 

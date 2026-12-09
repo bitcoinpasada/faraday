@@ -157,6 +157,13 @@ pub enum CodeOf {
     /// A silent payments address, as the page prints it, of the key with this fingerprint: one
     /// static code, given out many times; its picture names the key.
     SilentAddress([u8; 4]),
+    /// A silent payments record (`silent-{fp}.txt`'s text) of the key with this fingerprint: the
+    /// sheet shows it whole under the code, offers the formats a wallet reads text in, and keeps
+    /// one static code as a picture, as a wallet's descriptor.
+    SilentRecord([u8; 4]),
+    /// The BIP-353 DNS record of a silent payments address of the key with this fingerprint: one
+    /// plain code, the record line whole under it, no picture (it is entered once at the domain).
+    SilentDns([u8; 4]),
     /// A finished transaction, as hex: the sheet offers the formats a wallet reads text in.
     Transaction,
     /// A signed message as its file holds it (the address, the signature and the message): the

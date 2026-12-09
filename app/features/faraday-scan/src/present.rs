@@ -137,6 +137,8 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
                     EN.silent_silent_payment,
                     &[faraday_organisms::fp_text(*fp).as_str()],
                 ),
+                CodeOf::SilentRecord(_) => Text::of(EN.silent_silent_payments_record),
+                CodeOf::SilentDns(_) => Text::of(EN.silent_silent_payments_dns_record),
                 CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
                     || Text::of(EN.descriptor_row_descriptor),
                     |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),
