@@ -9,12 +9,14 @@
 //! test drives it with a fake clock. It opens once per power-on: when it
 //! closes it writes the devices it trusted to a file, and a process started
 //! after a lock reads that file instead of opening it again. [`names`] works out what the notice
-//! lists, from `/sys` alone.
+//! lists, from `/sys` alone, and [`Notice`] holds it until the stick Faraday started from is
+//! known, so that stick is never listed.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use faraday_boot::medium::Record;
 use faraday_port::devices::UsbDevice;
 
 /// The window closes once the USB device list has been unchanged this
@@ -144,6 +146,49 @@ impl Window {
 /// controller, which the kernel registers as the platform device `i8042`.
 fn on_i8042(sys: &Path) -> bool {
     sys.components().any(|c| c.as_os_str() == "i8042")
+}
+
+/// How long after the window closed the notice waits for the medium Faraday started from to be
+/// known: the finder's own limit (`faraday-grant`'s `GIVE_UP`), after which its record says.
+pub const MEDIUM_WAIT: Duration = Duration::from_secs(30);
+
+/// The notice of the external USB devices plugged in at start, from the list the window closed
+/// on. On a PC the stick Faraday started from is found by `faraday-grant --find-boot`, which
+/// writes its record only once the USB disks have settled, often after the window closed: the
+/// notice waits for that record, so the boot stick is left out rather than listed as a stranger.
+#[derive(Debug)]
+pub struct Notice {
+    usb: Vec<UsbDevice>,
+    closed_at: Duration,
+}
+
+impl Notice {
+    /// The notice of `usb`, the list when the window closed at `closed_at` after the shell
+    /// started.
+    pub fn new(usb: Vec<UsbDevice>, closed_at: Duration) -> Notice {
+        Notice { usb, closed_at }
+    }
+
+    /// What the notice lists, once it can say: `None` while the record of the medium Faraday
+    /// started from (`/etc/faraday/exchange`) is still being written and [`MEDIUM_WAIT`] has
+    /// not passed since the window closed; then [`names`] without the port of the medium the
+    /// record names (`sys_block` is `/sys/class/block`). A record that names no USB stick (none
+    /// or two found, or the Pi's card) leaves nothing out. `up` is the time since the shell
+    /// started.
+    pub fn names(
+        &self,
+        root: &Path,
+        sys_block: &Path,
+        record: &Record,
+        up: Duration,
+    ) -> Option<Vec<String>> {
+        let boot = match record {
+            Record::Found { partition, .. } => medium_port(sys_block, partition),
+            Record::Waiting if up.saturating_sub(self.closed_at) < MEDIUM_WAIT => return None,
+            Record::Waiting | Record::NotFound | Record::Two => None,
+        };
+        Some(names(root, &self.usb, boot.as_deref()))
+    }
 }
 
 /// A device the kernel names `1-2` or `3-1.4.2`: a port on a bus, as
@@ -448,5 +493,67 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         assert_eq!(got.as_deref(), Some("1-2"));
         assert_eq!(none, None);
+    }
+
+    /// A stand-in `/sys/class/block` whose `sdb2` is a partition of the disk on port `1-2`.
+    fn sys_block(root: &Path) -> PathBuf {
+        let part = root.join("blockdev/usb1/1-2/1-2:1.0/host4/block/sdb/sdb2");
+        fs::create_dir_all(&part).unwrap();
+        fs::create_dir_all(root.join("class/block")).unwrap();
+        std::os::unix::fs::symlink(&part, root.join("class/block/sdb2")).unwrap();
+        root.join("class/block")
+    }
+
+    /// Invariant: on a laptop started from a stick with only a keyboard plugged in besides it, the notice waits until the stick Faraday started from is known and then lists the keyboard alone; with the stick alone it lists nothing, so no notice shows.
+    /// Regression: the notice made when the window closed, before the finder had written its record, so the boot stick was listed as a stranger ("Plugged in: … Only your keyboard and mouse should be plugged in").
+    /// Owner: adapter
+    #[test]
+    fn the_notice_waits_for_the_boot_stick_and_leaves_it_out() {
+        let root = fake_sys("notice");
+        let devices = flat(&root);
+        let block = sys_block(&root);
+        let found = Record::parse("/dev/sdb2 7");
+        let waiting = Record::parse("layout");
+        let closed = secs(3_000);
+        let with_keyboard = Notice::new(
+            vec![dev("1-2", "Boot stick", 8), dev("1-3", "Keyboard", 3)],
+            closed,
+        );
+        let stick_alone = Notice::new(vec![dev("1-2", "Boot stick", 8)], closed);
+        let still_waiting = with_keyboard.names(&devices, &block, &waiting, secs(6_000));
+        let keyboard = with_keyboard.names(&devices, &block, &found, secs(6_000));
+        let alone = stick_alone.names(&devices, &block, &found, secs(6_000));
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(still_waiting, None);
+        assert_eq!(keyboard, Some(vec!["Keyboard".to_string()]));
+        assert_eq!(alone, Some(Vec::new()));
+    }
+
+    /// Invariant: a stick that is not found (none of this build, or two) and a finder that never writes leave nothing out of the notice: every external device is listed, the one Faraday started from included, the last once the finder's own limit has passed.
+    /// Regression: the notice held for ever while the record says nothing, or a device left out on a guess.
+    /// Owner: adapter
+    #[test]
+    fn a_boot_stick_not_found_is_listed_with_the_rest() {
+        let root = fake_sys("notfound");
+        let devices = flat(&root);
+        let block = sys_block(&root);
+        let closed = secs(3_000);
+        let notice = Notice::new(
+            vec![dev("1-2", "Boot stick", 8), dev("1-3", "Keyboard", 3)],
+            closed,
+        );
+        let both = Some(vec!["Boot stick".to_string(), "Keyboard".to_string()]);
+        let none = notice.names(&devices, &block, &Record::parse("none"), secs(4_000));
+        let two = notice.names(&devices, &block, &Record::parse("two"), secs(4_000));
+        let late = notice.names(
+            &devices,
+            &block,
+            &Record::parse("layout"),
+            closed + MEDIUM_WAIT,
+        );
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(none, both);
+        assert_eq!(two, both);
+        assert_eq!(late, both);
     }
 }
