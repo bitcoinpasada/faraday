@@ -5,12 +5,11 @@ mod look;
 mod options;
 
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use faraday_demo_product::Demo;
 use faraday_desktop_adapter::Desktop;
-use faraday_port::{Adapters, Ask, Effect, Event, Exit, Frame, Order, Text, Waker};
+use faraday_port::{Adapters, Ask, Effect, Event, Exit, Frame, Order, Text};
 use faraday_runtime::{Phase, Root, Runtime, Workers};
 use faraday_window::{Window, WindowOptions};
 
@@ -174,9 +173,11 @@ mod tests {
     use super::*;
     use faraday_demo_product::DemoOptions;
     use faraday_fixture_adapters::Fixtures;
+    use faraday_port::Waker;
     use faraday_port::event::{Input, Time, TouchPhase};
     use faraday_port::values::{Display, Orientation, Pace, Point, Preview};
     use std::collections::VecDeque;
+    use std::sync::Arc;
 
     struct NoWake;
 
