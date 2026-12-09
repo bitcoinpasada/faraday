@@ -280,8 +280,14 @@ fn a_page_left_keeps_the_passphrase_until_a_lock_and_a_stale_answer_is_dropped()
     state.running = Some((1, FileId::minted(1)));
     state.stage = Stage::Job;
     let _ = seen(VaultUnlock::notice(&mut state, &Notice::Left, &cx));
-    assert!(state.pending.phrase.is_none(), "the press's copy is dropped");
-    assert!(AtLock::holds(&state.pass).typed, "the passphrase typed is kept");
+    assert!(
+        state.pending.phrase.is_none(),
+        "the press's copy is dropped"
+    );
+    assert!(
+        AtLock::holds(&state.pass).typed,
+        "the passphrase typed is kept"
+    );
     assert!(state.picked().is_some());
     let stretched =
         StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute());

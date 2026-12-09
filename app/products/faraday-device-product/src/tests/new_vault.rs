@@ -283,7 +283,10 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
     let mut run = Run::at_new_vault(width, height, dpi);
     run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.type_into(Which::First, TYPED);
-    assert!(run.shows(TYPED), "the passphrase typed is drawn behind its open eye");
+    assert!(
+        run.shows(TYPED),
+        "the passphrase typed is drawn behind its open eye"
+    );
     let hit = run
         .runtime
         .hits()
@@ -328,7 +331,11 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
     );
     run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.rest();
-    assert!(run.shows(TYPED), "the passphrase is kept: {:?}", run.texts());
+    assert!(
+        run.shows(TYPED),
+        "the passphrase is kept: {:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, keeps the flow off the screen: Vaults opened again resumes it on its passphrase step, the passphrase masked until its eye is opened.

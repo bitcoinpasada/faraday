@@ -897,7 +897,10 @@ fn add_a_key_typed_and_left_is_gone_after_a_lock() {
         "the page shown after leaving draws what was typed"
     );
     run.ink(false);
-    assert!(harness::copies() > 0, "the passphrase is kept while the page is away");
+    assert!(
+        harness::copies() > 0,
+        "the passphrase is kept while the page is away"
+    );
     harness::lock(&mut run);
     harness::nothing_live("a passphrase typed on Add a key and left, after a lock");
 }

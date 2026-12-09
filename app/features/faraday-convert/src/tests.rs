@@ -923,7 +923,10 @@ fn leaving_the_page_hides_and_a_discard_drops_every_converted_form() {
     assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
     let _ = faraday_app_test::left(&mut c, &v.ctx());
     assert!(c.shown().is_none(), "the eye is closed");
-    assert!(c.holds_value() && c.check.is_some(), "kept while the page is left");
+    assert!(
+        c.holds_value() && c.check.is_some(),
+        "kept while the page is left"
+    );
     let _ = faraday_app_test::discarded(&mut c);
     assert!(!c.holds_value());
     assert!(c.check.is_none() && c.at == Step::From);
@@ -1083,7 +1086,11 @@ mod aezeed {
 
         // A page left keeps the aezeed for the flow resumed; the flow ended forgets it.
         let mut c = holding(&v, fp);
-        assert!(seen(faraday_app_test::left(&mut c, &v.ctx())).changes.is_empty());
+        assert!(
+            seen(faraday_app_test::left(&mut c, &v.ctx()))
+                .changes
+                .is_empty()
+        );
         let mut ended = seen(faraday_app_test::discarded(&mut c));
         assert!(forgets(&mut ended));
 

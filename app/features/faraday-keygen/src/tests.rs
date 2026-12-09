@@ -504,7 +504,10 @@ fn cancel_drops_and_leaving_keeps_what_was_entered() {
     assert!(!kg.making().made());
     let mut left = entered(false);
     let _ = faraday_app_test::left(&mut left, &v.ctx());
-    assert!(left.making().made() && StepFlow::begun(&left), "kept while the page is left");
+    assert!(
+        left.making().made() && StepFlow::begun(&left),
+        "kept while the page is left"
+    );
     let _ = faraday_app_test::discarded(&mut left);
     assert!(!left.making().made() && !StepFlow::begun(&left));
     let mut waiting = entered(false);

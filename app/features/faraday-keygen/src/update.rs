@@ -488,10 +488,7 @@ impl StepFlow for KeyGen {
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
             Notice::Left => self.reveal.forget(),
-            Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
     }

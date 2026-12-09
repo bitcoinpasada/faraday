@@ -2214,14 +2214,16 @@ fn open_vanity_afresh(run: &mut Run) {
     let cancel = Press::App(AppPress::Device(faraday_device::Press::Keys(
         KeysPress::Vanity(faraday_present::FlowPress::Cancel),
     )));
-    if !has(run, &vanity_press(P::Dial(0))) && !run.runtime.hits().iter().any(|h| {
-        matches!(
-            &h.press,
-            Press::App(AppPress::Device(faraday_device::Press::Keys(
-                KeysPress::Vanity(faraday_present::FlowPress::Own(P::Key(_)))
-            )))
-        )
-    }) {
+    if !has(run, &vanity_press(P::Dial(0)))
+        && !run.runtime.hits().iter().any(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::Vanity(faraday_present::FlowPress::Own(P::Key(_)))
+                )))
+            )
+        })
+    {
         // On the small panel the flow's Cancel is in the ⋮ menu.
         if !has(run, &cancel) {
             run.touch(&Press::App(AppPress::More));

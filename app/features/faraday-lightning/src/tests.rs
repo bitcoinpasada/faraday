@@ -569,8 +569,14 @@ fn cancelling_drops_the_node_and_the_words_and_leaving_keeps_them_until_a_lock()
                 let _ = <crate::Lightning as Feature>::notice(&mut state, &Notice::Left, cx);
                 AtLock::hide(&mut state);
                 let flow = state.lightning.inner();
-                assert!(!flow.words().is_empty(), "the words are kept across a leave");
-                assert!(!flow.pass().is_empty(), "the passphrase is kept across a leave");
+                assert!(
+                    !flow.words().is_empty(),
+                    "the words are kept across a leave"
+                );
+                assert!(
+                    !flow.pass().is_empty(),
+                    "the passphrase is kept across a leave"
+                );
                 assert!(!flow.shown());
                 assert!(state.holds().typed);
                 AtLock::at_lock(&mut state);

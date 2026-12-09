@@ -516,10 +516,7 @@ impl StepFlow for CoreImport {
                 self.reading.forget();
                 self.adding.forget();
             }
-            Notice::Hide
-            | Notice::Facts(_)
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
     }

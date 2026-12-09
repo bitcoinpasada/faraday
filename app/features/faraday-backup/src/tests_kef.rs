@@ -450,9 +450,15 @@ fn leaving_the_page_keeps_the_passphrase_and_a_seal_until_a_lock_and_skip_wipes_
     let _ = leave(&mut state);
     assert_eq!(state.inner().at(), Step::Item(Item::KefCode(0)));
     assert!(make(&state), "Continue reads Make the code");
-    assert!(!continue_refused(&state, &cx), "the passphrase typed is kept");
+    assert!(
+        !continue_refused(&state, &cx),
+        "the passphrase typed is kept"
+    );
     faraday_kernel::AtLock::at_lock(&mut state);
-    assert!(!faraday_kernel::AtLock::holds(&state).typed, "a lock wipes it");
+    assert!(
+        !faraday_kernel::AtLock::holds(&state).typed,
+        "a lock wipes it"
+    );
 
     // Left while the seal runs: nothing is stopped, and its answer makes the code.
     let mut state = on_the_code(&cx);

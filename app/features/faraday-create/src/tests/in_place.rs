@@ -462,7 +462,10 @@ fn a_page_left_keeps_the_making_in_place_and_a_discard_leaves_it_fresh() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(3)));
     assert!(entered(&f) && AtLock::holds(&f).typed);
     let _ = faraday_app_test::left(&mut f, &tv.ctx());
-    assert!(entered(&f) && AtLock::holds(&f).typed, "kept while the page is left");
+    assert!(
+        entered(&f) && AtLock::holds(&f).typed,
+        "kept while the page is left"
+    );
     let _ = faraday_app_test::discarded(&mut f);
     assert!(
         f.card

@@ -912,10 +912,7 @@ impl MakeWallet {
             // A page left keeps the creation as it was until a lock (A13); the words' ask is
             // dropped, so an answer after the page was left opens nothing.
             Notice::Left => self.reveal.forget(),
-            Notice::Facts(_)
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<MakeWallet>::none()
     }
