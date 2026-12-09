@@ -16,7 +16,7 @@ use faraday_present::Pressed as _;
 
 use faraday_strings::EN;
 
-use crate::{App, AppPress, DeviceApp, Msg, Press};
+use crate::{App, AppPress, DeviceApp, Msg, Page, Press};
 
 /// "bacon" twenty-four times, the first test seed, as a Compact SeedQR: its 256 bits of entropy,
 /// worked out from the BIP-39 word list outside Faraday. No UTF-8.
@@ -109,10 +109,19 @@ fn wallets(p: faraday_wallets::Press) -> Press {
 fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
     let mut state = <App as Feature>::start(&mut Carried::empty(), cx).0;
     let wallet = WalletId::minted(0);
-    for p in [
+    // Wallets by its destination where the navigation draws one, else by Home's place.
+    let open = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::WalletsStart,
+    ))));
+    let to_wallets = if drawn(&state, cx).1.contains(&open) {
+        open
+    } else {
         Press::App(AppPress::Device(faraday_device::Press::Home(
             faraday_home::Press::Place(faraday_home::Place::Wallets),
-        ))),
+        )))
+    };
+    for p in [
+        to_wallets,
         wallets(faraday_wallets::Press::Open(wallet)),
         wallets(faraday_wallets::Press::Act {
             wallet,
