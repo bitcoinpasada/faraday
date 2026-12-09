@@ -66,7 +66,11 @@ impl Feature for Totp {
                 }
             }
             // Each wall second: the time left, and the codes of a period that has turned.
-            Notice::Facts(FactsChanged::Time) => refresh(state, cx),
+            Notice::Facts(FactsChanged::Time) => {
+                if refresh(state, cx) {
+                    return Effects::none().shown();
+                }
+            }
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
@@ -205,10 +209,10 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) {
 /// Costs one HMAC for each entry whose period has turned or that has no code yet. Keeps the
 /// rows' codes up to date: each period of each entry is worked out once, the seconds left
 /// follow the clock, and a row made for a clock that was not known is made again once it is.
-fn refresh(state: &mut State, cx: &Ctx<'_>) {
+fn refresh(state: &mut State, cx: &Ctx<'_>) -> bool {
     if !state.place.up || !state.place.cleared {
         state.held.clear();
-        return;
+        return false;
     }
     let now = cx.view.clock.checked();
     let store = cx.view.vaults.open();
@@ -241,6 +245,8 @@ fn refresh(state: &mut State, cx: &Ctx<'_>) {
         }
     }
     state.held.rows = rows;
+    // The seconds left are shown.
+    true
 }
 
 /// Whether the row's code is still the one to show at `now`; the seconds left are moved on.

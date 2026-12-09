@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
@@ -292,6 +293,9 @@ impl Run {
         for effect in self.runtime.event(Event::Input(input)) {
             self.fixtures.carry(effect);
         }
+        // The screen's next refresh, which draws what the input moved, as the device's loop
+        // ticks after input.
+        self.fixtures.advance(0);
         self.settle();
     }
 
@@ -2359,7 +2363,8 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
             set: now.clock.set,
             last_input_ms: now.clock.last_input_ms,
             prev_key_ms: now.clock.prev_key_ms,
-        },
+        }
+        .into(),
         running: now.running,
         started: now.started,
     };

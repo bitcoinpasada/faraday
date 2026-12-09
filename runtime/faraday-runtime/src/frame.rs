@@ -20,7 +20,7 @@ use faraday_port as port;
 use faraday_port::event::{Input, Key, TouchPhase};
 use faraday_port::values::{Pace, Point};
 
-use crate::facts::{Lent, build_view, show_of};
+use crate::facts::{Lent, build_view, frame_view, show_of};
 use crate::queue::Item;
 use crate::root::{Root, Tops};
 use crate::runtime::{Phase, Runtime};
@@ -1173,7 +1173,14 @@ impl<R: Root> Runtime<R> {
         if self.mode.is_none() {
             return;
         }
-        if self.queue.dispatched == 0 && !self.frame.wanted {
+        if !self.queue.drawn_for() && !self.frame.wanted {
+            return;
+        }
+        // Input that only moved a region (a wheel, a trackpad, a finger's drag, a key that
+        // scrolls) is drawn at the next tick, with whatever else came before it: a burst of input
+        // between two refreshes is one frame, at the last of it. A press, a key a field takes and
+        // anything dispatched draw now (§2.5, MOTION §3.2).
+        if self.queue.input && !self.queue.drawn_for() && self.frame.motion_only {
             return;
         }
         let laid = self.draw(true);
@@ -1374,7 +1381,15 @@ impl<R: Root> Runtime<R> {
                 .map_or(readers as &dyn vaults::Read, |v| v as &dyn vaults::Read),
         };
         let scale = units(&facts.facts.display, settings.scale_pct);
-        let view = build_view(lent, &facts.facts, mode, clock, running, started);
+        let view = frame_view(
+            lent,
+            &facts.facts,
+            mode,
+            clock,
+            running,
+            started,
+            &facts.clock_read,
+        );
         let show = show_of(memo, notes.up(clock.now_ms), notes.refused());
         let mut canvas = frame.canvas_for(&facts.facts.display, settings.scale_pct);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).

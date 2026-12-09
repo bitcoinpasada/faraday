@@ -54,7 +54,14 @@ shell sends `Wheel` for `LineDelta`, `Scroll` for `PixelDelta`,
   that drew nothing returns to the 50 ms idle tick.
 - Input that arrives between deadlines is collected and goes in at the
   deadline, so each frame carries one even step. A tap is not delayed by
-  more than one frame.
+  more than one frame. **On next** the runtime holds the frame that input
+  only moving a region asks for (a wheel, a trackpad, a finger's drag, a
+  key that scrolls) for the next tick, which draws it with whatever came
+  before it; a press, a key a field takes and anything dispatched draw at
+  once (spec 05 §2.5). The window asks for that tick at the screen's next
+  refresh (a redraw on Wayland, a tick within a frame under X11), and the
+  stick sets its tick a grid step on and raises the CPU clock as the input
+  is taken in, before the frame it causes.
 - **The wait is the display adapter's** (next, spec 02 §1). The loop
   never sleeps a fixed time: the window's pump waits until input, a
   wake from a worker, the compositor's frame callback or the next tick,

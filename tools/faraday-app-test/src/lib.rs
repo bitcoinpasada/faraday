@@ -976,7 +976,8 @@ impl TestView {
                     set: self.clock.set,
                     last_input_ms: self.clock.last_input_ms,
                     prev_key_ms: self.clock.prev_key_ms,
-                },
+                }
+                .into(),
                 running: &self.running,
                 started: self.started,
             },
@@ -1153,6 +1154,8 @@ pub enum Kind {
     DropNotes,
     /// An order to the view.
     View,
+    /// What the state shows changed at a wall second.
+    Shown,
 }
 
 /// What an update returned, by kind, in order.
@@ -1257,6 +1260,7 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
                 seen.order.push(Kind::View);
                 seen.views.push(v);
             }
+            Fx::Shown => seen.order.push(Kind::Shown),
         }
     }
     seen

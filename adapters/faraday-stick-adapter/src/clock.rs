@@ -42,11 +42,16 @@ impl Boost {
     /// the groups that run schedutil. `timed` keeps how long each write
     /// takes, for `--timings` (`take_writes`).
     pub fn new(timed: bool) -> Boost {
+        Boost::at(std::path::Path::new(CPUFREQ), timed)
+    }
+
+    /// As [`Boost::new`], over the CPU groups listed in `cpufreq`.
+    pub fn at(cpufreq: &std::path::Path, timed: bool) -> Boost {
         let read = |p: &PathBuf, name: &str| {
             std::fs::read_to_string(p.join(name)).map(|s| s.trim().to_owned())
         };
         let mut policies = Vec::new();
-        for entry in std::fs::read_dir(CPUFREQ).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(cpufreq).into_iter().flatten().flatten() {
             let dir = entry.path();
             let is_policy = dir
                 .file_name()

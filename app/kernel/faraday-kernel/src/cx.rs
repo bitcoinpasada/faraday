@@ -1,7 +1,7 @@
 //! `Ctx`, `View`, the facts, `Show`, the memo and `Derived` (03 §5; 04 §3, §6, §13).
 
 use core::any::{Any, TypeId};
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::hash::Hash;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -35,8 +35,9 @@ pub struct View<'a> {
     pub facts: &'a Facts,
     /// Fixed for one build of the scope (§11).
     pub mode: Mode,
-    /// The adapter's time and the person's offset.
-    pub clock: Clock,
+    /// The adapter's time and the person's offset. Read through the view a frame is drawn with,
+    /// it says that frame shows the time (05 §2.5).
+    pub clock: ClockLent<'a>,
     /// Jobs on the pool now, for busy lines.
     pub running: &'a [Running],
     /// How this build of the scope began (05 §7.5).
@@ -195,6 +196,55 @@ pub enum FactsChanged {
     Downloads,
     /// The system facts changed.
     System,
+}
+
+/// The clock as a view lends it. The view a frame is drawn with notes each read, so the runtime
+/// draws at a new wall second only a screen that shows the time: a clock, a countdown, an
+/// elapsed time (05 §2.5). Every other view's reads are not noted.
+pub struct ClockLent<'a> {
+    clock: Clock,
+    read: Option<&'a Cell<bool>>,
+}
+
+impl<'a> ClockLent<'a> {
+    /// The clock, its reads not noted.
+    pub fn new(clock: Clock) -> Self {
+        ClockLent { clock, read: None }
+    }
+
+    /// The runtime's only: the clock of a frame's view, each read noted in `read`.
+    pub fn noted(clock: Clock, read: &'a Cell<bool>) -> Self {
+        ClockLent {
+            clock,
+            read: Some(read),
+        }
+    }
+}
+
+impl From<Clock> for ClockLent<'_> {
+    fn from(clock: Clock) -> Self {
+        ClockLent::new(clock)
+    }
+}
+
+impl core::ops::Deref for ClockLent<'_> {
+    type Target = Clock;
+
+    fn deref(&self) -> &Clock {
+        if let Some(read) = self.read {
+            read.set(true);
+        }
+        &self.clock
+    }
+}
+
+impl core::ops::DerefMut for ClockLent<'_> {
+    fn deref_mut(&mut self) -> &mut Clock {
+        if let Some(read) = self.read {
+            read.set(true);
+        }
+        &mut self.clock
+    }
 }
 
 /// The clock as the runtime reads it.

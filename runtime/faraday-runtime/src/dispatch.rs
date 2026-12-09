@@ -131,7 +131,11 @@ impl<R: Root> Runtime<R> {
                 Fx::Job(job) => self.job(from, job, wrap),
                 Fx::Stop(kind) => self.pool.stop(from, kind),
                 Fx::Then(message) => self.queue.push(Item::Msg(wrap(message))),
-                Fx::Out(top) => self.top(from, top),
+                Fx::Out(top) => {
+                    self.queue.reached += 1;
+                    self.top(from, top);
+                }
+                Fx::Shown => self.queue.reached += 1,
                 Fx::Note(note) => {
                     if self.notes.queue(note, self.clock.now_ms) {
                         self.frame.want();
@@ -157,6 +161,7 @@ impl<R: Root> Runtime<R> {
                     }
                 }
                 Fx::View(order) => {
+                    self.queue.reached += 1;
                     let focus = matches!(order, faraday_kernel::ViewOrder::Focus(_));
                     self.frame.orders.push(order);
                     if focus {

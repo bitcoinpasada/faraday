@@ -330,7 +330,7 @@ Handling one event:
 4. The orders and asks collected in steps 2 and 3 are returned to the root, in the order made.
 5. The clean marker is worked out (§4.3); at `Start`, and when it changed, `Order::Clean` is
    appended.
-6. A frame is drawn if anything was dispatched (§2.5).
+6. A frame is drawn if anything was dispatched but a quiet notice of the time (§2.5).
 
 - **Rule R7.** An event and every message it causes (a `Then`, a routed `Out`, a change and its
   `Done`, a notice) are handled before the next event, first in first out, so each message is
@@ -350,7 +350,7 @@ Handling one event:
 |---|---|
 | `Start` | the model (§7.5); once per process, in `Starting`; a later one is dropped and noted (P17) |
 | `Display`, `Sticks(SticksFact::*)`, `Host(HostFact::Downloads)`, `Camera(CameraFact::Listed)`, `System(SystemFact)` but `WriteProgress` | the field of `Facts` replaced (`Facts::system` for the Starter's system facts), then `Notice::Facts` (`Downloads`, `System` for those two) to every top state |
-| `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
+| `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second, which asks for a frame only when its handler returns an effect that reaches the screen (a `Then`, an `Out`, a note, a view order, `Fx::Shown`), when the last frame read the clock, or when a job runs; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
 | `Input::Touch` | the press of the last frame's hit target under it (R9), through `Root::press` |
 | `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion: the motion store moved against the last frame's `regions` (04 §8.1); no message |
@@ -403,8 +403,14 @@ children (A21).
 
 ### 2.5 Frames
 
-After an event that dispatched anything, at each tick while the last frame said `Pace::Moving`,
-and when the note on show changes, the runtime draws one frame, in this order (04 §1):
+After an event that dispatched anything but a quiet notice of the time, at each tick while the
+last frame said `Pace::Moving`, and when the note on show changes, the runtime draws one frame, in
+this order (04 §1). A notice of a new wall second is quiet when its handler returned nothing that
+reaches the screen: a screen at rest draws no frame however long it rests. A new second draws
+when the last frame read the clock (the frame's `View::clock` notes each read, `ClockLent`), so a
+clock, a countdown and an elapsed time move on, when a job runs, and when a handler that changed
+what it shows with no other effect says so with `Fx::Shown`. Reason: every second's notice drew a
+whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
 
 1. It builds `View` (§4.1) and `Show` (04 §3) with the memo, the note up and the refusal kept.
 2. It builds a `Ui` over the canvas with the last frame's pointer state, the motion store and the

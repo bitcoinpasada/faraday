@@ -190,8 +190,9 @@ impl Feature for CodexShares {
             // The dice tumble and land as time goes on.
             Notice::Facts(FactsChanged::Time) => {
                 let now = cx.view.clock.now_ms;
-                let _ = state.make_mut().five_tick(cx.compute, now, reduced(cx));
-                return ask_five(state);
+                let landed = state.make_mut().five_tick(cx.compute, now, reduced(cx));
+                let fx = ask_five(state);
+                return if landed { fx.shown() } else { fx };
             }
             Notice::Facts(
                 FactsChanged::Sticks

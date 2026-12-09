@@ -198,9 +198,15 @@ impl Fixtures {
 
     /// Moves the scripted clock on by `ms`; the next `poll` gives the `Time` event.
     pub fn advance(&mut self, ms: u64) {
-        self.now_ms += ms;
-        self.unix_secs += ms / 1000;
+        self.pass(ms);
         self.events.push_back(Event::Time(self.time()));
+    }
+
+    /// The clock moved on by `ms`: the wall clock turns a second each time the ticks pass a
+    /// whole second, as a real clock does, whatever the steps.
+    fn pass(&mut self, ms: u64) {
+        self.unix_secs += (self.now_ms + ms) / 1000 - self.now_ms / 1000;
+        self.now_ms += ms;
     }
 
     /// What a journey asserts: every file written, by stick, name and hash.
@@ -375,8 +381,7 @@ impl Fixtures {
                     return self.events.pop_front();
                 }
                 Scripted::Wait(ms) => {
-                    self.now_ms += ms;
-                    self.unix_secs += ms / 1000;
+                    self.pass(ms);
                     return Some(Event::Time(self.time()));
                 }
                 Scripted::Usb(devices) => {
