@@ -994,7 +994,10 @@ takes owned text, so a secret cannot be made plain or owned. Turned down: a fram
   its text marked secret, wiped like the rest, and the screens check reads both (§11.1). Held by
   the private variants (`plain` takes only a `Text` or a `&'static str`, so a borrowed secret
   cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text turned into a
-  `Text` (a check listed in 08 §8.1).
+  `Text` (a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
+  share boxes and worksheet, the modules of a QR copied by hand) is drawn inside `Ui::marking`,
+  which sets the same flag and marks the same ink; the organism holds it (a test of each), so a
+  frame that shows it is never kept.
 - `hide` stays immediate (03 A29): a step changed or left hides at once, and the next frame is
   drawn without the secret.
 
