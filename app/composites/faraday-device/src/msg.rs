@@ -21,6 +21,9 @@ pub enum Msg {
     Guide(faraday_guide_sheet::Msg),
     /// Home's Guide row: opens the guide at Home's page, or First start with nothing loaded.
     GuideHome,
+    /// A page's own Guide button (New key's strip's info button): opens the guide at this
+    /// section key in the window as it stands, or puts it away where it stands beside the page.
+    GuideAt(&'static str),
     /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
     /// A message for the wallets area.

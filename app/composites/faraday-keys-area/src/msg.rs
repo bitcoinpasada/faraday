@@ -108,6 +108,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Opens a page.
     Open(Page),
+    /// Opens the guide at a section key (New key's strip's info button).
+    Guide(&'static str),
     /// Leaves the area with the given ending.
     Leave(Ending),
     /// Asks for a scan for the given purpose.
