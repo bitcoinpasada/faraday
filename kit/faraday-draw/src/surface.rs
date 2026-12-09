@@ -198,16 +198,31 @@ impl ShadowOf {
     }
 }
 
+/// Room a shadow is worked out in, kept from one shadow to the next so a
+/// shadow allocates nothing once it has grown.
+#[derive(Default)]
+pub(crate) struct ShadowRoom {
+    /// How dark the shadow is at each quarter pixel from the edge.
+    fall: Vec<u32>,
+    /// For each column of the area: its distance outside the straight
+    /// part of the shape, and how dark a row level with that part is
+    /// there.
+    cols: Vec<(f32, u32)>,
+}
+
 /// Costs a pass over the pixels the shadow reaches. Paints the shadow
 /// `of` in `color` at its darkest inside `clip`
-/// (`Canvas::shadow`). `fall` is room for the table of how dark it is at
-/// each quarter pixel from the edge.
+/// (`Canvas::shadow`), worked out in `room`.
+///
+/// What depends on the column alone is worked out once per shadow and
+/// what depends on the row alone once per row, so only a corner's pixel
+/// takes a square root: the same values the pixel's own sums give.
 pub(crate) fn shadow(
     s: &mut Surface<'_>,
     clip: Rect,
     of: ShadowOf,
     color: Color,
-    fall: &mut Vec<u32>,
+    room: &mut ShadowRoom,
 ) {
     let ShadowOf {
         rect, radius, blur, ..
@@ -240,19 +255,25 @@ pub(crate) fn shadow(
         .min(shape.w as f32 / 2.0)
         .min(shape.h as f32 / 2.0);
     let (hw, hh) = (shape.w as f32 / 2.0 - sr, shape.h as f32 / 2.0 - sr);
-    let (cr, cg, cb, ca) = (
-        u32::from(color.r),
-        u32::from(color.g),
-        u32::from(color.b),
-        u32::from(color.a),
-    );
+    let (cr, cg, cb) = (u32::from(color.r), u32::from(color.g), u32::from(color.b));
+    let ca = u32::from(color.a);
     // How dark the shadow is at each quarter pixel from the edge:
     // smooth from full there to nothing at `blur`.
     let steps_per_px = 4.0;
+    let ShadowRoom { fall, cols } = room;
     fall.clear();
     fall.extend((0..=(fall_len * steps_per_px) as usize + 1).map(|i| {
         let t = (i as f32 / steps_per_px / fall_len).min(1.0);
         (ca as f32 * (1.0 - t) * (1.0 - t) * (1.0 + 2.0 * t)) as u32
+    }));
+    let fall: &[u32] = fall;
+    let dark = |d: f32| fall[((d.max(0.0) * steps_per_px) as usize).min(fall.len() - 1)];
+    // Distance outside the rounded rectangle: along a side it is one
+    // coordinate's, round a corner both.
+    cols.clear();
+    cols.extend((area.x..area.right()).map(|px| {
+        let qx = ((px as f32 + 0.5 - cx).abs() - hw).max(0.0);
+        (qx, dark(qx - sr))
     }));
     for py in area.y..area.bottom() {
         // The rows the covered middle spans are only walked at their
@@ -265,21 +286,18 @@ pub(crate) fn shadow(
         } else {
             (area.right(), area.right())
         };
+        let qy = ((py as f32 + 0.5 - cy).abs() - hh).max(0.0);
+        let level = dark(qy - sr);
         let data = s.row_mut(py);
         for px in (area.x..from).chain(to..area.right()) {
-            // Distance outside the rounded rectangle: along a side
-            // it is one coordinate's, round a corner both.
-            let qx = ((px as f32 + 0.5 - cx).abs() - hw).max(0.0);
-            let qy = ((py as f32 + 0.5 - cy).abs() - hh).max(0.0);
-            let d = if qx == 0.0 {
-                qy
+            let (qx, side) = cols[(px - area.x) as usize];
+            let a = if qx == 0.0 {
+                level
             } else if qy == 0.0 {
-                qx
+                side
             } else {
-                super::sqrt(qx * qx + qy * qy)
-            } - sr;
-            let step = ((d.max(0.0) * steps_per_px) as usize).min(fall.len() - 1);
-            let a = fall[step];
+                dark(super::sqrt(qx * qx + qy * qy) - sr)
+            };
             if a == 0 {
                 continue;
             }
@@ -340,6 +358,10 @@ pub(crate) fn luma(
 
 /// One glyph's coverage blended in `color` inside `clip`, its box at
 /// (`x`, `y`) and `w` by `h`.
+///
+/// A row is taken as one slice of coverage and one of pixels, and a
+/// fully covered pixel of an opaque colour is written as the colour: the
+/// bytes the blend gives it.
 pub(crate) fn blit_glyph(
     s: &mut Surface<'_>,
     clip: Rect,
@@ -363,24 +385,43 @@ pub(crate) fn blit_glyph(
         u32::from(color.b),
         u32::from(color.a),
     );
+    let solid = [color.r, color.g, color.b, 255];
+    let blend = |d: &mut [u8], cov: u8| {
+        if cov == 0 {
+            return;
+        }
+        if cov == 255 && ca == 255 {
+            d.copy_from_slice(&solid);
+            return;
+        }
+        // Source alpha after coverage, in 0..=255.
+        let a = div255(ca * u32::from(cov));
+        let inv = 255 - a;
+        d[0] = (div255(cr * a) + div255(u32::from(d[0]) * inv)) as u8;
+        d[1] = (div255(cg * a) + div255(u32::from(d[1]) * inv)) as u8;
+        d[2] = (div255(cb * a) + div255(u32::from(d[2]) * inv)) as u8;
+        d[3] = (a + div255(u32::from(d[3]) * inv)) as u8;
+    };
+    let (from, to) = ((clip.x - x) as usize, (clip.right() - x) as usize);
+    let cols = clip.x as usize * 4..clip.right() as usize * 4;
     for py in clip.y..clip.bottom() {
         let row = (py - y) as usize;
         let row = if flip { h - 1 - row } else { row };
-        let line = s.row_mut(py);
-        for px in clip.x..clip.right() {
-            let cov = u32::from(bitmap.get(row * w + (px - x) as usize));
-            if cov == 0 {
-                continue;
+        let at = row * w;
+        let line = &mut s.row_mut(py)[cols.clone()];
+        match bitmap.samples(at + from..at + to) {
+            Some(cov) => {
+                for (d, &c) in line.chunks_exact_mut(4).zip(cov) {
+                    blend(d, c);
+                }
             }
-            // Source alpha after coverage, in 0..=255.
-            let a = div255(ca * cov);
-            let inv = 255 - a;
-            let i = px as usize * 4;
-            let d = &mut line[i..i + 4];
-            d[0] = (div255(cr * a) + div255(u32::from(d[0]) * inv)) as u8;
-            d[1] = (div255(cg * a) + div255(u32::from(d[1]) * inv)) as u8;
-            d[2] = (div255(cb * a) + div255(u32::from(d[2]) * inv)) as u8;
-            d[3] = (a + div255(u32::from(d[3]) * inv)) as u8;
+            // A bitmap shorter than its box: the samples past its end
+            // cover nothing.
+            None => {
+                for (i, d) in line.chunks_exact_mut(4).enumerate() {
+                    blend(d, bitmap.get(at + from + i));
+                }
+            }
         }
     }
 }
@@ -453,5 +494,285 @@ pub(crate) fn path(
             s.row_mut(y)[r].copy_from_slice(&saved[at..at + n]);
             at += n;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use tiny_skia::PixmapMut;
+
+    use super::{ShadowOf, ShadowRoom, Surface, blit_glyph, div255, shadow};
+    use crate::Color;
+    use crate::fonts::Coverage;
+    use crate::geom::Rect;
+
+    const W: u32 = 120;
+    const H: u32 = 100;
+
+    /// A canvas of pixels that differ from their neighbours, so a blend
+    /// that reads the wrong pixel shows.
+    fn ground() -> Vec<u8> {
+        (0..W * H * 4).map(|i| (i * 37 % 251) as u8).collect()
+    }
+
+    /// The shadow as it was worked out before: every pixel's distance from
+    /// its own sums, a root at every corner pixel. What the kept columns
+    /// and rows must give, byte for byte.
+    fn shadow_before(s: &mut Surface<'_>, clip: Rect, of: ShadowOf, color: Color) {
+        let ShadowOf {
+            rect, radius, blur, ..
+        } = of;
+        let (shape, area, grow) = of.reach();
+        let area = area.intersect(&clip).intersect(&s.rect());
+        if area.is_empty() {
+            return;
+        }
+        let fall_len = blur * 1.2;
+        let r = radius
+            .max(0.0)
+            .min(rect.w as f32 / 2.0)
+            .min(rect.h as f32 / 2.0);
+        let inset = r as i32 + 1;
+        let covered = Rect::new(
+            rect.x + inset,
+            rect.y + inset,
+            rect.w - 2 * inset,
+            rect.h - 2 * inset,
+        );
+        let (cx, cy) = (
+            shape.x as f32 + shape.w as f32 / 2.0,
+            shape.y as f32 + shape.h as f32 / 2.0,
+        );
+        let sr = (r + grow)
+            .max(0.0)
+            .min(shape.w as f32 / 2.0)
+            .min(shape.h as f32 / 2.0);
+        let (hw, hh) = (shape.w as f32 / 2.0 - sr, shape.h as f32 / 2.0 - sr);
+        let (cr, cg, cb, ca) = (
+            u32::from(color.r),
+            u32::from(color.g),
+            u32::from(color.b),
+            u32::from(color.a),
+        );
+        let steps_per_px = 4.0;
+        let fall: Vec<u32> = (0..=(fall_len * steps_per_px) as usize + 1)
+            .map(|i| {
+                let t = (i as f32 / steps_per_px / fall_len).min(1.0);
+                (ca as f32 * (1.0 - t) * (1.0 - t) * (1.0 + 2.0 * t)) as u32
+            })
+            .collect();
+        for py in area.y..area.bottom() {
+            let (from, to) = if py >= covered.y && py < covered.bottom() && !covered.is_empty() {
+                (
+                    covered.x.clamp(area.x, area.right()),
+                    covered.right().clamp(area.x, area.right()),
+                )
+            } else {
+                (area.right(), area.right())
+            };
+            let data = s.row_mut(py);
+            for px in (area.x..from).chain(to..area.right()) {
+                let qx = ((px as f32 + 0.5 - cx).abs() - hw).max(0.0);
+                let qy = ((py as f32 + 0.5 - cy).abs() - hh).max(0.0);
+                let d = if qx == 0.0 {
+                    qy
+                } else if qy == 0.0 {
+                    qx
+                } else {
+                    super::super::sqrt(qx * qx + qy * qy)
+                } - sr;
+                let step = ((d.max(0.0) * steps_per_px) as usize).min(fall.len() - 1);
+                let a = fall[step];
+                if a == 0 {
+                    continue;
+                }
+                let inv = 255 - a;
+                let i = px as usize * 4;
+                let p = &mut data[i..i + 4];
+                p[0] = (div255(cr * a) + div255(u32::from(p[0]) * inv)) as u8;
+                p[1] = (div255(cg * a) + div255(u32::from(p[1]) * inv)) as u8;
+                p[2] = (div255(cb * a) + div255(u32::from(p[2]) * inv)) as u8;
+                p[3] = (a + div255(u32::from(p[3]) * inv)) as u8;
+            }
+        }
+    }
+
+    /// The glyph blit as it was before: a pixel at a time, every covered
+    /// pixel blended.
+    fn blit_before(
+        s: &mut Surface<'_>,
+        clip: Rect,
+        (x, y, w, h): (i32, i32, usize, usize),
+        bitmap: Coverage<'_>,
+        color: Color,
+        flip: bool,
+    ) {
+        if w == 0 || h == 0 || color.a == 0 {
+            return;
+        }
+        let clip = clip
+            .intersect(&Rect::new(x, y, w as i32, h as i32))
+            .intersect(&s.rect());
+        let (cr, cg, cb, ca) = (
+            u32::from(color.r),
+            u32::from(color.g),
+            u32::from(color.b),
+            u32::from(color.a),
+        );
+        for py in clip.y..clip.bottom() {
+            let row = (py - y) as usize;
+            let row = if flip { h - 1 - row } else { row };
+            let line = s.row_mut(py);
+            for px in clip.x..clip.right() {
+                let cov = u32::from(bitmap.get(row * w + (px - x) as usize));
+                if cov == 0 {
+                    continue;
+                }
+                let a = div255(ca * cov);
+                let inv = 255 - a;
+                let i = px as usize * 4;
+                let d = &mut line[i..i + 4];
+                d[0] = (div255(cr * a) + div255(u32::from(d[0]) * inv)) as u8;
+                d[1] = (div255(cg * a) + div255(u32::from(d[1]) * inv)) as u8;
+                d[2] = (div255(cb * a) + div255(u32::from(d[2]) * inv)) as u8;
+                d[3] = (a + div255(u32::from(d[3]) * inv)) as u8;
+            }
+        }
+    }
+
+    /// Paints with `f` on the whole ground and on a band of its rows that
+    /// starts at row 37, and gives both back.
+    fn painted(f: &mut dyn FnMut(&mut Surface<'_>)) -> (Vec<u8>, Vec<u8>) {
+        let mut whole = ground();
+        f(&mut Surface::new(
+            PixmapMut::from_bytes(&mut whole, W, H).expect("rows"),
+            0,
+        ));
+        let stride = W as usize * 4;
+        let mut band = ground()[37 * stride..71 * stride].to_vec();
+        f(&mut Surface::new(
+            PixmapMut::from_bytes(&mut band, W, 34).expect("rows"),
+            37,
+        ));
+        (whole, band)
+    }
+
+    /// Invariant: A shadow worked out from kept columns and rows has the pixels of one worked out pixel by pixel.
+    /// Regression: The shadow's columns or rows kept once give a pixel another darkness than its own distance gives.
+    /// Owner: kit
+    #[test]
+    fn a_shadow_from_kept_columns_and_rows_is_the_shadow_worked_out_per_pixel() {
+        let clips = [
+            Rect::new(0, 0, W as i32, H as i32),
+            Rect::new(17, 23, 61, 40),
+            Rect::new(-5, 50, 200, 9),
+        ];
+        let rects = [
+            Rect::new(20, 15, 70, 50),
+            Rect::new(40, 40, 3, 5),
+            Rect::new(-10, 80, 60, 40),
+            Rect::new(30, 30, 33, 21),
+        ];
+        let colors = [Color::BLACK.with_alpha(80), Color::rgb(30, 90, 200)];
+        let mut room = ShadowRoom::default();
+        let mut checked = 0;
+        for clip in clips {
+            for rect in rects {
+                for radius in [0.0, 4.0, 12.5, 100.0] {
+                    for (blur, spread) in [(0.5, 0.0), (3.0, -4.0), (8.7, 2.5), (6.0, 1.0)] {
+                        for dy in [-3, 0, 5] {
+                            for color in colors {
+                                let of = ShadowOf {
+                                    rect,
+                                    radius,
+                                    blur,
+                                    spread,
+                                    dy,
+                                };
+                                let was = painted(&mut |s| shadow_before(s, clip, of, color));
+                                let now = painted(&mut |s| shadow(s, clip, of, color, &mut room));
+                                assert!(
+                                    was == now,
+                                    "{rect:?} radius {radius} blur {blur} spread {spread} dy {dy} clip {clip:?}"
+                                );
+                                checked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 1000);
+        // The shadows painted something, so the sameness is not that of
+        // two untouched grounds.
+        let of = ShadowOf {
+            rect: rects[0],
+            radius: 4.0,
+            blur: 6.0,
+            spread: 1.0,
+            dy: 2,
+        };
+        let (whole, _) = painted(&mut |s| shadow(s, clips[0], of, colors[1], &mut room));
+        assert!(whole != ground());
+    }
+
+    /// Invariant: A glyph blitted a row at a time, its fully covered opaque pixels written as the colour, has the pixels of one blended a pixel at a time.
+    /// Regression: The row-at-a-time blit or the written colour moves a glyph's pixel, or reads past a bitmap shorter than its box.
+    /// Owner: kit
+    #[test]
+    fn a_glyph_blitted_a_row_at_a_time_is_the_glyph_blended_per_pixel() {
+        let (w, h) = (13usize, 11usize);
+        // Edges of coverage, nothing and whole, as a glyph has.
+        let full: Vec<u8> = (0..w * h)
+            .map(|i| match i % 7 {
+                0..=1 => 0,
+                2..=4 => 255,
+                k => (k * 61 + i) as u8,
+            })
+            .collect();
+        let short = full[..w * h - 20].to_vec();
+        let colors = [
+            Color::rgb(20, 20, 20),
+            Color::rgb(200, 40, 90).with_alpha(255),
+            Color::rgb(200, 40, 90).with_alpha(140),
+            Color::WHITE,
+        ];
+        let clips = [Rect::new(0, 0, W as i32, H as i32), Rect::new(10, 38, 8, 6)];
+        let mut checked = 0;
+        for bitmap in [&full, &short] {
+            for at in [(5, 5), (-4, 30), (110, 64), (12, 36), (40, 95)] {
+                for clip in clips {
+                    for color in colors {
+                        for flip in [false, true] {
+                            let dims = (at.0, at.1, w, h);
+                            let cov = Coverage::of(bitmap);
+                            let was =
+                                painted(&mut |s| blit_before(s, clip, dims, cov, color, flip));
+                            let now = painted(&mut |s| blit_glyph(s, clip, dims, cov, color, flip));
+                            assert!(
+                                was == now,
+                                "at {at:?} clip {clip:?} {color:?} flip {flip} short {}",
+                                bitmap.len() < w * h
+                            );
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked == 160);
+        let (whole, _) = painted(&mut |s| {
+            blit_glyph(
+                s,
+                clips[0],
+                (5, 5, w, h),
+                Coverage::of(&full),
+                colors[0],
+                false,
+            );
+        });
+        assert!(whole != ground());
     }
 }

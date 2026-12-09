@@ -354,7 +354,9 @@ next:* the scanner in the pane; Check an address's Scan opens the scanner sheet.
 On these the step answers `Width::Full`: Your choices' pane is hidden and the step takes the whole
 room beside the navigation; the bar's Your choices button stands, as on a narrow window, and opens
 the sheet. The card's head keeps its place. Leaving the step brings the pane back with the fade.
-The backup board's list stays in its own supporting pane at the right of the step; Your choices
+The backup board's list stays in its own supporting pane at the right of the step (the template
+gives the step's content the pane's width, `pane_beside_work`, and the board's list stands in it on
+the wide layout; where none is given it stands under the places); Your choices
 opens as a sheet there. A flow with a full-width step keeps its card at the navigation's edge on
 every step, so its card does not move when the step comes and goes (§6). Every other dice worksheet
 (a seed's rolls in Make a new key, Make a new vault's passphrase dice, the dice entry's foot panel)

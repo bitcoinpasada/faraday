@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
-    RevealForm, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel, RevealForm,
+    RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -165,7 +165,7 @@ impl Present for VaultContents {
         // The list's search is open while typing goes to it or it holds words.
         let open = p.item.is_none()
             && kinds::searchable(p.category)
-            && (p.typing || !p.query.as_str().is_empty());
+            && (p.typing || !p.query_text().is_empty());
         Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }
@@ -285,20 +285,19 @@ fn list<'s>(
         )]));
     }
     if kinds::searchable(p.category) {
-        blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            edit: None,
-            label: Some(Shown::plain(match p.category {
+        blocks.push(Block::Field(faraday_present::text_field_model(
+            &p.query.read(0),
+            Some(Shown::plain(match p.category {
                 1 => s.vault_search_wallets,
                 2 => s.vault_search_entries,
                 _ => s.vault_search_gpg_keys,
             })),
-            text: Shown::plain(&p.query),
-            focused: p.typing,
-            error: None,
-            offered: gate(state, view, Press::Search),
-        }));
-        if !p.query.is_empty() {
+            p.typing,
+            gate(state, view, Press::Search),
+            Press::SearchAt,
+            faraday_organisms::KeyFn::new(Press::SearchKey),
+        )));
+        if !p.query_text().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 state,
                 view,
@@ -308,7 +307,7 @@ fn list<'s>(
             )]));
         }
     }
-    let found = kinds::items(store, id, p.category, p.query.as_str());
+    let found = kinds::items(store, id, p.category, p.query_text());
     let rows = found
         .into_iter()
         .filter_map(|i| {
@@ -320,7 +319,7 @@ fn list<'s>(
     blocks.push(Block::List {
         rows,
         empty: EmptyModel {
-            line: Shown::plain(if p.query.is_empty() {
+            line: Shown::plain(if p.query_text().is_empty() {
                 s.vault_empty_line
             } else {
                 s.vault_search_none

@@ -136,6 +136,9 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
+    /// A backup copy's Scan my copy: a SeedQR, a CompactSeedQR or the seed's words, compared by
+    /// the asker and never loaded or filed; a code that is no UTF-8 goes up as its bytes whole.
+    CheckCopy,
 }
 
 /// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code
@@ -337,6 +340,8 @@ pub enum SampleAsk {
     Codex32,
     /// The loaded sample wallet's spend, read as a scanned PSBT.
     Spend,
+    /// The sample signed message, put in the Inbox for Check a signed message.
+    Message,
     /// The open tool's sample text, typed into its field.
     ToolText(Tool),
 }

@@ -39,7 +39,7 @@ pub(crate) fn no_such_file() -> Text {
 /// The name the popup makes, `Ok(None)` for the name the file has already (nothing to do and no
 /// line), else why not.
 pub(crate) fn check(r: &Renaming, outbox: &[FileView]) -> Result<Option<Text>, Why> {
-    let to = names::checked(r.stem.as_str(), r.ext.as_str()).map_err(Why::Name)?;
+    let to = names::checked(r.stem.secret().as_str(), r.ext.as_str()).map_err(Why::Name)?;
     let Some(file) = outbox.iter().find(|f| f.id == r.file) else {
         return Ok(None);
     };

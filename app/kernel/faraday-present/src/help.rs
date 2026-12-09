@@ -228,6 +228,36 @@ pub fn pass_field_model<'s, A: Pressed>(
     }
 }
 
+/// A plain typed field (a name, a code, a note) as the kit's field, from the text-field part's
+/// read view: the characters in view (borrowed from the part, never copied into a `Text`), the
+/// caret and the selection the part keeps, and the page's key route with a press, a double press
+/// or a drag on the field placing the caret through `to` (04 §12.6.7). The page declares the
+/// label, whether the typing goes to it, its focusing press and its key route; the field itself is
+/// built here, so no page fills it wrong. A field with an error line sets `error` on the result.
+pub fn text_field_model<'s, A: Pressed>(
+    v: &faraday_text_field::Read<'s>,
+    label: Option<Shown<'s>>,
+    focused: bool,
+    offered: Offered<A>,
+    to: impl Fn(faraday_text_field::Press) -> A + Send + Sync + 'static,
+    keys: faraday_organisms::KeyFn<A>,
+) -> faraday_organisms::FieldModel<'s, A> {
+    let e = v.window_edit();
+    faraday_organisms::FieldModel {
+        keys: keys.placed(move |p| to(faraday_text_field::Press::placed(p.to, p.double, p.drag))),
+        edit: Some(faraday_organisms::FieldEdit {
+            first: v.first(),
+            caret: e.caret,
+            anchor: e.anchor,
+        }),
+        label,
+        text: Shown::secret(v.window()),
+        focused,
+        error: None,
+        offered,
+    }
+}
+
 /// What [`ways_model`] draws: one opener's ways, and how they are pressed and shown.
 pub struct Ways<A> {
     /// The opener.

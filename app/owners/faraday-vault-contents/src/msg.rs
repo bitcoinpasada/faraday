@@ -205,6 +205,11 @@ pub enum Press {
     SeedQr,
     /// The search box, to type in it.
     Search,
+    /// A press on the search box's words: the caret goes where it landed (the text-field part's
+    /// own press).
+    SearchAt(faraday_text_field::Press),
+    /// A key typed in the search box.
+    SearchKey(faraday_port::event::Typed),
     /// The search box emptied.
     SearchClear,
     /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
@@ -254,6 +259,11 @@ pub enum Press {
     Rename,
     /// The box of the form's `n`th field: typing goes to it.
     FormFocus(usize),
+    /// A press on the words of the form's `n`th plain field: typing goes to it and the caret goes
+    /// where it landed (the text-field part's own press).
+    FormName(usize, faraday_text_field::Press),
+    /// A key typed in the form.
+    FormKey(faraday_port::event::Typed),
     /// The eye of the form's secret fields.
     FormEye,
     /// The form's Save: keeps the entry being edited.

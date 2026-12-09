@@ -160,4 +160,11 @@ pub enum Press {
     RevocationCancel,
     /// A key typed in the revocation's description, by the field's own route.
     Key(Typed),
+    /// The paperkey line's box: the field's own press, which keeps typing on it.
+    Line,
+    /// A key typed in the paperkey line, by the field's own route.
+    LineKey(Typed),
+    /// A press on the paperkey line's words: the caret goes where it landed (the text-field
+    /// part's own press).
+    LineAt(faraday_text_field::Press),
 }

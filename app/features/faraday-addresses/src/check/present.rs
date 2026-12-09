@@ -224,7 +224,7 @@ impl Check {
                     _ => self.look(),
                 };
                 if let Some(look) = look {
-                    blocks.extend(answer_blocks(card(s, look, view.session.wallets()), s));
+                    blocks.extend(answer_blocks(card(s, look, view), s));
                 }
             }
         }

@@ -85,8 +85,14 @@ pub(crate) struct Marks {
     pub(crate) shown: bool,
     /// One envelope per place is ready.
     pub(crate) envelopes: bool,
-    /// The seeds whose copy by hand was checked.
-    pub(crate) copied: Vec<usize>,
+    /// The seeds whose words were typed back and matched.
+    pub(crate) typed: Vec<usize>,
+    /// The seeds whose drawn SeedQR was scanned and matched.
+    pub(crate) scanned: Vec<usize>,
+    /// The scans of each seed's drawn SeedQR that did not match: the seed and the count.
+    pub(crate) misses: Vec<(usize, u8)>,
+    /// The copy each check named by **Which copy was this?**: the seed and the place.
+    pub(crate) which: Vec<(usize, usize)>,
     /// The seeds whose passphrase on paper was checked.
     pub(crate) phrased: Vec<usize>,
     /// Each Seed XOR part typed back right: the seed and the part.
@@ -99,12 +105,35 @@ pub(crate) struct Marks {
     pub(crate) kef: Vec<usize>,
 }
 
-/// Whether item `item` is done, by what the person did and the plan's parts: `parts[i]` is how
-/// many parts seed `i`'s Seed XOR set has, none where it has no set.
-pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize], paper: &[Vec<usize>]) -> bool {
+/// What the current plan asks of each seed, worked out with the map: what an item's done mark is
+/// read against.
+#[derive(Clone, Copy)]
+pub(crate) struct Asks<'a> {
+    /// How many parts seed `i`'s Seed XOR set has, none where it has no set.
+    pub(crate) parts: &'a [usize],
+    /// The strings of seed `i`'s codex32 set placed on paper.
+    pub(crate) paper: &'a [Vec<usize>],
+    /// What checking seed `i`'s copies by hand asks for, by the forms the plan copies it in.
+    pub(crate) copies: &'a [faraday_plan::CopyChecks],
+}
+
+/// Whether item `item` is done, by what the person did against what the plan now asks.
+pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
+    let Asks {
+        parts,
+        paper,
+        copies,
+    } = asks;
     match item {
         Item::Templates => marks.printed,
-        Item::Copy(i) => marks.copied.contains(&i),
+        // Every form the plan copies the seed in now has matched: a form the plan added since
+        // (a SeedQR beside the words) is still to check.
+        Item::Copy(i) => {
+            let c = copies.get(i).copied().unwrap_or_default();
+            (c.typed || c.scan)
+                && (!c.typed || marks.typed.contains(&i))
+                && (!c.scan || marks.scanned.contains(&i))
+        }
         Item::Passphrase(i) => marks.phrased.contains(&i),
         Item::Parts(i) => {
             let n = parts.get(i).copied().unwrap_or(0);
@@ -130,15 +159,14 @@ pub(crate) fn rows(
     answers: &Answers,
     mapped: &Mapped,
     marks: &Marks,
-    parts: &[usize],
-    paper: &[Vec<usize>],
+    asks: Asks<'_>,
     cards: bool,
 ) -> Vec<Row> {
     faraday_plan::checklist_on(shape, answers, mapped)
         .into_iter()
         .map(|item| Row {
             item,
-            done: done(item, marks, parts, paper),
+            done: done(item, marks, asks),
             title: title(item, shape, answers, mapped, cards),
         })
         .collect()

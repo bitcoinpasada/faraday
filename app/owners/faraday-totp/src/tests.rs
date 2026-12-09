@@ -372,7 +372,7 @@ fn back_over_the_search_puts_it_away_before_the_page() {
     ));
     assert!(close(&state) == Some(Press::SearchAway));
     let _ = seen(Totp::update(&mut state, Msg::Press(Press::SearchAway), &cx));
-    assert!(!state.place.typing && state.place.query.as_str().is_empty());
+    assert!(!state.place.typing && state.place.query_text().is_empty());
     assert_eq!(drawn(&h, &state).len(), 3);
     assert!(close(&state).is_none(), "Back is the page's again");
 }

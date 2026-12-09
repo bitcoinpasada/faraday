@@ -4,6 +4,7 @@ use faraday_app_test::{hits_of, seen, with_show};
 use faraday_kernel::{Ctx, Feature, FlowMsg, route};
 use faraday_port::Text;
 use faraday_present::{FlowPress, Page as _, Present};
+use faraday_text::secret::SecretText;
 
 use crate::tests::{NESTED, OF_SPENDING, SPENDING, session, trezor, wallet, with_cx};
 use crate::{
@@ -67,7 +68,7 @@ fn a_format_the_script_cannot_carry_is_refused_when_pressed() {
         let _ = press(&mut state, cx, sign(SignPress::Wallet(wallet(NESTED))));
         let _ = seen(route::<SignFlow>(
             &mut state.sign,
-            FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
+            FlowMsg::Own(SignOwn::Scanned(SecretText::of("Hello"))),
             cx,
         ));
         let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));
@@ -92,7 +93,7 @@ fn the_signature_card_asks_the_session_to_sign() {
         let _ = press(&mut state, cx, sign(SignPress::Wallet(wallet(SPENDING))));
         let _ = seen(route::<SignFlow>(
             &mut state.sign,
-            FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
+            FlowMsg::Own(SignOwn::Scanned(SecretText::of("Hello"))),
             cx,
         ));
         let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));

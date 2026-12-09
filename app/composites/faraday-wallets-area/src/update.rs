@@ -159,9 +159,18 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // A binary code: only the Sweep sheet's scan takes one (a PSBT); any other child's
-            // scan takes text, so its ask is done with and the code dropped.
+            // A binary code: the Sweep sheet's scan takes one (a PSBT), and Back up's Scan my
+            // copy (a Compact SeedQR's entropy); any other child's scan takes text, so its ask is
+            // done with and the code dropped.
             Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::Backup) => when(built::BACKUP, || {
+                    route::<faraday_backup::BackUp>(
+                        &mut state.backup,
+                        FlowMsg::Own(faraday_backup::Own::CodeScanned(code)),
+                        cx,
+                    )
+                    .lift(Msg::Backup, backup_out)
+                }),
                 Some(Asker::Seeds) => when(built::SEEDS, || {
                     route::<faraday_seeds::Seeds>(
                         &mut state.seeds,
@@ -480,6 +489,8 @@ fn notes(
 /// nothing today, so there is none to give it to.
 fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
+        // The codex32 item's string answers to its gate; the copy items' reveal part to its own
+        // ask: each takes the answer and opens only on its own.
         Asker::Backup => when(built::BACKUP, || {
             route::<faraday_backup::BackUp>(
                 &mut state.backup,
@@ -487,6 +498,16 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
                 cx,
             )
             .lift(Msg::Backup, backup_out)
+            .and(
+                route::<faraday_backup::BackUp>(
+                    &mut state.backup,
+                    FlowMsg::Own(faraday_backup::Own::Revealed(
+                        faraday_kernel::reveal::Answer::cleared(gate),
+                    )),
+                    cx,
+                )
+                .lift(Msg::Backup, backup_out),
+            )
         }),
         // The words of the key made on Create's card show once their own ask is answered.
         Asker::Create => when(built::CREATE, || {
@@ -736,6 +757,8 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Check, scan))),
         A::Code(of, text) => Route::Up(Out::Code(of, text)),
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
+        // Sign a message with this address: the signing area, which the parent holds, signs.
+        A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
     }
 }
 /// What Silent payments asks of the composite.

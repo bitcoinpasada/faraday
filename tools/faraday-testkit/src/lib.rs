@@ -329,6 +329,21 @@ pub fn musig_unsigned() -> Result<Vec<u8>, KitError> {
     Ok(psbts::musig_unsigned_psbt()?.to_bytes())
 }
 
+/// Test seed `n`'s pass over `psbt` (bytes), a spend of the MuSig2 wallet, as a cosigner's own
+/// device makes it: round 1 shares its nonce and keeps the secret in `round`; once every nonce is
+/// in, round 2 writes its partial signature from `round`. `seed` is where its nonces are drawn
+/// from.
+pub fn musig_pass(
+    n: usize,
+    psbt: &[u8],
+    round: &mut Option<faraday_psbt::MusigSession>,
+    seed: [u8; 32],
+) -> Result<Vec<u8>, KitError> {
+    let c = compute();
+    let psbt = faraday_psbt::Psbt::parse_bytes(&c, psbt).map_err(|e| KitError(format!("{e:?}")))?;
+    Ok(psbts::musig_pass(n, psbt, round, seed)?.to_bytes())
+}
+
 /// The passphrase of the test vault.
 pub const VAULT_PASSPHRASE: &str = "test vault";
 

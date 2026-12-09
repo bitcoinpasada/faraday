@@ -22,6 +22,9 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod backup_copy;
+mod backup_copy_scan;
+mod backup_list_beside;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -40,7 +43,9 @@ mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
+mod explore_keys;
 mod explore_wheel;
+mod files_foot;
 mod files_stick;
 mod gpg_restore;
 mod gpg_sign_time;
@@ -55,11 +60,13 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+mod messages_ways;
 mod multisig_setup;
 mod nav_badges;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod plain_fields;
 mod public_codes;
 mod public_files;
 mod remove_keys;
@@ -2906,6 +2913,11 @@ fn back_up(
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Backup(press),
     )))
+}
+
+/// Back up's Continue, as the flow's container draws it.
+fn back_up_continue() -> Press {
+    back_up(faraday_present::FlowPress::continue_hit())
 }
 
 /// Whether the drawn hit is one of Your choices' rows in Back up.

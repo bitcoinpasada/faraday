@@ -438,7 +438,16 @@ template's), what the page puts above the search row, the row full width
   and On {stick}, over the shown one's sections
   alone, a tab's press the page's, and Files keeps which is shown (a
   stick arriving and the boot import's list going up bring On the stick
-  forward, the last stick going In Faraday).
+  forward, the last stick going In Faraday). On the wide layout the two
+  cards stand level from under the top bar to a page margin above the
+  page's foot, the pane container raising both and each scrolling its own
+  content (`OwnPane::scroll`, the tile's `Panes::tile_scroll`).
+- **A page of one card beside the session pane** (Explore) declares its
+  panes and hands the template its content: `draw_beside` stands the
+  keys the page acts on (`Left::Session(Mode::Keys)`) at the left and
+  the content in the card at the right, raised and padded as a tile is;
+  on one column, the compact window too, the keys stand over the content
+  where the session holds more than one.
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
 `MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_MAX`,

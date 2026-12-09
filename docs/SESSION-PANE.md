@@ -57,6 +57,8 @@ scrolling within itself under its own anchor, `band_scroll`); a group with no ro
    Resume, and the files to write. The session owner fills the rows of what the session holds
    (a held key's backup, the PSBTs, the files); the frame adds the rest (06 §4.4).
 
+**Keys' mode** (Explore, a supporting role): the Keys group alone, the keys the page acts on, the key it works on marked; a press on a row is the page's own (`ExplorePress::Row`). On one column the same rows stand over the page's card, only where there is more than one.
+
 **Wallets' mode** (wide layout): two groups, Keys, then Waiting as the band (a waiting PSBT with
 Sign, the wallet files held, the flows in progress); the wallets are the page's tile, so the pane
 has no Wallets group, and a key in no wallet stands in its Keys group. On `next` the page declares its mode
