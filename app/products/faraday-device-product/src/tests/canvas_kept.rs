@@ -10,7 +10,7 @@ use super::{AppPress, Input, Press, Run, settings_row};
 
 /// Invariant: Home drawn again after Settings starts with the glyphs the frames before filled, and fills none of its own again, on one canvas.
 /// Regression: Each frame was drawn on a canvas made for it, with empty caches: every glyph on the screen was filled from its outline again at every frame, and the pixels allocated afresh.
-/// Owner: runtime
+/// Owner: app
 #[test]
 fn home_drawn_again_fills_no_glyph_again() {
     let mut run = Run::start_at(1024, 600, 170);
@@ -38,7 +38,7 @@ fn home_drawn_again_fills_no_glyph_again() {
 
 /// Invariant: Turning the screen to portrait and choosing a Display scale each draw the next frame on a canvas made for the new size or scale, laid out for it, and frames after them keep that canvas.
 /// Regression: A canvas kept from frame to frame and not made anew would draw a turned screen at the old size, or text at the old scale.
-/// Owner: runtime
+/// Owner: app
 #[test]
 fn a_turn_or_a_scale_draws_on_a_canvas_made_for_it() {
     let mut run = Run::start_at(1024, 600, 170);
@@ -65,7 +65,7 @@ fn a_turn_or_a_scale_draws_on_a_canvas_made_for_it() {
 
 /// Invariant: After a lock the runtime keeps no canvas and no glyph of the frames before it.
 /// Regression: The kept canvas would outlive the lock with the last frame's pixels and the record of which glyphs were drawn.
-/// Owner: runtime
+/// Owner: app
 #[test]
 fn a_lock_leaves_no_glyph_record() {
     let mut run = Run::start();

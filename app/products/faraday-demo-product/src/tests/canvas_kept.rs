@@ -6,7 +6,7 @@ use crate::Press;
 
 /// Invariant: In Faraday Demo, after the Lock a change to Testnet asks for, the first frame drawn is drawn on a new canvas that began with no glyph cached, and the frames after it keep that canvas.
 /// Regression: The canvas kept from frame to frame outlived the lock in the one process, carrying the record of the glyphs the scope drew into the next build.
-/// Owner: runtime
+/// Owner: app
 #[test]
 fn the_frames_after_a_lock_start_on_a_new_canvas() {
     let mut run = Run::start();
