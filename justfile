@@ -86,6 +86,8 @@ lint:
     python3 -I -B tools/op-cost.py
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
+    # The cross-check harness's own tests, when every outside tool is present (a machine without one says so and skips).
+    python3 -I -B tools/crosscheck/judges.py harness
     # The guide lint's self-test, on its own fixture tree (no tree of next's read).
     python3 -I -B tools/lint-guide.py --self-test
     python3 -I -B docs/crypto/check.py --self-test
@@ -142,7 +144,6 @@ lint-parity:
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
-    python3 -I -B tools/crosscheck/judges.py harness
     # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
     python3 -I -B tools/lint-fuzz-parsers.py
 
