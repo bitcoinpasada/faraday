@@ -37,6 +37,7 @@ use crate::present::{Changed, Known, Moved, Presenter};
 use crate::radios;
 use crate::refresh;
 use crate::start_window;
+use crate::sticks_watch::SticksWatch;
 use crate::timings::Timings;
 use crate::touch;
 use crate::usb;
@@ -117,6 +118,8 @@ pub struct Stick {
     drm_edid: Vec<u8>,
     /// The device check's watch (`Order::WatchDevices`).
     devices: DevicesWatch,
+    /// What `/sys` shows attached and the medium Faraday started from (`SticksFact`).
+    sticks: SticksWatch,
     /// Frames drawn, and how many end the run.
     drawn: u64,
     frame_limit: Option<u64>,
@@ -328,6 +331,7 @@ impl Stick {
             files: Files::new(PathBuf::from(o.files.as_str()), !off_device),
             boot_params,
             devices: DevicesWatch::new(off_device, &drm_edid),
+            sticks: SticksWatch::new(off_device),
             drm_edid,
             drawn: 0,
             frame_limit: o.frames,
@@ -654,6 +658,8 @@ impl Stick {
         self.close_window();
         self.tell_boot_usb();
         self.look_at_devices();
+        self.queue
+            .extend(self.sticks.due().into_iter().map(Event::Sticks));
         let trust = self.trust();
         if self.trust_told != Some(trust) && self.watch.is_some() {
             self.trust_told = Some(trust);
@@ -891,6 +897,7 @@ impl Stick {
                 self.lens.off();
                 self.wipe_copies();
                 self.queue.push_back(Event::Display(self.display()));
+                self.sticks.again();
             }
         }
     }
@@ -1309,6 +1316,46 @@ mod tests {
         let (mut stick, path) = open("reset");
         stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
         assert_eq!(stick.ended(), None, "a reset does not end the process");
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: The adapter tells the app, after the Start, that a stick is attached and which medium Faraday started from, a stick put in and pulled later, and both again after a reset of the scope.
+    /// Regression: The device's adapters never sent `Attached` or `BootMedium`, so typing beside a stick was not blocked and Files never said the stick Faraday started from was not known.
+    /// Owner: adapter
+    #[test]
+    fn the_sticks_attached_and_the_boot_medium_reach_the_app() {
+        use crate::sticks_watch::tests::{Said, Sys, said};
+        use faraday_port::storage::BootMedium;
+
+        let sys = Sys::new("stick");
+        sys.stick("1-1", "sda", "4");
+        sys.record("/dev/sda2 4\n");
+        let (mut stick, path) = open("sticks");
+        stick.sticks = sys.watch();
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        let told = |stick: &mut Stick, n: usize| {
+            let mut seen = Vec::new();
+            until(stick, |e| {
+                if let Event::Sticks(f) = e {
+                    seen.extend(said([f]));
+                }
+                (seen.len() >= n).then_some(())
+            });
+            seen
+        };
+        assert_eq!(
+            told(&mut stick, 2),
+            [Said::Attached(false), Said::Medium(BootMedium::Known)]
+        );
+        sys.stick("1-2", "sdb", "5");
+        assert_eq!(told(&mut stick, 1), [Said::Attached(true)]);
+        sys.pull("sdb");
+        assert_eq!(told(&mut stick, 1), [Said::Attached(false)]);
+        stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
+        assert_eq!(
+            told(&mut stick, 2),
+            [Said::Attached(false), Said::Medium(BootMedium::Known)]
+        );
         let _ = std::fs::remove_file(path);
     }
 

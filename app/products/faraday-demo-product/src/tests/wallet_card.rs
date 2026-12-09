@@ -4,7 +4,7 @@
 use faraday_fixture_adapters::Scripted;
 use faraday_port::event::{Input, Key};
 
-use super::{Run, contents, strip};
+use super::{Run, contents};
 use crate::Press;
 
 impl Run {
@@ -82,10 +82,7 @@ fn act_of(p: &Press) -> Option<(faraday_kernel::WalletId, faraday_wallets::Act)>
 #[test]
 fn a_sample_wallets_card_removes_it_in_the_demo() {
     let mut run = Run::start();
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let on_card = |run: &Run| run.runtime.hits().iter().find_map(|h| act_of(&h.press));
     if on_card(&run).is_none() {
         run.touch_where(&|p: &Press| {
