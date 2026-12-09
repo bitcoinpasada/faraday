@@ -210,6 +210,23 @@ pub(crate) struct ShadowRoom {
     cols: Vec<(f32, u32)>,
 }
 
+/// Costs a copy of `data`. Fills `data`, rows `row` bytes long, with the premultiplied colour
+/// `c`: the first row a pixel at a time, then what is filled copied after itself, doubling, so
+/// the rest is a copy of memory at its speed whatever the optimizer makes of a loop.
+pub(crate) fn fill_rows(data: &mut [u8], row: usize, c: PremultipliedColorU8) {
+    let px = [c.red(), c.green(), c.blue(), c.alpha()];
+    let first = row.min(data.len());
+    for p in data[..first].chunks_exact_mut(4) {
+        p.copy_from_slice(&px);
+    }
+    let mut filled = first;
+    while filled > 0 && filled < data.len() {
+        let k = filled.min(data.len() - filled);
+        data.copy_within(..k, filled);
+        filled += k;
+    }
+}
+
 /// Costs a pass over the pixels the shadow reaches. Paints the shadow
 /// `of` in `color` at its darkest inside `clip`
 /// (`Canvas::shadow`), worked out in `room`.

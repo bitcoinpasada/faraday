@@ -459,11 +459,9 @@ impl Canvas {
         // read, as a shape's pixels there depend on its coverage and
         // the colour it is blended over there, which nothing shows.
         let c = color.to_skia().premultiply().to_color_u8();
-        let px = [c.red(), c.green(), c.blue(), c.alpha()];
-        let n = self.pixmap.width() as usize * self.rows as usize * 4;
-        for p in self.pixmap.data_mut()[..n].chunks_exact_mut(4) {
-            p.copy_from_slice(&px);
-        }
+        let width = self.pixmap.width() as usize * 4;
+        let n = width * self.rows as usize;
+        surface::fill_rows(&mut self.pixmap.data_mut()[..n], width, c);
         self.damaged(self.bounds());
     }
 
@@ -907,6 +905,9 @@ impl Canvas {
             return;
         }
         let stride = self.pixmap.width() as usize * 4;
+        // The room for the whole rectangle at once: grown a row at a time, it would be moved
+        // as it doubles, and left up to twice the size for a wipe to go over.
+        into.reserve_exact(r.w as usize * r.h as usize * 4);
         let data = self.pixmap.data();
         for row in r.y..r.bottom() {
             let at = row as usize * stride + r.x as usize * 4;
