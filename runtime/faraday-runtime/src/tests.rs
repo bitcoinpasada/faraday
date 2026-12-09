@@ -1952,6 +1952,7 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
         dx: 0,
         dy: 40,
     }));
+    refresh(&mut runtime);
     let shown = pixels(&mut runtime);
     assert_ne!(before, shown, "the scroll draws");
     assert_eq!(runtime.frame.pace(), Pace::Moving);
@@ -3370,6 +3371,17 @@ fn wheel(runtime: &mut Runtime<Device>, dy: i16) {
         dx: 0,
         dy,
     }));
+    refresh(runtime);
+}
+
+/// The screen's next refresh, at once: the tick a window sends after input, which draws what
+/// the input moved (05 §2.5).
+fn refresh(runtime: &mut Runtime<Device>) {
+    let now_ms = runtime.clock.now_ms;
+    runtime.event(Event::Time(Time {
+        now_ms,
+        unix_secs: now_ms / 1000,
+    }));
 }
 
 /// The press targets of the last frame, as text.
@@ -3404,6 +3416,52 @@ fn a_scrolled_list_draws_what_a_full_redraw_draws() {
         moved.frame.moved
     );
     assert_eq!(whole.frame.moved, 0);
+}
+
+/// Invariant: Scrolls that come faster than the screen refreshes draw no frame of their own; the next tick draws one frame, the list where the last of them left it, as one scroll of the whole distance draws it; a key that scrolls waits for the tick too, and a press is drawn at once.
+/// Regression: Each wheel, trackpad or finger event drew and handed out a whole frame at once, several between two refreshes, so motion stuttered behind the input.
+/// Owner: runtime
+#[test]
+fn a_burst_of_scrolls_is_drawn_once_at_the_next_tick() {
+    let scroll = |runtime: &mut Runtime<Device>, dy| {
+        runtime.event(Event::Input(port::event::Input::Scroll {
+            at: port::values::Point { x: 50, y: 50 },
+            dx: 0,
+            dy,
+        }));
+    };
+    let mut burst = drawing(draw_rows);
+    let mut once = drawing(draw_rows);
+    at(&mut burst, 1_000);
+    at(&mut once, 1_000);
+    let rest = pixels(&mut burst);
+    let _ = pixels(&mut once);
+    for _ in 0..5 {
+        scroll(&mut burst, 7);
+        assert!(burst.frame().is_none(), "a scroll drew a frame of its own");
+    }
+    scroll(&mut once, 35);
+    refresh(&mut burst);
+    refresh(&mut once);
+    let drawn = pixels(&mut burst);
+    assert_ne!(drawn, rest, "the tick draws the list moved");
+    assert_eq!(drawn, pixels(&mut once), "where the last scroll left it");
+    assert!(burst.frame().is_none(), "one frame for the burst");
+    burst.event(Event::Input(port::event::Input::Key(
+        port::event::Key::Down,
+    )));
+    assert!(
+        burst.frame().is_none(),
+        "a key that scrolls waits for the tick"
+    );
+    refresh(&mut burst);
+    assert!(burst.frame().is_some(), "and the tick draws it");
+    touch(
+        &mut burst,
+        port::values::Point { x: 50, y: 50 },
+        port::event::TouchPhase::Down,
+    );
+    assert!(burst.frame().is_some(), "a press is drawn at once");
 }
 
 /// Invariant: No row of a frame that showed a secret is kept for a moved frame, and none outlives a lock.
@@ -3685,6 +3743,7 @@ fn wheel_dx(runtime: &mut Runtime<Device>, dx: i16, dy: i16) {
         dx,
         dy,
     }));
+    refresh(runtime);
 }
 
 /// Invariant: A wheel or a trackpad with a sideways part pans a region whose content is wider than its view, at once and within its content, shows its bar along the foot until it fades, and moves a region that fits not at all.

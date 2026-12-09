@@ -224,9 +224,10 @@ mod tests {
         fn wait(&mut self) {
             self.did.push(Did::Waited);
             self.now_ms += if self.moving { 17 } else { 50 };
+            // The wall clock turns a second as the ticks pass one.
             self.queue.push_back(Event::Time(Time {
                 now_ms: self.now_ms,
-                unix_secs: 1,
+                unix_secs: 1 + self.now_ms / 1000,
             }));
         }
     }
@@ -343,6 +344,60 @@ mod tests {
             stand.renders.iter().all(|r| *r > Duration::ZERO),
             "a frame reached the window with no render time"
         );
+    }
+
+    /// Invariant: the Demo opened and at rest paints nothing over 120 of the window's ticks while six wall seconds turn: the loop only waits.
+    /// Regression: each wall second's notice of the time counted as a dispatch, so the Demo drew a whole frame every second at rest, forever.
+    /// Owner: root
+    #[test]
+    fn at_rest_the_loop_paints_nothing_as_the_seconds_turn() {
+        let mut rt = Runtime::new(
+            Demo::new(DemoOptions {
+                text: None,
+                transfer: false,
+            }),
+            Arc::new(NoWake),
+            Workers::Inline,
+        );
+        let mut fixtures = Fixtures::demo(std::path::Path::new(""));
+        let _ = fixtures.poll();
+        // The system's randomness answers: the session holds its seed and asks for no more.
+        fixtures.randomness([7; 32]);
+        let time = Time {
+            now_ms: 0,
+            unix_secs: 1,
+        };
+        let mut stand = Stand {
+            fixtures,
+            queue: VecDeque::from([Event::Start(faraday_window::start::start(
+                display(),
+                time,
+                true,
+            ))]),
+            now_ms: 0,
+            moving: false,
+            did: Vec::new(),
+            renders: Vec::new(),
+        };
+        // Opened, and two seconds for what moves at opening to settle.
+        for _ in 0..400 {
+            assert!(pass(&mut rt, &mut stand).is_none());
+            if stand.now_ms >= 2_000 && !stand.moving && stand.did.last() == Some(&Did::Waited) {
+                break;
+            }
+        }
+        assert!(!rt.hits().is_empty(), "the Demo drew");
+        let from = stand.did.len();
+        let at = stand.now_ms;
+        while stand.now_ms < at + 6_000 {
+            assert!(pass(&mut rt, &mut stand).is_none());
+        }
+        let after = &stand.did[from..];
+        assert!(
+            after.iter().all(|d| *d == Did::Waited),
+            "the loop painted at rest: {after:?}"
+        );
+        assert!(after.len() >= 120, "it waited each tick: {}", after.len());
     }
 
     /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a first frame, as the loop in `run` drives it.

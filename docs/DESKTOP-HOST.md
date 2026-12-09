@@ -446,6 +446,18 @@ core on the owner's laptop; of 200 idle ticks it asked for 200 frames,
 the app alone none. Now none of 200, at 1892 × 2085, 2560 × 1600,
 3840 × 2160 and 1280 × 800 (the probe of `docs/SPEED.md` §12).
 
+**On next** the window shows a frame only when it is for the window as it
+is: the size of the display the app was last told, with no change of size
+or scale still on its way to the app (`faraday-window` `Shell::paint`). A
+frame drawn before the change is not shown, and a redraw the window
+system asks for shows the kept frame again only while it is still the
+window's size. On Wayland the first frame waits for the window's first
+redraw, by which the compositor has given the window its size and scale,
+so a scale that comes after the window stopped waiting for it at opening
+is still the first frame's. Before, the first frame was shown as soon as
+it was drawn at the scale the window opened with, and a redraw stretched
+the kept frame to the new size.
+
 At the window's own size with nothing of the host's over the app, the
 host draws the strip alone on a canvas of its own, the window's width
 and the strip's height at the window's scale (`Host::strip`,

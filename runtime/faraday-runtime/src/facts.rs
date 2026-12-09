@@ -1,10 +1,13 @@
 //! `Facts` kept from port facts, `View` and `Show` built (05 §4).
 
+use core::cell::Cell;
 use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
     AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, Note, NoteUp, Running,
     SelfTest, Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
 };
+
+use faraday_kernel::ClockLent;
 use faraday_port as port;
 use faraday_port::event::{
     Abilities, CameraFact, Event, HostFact, Machine, SecureBootAtStart, SticksFact, SystemFact,
@@ -28,6 +31,9 @@ pub(crate) struct Kept {
     pub(crate) clean_sent: bool,
     /// The wall second the last `Notice::Facts(Time)` was sent for.
     pub(crate) last_second: Option<u64>,
+    /// Whether the last frame read the clock: it shows the time, and a new wall second draws
+    /// the next (§2.5).
+    pub(crate) clock_read: Cell<bool>,
 }
 
 impl Kept {
@@ -101,6 +107,7 @@ impl Kept {
             clean: true,
             clean_sent: false,
             last_second: None,
+            clock_read: Cell::new(false),
         }
     }
 }
@@ -124,19 +131,49 @@ pub(crate) fn build_view<'a>(
     running: &'a [Running],
     started: Started,
 ) -> View<'a> {
+    noted_view(lent, facts, mode, clock, running, started, None)
+}
+
+/// `View` for a frame: its clock notes each read in `read`, which starts unset (§2.5).
+pub(crate) fn frame_view<'a>(
+    lent: Lent<'a>,
+    facts: &'a Facts,
+    mode: Mode,
+    clock: &Clock,
+    running: &'a [Running],
+    started: Started,
+    read: &'a Cell<bool>,
+) -> View<'a> {
+    read.set(false);
+    noted_view(lent, facts, mode, clock, running, started, Some(read))
+}
+
+fn noted_view<'a>(
+    lent: Lent<'a>,
+    facts: &'a Facts,
+    mode: Mode,
+    clock: &Clock,
+    running: &'a [Running],
+    started: Started,
+    read: Option<&'a Cell<bool>>,
+) -> View<'a> {
+    let clock = Clock {
+        now_ms: clock.now_ms,
+        unix_secs: clock.unix_secs,
+        offset_secs: lent.settings.offset_secs,
+        set: lent.settings.checked || mode.online,
+        last_input_ms: clock.last_input_ms,
+        prev_key_ms: clock.prev_key_ms,
+    };
     View {
         session: lent.session,
         vaults: lent.vaults,
         settings: lent.settings,
         facts,
         mode,
-        clock: Clock {
-            now_ms: clock.now_ms,
-            unix_secs: clock.unix_secs,
-            offset_secs: lent.settings.offset_secs,
-            set: lent.settings.checked || mode.online,
-            last_input_ms: clock.last_input_ms,
-            prev_key_ms: clock.prev_key_ms,
+        clock: match read {
+            Some(read) => ClockLent::noted(clock, read),
+            None => ClockLent::new(clock),
         },
         running,
         started,
@@ -262,13 +299,17 @@ impl<R: Root> Runtime<R> {
 
     /// `Event::Time`: the clock set; `Notice::Facts` with `time` once each wall second; a frame
     /// is wanted when a note is due, when the caret the last frame drew changes its half of the
-    /// blink, or when the last frame said `Pace::Moving` (§2.2, §2.5).
+    /// blink, when the last frame said `Pace::Moving`, and at a new wall second when the last
+    /// frame read the clock or showed a running job (§2.2, §2.5).
     pub(crate) fn timed(&mut self, time: port::event::Time) {
         self.clock.now_ms = time.now_ms;
         self.clock.unix_secs = time.unix_secs;
         if self.facts.last_second != Some(time.unix_secs) {
             self.facts.last_second = Some(time.unix_secs);
             self.notify(Pending::Facts(FactsChanged::Time));
+            if self.facts.clock_read.get() || !self.running.is_empty() {
+                self.frame.want();
+            }
         }
         self.advance_motion(time.now_ms);
         if self.notes.tick(time.now_ms) || self.frame.caret_turned(time.now_ms) {

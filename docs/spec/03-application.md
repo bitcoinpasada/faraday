@@ -317,6 +317,9 @@ pub enum Fx<M, O> {
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
     DropNotes(Fingerprint),
+    /// What this state shows changed at a wall second and nothing else says so: the frame
+    /// is drawn (section 05, §2.5).
+    Shown,
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -338,6 +341,7 @@ impl<M: Message, O: Message> Effects<M, O> {
     /// waiting; every other note keeps its turn.
     pub fn drop_notes(self, key: Fingerprint) -> Self;
     pub fn view(self, v: ViewOrder) -> Self;
+    pub fn shown(self) -> Self;
     /// A composite takes a child's effects into its own (§6).
     pub fn lift<N: Message, P: Message>(self, msg: fn(M) -> N, out: fn(O) -> Route<N, P>) -> Effects<N, P>;
     /// The runtime's only: the list, in the order it was made (section 05, §3).

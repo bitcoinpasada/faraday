@@ -649,6 +649,7 @@ impl StepFlow for Vanity {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match n {
             Notice::Facts(FactsChanged::Time) => {
+                let was = (self.held, self.tried);
                 if self.found.is_some() {
                     self.held = held(&cx.view, self.key);
                 }
@@ -656,6 +657,10 @@ impl StepFlow for Vanity {
                     && let Some(n) = tries(&cx.view, self.cursor)
                 {
                     self.tried = n;
+                }
+                // The count of tries and the found key's hold are shown.
+                if (self.held, self.tried) != was {
+                    return Fx::none().shown();
                 }
             }
             Notice::Left => {

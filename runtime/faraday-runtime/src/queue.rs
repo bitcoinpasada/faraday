@@ -80,6 +80,15 @@ pub(crate) struct Queue<R: Root> {
     carried: VecDeque<Item<R>>,
     /// Dispatches of the event being handled.
     pub(crate) dispatched: u32,
+    /// Of them, notices of a new wall second that changed nothing shown (§2.5): they ask for no
+    /// frame.
+    quiet: u32,
+    /// Effects walked that reach the screen with no frame asked of their own: an out, a view
+    /// order, `Fx::Shown`.
+    pub(crate) reached: u32,
+    /// The event being handled is input: a frame only motion asked for waits for the next tick,
+    /// so input that comes faster than the screen refreshes is drawn once a refresh (§2.5).
+    pub(crate) input: bool,
 }
 
 /// Whether a top state is in the lock scope: the part outside it is not (§7.9).
@@ -96,6 +105,9 @@ impl<R: Root> Queue<R> {
             items: VecDeque::new(),
             carried: VecDeque::new(),
             dispatched: 0,
+            quiet: 0,
+            reached: 0,
+            input: false,
         }
     }
 
@@ -110,9 +122,16 @@ impl<R: Root> Queue<R> {
     /// A new event: the count starts again, and what answers carried over goes first.
     fn begin(&mut self) {
         self.dispatched = 0;
+        self.quiet = 0;
+        self.input = false;
         while let Some(item) = self.carried.pop_back() {
             self.items.push_front(item);
         }
+    }
+
+    /// Whether the event's dispatches ask for a frame: any but a quiet notice of the time.
+    pub(crate) fn drawn_for(&self) -> bool {
+        self.dispatched > self.quiet
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -183,11 +202,18 @@ impl<R: Root> Runtime<R> {
                 return;
             };
             self.queue.dispatched += 1;
+            // A notice of the time asks for a frame only when its handler said what it shows
+            // changed; a message it gave is dispatched and counted as its own (§2.5).
+            let time = matches!(item, Item::Notice(_, Pending::Facts(FactsChanged::Time)));
+            let reached = self.queue.reached;
             match item {
                 Item::Msg(addr) | Item::Owed(addr) => self.dispatch(addr),
                 Item::Notice(part, pending) => self.dispatch_notice(part, pending),
                 Item::Wind => self.lock_next(),
                 Item::Move(mode) => self.begin_move(mode),
+            }
+            if time && self.queue.reached == reached {
+                self.queue.quiet += 1;
             }
         }
     }
@@ -203,7 +229,10 @@ impl<R: Root> Runtime<R> {
         match event {
             Event::Start(start) => self.started_by(start),
             Event::Time(time) => self.timed(time),
-            Event::Input(input) => self.input(input),
+            Event::Input(input) => {
+                self.queue.input = true;
+                self.input(input);
+            }
             Event::Answer(id, answer) => self.answered(id, answer),
             Event::CloseAsked => {
                 if let Some(addr) = self.root.close_asked() {

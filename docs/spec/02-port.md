@@ -69,7 +69,9 @@ pub enum Effect {
 ```
 
 The root takes events from `poll`, hands each to the runtime, hands every effect the runtime
-returns to `carry`, and paints the runtime's frame (§5) through its display adapter. The paint
+returns to `carry`, and paints the runtime's frame (§5) through its display adapter, when the
+runtime made one: input that only moves a region is drawn at the next tick (section 05, §2.5),
+which the display adapter sends at the screen's next refresh after input. The paint
 and the end status are the display adapter's own methods, not `Adapters`': the device's
 `Stick::present(&Frame)` and `Stick::ended() -> Option<u8>` (section 06, §2.1), a window's
 `Window::paint(&Frame, render)`, with what the runtime's handling and drawing took, timed by the

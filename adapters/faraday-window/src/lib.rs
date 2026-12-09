@@ -21,6 +21,9 @@ pub mod start;
 pub mod system32;
 mod view;
 
+#[cfg(test)]
+mod first_frame_tests;
+
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -359,6 +362,12 @@ struct Shell {
     stale: bool,
     /// The window system has said the window's scale since it opened.
     scale_told: bool,
+    /// The kept frame is not shown yet: on a compositor that paces the frames the first frame
+    /// waits for the window's first redraw, by which the window has its size and scale.
+    held: bool,
+    /// The size of the last frame shown, in pixels, and how many were shown.
+    presented: Option<(u16, u16)>,
+    shows: u64,
 }
 
 impl Shell {
@@ -382,6 +391,9 @@ impl Shell {
             kept: None,
             stale: false,
             scale_told: false,
+            held: false,
+            presented: None,
+            shows: 0,
         }
     }
 
@@ -452,13 +464,89 @@ impl Shell {
         view::identify(attributes, APP_ID, self.look.icon.as_ref())
     }
 
-    /// Shows a frame that took `render` to make, and keeps what is needed to show it again.
+    /// Shows a frame that took `render` to make, and keeps what is needed to show it again. A
+    /// frame made before the window's size or scale changed is not shown: the app draws again
+    /// for the new one, which is shown instead. On a compositor that paces the frames, the first
+    /// frame waits for the window's first redraw.
     fn paint(&mut self, f: &Frame<'_>, render: Duration) {
         self.regions = f.regions.iter().map(|Region::MovesWindow(r)| *r).collect();
         self.keep(f);
+        if !self.current((f.width, f.height)) {
+            return;
+        }
+        if self.pace.paced && self.presented.is_none() {
+            self.held = true;
+            if let Some(view) = self.view.as_ref() {
+                view.window.request_redraw();
+            }
+            return;
+        }
         self.stale = false;
+        self.presented = Some((f.width, f.height));
+        self.shows += 1;
         if let Some(view) = self.view.as_mut() {
             view.draw(f, &mut self.pace, render);
+        }
+    }
+
+    /// Whether a frame of this size is for the window as it is now: the display the app was
+    /// last told, with no change of it still on its way to the app.
+    fn current(&self, (width, height): (u16, u16)) -> bool {
+        let display = self.display();
+        (display.width, display.height) == (width, height)
+            && !self.queue.iter().any(|e| matches!(e, Event::Display(_)))
+    }
+
+    /// The window system asks for the window to be drawn: with the compositor pacing the
+    /// frames, this is the moment before the screen's next refresh, and the tick moves whatever
+    /// moves to now. The kept frame is shown again where the window needs it and it is still the
+    /// window's size and scale.
+    fn redraw_asked(&mut self) {
+        // The frame the runtime makes of the tick is drawn for the moment it will be seen. The
+        // timer stays as the idle tick, pushed back so it does not tick between two refreshes.
+        if self.pace.paced {
+            self.send_tick();
+            self.pace.next_tick = Instant::now() + TICK;
+        }
+        if !self.pace.paced || self.stale || self.held {
+            self.stale = false;
+            self.held = false;
+            if self
+                .kept
+                .as_ref()
+                .is_some_and(|k| self.current((k.width, k.height)))
+            {
+                self.show_kept();
+            }
+        }
+    }
+
+    /// The window system says the window's scale.
+    fn scaled(&mut self, scale_factor: f64) {
+        self.scale = scale_factor;
+        self.scale_told = true;
+        // A device's screen stays the same size in this screen's pixels at any scale.
+        if let (Some(p), Some(view)) = (self.panel, self.view.as_ref()) {
+            let (w, h) = p.pixels();
+            let size = PhysicalSize::new(w, h);
+            view.window.set_min_inner_size(Some(size));
+            view.window.set_max_inner_size(Some(size));
+            let _ = view.window.request_inner_size(size);
+        }
+        self.stale = true;
+        self.send_display();
+    }
+
+    /// The window system says the window's size.
+    fn resized(&mut self, size: PhysicalSize<u32>) {
+        if size.width > 0 && size.height > 0 && (size.width, size.height) != self.shown {
+            self.shown = (size.width, size.height);
+            // The app lays itself out again.
+            self.send_display();
+        }
+        self.stale = true;
+        if let Some(view) = self.view.as_ref() {
+            view.window.request_redraw();
         }
     }
 
@@ -486,7 +574,12 @@ impl Shell {
 
     /// Shows the kept frame again.
     fn show_kept(&mut self) {
-        let (Some(k), Some(view)) = (self.kept.as_ref(), self.view.as_mut()) else {
+        let Some(k) = self.kept.as_ref() else {
+            return;
+        };
+        self.presented = Some((k.width, k.height));
+        self.shows += 1;
+        let Some(view) = self.view.as_mut() else {
             return;
         };
         let frame = Frame {
@@ -585,45 +678,9 @@ impl ApplicationHandler for Shell {
                     size,
                 }));
             }
-            WindowEvent::RedrawRequested => {
-                // With the compositor pacing the frames, this is the moment before the screen's
-                // next refresh: the tick moves whatever moves to now, and the frame the runtime
-                // makes of it is drawn for the moment it will be seen. The timer stays as the
-                // idle tick, pushed back so it does not tick between two refreshes.
-                if self.pace.paced {
-                    self.send_tick();
-                    self.pace.next_tick = Instant::now() + TICK;
-                }
-                if !self.pace.paced || self.stale {
-                    self.stale = false;
-                    self.show_kept();
-                }
-            }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.scale = scale_factor;
-                self.scale_told = true;
-                // A device's screen stays the same size in this screen's pixels at any scale.
-                if let (Some(p), Some(view)) = (self.panel, self.view.as_ref()) {
-                    let (w, h) = p.pixels();
-                    let size = PhysicalSize::new(w, h);
-                    view.window.set_min_inner_size(Some(size));
-                    view.window.set_max_inner_size(Some(size));
-                    let _ = view.window.request_inner_size(size);
-                }
-                self.stale = true;
-                self.send_display();
-            }
-            WindowEvent::Resized(size) => {
-                if size.width > 0 && size.height > 0 && (size.width, size.height) != self.shown {
-                    self.shown = (size.width, size.height);
-                    // The app lays itself out again.
-                    self.send_display();
-                }
-                self.stale = true;
-                if let Some(view) = self.view.as_ref() {
-                    view.window.request_redraw();
-                }
-            }
+            WindowEvent::RedrawRequested => self.redraw_asked(),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scaled(scale_factor),
+            WindowEvent::Resized(size) => self.resized(size),
             // The mouse, a finger, the wheel and the keyboard, as the port's input.
             other => {
                 // A press on a place that moves the window, and a drag, move it, and a
@@ -648,6 +705,13 @@ impl ApplicationHandler for Shell {
                 }
                 for input in pointer.translate(&other) {
                     pace.before(&input);
+                    // Drawn at the screen's next refresh: the redraw brings the tick.
+                    if pace.paced
+                        && Pacer::moves(&input)
+                        && let Some(view) = view.as_ref()
+                    {
+                        view.window.request_redraw();
+                    }
                     queue.push_back(Event::Input(input));
                 }
             }
