@@ -1,7 +1,7 @@
 # Cheaper drawing: what is left
 
 **Kind:** Spec
-**Open:** all of it: no change below is built, and every figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and the bands are not yet painted on threads. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 `docs/SPEED.md` holds what keeps costly work out of drawing and
 `docs/FRAMES.md` how a frame reaches the panel at its refresh rate. This
@@ -143,25 +143,31 @@ a tuning; it comes after §2 and is timed first.
 
 ## 5. Shadows
 
-A pixel of a shadow's ring is worked out in floating point, and a corner's
-pixel takes a square root in software besides
-(`kit/faraday-draw/src/surface.rs`, `canvas.rs`). An elevated card
-draws two shadows, and a frame painted in bands draws them in each band
-they cross. The part that depends on the column alone and the part that
-depends on the row alone can each be worked out once per shadow, so a side
-pixel is a lookup and only a corner's pixel takes the root: the same bytes,
-and 30 to 50 per cent of a shadow's time. A square root computed another
-way would move some pixels and is not proposed. Each shadow also makes a
-new empty list for its fall; a kept one serves.
+Built. A shadow works out once what depends on its column alone (the
+distance outside the shape's straight part, and the darkness of a row level
+with it) and once per row what depends on the row alone, so a side pixel is
+a lookup and only a corner's pixel takes the root
+(`kit/faraday-draw/src/surface.rs`, `shadow`, `ShadowRoom`): the same bytes.
+Its table of darkness and its columns are kept, in the canvas's list for a
+shadow painted on the whole canvas and in each band's room, so a shadow
+allocates nothing once they have grown. Counted with `tools/op-cost`
+(`draw-cards-1366x768`, six frames of a page of twelve raised cards at
+1366x768): 337.2 million instructions before, 274.9 million after, a fifth
+of the frame. A square root computed another way would move some pixels and
+is not proposed.
 
 ## 6. The bands
 
-- **Bands hold equal rows**, so the band with the most to paint sets the
-  frame's time (`core/faraday-draw/src/canvas/list/bands.rs`, `edge`). The
-  list holds each call's box when the bands are made; rows shared out by
-  what falls in them give 10 to 25 per cent of a whole frame's painting
-  where a screen is uneven. Any split gives the same bytes
-  (`docs/FRAMES.md` §4.6).
+- **Bands are shared out by what they paint.** Built: before a run of
+  calls is painted in bands, each call's box (a line of text's rows and
+  about as many columns as it has characters) is added to the rows it
+  covers, and the rows are cut where each band has about as much to paint
+  (`kit/faraday-draw/src/canvas/list/bands.rs`, `Split::share`). Any split
+  gives the same bytes. Counted on `draw-cards-banded-1366x768` with each
+  band painted alone: the largest of four bands fell from 88.1 to 77.6
+  million instructions, an eighth; the four together cost 2 per cent more
+  (more shapes cross an edge and go through a band's scratch). What it
+  gives on threads is timed when the bands are painted on them.
 - **Threads are started for each run of calls between barriers and for
   each step of a fade** (`faraday/faraday-core/src/fade/bands.rs`,
   `std::thread::scope`). Threads kept from frame to frame, given the same
@@ -170,14 +176,19 @@ new empty list for its fall; a kept one serves.
   tried the frost in bands.
 - **A band's scratch is zeroed over the canvas's whole width** for the rows
   a shape touched, where only the shape's columns were written (`bands.rs`,
-  `clear_scratch`).
+  `clear_scratch`). Measured and left: zeroing only the shapes' columns,
+  row by row, cost 5.9 million instructions more on
+  `draw-cards-banded-1366x768` than the one whole fill, since a page's
+  shapes reach across most of its width.
 
 ## 7. Text and small loops
 
-- **A glyph found in the cache is searched for twice**
-  (`core/faraday-draw/src/fonts/mod.rs`, `GlyphCache::glyph`: `contains_key`,
-  then `get`). One search, or for ASCII a table by character for each face
-  and size, is the largest saving left for each character drawn.
+- **A glyph found in the cache is searched for once.** Built
+  (`kit/faraday-draw/src/fonts.rs`, `GlyphCache::glyph`): a cache the last
+  miss took over its budget is emptied before the next search rather than
+  as the miss is filled. 276.4 million instructions before, 274.9 million
+  after on `draw-cards-1366x768`. A table by character for ASCII, for each
+  face and size, is what is left of this.
 - **A wrapped line's advances are added three times:** by the wrap, by
   `text::width`, and as the line is drawn (`canvas.rs`, `text_wrapped`;
   `Ui::wrap_marked`). The wrap holds the width when it ends a line and can
@@ -185,10 +196,10 @@ new empty list for its fall; a kept one serves.
 - **`Ui::fit` and `Ui::wrap_lines`** do not use the table of ASCII advances
   that `text::wrap` builds for long text, and `fit` adds the whole string
   before it adds the part that fits.
-- **The glyph blit** works a pixel at a time and blends a fully covered
-  pixel of an opaque colour as any other (`surface.rs`, `blit_glyph`).
-  Writing that pixel as it is gives the same bytes; with the row taken as
-  one slice, 10 to 25 per cent of the blit.
+- **The glyph blit takes a row as one slice** and writes a fully covered
+  pixel of an opaque colour as the colour (`surface.rs`, `blit_glyph`):
+  the same bytes. Built: 280.5 million instructions before, 274.9 million
+  after on `draw-cards-1366x768`.
 - **A frame painted in bands looks each glyph up when the call is recorded
   and again when it is painted** (`canvas.rs`, `text_with_face`). The cache
   must be filled before the bands paint, so only a glyph wholly inside the
