@@ -15,7 +15,6 @@ use crate::held::Held;
 use crate::kept::{Offered, PSBT};
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
-use crate::paths::PathView;
 use crate::problem::{Cause, NotOpened, Problem};
 use crate::register::Said;
 use crate::review::review_stop;
@@ -41,6 +40,12 @@ pub enum Refusal {
     /// Review (or Check) is owed for the PSBT as it stands: no result of it leaves, as a file or
     /// a stick's write, before it is gone through; the place of the step owed.
     ReviewFirst(usize),
+    /// The way pressed on Path is one the transaction has not aged enough for: why.
+    NotAged(crate::paths::NotAged),
+    /// Path's Continue with no way chosen.
+    NoWay,
+    /// Sign with no key of the way chosen on Path held here: its number, from 1.
+    NoKeyOfWay(usize),
 }
 
 /// The value an answered step shows in Your choices.
@@ -156,12 +161,13 @@ impl StepFlow for Spend {
             ),
             // Signing and finishing press their own acts (Sign here, the files out).
             Step::Sign | Step::Finish => Onward::Hidden,
+            // A way is chosen before the spend goes on.
+            Step::Path => Onward::of(o.work.way.is_none().then_some(Refusal::NoWay)),
             Step::Wallet
             | Step::Check
             | Step::Txid
             | Step::Signers
             | Step::Collect
-            | Step::Path
             | Step::Nonces => Onward::Ready,
         }
     }
@@ -177,6 +183,9 @@ impl StepFlow for Spend {
             .flatten();
         if let Some(stop) = stop {
             return Err(Refusal::Stopped(stop));
+        }
+        if at == Step::Path && o.work.way.is_none() {
+            return Err(Refusal::NoWay);
         }
         o.work.continue_step(at);
         Ok(FlowFx::<Spend>::none())
@@ -261,6 +270,24 @@ impl StepFlow for Spend {
                     .unwrap_or(NotFinished::Wrong);
                 Some(Refusal::NonceHeld(why))
             }
+            // A way the transaction has not aged enough for is shown and refused, never taken
+            // (WALLETS §4).
+            Own::Press(Press::Way(k)) => self
+                .open
+                .as_ref()
+                .and_then(|o| o.work.ways.get(usize::from(*k)))
+                .and_then(|w| w.not_aged)
+                .map(Refusal::NotAged),
+            // The way chosen on Path is signed for by its own keys: with none of them here, Sign
+            // is drawn refused and nothing signs.
+            Own::Press(Press::SignHere) => self.open.as_ref().and_then(|o| {
+                let k = o.work.way?;
+                o.work
+                    .ways
+                    .get(k)
+                    .is_some_and(|w| !w.keys.iter().any(|key| key.here))
+                    .then_some(Refusal::NoKeyOfWay(k + 1))
+            }),
             // Nothing of a spend leaves before Review for that exact PSBT (WALLETS §4).
             Own::Press(
                 Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
@@ -289,6 +316,14 @@ impl Spend {
 
     fn own_message(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
         match m {
+            Own::Press(Press::Way(k)) => {
+                if let Some(o) = self.open.as_mut()
+                    && o.work.choose_way(usize::from(k))
+                {
+                    self.refresh(cx);
+                }
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::Hold) => {
                 if let Some(o) = self.open.as_mut() {
                     o.work.hold(cx.view.session.edits());
@@ -459,21 +494,6 @@ impl Spend {
         }
     }
 
-    /// Costs what `spend_paths` costs. The ways of the open spend's wallet, read against its
-    /// transaction; none where the wallet is not found or has one way.
-    #[must_use]
-    pub fn paths(&self, cx: &Ctx<'_>) -> Vec<PathView> {
-        let Some(o) = self.open.as_ref() else {
-            return Vec::new();
-        };
-        let held = Held::of(cx);
-        o.work
-            .wallet
-            .and_then(|w| held.policy(w))
-            .map(|policy| crate::paths::paths(&held, policy, &o.work.spend.psbt))
-            .unwrap_or_default()
-    }
-
     /// Whether the open spend asked for held file `id` on Collect's pick and awaits it; the
     /// answer is taken once.
     fn asked_for(&mut self, id: FileId) -> bool {
@@ -498,6 +518,21 @@ impl Spend {
             let fresh = worked_out(cx, &held, &mut o.work.spend, view.as_ref());
             o.work.take(fresh);
             o.work.review_lapse_inspection();
+        }
+        // The wallet's ways, read against the transaction, only when the session's keys or
+        // wallets changed (the transaction itself never does within a spend).
+        if o.work.ways_for != Some(edits) {
+            o.work.ways_for = Some(edits);
+            o.work.ways = o
+                .work
+                .wallet
+                .and_then(|w| held.policy(w))
+                .map(|policy| crate::paths::paths(&held, policy, &o.work.spend.psbt))
+                .unwrap_or_default();
+            if o.work.way.is_some_and(|k| k >= o.work.ways.len()) {
+                o.work.way = None;
+                o.work.done[crate::Step::Path.index()] = false;
+            }
         }
         let kind = Self::held_kind(&held, &o.work);
         let checked = o
@@ -531,6 +566,15 @@ impl Spend {
             .filter(|fp| held.holds(*fp))
             .collect();
         o.work.held_here = o.work.held_keys.len();
+        // A held participant of a MuSig2 wallet whose partial signature is only the file's word
+        // (this device's own from a session since locked) is still this session's key: Sign
+        // reads it in the file, unconfirmed, never as no key of this session (SPEND-FROM-BACKUP
+        // §8, F220). The count of keys here is the inspection's, as before.
+        for fp in &o.work.in_file {
+            if held.holds(*fp) && !o.work.held_keys.contains(fp) {
+                o.work.held_keys.push(*fp);
+            }
+        }
         let mut listed: Vec<Fingerprint> = Vec::new();
         let policy_keys = o.work.wallet.and_then(|w| held.policy(w)).map(|p| {
             p.keys()
@@ -548,6 +592,18 @@ impl Spend {
             }
         }
         o.work.listed_keys = listed;
+        // MuSig2's first round, read against the round this device holds.
+        let view = o.view();
+        o.work.nonce_rows = match o.work.wallet.and_then(|w| held.policy(w)) {
+            Some(policy) if Kind::of(policy) == Kind::MuSig => crate::round::nonce_rows(
+                policy,
+                &o.work.inspection,
+                &o.work.spend.psbt,
+                view.as_ref(),
+                &o.work.to_sign,
+            ),
+            _ => Vec::new(),
+        };
         let session = cx.view.session;
         o.work.key_names = session
             .key_ids()

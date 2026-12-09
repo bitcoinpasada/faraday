@@ -2409,6 +2409,8 @@ functions = [
   "core/faraday-bip/src/descriptor.rs::reads_as_descriptor",
   "core/faraday-bip/src/descriptor.rs::origin_fingerprints",
   "core/faraday-bip/src/spend.rs::spend_paths",
+  "app/features/faraday-spend/src/paths.rs::sequence_meets",
+  "app/features/faraday-spend/src/paths.rs::locktime_meets",
   "core/faraday-bip/src/core_import.rs::import_descriptors",
   "core/faraday-bip/src/core_import.rs::pair_descriptors",
   "core/faraday-bip/src/core_import.rs::import_descriptors_pair",
@@ -6004,6 +6006,7 @@ functions = [
   "core/faraday-psbt/src/musig.rs::write_input_participants",
   "core/faraday-psbt/src/musig.rs::verified_partials",
   "core/faraday-psbt/src/musig.rs::picked_partials",
+  "core/faraday-psbt/src/musig.rs::picked_nonces",
   "core/faraday-psbt/src/musig.rs::aggregate",
 ]
 code = [

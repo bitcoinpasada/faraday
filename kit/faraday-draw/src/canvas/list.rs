@@ -33,6 +33,7 @@ use faraday_text::Text;
 mod bands;
 pub use bands::Band;
 
+use super::surface::ShadowRoom;
 use super::{Canvas, ShapeKey};
 use faraday_tokens::palette::Color;
 
@@ -122,11 +123,20 @@ pub(super) struct List {
     clips: Vec<Rect>,
     /// What each band keeps between frames.
     rooms: Vec<bands::Room>,
+    /// The room a shadow painted on the whole canvas is worked out in.
+    shadow: ShadowRoom,
+    /// Where the bands of a run start.
+    split: bands::Split,
 }
 
 impl List {
     pub(super) fn is_empty(&self) -> bool {
         self.ops.is_empty()
+    }
+
+    /// The room a shadow painted on the whole canvas is worked out in.
+    pub(super) fn shadow_room(&mut self) -> &mut ShadowRoom {
+        &mut self.shadow
     }
 
     fn clear(&mut self) {
@@ -192,8 +202,10 @@ impl Canvas {
         if self.list.ops.is_empty() {
             return;
         }
-        let list = core::mem::take(&mut self.list);
-        let mut list = list;
+        let mut list = core::mem::take(&mut self.list);
+        // A shadow is painted through the canvas's own list: its room
+        // goes with it.
+        core::mem::swap(&mut self.list.shadow, &mut list.shadow);
         let was = core::mem::replace(&mut self.mode, Mode::Replay);
         core::mem::swap(&mut self.clips, &mut list.clips);
         let mut at = 0;
@@ -207,6 +219,7 @@ impl Canvas {
         core::mem::swap(&mut self.clips, &mut list.clips);
         self.mode = was;
         list.clear();
+        core::mem::swap(&mut self.list.shadow, &mut list.shadow);
         self.list = list;
         self.trim_caches();
     }
@@ -878,6 +891,55 @@ mod tests {
             }
             assert!(bad.is_empty(), "alpha {alpha} {bad:?}");
         }
+    }
+
+    /// Invariant: A frame painted in bands shares its rows out by what the calls paint in them, and paints the frame drawn whole.
+    /// Regression: The bands hold equal rows, so the band over the busy rows paints most of the frame alone.
+    /// Owner: kit
+    #[test]
+    fn bands_share_the_rows_out_by_what_they_paint() {
+        let ink = Color::rgb(30, 90, 200);
+        // Everything but the clear in the top fifty rows; the rest is
+        // the background alone.
+        let draw = |c: &mut Canvas| {
+            c.clear(Color::rgb(240, 236, 230));
+            for i in 0..6 {
+                let y = 2 + 8 * i;
+                c.fill_rect(Rect::new(0, y, 200, 6), ink);
+                c.text(
+                    4,
+                    y,
+                    "Wallets and files and keys",
+                    Font::regular(14.0),
+                    Color::WHITE,
+                );
+            }
+            c.shadow(
+                Rect::new(20, 10, 160, 30),
+                8.0,
+                6.0,
+                1.0,
+                3,
+                Color::BLACK.with_alpha(80),
+            );
+        };
+        let mut direct = canvas();
+        draw(&mut direct);
+        let mut banded = canvas();
+        banded.record_calls(true);
+        draw(&mut banded);
+        let mut rows = Vec::new();
+        banded.replay_banded(4, &mut |bands| {
+            rows.extend(bands.iter().map(|b| b.row_count()));
+            for b in bands {
+                b.paint();
+            }
+        });
+        assert!(rows.iter().sum::<usize>() >= 160, "{rows:?}");
+        // An even share is forty rows; the busy rows are shared among
+        // the first three bands and the last holds the quiet rest.
+        assert!(rows[0] < 30 && rows[1] < 30 && rows[3] > 60, "{rows:?}");
+        assert!(direct.pixels().rgba == banded.pixels().rgba);
     }
 
     /// Invariant: A band's scratch holds only zeros once the band is painted.

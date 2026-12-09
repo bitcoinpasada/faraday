@@ -311,7 +311,7 @@ fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
                 .expect("parses");
         crate::paths::paths(&held, &policy, &faraday_psbt::Psbt::from(inner))
             .into_iter()
-            .map(|p| (p.locks.is_empty(), p.sequence_ok))
+            .map(|p| (p.locks.is_empty(), p.aged()))
             .collect::<Vec<_>>()
     };
     // The way with no wait is always open; the waiting one counts blocks of its sequence.

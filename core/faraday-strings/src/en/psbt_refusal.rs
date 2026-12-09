@@ -413,6 +413,26 @@ macro_rules! words_psbt_refusal {
     step_this_transaction_s: "This transaction's sequence allows this path",
     /// Text in `step_body`.
     step_this_transaction: "This transaction's sequence does not allow this path",
+    /// The Path step's reason a way with an absolute wait is refused.
+    step_this_transaction_locktime: "This transaction's locktime does not allow this path",
+    /// The Path step: a way the transaction's inputs have aged enough for.
+    step_path_aged: "Aged enough",
+    /// The Path step: a way the transaction's inputs have not aged enough for.
+    step_path_not_aged: "Not aged enough",
+    /// The Path step's Continue with no way chosen.
+    step_path_choose: "Choose a path",
+    /// Sign refused: no key of the chosen way is held. `{}`: the way's number.
+    step_path_no_key_here: "No key of path {} is in this session",
+    /// The Nonces step: a nonce of this device's made in an earlier session, before a lock.
+    step_nonce_stale: "Made before a lock",
+    /// The Nonces step: this device's nonce on the transaction cannot sign; a new one is shared.
+    step_nonce_round_again: "This device's nonce was made before a lock: the round starts again with a new one",
+    /// The Nonces step's button that replaces a nonce made before a lock.
+    step_share_new_nonce: "Share a new nonce",
+    /// The Nonces step's button once another device has shared its nonce.
+    step_share_nonce: "Share this device's nonce",
+    /// The Nonces step: the file the cosigners take this device's nonce from.
+    step_nonces_file: "For the cosigners",
     /// Text in `step_body`.
     step_continue: "Continue",
     /// Button in `step_body`: the foot's button on the Review until the end of the card is in view.

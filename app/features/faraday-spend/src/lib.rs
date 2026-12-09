@@ -25,6 +25,7 @@ mod problem;
 mod read;
 mod register;
 mod review;
+mod round;
 mod spend;
 mod state;
 mod table;
@@ -41,11 +42,15 @@ mod nonce_tests;
 #[cfg(test)]
 mod outbox_tests;
 #[cfg(test)]
+mod path_tests;
+#[cfg(test)]
 mod previous_tests;
 #[cfg(test)]
 mod register_tests;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod round_tests;
 #[cfg(test)]
 mod rule_tests;
 #[cfg(test)]
@@ -60,11 +65,12 @@ pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use open::Open;
-pub use paths::{PathKey, PathView};
+pub use paths::{NotAged, PathKey, PathView};
 pub use problem::{Cause, NotOpened, Problem};
 pub use read::{is_silent_payment_psbt, read_psbt, read_psbt_kept};
 pub use register::{RegisterAsk, RegisterWhy, Said};
 pub use review::{Stop, review_stop, sign_is_stopped};
+pub use round::{NonceIs, NonceRow};
 pub use spend::{Finished, Signing, Spending, Written};
 pub use state::{Spend, State};
 pub use table::{InRow, OutRow, Table, Whose};

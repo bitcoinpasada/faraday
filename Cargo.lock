@@ -1231,6 +1231,7 @@ name = "faraday-demo-product"
 version = "0.0.0"
 dependencies = [
  "faraday-add-key",
+ "faraday-addresses",
  "faraday-app-test",
  "faraday-backup-flow",
  "faraday-bip",
@@ -2856,6 +2857,7 @@ dependencies = [
  "faraday-strings",
  "faraday-text",
  "faraday-vault",
+ "zeroize",
 ]
 
 [[package]]
@@ -3992,10 +3994,12 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-draw",
  "faraday-entropy",
  "faraday-files",
  "faraday-intake",
  "faraday-psbt",
+ "faraday-tokens",
 ]
 
 [[package]]

@@ -19,6 +19,7 @@ faraday-pgp = { path = "../../core/faraday-pgp" }
 faraday-kef = { path = "../../core/faraday-kef" }
 faraday-strings = { path = "../../core/faraday-strings" }
 faraday-text = { path = "../../core/faraday-text" }
+zeroize.workspace = true
 
 [lints]
 workspace = true
