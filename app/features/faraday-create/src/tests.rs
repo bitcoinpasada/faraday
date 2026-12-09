@@ -571,7 +571,9 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
     for key in 0..2 {
         let row = drawn_keys(flow.inner(), &tv, &s)
             .into_iter()
-            .find_map(|(p, _)| p.filter(|p| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key))))
+            .find_map(|(p, _)| {
+                p.filter(|p| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key)))
+            })
             .expect("the key's row is drawn");
         let _ = tap(&mut flow, row);
     }
@@ -1023,7 +1025,10 @@ fn the_keys_card_draws_held_keys_and_a_drawn_row_fills_the_slot() {
     assert_eq!(f.draft.filled(), 1);
     let rows = drawn_keys(&f, &tv, &s);
     assert_eq!(rows.len(), 2);
-    assert!(rows[0].0.is_none(), "the key in another slot takes no press");
+    assert!(
+        rows[0].0.is_none(),
+        "the key in another slot takes no press"
+    );
     assert_ne!(rows[0].1, rows[1].1, "the key in another slot says where");
     assert!(matches!(
         rows[1].0,

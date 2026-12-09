@@ -2,8 +2,7 @@ use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
-    AddressModel, ButtonModel, FieldEdit, FieldModel, Icon, Offered,
-    Shown as Said, Style,
+    AddressModel, ButtonModel, FieldEdit, FieldModel, Icon, Offered, Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::take_away;

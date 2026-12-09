@@ -468,11 +468,13 @@ where
     <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
 {
     let decl = inner.pick(at, view, show)?;
-    let own = |press: <F as ShowFlow>::Press| {
-        match <F as StepFlow>::refuses(inner, &press.clone().into(), view) {
-            None => Offered::Yes(FlowPress::Own(press)),
-            Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
-        }
+    let own = |press: <F as ShowFlow>::Press| match <F as StepFlow>::refuses(
+        inner,
+        &press.clone().into(),
+        view,
+    ) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
     };
     Some(crate::pick::build(decl, view, show, &own, FlowPress::Own))
 }

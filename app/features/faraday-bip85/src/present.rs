@@ -3,9 +3,7 @@ use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{
-    ButtonModel, FieldModel, Offered, RevealForm, Shown, StepperModel, Style,
-};
+use faraday_organisms::{ButtonModel, FieldModel, Offered, RevealForm, Shown, StepperModel, Style};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, Question, ShowFlow};
 use faraday_strings::Strings;

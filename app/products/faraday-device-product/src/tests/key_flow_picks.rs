@@ -14,11 +14,11 @@ use faraday_present::Pressed as _;
 use faraday_silent::Press as Sil;
 use faraday_vanity::Press as Van;
 
-use super::decode_ways::{FINISHED, with_inbox, with_inbox_bytes};
+use super::decode_ways::{FINISHED, with_inbox};
 use faraday_port::event::{Input, Key};
 
 use super::{
-    KeysPress, go_to, ORDINARY, ORDINARY_TOO, Run, key_typed_on, keys_press, open_keys_page,
+    KeysPress, ORDINARY, ORDINARY_TOO, Run, go_to, key_typed_on, keys_press, open_keys_page,
     sign_press, vanity_press, vanity_searched_on, with_typed_at,
 };
 use crate::{AppPress, Press};
@@ -64,25 +64,49 @@ struct Pick {
 /// The pick drawn on `run`: `rows` rows, in the pane at the card's left on a wide window and
 /// before the card's own control on a narrow one; pressing the first moves the flow on (no row
 /// is left), and Back brings the rows back.
-fn stands_and_moves_on(mut run: Run, (w, h, _): (u16, u16, u16), pick: &Pick, rows: usize, name: &str) {
+fn stands_and_moves_on(
+    mut run: Run,
+    (w, h, _): (u16, u16, u16),
+    pick: &Pick,
+    rows: usize,
+    name: &str,
+) {
     let at = spots(&run, pick.row);
     assert_eq!(at.len(), rows, "{name} {w}x{h}: the pick's rows");
     if let Some(beside) = pick.beside {
         let card = spots(&run, beside);
-        let card = card.first().unwrap_or_else(|| panic!("{name} {w}x{h}: the card's control"));
+        let card = card
+            .first()
+            .unwrap_or_else(|| panic!("{name} {w}x{h}: the card's control"));
         if w > 1000 {
-            assert!(at[0].0 < card.0, "{name}: the pick stands in the pane at the card's left");
+            assert!(
+                at[0].0 < card.0,
+                "{name}: the pick stands in the pane at the card's left"
+            );
         } else {
-            assert!(at[0].1 < card.1, "{name}: the pick stands before the card's own control");
+            assert!(
+                at[0].1 < card.1,
+                "{name}: the pick stands before the card's own control"
+            );
         }
     } else if w > 1000 {
-        assert!(at[0].0 < i32::from(w) / 3, "{name}: the pick stands in the pane at the left");
+        assert!(
+            at[0].0 < i32::from(w) / 3,
+            "{name}: the pick stands in the pane at the left"
+        );
     }
     run.touch_where(pick.row);
     run.rest();
-    assert!(spots(&run, pick.row).is_empty(), "{name} {w}x{h}: the step moved on");
+    assert!(
+        spots(&run, pick.row).is_empty(),
+        "{name} {w}x{h}: the step moved on"
+    );
     back(&mut run);
-    assert_eq!(spots(&run, pick.row).len(), rows, "{name} {w}x{h}: Back lands on the pick");
+    assert_eq!(
+        spots(&run, pick.row).len(),
+        rows,
+        "{name} {w}x{h}: Back lands on the pick"
+    );
 }
 
 fn bip85_row(p: &Press) -> bool {
@@ -101,7 +125,10 @@ fn child_keys_picks_its_key_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let mut run = with_two_keys(size);
         open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-        let pick = Pick { row: bip85_row, beside: Some(bip85_beside) };
+        let pick = Pick {
+            row: bip85_row,
+            beside: Some(bip85_beside),
+        };
         stands_and_moves_on(run, size, &pick, 2, "Child keys");
     }
 }
@@ -127,7 +154,10 @@ fn convert_picks_its_key_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let mut run = with_two_keys(size);
         open_keys_page(&mut run, faraday_kernel::Tool::Convert);
-        let pick = Pick { row: convert_row, beside: Some(convert_beside) };
+        let pick = Pick {
+            row: convert_row,
+            beside: Some(convert_beside),
+        };
         stands_and_moves_on(run, size, &pick, 2, "Convert");
     }
 }
@@ -148,7 +178,10 @@ fn vanity_picks_its_key_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let mut run = with_two_keys(size);
         open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
-        let pick = Pick { row: vanity_row, beside: Some(vanity_beside) };
+        let pick = Pick {
+            row: vanity_row,
+            beside: Some(vanity_beside),
+        };
         stands_and_moves_on(run, size, &pick, 2, "Vanity");
     }
 }
@@ -170,7 +203,10 @@ fn silent_payments_picks_its_key_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let mut run = with_two_keys(size);
         open_keys_page(&mut run, faraday_kernel::Tool::Silent);
-        let pick = Pick { row: silent_row, beside: None };
+        let pick = Pick {
+            row: silent_row,
+            beside: None,
+        };
         stands_and_moves_on(run, size, &pick, 2, "Silent payments");
     }
 }
@@ -204,13 +240,23 @@ fn krux_picks_the_key_of_a_code_in_the_pane_or_the_card() {
         krux_contents(&mut run);
         let at = spots(&run, krux_key_row);
         // The small panel may hold the second row below its edge.
-        assert!(at.len() == 2 || (size.0 < 1000 && at.len() == 1), "{size:?}: the keys' rows");
+        let rows = at.len();
+        assert!(
+            rows == 2 || (size.0 < 1000 && rows == 1),
+            "{size:?}: the keys' rows"
+        );
         let card = spots(&run, krux_type_it);
         assert_eq!(card.len(), 1, "{size:?}: Type it stands in the card");
         if size.0 > 1000 {
-            assert!(at[0].0 < card[0].0, "the pick stands in the pane at the card's left");
+            assert!(
+                at[0].0 < card[0].0,
+                "the pick stands in the pane at the card's left"
+            );
         } else {
-            assert!(at[0].1 < card[0].1, "the pick stands before the card's Type it");
+            assert!(
+                at[0].1 < card[0].1,
+                "the pick stands before the card's Type it"
+            );
         }
         // A key's words go on to the next step; Back lands on the pick again.
         run.touch_where(krux_key_row);
@@ -223,8 +269,30 @@ fn krux_picks_the_key_of_a_code_in_the_pane_or_the_card() {
             drawn(&run)
         );
         back(&mut run);
-        assert_eq!(spots(&run, krux_key_row).len(), 2, "{size:?}: Back lands on the keys");
+        assert_eq!(
+            spots(&run, krux_key_row).len(),
+            rows,
+            "{size:?}: Back lands on the keys"
+        );
     }
+}
+
+/// Invariant: Krux codes' Contents step draws a key with no 12 or 24 English words as a row that takes no press and says why, beside the words key's row that does.
+/// Regression: The key with no words is a button whose press fails after it, or is left out with no word of why.
+/// Owner: app
+#[test]
+fn krux_says_why_a_key_with_no_words_is_not_picked() {
+    let mut run = with_typed_at(WIDE, ORDINARY);
+    super::vaults_marks::xprv_typed_on(&mut run);
+    krux_contents(&mut run);
+    assert_eq!(
+        spots(&run, krux_key_row).len(),
+        1,
+        "only the words key takes a press"
+    );
+    run.watch_text();
+    let why = faraday_strings::EN.kef_tool_not_this_key;
+    assert!(run.texts().iter().any(|t| t == why), "{:?}", run.texts());
 }
 
 /// Invariant: Krux codes' Read step draws a held file that may be a code as a pick row, in the session pane on a wide window and in the card on the small panel, and a press on it reads it.
@@ -234,17 +302,26 @@ fn krux_picks_the_key_of_a_code_in_the_pane_or_the_card() {
 fn krux_picks_the_file_of_a_code_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let code = faraday_testkit::krux_code(b"a note", "krux test", b"id").expect("a code");
-        let mut run = with_inbox_bytes(size, &[("code.kef", code)]);
-        open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+        let (mut run, _kit) = super::krux_reads::at_krux_on("picks", &[("code.kef", code)], size);
         assert_eq!(
             spots(&run, krux_file_row).len(),
             1,
             "{size:?}: the file's row among {:?}",
             drawn(&run)
         );
+        if size.0 > 1000 {
+            let at = spots(&run, krux_file_row);
+            assert!(
+                at[0].0 < i32::from(size.0) / 3,
+                "the file stands in the pane at the left"
+            );
+        }
         run.touch_where(krux_file_row);
         run.rest();
-        assert!(spots(&run, krux_file_row).is_empty(), "{size:?}: the file was read");
+        assert!(
+            spots(&run, krux_file_row).is_empty(),
+            "{size:?}: the file was read"
+        );
     }
 }
 
@@ -252,32 +329,52 @@ fn sign_row(p: &Press) -> bool {
     sign_press(|s| matches!(s, F::Own(S::Wallet(_))))(p)
 }
 
-/// Invariant: Sign a message's Address step draws each wallet it can list as a pick row, in the session pane on a wide window and in the card on the small panel; pressing the wallet shows its receive address and Back from the next step comes back to the wallets.
+/// Invariant: Sign a message's Address step draws each wallet it can list as a pick row, in the session pane on a wide window and in the card on the small panel; pressing the wallet goes on to Message with the wallet's address in the summary, and Back comes back to the wallets.
 /// Regression: The Address card lists the wallets as its own rows on every window.
 /// Owner: app
 #[test]
 fn sign_a_message_picks_its_wallet_in_the_pane_or_the_card() {
     for size in [WIDE_SIGN, NARROW] {
         let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
-        run.touch_where(|p| *p == vanity_press(Van::Use));
+        run.touch(&vanity_press(Van::Use));
         run.rest();
-        run.open_tool(faraday_kernel::Tool::SignMessage);
+        go_to(
+            &mut run,
+            faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+            faraday_home::Place::Tools,
+        );
+        let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+            faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SignMessage),
+        )));
+        run.touch(&tile);
+        run.rest();
         let at = spots(&run, sign_row);
         assert_eq!(at.len(), 1, "{size:?}: the wallet's row");
         if size.0 > 1000 {
-            assert!(at[0].0 < i32::from(size.0) / 3, "the pick stands in the pane at the left");
+            assert!(
+                at[0].0 < i32::from(size.0) / 3,
+                "the pick stands in the pane at the left"
+            );
         }
         run.touch_where(sign_row);
         run.rest();
         assert!(
-            run.draws_where(sign_press(|s| matches!(s, F::Own(S::Index(_))))),
-            "{size:?}: the chosen wallet's receive address steps"
+            spots(&run, sign_row).is_empty(),
+            "{size:?}: the step moved on"
         );
-        run.touch_where(sign_press(|s| matches!(s, F::Forward(_))));
-        run.rest();
-        assert!(spots(&run, sign_row).is_empty(), "{size:?}: the step moved on");
+        if size.0 > 1000 {
+            run.watch_text();
+            assert!(
+                run.texts().iter().any(|t| t.contains("bc1q")),
+                "{size:?}: the summary names the wallet's address"
+            );
+        }
         back(&mut run);
-        assert_eq!(spots(&run, sign_row).len(), 1, "{size:?}: Back lands on the wallets");
+        assert_eq!(
+            spots(&run, sign_row).len(),
+            1,
+            "{size:?}: Back lands on the wallets"
+        );
     }
 }
 
@@ -318,7 +415,10 @@ fn decode_picks_its_transaction_in_the_pane_or_the_card() {
     for size in [WIDE, NARROW] {
         let mut run = with_inbox(size, &[("pay.tx", FINISHED)]);
         open_by_search(&mut run, "decode", faraday_kernel::Tool::Decode);
-        let pick = Pick { row: decode_row, beside: Some(decode_beside) };
+        let pick = Pick {
+            row: decode_row,
+            beside: Some(decode_beside),
+        };
         stands_and_moves_on(run, size, &pick, 1, "Decode");
     }
 }
@@ -376,14 +476,33 @@ fn make_a_new_wallet_picks_its_keys_in_the_pane_or_the_card() {
         let card = spots(&run, create_beside);
         if let Some(card) = card.first() {
             if size.0 > 1000 {
-                assert!(at[0].0 < card.0, "the pick stands in the pane at the card's left");
+                assert!(
+                    at[0].0 < card.0,
+                    "the pick stands in the pane at the card's left"
+                );
             } else {
-                assert!(at[0].1 < card.1, "the pick stands before the card's own control");
+                assert!(
+                    at[0].1 < card.1,
+                    "the pick stands before the card's own control"
+                );
             }
         }
+        // Continue is refused until the slot holds a key, and goes on once it does.
+        let forward = |p: &Press| p.kind() == "faraday-present.Forward";
+        run.touch_where(forward);
+        run.rest();
+        assert_eq!(
+            spots(&run, create_row).len(),
+            2,
+            "{size:?}: Continue with no key chosen stays"
+        );
         run.touch_where(create_row);
         run.rest();
-        // The key stands in the slot: the slot is held by one key, the other row still draws.
-        assert!(!spots(&run, create_row).is_empty() || run.draws_where(|_| true));
+        run.touch_where(forward);
+        run.rest();
+        assert!(
+            spots(&run, create_row).is_empty(),
+            "{size:?}: with the key chosen Continue goes on"
+        );
     }
 }

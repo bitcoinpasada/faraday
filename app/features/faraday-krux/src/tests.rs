@@ -493,7 +493,10 @@ fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
     let rows = picked(&k, &stuck);
     assert_eq!(rows[0].0, "code.kef");
     assert_eq!(rows[0].1, strings.read_need_no_stick, "the row says why");
-    assert!(rows[0].2.is_none(), "with a stick in the way it takes no press");
+    assert!(
+        rows[0].2.is_none(),
+        "with a stick in the way it takes no press"
+    );
     let first = press(&mut k, &v, Press::File(0));
     let _ = StepFlow::own(&mut k, answered(first, b"not a code".to_vec()), &v.ctx());
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_read_not_code.to_string())));
