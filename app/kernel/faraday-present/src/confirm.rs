@@ -2,7 +2,8 @@
 //! §12.6, K22): the wallet the session held back, its key rows worked out once when it arrives,
 //! its descriptor checksum, the line to compare them by, **Hold to add this wallet** and Cancel.
 //! A flow declares the wallet it holds (`ShowFlow::confirm_line`); the step-flow fill places the sheet
-//! as the flow's dialog, so no screen builds one of its own.
+//! as the flow's dialog, and a page that is no flow places [`dialog`] among its sheets, so no
+//! screen builds one of its own.
 
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::KeyPath;
@@ -128,8 +129,11 @@ impl WalletConfirm {
 /// The dialog of `sheet`: the head, the wallet's name, each key with what a key loaded here
 /// says of it, the checksum, the compare line, then the hold, which `hold` offers; Cancel is the
 /// dialog's action and its close, `cancel`. In the error tone where a key not of the wallet's
-/// own spends it alone (F132). A lookup.
-pub(crate) fn dialog<'s, A: Clone>(
+/// own spends it alone (F132). A lookup. The step-flow fill places it as a flow's dialog; a page
+/// that is no flow (Files, where the Inbox's loader holds a wallet back) places the same dialog
+/// among its sheets, so the sheet has one maker.
+#[must_use]
+pub fn dialog<'s, A: Clone>(
     sheet: &WalletConfirm,
     s: &'static Strings,
     hold: Offered<A>,

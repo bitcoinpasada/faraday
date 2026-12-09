@@ -151,8 +151,6 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Ask for a scan.
     Scan(ScanFor),
-    /// The camera on or off.
-    Camera(bool),
     /// A press that would show a secret.
     Reveal(Gate),
     /// The sheet closed with nothing taken.

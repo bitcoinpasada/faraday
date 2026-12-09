@@ -7,7 +7,7 @@ use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, Start};
 use faraday_text::secret::SecretText;
 
-use crate::{Device, Msg, Out, State};
+use crate::{CameraChild, Device, Msg, Out, State};
 
 mod convert_scan;
 mod decode_scan;
@@ -1310,7 +1310,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
-/// Invariant: The camera of a scan or of camera randomness is told to the stick visit, so a stick put in while it is on opens neither Files nor the Lock sheet over the camera, and Files opens once the camera is off.
+/// Invariant: The camera of a scan or of camera randomness is told to the stick visit, so a stick put in while it is on opens neither Files nor the Lock sheet over the camera, an off from the child that does not hold it changes nothing, and Files opens once the holder turns it off.
 /// Regression: The composite sent the camera up only and never to the stick visit, so a stick put in during a scan opened Files over the scanner.
 /// Owner: app
 #[test]
@@ -1329,17 +1329,21 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
     // Both ways the camera comes on reach the one message that tells the visit.
     assert!(matches!(
         crate::update::keys_out(faraday_keys_area::Out::Camera(true)),
-        Route::To(Msg::Camera(true))
+        Route::To(Msg::Camera(CameraChild::Keys, true))
     ));
     assert!(matches!(
         crate::update::scan_out(faraday_scan::Out::Camera(true)),
-        Route::To(Msg::Camera(true))
+        Route::To(Msg::Camera(CameraChild::Scan, true))
     ));
     let quiet = TestView::device();
     let with = TestView::device().with_sticks(vec![stick]);
     let mut state = Device::start(&mut Carried::empty(), &quiet.ctx()).0;
     let opened = |outs: &[Out]| outs.iter().any(|o| matches!(o, Out::Visit));
-    let on = settle(&mut state, Msg::Camera(true), &quiet.ctx());
+    let on = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Scan, true),
+        &quiet.ctx(),
+    );
     assert!(on.iter().any(|o| matches!(o, Out::Camera(true))));
     let fx = seen(Device::notice(
         &mut state,
@@ -1351,7 +1355,20 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
         outs.extend(settle(&mut state, then, &with.ctx()));
     }
     assert!(!opened(&outs), "Files opened over the camera");
-    let off = settle(&mut state, Msg::Camera(false), &with.ctx());
+    let stray = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Keys, false),
+        &with.ctx(),
+    );
+    assert!(
+        !opened(&stray),
+        "an off from a child that holds no camera opened Files"
+    );
+    let off = settle(
+        &mut state,
+        Msg::Camera(CameraChild::Scan, false),
+        &with.ctx(),
+    );
     assert!(opened(&off), "Files did not open once the camera was off");
 }
 
@@ -1575,4 +1592,62 @@ fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_i
     );
     state.at_lock();
     assert!(state.scan.qr().is_none());
+}
+
+/// Invariant: One child holds the camera at a time and its facts reach it alone: a scan asked while Add randomness holds the camera takes it (the camera stays on, so nothing goes up and the stick stays held back), a code of another stream does not reach the scan, the scan's own code does and ends it with the camera off, and a late off from Add randomness changes nothing.
+/// Regression: The composite dropped every camera fact and kept no holder, so nothing the camera read reached the scan, and an off from one child let a stick through while another's camera ran.
+/// Owner: app
+#[test]
+fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
+    use faraday_port::AskId;
+    use faraday_port::bytes::Bytes;
+    use faraday_port::event::CameraFact;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let camera = |outs: &[Out]| -> Vec<bool> {
+        outs.iter()
+            .filter_map(|o| match o {
+                Out::Camera(on) => Some(*on),
+                _ => None,
+            })
+            .collect()
+    };
+    let randomness = keys(faraday_keys_area::Msg::RandomnessCamera(true));
+    assert_eq!(camera(&settle(&mut state, randomness, &cx)), vec![true]);
+    let ask = Msg::AreaAsked(
+        crate::Area::Tools,
+        crate::Ask::Scan(faraday_kernel::ScanFor::Any),
+    );
+    assert_eq!(camera(&settle(&mut state, ask, &cx)), Vec::<bool>::new());
+    assert!(state.scan.open(), "the scan is open");
+    let stream = AskId {
+        generation: 1,
+        n: 2,
+    };
+    let _ = settle(
+        &mut state,
+        Msg::Scan(faraday_scan::Msg::Streaming(stream)),
+        &cx,
+    );
+    let code = |stream| {
+        Msg::CameraFact(CameraFact::Code {
+            stream,
+            bytes: Bytes::new(b"hello".to_vec()),
+        })
+    };
+    let other = AskId {
+        generation: 1,
+        n: 1,
+    };
+    let _ = settle(&mut state, code(other), &cx);
+    assert!(
+        state.scan.open(),
+        "a code of another stream reached the scan"
+    );
+    let read = settle(&mut state, code(stream), &cx);
+    assert!(!state.scan.open(), "the scan's code did not reach it");
+    assert_eq!(camera(&read), vec![false], "the camera is off once read");
+    let late = keys(faraday_keys_area::Msg::RandomnessCamera(false));
+    assert_eq!(camera(&settle(&mut state, late, &cx)), Vec::<bool>::new());
 }

@@ -1,20 +1,30 @@
 //! The Inbox's loader of what the boot import brought (`main`'s `import_if_read` and
 //! `import_load_after_pull`): each file put in the Inbox by the session owner's `PutInbox` (which
-//! names a file that clashes with one in Files beside it), the wallets and keys among them added
-//! through `AddKey` and `AddWallet`, and what came in counted for the toast. The bytes of a file go
-//! into `PutInbox` at once and are read back by their handle when a key or wallet loads, so
-//! nothing of a file is kept here, only names and counts.
+//! names a file that clashes with one in Files beside it), the wallets and seeds among them added
+//! through `AddWallet` and `AddKey`, and what came in counted for the toast. The seeds are those
+//! the session owner lists for the files (`Found`): a words file, a words file with its
+//! passphrase file, the SLIP-39 shares or codex32 strings of a split seed, each read as the Found
+//! panel's Load reads them (`together_load`); a file of one key line is listed and loads only when
+//! opened (KEY-FORMS §6.3). A wallet of several keys the session holds back waits for its
+//! confirmation sheet, one after the other, and is counted once its hold adds it. The bytes of a
+//! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
+//! what a seed's files read is held, wiping, only until its one `AddKey`.
 
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
-    AddKey, AddWallet, Arrival, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
+    AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, PutInbox, ReadFile,
+    WalletSource,
 };
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, Waiting};
+use faraday_kernel::{
+    AtLock, Ctx, Effects, FileId, Holds, Public, Ticket, View, Waiting, WalletId,
+};
 use faraday_port::bytes::Bytes;
+use faraday_present::confirm::WalletConfirm;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::together_load::{Part, held, key_of, parts_of};
 use crate::update::Refusal;
 use crate::{Msg, Out};
 
@@ -28,7 +38,8 @@ pub(crate) struct Came {
     pub(crate) kind: FileKind,
 }
 
-/// What the loader holds between messages: names and counts, never a file's bytes.
+/// What the loader holds between messages: names and counts, and, for a seed being loaded, what
+/// its files read until its one `AddKey`.
 #[derive(AtLock, Default)]
 pub(crate) struct Loader {
     /// Each file put, by the name Import read it as, until the stick is pulled (the pull's names
@@ -38,9 +49,23 @@ pub(crate) struct Loader {
     /// Answers of the puts still awaited.
     #[lock(session)]
     puts: usize,
-    /// Answers of the reads and adds still awaited.
+    /// The keys and wallets being read and added, each under its own ticket; what a seed's files
+    /// read is in them until its `AddKey`, wiped at a lock.
+    #[lock(typed)]
+    loads: Vec<Load>,
+    /// Mints the tickets of the loads; its count goes on over a lock, so an answer of a load
+    /// asked before one is never taken for a load asked after.
     #[lock(session)]
-    loads: usize,
+    tickets: Waiting,
+    /// The wallets the session held back for their confirmation sheet, the first one's sheet up.
+    #[lock(session)]
+    held_back: HeldBack,
+    /// The hold's ask of the session, live until answered or a lock.
+    #[lock(session)]
+    confirming: Waiting,
+    /// The name of the wallet the hold asked for, said if the session refuses it.
+    #[lock(public)]
+    confirming_name: Text,
     /// Keys, wallets and files that came in, and files not read, for the toast.
     #[lock(session)]
     keys: usize,
@@ -56,9 +81,9 @@ pub(crate) struct Loader {
     /// No key loads now: a seed waits for the pull.
     #[lock(session)]
     keys_wait: bool,
-    /// The files to load once every put is answered.
+    /// The files the import put, loaded once every put is answered.
     #[lock(public)]
-    to_load: Vec<(FileId, FileKind)>,
+    came: Vec<FileId>,
     /// Why a vault file was not read for memory, said after the count of files not read.
     #[lock(public)]
     why: Option<faraday_boot_import::Short>,
@@ -79,6 +104,101 @@ pub(crate) struct Loader {
     /// The file that ask is for (not secret; with the ticket forgotten at a lock, it answers nothing).
     #[lock(public)]
     unlock_file: Option<FileId>,
+}
+
+/// A key or a wallet being loaded: its ticket, what it is called, and, for a seed, its files still
+/// to read and what those read hold.
+#[derive(AtLock)]
+pub(crate) struct Load {
+    #[lock(public)]
+    ticket: Ticket,
+    /// The seed's name as the session lists it, or the wallet file's name in the Inbox.
+    #[lock(public)]
+    name: Text,
+    /// The wallet file, for a wallet; none for a seed.
+    #[lock(public)]
+    wallet: Option<FileId>,
+    /// A seed's files still to read, in the session's order.
+    #[lock(public)]
+    left: Vec<(FileId, Part)>,
+    /// What each file read holds, in the order read.
+    #[lock(public)]
+    parts: Vec<Part>,
+    #[lock(typed)]
+    read: Vec<SecretText>,
+}
+
+/// What the loader loads of a set of Inbox files.
+enum Plan {
+    /// A seed the session lists, by its name, with its files and what each holds.
+    Seed(Text, Vec<(FileId, Part)>),
+    /// A wallet file, by its name in the Inbox.
+    Wallet(FileId, Text),
+}
+
+/// The wallets the session held back for their sheet. Nothing of it is secret; a lock drops them
+/// unadded, as it ends any sheet.
+#[derive(Default)]
+pub(crate) struct HeldBack(Vec<WalletConfirm>);
+
+impl AtLock for HeldBack {
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.0.clear();
+    }
+
+    fn stick_arrived(&mut self) {}
+}
+
+/// What the files `ids` (each with its kind and name in the Inbox) give to load. With `seeds`:
+/// each seed not loaded that the session lists (`Found`) with one of them among its files, read as
+/// the Found panel's Load reads it, so a words file paired with its passphrase file loads once,
+/// with it; then each words file the session lists in no seed, alone. A seed of key lines alone
+/// is none (KEY-FORMS §6.3). With `wallets`, each wallet file among them. Compares only.
+fn plan(
+    view: &View<'_>,
+    ids: &[(FileId, FileKind, Text)],
+    seeds: bool,
+    wallets: bool,
+) -> Vec<Plan> {
+    let mut out = Vec::new();
+    if wallets {
+        out.extend(
+            ids.iter()
+                .filter(|(_, kind, _)| *kind == FileKind::Wallet)
+                .map(|(id, _, name)| Plan::Wallet(*id, name.clone())),
+        );
+    }
+    if !seeds {
+        return out;
+    }
+    let found = view.session.found();
+    let ours = |files: &[FileId]| files.iter().any(|f| ids.iter().any(|(id, ..)| id == f));
+    for seed in found.seeds.iter().filter(|s| !s.loaded && ours(&s.files)) {
+        if let Some(files) = parts_of(view, &seed.files) {
+            out.push(Plan::Seed(seed.label.clone(), files));
+        }
+    }
+    let listed = |id: &FileId| found.seeds.iter().any(|s| s.files.contains(id));
+    out.extend(
+        ids.iter()
+            .filter(|(id, kind, _)| *kind == FileKind::Words && !listed(id))
+            .map(|(id, _, name)| Plan::Seed(stem(name.as_str()), vec![(*id, Part::Words)])),
+    );
+    out
+}
+
+/// A file's name without its extension: a seed's name where the session lists none.
+fn stem(name: &str) -> Text {
+    match name.rfind('.') {
+        Some(i) if i > 0 => Text::of(&name[..i]),
+        _ => Text::of(name),
+    }
 }
 
 /// The visit's "Stick removed", with the keys the pull loaded.
@@ -106,9 +226,9 @@ fn wallet_name(file: &str) -> Text {
     Text::of(&words.join(" "))
 }
 
-/// Whether a file of this kind is read for a key or a wallet.
-fn loads(kind: FileKind) -> bool {
-    matches!(kind, FileKind::Words | FileKind::Wallet)
+/// The session's words for a key or wallet it did not take.
+fn words_of(why: &faraday_keys::Refusal) -> Text {
+    faraday_present::refused::refusal_words(&faraday_strings::EN, why)
 }
 
 impl Loader {
@@ -116,14 +236,13 @@ impl Loader {
     /// that clashes. A file that holds one xprv or one hex line is put and never loaded.
     pub(crate) fn brought(&mut self, b: Brought) -> Effects<Msg, Out> {
         self.puts = 0;
-        self.loads = 0;
         self.keys = 0;
         self.wallets = 0;
         self.files = 0;
         self.failed = b.not_read;
         self.why = b.why;
         self.renamed.clear();
-        self.to_load.clear();
+        self.came.clear();
         self.keys_wait = b.keys_wait;
         self.said = true;
         // The secrets the import left on the stick are noted on the stick's card.
@@ -156,31 +275,32 @@ impl Loader {
             );
         }
         if self.puts == 0 {
-            return fx.and(self.finish());
+            return fx.and(self.settle());
         }
         fx
     }
 
-    /// The session's answer to a put.
+    /// The session's answer to a put. Once every put is answered, the wallets among the files
+    /// load, and the seeds they give, where keys may load now.
     pub(crate) fn put(
         &mut self,
         asked: Text,
         kind: FileKind,
         answer: Result<Arrived, Text>,
+        view: &View<'_>,
     ) -> Effects<Msg, Out> {
         self.puts = self.puts.saturating_sub(1);
         match answer {
             Ok(a) => {
-                // A file the Inbox held already did not come in: it is not counted.
+                // A file the Inbox held already did not come in: it is not counted, and what it
+                // gives loads all the same (`main`).
                 if a.how != Arrival::Already {
                     self.files += 1;
                 }
                 if a.name.as_str() != asked.as_str() {
                     self.renamed.push(a.name.clone());
                 }
-                if loads(kind) && !(self.keys_wait && kind == FileKind::Words) {
-                    self.to_load.push((a.file, kind));
-                }
+                self.came.push(a.file);
                 self.held.retain(|h| h.asked.as_str() != asked.as_str());
                 self.held.push(Came {
                     asked,
@@ -194,32 +314,22 @@ impl Loader {
         if self.puts > 0 {
             return Effects::none();
         }
-        let load = std::mem::take(&mut self.to_load);
-        let mut fx = Effects::none();
-        for (id, kind) in load {
-            fx = fx.and(self.read(id, kind));
-        }
-        if self.loads == 0 { self.finish() } else { fx }
+        let came = std::mem::take(&mut self.came);
+        let ids = self.ids(|h| came.contains(&h.file));
+        let fx = self.start(plan(view, &ids, !self.keys_wait, true));
+        fx.and(self.settle())
     }
 
     /// Keys may load now: the seeds of the files Import named, under the names it read them as,
     /// whatever the Inbox kept them as.
-    pub(crate) fn after_pull(&mut self, names: &[Text]) -> Effects<Msg, Out> {
-        let mut fx = Effects::none();
+    pub(crate) fn after_pull(&mut self, names: &[Text], view: &View<'_>) -> Effects<Msg, Out> {
         self.said = false;
-        let wanted: Vec<(FileId, FileKind)> = names
-            .iter()
-            .filter_map(|n| self.held.iter().find(|h| h.asked.as_str() == n.as_str()))
-            .map(|h| (h.file, h.kind))
-            .filter(|(_, k)| *k == FileKind::Words)
-            .collect();
+        let wanted = self.ids(|h| names.iter().any(|n| n.as_str() == h.asked.as_str()));
+        let plans = plan(view, &wanted, true, false);
         self.keys = 0;
-        self.pull_loads = !wanted.is_empty();
+        self.pull_loads = !plans.is_empty();
         self.removed_waits = false;
-        for (id, kind) in wanted {
-            fx = fx.and(self.read(id, kind));
-        }
-        fx
+        self.start(plans)
     }
 
     /// The import's page unlocks the vault it read as `unlock.vault`: the file of the Inbox that
@@ -278,92 +388,208 @@ impl Loader {
         Effects::none().then(Msg::BootImport(told))
     }
 
-    fn read(&mut self, id: FileId, kind: FileKind) -> Effects<Msg, Out> {
-        self.loads += 1;
-        Effects::none().change(ReadFile(id), (id, kind), |(id, kind), done| {
-            Msg::Fetched(
-                id,
-                kind,
-                done.map_err(|r| r.file_text().unwrap_or_default()),
-            )
-        })
+    /// The files put that `which` picks, each with its kind and the name the Inbox kept it under.
+    fn ids(&self, which: impl Fn(&Came) -> bool) -> Vec<(FileId, FileKind, Text)> {
+        self.held
+            .iter()
+            .filter(|h| which(h))
+            .map(|h| (h.file, h.kind, h.kept.clone()))
+            .collect()
     }
 
-    /// A file read back: its words are added as a key, or its wallet as a wallet.
+    /// Each key and wallet of `plans` begun: its first file read back under a ticket of its own.
+    fn start(&mut self, plans: Vec<Plan>) -> Effects<Msg, Out> {
+        let mut fx = Effects::none();
+        for p in plans {
+            let ticket = self.tickets.begin();
+            let load = match p {
+                Plan::Seed(name, files) => Load {
+                    ticket,
+                    name,
+                    wallet: None,
+                    left: files,
+                    parts: Vec::new(),
+                    read: Vec::new(),
+                },
+                Plan::Wallet(id, name) => Load {
+                    ticket,
+                    name,
+                    wallet: Some(id),
+                    left: Vec::new(),
+                    parts: Vec::new(),
+                    read: Vec::new(),
+                },
+            };
+            let Some(id) = load.wallet.or_else(|| load.left.first().map(|(id, _)| *id)) else {
+                continue;
+            };
+            self.loads.push(load);
+            fx = fx.and(read(ticket, id));
+        }
+        fx
+    }
+
+    /// A file of a load read back: a seed's next file is read, and with every one in its one key
+    /// is asked for; a wallet's file is read as a wallet and added. A refused read, or a file
+    /// that reads as no wallet, ends that load, said with its name. An answer of no load (ended by
+    /// a lock) is dropped, its bytes wiped as they drop.
     pub(crate) fn fetched(
         &mut self,
-        id: FileId,
-        kind: FileKind,
+        ticket: Ticket,
         answer: Result<Bytes, Text>,
         cx: &Ctx<'_>,
     ) -> Effects<Msg, Out> {
-        let Ok(bytes) = answer else {
-            return self.loaded(kind, false);
+        let Some(at) = self.loads.iter().position(|l| l.ticket == ticket) else {
+            return Effects::none();
         };
-        match kind {
-            FileKind::Words => {
-                let mut words = SecretText::new();
-                if let Ok(text) = std::str::from_utf8(bytes.expose()) {
-                    for (i, w) in text.split_whitespace().enumerate() {
-                        if i > 0 {
-                            words.push(' ');
-                        }
-                        words.push_str(w);
-                    }
-                }
-                Effects::none().change(
-                    AddKey {
-                        key: KeyInput::Words(words),
-                        passphrase: None,
-                    },
-                    (),
-                    |(), done| Msg::Loaded(FileKind::Words, done.is_ok()),
-                )
+        let bytes = match answer {
+            Ok(bytes) => bytes,
+            Err(why) => {
+                let mut load = self.loads.remove(at);
+                let name = load.name.clone();
+                AtLock::at_lock(&mut load);
+                return Effects::none()
+                    .note(Refusal::NotLoaded(name, why))
+                    .and(self.settle());
             }
-            FileKind::Wallet => {
-                let text = Text::from_utf8_lossy(bytes.expose());
-                let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, &text) else {
-                    return self.loaded(kind, false);
-                };
-                // The name the Inbox keeps it under: the import's, else the Inbox's own (a file
-                // the stick visit's Import and load brought).
-                let name = self
-                    .held
-                    .iter()
-                    .find(|h| h.file == id)
-                    .map(|h| h.kept.clone())
-                    .or_else(|| {
-                        let inbox = cx.view.session.inbox();
-                        inbox.iter().find(|f| f.id == id).map(|f| f.name.clone())
-                    })
-                    .unwrap_or_default();
-                Effects::none().change(
+        };
+        let load = &mut self.loads[at];
+        if load.wallet.is_some() {
+            let name = load.name.clone();
+            let text = Text::from_utf8_lossy(bytes.expose());
+            return match faraday_intake::wallet::read_wallet(cx.compute, &text) {
+                Ok(policy) => Effects::none().change(
                     AddWallet {
                         policy,
                         name: Some(wallet_name(name.as_str())),
                         source: WalletSource::Named(name),
                     },
-                    (),
-                    |(), done| Msg::Loaded(FileKind::Wallet, done.is_ok()),
-                )
-            }
-            _ => self.loaded(kind, false),
+                    ticket,
+                    |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
+                ),
+                Err(why) => {
+                    self.loads.remove(at);
+                    Effects::none()
+                        .note(Refusal::NotLoaded(name, why.text()))
+                        .and(self.settle())
+                }
+            };
         }
+        if load.left.is_empty() {
+            return Effects::none();
+        }
+        let (_, part) = load.left.remove(0);
+        load.parts.push(part);
+        load.read.push(held(part, &bytes));
+        if let Some((next, _)) = load.left.first() {
+            return read(ticket, *next);
+        }
+        let (key, passphrase) = key_of(
+            std::mem::take(&mut load.parts),
+            std::mem::take(&mut load.read),
+        );
+        Effects::none().change(AddKey { key, passphrase }, ticket, |ticket, done| {
+            Msg::Loaded(ticket, done.map(|_| ()))
+        })
     }
 
-    /// The session's answer to an add of a key or a wallet.
-    pub(crate) fn loaded(&mut self, kind: FileKind, ok: bool) -> Effects<Msg, Out> {
-        self.loads = self.loads.saturating_sub(1);
-        if ok {
-            match kind {
-                FileKind::Words => self.keys += 1,
-                _ => self.wallets += 1,
+    /// The session's answer to a seed's `AddKey`: counted, or said with the seed's name and why.
+    pub(crate) fn loaded(
+        &mut self,
+        ticket: Ticket,
+        done: Result<(), faraday_keys::Refusal>,
+    ) -> Effects<Msg, Out> {
+        let Some(at) = self.loads.iter().position(|l| l.ticket == ticket) else {
+            return Effects::none();
+        };
+        let load = self.loads.remove(at);
+        let fx = match done {
+            Ok(()) => {
+                self.keys += 1;
+                Effects::none()
             }
+            Err(why) => Effects::none().note(Refusal::NotLoaded(load.name, words_of(&why))),
+        };
+        fx.and(self.settle())
+    }
+
+    /// The session's answer to a wallet's `AddWallet`: counted; held back for its confirmation
+    /// sheet, whose keys are worked out now, once (the sheet's rows are a lookup); or said with
+    /// the file's name and why.
+    pub(crate) fn wallet_added(
+        &mut self,
+        ticket: Ticket,
+        done: Result<WalletId, Box<AddRefusal>>,
+        cx: &Ctx<'_>,
+    ) -> Effects<Msg, Out> {
+        let Some(at) = self.loads.iter().position(|l| l.ticket == ticket) else {
+            return Effects::none();
+        };
+        let load = self.loads.remove(at);
+        let fx = match done.map_err(|b| *b) {
+            Ok(_) => {
+                self.wallets += 1;
+                Effects::none()
+            }
+            Err(AddRefusal::Unconfirmed(confirm)) => {
+                self.held_back.0.push(WalletConfirm::of(cx, confirm));
+                Effects::none()
+            }
+            Err(AddRefusal::Refused(why)) => {
+                Effects::none().note(Refusal::NotLoaded(load.name, words_of(&why)))
+            }
+        };
+        fx.and(self.settle())
+    }
+
+    /// The wallet whose confirmation sheet is up: the first one held back.
+    pub(crate) fn sheet(&self) -> Option<&WalletConfirm> {
+        self.held_back.0.first()
+    }
+
+    /// The sheet's hold, held through: the session checks the wallet again and adds it. Nothing
+    /// while a hold's ask is under way.
+    pub(crate) fn hold(&mut self) -> Effects<Msg, Out> {
+        if self.confirming.live() || self.held_back.0.is_empty() {
+            return Effects::none();
         }
-        if self.loads == 0 && self.puts == 0 {
-            return self.finish();
+        let confirm = self.held_back.0.remove(0).into_confirm();
+        self.confirming_name = confirm.name.clone().unwrap_or_default();
+        let ticket = self.confirming.begin();
+        Effects::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
+            Msg::WalletConfirmed(ticket, done)
+        })
+    }
+
+    /// The sheet's Cancel: that wallet is not added, and the next one's sheet comes up.
+    pub(crate) fn cancel(&mut self) -> Effects<Msg, Out> {
+        if self.confirming.live() || self.held_back.0.is_empty() {
+            return Effects::none();
         }
-        Effects::none()
+        self.held_back.0.remove(0);
+        self.settle()
+    }
+
+    /// The session's answer to the hold: the wallet counted (and said added where no toast of
+    /// the import is due), or said not loaded with why.
+    pub(crate) fn confirmed(
+        &mut self,
+        ticket: Ticket,
+        done: Result<WalletId, faraday_keys::Refusal>,
+    ) -> Effects<Msg, Out> {
+        if !self.confirming.take(ticket) {
+            return Effects::none();
+        }
+        let name = std::mem::take(&mut self.confirming_name);
+        let fx = match done {
+            Ok(_) if self.said => {
+                self.wallets += 1;
+                Effects::none()
+            }
+            Ok(_) => Effects::none().note(Refusal::WalletAdded(name)),
+            Err(why) => Effects::none().note(Refusal::NotLoaded(name, words_of(&why))),
+        };
+        fx.and(self.settle())
     }
 
     /// The last stick went: "Stick removed" is said now, or, while the keys its pull let load are
@@ -381,44 +607,43 @@ impl Loader {
     /// keys and wallets among them that the Inbox still holds load now, where keys may load (the
     /// self-test passed), and "Stick removed" waits for them with how many keys loaded. With none
     /// to load it is said at once.
-    pub(crate) fn visit_pulled(
-        &mut self,
-        load: &[FileId],
-        view: &faraday_kernel::View<'_>,
-    ) -> Effects<Msg, Out> {
-        let wanted: Vec<(FileId, FileKind)> = if view.facts.may_load_keys() {
-            let inbox = view.session.inbox();
-            inbox
-                .iter()
-                .filter(|f| load.contains(&f.id) && loads(f.kind))
-                .map(|f| (f.id, f.kind))
-                .collect()
+    pub(crate) fn visit_pulled(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
+        let kept: Vec<(FileId, FileKind, Text)> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| load.contains(&f.id))
+            .map(|f| (f.id, f.kind, f.name.clone()))
+            .collect();
+        let plans = if view.facts.may_load_keys() {
+            plan(view, &kept, true, true)
         } else {
             Vec::new()
         };
-        if wanted.is_empty() {
+        if plans.is_empty() {
             return self.pulled();
         }
         self.said = false;
         self.keys = 0;
         self.pull_loads = true;
         self.removed_waits = true;
-        let mut fx = Effects::none();
-        for (id, kind) in wanted {
-            fx = fx.and(self.read(id, kind));
-        }
-        fx
+        self.start(plans)
     }
 
-    /// Every answer is in: what came in is said once (`main`'s `import_toast`); the loads a pull
-    /// let go on are said with the stick's removal, when it waited for them.
-    fn finish(&mut self) -> Effects<Msg, Out> {
+    /// An answer is in: once nothing is read or added any more, the loads a pull let go on are
+    /// said with the stick's removal, when it waited for them; and once no wallet waits for its
+    /// sheet either, what came in is said once (`main`'s `import_toast`).
+    fn settle(&mut self) -> Effects<Msg, Out> {
+        if self.puts > 0 || !self.loads.is_empty() {
+            return Effects::none();
+        }
         if std::mem::take(&mut self.pull_loads) && std::mem::take(&mut self.removed_waits) {
             return Effects::none().then(removed(self.keys));
         }
-        if !std::mem::take(&mut self.said) {
+        if !self.held_back.0.is_empty() || self.confirming.live() || !self.said {
             return Effects::none();
         }
+        self.said = false;
         Effects::none().note(Refusal::Imported {
             wallets: self.wallets,
             keys: self.keys,
@@ -428,4 +653,11 @@ impl Loader {
             renamed: self.renamed.clone(),
         })
     }
+}
+
+/// The read of file `id` for the load of `ticket`.
+fn read(ticket: Ticket, id: FileId) -> Effects<Msg, Out> {
+    Effects::none().change(ReadFile(id), ticket, |ticket, done| {
+        Msg::Fetched(ticket, done.map_err(|r| r.file_text().unwrap_or_default()))
+    })
 }

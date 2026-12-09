@@ -136,6 +136,24 @@ impl ShowFlow for BackUp {
         }
     }
 
+    /// **Keep the words only** beside Check my copy, once the open copy item's SeedQR has had
+    /// three scans without a match (`docs/WALLETS.md` §13).
+    fn onward_beside(
+        &self,
+        at: Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<(&'static str, Press)> {
+        match at {
+            Step::Item(Item::Copy(_))
+                if self.keep_words_at() == Some(crate::copy::KeepAt::Foot) =>
+            {
+                Some((EN.copy_check_keep_the_words, Press::CopyKeepWords))
+            }
+            _ => None,
+        }
+    }
+
     fn title(&self, s: Step, _show: &Show<'_>) -> Line {
         match s {
             Step::Plan | Step::Checklist => Line::Fixed(EN.backup_back_up_a_wallet),
@@ -276,6 +294,7 @@ impl ShowFlow for BackUp {
                     Item::Copy(_) | Item::Passphrase(_) => blocks.extend(self.copy_blocks(view)),
                     Item::Templates => blocks.extend(self.templates_blocks(view)),
                     Item::Envelopes => blocks.extend(self.envelope_blocks(view)),
+                    Item::ShowDescriptor => blocks.extend(self.descriptor_blocks(r.done, view)),
                     _ => {}
                 }
                 Content(blocks)
@@ -351,7 +370,7 @@ impl crate::BackUp {
                             key: |t| FlowPress::Own(Press::CopyKey(t)),
                             pick: |n| FlowPress::Own(Press::CopyPick(n)),
                             place: |to| FlowPress::Own(Press::CopyAt(to)),
-                            field: Offered::No,
+                            field: Offered::Yes(FlowPress::Own(Press::CopyField)),
                             focused: true,
                         },
                     ));
@@ -518,7 +537,20 @@ impl crate::BackUp {
             icon: None,
         };
         let mut blocks = Vec::new();
-        if let Some((_, places)) = self.copy().which() {
+        // A SeedQR copy kept as the words instead: the grid drawn so far stays on the map, marked
+        // drawn in part, until it is destroyed (`docs/WALLETS.md` §13).
+        if let crate::copy::Of::Words(i) = of
+            && self.answers().part.iter().any(|&(_, s)| s == i)
+        {
+            blocks.push(Block::Caution(faraday_organisms::CautionModel {
+                text: Shown::made(Text::fill(
+                    EN.copy_check_drawn_in_part,
+                    &[self.title_names(of).as_str()],
+                )),
+                size: faraday_organisms::CautionSize::Body,
+            }));
+        }
+        if let Some((_, _, places)) = self.copy().which() {
             blocks.push(Block::Heading(Shown::plain(EN.copy_check_which_copy)));
             blocks.push(Block::Buttons(
                 places
@@ -554,7 +586,8 @@ impl crate::BackUp {
         if self.copy_scan_offered(view) {
             row.push(button(Shown::plain(EN.c32_scan_my_copy), Press::CopyScan));
         }
-        if self.copy_forms(of).seedqr {
+        // After the scans without a match it stands at the foot instead ([`ShowFlow::onward_beside`]).
+        if self.keep_words_at() == Some(crate::copy::KeepAt::Card) {
             row.push(button(
                 Shown::plain(EN.copy_check_keep_the_words),
                 Press::CopyKeepWords,
@@ -669,6 +702,31 @@ impl crate::BackUp {
                 mono: false,
             })
             .collect()
+    }
+
+    /// Show the descriptor's body: whether the wallet's code was shown, and the wallet's
+    /// descriptor row, whose press shows the code for the watch-only software to read (done once
+    /// shown, `docs/WALLETS.md` §13).
+    fn descriptor_blocks<'s>(&'s self, done: bool, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        let Some(wallet) = self.wallet().and_then(|id| view.session.wallet(id)) else {
+            return Vec::new();
+        };
+        vec![
+            Block::Fact {
+                label: Shown::plain(""),
+                value: Shown::plain(if done {
+                    EN.backup_shown
+                } else {
+                    EN.backup_not_shown
+                }),
+                mono: false,
+            },
+            faraday_present::descriptor_row(
+                wallet,
+                &EN,
+                Offered::Yes(FlowPress::Own(Press::ShowDescriptor)),
+            ),
+        ]
     }
 
     /// One envelope per place's body: what each place's envelope holds, as the plan's map

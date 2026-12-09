@@ -930,6 +930,15 @@ impl TestView {
         self
     }
 
+    /// The computer's clock reads `unix_secs` and was checked here (Set the time), so a date is
+    /// kept.
+    #[must_use]
+    pub fn with_checked_clock(mut self, unix_secs: u64) -> Self {
+        self.clock.unix_secs = unix_secs;
+        self.clock.set = true;
+        self
+    }
+
     /// The display `width` by `height` wide, in the facts.
     #[must_use]
     pub fn with_display(mut self, width: u16, height: u16) -> Self {
@@ -1095,6 +1104,29 @@ pub fn hits_of<A: Pressed>(
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
     ui.finish().hits
+}
+
+/// The press a key typed on the keyboard makes on the frame `draw` puts on a canvas of `width` by
+/// `height` pixels, as the runtime routes it: to the field typing goes to (`Ui::typing_field`,
+/// 04 §12.6.7), through that field's own route. None where no field drawn takes keys.
+pub fn typed_press_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+    typed: faraday_port::event::Typed,
+) -> Option<A> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    let (_, keys) = ui.typing_field()?;
+    keys.press(typed)
 }
 
 /// The lines of text `draw` puts on a canvas of `width` by `height` pixels at 160 dpi, in the

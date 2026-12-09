@@ -35,21 +35,42 @@ pub(crate) fn files_of(view: &View<'_>, first: FileId) -> Option<Vec<(FileId, Pa
         .seeds
         .iter()
         .find(|s| s.files.len() > 1 && !s.loaded && s.files.contains(&first))?;
+    parts_of(view, &seed.files)
+}
+
+/// What the files of one seed the session lists are read as, in its order: the shares of a split
+/// seed where it has any; else its first words file, with the passphrase file paired with it
+/// (named `passphrase-<fingerprint>.txt`, as the session owner paired them, whatever its text
+/// reads as); none for a seed of key lines only, which loads only when the person opens one
+/// (KEY-FORMS §6.3). Compares only.
+pub(crate) fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Vec<(FileId, Part)>> {
     let inbox = view.session.inbox();
-    seed.files
+    let held: Vec<(FileId, FileKind, bool)> = files
         .iter()
         .map(|id| {
-            let kind = inbox.iter().find(|f| f.id == *id)?.kind;
-            Some((
-                *id,
-                match kind {
-                    FileKind::Words => Part::Words,
-                    FileKind::SeedPart => Part::Share,
-                    _ => Part::Passphrase,
-                },
-            ))
+            let f = inbox.iter().find(|f| f.id == *id)?;
+            let name = f.name.as_str();
+            let pass = name.starts_with("passphrase-") && name.ends_with(".txt");
+            Some((*id, f.kind, pass))
         })
-        .collect()
+        .collect::<Option<_>>()?;
+    let shares: Vec<(FileId, Part)> = held
+        .iter()
+        .filter(|(_, k, _)| *k == FileKind::SeedPart)
+        .map(|(id, ..)| (*id, Part::Share))
+        .collect();
+    if !shares.is_empty() {
+        return Some(shares);
+    }
+    let words = held
+        .iter()
+        .find(|(_, k, pass)| *k == FileKind::Words && !pass)?
+        .0;
+    let mut parts = vec![(words, Part::Words)];
+    if let Some((pass, ..)) = held.iter().find(|(id, _, pass)| *pass && *id != words) {
+        parts.push((*pass, Part::Passphrase));
+    }
+    Some(parts)
 }
 
 /// The seed's name in the panel, said when it loads.
@@ -65,7 +86,7 @@ fn label_of(view: &View<'_>, first: FileId) -> Text {
 
 /// The passphrase a file holds: its text without the one line end an editor adds (as the session
 /// owner read it to pair the files).
-fn passphrase_of(text: &str) -> SecretText {
+pub(crate) fn passphrase_of(text: &str) -> SecretText {
     let line = text
         .strip_suffix('\n')
         .map(|t| t.strip_suffix('\r').unwrap_or(t))
@@ -75,7 +96,7 @@ fn passphrase_of(text: &str) -> SecretText {
 
 /// One share as the session parses it: a codex32 string as written (BIP 93 refuses mixed case),
 /// a SLIP-39 share's words in lower case, as the panel read them.
-fn share_of(text: &str) -> SecretText {
+pub(crate) fn share_of(text: &str) -> SecretText {
     let t = text.trim();
     let codex = t.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("ms1"));
     let mut share = SecretText::new();
@@ -89,6 +110,40 @@ fn share_of(text: &str) -> SecretText {
         }
     }
     share
+}
+
+/// What one file of a seed holds, as the session reads it: the words without notes or places, the
+/// passphrase without its one line end, a share as [`share_of`] has it. The bytes wipe as they drop.
+pub(crate) fn held(part: Part, bytes: &Bytes) -> SecretText {
+    let text = core::str::from_utf8(bytes.expose()).unwrap_or_default();
+    match part {
+        Part::Words => SecretText::of(faraday_intake::file_words(text).as_str()),
+        Part::Passphrase => passphrase_of(text),
+        Part::Share => share_of(text),
+    }
+}
+
+/// The one key every file of a seed read makes: the words with the passphrase, or the shares (a
+/// SLIP-39 seed's with no passphrase, as the panel worked out its fingerprint; a codex32 set takes
+/// none). What was read is moved into the ask; what the ask does not take is wiped.
+pub(crate) fn key_of(parts: Vec<Part>, read: Vec<SecretText>) -> (KeyInput, Option<SecretText>) {
+    let mut words = SecretText::new();
+    let mut kept_beside = None;
+    let mut shares = Vec::new();
+    for (part, text) in parts.into_iter().zip(read) {
+        match part {
+            Part::Words => words = text,
+            Part::Passphrase => kept_beside = Some(text),
+            Part::Share => shares.push(text),
+        }
+    }
+    if shares.is_empty() {
+        (KeyInput::Words(words), kept_beside)
+    } else {
+        AtLock::at_lock(&mut words);
+        AtLock::at_lock(&mut kept_beside);
+        (KeyInput::Shares(shares), None)
+    }
 }
 
 /// The load under way: the files still to read, and what those read hold, wiped at a lock.
@@ -172,14 +227,8 @@ impl TogetherLoad {
                 return Effects::none().note(Refusal::TogetherNotLoaded(why));
             }
         };
-        let text = core::str::from_utf8(bytes.expose()).unwrap_or_default();
-        let held = match part {
-            Part::Words => SecretText::of(faraday_intake::file_words(text).as_str()),
-            Part::Passphrase => passphrase_of(text),
-            Part::Share => share_of(text),
-        };
         self.parts.push(part);
-        self.read.push(held);
+        self.read.push(held(part, &bytes));
         self.next()
     }
 
@@ -187,24 +236,8 @@ impl TogetherLoad {
     /// seed's with no passphrase, as the panel worked out its fingerprint; a codex32 set takes
     /// none). What was read is moved into the ask and nothing of it stays here.
     fn add(&mut self) -> Effects<Msg, Out> {
-        let mut words = SecretText::new();
-        let mut kept_beside = None;
-        let mut shares = Vec::new();
         let parts = std::mem::take(&mut self.parts);
-        for (part, text) in parts.into_iter().zip(std::mem::take(&mut self.read)) {
-            match part {
-                Part::Words => words = text,
-                Part::Passphrase => kept_beside = Some(text),
-                Part::Share => shares.push(text),
-            }
-        }
-        let (key, passphrase) = if shares.is_empty() {
-            (KeyInput::Words(words), kept_beside)
-        } else {
-            AtLock::at_lock(&mut words);
-            AtLock::at_lock(&mut kept_beside);
-            (KeyInput::Shares(shares), None)
-        };
+        let (key, passphrase) = key_of(parts, std::mem::take(&mut self.read));
         let ticket = self.ask.begin();
         Effects::none().change(AddKey { key, passphrase }, ticket, |ticket, done| {
             Msg::TogetherAdded(ticket, done.map(|_| ()).map_err(|r| r.file_text()))
