@@ -674,37 +674,43 @@ mod tests {
         assert!(anchors.iter().all(|(a, _)| *a != TARGET));
     }
 
+    /// Where the sheet `m` puts the place of `TARGET` in a window of 480 by 640 pixels, its text
+    /// scrolled `offset` units down.
+    fn target_place_scrolled(m: &GuideSheetModel<'static, P>, offset: f32) -> faraday_draw::Rect {
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (480, 640));
+        let mut store = MotionStore::new();
+        store.set(
+            faraday_atoms::ComponentId(Anchor { scope: "", n: 0 }, SCROLL),
+            faraday_atoms::Motion::Region {
+                offset,
+                velocity: 0.0,
+                stretch: 0.0,
+                extent: 9_000.0,
+                bar_shown_ms: 1,
+            },
+        );
+        let pointer = at_rest(None);
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        ui.clear(Role::Surface);
+        draw_sheet(m, &mut ui, (480.0, 640.0));
+        let out = ui.finish();
+        out.anchors
+            .iter()
+            .find(|(a, _)| *a == TARGET)
+            .expect("its place")
+            .1
+    }
+
     /// Invariant: The section the guide is to scroll to keeps its place where the page is scrolled past it, above the screen, so a jump can work out how far back to go.
     /// Regression: The place is cut to the screen, so a section above it reads as the top edge and a jump to it lands at the wrong place.
     /// Owner: kit
     #[test]
     fn the_target_section_keeps_its_place_above_the_view() {
         let m = sheet(false, page(12, Some(10)), Some(TARGET));
-        let place = |offset: f32| {
-            let mut c = faraday_atoms::ui::testing::canvas_sized(160, (480, 640));
-            let mut store = MotionStore::new();
-            store.set(
-                faraday_atoms::ComponentId(Anchor { scope: "", n: 0 }, SCROLL),
-                faraday_atoms::Motion::Region {
-                    offset,
-                    velocity: 0.0,
-                    stretch: 0.0,
-                    extent: 9_000.0,
-                    bar_shown_ms: 1,
-                },
-            );
-            let pointer = at_rest(None);
-            let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-            ui.clear(Role::Surface);
-            draw_sheet(&m, &mut ui, (480.0, 640.0));
-            let out = ui.finish();
-            out.anchors
-                .iter()
-                .find(|(a, _)| *a == TARGET)
-                .expect("its place")
-                .1
-        };
-        let (at_top, scrolled) = (place(0.0), place(2_000.0));
+        let (at_top, scrolled) = (
+            target_place_scrolled(&m, 0.0),
+            target_place_scrolled(&m, 2_000.0),
+        );
         assert!(at_top.y > 640, "{at_top:?}");
         assert_eq!(at_top.y - scrolled.y, 2_000, "{at_top:?} {scrolled:?}");
     }
