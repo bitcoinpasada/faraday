@@ -258,6 +258,7 @@ impl From<Press> for Msg {
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            Press::OpenScan => Msg::Scan(faraday_scan::Msg::Ask(faraday_kernel::ScanFor::Any)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
@@ -320,6 +321,9 @@ pub enum Press {
     Devices(faraday_devices::Press),
     /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
+    /// whatever page stands.
+    OpenScan,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the keys area.

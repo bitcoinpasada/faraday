@@ -25,6 +25,7 @@ static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
 
 mod attached;
 mod bootreport;
+mod camera;
 mod clock;
 mod cursor;
 mod devices_watch;
@@ -37,6 +38,7 @@ mod fb;
 mod files;
 mod hid;
 mod keyboard;
+mod lens;
 mod machine;
 mod notice;
 mod orient;
@@ -133,7 +135,7 @@ pub(crate) enum Wake {
     KeyUp(Key),
     /// An input reader has ended: the device is gone, or a file has been read to the end.
     InputEnded(u32),
-    /// A frame was queued by the capture thread (the camera, which this adapter does not carry).
+    /// A frame was queued by the capture thread (the camera's, `camera::Camera`).
     Frame,
     /// A worker has an answer.
     Work,
