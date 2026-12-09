@@ -46,6 +46,12 @@ impl Feature for StickVisit {
                 state.origin = Some(origin);
                 Effects::none().out(Out::Show)
             }
+            Msg::Pull => {
+                if cx.view.facts.stick_in() {
+                    state.sheet = Some(Sheet::Pull);
+                }
+                Effects::none()
+            }
             Msg::Camera(on) => {
                 state.camera = on;
                 if on {
@@ -177,6 +183,7 @@ impl Feature for StickVisit {
                 }
             }
             Msg::Press(_)
+            | Msg::Pull
             | Msg::Camera(_)
             | Msg::Read { .. }
             | Msg::Codes { .. }
@@ -369,7 +376,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),
-                Some(Sheet::Taken | Sheet::Pull) => {
+                Some(Sheet::Pull) => {
+                    state.taken.clear();
+                    write::give_up(state);
+                    state.sheet = None;
+                    return Effects::none().out(Out::PullGivenUp);
+                }
+                Some(Sheet::Taken) => {
                     state.taken.clear();
                     write::give_up(state);
                     state.sheet = None;

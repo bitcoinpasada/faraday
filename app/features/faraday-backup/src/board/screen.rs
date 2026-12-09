@@ -44,7 +44,10 @@ fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
             caret: e.caret,
             anchor: e.anchor,
         }),
-        keys: KeyFn::new(|t| FlowPress::Own(Press::NameKey(t))),
+        keys: KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+            |t| FlowPress::Own(Press::NameKey(t)),
+        ),
     }
 }
 

@@ -136,6 +136,8 @@ pub enum Press {
     Pass(pass::Press),
     /// Use the passphrase typed.
     UsePass,
+    /// Practice's **Use faraday**, from the host strip: the sample passphrase in the pair.
+    UseFaraday,
     /// Account card: one of the five accounts.
     Pick(Account),
     /// Account card: another path.

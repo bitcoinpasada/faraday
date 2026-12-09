@@ -146,6 +146,10 @@ pub enum Out {
     LockFirst,
     /// The last stick went.
     Pulled,
+    /// The Pull sheet stood when the last stick went: the parent sends again the press it held.
+    Resume,
+    /// The Pull sheet was cancelled: the parent drops the press it held.
+    PullGivenUp,
     /// The import's vault of this file in the Inbox is unlocked with the passphrase typed on the
     /// import's page (`Unlock::vault` is the name the Inbox keeps it under): the parent gives it to
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
@@ -230,4 +234,8 @@ pub enum FilesPress {
     WalletHold,
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
+    /// The account sheet's choice: that account of the Coldcard export it asks about is added.
+    Account(faraday_silent::account::Account),
+    /// The account sheet's Cancel (or its close): neither account is added.
+    AccountCancel,
 }

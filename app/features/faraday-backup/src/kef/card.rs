@@ -54,7 +54,6 @@ impl BackUp {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         let kef = self.kef();
-        let typing = view.facts.may_load_keys();
         let mut blocks = Vec::new();
         let Some(made) = kef.code(i) else {
             // The first step: the passphrase typed twice; the container's Continue makes the
@@ -66,9 +65,11 @@ impl BackUp {
                 ] {
                     blocks.push(Block::Heading(Shown::plain(heading)));
                     blocks.push(Block::Pass(pass_model_keyed(
-                        kef.pass.read(which, typing, view),
+                        kef.pass.read(which, true, view),
                         |p| FlowPress::Own(Press::KefPass(p)),
-                        KeyFn::new(|t| FlowPress::Own(Press::KefKey(t))),
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::KefKey(t))
+                        }),
                     )));
                 }
             }
@@ -159,10 +160,11 @@ impl BackUp {
                 let mut blocks = vec![
                     Block::Heading(Shown::plain(s.kef_check_pass)),
                     Block::Pass(pass_model_keyed(
-                        kef.check_pass
-                            .read(Which::First, view.facts.may_load_keys(), view),
+                        kef.check_pass.read(Which::First, true, view),
                         |p| FlowPress::Own(Press::KefCheckPass(p)),
-                        KeyFn::new(|t| FlowPress::Own(Press::KefCheckKey(t))),
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::KefCheckKey(t))
+                        }),
                     )),
                 ];
                 match kef.check() {

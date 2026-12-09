@@ -304,10 +304,7 @@ impl BackUp {
     pub(crate) fn name_open(&mut self, p: usize, cx: &Ctx<'_>) {
         use faraday_text_field::{Msg, Rules, State, update};
         let now = self.names.get(p).cloned().unwrap_or_default();
-        let mut field = State::new(Rules {
-            most: Some(NAME_MOST),
-            ..Rules::any()
-        });
+        let mut field = State::new(Rules::public().capped(NAME_MOST));
         let _ = update(
             &mut field,
             Msg::Fill(faraday_text::secret::SecretText::of(&now)),

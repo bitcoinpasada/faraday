@@ -2270,7 +2270,7 @@ mod entry_cards {
         );
     }
 
-    /// Invariant: With a stick in, the aezeed way and the keys typed in an entry card are refused; a stick arriving or Escape closes the card open and forgets what it holds, and a lock empties its boxes.
+    /// Invariant: With a stick in, the aezeed way is refused and a key typed in an entry card goes nowhere (its words field is a secret field); a stick arriving or Escape closes the card open and forgets what it holds, and a lock empties its boxes.
     /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in.
     /// Owner: app
     #[test]
@@ -2280,10 +2280,9 @@ mod entry_cards {
         let mut c = Convert::new(None);
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
         let _ = type_in(&mut c, &v, Press::WordsKey, "above");
-        assert_eq!(
-            refused(&c, &stick, Press::WordsKey(hw(Key::Char('j')))),
-            Some(Refusal::Stick)
-        );
+        let _ = type_in(&mut c, &stick, Press::WordsKey, "j");
+        let _ = press(&mut c, &stick, Press::WordsKey(hw(Key::Backspace)));
+        assert_eq!(c.words.secret().as_str(), "above", "nothing typed goes in");
         assert_eq!(
             refused(&c, &stick, Press::Ways(faraday_ways_in::Press::Aezeed)),
             Some(Refusal::Stick)
@@ -2382,7 +2381,7 @@ mod entry_cards {
         let fx = press(&mut c, &v, Press::Check);
         assert!(matches!(
             fx.outs.as_slice(),
-            [Out::Scan(faraday_kernel::ScanFor::Key)]
+            [Out::Scan(faraday_kernel::ScanFor::CheckCopy)]
         ));
         let _ = StepFlow::own(&mut c, Own::Scanned(SecretText::of(SEEDQR)), &v.ctx());
         assert_eq!(c.found, Some(true));

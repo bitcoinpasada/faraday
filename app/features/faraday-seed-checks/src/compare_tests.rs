@@ -138,7 +138,7 @@ fn answer(
 /// Owner: app
 #[test]
 fn compare_opens_and_closes_and_done_leaves_nothing() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
     assert_eq!(field(&s, &v), None);
     assert!(tap(&mut s, &v, EN.seed_check_compare));
@@ -167,7 +167,7 @@ fn compare_opens_and_closes_and_done_leaves_nothing() {
 /// Owner: app
 #[test]
 fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let vectors: serde_json::Value = serde_json::from_str(BIP39).unwrap();
     let xprv = vectors["english"][0][3].as_str().unwrap();
     let mut s = comparing(&v, xprv);
@@ -181,7 +181,7 @@ fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
     let fx = tap_fx(&mut s, &v, EN.seed_check_compare_scan);
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Any)]
+        [Out::Scan(faraday_kernel::ScanFor::SeedCompare)]
     ));
     let long = "a".repeat(16 * 1024 + 1);
     let fx = seen(<SeedChecks as Feature>::update(
@@ -250,7 +250,7 @@ fn a_compare_out_holds_the_result_until_its_answer() {
 /// Owner: app
 #[test]
 fn an_answer_with_no_check_starts_the_flow_again() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = comparing(&v, BIP84_RECEIVE);
     let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
     answer(&mut s, &v, sent, Compared::Matches(None), false);
@@ -264,7 +264,7 @@ fn an_answer_with_no_check_starts_the_flow_again() {
 /// Owner: app
 #[test]
 fn a_stale_compare_answer_is_dropped() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = comparing(&v, BIP84_RECEIVE);
     let stale = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
     AtLock::at_lock(&mut s);
@@ -295,7 +295,7 @@ fn a_stale_compare_answer_is_dropped() {
 /// Owner: app
 #[test]
 fn the_answers_lines_are_drawn_and_a_secret_empties_the_field() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = comparing(&v, "bc1qnotmine");
     let sent = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
     answer(
@@ -356,6 +356,7 @@ fn file_presses(s: &State, v: &TestView, size: (u16, u16)) -> Vec<FileId> {
 #[test]
 fn from_files_offers_the_files_that_fit_and_compares_the_one_pressed() {
     let v = TestView::device()
+        .with_selftest_passed()
         .with_inbox_file("wallet.txt", FileKind::Wallet)
         .with_inbox_file("seed.txt", FileKind::Wallet)
         .with_secret_file("seed.txt")
@@ -390,7 +391,9 @@ fn from_files_offers_the_files_that_fit_and_compares_the_one_pressed() {
     let (c, _) = compare_sent(fx);
     assert_eq!(c.text.as_str(), text);
 
-    let none = TestView::device().with_inbox_file("spend.psbt", FileKind::Psbt);
+    let none = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("spend.psbt", FileKind::Psbt);
     let s = comparing(&none, "");
     let files = drawn(&s, &none)
         .controls
@@ -465,7 +468,7 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
 /// Owner: app
 #[test]
 fn another_path_typed_gives_its_published_account() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::Taproot);
     assert!(tap(&mut s, &v, EN.seed_check_another_account));
     assert!(tap(&mut s, &v, EN.seed_check_other_account));
@@ -495,7 +498,7 @@ fn another_path_typed_gives_its_published_account() {
 /// Owner: app
 #[test]
 fn escape_in_the_field_closes_the_compare_and_sends_nothing() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = comparing(&v, BIP84_RECEIVE);
     let fx = key(&mut s, &v, Field::Compare, Key::Escape, KeyBy::Hardware);
     assert!(fx.changes.is_empty(), "nothing is sent");
@@ -519,8 +522,10 @@ fn stick_arrives(s: &mut State, stick: &TestView) {
 /// Owner: app
 #[test]
 fn a_stick_arriving_takes_the_compares_value() {
-    let v = TestView::device();
-    let stick = TestView::device().with_stick_attached();
+    let v = TestView::device().with_selftest_passed();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
     let mut s = comparing(&v, BIP84_RECEIVE);
     assert!(s.holds().typed);
     stick_arrives(&mut s, &stick);
@@ -547,7 +552,7 @@ fn a_stick_arriving_takes_the_compares_value() {
 /// Owner: app
 #[test]
 fn a_new_result_has_no_compare_or_answer() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let answered = |v: &TestView| {
         let mut s = comparing(v, BIP84_RECEIVE);
         let sent = compare_sent(tap_fx(&mut s, v, EN.seed_check_compare_go));
@@ -578,7 +583,9 @@ fn a_new_result_has_no_compare_or_answer() {
 /// Owner: app
 #[test]
 fn a_file_answered_after_a_compare_was_sent_does_not_replace_it() {
-    let v = TestView::device().with_inbox_file("wallet.txt", FileKind::Wallet);
+    let v = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("wallet.txt", FileKind::Wallet);
     let mut s = comparing(&v, BIP84_RECEIVE);
     assert!(tap(&mut s, &v, EN.seed_check_compare_files));
     let mut fx = press_drawn(&mut s, &v, |p| matches!(p, Press::CompareFile(_)));
@@ -608,12 +615,12 @@ fn a_file_answered_after_a_compare_was_sent_does_not_replace_it() {
 /// Owner: app
 #[test]
 fn what_the_compares_scan_reads_is_compared() {
-    let v = TestView::device();
+    let v = TestView::device().with_selftest_passed();
     let mut s = comparing(&v, "");
     let fx = tap_fx(&mut s, &v, EN.seed_check_compare_scan);
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Any)]
+        [Out::Scan(faraday_kernel::ScanFor::SeedCompare)]
     ));
     let fx = seen(<SeedChecks as Feature>::update(
         &mut s,

@@ -62,9 +62,19 @@ testkit-sticks out="out/testkit" network="testnet":
 # Every lint of `tools/`, each over the whole workspace, and the lints' own tests. One command per line.
 lint:
     python3 -I -B tools/lint-layers.py
+    # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
+    # writers read none of the app's state (docs/spec/01-layers.md §8); the heap text of rule 3 is held at a count
+    # for each crate (tools/lint-secrets.json), which only falls.
+    bash tools/lint-secrets.sh
+    # No wording outside faraday-strings' en/, and its unused strings held at a count for each file.
+    bash tools/lint-strings.sh
+    # Costly work takes `&Compute`, and only the runtime mints one (the mints of two adapters held at a count,
+    # tools/costs-lint.json); no secret type derives Clone, PartialEq or Debug (docs/COMPUTE.md §8).
+    cargo run -q --locked -p costs-lint
     python3 -I -B tools/lint-test-headers.py
     just lint-touch-targets
     # Every reveal of a secret has a leak flow or a named gap (docs/SECRET-LEAKS.md §4, on `main`).
+    python3 -I -B tools/lint-leak-reveals.py --self-test
     python3 -I -B tools/lint-leak-reveals.py
     # The registry of what a change brings with it reads, and matches the tree (08 section 6).
     python3 -I -B tools/impact.py lint
@@ -132,12 +142,6 @@ lint-parity:
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
-    # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
-    # writers read none of the app's state (docs/spec/01-layers.md §8). Fails on rule 3, heap text where a secret
-    # type is named, in many files of the application crates.
-    bash tools/lint-secrets.sh
-    bash tools/lint-strings.sh
-    cargo run -q --locked -p costs-lint
     python3 -I -B tools/crosscheck/judges.py harness
     # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
     python3 -I -B tools/lint-fuzz-parsers.py

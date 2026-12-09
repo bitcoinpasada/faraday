@@ -6,7 +6,9 @@
 //! passphrase file, the SLIP-39 shares or codex32 strings of a split seed, each read as the Found
 //! panel's Load reads them (`together_load`); a file of one key line is listed and loads only when
 //! opened (KEY-FORMS §6.3). A wallet of several keys the session holds back waits for its
-//! confirmation sheet, one after the other, and is counted once its hold adds it. The bytes of a
+//! confirmation sheet, one after the other, and is counted once its hold adds it. A Coldcard export
+//! holding a single-sig and a silent payments account waits for the account sheet, and the account
+//! chosen goes on as any wallet file's does (`faraday_silent::account`). The bytes of a
 //! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
 //! what a seed's files read is held, wiping, only until its one `AddKey`.
 
@@ -21,6 +23,7 @@ use faraday_kernel::{
 };
 use faraday_port::bytes::Bytes;
 use faraday_present::confirm::WalletConfirm;
+use faraday_silent::account::{Account, AccountAsk};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -60,6 +63,10 @@ pub(crate) struct Loader {
     /// The wallets the session held back for their confirmation sheet, the first one's sheet up.
     #[lock(session)]
     held_back: HeldBack,
+    /// The Coldcard exports of two accounts waiting for the account sheet, the first one's up
+    /// once no wallet waits for its confirmation sheet.
+    #[lock(session)]
+    asking: Asking,
     /// The hold's ask of the session, live until answered or a lock.
     #[lock(session)]
     confirming: Waiting,
@@ -153,6 +160,44 @@ impl AtLock for HeldBack {
     }
 
     fn stick_arrived(&mut self) {}
+}
+
+/// The exports waiting for their account, each with its file. Nothing of it is secret (a silent
+/// payments wallet's scan key sees payments and spends none, as its file does); a lock drops them
+/// unadded, as it ends any sheet.
+#[derive(Default)]
+pub(crate) struct Asking(Vec<(FileId, AccountAsk)>);
+
+impl AtLock for Asking {
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.0.clear();
+    }
+
+    fn stick_arrived(&mut self) {}
+}
+
+/// The session's `AddWallet` of `policy`, read from the Inbox file `name`, for the load of
+/// `ticket`.
+fn add_wallet(
+    policy: faraday_bip::policy::WalletPolicy,
+    name: Text,
+    ticket: Ticket,
+) -> Effects<Msg, Out> {
+    Effects::none().change(
+        AddWallet {
+            policy,
+            name: Some(wallet_name(name.as_str())),
+            source: WalletSource::Named(name),
+        },
+        ticket,
+        |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
+    )
 }
 
 /// What the files `ids` (each with its kind and name in the Inbox) give to load. With `seeds`:
@@ -454,19 +499,29 @@ impl Loader {
             }
         };
         let load = &mut self.loads[at];
-        if load.wallet.is_some() {
+        if let Some(file) = load.wallet {
             let name = load.name.clone();
             let text = Text::from_utf8_lossy(bytes.expose());
+            // A Coldcard export of a single-sig and a silent payments account waits for the
+            // account sheet; one of them refused refuses the file, with its line.
+            match faraday_intake::wallet::coldcard_accounts(cx.compute, &text) {
+                Some(Err(why)) => {
+                    self.loads.remove(at);
+                    return Effects::none()
+                        .note(Refusal::NotLoaded(name, why.text()))
+                        .and(self.settle());
+                }
+                Some(Ok(read)) => {
+                    if let Some(ask) = AccountAsk::of(name.clone(), read) {
+                        self.loads.remove(at);
+                        self.asking.0.push((file, ask));
+                        return self.settle();
+                    }
+                }
+                None => {}
+            }
             return match faraday_intake::wallet::read_wallet(cx.compute, &text) {
-                Ok(policy) => Effects::none().change(
-                    AddWallet {
-                        policy,
-                        name: Some(wallet_name(name.as_str())),
-                        source: WalletSource::Named(name),
-                    },
-                    ticket,
-                    |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
-                ),
+                Ok(policy) => add_wallet(policy, name, ticket),
                 Err(why) => {
                     self.loads.remove(at);
                     Effects::none()
@@ -570,6 +625,45 @@ impl Loader {
         self.settle()
     }
 
+    /// The export whose account sheet is up: the first one waiting, once no wallet waits for its
+    /// confirmation sheet.
+    pub(crate) fn account_sheet(&self) -> Option<&AccountAsk> {
+        if !self.held_back.0.is_empty() {
+            return None;
+        }
+        self.asking.0.first().map(|(_, ask)| ask)
+    }
+
+    /// The account sheet's choice: that account of the export is added as the file's wallet, and
+    /// goes on as any wallet file's does (its confirmation sheet, where the session holds it
+    /// back); the other is not.
+    pub(crate) fn account(&mut self, account: Account) -> Effects<Msg, Out> {
+        if self.account_sheet().is_none() {
+            return Effects::none();
+        }
+        let (file, ask) = self.asking.0.remove(0);
+        let name = ask.name().clone();
+        let ticket = self.tickets.begin();
+        self.loads.push(Load {
+            ticket,
+            name: name.clone(),
+            wallet: Some(file),
+            left: Vec::new(),
+            parts: Vec::new(),
+            read: Vec::new(),
+        });
+        add_wallet(ask.chosen(account), name, ticket)
+    }
+
+    /// The account sheet's Cancel: neither account is added, and the next sheet comes up.
+    pub(crate) fn account_cancel(&mut self) -> Effects<Msg, Out> {
+        if self.account_sheet().is_none() {
+            return Effects::none();
+        }
+        self.asking.0.remove(0);
+        self.settle()
+    }
+
     /// The session's answer to the hold: the wallet counted (and said added where no toast of
     /// the import is due), or said not loaded with why.
     pub(crate) fn confirmed(
@@ -640,7 +734,11 @@ impl Loader {
         if std::mem::take(&mut self.pull_loads) && std::mem::take(&mut self.removed_waits) {
             return Effects::none().then(removed(self.keys));
         }
-        if !self.held_back.0.is_empty() || self.confirming.live() || !self.said {
+        if !self.held_back.0.is_empty()
+            || !self.asking.0.is_empty()
+            || self.confirming.live()
+            || !self.said
+        {
             return Effects::none();
         }
         self.said = false;

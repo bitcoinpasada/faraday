@@ -1,6 +1,6 @@
 //! Make a new wallet's card for a key made here, as a person uses it on the device: a way's pad
-//! takes its entries from the keyboard, and the words show only once the device check answered
-//! Show's own ask. The words are BIP-39's published vector for the entropy typed.
+//! takes its entries from the keyboard, and the words made from entries on the screen show at
+//! once. The words are BIP-39's published vector for the entropy typed.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
@@ -73,42 +73,44 @@ fn drawn(run: &Run) -> String {
     run.texts().join(" ")
 }
 
-/// Invariant: On Make a new wallet's card, the hex pad takes its 32 digits from the keyboard, Make the words makes BIP-39's words for that entropy, and they are drawn only after Show and the device check's answer, on the small panel and a wide display alike.
-/// Regression: The card's ways are refused but the generator's, keys typed on Create's page reach only the xpub field, or the device check's answer to Show never reaches the flow, so the words a person must write down never show.
+/// Every line the page draws, read from its top to its foot, joined: a row is its place and word.
+fn read_whole(run: &mut Run) -> String {
+    run.wheel_until(&|_| false, -40);
+    run.rest();
+    let mut text = drawn(run);
+    for _ in 0..40 {
+        for x in [240, 900] {
+            run.input(faraday_port::event::Input::Wheel {
+                at: run.over_the_page(x, 320),
+                dx: 0,
+                dy: 16,
+            });
+        }
+        run.rest();
+        text.push(' ');
+        text.push_str(&drawn(run));
+    }
+    text
+}
+
+/// Invariant: On Make a new wallet's card, the hex pad takes its 32 digits from the keyboard, Make the words makes BIP-39's words for that entropy, and they are drawn at once with no Show words and no device check, on the small panel and a wide display alike: the entropy is on the screen, so the words hide nothing.
+/// Regression: The card's ways are refused but the generator's, keys typed on Create's page reach only the xpub field, or the words a person must write down stay behind an eye that asks the device check though the digits they came from are on the screen.
 /// Owner: app
 #[test]
-fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
+fn the_cards_hex_pad_makes_the_vectors_words_shown_at_once() {
     for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
         let mut run = hex_typed_on_the_card(Run::start_at(w, h, dpi));
         run.watch_text();
         run.touch(&create_press(C::Making(M::Finish)));
         run.rest();
         assert!(
-            !drawn(&run).contains("about"),
-            "the words are masked before Show"
+            !super::dice_working::drawn(&mut run, |p| *p == create_press(C::Making(M::Show))),
+            "no Show words is drawn"
         );
-        run.touch(&create_press(C::Making(M::Show)));
-        run.rest();
-        understood(&mut run);
-        run.rest();
-        if w >= 1280 {
-            // The page is turned back to its top, where the words stand.
-            run.wheel_until(&|_| false, -40);
-            run.rest();
-            let mut text = drawn(&run);
-            // The words that stand below the fold are read once the page is turned to Hide.
-            run.scroll_to(&create_press(C::Making(M::Show)));
-            run.rest();
-            text.push(' ');
-            text.push_str(&drawn(&run));
-            for (place, word) in (1..).zip(ZERO_WORDS) {
-                let row = format!("{place} {word}");
-                assert!(text.contains(&row), "{row} in {text}");
-            }
-        } else {
-            // The small panel brings the page to the words' foot, Hide and the rest below them.
-            let text = drawn(&run);
-            assert!(text.contains("12 about"), "the words show: {text}");
+        let text = read_whole(&mut run);
+        for (place, word) in (1..).zip(ZERO_WORDS) {
+            let row = format!("{place} {word}");
+            assert!(text.contains(&row), "{w}x{h}: {row} in {text}");
         }
     }
 }

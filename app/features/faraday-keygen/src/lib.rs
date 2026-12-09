@@ -10,6 +10,7 @@
 
 mod model;
 mod msg;
+mod practice;
 mod present;
 mod start;
 mod state;

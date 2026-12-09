@@ -19,7 +19,6 @@ use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
 use faraday_keys::lightning::Node;
 use faraday_keys::{Part, Reveal};
 use faraday_pass_field::Kind;
-use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -206,7 +205,7 @@ impl LightningFlow {
             at: LightningStep::Source,
             source: None,
             chosen: None,
-            words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
+            words: faraday_text_field::State::new(Rules::secret().latin().capped(WORDS_MAX)),
             pass: faraday_pass_field::State::new(
                 Kind::Lightning,
                 faraday_pass_field::Where::Lightning,
@@ -817,13 +816,6 @@ impl StepFlow for LightningFlow {
             LightningOwn::Save | LightningOwn::Out if view.mode.practice => {
                 Some(LightningRefusal::PracticeKeep)
             }
-            LightningOwn::Words(faraday_text_field::Msg::Key(
-                Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
-            ))
-            | LightningOwn::Pass(faraday_pass_field::Msg::Key(
-                Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
-                _,
-            )) if view.facts.stick_in() => Some(LightningRefusal::Stick),
             LightningOwn::Pick(NodeSource::Key(id) | NodeSource::KeyCln(id))
                 if view.session.keys().position_of(*id).is_none() =>
             {

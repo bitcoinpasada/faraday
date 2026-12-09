@@ -375,6 +375,19 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         );
         sheets.push((crate::ANCHORS[2], Over::File(dialog)));
     }
+    // A Coldcard export of two accounts the loader holds: the account sheet, its choices and
+    // Cancel the loader's, once no wallet waits for its confirmation sheet.
+    if let Some(ask) = state.loader.account_sheet() {
+        let single = FilesPress::Account(faraday_silent::account::Account::SingleSig);
+        let enabled = matches!(gate(state, view, single), Offered::Yes(_));
+        let dialog = faraday_silent::account::dialog(
+            ask,
+            &EN,
+            (|a| Press::Files(FilesPress::Account(a)), enabled),
+            Press::Files(FilesPress::AccountCancel),
+        );
+        sheets.push((crate::ANCHORS[3], Over::File(dialog)));
+    }
     // Delete files and Zeroing: the sheet of the child, over the page.
     if state.zeroing.busy() {
         sheets.push((

@@ -582,8 +582,8 @@ pub struct Edits(u64);
 - **Rule V14.** A memo entry is `Public` and owned (01 R5): no borrow, no secret, no reveal, and
   so is what `fill` is given (`I: Public`, which rules out a borrow, a reveal guard and a wiping
   type). A `fill` takes no `Compute`, so the memo holds nothing costly. Held by the bounds, V2,
-  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text reaching `Memo::get`
-  (a check listed in 08 §8.1).
+  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text, or a name made from
+  it in the same function, reaching `Memo::get` (a check listed in 08 §8.1).
 - An entry is kept while the last frame used it: at each frame's end the runtime drops every entry
   that frame did not use, so the memo is as large as what one frame shows. The value's type is
   part of the key, so two uses of one slot with different values never meet. The store is emptied
@@ -993,8 +993,12 @@ takes owned text, so a secret cannot be made plain or owned. Turned down: a fram
   made by `Shown::secret`. Drawing one sets the frame's `secret` flag (V19); the ink record keeps
   its text marked secret, wiped like the rest, and the screens check reads both (§11.1). Held by
   the private variants (`plain` takes only a `Text` or a `&'static str`, so a borrowed secret
-  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text turned into a
-  `Text` (a check listed in 08 §8.1).
+  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text, or a name made
+  from it in the same function, turned into a `Text` (`Text::of`, `text!`, `format!`,
+  `Shown::made`, `.to_string()`; a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
+  share boxes and worksheet, the modules of a QR copied by hand) is drawn inside `Ui::marking`,
+  which sets the same flag and marks the same ink; the organism holds it (a test of each), so a
+  frame that shows it is never kept.
 - `hide` stays immediate (03 A29): a step changed or left hides at once, and the next frame is
   drawn without the secret.
 
@@ -1351,7 +1355,7 @@ is built and finds none on a screen the walk does not reach.
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]`, or a flow step's `ShowFlow::onward_held` (§12.6.1) | the runtime drops a held press that no completed hold sent | the hold; not the mark |
-| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` (and a secret that is a code by `faraday_present::reveal::code_block`: the kit's reveal holds the code, lent only while open, and draws it through the QR part) | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes, Lightning node key, New key's words, Convert's value and its SeedQR, BIP-85's child (the masked form, its eye in the field) and Vanity's suffix on them; not yet Back up's codex32, Create, GPG keys, TOTP, the vault's records and Explore |
+| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` (and a secret that is a code by `faraday_present::reveal::code_block`: the kit's reveal holds the code, lent only while open, and draws it through the QR part) | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes, Lightning node key, New key's words, Convert's value and its SeedQR, BIP-85's child (the masked form, its eye in the field) and Vanity's suffix, Back up's copy items and codex32 strings (one part keyed by seed and string, open only while the string is at hand) and Make a new wallet's new key on them; not yet GPG keys, TOTP, the vault's records and Explore |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
 | An empty line a screen builds itself (Spend's Check with no wallet, "No wallet to show addresses from"; Settings' time with no reading; Devices' no target; the delete sheet's none line) | the kit's `Block::Empty` (an `EmptyModel`: a line and its ways) | its line and ways | `lint-layers` K9 rule l (`own-empty-line`: a `Block::Heading` whose string is named for nothing being there, ceilings only fall in `tools/lint-layers-k9.json`) | no |
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
@@ -1370,7 +1374,16 @@ is built and finds none on a screen the walk does not reach.
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` rule CAM refuses a `Route::Drop` of a `Camera(` out, with no `quiet:` way out | yes |
-| Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`) | yes |
+| Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`; rule GATE counts a feature crate's own `stick_in()` and `may_load_keys()` calls, which the shared pieces make a copy of, a ratchet in `tools/lint-layers-gate.json`) | yes |
+| A button, row, fact or caution model | its constructor in the kit: `ButtonModel::new` takes label, style, press and `Offered` and calls `offer` itself, and `RowModel`, the fact line and the caution have constructors (`RowModel::info`, `pick`, `opens`); a constructor takes the gate, so a model cannot be built without one | the label, the press and what gates it | no `ButtonModel {` or `RowModel {` literal, no local `gate`, `button` or `row` wrapper per page; a count of the literals per crate at today's ceilings that only falls | no (the models are plain structs; about 145 `ButtonModel {` and 63 `RowModel {` literals and the settings' own cancel button that skips `offer`) |
+| A sheet or dialog: head, body, foot, close and its size | the sheet template, which sizes itself and draws a refusal line as the screen template does | the model and its `close` (V29) | a page calls `sheet::dialog(` or sizes a sheet itself: a ratchet counts it (about 15 sites), ceiling zero | no (six `Drawn` arms still do; Core import's confirm and the silent-payments choice are built by hand) |
+| Text wrapped, fitted or shed in a model | the one wrap, `faraday_draw`'s `text::wrap`, with `Ui`'s methods calling it | the text | `Ui::wrap_lines` and every second wrapping cascade onto it | no (`wrap_lines` wraps differently from what is drawn) |
+| The medium's noun ("stick", "card", "card or stick") | a table on `Show`, chosen from the product | nothing | no `card: bool` or "card or stick" string chosen at a site (03 A46) | no |
+| A search box and its tick list | one part with one matcher | the items and the query | no second matcher: the settings, the codes and the vault contents each have one today | no |
+| A small control, surface, tone, raised box, scroll or progress ring inside an organism | the kit's atoms and molecules (`IconButtonModel`, `ui.card`, the status drawing, the High-contrast outline) | nothing | `lint-tokens` for numbers (not the draw crate or the runtime or tools); a number written in an organism is a token | partly |
+| The typed keys of a field: Enter, Escape, focus and what a screen does with each | the field atom and the runtime's focus (§12.6.7), one policy for every field | `FieldModel::keys` | `lint-layers` refuses a `match` on `Key` in an app crate (V30); the Enter, Escape and focus policy itself is not yet one function | the route and its ratchet; not the policy |
+| A held value shown and masked (a reveal's value, a hide flag, a local bullet, an eye row) | the reveal part and `Block::Reveal` (the Reveals row above); a value held for a reveal is the part's, not a feature field | one `Reveal` per secret | K9 g and h; GPG, TOTP, the vault's records and Explore still hold their own | partly |
+| Drawing that works a value out | `present`'s model, worked out in `update` or a job (§13) | nothing | the signatures; `costs-lint` | yes in the types; `costs-lint` is not run in the check |
 
 #### 12.6.1 A step's way on
 
@@ -1573,12 +1586,17 @@ everywhere, a flow's Cancel dialog included.
 
 This completes §7.1's reach order. A field declares its keys with its model: `keys: KeyFn<A>`
 (`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
-(`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
-on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
+(`KeyFn::new(typing, Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
+on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. Every
+`KeyFn`, `KeyFn::root(typing)` included, declares what the field takes (`Typing::Private`, or
+`Typing::Public` naming the public thing: a search, a name, a label, an address, a path, a number
+or a message), with no constructor and no default without it; the frame lists the secret ones
+drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
+row). It also
 names the field's `KeyKind` (text, words, hex, path, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
-so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
+so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares
 no route: a page not yet on it, whose keys still reach `Root::input`. A field whose owner keeps
 its caret (the text-field part, the passphrase field part) also names the press that places it (`KeyFn::placed`, from a
 `Place`): the frame keeps the edges each such field drew its characters at

@@ -223,7 +223,9 @@ impl Kind {
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
 /// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
 /// what a seed form routes (`Kind::route`), and Add a key's own Scan Electrum's seed words too;
-/// a sweep scan a WIF and a PSBT; a message scan takes text.
+/// a sweep scan a WIF and a PSBT; a message scan takes text; the scans that file nothing
+/// (a tool's text, a timestamp's header and hash, a multisig setup, My seed's Compare, an
+/// invoice) take only what their asker judges (`docs/SCANNING.md` §1).
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Any | ScanFor::Text => true,
@@ -260,6 +262,17 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A backup copy's check compares whatever it reads and never loads it: every read goes
         // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
         ScanFor::CheckCopy => true,
+        // A tool's field takes any code that is no secret, and judges it as typed text.
+        ScanFor::ToolText => !kind.secret(),
+        // Decode a Lightning invoice takes an invoice or an offer; the rest is carded.
+        ScanFor::Invoice => kind == Kind::Invoice,
+        // Check a timestamp's header and hash: what is no other kind, judged by the check.
+        ScanFor::OtsHeader | ScanFor::OtsFileHash => matches!(kind, Kind::Text | Kind::Unreadable),
+        // Check a multisig setup takes a wallet description, and carries no other kind over.
+        ScanFor::MultisigSetup => kind == Kind::Wallet,
+        // My seed's Compare takes a key, an address or a wallet, judged as typed text is: any
+        // code that is no secret.
+        ScanFor::SeedCompare => !kind.secret(),
     }
 }
 

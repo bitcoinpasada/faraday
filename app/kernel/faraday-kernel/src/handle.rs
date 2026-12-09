@@ -117,7 +117,7 @@ pub enum ScanFor {
     Message,
     /// Check a message's scan: a signed message, or plain text.
     CheckMessage,
-    /// A piece of text.
+    /// Back up's codex32 Scan my copy: every kind goes up whole, as text, compared by the asker.
     Text,
     /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
     Krux,
@@ -136,9 +136,24 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
-    /// A backup copy's Scan my copy: a SeedQR, a CompactSeedQR or the seed's words, compared by
-    /// the asker and never loaded or filed; a code that is no UTF-8 goes up as its bytes whole.
+    /// A copy's Scan my copy (Back up's SeedQR and Krux code items, Convert's Check my copy): a
+    /// SeedQR, a CompactSeedQR, the seed's words or a Krux code, compared by the asker and never
+    /// loaded or filed; a code that is no UTF-8 goes up as its bytes whole.
     CheckCopy,
+    /// Convert an xpub's, Descriptor checksum's and Miniscript's Scan: text for the field; every
+    /// secret is named on the scanner.
+    ToolText,
+    /// Decode a Lightning invoice's Scan: a Lightning invoice or offer; every secret is named.
+    Invoice,
+    /// Check a timestamp's Scan on the block header: its 80 bytes, kept as read, or their hex.
+    OtsHeader,
+    /// Check a timestamp's Scan on the file's hash: 64 hex characters.
+    OtsFileHash,
+    /// Check a multisig setup's Scan: a wallet description, never filed.
+    MultisigSetup,
+    /// My seed makes my wallet's Compare with the wallet app's: a key, an address or a wallet,
+    /// never filed; every secret is named.
+    SeedCompare,
 }
 
 /// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code

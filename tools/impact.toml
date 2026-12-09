@@ -213,7 +213,7 @@ title = "a ratchet count or ceiling raised (touch targets, tokens, crypto, the K
 source = ["CLAUDE.md"]
 when = [
   "tools/touch-targets.counts", "tools/strings-unused.counts", "tools/lint-tokens.counts", "tools/lint-crypto.counts",
-  "tools/lint-layers-k8.json", "tools/lint-layers-k9.json",
+  "tools/lint-layers-k8.json", "tools/lint-layers-k9.json", "tools/lint-secrets.json", "tools/costs-lint.json",
 ]
 rises = true
 names_raised = true

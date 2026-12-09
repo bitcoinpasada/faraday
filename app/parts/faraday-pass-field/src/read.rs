@@ -16,15 +16,18 @@ pub struct Read<'s> {
 }
 
 impl State {
-    /// The view of field `which`; `typing` is false while a stick is in the way, and the field
-    /// then takes no typing; Practice and the stick are `view`'s.
-    pub fn read(&self, which: Which, typing: bool, view: &View<'_>) -> Read<'_> {
+    /// The view of field `which`; `offered` is false while the owner takes no typing (busy, a
+    /// sheet over it). With a stick in the field takes no typing whatever the owner offers: the
+    /// field holds that gate, not its owner (SECURITY-MODEL, "A stick plugged in while a vault is
+    /// open"). Practice and the stick are `view`'s.
+    pub fn read(&self, which: Which, offered: bool, view: &View<'_>) -> Read<'_> {
+        let stick = view.facts.stick_in();
         Read {
             state: self,
             which,
-            typing,
+            typing: offered && !stick,
             practice: view.mode.practice,
-            stick: view.facts.stick_in(),
+            stick,
         }
     }
 }
@@ -72,9 +75,10 @@ impl<'s> Read<'s> {
         self.text().chars().count()
     }
 
-    /// The text, only while the eye is open.
+    /// The text, only while the eye is open, or while it is the sample **Use faraday** put in
+    /// (public, so drawn plain).
     pub fn revealed(&self) -> Option<&'s str> {
-        self.state.shown().then(|| self.text())
+        (self.state.shown() || self.state.sampled).then(|| self.text())
     }
 
     /// The eye is open.

@@ -60,6 +60,7 @@ impl Worded for SweepProblem {
             }
             SweepProblem::TestKey => Line::Fixed(s.sweep_test_key),
             SweepProblem::Stick(card) => stick(*card, show),
+            SweepProblem::SelfTest => Line::Fixed(s.vault_load_after_selftest),
             SweepProblem::NotPsbt => Line::Fixed(s.sweep_not_psbt),
             SweepProblem::Elsewhere => Line::Fixed(s.sweep_elsewhere),
             SweepProblem::Practice => Line::Fixed(s.practice_refused),

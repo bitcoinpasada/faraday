@@ -108,6 +108,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
+        V::Resume => Route::Up(Out::Resume),
+        V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
 }
 
@@ -439,6 +441,12 @@ impl Feature for Files {
                 FilesPress::WalletHold | FilesPress::WalletCancel => {
                     state.loader.sheet().is_none().then_some(Refusal::Gone)
                 }
+                // The account sheet's choices and Cancel act on the export whose sheet is up.
+                FilesPress::Account(_) | FilesPress::AccountCancel => state
+                    .loader
+                    .account_sheet()
+                    .is_none()
+                    .then_some(Refusal::Gone),
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
@@ -524,7 +532,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             let (stem, ext) = names::split(file.name.as_str());
-            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::public(), stem);
             let ext = Text::of(ext);
             menus.close();
             menus.rename = Some(Renaming {
@@ -546,6 +554,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::WalletHold => return state.loader.hold(),
         FilesPress::WalletCancel => return state.loader.cancel(),
+        FilesPress::Account(account) => return state.loader.account(account),
+        FilesPress::AccountCancel => return state.loader.account_cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();

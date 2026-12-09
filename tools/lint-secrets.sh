@@ -240,11 +240,30 @@ builders=$(grep -nE "$BUILDERS" $SECRET_FILES | grep -vE "$CHARS" \
         case " $PATH_FILES " in *" $f "*) case "$rest" in *'.join('*) ! grep -qE '\.(concat|repeat|replacen?|to_[a-z_]*case)\(' <<< "$rest" && continue ;; esac ;; esac
         echo "$f:$n:$rest"
     done | live_hits builders)
-report "heap text in secret-handling source (rule 3)" \
-    "$( { grep -nE "$HEAP_TEXT" $SECRET_FILES \
+heap_hits=$( { grep -nE "$HEAP_TEXT" $SECRET_FILES \
         | grep -vE 'b"[^"]*</?String>|^[^:]+:[0-9]+: +[a-z0-9_]+: "String",$' \
         | grep -vE '^core/faraday-text/src/text\.rs:[0-9]+:use alloc::string::String as Buf;$' \
-        | live_hits heap; echo "$builders"; } | grep .)"
+        | live_hits heap; echo "$builders"; } | grep . | sort -t: -k1,1 -k2,2n -u)
+# The hits are held at a count for each crate, in tools/lint-secrets.json (`{"<crate dir>": n}`):
+# a count only falls. A crate over its count, or with none, lists its hits; one under its count
+# says to lower it, so that it cannot rise back.
+HELD_FILE=tools/lint-secrets.json
+held_names=$( { grep -oE '"[^"]+": *[0-9]+' "$HELD_FILE" | sed -E 's/^"([^"]+)".*/\1/'; \
+    echo "$heap_hits" | cut -d: -f1 | sed -E 's,/src/.*$,,'; } | grep . | sort -u)
+over=""
+for name in $held_names; do
+    found=$(echo "$heap_hits" | grep -c "^$name/src/")
+    held=$(grep -oE "\"$name\": *[0-9]+" "$HELD_FILE" | grep -oE '[0-9]+$')
+    held=${held:-0}
+    if [ "$found" -gt "$held" ]; then
+        over="$over$(echo "$heap_hits" | grep "^$name/src/" | sed "s,\$, (the crate holds $found over its $held in $HELD_FILE),")
+"
+    elif [ "$found" -lt "$held" ]; then
+        over="$over$HELD_FILE: $name has $found heap text lines, under its $held: lower its line
+"
+    fi
+done
+report "heap text in secret-handling source (rule 3)" "$(echo "$over" | grep .)"
 report "a // public text: marker with no reason (rule 3)" \
     "$(grep -nE '// public text:[[:space:]]*$' $SECRET_FILES)"
 

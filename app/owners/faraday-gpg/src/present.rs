@@ -158,7 +158,10 @@ fn revocation_form<'s>(
         blocks.push(Block::Buttons(vec![b]));
     }
     blocks.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(Press::Key),
+        keys: faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Label),
+            Press::Key,
+        ),
         edit: None,
         label: Some(Shown::plain(s.vaults_description)),
         text: Shown::made(Text::of(form.text.as_str())),
@@ -410,7 +413,7 @@ fn restore_blocks<'s>(
             true,
             offer::<Press, Gpg>(state, &Msg::Press(Press::Line), Press::Line, view),
             Press::LineAt,
-            faraday_organisms::KeyFn::new(Press::LineKey),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::LineKey),
         );
         line.error = live
             .error

@@ -213,10 +213,13 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
 
     fn public(&self) -> Option<&dyn core::fmt::Debug> {
         match self {
+            // not shown: a code name
             FlowMsg::Forward => Some(&"Forward"),
+            // not shown: a code name
             FlowMsg::Back => Some(&"Back"),
             FlowMsg::ForwardAgain => Some(&"ForwardAgain"),
             FlowMsg::Open(s) => Some(s),
+            // not shown: a code name
             FlowMsg::Cancel => Some(&"Cancel"),
             FlowMsg::CancelSure => Some(&"CancelSure"),
             FlowMsg::CancelNot => Some(&"CancelNot"),

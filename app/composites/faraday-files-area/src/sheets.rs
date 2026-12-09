@@ -80,7 +80,10 @@ pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel
             error,
             gate(state, view, FilesPress::Field),
             |p| Press::Files(FilesPress::Name(p)),
-            KeyFn::new(|t| Press::Files(FilesPress::NameKey(t))),
+            KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                |t| Press::Files(FilesPress::NameKey(t)),
+            ),
         );
         let go = if matches!(made, Ok(Some(_))) {
             Style::Filled

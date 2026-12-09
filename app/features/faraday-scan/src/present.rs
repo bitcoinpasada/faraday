@@ -41,7 +41,11 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any => EN.scan_scan_a_qr_code,
+        ScanFor::Any | ScanFor::Invoice | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
+        ScanFor::ToolText => EN.tools_scan_title,
+        ScanFor::OtsHeader => EN.ots_scan_title,
+        ScanFor::OtsFileHash => EN.ots_scan_hash_title,
+        ScanFor::MultisigSetup => EN.mscheck_scan_title,
         // Named above, before the match: its title carries the key's number.
         ScanFor::Xpub(_) => EN.scan_title_xpub,
     })

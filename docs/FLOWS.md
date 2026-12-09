@@ -232,7 +232,11 @@ Add a key opened with no opener lands on the Spend tab or Wallets. New key
 opened on its own has **Cancel** once something is entered and the key is
 not locked in, with the question a slot's has. New key pressed again over
 one that holds entries asks the same question before they go. A stick in
-the way of New key opens the Pull sheet, not a toast.
+the way of New key opens the Pull sheet, not a toast, and New key opens
+once the stick is out. A making's entries and its working count as
+secrets: with a stick in, a making open already takes no entry and draws
+neither the entry just made, the strip, Words so far, the word list nor
+the words made, and they come back once the stick is out.
 
 **A tool with nothing to work on opens.** Explore, BIP-85, Vanity and
 Silent payments, pressed with no key loaded, open on their Key card (Explore on
@@ -650,6 +654,9 @@ press. Strings made shows the split, length, identifier, fingerprint and
 entropy, **Check on another device** (the fingerprint, the identifier,
 the split and the sets to try), and **Lock in**, which loads the key as
 a key made here and fills a Create slot; **Done** then leaves the flow.
+A masked value's eye asks the device check, as every reveal does, and
+opens nothing while a stick is in; a stick's arrival masks the values
+again.
 
 **Words typed** (decision 58). Add a key's words take a count first,
 **12 · 15 · 18 · 21 · 24** above the boxes, 12 chosen; typing past the
@@ -1387,6 +1394,8 @@ this key** or the Tools tile → the path and the script type → the
 row that opens its code when pressed (the value as printed, whole under
 the code, no PNG) → **Wallets**. With no key loaded the Tools tile opens
 Explore on **Add a key** alone, which returns here with the key chosen.
+Its eyes (the words, the extended private key, an address's private key)
+ask the device check first, and open nothing while a stick is in.
 
 ### Make a wallet at the path
 

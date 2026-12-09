@@ -1920,6 +1920,7 @@ functions = [
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::wif",
   "app/features/faraday-addresses/src/explore/shown.rs::address_path",
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::toggle_wif",
+  "app/features/faraday-addresses/src/explore/update.rs::wif_path",
 ]
 code = [
   "core/faraday-keys/src/session.rs::Keys::wif_at",
@@ -2675,6 +2676,7 @@ screens = [
 functions = [
   "core/faraday-bip/src/coldcard.rs::looks_like_export",
   "core/faraday-bip/src/coldcard.rs::read",
+  "core/faraday-bip/src/coldcard.rs::accounts",
   "core/faraday-bip/src/coldcard.rs::parse",
   "core/faraday-bip/src/coldcard.rs::name",
   "core/faraday-bip/src/coldcard.rs::cosigner_key",
@@ -2696,6 +2698,7 @@ functions = [
   "core/faraday-intake/src/single_key.rs::wasabi_file",
   "core/faraday-intake/src/single_key.rs::wasabi_writes",
   "core/faraday-intake/src/wallet.rs::coldcard_export",
+  "core/faraday-intake/src/wallet.rs::coldcard_accounts",
   "core/faraday-intake/src/wallet.rs::first_address",
   "core/faraday-intake/src/wallet.rs::multipath",
   "core/faraday-intake/src/wallet.rs::multipath_wallets",

@@ -12,6 +12,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     public: &[],
     nodes: &[],
     signer: None,
+    texts: &[],
 };
 
 fn started(view: &TestView) -> OnlineApp {
@@ -143,7 +144,7 @@ fn sweep_gone(state: &OnlineApp) -> bool {
 /// Owner: app
 #[test]
 fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
-    let view = TestView::demo();
+    let view = TestView::demo().with_selftest_passed();
     let mut cx = view.ctx();
     // Practice refuses a private key on the Sweep sheet; the Demo's Testnet mode takes one.
     cx.view.mode.practice = false;

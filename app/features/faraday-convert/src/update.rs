@@ -843,7 +843,7 @@ impl Convert {
             Press::Check if self.target.is_some_and(Target::is_code) => {
                 self.found = None;
                 self.found_part = None;
-                return none().out(Out::Scan(faraday_kernel::ScanFor::Key));
+                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckCopy));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
@@ -929,6 +929,16 @@ impl Convert {
                 return forgot;
             }
             Press::Read => return self.read(),
+            Press::Sample => self.use_sample(cx),
+            Press::UseFaraday => {
+                // The field owns it: only in Practice, and only into what is empty.
+                let _ = faraday_pass_field::update(
+                    &mut self.pass,
+                    faraday_pass_field::Msg::UseFaraday,
+                    cx,
+                );
+            }
+            Press::FillWords => self.fill_words(cx),
             Press::UseShare => return self.use_share(),
             // Each becomes its box's own message (`Own::from`).
             Press::Words(_)
@@ -1263,14 +1273,8 @@ impl StepFlow for Convert {
             | Own::Scanned(_)
             | Own::ScannedCode(_)
             | Own::Forgot => None,
-            // A typed key goes nowhere with a stick in; a press on a box or its eye is no typing.
-            Own::Words(faraday_text_field::Msg::Key(k))
-            | Own::ShareLine(faraday_text_field::Msg::Key(k))
-            | Own::Pass(faraday_pass_field::Msg::Key(k, _))
-                if typing(*k) && view.facts.stick_in() =>
-            {
-                Some(Refusal::Stick)
-            }
+            // A typed key with a stick in goes nowhere: the words, share and passphrase fields
+            // are secret fields and refuse it themselves.
             Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
             Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
@@ -1310,6 +1314,11 @@ impl StepFlow for Convert {
                     .then_some(Refusal::NotOffered),
                 Press::UseShare => (self.entry != Some(crate::Entry::Set) || self.share.is_empty())
                     .then_some(Refusal::NotOffered),
+                Press::Sample => (!self.sample_offered(view)).then_some(Refusal::NotOffered),
+                Press::UseFaraday => (self.entry != Some(crate::Entry::Aezeed)
+                    || !view.mode.practice)
+                    .then_some(Refusal::NotOffered),
+                Press::FillWords => (!self.fill_offered(view)).then_some(Refusal::NotOffered),
                 Press::Words(_)
                 | Press::Pass(_)
                 | Press::Share(_)

@@ -7,6 +7,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldEdit, FieldModel, Look, Offered,
     OptionRow, QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
 };
+use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -364,8 +365,10 @@ impl Convert {
         let typed = self.words.secret().as_str().split_whitespace().count();
         let mut blocks = vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::WordsKey(t)))
-                    .placed(words_placed),
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::WordsKey(t))
+                })
+                .placed(words_placed),
                 label: Some(Shown::plain(s.convert_lnd_aezeed)),
                 text: Shown::made(Text::of(r.window())),
                 focused: !self.pass_focus,
@@ -382,12 +385,12 @@ impl Convert {
                 &[&Text::num(typed as u64)],
             ))),
         ];
-        let typing = view.facts.may_load_keys();
         let mut pass = faraday_present::pass_model_keyed(
-            self.pass
-                .read(faraday_pass_field::Which::First, typing, view),
+            self.pass.read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::PassKey(t))
+            }),
         );
         pass.focused &= self.pass_focus;
         blocks.push(Block::Pass(pass));
@@ -408,9 +411,11 @@ impl Convert {
         let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::ShareKey(t)))
-                    .tab(tab)
-                    .placed(share_placed),
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::ShareKey(t))
+                })
+                .tab(tab)
+                .placed(share_placed),
                 label: Some(Shown::plain(s.convert_set_field)),
                 text: Shown::made(Text::of(r.window())),
                 focused: true,
@@ -890,7 +895,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
@@ -1081,6 +1086,35 @@ impl Convert {
 
 impl ShowFlow for Convert {
     type Press = Press;
+
+    /// Practice's aids, handed to the host strip and never drawn in a card: **Use a sample** and
+    /// **Use faraday** on the aezeed's card, **Fill words** in Check my copy.
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if self.sample_offered(view) {
+            aids.offer(
+                Shown::plain(s.use_a_sample),
+                Shown::plain(s.samples_aid_short),
+                Offered::Yes(FlowPress::Own(Press::Sample)),
+            );
+        }
+        if self.at == Step::From && self.entry == Some(crate::Entry::Aezeed) {
+            aids.pass_chip(
+                &self.pass.read(faraday_pass_field::Which::First, true, view),
+                Offered::Yes(FlowPress::Own(Press::UseFaraday)),
+                show,
+            );
+        }
+        if self.at == Step::Result && self.fill_offered(view) {
+            aids.offer(
+                Shown::plain(s.fill_words),
+                Shown::plain(s.fill_words),
+                Offered::Yes(FlowPress::Own(Press::FillWords)),
+            );
+        }
+        aids
+    }
 
     /// The From step's pick: each held key with where it was loaded from, then what the flow
     /// holds apart from the keys (04 §12.6.10): the LND aezeed the session holds for it and the

@@ -59,6 +59,13 @@ pub enum Msg {
     StoodBeside,
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
+    /// in.
+    NewKey,
+    /// The Pull sheet stood when the last stick went: the press it held carries on.
+    Resume,
+    /// The Pull sheet was cancelled: the press it held is dropped.
+    PullGivenUp,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -253,6 +260,7 @@ impl From<Press> for Msg {
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            Press::OpenScan => Msg::Scan(faraday_scan::Msg::Ask(faraday_kernel::ScanFor::Any)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
@@ -315,6 +323,9 @@ pub enum Press {
     Devices(faraday_devices::Press),
     /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
+    /// whatever page stands.
+    OpenScan,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the keys area.

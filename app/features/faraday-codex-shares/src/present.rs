@@ -133,6 +133,19 @@ impl Present for CodexShares {
                 Offered::Yes(Press::Sample),
             );
         }
+        // The cards after the entry say what Practice puts in place of the strings entered
+        // (`docs/CODEX32.md` §12).
+        if model.make.sample()
+            && matches!(
+                model.make.open(),
+                Some(crate::Card::Sheets | crate::Card::Strings | crate::Card::Made)
+            )
+        {
+            aids.line(Shown::made(Text::fill(
+                s.c32r_demo_sample,
+                &[&model.make.identifier()],
+            )));
+        }
         aids
     }
 }

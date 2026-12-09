@@ -400,6 +400,15 @@ struct Demo {
     nodes: Vec<[u8; 33]>,
 }
 
+/// Why the gate every key and secret passes ([`Keys::gate`]) is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Closed {
+    /// The self-test has not passed.
+    SelfTest,
+    /// A stick is attached, called this.
+    Stick(&'static str),
+}
+
 /// The session's keys, the network every one derives for, and the demo's
 /// public seeds when the shell set it (F81).
 pub struct Keys {
@@ -633,9 +642,17 @@ impl Keys {
         self.self_test_passed = passed;
     }
 
-    /// The noun of the stick attached, if one is.
-    pub(crate) fn stick_attached(&self) -> Option<&'static str> {
-        self.stick
+    /// The one gate every way a key or a secret comes in passes first, before
+    /// anything is derived: closed before the self-test has passed, and while a
+    /// stick is attached. Each way maps what it says into its own refusal.
+    pub(crate) fn gate(&self) -> Result<(), Closed> {
+        if !self.self_test_passed {
+            return Err(Closed::SelfTest);
+        }
+        match self.stick {
+            Some(noun) => Err(Closed::Stick(noun)),
+            None => Ok(()),
+        }
     }
 
     // ---- public reads ----
@@ -665,12 +682,13 @@ impl Keys {
     /// Costs what reading a WIF costs (a base58check decode, an
     /// elliptic-curve multiplication and the addresses) and a blind. The
     /// WIF in `text` becomes the key being swept, in place of any other;
-    /// refused while a stick is attached, and for the other kind of
-    /// network. Nothing is kept beyond the sweep.
+    /// refused before the self-test has passed and while a stick is attached
+    /// ([`Keys::gate`]), and for the other kind of network. Nothing is kept beyond the sweep.
     pub fn sweep_read(&mut self, c: &Compute, text: &str) -> Result<(), crate::sweep::Refusal> {
-        if self.stick.is_some() {
-            return Err(crate::sweep::Refusal::StickAttached);
-        }
+        self.gate().map_err(|closed| match closed {
+            Closed::SelfTest => crate::sweep::Refusal::SelfTest,
+            Closed::Stick(_) => crate::sweep::Refusal::StickAttached,
+        })?;
         self.sweep = Some(crate::sweep::SweepKey::read(c, text, self.network)?);
         self.blind_sweep(c);
         Ok(())
@@ -985,15 +1003,13 @@ impl Keys {
         });
     }
 
-    /// No key is added while a stick is attached or before the self-test has passed.
+    /// No key is added while a stick is attached or before the self-test has
+    /// passed ([`Keys::gate`]), in the load's own refusal.
     pub(crate) fn no_stick(&self) -> Result<(), Refusal> {
-        if !self.self_test_passed {
-            return Err(Refusal::SelfTest);
-        }
-        match self.stick {
-            Some(noun) => Err(Refusal::StickAttached(noun)),
-            None => Ok(()),
-        }
+        self.gate().map_err(|closed| match closed {
+            Closed::SelfTest => Refusal::SelfTest,
+            Closed::Stick(noun) => Refusal::StickAttached(noun),
+        })
     }
 
     /// Refuses a key that is not a sample while the demo is on.
@@ -1552,15 +1568,23 @@ impl Keys {
 
     /// Costs a parse of the words and a QR encoding. Key `i`'s SeedQR as a
     /// picture's matrix, standard or `compact`, with its word count: for
-    /// the picture a stick or a file carries. `None` where the words are
-    /// not here or the encoding refuses them.
+    /// the SeedQR shown on screen (`Reveal::SeedQr`) or the picture a stick
+    /// or a file carries (`Part::SeedQr` of `BackupStick` or `OutboxFile`).
+    /// `None` for any other reason, where the words are not here or where
+    /// the encoding refuses them.
     pub fn seedqr_matrix(
         &self,
         c: &Compute,
         i: usize,
         compact: bool,
-        _why: Reveal,
+        why: Reveal,
     ) -> Option<(Held<faraday_codec::qr::QrMatrix>, usize)> {
+        if !matches!(
+            why,
+            Reveal::SeedQr | Reveal::BackupStick(Part::SeedQr) | Reveal::OutboxFile(Part::SeedQr)
+        ) {
+            return None;
+        }
         let e = self.entries.get(i)?;
         let m = Mnemonic::parse(c, e.info.language, e.key.words.as_deref()?).ok()?;
         let matrix = if compact {
@@ -1619,7 +1643,8 @@ impl Keys {
     /// fields numbered in `without`, which the person left out; for a key
     /// loaded from Electrum's words, those words, with its extension when
     /// `with_passphrase` (the words only where the extension is empty or
-    /// kept). `None` for a key with neither words nor a seed.
+    /// kept). Given only for `Reveal::VaultEntry(Part::Words)`; `None` for
+    /// any other reason and for a key with neither words nor a seed.
     pub fn key_record(
         &self,
         c: &Compute,
@@ -1627,9 +1652,12 @@ impl Keys {
         flags: Option<u8>,
         with_passphrase: bool,
         without: &[u8],
-        _why: Reveal,
+        why: Reveal,
     ) -> Option<Held<faraday_vault::Record>> {
         use faraday_vault::records::{self, field, kind};
+        if why != Reveal::VaultEntry(Part::Words) {
+            return None;
+        }
         let e = self.entries.get(i)?;
         let payload = match (e.key.words.as_ref(), e.key.seed.as_ref()) {
             (Some(words), _) => {

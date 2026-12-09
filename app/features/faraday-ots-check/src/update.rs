@@ -669,11 +669,11 @@ impl StepFlow for OtsCheck {
             Own::Use(f) => self.take_typed(cx, f),
             Own::Scan => {
                 self.scanning = Some(Field::Header);
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::OtsHeader))
             }
             Own::ScanHash => {
                 self.scanning = Some(Field::Hash);
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::OtsFileHash))
             }
             Own::Scanned(text) => {
                 let Some(field) = self.scanning.take() else {
@@ -690,6 +690,19 @@ impl StepFlow for OtsCheck {
                     }
                     Field::Hash if fine => self.take_scanned_hash(cx, text.as_str().trim()),
                     Field::Header => self.refuse_scanned(2, Why::NotAHeader),
+                    Field::Hash => self.refuse_scanned(1, Why::NotAHash),
+                }
+            }
+            Own::ScannedCode(code) => {
+                let Some(field) = self.scanning.take() else {
+                    return Effects::none();
+                };
+                self.set_field(cx, field, "");
+                match field {
+                    // The header's 80 bytes are taken as read; the file's hash is hex text.
+                    Field::Header => {
+                        self.take_header(cx, (Named::Scanned, None), code.expose(), true)
+                    }
                     Field::Hash => self.refuse_scanned(1, Why::NotAHash),
                 }
             }
@@ -719,7 +732,11 @@ impl StepFlow for OtsCheck {
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             // Answers are matched to their ticket instead.
-            Own::Taken { .. } | Own::Hashed { .. } | Own::Matched { .. } | Own::Scanned(_) => None,
+            Own::Taken { .. }
+            | Own::Hashed { .. }
+            | Own::Matched { .. }
+            | Own::Scanned(_)
+            | Own::ScannedCode(_) => None,
             _ if self.waiting.live() => Some(Refusal::Busy),
             Own::Pick(which, id) => match view.session.inbox().iter().find(|f| f.id == *id) {
                 None => Some(Refusal::FileGone),

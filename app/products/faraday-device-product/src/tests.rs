@@ -41,6 +41,9 @@ mod convert_set;
 mod core_wallet;
 mod create_card;
 mod create_codex32;
+// Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
+#[cfg(test)]
+mod create_dice_working;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -76,6 +79,9 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+// Marked again so the layer lint reads it as test-only: it presses the Devices sheet.
+#[cfg(test)]
+mod making_hide;
 mod messages_ways;
 mod motion_cost;
 mod multisig_setup;
@@ -94,9 +100,14 @@ mod restore_load_wallet;
 mod restore_slot;
 mod rotation_turns;
 mod rows_kept;
+mod scan_askers;
+mod scan_button;
 mod seed_compare;
 mod signer_check;
 mod silent;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
+#[cfg(test)]
+mod stick_secrets;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
@@ -142,9 +153,22 @@ impl Run {
         Run::start_kit(Path::new(""), width, height, dpi)
     }
 
+    /// Started with these cameras on the machine, listed right after the `Start` as the stick's
+    /// adapter does.
+    fn start_cameras(width: u16, height: u16, dpi: u16, cameras: &[&str]) -> Run {
+        let mut fixtures = Fixtures::device(Path::new(""));
+        fixtures.display_of(width, height, dpi);
+        fixtures.camera(cameras);
+        Run::start_with(fixtures, width, height)
+    }
+
     fn start_kit(kit: &Path, width: u16, height: u16, dpi: u16) -> Run {
         let mut fixtures = Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
+        Run::start_with(fixtures, width, height)
+    }
+
+    fn start_with(fixtures: Fixtures, width: u16, height: u16) -> Run {
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
         let mut run = Run {
             runtime,
@@ -2360,6 +2384,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
+        hiding: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),
