@@ -85,6 +85,21 @@ pub struct State {
     asks_passphrase: bool,
     locked: bool,
     note: Option<Note>,
+    /// Every roll or flip taken, as the face it showed: a die's digit, or H or T for a coin.
+    /// Kept in step with the rolls and flips, for the typed box and the working (`working`).
+    entered: SecretText,
+    /// A 5 or 6 a word's first five rolls took under direct selection, rolled again: shown
+    /// struck in the word being made until the next entry.
+    rerolled: Option<u8>,
+    /// Typed or Buttons, as the person chose; none: the display chooses (`typing_or`).
+    typing: Option<bool>,
+    /// The word open in the BIP-39 list, by its number: a word of the key, so it is closed with
+    /// the words' reveal and wiped at a lock.
+    listed: Option<u16>,
+    /// Words so far stands open as its own page (the Pi's panel, behind its button).
+    words_page: bool,
+    /// How many times Words so far's page was opened: each opening starts at its top.
+    page_opened: u32,
 }
 
 impl State {
@@ -114,6 +129,12 @@ impl State {
             asks_passphrase,
             locked: false,
             note: None,
+            entered: SecretText::new(),
+            rerolled: None,
+            typing: None,
+            listed: None,
+            words_page: false,
+            page_opened: 0,
         }
     }
 
@@ -236,6 +257,79 @@ impl State {
     /// The last thing worth saying.
     pub fn note(&self) -> Option<Note> {
         self.note
+    }
+
+    /// Every roll or flip taken, each as the face it showed: a die's digit, or H or T.
+    pub fn entered(&self) -> &str {
+        self.entered.as_str()
+    }
+
+    /// The entry just taken, as the face it showed.
+    pub fn last_entry(&self) -> Option<&str> {
+        let s = self.entered.as_str();
+        let at = s.char_indices().last()?.0;
+        s.get(at..)
+    }
+
+    /// The card drawn last, as its rank and suit.
+    pub fn last_card(&self) -> Option<(char, char)> {
+        let (r, s) = faraday_entropy::card_parts(*self.cards.cards().last()?);
+        Some((
+            *faraday_entropy::RANKS.get(usize::from(r))?,
+            *faraday_entropy::SUITS.get(usize::from(s))?,
+        ))
+    }
+
+    /// The hex digit typed last.
+    pub fn last_hex(&self) -> Option<char> {
+        self.hex.digits().chars().last()
+    }
+
+    /// A 5 or 6 a word's first five rolls took, rolled again, until the next entry.
+    pub fn rerolled(&self) -> Option<u8> {
+        self.rerolled
+    }
+
+    /// Typed (true) or Buttons, as the person chose, else `default`: the display's own (Typed on
+    /// a large window, Buttons on the Pi's panel).
+    pub fn typing_or(&self, default: bool) -> bool {
+        self.typing.unwrap_or(default)
+    }
+
+    /// Typed or Buttons chosen.
+    pub fn set_typing(&mut self, typing: bool) {
+        self.typing = Some(typing);
+    }
+
+    /// The word open in the BIP-39 list, by its number.
+    pub fn listed(&self) -> Option<u16> {
+        self.listed
+    }
+
+    /// Opens the BIP-39 list at word `i`, or closes it.
+    pub fn list(&mut self, i: Option<u16>) {
+        self.listed = i;
+    }
+
+    /// Whether Words so far stands open as its own page.
+    pub fn words_page(&self) -> bool {
+        self.words_page
+    }
+
+    /// Which opening of Words so far's page this is.
+    pub fn page_opened(&self) -> u32 {
+        self.page_opened
+    }
+
+    /// Opens Words so far as its own page, or closes it (and the list open over it).
+    pub fn set_words_page(&mut self, open: bool) {
+        if open && !self.words_page {
+            self.page_opened = self.page_opened.wrapping_add(1);
+        }
+        self.words_page = open;
+        if !open {
+            self.listed = None;
+        }
     }
 
     /// The words are made.
@@ -466,6 +560,10 @@ impl State {
         self.skip_ask = false;
         self.skipped = false;
         self.note = None;
+        self.entered.clear();
+        self.rerolled = None;
+        self.listed = None;
+        self.words_page = false;
     }
 
     /// Drops the words made and what stands on them: the entries they came from changed.
@@ -504,6 +602,11 @@ impl State {
             }
             Source::SeedXor | Source::Camera | Source::Mix => {}
         }
+        if matches!(self.source(), Source::Dice | Source::Coins) {
+            self.entered.clear();
+        }
+        self.rerolled = None;
+        self.listed = None;
         self.rank = None;
         self.note = None;
     }
@@ -515,16 +618,19 @@ impl State {
         }
         self.reopen_last();
         self.forget_made();
+        self.rerolled = None;
+        self.listed = None;
+        let took = match self.source() {
+            Source::Dice if self.by_die() => self.coins.pop().is_some(),
+            Source::Dice => self.dice.pop().is_some(),
+            Source::Coins => self.coins.pop().is_some(),
+            _ => false,
+        };
+        if took {
+            self.entered.pop();
+        }
         match self.source() {
-            Source::Dice if self.by_die() => {
-                self.coins.pop();
-            }
-            Source::Dice => {
-                self.dice.pop();
-            }
-            Source::Coins => {
-                self.coins.pop();
-            }
+            Source::Dice | Source::Coins => {}
             Source::Cards => {
                 self.cards.pop();
             }
@@ -550,9 +656,14 @@ impl State {
             return;
         }
         let taken = self.dice.push_under(face, self.procedure());
-        // Direct selection's 5 or 6 in a word's first five rolls is rolled again; under the
-        // other procedures a 6 is a face of the die.
-        self.note = (!taken && !self.procedure().direct()).then_some(Note::DieHasSix);
+        if taken {
+            self.entered.push(char::from(b'0' + face));
+        }
+        // Direct selection's 5 or 6 in a word's first five rolls is rolled again, and shown
+        // struck until the next roll; under the other procedures a 6 is a face of the die.
+        let direct = self.procedure().direct();
+        self.rerolled = (!taken && direct && (5..=6).contains(&face)).then_some(face);
+        self.note = (!taken && !direct).then_some(Note::DieHasSix);
     }
 
     /// A flip: heads or tails.
@@ -562,8 +673,8 @@ impl State {
         }
         self.note = None;
         let (have, need) = self.progress();
-        if have < need {
-            self.coins.push(heads);
+        if have < need && self.coins.push(heads) {
+            self.entered.push(if heads { 'H' } else { 'T' });
         }
     }
 
@@ -578,8 +689,8 @@ impl State {
         }
         self.note = None;
         let (have, need) = self.progress();
-        if have < need {
-            self.coins.push(face >= 4);
+        if have < need && self.coins.push(face >= 4) {
+            self.entered.push(char::from(b'0' + face));
         }
     }
 
@@ -863,6 +974,7 @@ impl AtLock for State {
     /// The words and the passphrase's eye come off the screen; what was entered stays.
     fn hide(&mut self) {
         self.shown = false;
+        self.listed = None;
         AtLock::hide(&mut self.pass);
     }
 
@@ -875,6 +987,7 @@ impl AtLock for State {
         self.clear_entries();
         self.mix = [false; MEMBERS.len()];
         self.locked = false;
+        self.typing = None;
         AtLock::at_lock(&mut self.pass);
     }
 }

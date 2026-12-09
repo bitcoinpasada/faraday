@@ -504,6 +504,8 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
         // A key already held: Add a key opens on its form.
         K::AddKey(code) => Route::To(Msg::OpenAddKey(code)),
         K::Codex32 => Route::To(Msg::OpenCodex32),
+        // The strip's info button: the guide is the device's.
+        K::Guide(key) => Route::Up(Out::Guide(key)),
     }
 }
 

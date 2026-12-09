@@ -72,6 +72,12 @@ impl Feature for Device {
                 route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
                     .lift(Msg::Guide, guide_out)
             }
+            Msg::GuideAt(key) => {
+                let place =
+                    crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
+                route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                    .lift(Msg::Guide, guide_out)
+            }
             Msg::Devices(m) => {
                 // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
                 // (`main`'s `cancel`).
@@ -415,7 +421,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
-            Msg::GuideHome => None,
+            Msg::GuideHome | Msg::GuideAt(_) => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -626,6 +632,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
     use faraday_keys_area::Out as K;
     match out {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
+        K::Guide(key) => Route::To(Msg::GuideAt(key)),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
         K::Camera(on) => Route::To(Msg::Camera(on)),

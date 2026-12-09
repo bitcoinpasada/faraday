@@ -106,7 +106,7 @@ impl KeyGen {
     fn revealable(&self) -> Option<Shows> {
         match self.at {
             Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
-            Step::Enter if !self.making.words_so_far().is_empty() => Some(Shows::SoFar),
+            Step::Enter if self.making.has_working() => Some(Shows::SoFar),
             _ => None,
         }
     }
@@ -127,7 +127,15 @@ impl KeyGen {
                 | Making::Undo
                 | Making::Clear
                 | Making::Finish
+                | Making::Typing(_)
+                | Making::WordsPage(_)
+                | Making::Guide
                 | Making::Draw => self.at == Step::Enter,
+                // A word of the key opens in the list only while Words so far shows it.
+                Making::List(Some(_)) => {
+                    self.at == Step::Enter && self.reveal.is_open(Shows::SoFar)
+                }
+                Making::List(None) => true,
                 Making::Show => matches!(self.at, Step::Enter | Step::Key | Step::Words),
                 Making::Pick(_)
                 | Making::Answer
@@ -150,12 +158,19 @@ impl KeyGen {
             let Some(shows) = self.revealable() else {
                 return FlowFx::<KeyGen>::none();
             };
+            // The list open at a word closes with the words it shows.
+            self.making.list(None);
             // A press while an ask waits asks again under a fresh gate, replacing it: the Devices
             // sheet's Cancel drops a request without an answer (06 §7).
             return match self.reveal.press(shows) {
                 Some(gate) => FlowFx::<KeyGen>::none().out(Out::Reveal(gate)),
                 None => FlowFx::<KeyGen>::none(),
             };
+        }
+        // The strip's info button: the Guide opens at the step's own section.
+        if let M::Press(Making::Guide) = &msg {
+            let key = self.guide_part(self.at).unwrap_or("keygen");
+            return FlowFx::<KeyGen>::none().out(Out::Guide(key));
         }
         let before = self.making.words();
         let words = match &msg {
@@ -218,6 +233,28 @@ impl StepFlow for KeyGen {
 
     fn at(&self) -> Step {
         self.at
+    }
+
+    /// Each step's section of the Guide; on Entries the dice's own where the entries are dice
+    /// or flips, which "How dice make your words" explains.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        use faraday_key_making::Way;
+        Some(match s {
+            Step::Start => "keygen.start",
+            Step::Length => "keygen.length",
+            Step::Source => "keygen.source",
+            Step::Enter => match self.making.pad_way() {
+                Way::DiceWords
+                | Way::DiceHashed
+                | Way::DiceSixAsZero
+                | Way::DiceFlips
+                | Way::Coins => "keygen.dice",
+                _ => "keygen.enter",
+            },
+            Step::Key => "keygen.key",
+            Step::Words => "keygen.words",
+            Step::Quiz => "keygen.quiz",
+        })
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
@@ -292,6 +329,8 @@ impl StepFlow for KeyGen {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<KeyGen>, Refusal> {
+        // Words so far's page is Entries' own: a move off the step closes it.
+        self.making.set_words_page(false);
         match self.at {
             Step::Start => {
                 let start = self.start.ok_or(Refusal::NoStart)?;
@@ -357,6 +396,7 @@ impl StepFlow for KeyGen {
     }
 
     fn back(&mut self) -> Back {
+        self.making.set_words_page(false);
         match position(self.at) {
             0 => Back::Leave,
             n => {
@@ -377,6 +417,7 @@ impl StepFlow for KeyGen {
         if !earlier || behind {
             return false;
         }
+        self.making.set_words_page(false);
         self.at = s;
         true
     }
@@ -410,6 +451,7 @@ impl StepFlow for KeyGen {
             }
             // The presses of the making are made into its messages by `From<Press>`.
             Own::Press(Press::Making(p)) => self.making_msg(faraday_key_making::Msg::Press(p), cx),
+            Own::Press(Press::EntryKey(t)) => self.typed(t.key, cx),
             Own::Making(msg) => self.making_msg(msg, cx),
             Own::Key(key) => self.typed(key, cx),
             Own::Added(Ok(key)) => self.added(key),
