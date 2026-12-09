@@ -12,9 +12,9 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Close, Glyph, Icon, Offered, Plain, Pressed, Shown, Ui};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
-    DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L,
-    LABEL_M, LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W,
-    MENU_MIN_W, MENU_PAD_V, SHAPE_XS,
+    DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M,
+    LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W, MENU_MIN_W,
+    MENU_PAD_V, SHAPE_XS,
 };
 use faraday_tokens::elevation::ELEVATION_MENU;
 use faraday_tokens::palette::{Paint, Role, on_selected};
