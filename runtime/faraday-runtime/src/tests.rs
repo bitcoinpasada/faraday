@@ -1835,8 +1835,8 @@ fn draw_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// Two controls on the page, one a hiding press.
 fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
 }
 
 /// A control on the page, and from the fifth second a sheet over it that takes it out of reach.
@@ -1847,7 +1847,7 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 
@@ -1858,8 +1858,8 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     if view.clock.now_ms >= 5_000 {
         ui.clear_hits();
         ui.layer += 1;
-        ui.hit(10.0, 300.0, 100.0, 48.0, Press(true));
-        ui.hit(10.0, 348.0, 100.0, 48.0, Press(false));
+        ui.press_box(10.0, 300.0, 100.0, 48.0, Press(true));
+        ui.press_box(10.0, 348.0, 100.0, 48.0, Press(false));
         ui.menu_close(faraday_atoms::Close::Press(Press(false)));
     }
 }
@@ -1867,7 +1867,7 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A button, then a hold under it.
 fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_hold(view, ui);
-    ui.hit(10.0, 400.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 400.0, 100.0, 60.0, Press(true));
 }
 
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
@@ -2446,7 +2446,7 @@ fn draw_sheet_without_a_control(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.region(
         faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
         |ui| {
-            ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+            ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
             600.0_f32
         },
     );
@@ -3516,7 +3516,7 @@ fn draw_rows(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             for i in 0..40_u8 {
                 let y = 8.0 + f32::from(i) * 41.0;
                 ui.shadow(12.0, y, 150.0, 28.0, 8.0, 2 + i % 3);
-                ui.hit(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
+                ui.press_box(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
             }
             1700.0_f32
         },
@@ -4108,7 +4108,7 @@ fn draw_closing_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
         ui.close(close.lifted(Press));
     }
 }
@@ -4239,14 +4239,14 @@ fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         return;
     }
     ui.set_page(OTHER);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
     if now < 13_000 {
         ui.clear_hits();
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 
