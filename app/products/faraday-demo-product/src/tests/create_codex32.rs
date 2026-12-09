@@ -75,7 +75,9 @@ fn on_keys() -> Run {
     run.touch_where(&create(move |c| *c == faraday_create::Press::Kind(segwit)));
     settle(&mut run);
     let codex32 = faraday_forms::Form::Codex32.code();
-    run.touch_where(&create(move |c| *c == faraday_create::Press::Backup(codex32)));
+    run.touch_where(&create(move |c| {
+        *c == faraday_create::Press::Backup(codex32)
+    }));
     settle(&mut run);
     assert!(offers_new_key(&mut run), "the Keys card offers New key");
     run

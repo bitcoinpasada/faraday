@@ -571,7 +571,8 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
         }
         // Done on the loaded key ends New key's flow too.
         faraday_codex_shares::Out::Done => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
-        // Cancel leaves New key on its Start card; the key loaded is New key's own.
+        // quiet: Cancel leaves New key on its Start card, and the key Lock in loaded is New
+        // key's own, already in the session: neither asks anything of the composite here.
         faraday_codex_shares::Out::Cancelled | faraday_codex_shares::Out::Locked(_) => Route::Drop,
     }
 }
@@ -662,8 +663,7 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
             .lift(Msg::CodexShares, codex_shares_out)
     }))
     .and(when(built::ADD_KEY && add_key, || {
-        <AddKey as Feature>::notice(&mut state.add_key, notice, cx)
-            .lift(Msg::AddKey, add_key_out)
+        <AddKey as Feature>::notice(&mut state.add_key, notice, cx).lift(Msg::AddKey, add_key_out)
     }))
     .and(when(built::KRUX, || {
         <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
@@ -672,8 +672,7 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
         <Bip85 as Feature>::notice(&mut state.bip85, notice, cx).lift(Msg::Bip85, bip85_out)
     }))
     .and(when(built::CONVERT, || {
-        <Convert as Feature>::notice(&mut state.convert, notice, cx)
-            .lift(Msg::Convert, convert_out)
+        <Convert as Feature>::notice(&mut state.convert, notice, cx).lift(Msg::Convert, convert_out)
     }))
     .and(when(built::VANITY, || {
         <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)

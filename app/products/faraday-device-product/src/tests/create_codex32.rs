@@ -8,9 +8,7 @@ use faraday_codex_shares::Press as S;
 use faraday_create::{NewKind, Press as C};
 use faraday_port::event::{Input, Key};
 
-use super::{
-    KeysPress, PublishedPress, Run, caution_up, create_press, has, published,
-};
+use super::{KeysPress, PublishedPress, Run, caution_up, create_press, has, published};
 use crate::{AppPress, Press};
 
 /// The wide display and the Pi's panel.
@@ -91,7 +89,10 @@ fn on_keys(size: (u16, u16, u16)) -> Run {
             faraday_home::Press::Make,
         ))),
     );
-    tap(&mut run, &create_press(C::Kind(NewKind::NativeSegwit.index())));
+    tap(
+        &mut run,
+        &create_press(C::Kind(NewKind::NativeSegwit.index())),
+    );
     tap(
         &mut run,
         &create_press(C::Backup(faraday_forms::Form::Codex32.code())),
@@ -132,7 +133,10 @@ fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
         }
     }
     run.scroll_to(&sheet(S::Lock));
-    assert!(has(run, &sheet(S::Lock)), "Lock in is offered once every string is through");
+    assert!(
+        has(run, &sheet(S::Lock)),
+        "Lock in is offered once every string is through"
+    );
     tap(run, &sheet(S::Lock));
 }
 
@@ -194,7 +198,10 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
         typing(&mut run, "cash");
         run.input(Input::Back);
         run.rest();
-        assert!(has(&run, &sheet(S::Next)), "one card back, still on the cards");
+        assert!(
+            has(&run, &sheet(S::Next)),
+            "one card back, still on the cards"
+        );
         run.input(Input::Back);
         run.rest();
         assert!(!has(&run, &sheet(S::Next)), "the cards are down");
@@ -224,9 +231,12 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
         assert!(offers_new_key(&mut run), "on the Keys card again");
         tap(&mut run, &new_key());
         let split = |p: &Press| {
-            matches!(p, Press::App(AppPress::Device(faraday_device::Press::Keys(
-                KeysPress::CodexShares(S::Split(_))
-            ))))
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::CodexShares(S::Split(_))
+                )))
+            )
         };
         run.scroll_where(split);
         assert!(
