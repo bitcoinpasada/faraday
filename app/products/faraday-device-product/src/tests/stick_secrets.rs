@@ -11,7 +11,7 @@ use faraday_keygen::Press as P;
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 
-use super::{Kit, KeysPress, Run, create_press, open_keys_page};
+use super::{KeysPress, Kit, Run, create_press, open_keys_page};
 use crate::{AppPress, Press};
 
 /// The wide display and the Pi's panel.
@@ -110,16 +110,14 @@ fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
 fn working_drawn(run: &mut Run) -> bool {
     let texts = all_texts(run);
     let last = texts.iter().any(|t| t.starts_with("Last: "));
-    let so_far = texts
-        .iter()
-        .any(|t| t.starts_with(EN.keygen_words_so_far));
+    let so_far = texts.iter().any(|t| t.starts_with(EN.keygen_words_so_far));
     let presses = drawn(run, |p| {
         [making(M::Show), making(M::WordsPage(true))].contains(p)
             || matches!(
                 p,
-                Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::KeyGen(
-                    FlowPress::Own(P::Making(M::List(Some(_))))
-                ))))
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::KeyGen(FlowPress::Own(P::Making(M::List(Some(_)))))
+                )))
             )
     });
     last || so_far || presses
@@ -176,8 +174,15 @@ fn new_key_with_a_stick_in_waits_under_the_pull_sheet() {
         plug(&mut run, true);
         open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
         let start = new_key(FlowPress::Own(P::Start(0)));
-        assert!(pull_sheet_drawn(&run), "{size:?}: the Pull sheet: {:?}", run.texts());
-        assert!(!run.draws_where(|p| *p == start), "{size:?}: New key stays shut");
+        assert!(
+            pull_sheet_drawn(&run),
+            "{size:?}: the Pull sheet: {:?}",
+            run.texts()
+        );
+        assert!(
+            !run.draws_where(|p| *p == start),
+            "{size:?}: New key stays shut"
+        );
         plug(&mut run, false);
         assert!(!pull_sheet_drawn(&run), "{size:?}: the sheet goes");
         assert!(drawn(&mut run, |p| *p == start), "{size:?}: New key opens");
@@ -215,9 +220,15 @@ fn a_stick_put_in_mid_making_takes_no_entry_and_shows_nothing() {
             enter(&mut run, 1);
             let case = format!("{size:?} {way:?} typed {typed}");
             assert_eq!(count(&mut run), Some(2), "{case}: two entries in");
-            assert!(working_drawn(&mut run), "{case}: the entry just made is drawn");
+            assert!(
+                working_drawn(&mut run),
+                "{case}: the entry just made is drawn"
+            );
             plug_in_mid_making(&mut run);
-            assert!(!working_drawn(&mut run), "{case}: nothing of the key is drawn");
+            assert!(
+                !working_drawn(&mut run),
+                "{case}: nothing of the key is drawn"
+            );
             assert_eq!(count(&mut run), Some(2), "{case}: the entries stay");
             enter(&mut run, 2);
             run.typed(typed_entry);
@@ -235,7 +246,9 @@ fn a_stick_put_in_mid_making_takes_no_entry_and_shows_nothing() {
 /// Make a new wallet opened by Home's tile and a single key backed up as words: the making stands
 /// on its slot.
 fn card_opened(run: &mut Run) {
-    let home = Press::App(AppPress::Open(crate::Page::Device(faraday_device::Page::Home)));
+    let home = Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    )));
     if super::has(run, &home) {
         run.touch(&home);
         run.rest();
@@ -266,10 +279,17 @@ fn make_a_new_wallets_making_waits_for_the_stick() {
         let other_ways = create_press(C::OtherWays);
         run.touch(&create_press(C::Making(M::Words(12))));
         run.rest();
-        assert!(pull_sheet_drawn(&run), "{size:?}: the Pull sheet: {:?}", run.texts());
+        assert!(
+            pull_sheet_drawn(&run),
+            "{size:?}: the Pull sheet: {:?}",
+            run.texts()
+        );
         plug(&mut run, false);
         assert!(!pull_sheet_drawn(&run), "{size:?}: the sheet goes");
-        assert!(drawn(&mut run, |p| *p == other_ways), "{size:?}: the count was taken");
+        assert!(
+            drawn(&mut run, |p| *p == other_ways),
+            "{size:?}: the count was taken"
+        );
         run.touch(&other_ways);
         run.rest();
         run.touch(&create_press(C::Making(M::Way(Way::Hex.index()))));
@@ -289,5 +309,46 @@ fn make_a_new_wallets_making_waits_for_the_stick() {
         run.touch(&digit);
         run.rest();
         assert_eq!(count(&mut run), Some(3), "{size:?}: a digit is taken again");
+    }
+}
+
+/// Invariant: BIP-85's Load as a key pressed with a stick in opens the Pull sheet, not a toast, and asks nothing; once the stick is pulled the press goes on and "Record it as a child seed?" is asked, at a wide display and on the Pi's panel.
+/// Regression: Load with a stick in was refused with a line, where FLOWS opens the Pull sheet and carries the press on.
+/// Owner: app
+#[test]
+fn bip85_load_with_a_stick_in_waits_under_the_pull_sheet() {
+    use faraday_bip85::Press as B;
+    let load = |p: &Press| {
+        super::keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Own(B::Load))))(p)
+    };
+    let record = |p: &Press| {
+        super::keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Own(B::Record(true)))))(p)
+    };
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let run = with_a_stick_at_hand(&kit, size);
+        let mut run = super::key_typed_on(run, super::ORDINARY);
+        open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+        super::at_child_value(&mut run, 0);
+        assert!(drawn(&mut run, load), "{size:?}: on the Value card");
+        plug_in_mid_making(&mut run);
+        run.touch_drawn(&load);
+        run.rest();
+        assert!(
+            pull_sheet_drawn(&run),
+            "{size:?}: the Pull sheet: {:?}",
+            run.texts()
+        );
+        assert!(
+            !run.draws_where(record),
+            "{size:?}: nothing is asked under the sheet"
+        );
+        plug(&mut run, false);
+        assert!(!pull_sheet_drawn(&run), "{size:?}: the sheet goes");
+        assert!(
+            run.draws_where(record),
+            "{size:?}: Load goes on: {:?}",
+            run.texts()
+        );
     }
 }

@@ -23,7 +23,12 @@ fn view() -> TestView {
 
 /// The proof that no stick is in, as the test's view has none.
 fn free() -> faraday_kernel::NoStick {
-    view().ctx().view.facts.no_stick().expect("no stick in the test's view")
+    view()
+        .ctx()
+        .view
+        .facts
+        .no_stick()
+        .expect("no stick in the test's view")
 }
 
 type Seen = faraday_app_test::Seen<FlowMsg<Step, Own>, Out>;

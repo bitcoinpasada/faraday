@@ -238,7 +238,10 @@ fn words_so_far_stand_behind_the_cards_reveal() {
     }
     tap(&mut f, &tv, &s, Press::Making(P::Finish));
     cleared(&mut f, &c, gate);
-    assert!(f.word(0, &view().ctx().view).is_none(), "the so-far answer shows no word made");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "the so-far answer shows no word made"
+    );
     assert!(
         !f.reveal.is_open(crate::state::Shows::SoFar),
         "nor leaves the words so far open over the words made"

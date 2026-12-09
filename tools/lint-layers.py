@@ -1994,8 +1994,8 @@ def check_stick(crates, root, r):
 
 # GATE (SECURITY-MODEL, "A stick plugged in while a vault is open"): with a stick in nothing
 # secret is typed, entered, made, loaded or shown, and the shared pieces hold it (the passphrase
-# field, the key-making part, the reveal's device check, the runtime's hide at a stick's arrival,
-# the key boundary). A feature crate that asks `stick_in()` or `may_load_keys()` itself keeps a
+# field, the secret text field and the word grid, the key-making part, the reveal's device check,
+# the runtime's hide at a stick's arrival, the device's Pull sheet, the key boundary). A feature crate that asks `stick_in()` or `may_load_keys()` itself keeps a
 # gate of its own: today's are held by a ratchet per crate in `tools/lint-layers-gate.json`, and
 # counts only fall as they move onto the shared pieces.
 GATE_FILE = "tools/lint-layers-gate.json"

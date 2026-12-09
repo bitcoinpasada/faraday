@@ -426,3 +426,30 @@ fn a_drag_selects_from_where_it_began_to_where_it_is() {
     assert_eq!(key(&mut s, Key::Char('x')), Last::Typed);
     assert_eq!(text(&s), "axef");
 }
+
+/// Invariant: With a stick in, a secret field (seed words, a share) takes no key, no fill and no press, and its text stays as it was; a plain field takes them still, and a clear still empties the secret one.
+/// Regression: Seed words were typed into a field with a stick attached unless each feature remembered to refuse the key.
+/// Owner: app
+#[test]
+fn a_secret_field_takes_nothing_with_a_stick_in() {
+    let stick = TestView::device().with_stick_attached();
+    let to = |state: &mut State, msg: Msg| {
+        let _ = seen(update(state, msg, &stick.ctx()));
+    };
+    let mut secret = State::new(Rules::latin().secret());
+    type_in(&mut secret, "above");
+    let mut plain = State::new(Rules::latin());
+    for c in ['j', 'u'] {
+        to(&mut secret, Msg::Key(Key::Char(c)));
+        to(&mut plain, Msg::Key(Key::Char(c)));
+    }
+    to(&mut secret, Msg::Key(Key::Backspace));
+    to(
+        &mut secret,
+        Msg::Fill(faraday_text::secret::SecretText::of("zoo")),
+    );
+    assert_eq!(text(&secret), "above");
+    assert_eq!(text(&plain), "ju");
+    to(&mut secret, Msg::Clear);
+    assert_eq!(text(&secret), "");
+}

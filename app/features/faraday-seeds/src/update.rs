@@ -132,10 +132,8 @@ impl Feature for Seeds {
         let card = view.facts.medium == Medium::SdCard;
         match msg {
             Msg::Press(Press::SweepOpen) if view.mode.practice => Some(Refusal::Practice),
-            // A press on a passphrase field with a stick in the way is refused.
-            Msg::Press(Press::Pass(pass::Press::Box(_))) if view.facts.stick_in() => {
-                Some(Refusal::Stick(card))
-            }
+            // A press on a passphrase field with a stick in is the field's to refuse: it takes no
+            // press and says the stick is in, in place of its content.
             // The Krux code waits for the stick to be out.
             Msg::Press(Press::Kef) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
             Msg::Press(Press::Piece(Piece::Tick(fp)))

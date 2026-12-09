@@ -1273,13 +1273,25 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
     let mut f = card_with_words(&c, 7);
-    assert!(f.word(0, &view().ctx().view).is_none(), "masked before Show");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked before Show"
+    );
     let gate = show_asked(&mut f, &c);
-    assert!(f.word(0, &view().ctx().view).is_none(), "masked until the device check answers");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked until the device check answers"
+    );
     cleared(&mut f, &c, faraday_kernel::Gate::app(99));
-    assert!(f.word(0, &view().ctx().view).is_none(), "another gate's answer shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "another gate's answer shows nothing"
+    );
     cleared(&mut f, &c, gate);
-    assert!(f.word(0, &view().ctx().view).is_some(), "shown once the check answered");
+    assert!(
+        f.word(0, &view().ctx().view).is_some(),
+        "shown once the check answered"
+    );
     // Left with an ask waiting: the answer opens nothing on the card opened again.
     let gate = {
         // The words shown, Show is their Hide; pressed again, it asks anew.
@@ -1290,7 +1302,10 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     StepFlow::left(&mut f);
     make_words(&mut f, &c, 7);
     cleared(&mut f, &c, gate);
-    assert!(f.word(0, &view().ctx().view).is_none(), "an answer after Left shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "an answer after Left shows nothing"
+    );
     // A lock with an ask waiting: nothing is shown after it.
     let gate = show_asked(&mut f, &c);
     AtLock::at_lock(&mut f);

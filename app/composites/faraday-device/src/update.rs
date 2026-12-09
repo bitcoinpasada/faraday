@@ -140,6 +140,10 @@ impl Feature for Device {
                 }
                 Page::Home | Page::Checks(_) => Effects::none(),
             },
+            // BIP-85's Load as a key with a stick in waits under the Pull sheet.
+            Msg::Keys(m) if cx.view.facts.stick_in() && m.waits_for_the_stick() => {
+                crate::after_pull::pull(state, crate::after_pull::AfterPull::Keys(m))
+            }
             Msg::Keys(m) => {
                 if matches!(
                     m,

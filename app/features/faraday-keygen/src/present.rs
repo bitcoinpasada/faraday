@@ -171,7 +171,12 @@ impl KeyGen {
     /// answered Show's own ask, then the Show (or Hide) button.
     fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
         let rows = (0..self.making.words())
-            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i, view)))
+            .map(|i| {
+                (
+                    Shown::made(Text::of(&(i + 1).to_string())),
+                    self.word(i, view),
+                )
+            })
             .collect();
         faraday_present::reveal::block(
             &self.reveal,

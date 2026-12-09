@@ -451,11 +451,7 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     // With a stick in every press of the pad is drawn dimmed and takes nothing; the making's own
     // `update` refuses them too.
     let refused = |_: Press| Offered::No;
-    let offered: &dyn Fn(Press) -> Offered<A> = if at.free.is_none() {
-        &refused
-    } else {
-        offered
-    };
+    let offered: &dyn Fn(Press) -> Offered<A> = if at.free.is_none() { &refused } else { offered };
     let (have, need) = making.progress();
     let mut blocks = Vec::new();
     if let Some((place, of)) = making.mix_place() {

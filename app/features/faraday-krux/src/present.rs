@@ -66,7 +66,7 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     // Typing goes to one field: the Options' own while one of them has it.
-    let typing = view.facts.may_load_keys() && flow.typing.is_none();
+    let typing = flow.typing.is_none();
     let read = flow.pass(slot).read(which, typing, view);
     Block::Pass(match slot {
         Slot::Read => pass_model_keyed(

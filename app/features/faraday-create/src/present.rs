@@ -613,13 +613,12 @@ impl MakeWallet {
                 blocks.push(self.buttons(view, again));
             }
             if making.asks_passphrase() && card.passphrase && !making.locked() {
-                let typing = view.facts.may_load_keys();
                 for which in [
                     faraday_pass_field::Which::First,
                     faraday_pass_field::Which::Again,
                 ] {
                     let mut pass = faraday_present::pass_model_keyed(
-                        making.pass().read(which, typing, view),
+                        making.pass().read(which, true, view),
                         |p| FlowPress::Own(Press::Pass(p)),
                         faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
                     );

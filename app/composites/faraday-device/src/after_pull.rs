@@ -1,8 +1,9 @@
-//! A key's making asked for with a stick in: the Pull sheet asks for the stick to be pulled, and
-//! the press carries on once it is (FLOWS, "A stick in the way of New key opens the Pull sheet,
-//! not a toast"; Make a new wallet's "Where it opens"). Every way a making begins passes through
-//! here: New key from any page (`update::go`) and a making on Make a new wallet's Keys card
-//! (`faraday_create::begins_a_making`), so no feature keeps a gate of its own.
+//! A key's making or load asked for with a stick in: the Pull sheet asks for the stick to be
+//! pulled, and the press carries on once it is (FLOWS, "A stick in the way of New key opens the
+//! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key). Every
+//! such press passes through here: New key from any page (`update::go`), a making on Make a new
+//! wallet's Keys card (`faraday_create::begins_a_making`) and BIP-85's Load
+//! (`faraday_keys_area::Msg::waits_for_the_stick`), so no feature keeps a gate of its own.
 
 use faraday_kernel::{AtLock, Ctx, Effects, Holds};
 
@@ -15,6 +16,8 @@ pub(crate) enum AfterPull {
     NewKey,
     /// A making begun on Make a new wallet's Keys card.
     Wallets(faraday_wallets_area::Msg),
+    /// A key loaded from a keys page: BIP-85's Load as a key.
+    Keys(faraday_keys_area::Msg),
 }
 
 // It holds a press that opens a making, never a secret; a lock drops it (the `Option` that
@@ -56,6 +59,7 @@ pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
     match state.after_pull.take() {
         Some(AfterPull::NewKey) => Effects::none().then(Msg::NewKey),
         Some(AfterPull::Wallets(m)) => Effects::none().then(Msg::Wallets(m)),
+        Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
         None => Effects::none(),
     }
 }

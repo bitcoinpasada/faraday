@@ -288,3 +288,25 @@ fn a_taken_word_opened_again_keeps_the_words_after_it() {
     let _ = seen(update(&mut s, Msg::Pick(1), &view.ctx()));
     assert_eq!(words(&s), ["zoo", "zoo", "zero"]);
 }
+
+/// Invariant: With a stick in, the word grid takes no letter, key, erase or fill, and the words typed stay as they were until the stick is out.
+/// Regression: Seed words were typed into the grid with a stick attached unless each feature remembered to refuse the key.
+/// Owner: app
+#[test]
+fn the_grid_takes_no_word_with_a_stick_in() {
+    let stick = TestView::device().with_stick_attached();
+    let mut state = english();
+    keys(&mut state, "abo");
+    let before = state.typed().to_owned();
+    for msg in [
+        Msg::Letter('v'),
+        Msg::Key(Key::Char('v'), false),
+        Msg::Key(Key::Backspace, false),
+        Msg::Press(Press::Back),
+    ] {
+        let _ = seen(update(&mut state, msg, &stick.ctx()));
+    }
+    assert_eq!(state.typed(), before);
+    keys(&mut state, "v");
+    assert_eq!(state.typed(), format!("{before}v"));
+}
