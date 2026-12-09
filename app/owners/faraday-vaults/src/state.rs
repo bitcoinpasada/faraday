@@ -96,6 +96,8 @@ pub struct Open {
     names: Vec<Text>,
     /// The file each open vault was opened from, in the order of `names`.
     sources: Vec<faraday_kernel::FileId>,
+    /// Where each open vault stands, in the order of `names` (`vaults::Read::standings`).
+    standings: Vec<vaults::Standing>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
@@ -267,9 +269,10 @@ impl Open {
         self.names.get(i)
     }
 
-    pub(crate) fn refresh_unsealed(&mut self) {
+    pub(crate) fn refresh_unsealed(&mut self, sticks: &crate::on_stick::OnSticks) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.sources = self.each.iter().map(|o| o.source).collect();
+        self.standings = self.standings_of(sticks);
         self.unsealed = self
             .each
             .iter()
@@ -691,6 +694,7 @@ impl AtLock for Open {
         self.unsealed.clear();
         self.names.clear();
         self.sources.clear();
+        self.standings.clear();
         self.kept_read = None;
         self.kept_in.clear();
         self.unloaded.clear();
@@ -731,6 +735,9 @@ pub struct State {
     /// What is remembered of the vaults seen: public facts.
     #[lock(public)]
     pub(crate) summaries: Summaries,
+    /// The sticks vault files' bytes are on: public facts, carried across a lock.
+    #[lock(public)]
+    pub(crate) on_stick: crate::on_stick::OnSticks,
     /// The device check's gates asked for the children, by the child that asked.
     #[lock(public)]
     pub(crate) gates: Gates,
@@ -771,6 +778,7 @@ impl State {
             summaries: carried
                 .take::<Summaries>(crate::summaries::SUMMARIES)
                 .unwrap_or_default(),
+            on_stick: crate::on_stick::OnSticks::start(carried),
             gates: Gates::default(),
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
@@ -835,6 +843,10 @@ impl vaults::Read for Reader<'_> {
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
         &self.open.sources
+    }
+
+    fn standings(&self) -> &[vaults::Standing] {
+        &self.open.standings
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
@@ -929,6 +941,10 @@ impl vaults::Read for State {
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
         &self.open.sources
+    }
+
+    fn standings(&self) -> &[vaults::Standing] {
+        &self.open.standings
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
