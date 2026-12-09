@@ -50,6 +50,7 @@ mod radios;
 mod refresh;
 mod start_window;
 mod stick;
+mod sticks_watch;
 mod system;
 mod timings;
 mod touch;
