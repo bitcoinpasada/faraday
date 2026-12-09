@@ -21,7 +21,7 @@ use faraday_tokens::dims::{
     BOARD_PLACE_STRIPE, BOARD_PLACE_W, BOARD_STICK_EDGE, BOARD_STICK_HEAD, BOARD_STICK_PAD,
     BOARD_TAG, BOARD_VAULT_HEAD, BOARD_VAULT_PAD, BOARD_VAULT_STROKE, BOARD_ZONE_LABEL, BODY_S,
     GAP, GAP_SMALL, ICON_GLYPH_BUTTON, ICON_SMALL, LABEL_L, LABEL_M, LABEL_S, PAD, SHAPE_M,
-    SHAPE_S, TAG_H, TOUCH,
+    SHAPE_S, SPACER, TAG_H, TOUCH,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -1353,6 +1353,11 @@ pub fn draw<A: Pressed>(
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let wide = ui.wide_layout();
+    // Where the template stands a pane at the right of the board, the list stands in it and the
+    // places keep the room left of it; else the list stands under them.
+    let beside = ui.pane_beside().filter(|_| wide);
+    let full_w = w;
+    let w = beside.map_or(w, |pane| (w - pane - SPACER).max(0.0));
     let mut cy = y;
     if !wide && let Some((head, label, close)) = m.narrow.as_ref().and_then(|n| n.open.as_ref()) {
         // The list stands alone, the board's boxes behind it.
@@ -1419,7 +1424,13 @@ pub fn draw<A: Pressed>(
         ) + GAP_SMALL;
     }
     if wide {
-        cy += list(m, ui, (x, cy, w));
+        match beside {
+            Some(pane) => {
+                let shown = list(m, ui, (x + full_w - pane, y, pane));
+                cy = cy.max(y + shown);
+            }
+            None => cy += list(m, ui, (x, cy, w)),
+        }
     }
     if let Some((label, p)) = &m.let_go {
         cy += text_button(ui, (x, cy), label, p);

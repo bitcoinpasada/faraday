@@ -27,6 +27,12 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 0,
 };
 
+/// Where the card beside the keys scrolls where it is taller than the pair.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "addresses.ExploreScroll",
+    n: 1,
+};
+
 /// The presets, by purpose: BIP-84, 86, 49 and 44 receive address 0, and BIP-48's multisig account.
 pub const PRESETS: [(&str, &str); 5] = [
     ("BIP-84", "84h/{c}h/0h/0/0"),
@@ -52,6 +58,9 @@ pub enum Tab {
 pub enum ExplorePress {
     /// The loaded key at this place.
     Key(u8),
+    /// A row of the session pane at the left, which lists the keys Explore acts on: the key it
+    /// names is the one Explore works on.
+    Row(faraday_present::SessionPress),
     /// The preset at this place of `PRESETS`.
     Preset(u8),
     /// The script at this place of the four, for a path whose purpose names none.

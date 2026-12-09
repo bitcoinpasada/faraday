@@ -27,6 +27,7 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-strip = { path = "../../features/faraday-strip" }
 
 [dev-dependencies]
+faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-restore = { path = "../../features/faraday-restore" }
