@@ -1078,9 +1078,10 @@ fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), Swee
     sheet
         .keys
         .set_stick_attached(view.facts.stick_in().then_some(""));
-    sheet
-        .keys
-        .set_self_test_passed(matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed));
+    sheet.keys.set_self_test_passed(matches!(
+        view.facts.selftest,
+        faraday_kernel::SelfTest::Passed
+    ));
     sheet.keys.sweep_read(cx.compute, text).map_err(|r| {
         use faraday_keys::sweep::Refusal as R;
         match r {

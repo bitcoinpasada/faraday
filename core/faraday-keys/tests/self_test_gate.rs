@@ -93,11 +93,15 @@ fn a_failed_self_test_reads_no_node() {
     let c = compute();
     let mut keys = Keys::on(Network::Testnet);
     keys.set_self_test_passed(false);
-    let read = keys.aezeed_job(&indices(AEZEED), SecretText::of("")).run(&c);
+    let read = keys
+        .aezeed_job(&indices(AEZEED), SecretText::of(""))
+        .run(&c);
     assert_eq!(keys.aezeed_node(read).err(), Some(refused_words()));
 
     keys.set_self_test_passed(true);
-    let read = keys.aezeed_job(&indices(AEZEED), SecretText::of("")).run(&c);
+    let read = keys
+        .aezeed_job(&indices(AEZEED), SecretText::of(""))
+        .run(&c);
     assert!(keys.aezeed_node(read).is_ok());
 }
 
@@ -109,7 +113,9 @@ fn a_stick_attached_reads_no_node() {
     let c = compute();
     let mut keys = Keys::on(Network::Testnet);
     keys.set_stick_attached(Some("stick"));
-    let read = keys.aezeed_job(&indices(AEZEED), SecretText::of("")).run(&c);
+    let read = keys
+        .aezeed_job(&indices(AEZEED), SecretText::of(""))
+        .run(&c);
     assert_eq!(
         keys.aezeed_node(read).err(),
         Some(Text::fill(
