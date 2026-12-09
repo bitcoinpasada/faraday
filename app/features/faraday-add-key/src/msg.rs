@@ -1,7 +1,8 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor};
+use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
+use faraday_port::Failure;
 use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
@@ -33,6 +34,9 @@ pub enum Msg {
     /// (a Restore slot's begin among it). A code that is no form, or Krux code, leaves the form
     /// as it was.
     FormKept(u8),
+    /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
+    #[withheld]
+    Pasted(Ticket, Result<SecretText, Failure>),
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
@@ -73,6 +77,11 @@ pub enum Press {
     Ways(ways::Press),
     /// The passphrase's boxes and eye.
     Pass(pass::Press),
+    /// Practice's **Use a sample**, from the host strip: the next sample not loaded, put in as
+    /// typed words or as the next part.
+    Sample,
+    /// **Paste words**, from the host strip in Practice: the clipboard's words go in as typed.
+    Paste,
     /// Practice's **Use faraday**, from the host strip: the sample passphrase in the field and
     /// its repeat.
     UseFaraday,

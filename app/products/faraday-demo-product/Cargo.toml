@@ -48,6 +48,11 @@ faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-create = { path = "../../features/faraday-create" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
+faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-checks-area = { path = "../../composites/faraday-checks-area" }
+faraday-convert = { path = "../../features/faraday-convert" }
+faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }

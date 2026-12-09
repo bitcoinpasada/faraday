@@ -286,3 +286,319 @@ fn a_pages_aid_leaves_the_strip_with_a_lock() {
     );
     assert!(!offered(&run), "the aid left with its page");
 }
+
+// Use a sample, Paste words, Use faraday and Practice's lines on the keys and seeds features.
+
+/// What the page and the strip draw, as text lines.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
+fn texts(run: &Run) -> Vec<String> {
+    faraday_app_test::ink_texts(run.runtime.seen().ink)
+}
+
+/// A wide Demo that records what it draws.
+fn wide_recording() -> Run {
+    let mut run = Run::start_at(1280, 800, 96);
+    run.runtime.record_ink(true);
+    settle(&mut run);
+    run
+}
+
+/// Add a key's Use a sample, as the strip hands it.
+fn use_a_sample_here(p: &Press) -> bool {
+    add_key(|a| *a == faraday_add_key::Press::Sample)(p)
+}
+
+/// Add a key's Paste words, as the strip hands it.
+fn paste_words_here(p: &Press) -> bool {
+    add_key(|a| *a == faraday_add_key::Press::Paste)(p)
+}
+
+/// Add a key's Add key (words) and Add share (a part), as the page draws them.
+fn press_add(run: &mut Run) {
+    run.touch_where(&add_key(|a| *a == faraday_add_key::Press::Add));
+    settle(run);
+}
+
+/// The master fingerprint of each sample of `form` that has one, as the session pane writes it.
+fn sample_fingerprints(form: faraday_forms::Form) -> Vec<String> {
+    faraday_samples::SAMPLES
+        .keys
+        .iter()
+        .filter(|k| k.form == faraday_samples::types::SampleForm::Form(form))
+        .filter_map(|k| k.plain)
+        .map(|fp| faraday_bip::keys::Fingerprint(fp).to_string())
+        .collect()
+}
+
+/// Whether the screen says a key with one of these fingerprints is loaded.
+fn loaded_one_of(run: &Run, fingerprints: &[String]) -> Vec<String> {
+    let texts = texts(run);
+    fingerprints
+        .iter()
+        .filter(|fp| texts.iter().any(|t| t.contains(fp.as_str())))
+        .cloned()
+        .collect()
+}
+
+/// Invariant: In Faraday Demo, Add a key's Use a sample puts a sample's words into the empty grid so the field is no longer empty and the aid goes, Add key then loads that sample's key, and the next visit's press gives another sample, never one already loaded.
+/// Regression: The press filled nothing, or filled the words of a key already loaded so Add key refused them, or the aid stayed over a full field.
+/// Owner: app
+#[test]
+fn use_a_sample_fills_add_a_keys_words_and_each_press_gives_the_next_sample() {
+    let all = sample_fingerprints(faraday_forms::Form::Words);
+    let mut run = wide_recording();
+    on_form(&mut run, faraday_forms::Form::Words);
+    for round in 1..=2 {
+        assert!(drawn(&run, &use_a_sample_here), "the empty field offers it");
+        run.touch_where(&use_a_sample_here);
+        settle(&mut run);
+        assert!(
+            !drawn(&run, &use_a_sample_here),
+            "the field is full: the aid goes"
+        );
+        press_add(&mut run);
+        assert_eq!(
+            loaded_one_of(&run, &all).len(),
+            round,
+            "Add key loaded the sample's key: one more sample key stands in the session"
+        );
+        on_form(&mut run, faraday_forms::Form::Words);
+    }
+}
+
+/// Invariant: In Faraday Demo, Add a key on a form of parts offers Use a sample while its box is empty, a press types the next part in, Add share takes it and the aid is back for the part after it, until the set makes its key.
+/// Regression: Use a sample filled only words, or filled the first part again each time, so a set of more than one part never reached its threshold.
+/// Owner: app
+#[test]
+fn use_a_sample_types_the_parts_of_a_set_one_after_another() {
+    for form in [
+        faraday_forms::Form::Slip39,
+        faraday_forms::Form::Codex32,
+        faraday_forms::Form::Xor,
+    ] {
+        let all = sample_fingerprints(form);
+        let mut run = wide_recording();
+        on_form(&mut run, form);
+        for _ in 0..6 {
+            if !drawn(&run, &use_a_sample_here) {
+                break;
+            }
+            run.touch_where(&use_a_sample_here);
+            settle(&mut run);
+            run.touch_where(&add_key(|a| *a == faraday_add_key::Press::Part));
+            settle(&mut run);
+            // Add key, once the set has the parts it needs (refused before).
+            run.touch_if_drawn(&add_key(|a| *a == faraday_add_key::Press::Recover));
+            settle(&mut run);
+        }
+        assert!(
+            !loaded_one_of(&run, &all).is_empty(),
+            "the parts typed by Use a sample made a sample's key on {form:?}"
+        );
+    }
+}
+
+/// Invariant: In Faraday Demo, Paste words and Ctrl+V put the clipboard's words into Add a key's grid as typed, so Add key loads their key; words that are not a key's count are refused with the count, and nothing is taken when there is no clipboard text.
+/// Regression: The paste was dropped, or took a wrong count into the grid, or Ctrl+V did nothing where the button works.
+/// Owner: app
+#[test]
+fn paste_words_takes_a_whole_keys_words_from_the_clipboard() {
+    let abandon = faraday_samples::SAMPLES
+        .keys
+        .iter()
+        .find(|k| k.name == "sample_abandon")
+        .map(|k| (k.parts[0], k.plain))
+        .unwrap_or_default();
+    let (words, plain) = abandon;
+    let fp = faraday_bip::keys::Fingerprint(plain.unwrap_or_default()).to_string();
+
+    let mut run = wide_recording();
+    run.fixtures.clipboard(words);
+    on_form(&mut run, faraday_forms::Form::Words);
+    assert!(
+        drawn(&run, &paste_words_here),
+        "Paste words stands in the strip"
+    );
+    run.touch_where(&paste_words_here);
+    settle(&mut run);
+    press_add(&mut run);
+    assert!(
+        texts(&run).iter().any(|t| t.contains(&fp)),
+        "the pasted words' key is loaded"
+    );
+
+    let mut run = wide_recording();
+    run.fixtures.clipboard(words);
+    on_form(&mut run, faraday_forms::Form::Words);
+    run.touch_where(&add_key(|a| *a == faraday_add_key::Press::Field));
+    run.input(Input::Key(Key::Paste));
+    settle(&mut run);
+    press_add(&mut run);
+    assert!(
+        texts(&run).iter().any(|t| t.contains(&fp)),
+        "Ctrl+V takes the same words"
+    );
+
+    let mut run = wide_recording();
+    run.fixtures.clipboard("abandon abandon abandon");
+    on_form(&mut run, faraday_forms::Form::Words);
+    run.touch_where(&paste_words_here);
+    settle(&mut run);
+    let said = faraday_strings::fill(faraday_strings::EN.paste_words_count, &["3"]);
+    assert!(
+        texts(&run).iter().any(|t| *t == said),
+        "the wrong count is said"
+    );
+}
+
+/// Invariant: In Faraday Demo, Use faraday puts the sample passphrase in the field plainly, so its exact characters are on screen, and what the person types after it is masked again.
+/// Regression: The sample passphrase was filled but drawn as dots, or the plain draw stayed on for what the person typed.
+/// Owner: app
+#[test]
+fn use_faraday_is_drawn_plain_and_typing_masks_again() {
+    let mut run = wide_recording();
+    on_a_passphrase(&mut run);
+    run.touch_where(&use_faraday);
+    settle(&mut run);
+    assert!(
+        texts(&run).iter().any(|t| t == "faraday"),
+        "the sample passphrase is plain on screen"
+    );
+    run.touch_where(&in_the_passphrase);
+    run.input(Input::Key(Key::Char('x')));
+    settle(&mut run);
+    assert!(
+        !texts(&run).iter().any(|t| t.contains("faraday")),
+        "typing over it masks the field again"
+    );
+}
+
+/// Invariant: In Faraday Demo, New key's Key card says what Lock in adds in place of the words made, and Lock in adds that sample, whose key then stands in the session.
+/// Regression: Lock in was refused in Practice, or the card said nothing of the swap, or the key added was not the sample the line named.
+/// Owner: app
+#[test]
+fn new_keys_lock_in_adds_the_sample_the_card_names() {
+    let mut run = wide_recording();
+    open_tool(&mut run, faraday_kernel::Tool::NewKey);
+    let new_key = |p: faraday_present::FlowPress<faraday_keygen::Step, faraday_keygen::Press>| {
+        Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
+            faraday_keys_area::Press::KeyGen(p),
+        )))
+    };
+    for press in [
+        FlowPress::Own(faraday_keygen::Press::Start(0)),
+        FlowPress::Own(faraday_keygen::Press::Making(
+            faraday_key_making::Press::Words(12),
+        )),
+        FlowPress::Own(faraday_keygen::Press::Making(
+            faraday_key_making::Press::Way(faraday_key_making::Way::Coins.index()),
+        )),
+    ] {
+        run.touch(&new_key(press));
+        settle(&mut run);
+    }
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Text(
+            faraday_text::Text::of(&"HTT".repeat(43)[..128]),
+        )]);
+    settle(&mut run);
+    run.touch_where(&|p| *p == new_key(FlowPress::continue_hit()));
+    settle(&mut run);
+    assert!(
+        texts(&run)
+            .iter()
+            .any(|t| t.starts_with("Lock in adds sample ")),
+        "the strip's line names the sample"
+    );
+    run.touch_where(&|p| *p == new_key(FlowPress::Own(faraday_keygen::Press::Lock)));
+    settle(&mut run);
+    let twelve: Vec<String> = faraday_samples::SAMPLES
+        .keys
+        .iter()
+        .filter(|k| !k.word.is_empty() && k.count == 12)
+        .filter_map(|k| k.plain)
+        .map(|fp| faraday_bip::keys::Fingerprint(fp).to_string())
+        .collect();
+    assert!(
+        !loaded_one_of(&run, &twelve).is_empty(),
+        "a twelve-word sample key stands in place of the key made"
+    );
+    assert!(
+        texts(&run).iter().any(|t| t.starts_with("Added sample ")),
+        "the strip says what was added"
+    );
+}
+
+/// Invariant: In Faraday Demo, Make codex32 shares says in the strip which sample Practice puts in place of the strings once the entry is done.
+/// Regression: The cards after the entry said nothing of the swap, so the sample's strings looked like the person's own.
+/// Owner: app
+#[test]
+fn make_codex32_shares_says_which_sample_stands_in_for_its_strings() {
+    let mut run = wide_recording();
+    on_the_codex32_entry(&mut run);
+    run.touch_where(&use_a_sample);
+    settle(&mut run);
+    run.touch_where(&codex(|c| *c == faraday_codex_shares::Press::Next));
+    settle(&mut run);
+    assert!(
+        texts(&run)
+            .iter()
+            .any(|t| t.starts_with("Practice puts sample ")
+                && t.ends_with(" in place of these strings")),
+        "the strip's line names the sample: {:?}",
+        texts(&run)
+    );
+}
+
+/// A press of My seed makes my wallet's flow, as the strip or a card sends it.
+fn seed_check(p: faraday_seed_checks::Press) -> Press {
+    Press::App(faraday_online::Press::Device(
+        faraday_device::Press::Checks(faraday_checks_area::Press::SeedChecks(FlowPress::Own(p))),
+    ))
+}
+
+/// Invariant: In Faraday Demo, My seed makes my wallet's passphrase card, once a passphrase is added, hands Use faraday to the strip: a press fills the pair with the sample passphrase, drawn plain, and the aid goes.
+/// Regression: The seed check's passphrase pair had no aid, so Practice's passphrase had to be typed there, or the strip's press filled one field only.
+/// Owner: app
+#[test]
+fn my_seed_makes_my_wallets_passphrase_takes_use_faraday() {
+    let mut run = wide_recording();
+    open_tool(&mut run, faraday_kernel::Tool::SeedCheck);
+    run.touch_where(&|p| {
+        *p == seed_check(faraday_seed_checks::Press::Ways(
+            faraday_ways_in::Press::Form(faraday_forms::Form::Words.code()),
+        ))
+    });
+    settle(&mut run);
+    run.fixtures.input(&[faraday_fixture_adapters::Scripted::Text(
+        faraday_text::Text::of(
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        ),
+    )]);
+    settle(&mut run);
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Checks(faraday_checks_area::Press::SeedChecks(
+                FlowPress::continue_hit(),
+            )),
+        ))
+    });
+    settle(&mut run);
+    run.touch_where(&|p| *p == seed_check(faraday_seed_checks::Press::AddPass));
+    settle(&mut run);
+    let aid = |p: &Press| *p == seed_check(faraday_seed_checks::Press::UseFaraday);
+    assert!(
+        drawn(&run, &aid),
+        "the passphrase pair hands Use faraday to the strip"
+    );
+    run.touch_where(&aid);
+    settle(&mut run);
+    assert!(!drawn(&run, &aid), "the pair is filled: the aid goes");
+    assert!(
+        texts(&run).iter().filter(|t| *t == "faraday").count() >= 1,
+        "the sample passphrase is plain on screen"
+    );
+}

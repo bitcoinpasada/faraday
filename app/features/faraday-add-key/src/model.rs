@@ -7,4 +7,16 @@ use crate::Press;
 pub struct Model<'s>(
     pub(crate) Content<'s, Press>,
     pub(crate) Option<faraday_pass_field::Read<'s>>,
+    /// Practice's aids that fill the field: Use a sample, then Paste words, as the page offers
+    /// them now.
+    pub(crate) Fills,
 );
+
+/// Which of the fields' aids the page offers now.
+#[derive(Clone, Copy)]
+pub(crate) struct Fills {
+    /// Use a sample.
+    pub(crate) sample: bool,
+    /// Paste words.
+    pub(crate) paste: bool,
+}

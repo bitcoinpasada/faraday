@@ -9,6 +9,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::Way;
 
+use crate::model::Fills;
 use crate::state::{Back, Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
@@ -138,6 +139,10 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             }
             _ => Text::of(s.wallet_not_a_valid),
         },
+        Problem::PastedCount(n) => Text::fill(
+            s.paste_words_count,
+            &[&Text::formatted(format_args!("{n}"))],
+        ),
         Problem::Electrum(why) => Text::of(match why {
             faraday_bip::electrum::Error::Old => s.forms_electrum_old,
             faraday_bip::electrum::Error::TwoFactor => s.forms_electrum_two_factor,
@@ -376,7 +381,14 @@ impl Present for AddKey {
         }
         // Scan a SeedQR is not built: its answer has no message yet.
         blocks.push(Block::Buttons(row));
-        Model(Content(blocks), pass)
+        Model(
+            Content(blocks),
+            pass,
+            Fills {
+                sample: crate::sample::offered(state, view),
+                paste: crate::sample::paste_offered(state, view),
+            },
+        )
     }
 
     /// Practice's **Use faraday** while the passphrase field offers it (empty and untouched this
@@ -388,6 +400,21 @@ impl Present for AddKey {
         show: &Show<'s>,
     ) -> faraday_present::aids::Aids<'s, Press> {
         let mut aids = faraday_present::aids::Aids::new(view);
+        let s = show.strings();
+        if model.2.sample {
+            aids.offer(
+                Shown::plain(s.use_a_sample),
+                Shown::plain(s.samples_aid_short),
+                Offered::Yes(Press::Sample),
+            );
+        }
+        if model.2.paste {
+            aids.offer(
+                Shown::plain(s.paste_words),
+                Shown::plain(s.paste_words),
+                Offered::Yes(Press::Paste),
+            );
+        }
         if let Some(field) = &model.1 {
             aids.pass_chip(field, Offered::Yes(Press::UseFaraday), show);
         }

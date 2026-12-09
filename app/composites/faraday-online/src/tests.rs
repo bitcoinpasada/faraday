@@ -12,6 +12,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     public: &[],
     nodes: &[],
     signer: None,
+    texts: &[],
 };
 
 fn started(view: &TestView) -> OnlineApp {

@@ -61,6 +61,7 @@ impl Feature for Feat {
                 }
                 Effects::none()
             }
+            Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
         }
     }
@@ -118,6 +119,8 @@ impl Feature for Feat {
                 Press::Ways(_)
                 | Press::Pass(_)
                 | Press::UseFaraday
+                | Press::Sample
+                | Press::Paste
                 | Press::Clear
                 | Press::Part
                 | Press::Field
@@ -132,6 +135,7 @@ impl Feature for Feat {
             | Msg::Key(_)
             | Msg::Scanned(_)
             | Msg::Begin(_)
+            | Msg::Pasted(..)
             | Msg::Form(_)
             | Msg::FormKept(_)
             | Msg::Added(_) => None,
