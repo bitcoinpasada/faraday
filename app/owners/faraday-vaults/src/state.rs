@@ -269,6 +269,14 @@ impl Open {
         self.names.get(i)
     }
 
+    /// The name open vault `vault` shows now, its label else its file, read from the vault itself
+    /// rather than from the last refresh: a refusal names a vault the update has not refreshed.
+    /// It costs a look-up of the vault's label record.
+    pub(crate) fn label_of(&self, vault: VaultId) -> Option<Text> {
+        let o = self.each.iter().find(|o| o.id == vault)?;
+        Some(self.vault_label(o))
+    }
+
     pub(crate) fn refresh_unsealed(&mut self, sticks: &crate::on_stick::OnSticks) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.sources = self.each.iter().map(|o| o.source).collect();

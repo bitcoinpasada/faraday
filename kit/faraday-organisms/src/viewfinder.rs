@@ -26,6 +26,7 @@ pub struct Seen {
 }
 
 /// The camera's picture: its size, its luma and, where the camera gives one, its NV12 chroma.
+#[derive(Clone, Copy)]
 pub struct Picture<'s> {
     /// The picture's width in pixels.
     pub width: u16,
@@ -65,14 +66,16 @@ impl<'s, A> ViewfinderModel<'s, A> {
     }
 }
 
-/// Draws the frame in the `(x, y, w, h)` box, on the surface the caller filled: the camera's
-/// picture with the found code's outline while a picture is drawn, then the brackets, the state
-/// line and the parts bar. A QR found and read and still in view turns the brackets green.
+/// Draws the frame in the `(x, y, w, h)` box: the dark ground the camera's picture comes on (so
+/// the brackets and the state line read before the first frame, whatever the theme), the picture
+/// with the found code's outline while a picture is drawn, then the brackets, the state line and
+/// the parts bar. A QR found and read and still in view turns the brackets green.
 pub fn draw<A: Pressed>(
     m: &ViewfinderModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
 ) {
+    ui.fill(x, y, w, h, 0.0, VIEWFINDER_BAND);
     let rect = ui.rect(x, y, w, h);
     let mut read_in_view = false;
     if let Some(p) = &m.picture {
@@ -161,7 +164,17 @@ fn over<A: Pressed>(
     let pad = VIEWFINDER_BAND_PAD;
     let line_h = ui.line_as(BODY_S);
     let bar = m.parts.map_or(0.0, |_| pad + PROGRESS_H);
-    let band_h = pad + line_h + bar + pad;
+    // A line that does not fit the picture's width in one line is wrapped, the band growing to
+    // hold it, never cut: the sheet's picture is narrow beside a long reason ("The camera is in
+    // use by another app").
+    let room = w - 2.0 * pad;
+    let wrapped = ui.wrap_height_as(BODY_S, m.state.as_str(), room);
+    let text_h = if wrapped > line_h + 1.0 {
+        wrapped
+    } else {
+        line_h
+    };
+    let band_h = pad + text_h + bar + pad;
     let band_y = y + h - band_h;
     ui.fill(
         x,
@@ -171,13 +184,21 @@ fn over<A: Pressed>(
         0.0,
         VIEWFINDER_BAND.with_alpha(VIEWFINDER_BAND_ALPHA),
     );
-    // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md` §3).
-    let room = w - 2.0 * pad;
-    let lw = ui.text_fit_width(BODY_S, m.state.as_str(), room);
-    let at = (x + (w - lw) / 2.0, band_y + pad, line_h, room);
-    ui.text_fit_as(at, BODY_S, VIEWFINDER, m.state.as_str());
+    if text_h > line_h {
+        ui.wrap_as(
+            (x + pad, band_y + pad, room),
+            BODY_S,
+            VIEWFINDER,
+            m.state.as_str(),
+        );
+    } else {
+        // A one-line slot: fitted down toward Standard (`docs/TEXT-SIZE.md` §3).
+        let lw = ui.text_fit_width(BODY_S, m.state.as_str(), room);
+        let at = (x + (w - lw) / 2.0, band_y + pad, line_h, room);
+        ui.text_fit_as(at, BODY_S, VIEWFINDER, m.state.as_str());
+    }
     if let Some(share) = m.parts {
-        let (bx, by, bw) = (x + pad, band_y + pad + line_h + pad, w - 2.0 * pad);
+        let (bx, by, bw) = (x + pad, band_y + pad + text_h + pad, w - 2.0 * pad);
         ui.progress((bx, by, bw), Some(share), None);
     }
 }

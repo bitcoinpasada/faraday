@@ -494,8 +494,8 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    ("layout settles in one frame"). Reason: a fact sent every frame would make every frame
    dispatch and draw again (01 V2). A laid fact is an answer of the layout and is never refused
    (03 §2.2).
-7. The frame is kept for a fade or a sheet's frost only when its `secret` flag is clear, but as
-   a step fade's source, emptied when that fade out ends or is cut short (04 V19, F337).
+7. The frame is kept for a sheet's frost only when its `secret` flag is clear, but as
+   a fade's source (a step's or a page's), emptied when that fade ends or is cut short (04 V19, F350 point 13).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
    `Runtime::seen().kept` while it is read; `Painted::step_fade` begins, runs and ends it in `draw`
    after `Root::frame`, `drop_kept` (a lock, an end, a hide of the scope) and `Top::Hide` on its own (`end_fade`) wipe it. The
@@ -1187,7 +1187,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
   dropped at a lock.
 - The kept images are the runtime's alone (04 K16), in wiping buffers; `taken_at` is the number
   of the frame they were copied from, so the check knows which frame's text they showed. By V19
-  only a step fade's source has `secret` set, and only while its fade out runs.
+  only a fade's source has `secret` set, and only while its fade runs.
 - `Mark::Hides` is recorded when the event's press was a hiding press (`Pressed::hides`, from the
   `#[hides]` mark on the press type's variant, 04 V24). A lock and a hide are marks too.
   `Notice::Left` is sent inside the app by its navigation and the runtime does not see it (but the

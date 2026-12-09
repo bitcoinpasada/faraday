@@ -1,3 +1,4 @@
+use faraday_organisms::viewfinder::{Picture, Seen};
 use faraday_organisms::{Offered, Style};
 use faraday_text::Text;
 
@@ -42,6 +43,10 @@ pub struct QrSheet<'s> {
 /// place of the picture, and the foot.
 pub struct Sheet<'s> {
     pub(crate) title: Text,
+    /// The camera's newest frame, borrowed from the scan's state, where one has come.
+    pub(crate) picture: Option<Picture<'s>>,
+    /// The code the scanner saw in the last few frames, outlined over the picture.
+    pub(crate) seen: Option<Seen>,
     /// The line inside the picture.
     pub(crate) state: Text,
     /// How far a transfer in parts is, for the bar inside the picture.

@@ -25,7 +25,7 @@ plan 2
 psbt_refusal 23
 samples 1
 scan 18
-screens_backup 117
+screens_backup 110
 screens_create 19
 screens_entry 26
 screens_files 86
@@ -33,7 +33,7 @@ screens_home 28
 screens_parts 12
 screens_restore 24
 screens_settings 7
-screens_sheets 49
+screens_sheets 45
 screens_sidebar 21
 screens_spend 26
 screens_visit 24
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 155
-vm_names 111
+vm_names 109
 wallet 36
