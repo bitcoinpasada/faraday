@@ -290,15 +290,15 @@ fn a_pages_aid_leaves_the_strip_with_a_lock() {
 // Use a sample, Paste words, Use faraday and Practice's lines on the keys and seeds features.
 
 /// What the page and the strip draw, as text lines.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the product test reads the text the page drew"
-)]
 fn texts(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
 /// A wide Demo that records what it draws.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
 fn wide_recording() -> Run {
     let mut run = Run::start_at(1280, 800, 96);
     run.runtime.record_ink(true);
@@ -448,10 +448,7 @@ fn paste_words_takes_a_whole_keys_words_from_the_clipboard() {
     run.touch_where(&paste_words_here);
     settle(&mut run);
     let said = faraday_strings::fill(faraday_strings::EN.paste_words_count, &["3"]);
-    assert!(
-        texts(&run).iter().any(|t| *t == said),
-        "the wrong count is said"
-    );
+    assert!(texts(&run).contains(&said), "the wrong count is said");
 }
 
 /// Invariant: In Faraday Demo, Use faraday puts the sample passphrase in the field plainly, so its exact characters are on screen, and what the person types after it is masked again.
