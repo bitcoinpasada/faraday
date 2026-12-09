@@ -369,16 +369,15 @@ the wide layout; where none is given it stands under the places); Your choices
 opens as a sheet there. A flow with a full-width step keeps its card at the navigation's edge on
 every step, so its card does not move when the step comes and goes (§6). Every other dice worksheet
 (a seed's rolls in Make a new key, Make a new vault's passphrase dice, the dice entry's foot panel)
-stays in the main column beside Your choices. New key's Dice words, Dice flips and Coins step holds,
+stays in the main column beside Your choices. The Dice words, Dice flips and Coins step of New key and of Make a new wallet's Keys card holds,
 in its card under the count, the strip of the word being made (six slots of a roll's face and its
 bits, eleven of an entry's one bit for the flips, the 11-bit number, the word), then the pad, then
 Words so far, on the Pi's panel behind a "Words so far · n" button that opens a page. After the last
 roll the strip clears and the pad is greyed. The rule lines are in the Guide ("How dice make your
-words"), which the step's ? and the strip's info button open. Words so far is a row a word (each
-entry's face over its bits, the checksum's bits, the word and its place in the list), masked behind
-the words' reveal, and a word pressed opens the BIP-39 list at it as a sheet over the step (the
-flow's `sheet`); Make a new wallet's card holds the same pad and Words so far, without the strip,
-behind its own reveal. *Not built on next:* no flow answers `Width::Full`: Make codex32 shares is a
+words"), which the step's ? and the strip's info button open (the same section on both). Words so far is a row a word (each
+entry's face over its bits, the checksum's bits, the word and its place in the list), with no eye
+(the rolls are on the screen), and a word pressed opens the BIP-39 list at it at once as a sheet over
+the step (the flow's `sheet`); closing it leaves everything as it was. While a hide of real risk stands (a capture device held by the device check, the idle warning's mask) the card draws none of the working, the entries or the words made, and draws them again with no press once it ends. *Not built on next:* no flow answers `Width::Full`: Make codex32 shares is a
 page of `faraday-codex-shares`, and Back up's plan and the backup flow are column steps with the
 board organism (`kit/faraday-organisms/src/board.rs`) not on them; the word made glides within its
 row of Words so far, not from the strip across the pad (the template carries no place from one

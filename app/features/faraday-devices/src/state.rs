@@ -73,6 +73,15 @@ impl State {
         &self.check
     }
 
+    /// The hide of real risk stands: the machine was read and the check holds an item (a device
+    /// that can capture the screen, a virtual machine), and the person has not let it through.
+    /// A reminder not yet understood is not one: it holds a press that shows a secret, and hides
+    /// nothing. `Top::Hiding` carries it.
+    #[must_use]
+    pub fn hiding(&self) -> bool {
+        self.check.read() && !self.check.held().is_empty()
+    }
+
     pub(crate) fn check_mut(&mut self) -> &mut DeviceCheck {
         &mut self.check
     }

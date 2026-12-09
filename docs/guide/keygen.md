@@ -69,7 +69,7 @@ For SLIP-39 shares only: the counts of the entries behind the shares just made.
 
 Shows the key your entries made. **Lock in** adds it to the loaded keys, and its fingerprint shows once it is locked in.
 
-**Show words** and **Hide words** show and hide the words. For a key typed in, or made for a wallet's key slot, **Passphrase** and **Passphrase again** take a BIP-39 passphrase. With a passphrase the same words make a different key, and you need both to spend; left empty, there is none. A key made on its own has no passphrase.
+Words made from your rolls, flips, coins, cards or hex digits show at once; the generator's show and hide with **Show words** and **Hide words**. For a key typed in, or made for a wallet's key slot, **Passphrase** and **Passphrase again** take a BIP-39 passphrase. With a passphrase the same words make a different key, and you need both to spend; left empty, there is none. A key made on its own has no passphrase.
 
 The eye of a passphrase field shows what is typed. Once a hardware keyboard has typed one, **Keys are read as a US keyboard. Show the passphrase once to check it.** shows and **Lock in** waits until the eye has been opened.
 
@@ -79,7 +79,7 @@ The eye of a passphrase field shows what is typed. Once a hardware keyboard has 
 
 The key's words, numbered, for you to write down. A key made for a wallet shows its words at its backup instead of here.
 
-**Show words** and **Hide words** show and hide them. **I wrote them down** opens the quiz. SLIP-39 shows one share at a time: write each down before pressing **Next share**.
+The words of a key made from entries show at once; for a key made by this device's generator **Show words** and **Hide words** show and hide them. **I wrote them down** opens the quiz. SLIP-39 shows one share at a time: write each down before pressing **Next share**.
 
 ## Quiz
 

@@ -238,7 +238,13 @@ internal error rather than carrying on.
   checked again, or let through; a Lock in between drops them. Every other
   secret on show goes off the screen too, the words, SeedQR and passphrase
   of New key and Back up among them, and stays off until its Show is
-  pressed again; the Seed XOR parts, which cannot be shown again, stay.
+  pressed again; the Seed XOR parts, which cannot be shown again, stay. A
+  key's making is the exception: what is drawn from entries on the screen
+  (the typed rolls, the word being made, Words so far and the words made
+  from rolls, flips, coins, cards or hex) has no eye, goes off the screen
+  at a device that can capture it or at the idle warning, and shows again
+  with no press once the device is let through or the person returns; the
+  words of this device's generator keep their Show.
   On a Pi with an HDMI screen the screen is judged by its EDID as on a
   PC, and again whenever the connector's status or EDID changes: a TV or
   a KVM swapped in mid-session is held and takes the secrets on show off

@@ -252,6 +252,9 @@ pub enum Out {
     /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
     /// visit to write (Silent payments' record).
     Write(Vec<faraday_text::Text>),
+    /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
+    /// guide at this section key.
+    Guide(&'static str),
 }
 
 /// What a press on a child's page sends.

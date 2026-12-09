@@ -683,6 +683,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
         // it for the slot, and carries its key back as `Own::Codex32Made`.
         C::Codex32 => Route::Up(Out::Codex32),
+        // The strip's info button: the guide is the device's.
+        C::Guide(key) => Route::Up(Out::Guide(key)),
     }
 }
 

@@ -4,13 +4,14 @@ use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, StepFlow, Steps,
     View,
 };
+use faraday_key_making::Way;
 
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::{MakeWallet, OnCard, Shows};
+use crate::state::{MakeWallet, OnCard};
 use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
@@ -293,12 +294,8 @@ impl MakeWallet {
                 },
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
-                // Show the words made, or the words so far while they stand.
-                M::Press(P::Show) if !c.making.made() && !c.making.has_working() => {
-                    Some(Refusal::NotOffered)
-                }
-                // A word of the key opens in the list only while Words so far shows it.
-                M::Press(P::List(Some(_))) if !self.reveal.is_open(Shows::SoFar) => {
+                // Show the words made, where they stand behind the eye.
+                M::Press(P::Show) if !(c.making.made() && c.making.words_behind_eye()) => {
                     Some(Refusal::NotOffered)
                 }
                 // The passphrase pair takes keys once Add a passphrase opened it.
@@ -537,7 +534,24 @@ impl StepFlow for MakeWallet {
             Step::Kind => "create.kind",
             Step::Quorum => "create.quorum",
             Step::BackupForm => "create.backup-form",
-            Step::Keys => "create.keys",
+            // A key being made on the card by dice, flips or coins has the dice's own section,
+            // which the strip's info button opens too.
+            Step::Keys => match self.card.as_ref() {
+                Some(c)
+                    if !c.adding
+                        && matches!(
+                            c.making.pad_way(),
+                            Way::DiceWords
+                                | Way::DiceHashed
+                                | Way::DiceSixAsZero
+                                | Way::DiceFlips
+                                | Way::Coins
+                        ) =>
+                {
+                    "keygen.dice"
+                }
+                _ => "create.keys",
+            },
             Step::Check => "create.check",
         })
     }
