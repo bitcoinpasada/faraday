@@ -194,8 +194,11 @@ pub enum Out {
     Reveal(Gate),
     /// Load a published sample.
     Sample(SampleAsk),
-    /// A tool another area holds (Sign a message on a found address): the parent opens it.
+    /// A tool another area holds: the parent opens it.
     Go(Tool),
+    /// Sign a message at the address Check an address found: the parent opens Sign a message,
+    /// which the signing area holds, begun there.
+    SignMessage(faraday_kernel::session::MessageAt),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.

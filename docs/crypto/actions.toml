@@ -6368,6 +6368,7 @@ standards = [
   "BIP 340",
 ]
 screens = [
+  "faraday-addresses",
   "faraday-messages",
   "faraday-session",
 ]
@@ -6380,6 +6381,7 @@ functions = [
   "app/owners/faraday-session/src/signing.rs::sign_message",
   "app/features/faraday-messages/src/sign.rs::SignFlow::verified",
   "app/features/faraday-messages/src/sign.rs::path_of",
+  "app/features/faraday-addresses/src/ways.rs::sign",
 ]
 code = ["core/faraday-psbt/src/message.rs::sign"]
 

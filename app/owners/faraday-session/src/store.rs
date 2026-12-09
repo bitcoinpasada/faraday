@@ -509,15 +509,18 @@ impl Store {
         gone
     }
 
-    /// Key `id` is held for its backup, if it is here and not held already.
-    pub(crate) fn hold(&mut self, id: KeyId) {
+    /// Key `id` is held for its backup, if it is here and not held already. Whether it began to
+    /// be held now.
+    pub(crate) fn hold(&mut self, id: KeyId) -> bool {
         let Some(record) = self.slots.iter().find(|s| s.id == id).map(|s| s.record) else {
-            return;
+            return false;
         };
-        if !self.held.contains(&record) {
+        let new = !self.held.contains(&record);
+        if new {
             self.held.push(record);
         }
         self.sync();
+        new
     }
 
     /// Key `id`'s backup is done: it is not held any more. Whether it was.

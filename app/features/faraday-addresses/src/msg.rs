@@ -48,6 +48,9 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Check an address ended: Back from its first card, Escape, a Cancel or Done.
     Leave(Ending),
+    /// Sign a message with the address a find is (`ways::sign`): the signing area's Sign a
+    /// message, begun there.
+    SignMessage(faraday_kernel::session::MessageAt),
 }
 
 /// What a press on Explore's pages sends.

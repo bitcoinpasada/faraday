@@ -146,55 +146,69 @@ fn a_scanned_message_fills_the_field_as_a_secret() {
     });
 }
 
-/// Invariant: Begun at a change address a check found, Sign a message shows that change address on the chosen wallet, opens on the message, and asks the session to sign at the key's full path (origin, 1, index) for that address.
-/// Regression: A change address is signed as a receive address, at the wrong path, or for another address than the one found.
+/// Spending's change address 3, at its key's full path, as Check an address hands it.
+fn change_at(s: &Session, cx: &Ctx<'_>) -> MessageAt {
+    let policy = &s.wallets[SPENDING as usize].policy;
+    let address = policy
+        .address_at(cx.compute, s.keys.network(), true, 3)
+        .map(|a| a.to_string())
+        .unwrap_or_default();
+    let key = policy.keys().first();
+    let child = |n| faraday_psbt::bitcoin::bip32::ChildNumber::from_normal_idx(n).ok();
+    let path = key
+        .and_then(|k| k.path())
+        .zip(child(1).zip(child(3)))
+        .map(|(o, (c, i))| o.child(c).child(i))
+        .unwrap_or_default();
+    MessageAt::Key {
+        fingerprint: key
+            .and_then(|k| k.fingerprint())
+            .unwrap_or(faraday_bip::keys::Fingerprint([0; 4])),
+        path,
+        script: policy.script_type(),
+        address: Text::of(&address),
+    }
+}
+
+/// Invariant: Begun at an address a check found at a key's full path, Sign a message opens on the message with that address and its path, asks the session to sign at that same key, path and address, and choosing a wallet leaves it for the wallet's receive address.
+/// Regression: A change address is signed as a receive address, at another path, or for another address than the one found; or it stays after a wallet is chosen.
 /// Owner: app
 #[test]
-fn a_change_address_is_signed_at_the_keys_full_path() {
+fn an_address_found_at_a_keys_path_is_signed_there() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        let policy = &s.wallets[SPENDING as usize].policy;
-        let address = policy
-            .address_at(cx.compute, s.keys.network(), true, 3)
-            .map(|a| a.to_string())
-            .unwrap_or_default();
+        let at = change_at(&s, cx);
+        let MessageAt::Key { address, .. } = &at else {
+            panic!("a change address is at the key's path")
+        };
+        let address = address.duplicate();
         let mut flow = SignFlow::new();
-        let _ = flow.own(
-            SignOwn::At {
-                wallet: wallet(SPENDING),
-                change: true,
-                index: 3,
-            },
-            cx,
-        );
-        assert!(flow.change());
+        assert_eq!(flow.refuses(&SignOwn::At(at.clone()), &cx.view), None);
+        let _ = flow.own(SignOwn::At(at.clone()), cx);
         assert_eq!(flow.at(), crate::SignStep::Text);
-        assert_eq!(flow.address().as_str(), address);
-        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        assert_eq!(flow.address(), &address);
+        assert!(
+            flow.key_path()
+                .is_some_and(|p| p.as_str().ends_with("/1/3"))
+        );
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Hello World")), cx);
         assert_eq!(flow.refuses(&SignOwn::Sign, &cx.view), None);
         let mut asked = seen(flow.own(SignOwn::Sign, cx));
         let (change, _) = changed(asked.changes.remove(0));
         let AnyChange::Session(kernel_session::Change::SignMessage(ask)) = change else {
             panic!("the session owner is asked to sign")
         };
-        let key = policy.keys().first();
-        let MessageAt::Key {
-            fingerprint,
-            path,
-            address: at,
-            ..
-        } = ask.at
-        else {
-            panic!("a change address is signed at the key's path")
-        };
-        assert_eq!(Some(fingerprint), key.and_then(|k| k.fingerprint()));
-        assert_eq!(at.as_str(), address);
-        let child = |n| faraday_psbt::bitcoin::bip32::ChildNumber::from_normal_idx(n).ok();
-        let expected = key
-            .and_then(|k| k.path())
-            .zip(child(1).zip(child(3)))
-            .map(|(o, (c, i))| o.child(c).child(i));
-        assert_eq!(Some(path), expected);
+        assert!(ask.at == at, "signed at the key, path and address found");
+        let _ = flow.own(SignOwn::Wallet(wallet(SPENDING)), cx);
+        assert!(flow.key_path().is_none());
+        assert_ne!(flow.address(), &address);
+    });
+    with_cx(&session(&[OF_SPENDING], true), |cx| {
+        let at = change_at(&s, cx);
+        assert_eq!(
+            SignFlow::new().refuses(&SignOwn::At(at), &cx.view),
+            Some(SignRefusal::WaitsBackup)
+        );
     });
 }
 

@@ -340,6 +340,8 @@ pub enum SampleAsk {
     Codex32,
     /// The loaded sample wallet's spend, read as a scanned PSBT.
     Spend,
+    /// The sample signed message, put in the Inbox for Check a signed message.
+    Message,
     /// The open tool's sample text, typed into its field.
     ToolText(Tool),
 }

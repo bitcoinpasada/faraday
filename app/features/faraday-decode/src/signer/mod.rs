@@ -550,7 +550,9 @@ impl StepFlow for SignerFlow {
                 self.file_changed(cx, *id, true)
             }
             session::Changed::FileGone(id) => self.file_changed(cx, *id, false),
-            session::Changed::FileCame(_) | session::Changed::HeldReleased(_) => Fx::none(),
+            session::Changed::FileCame(_)
+            | session::Changed::Held(_)
+            | session::Changed::HeldReleased(_) => Fx::none(),
         }
     }
 
