@@ -190,8 +190,9 @@ in its RAM directory, and the root's `Root::mode` reads it
 
 ### 5.1 Keys, every form Faraday reads
 
-Each row is one tick in Load samples and one candidate for Use a
-sample. "Public set" means its fingerprint (or node id) is in
+Each row is one tick in Load samples (none is ticked when the sheet
+opens, each time it opens; a person ticks a row by pressing it, and a
+second press unticks it) and one candidate for Use a sample. "Public set" means its fingerprint (or node id) is in
 `Keys::set_demo`'s list, so Practice takes it however it arrives.
 
 | Sample | Form | Source | Checked against |
