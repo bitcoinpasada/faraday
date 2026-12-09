@@ -339,7 +339,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::RenameField => Effects::none(),
         Press::RenameName(p) => {
             if let Some(r) = state.rename.as_mut() {
-                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
+                let _ =
+                    faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
             }
             Effects::none()
         }

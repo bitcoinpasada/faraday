@@ -523,7 +523,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Field => {}
         FilesPress::Name(p) => {
             if let Some(r) = menus.rename.as_mut() {
-                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
+                let _ =
+                    faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Press(p), cx);
             }
         }
         FilesPress::NameKey(t) => return typed(state, t.key, cx),
@@ -666,7 +667,8 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Backspace and Delete. The session's words for the last try go with a changed name.
         key => {
             if let Some(r) = state.menus.rename.as_mut() {
-                let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Key(key), cx);
+                let _ =
+                    faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Key(key), cx);
                 if r.stem.last() == faraday_text_field::Last::Typed {
                     r.refused = None;
                 }

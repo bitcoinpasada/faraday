@@ -3,9 +3,9 @@
 //! set from the moment it is checked; the line being typed is transient input, wiped when it is
 //! handed in and at a lock.
 
+use faraday_kernel::Ctx;
 use faraday_keys::gpg::{Restore, Restored};
 use faraday_pgp::{Certificate, fingerprint_text};
-use faraday_kernel::Ctx;
 use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
@@ -126,8 +126,7 @@ impl Live {
         let key = Key::Char(c.to_ascii_uppercase());
         let _ = faraday_text_field::update(&mut self.typed, FieldMsg::Key(key), cx);
         self.error = None;
-        if c.is_ascii_hexdigit()
-            && digits(self.typed.secret().as_str()) == 2 * self.expected() + 6
+        if c.is_ascii_hexdigit() && digits(self.typed.secret().as_str()) == 2 * self.expected() + 6
         {
             self.hand_in(true);
         }

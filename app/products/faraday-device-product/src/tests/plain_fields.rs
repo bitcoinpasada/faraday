@@ -140,9 +140,9 @@ fn a_press_on_a_stick_files_name_places_the_caret() {
 fn a_new_vaults_name_takes_a_caret_a_press_and_tab() {
     use faraday_present::FlowPress;
     use faraday_vault_list::{Card, CreatePress, Press as ListPress};
-    let name = Press::Vaults(faraday_vaults::Press::List(ListPress::Flow(FlowPress::Own(
-        CreatePress::Card(Card::Name),
-    ))));
+    let name = Press::Vaults(faraday_vaults::Press::List(ListPress::Flow(
+        FlowPress::Own(CreatePress::Card(Card::Name)),
+    )));
     let mut run = Run::at_new_vault(1400, 900, 96);
     run.touch(&name);
     typed(&mut run, "abcd");

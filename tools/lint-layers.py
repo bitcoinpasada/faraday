@@ -899,6 +899,7 @@ HAND_WRITTEN_AT_LOCK = {
     },
     "faraday_text_field": {
         "state.rs:State": "`holds` is whether the text is non-empty; the lock is `clear()`",
+        "plain.rs:Plain": "it wraps `State` but says what it holds as `session`, never `typed` (a file's new name typed while a stick is in must not shut the stick's page); a derive would pass `State`'s `typed` through",
     },
     "faraday_word_grid": {
         "state.rs:State": "`holds` is `holds_any()` and the lock is `wipe()`, over several cells",

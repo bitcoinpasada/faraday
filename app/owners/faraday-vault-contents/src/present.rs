@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel,
-    RevealForm, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel, RevealForm,
+    RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
