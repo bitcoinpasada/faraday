@@ -913,6 +913,14 @@ impl Carried {
 - At `Start`, each file of `kept` becomes an entry by its name; `take` finds it by name alone, so a
   name rebuilt from a file name matches.
 
+- **Rule R28.** What a feature carries across a lock is one `CarryValue` per record, written and
+  read by the kernel's codec; a feature does not write its own byte layout for a carried record. The
+  runtime does not name its top states one by one in five places: the list of tops is declared
+  once (a derive over the root's `Tops`), and a derive crate that parses tokens by hand fails the
+  build when its expansion would give no impl, not silently. **Open:** about 30 hand carry
+  codecs remain; the five hand-written lists of tops and the derive crates' silent
+  expansions are not changed.
+
 ### 7.4 What each feature carries
 
 `carry` is called on the settings owner, then the session, the vaults and the app composite, which
@@ -1199,6 +1207,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 | Rule | What it says, short | Held by |
 |---|---|---|
 | R6 | only the runtime exits, marks clean, keeps and forgets; a lock reaches it as `Top::Lock` | `lint-layers`' module rule |
+| R28 | a carried record is one `CarryValue`; the tops are listed once | review; the kernel's codec |
 | R7, R8 | an event settles first in first out before the next; the cascade is bounded, and a message that answers a change or an ask is carried into the next event | a runtime test |
 | R9 | a press is hit-tested against the frame seen, then gated by `refuses` | a runtime test |
 | R10 | `Compute` minted at two sites | `costs-lint`; `clippy.toml` |
