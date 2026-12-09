@@ -39,7 +39,7 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Message | ScanFor::CheckMessage => EN.message_scan_title,
         ScanFor::Entries => EN.scan_title_totp,
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
-        ScanFor::Text => EN.scan_scan_your_copy,
+        ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
         ScanFor::Any => EN.scan_scan_a_qr_code,
         // Named above, before the match: its title carries the key's number.

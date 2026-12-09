@@ -34,7 +34,7 @@ pub(super) fn press_lock(run: &mut Run) {
 
 /// The next process, started from what the last one's lock kept, on the small panel, with the
 /// ink record on.
-fn after_the_lock(run: &Run) -> Run {
+pub(super) fn after_the_lock(run: &Run) -> Run {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files

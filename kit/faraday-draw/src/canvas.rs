@@ -23,7 +23,7 @@ use crate::text::{self, Font, TextAlign, TextMetrics};
 
 #[path = "blend.rs"]
 mod blend;
-pub use blend::{BlendBand, Kept};
+pub use blend::{BlendBand, Kept, RowBand};
 mod list;
 pub use list::Band;
 use list::{List, Mode};
@@ -100,11 +100,21 @@ pub struct Canvas {
     mode: Mode,
     /// The calls recorded and not yet painted.
     list: List,
+    /// How many bands of rows the list is painted in, and what paints them
+    /// ([`Canvas::set_bands`]).
+    bands: BandPainters,
+    /// The most bands the list was painted in, or a pass over the pixels ran
+    /// in, since the canvas began again.
+    painted_in: usize,
 }
 
 /// What one frame drew, in drawing order; kept only while the record is on (04 §9, V21).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ink(pub Vec<Inked>);
+
+/// How many bands of rows a canvas paints in, what paints a list's bands, and
+/// what runs a pass over the pixels' bands.
+type BandPainters = (usize, fn(&mut [Band<'_>]), fn(&mut [RowBand<'_>]));
 
 /// The call list a frame records and the canvas replays in bands.
 pub struct Calls(List);
@@ -149,6 +159,15 @@ pub enum InkKind {
     Wordmark,
 }
 
+/// The scale [`Canvas::at_pct`] draws `display` at, at the person's Display scale `pct` (F101).
+fn scale_at_pct(display: &Display, pct: u16) -> Scale {
+    Scale::for_class(
+        crate::geom::laid_dpi(display),
+        crate::geom::size_class_of(display),
+    )
+    .at_pct(pct)
+}
+
 /// The fewest rows between a rounded rectangle's corners worth filling
 /// apart from them: below it, one path is as quick as three draws.
 const SPLIT_ROWS: i32 = 64;
@@ -163,15 +182,42 @@ impl Canvas {
     /// A framebuffer for `display` drawn at the person's Display scale, `pct` percent (F101).
     /// Panics on a zero-sized display, as [`Canvas::new`] does.
     pub fn at_pct(display: &Display, pct: u16) -> Self {
-        Canvas::part(
-            display.width,
-            display.height,
-            Scale::for_class(
-                crate::geom::laid_dpi(display),
-                crate::geom::size_class_of(display),
-            )
-            .at_pct(pct),
-        )
+        Canvas::part(display.width, display.height, scale_at_pct(display, pct))
+    }
+
+    /// Whether this canvas is the one [`Canvas::at_pct`] makes for `display` at `pct`: its
+    /// width, its rows and its scale. A canvas kept from frame to frame is made anew only where
+    /// it is not. A lookup.
+    pub fn made_for(&self, display: &Display, pct: u16) -> bool {
+        self.pixmap.width() == u32::from(display.width)
+            && self.all == u32::from(display.height)
+            && self.scale == scale_at_pct(display, pct)
+    }
+
+    /// Starts the next frame on this canvas as on one just made: every pixel cleared to
+    /// nothing, the hidden rows too, and the clips, the ink record, the strings cut, the secret
+    /// mark, the pixels last put back, the damage and any call not painted dropped. The glyph
+    /// and shape caches and the path builders stay, so a frame drawn again fills no outline it
+    /// filled before. One pass over the pixels; it allocates nothing.
+    pub fn begin_again(&mut self) {
+        self.pixmap.data_mut().fill(0);
+        self.rows = self.all;
+        self.clips.clear();
+        self.cut.clear();
+        self.ink = None;
+        self.secret = false;
+        self.kept = None;
+        self.damage = None;
+        self.mode = Mode::Direct;
+        self.painted_in = 0;
+        if !self.list.is_empty() {
+            // Dropped whole: its text may be a seed's words, and `Text` wipes as it drops.
+            self.list = List::default();
+        }
+        self.scratch.fill(0);
+        self.scratch.clear();
+        self.layer.fill(0);
+        self.layer.clear();
     }
 
     /// Allocates a framebuffer `width` × `height` drawn at `scale`: a
@@ -201,6 +247,8 @@ impl Canvas {
             counter: |_| {},
             mode: Mode::Direct,
             list: List::default(),
+            bands: (1, |_| {}, |_| {}),
+            painted_in: 0,
         }
     }
 
@@ -411,11 +459,9 @@ impl Canvas {
         // read, as a shape's pixels there depend on its coverage and
         // the colour it is blended over there, which nothing shows.
         let c = color.to_skia().premultiply().to_color_u8();
-        let px = [c.red(), c.green(), c.blue(), c.alpha()];
-        let n = self.pixmap.width() as usize * self.rows as usize * 4;
-        for p in self.pixmap.data_mut()[..n].chunks_exact_mut(4) {
-            p.copy_from_slice(&px);
-        }
+        let width = self.pixmap.width() as usize * 4;
+        let n = width * self.rows as usize;
+        surface::fill_rows(&mut self.pixmap.data_mut()[..n], width, c);
         self.damaged(self.bounds());
     }
 
@@ -595,7 +641,8 @@ impl Canvas {
             return;
         }
         let clip = self.clip();
-        surface::shadow(&mut self.surface(), clip, of, color, &mut Vec::new());
+        let mut s = Surface::new(self.pixmap.as_mut(), 0);
+        surface::shadow(&mut s, clip, of, color, self.list.shadow_room());
     }
 
     /// Material 3's shadow of an elevation `level` (1 to 5) under a
@@ -850,17 +897,17 @@ impl Canvas {
     /// Costs a copy of the rectangle's pixels. The pixels inside `rect`,
     /// cut at the canvas's edges, a row at a time into `into`, reusing its
     /// room: for [`Canvas::fade_region`] to fade from.
-    pub fn copy_region(&self, rect: Rect, into: &mut Vec<u8>) {
-        debug_assert!(
-            self.list.is_empty(),
-            "calls recorded and not painted ([`Canvas::replay`])"
-        );
+    pub fn copy_region(&mut self, rect: Rect, into: &mut Vec<u8>) {
+        self.sync();
         into.clear();
         let r = rect.intersect(&self.bounds());
         if r.is_empty() {
             return;
         }
         let stride = self.pixmap.width() as usize * 4;
+        // The room for the whole rectangle at once: grown a row at a time, it would be moved
+        // as it doubles, and left up to twice the size for a wipe to go over.
+        into.reserve_exact(r.w as usize * r.h as usize * 4);
         let data = self.pixmap.data();
         for row in r.y..r.bottom() {
             let at = row as usize * stride + r.x as usize * 4;
@@ -971,14 +1018,17 @@ impl Canvas {
         let u = 256 - t;
         let stride = self.pixmap.width() as usize * 4;
         let n = r.w as usize * 4;
-        let data = self.pixmap.data_mut();
-        for (k, row) in (r.y..r.bottom()).enumerate() {
-            let at = row as usize * stride + r.x as usize * 4;
-            let was = &before[k * n..(k + 1) * n];
-            for (now, &w) in data[at..at + n].iter_mut().zip(was) {
-                *now = ((u16::from(w) * u + u16::from(*now) * t) >> 8) as u8;
+        let (x, y) = (r.x as usize * 4, r.y as usize);
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let k = top + i - y;
+                let was = &before[k * n..(k + 1) * n];
+                for (now, &w) in row[x..x + n].iter_mut().zip(was) {
+                    *now = ((u16::from(w) * u + u16::from(*now) * t) >> 8) as u8;
+                }
             }
-        }
+        };
+        self.over_rows(y..r.bottom() as usize, &work);
         self.damaged(r);
     }
 
@@ -995,19 +1045,23 @@ impl Canvas {
         }
         let stride = self.pixmap.width() as usize * 4;
         let keep = (keep.clamp(0.0, 1.0) * 256.0) as i32;
-        let data = self.pixmap.data_mut();
+        // Read before the rows are split: the pixel may be in any band.
         let at = y as usize * stride + x as usize * 4;
+        let data = self.pixmap.data();
         let bg = [data[at], data[at + 1], data[at + 2], data[at + 3]];
         let n = r.w as usize * 4;
-        for row in r.y..r.bottom() {
-            let from = row as usize * stride + r.x as usize * 4;
-            for px in data[from..from + n].chunks_exact_mut(4) {
-                for (c, &b) in px.iter_mut().zip(&bg) {
-                    let (b, v) = (i32::from(b), i32::from(*c));
-                    *c = (b + (((v - b) * keep) >> 8)).clamp(0, 255) as u8;
+        let from = r.x as usize * 4;
+        let work = |data: &mut [u8], _: usize| {
+            for row in data.chunks_exact_mut(stride) {
+                for px in row[from..from + n].chunks_exact_mut(4) {
+                    for (c, &b) in px.iter_mut().zip(&bg) {
+                        let (b, v) = (i32::from(b), i32::from(*c));
+                        *c = (b + (((v - b) * keep) >> 8)).clamp(0, 255) as u8;
+                    }
                 }
             }
-        }
+        };
+        self.over_rows(r.y as usize..r.bottom() as usize, &work);
         self.damaged(r);
     }
 
@@ -2321,6 +2375,55 @@ mod tests {
         c.copy_region(menu, &mut before);
         c.fade_region(menu, &before, 0.6);
         assert_eq!(pixel(&c, 20, 10), [60, 70, 80, 255], "faded from itself");
+    }
+
+    /// Invariant: A step's card fading out from its kept picture and in from its surface, run in bands of rows, shows what the same fade run in one band shows, wherever a band starts.
+    /// Regression: A band reads the kept picture from its own first row instead of the card's, or takes the surface from a pixel another band has already faded, and the card shows seams.
+    /// Owner: kit
+    #[test]
+    fn a_cards_fade_in_bands_of_rows_shows_what_one_band_shows() {
+        let display = Display {
+            width: 1024,
+            height: 768,
+            dpi: 160,
+            orientation: Orientation::Landscape,
+            rotation_offered: None,
+            external: false,
+            preview: None,
+        };
+        // The bands painted last first, so a band that read another's rows would show it.
+        fn backwards(bands: &mut [RowBand<'_>]) {
+            for b in bands.iter_mut().rev() {
+                b.run();
+            }
+        }
+        let card = Rect::new(40, 30, 900, 700);
+        let run = |n: usize| {
+            let mut c = Canvas::new(&display);
+            c.set_bands(n, |_| {}, backwards);
+            c.clear(Color::rgb(10, 20, 30));
+            for y in (0..768).step_by(9) {
+                c.fill_rect(Rect::new(0, y, 1024, 4), Color::rgb(y as u8, 90, 200));
+            }
+            let mut before = Vec::new();
+            c.copy_region(card, &mut before);
+            c.clear(Color::rgb(240, 236, 230));
+            c.fill_rounded_rect(Rect::new(60, 50, 700, 600), 12.0, Color::rgb(90, 160, 20));
+            c.fade_region(card, &before, 0.0);
+            c.fade_to_background(card, (card.x, card.y), 0.4);
+            let out = c.snapshot();
+            c.fade_to_background(card, (card.x + 5, card.y + 650), 0.7);
+            (out, c.snapshot(), c.painted_in_bands())
+        };
+        let (one, two, bands) = run(1);
+        assert_eq!(bands, 1);
+        let (many, many_two, bands) = run(4);
+        assert!(bands > 1, "the fade ran in bands: {bands}");
+        assert!(one == many, "the fade out in bands is the fade out in one");
+        assert!(
+            two == many_two,
+            "the fade in in bands is the fade in in one"
+        );
     }
 
     /// Invariant: A fade starts on the old frame and ends on the new frame exactly as drawn.

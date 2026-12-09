@@ -20,7 +20,7 @@ use faraday_port as port;
 use faraday_port::event::{Input, Key, TouchPhase};
 use faraday_port::values::{Pace, Point};
 
-use crate::facts::{Lent, build_view, show_of};
+use crate::facts::{Lent, build_view, frame_view, show_of};
 use crate::queue::Item;
 use crate::root::{Root, Tops};
 use crate::runtime::{Phase, Runtime};
@@ -238,6 +238,161 @@ fn union(a: Target, b: Target) -> Target {
     )
 }
 
+/// What a fade's step that draws nothing does (`Painted::step_kept`): the rows the kept frame
+/// differs from the frame drawn in, where it shows, and every row the step writes, the pane's
+/// glide's too; `(first, end)` runs, top to bottom.
+#[derive(Default)]
+pub(crate) struct KeptStep {
+    rows: Vec<(usize, usize)>,
+    touched: Vec<(usize, usize)>,
+}
+
+/// The frame as drawn, where it is kept, and the rows a fade shows the kept frame over it in.
+type Shown<'a> = (Option<&'a [u8]>, Option<&'a [(usize, usize)]>);
+
+/// The rows of `rect`, as one run; none where it is empty.
+fn rows_of(rect: Target) -> Vec<(usize, usize)> {
+    match (usize::try_from(rect.y), usize::try_from(rect.bottom())) {
+        (Ok(a), Ok(b)) if a < b && rect.w > 0 => vec![(a, b)],
+        _ => Vec::new(),
+    }
+}
+
+/// Both sets of runs as one, top to bottom, runs that touch joined.
+fn merged(a: &[(usize, usize)], b: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut all: Vec<(usize, usize)> = a.iter().chain(b).copied().collect();
+    all.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (first, end) in all {
+        match out.last_mut() {
+            Some(last) if first <= last.1 => last.1 = last.1.max(end),
+            _ => out.push((first, end)),
+        }
+    }
+    out
+}
+
+/// The rows of `rect` in which the kept frame and the frame drawn, both `width` pixels wide,
+/// differ inside its columns, compared in bands of rows as `most` allows.
+fn differ_in(
+    frames: (&[u8], &[u8]),
+    width: usize,
+    rect: Target,
+    most: usize,
+) -> Vec<(usize, usize)> {
+    let (Ok(top), Ok(bottom), Ok(x), Ok(w)) = (
+        usize::try_from(rect.y),
+        usize::try_from(rect.bottom()),
+        usize::try_from(rect.x),
+        usize::try_from(rect.w),
+    ) else {
+        return Vec::new();
+    };
+    let bands = crate::bands::for_pixels(
+        most,
+        u16::try_from(width).unwrap_or(u16::MAX),
+        u16::try_from(bottom.saturating_sub(top)).unwrap_or(u16::MAX),
+    );
+    crate::changed::differing(frames, width, top..bottom, x * 4..(x + w) * 4, bands)
+}
+
+/// A step's fade through at `now_ms` (`Painted::step_fade`): over the frame drawn, or over
+/// `drawn`, the frame as it was drawn, put back where the live card comes in. False once it is
+/// over.
+fn show_step(fade: &mut StepFade, canvas: &mut Canvas, now_ms: u64, drawn: Option<&[u8]>) -> bool {
+    let elapsed = now_ms.saturating_sub(fade.began_ms);
+    if elapsed >= STEP_FADE_MS {
+        return false;
+    }
+    let rect = fade.rect;
+    // The card's surface, under its top left corner: the page's own where there is no card.
+    let at = (rect.x, rect.y);
+    let e = turn_ease(elapsed as f32 / STEP_FADE_MS as f32);
+    if elapsed < STEP_FADE_OUT_MS && fade.pixels.expose().len() == len_of(rect) {
+        canvas.fade_region(rect, fade.pixels.expose(), 0.0);
+        canvas.fade_to_background(rect, at, 1.0 - (e / FADE_OUT_SHARE).min(1.0));
+    } else {
+        fade.wipe();
+        if let Some(drawn) = drawn {
+            canvas.put_back(rect, drawn);
+        }
+        let into = (e - FADE_OUT_SHARE) / (1.0 - FADE_OUT_SHARE);
+        canvas.fade_to_background(rect, at, into.clamp(0.0, 1.0));
+    }
+    true
+}
+
+/// A change of page or of sheets at `now_ms` (`Painted::page_turn`): the kept frame shown over
+/// the frame drawn, or over `drawn` in the rows given, and the pane glided between its two
+/// places where the frame as drawn is given; a step that draws nothing (`again`) puts the
+/// pane's rows back first. False once it is over.
+fn show_turn(
+    turning: &Turning,
+    canvas: &mut Canvas,
+    (now_ms, surface): (u64, faraday_tokens::palette::Color),
+    (drawn, rows): Shown<'_>,
+    again: bool,
+) -> bool {
+    let elapsed = now_ms.saturating_sub(turning.began_ms);
+    if elapsed >= turning.ms {
+        return false;
+    }
+    let t = elapsed as f32 / turning.ms as f32;
+    let e = if turning.eased { turn_ease(t) } else { t };
+    let pane = turning.pane.zip(drawn);
+    if again && let Some(((from, to), drawn)) = pane {
+        canvas.put_back(union(from, to), drawn);
+    }
+    let kept = turning.pixels.expose();
+    let how = kept_at(turning.turn, e);
+    match (drawn, rows) {
+        (Some(drawn), Some(rows)) => {
+            canvas.show_kept_between((turning.rect, rows), (kept, drawn), surface, how);
+        }
+        _ => canvas.show_kept(turning.rect, kept, surface, how),
+    }
+    // The pane glide blends the two frames' pane pixels, moved by the eased lerp of their
+    // places; both places are the pane's alone while it moves, the page fades through around.
+    if let Some(((from, to), drawn)) = pane {
+        canvas.fill_rect(from, surface);
+        canvas.fill_rect(to, surface);
+        canvas.blend_shifted(
+            (kept, drawn),
+            (from, to),
+            lerp_rect(from, to, turn_ease(t)),
+            turn_ease(t),
+            [surface.r, surface.g, surface.b, surface.a],
+        );
+    }
+    true
+}
+
+/// A change of theme at `now_ms` (`Painted::theme_fade`): the kept frame blended over the frame
+/// drawn, or over `drawn` in the rows given. False once it is over.
+fn show_shade(
+    shade: &ThemeFade,
+    canvas: &mut Canvas,
+    (now_ms, surface): (u64, faraday_tokens::palette::Color),
+    (drawn, rows): Shown<'_>,
+) -> bool {
+    let elapsed = now_ms.saturating_sub(shade.began_ms);
+    if elapsed >= faraday_tokens::motion::MOTION_MEDIUM3 {
+        return false;
+    }
+    let t = elapsed as f32 / faraday_tokens::motion::MOTION_MEDIUM3 as f32;
+    let e = faraday_draw::ease::ease(faraday_tokens::motion::EASE_STANDARD, t);
+    let how = faraday_draw::canvas::Kept::Blend(e);
+    let whole = canvas.bounds();
+    let kept = shade.pixels.expose();
+    match (drawn, rows) {
+        (Some(drawn), Some(rows)) => {
+            canvas.show_kept_between((whole, rows), (kept, drawn), surface, how);
+        }
+        _ => canvas.show_kept(whole, kept, surface, how),
+    }
+    true
+}
+
 /// The pixels of `rect` in a frame `width` pixels wide, row by row, into `pixels` (a kept
 /// buffer, emptied first); none where `rect` is not inside the frame.
 fn crop_into(mut pixels: Vec<u8>, frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
@@ -269,7 +424,14 @@ pub(crate) struct Painted<R: Root> {
     /// The size the buffer was last made for.
     size: (u16, u16),
     calls: Option<Calls>,
+    /// The rows the frames drawn since the shell last took one changed, as bands of whole rows
+    /// (spec 02 §5): what the shell copies, converts and damages.
     changed: Vec<port::frame::Rect>,
+    /// The shell took the last frame: the next frame drawn starts the changed list again.
+    taken: bool,
+    /// The next frame drawn says the whole display changed: the first, and the first after a
+    /// lock zeroed the buffer, whose rows the shell does not hold.
+    whole_next: bool,
     pub(crate) out: Option<FrameOut<R::Press>>,
     /// The number of the last frame drawn.
     number: u64,
@@ -299,8 +461,52 @@ pub(crate) struct Painted<R: Root> {
     /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
     /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
     spare: Secret<Vec<u8>>,
+    /// The frame last drawn while a fade runs, as the root drew it, before the fade was shown
+    /// over it (02 P13: wiping): the step's buffer, kept from fade to fade. It holds a frame only
+    /// while `drawn_held`: for a pane's glide, and while `step` is set.
+    drawn: Secret<Vec<u8>>,
+    drawn_held: bool,
+    /// The fade's next step needs no frame drawn (`Painted::step_kept`): one fade runs, the
+    /// frame drawn showed no secret and the root drew it at rest.
+    step: Option<KeptStep>,
+    /// Nothing but a fade running asked for the frame about to be drawn.
+    fade_only: bool,
+    /// Every step of a fade is drawn: a check's, to compare the two.
+    pub(crate) draw_each_step: bool,
+    /// The frames the root drew, and the steps of a fade taken without drawing: what
+    /// `Runtime::seen` tells a check.
+    frames_drawn: u64,
+    steps_kept: u64,
+    /// The rows a region kept before, given back to the next frame as room for its own
+    /// (`Ui::set_spare_rows`), so a frame allocates and wipes none (K16). Wiped where the scope
+    /// goes, as the rows are.
+    spare_rows: Vec<Secret<Vec<u8>>>,
+    /// Where the room lent to the frame being drawn starts, and the regions' rows taken since
+    /// the runtime started into room not lent: what `Runtime::seen` tells a check.
+    lent_room: Vec<usize>,
+    rows_room: u64,
+    /// The canvas the frames are drawn on, kept from one to the next with its glyph and shape
+    /// caches, so a frame drawn again fills no outline the last one filled (`docs/FRAMES.md`).
+    /// Made anew where the display's size or scale changed; dropped at a lock (§7.2 step 7).
+    canvas: Option<Canvas>,
+    /// The canvases made so far: what `Runtime::seen` tells a check (05 §9).
+    canvases: u64,
+    /// The most bands of rows a pass over a frame's pixels runs in: the machine's cores, at most
+    /// four; 1 runs it on the root's thread alone.
+    pub(crate) bands: usize,
+    /// A whole frame is recorded as a call list and painted in those bands
+    /// (`bands::records`): the device app on the Pi.
+    pub(crate) records: bool,
+    /// The most bands a pass over the last frame's pixels ran in, as the canvas ran it: what
+    /// `Runtime::seen` tells a check.
+    painted_in: usize,
+    /// The glyphs the last frame found cached as it began, for the same.
+    glyphs_found: usize,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
+    /// Nothing but the pointer coming over another control asked for the frame about to be
+    /// drawn: it waits for the tick, as motion does, and shows the control hovered.
+    hover_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
     last_hot: bool,
     /// What the frames drawn since the shell last took one did to the rows of a region (05 §9).
@@ -366,6 +572,8 @@ impl<R: Root> Painted<R> {
             size: (0, 0),
             calls: None,
             changed: Vec::new(),
+            taken: false,
+            whole_next: true,
             out: None,
             number: 0,
             orders: Vec::new(),
@@ -386,7 +594,28 @@ impl<R: Root> Painted<R> {
             theme_last: None,
             shade: None,
             spare: Secret::new(Vec::new()),
+            drawn: Secret::new(Vec::new()),
+            drawn_held: false,
+            step: None,
+            fade_only: false,
+            draw_each_step: false,
+            frames_drawn: 0,
+            steps_kept: 0,
+            spare_rows: Vec::new(),
+            lent_room: Vec::new(),
+            rows_room: 0,
+            canvas: None,
+            canvases: 0,
+            bands: crate::bands::for_machine(),
+            records: crate::bands::records(
+                R::BANDS_ON_ARM,
+                crate::bands::ARM,
+                crate::bands::for_machine(),
+            ),
+            painted_in: 0,
+            glyphs_found: 0,
             motion_only: false,
+            hover_only: false,
             last_hot: false,
             since: Since::Nothing,
             #[cfg(test)]
@@ -421,6 +650,7 @@ impl<R: Root> Painted<R> {
             return None;
         }
         self.fresh = false;
+        self.taken = true;
         let moved = match std::mem::replace(&mut self.since, Since::Nothing) {
             Since::Moved(m) => Some(m),
             Since::Nothing | Since::Whole => None,
@@ -552,14 +782,30 @@ impl<R: Root> Painted<R> {
 
     /// A frame is wanted by something that is not a region's motion.
     pub(crate) fn want(&mut self) {
+        self.fade_only = false;
         self.wanted = true;
         self.motion_only = false;
+        self.hover_only = false;
+    }
+
+    /// A frame is wanted by the pointer coming over another control, or off one: drawn at the
+    /// next tick, with whatever else comes before it. A frame already wanted is left as it is.
+    pub(crate) fn want_hover(&mut self) {
+        self.fade_only = false;
+        if !self.wanted {
+            self.hover_only = true;
+        }
+        self.wanted = true;
     }
 
     /// A frame is wanted by a region's motion: it stays the only reason when nothing else asked.
     pub(crate) fn want_motion(&mut self) {
-        if !self.wanted {
+        // A hover waiting for the tick is motion's too: content moving under the pointer is
+        // hovered once it rests, so the frame stays one a region's rows can stand for.
+        self.fade_only = false;
+        if !self.wanted || self.hover_only {
             self.motion_only = true;
+            self.hover_only = false;
         }
         self.wanted = true;
     }
@@ -574,9 +820,12 @@ impl<R: Root> Painted<R> {
             kept.wipe();
         }
         self.rows.clear();
+        // Each wipes as it drops.
+        self.spare_rows.clear();
         self.end_fade();
         self.end_turn();
         self.end_shade();
+        self.wipe_drawn();
         self.since = Since::Whole;
     }
 
@@ -584,6 +833,8 @@ impl<R: Root> Painted<R> {
     pub(crate) fn end_turn(&mut self) {
         if let Some(mut turn) = self.turn.take() {
             turn.wipe();
+            let kept = std::mem::take(turn.pixels.expose_mut());
+            self.keep_spare(kept);
         }
     }
 
@@ -628,7 +879,7 @@ impl<R: Root> Painted<R> {
     fn step_fade(
         &mut self,
         out: &mut FrameOut<R::Press>,
-        canvas: &mut Canvas,
+        canvas: &Canvas,
         now_ms: u64,
         (still, keeping): (bool, bool),
         len: usize,
@@ -677,27 +928,13 @@ impl<R: Root> Painted<R> {
                 });
             }
         }
-        let Some(fade) = &mut self.fade else { return };
-        let elapsed = now_ms.saturating_sub(fade.began_ms);
-        if elapsed >= STEP_FADE_MS {
-            self.end_fade();
-            return;
-        }
-        let rect = fade.rect;
-        // The card's surface, under its top left corner: the page's own where there is no card.
-        let at = (rect.x, rect.y);
-        let e = turn_ease(elapsed as f32 / STEP_FADE_MS as f32);
-        let size = (rect.w.max(0) * rect.h.max(0) * 4) as usize;
-        if elapsed < STEP_FADE_OUT_MS && fade.pixels.expose().len() == size {
-            canvas.fade_region(rect, fade.pixels.expose(), 0.0);
-            canvas.fade_to_background(rect, at, 1.0 - (e / FADE_OUT_SHARE).min(1.0));
+        // The frames of the fade out from a secret card show it.
+        if let Some(fade) = &self.fade
+            && now_ms.saturating_sub(fade.began_ms) < STEP_FADE_OUT_MS
+            && fade.pixels.expose().len() == len_of(fade.rect)
+        {
             out.secret |= fade.secret;
-        } else {
-            fade.wipe();
-            let into = (e - FADE_OUT_SHARE) / (1.0 - FADE_OUT_SHARE);
-            canvas.fade_to_background(rect, at, into.clamp(0.0, 1.0));
         }
-        out.pace = Pace::Moving;
     }
 
     /// A change of page, or of the sheets over one, turns from a copy of the frame before (04
@@ -710,9 +947,9 @@ impl<R: Root> Painted<R> {
     /// the copy.
     fn page_turn(
         &mut self,
-        out: &mut FrameOut<R::Press>,
-        canvas: &mut Canvas,
-        (now_ms, theme): (u64, Theme),
+        out: &FrameOut<R::Press>,
+        canvas: &Canvas,
+        now_ms: u64,
         (motion, speed, keeping): (PageMotion, Speed, bool),
         len: usize,
     ) {
@@ -762,6 +999,8 @@ impl<R: Root> Painted<R> {
             let copy = keeping && may_copy && self.buffer.expose().len() == len;
             if let (Some((turn, ms, eased)), true) = (how, copy) {
                 let whole = canvas.bounds();
+                let mut pixels = self.take_spare();
+                pixels.extend_from_slice(self.buffer.expose());
                 self.turn = Some(Turning {
                     page: out.page,
                     sheets: out.sheets.clone(),
@@ -771,45 +1010,10 @@ impl<R: Root> Painted<R> {
                     eased,
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
                     pane,
-                    pixels: Secret::new(self.buffer.expose().clone()),
+                    pixels: Secret::new(pixels),
                 });
             }
         }
-        let Some(turning) = &self.turn else { return };
-        let elapsed = now_ms.saturating_sub(turning.began_ms);
-        if elapsed >= turning.ms {
-            self.end_turn();
-            return;
-        }
-        let t = elapsed as f32 / turning.ms as f32;
-        let e = if turning.eased { turn_ease(t) } else { t };
-        // The new frame's pane, copied before the old page is laid over it: the pane glide
-        // blends the two frames' pane pixels, moved by the eased lerp of their places.
-        let new_pane = turning
-            .pane
-            .filter(|_| !out.secret)
-            .map(|places| (places, canvas.snapshot()));
-        canvas.show_kept(
-            turning.rect,
-            turning.pixels.expose(),
-            turn_surface(theme),
-            kept_at(turning.turn, e),
-        );
-        if let Some(((from, to), mut now)) = new_pane {
-            let surface = turn_surface(theme);
-            // Both places are the pane's alone while it moves; the page fades through around.
-            canvas.fill_rect(from, surface);
-            canvas.fill_rect(to, surface);
-            canvas.blend_shifted(
-                (turning.pixels.expose(), &now),
-                (from, to),
-                lerp_rect(from, to, turn_ease(t)),
-                turn_ease(t),
-                [surface.r, surface.g, surface.b, surface.a],
-            );
-            now.fill(0);
-        }
-        out.pace = Pace::Moving;
     }
 
     /// A change of theme, mode or contrast cross-fades the whole frame from a copy of the one
@@ -820,8 +1024,7 @@ impl<R: Root> Painted<R> {
     /// frame has its own kept frame, and the theme comes in with it.
     fn theme_fade(
         &mut self,
-        out: &mut FrameOut<R::Press>,
-        canvas: &mut Canvas,
+        out: &FrameOut<R::Press>,
         (now_ms, theme): (u64, Theme),
         (still, keeping): (bool, bool),
         len: usize,
@@ -843,22 +1046,189 @@ impl<R: Root> Painted<R> {
                 pixels: Secret::new(pixels),
             });
         }
-        let Some(shade) = &self.shade else { return };
-        let elapsed = now_ms.saturating_sub(shade.began_ms);
-        if elapsed >= faraday_tokens::motion::MOTION_MEDIUM3 || out.secret {
+        if out.secret {
             self.end_shade();
-            return;
         }
-        let t = elapsed as f32 / faraday_tokens::motion::MOTION_MEDIUM3 as f32;
-        let e = faraday_draw::ease::ease(faraday_tokens::motion::EASE_STANDARD, t);
-        let whole = canvas.bounds();
-        canvas.show_kept(
-            whole,
-            shade.pixels.expose(),
-            turn_surface(theme),
-            faraday_draw::canvas::Kept::Blend(e),
-        );
-        out.pace = Pace::Moving;
+    }
+
+    /// After the fades are begun or ended for a frame drawn: the fade running shown over it (04
+    /// §8.3, V19, `docs/MOTION.md` §3.5, §3.6), the step's fade first, then a change of page or
+    /// of sheets, then of theme. Where one alone runs, the frame showed no secret and the root
+    /// drew it at rest with nothing hovered or pressed (`at_rest`), the frame as drawn is kept with the rows the fade writes, so
+    /// the later steps nothing else asks for draw nothing (`Painted::step_kept`); otherwise
+    /// the copy is wiped.
+    fn show_fades(
+        &mut self,
+        out: &mut FrameOut<R::Press>,
+        canvas: &mut Canvas,
+        (now_ms, theme): (u64, Theme),
+        at_rest: bool,
+    ) {
+        self.step = None;
+        let fades = usize::from(self.fade.is_some())
+            + usize::from(self.turn.is_some())
+            + usize::from(self.shade.is_some());
+        // A step's fade from a secret card keeps nothing more of the frames after it.
+        let from_secret = self.fade.as_ref().is_some_and(|f| f.secret);
+        let keep = fades == 1 && !out.secret && !from_secret && at_rest;
+        let surface = turn_surface(theme);
+        let width = usize::try_from(canvas.width()).unwrap_or(0);
+        let most = self.bands;
+        // The frame as drawn is in `drawn`: taken before a fade is shown over it.
+        let mut taken = false;
+        let mut step = KeptStep::default();
+        if let Some(fade) = &mut self.fade {
+            if keep {
+                canvas.snapshot_into(self.drawn.expose_mut());
+                self.drawn_held = true;
+            }
+            let rows = rows_of(fade.rect.intersect(&canvas.bounds()));
+            if show_step(fade, canvas, now_ms, None) {
+                out.pace = Pace::Moving;
+                step.rows.clone_from(&rows);
+                step.touched = rows;
+            } else {
+                self.end_fade();
+            }
+        }
+        if let Some(turning) = &self.turn {
+            let pane = turning.pane.filter(|_| !out.secret);
+            if (keep || pane.is_some()) && !taken {
+                canvas.snapshot_into(self.drawn.expose_mut());
+                self.drawn_held = true;
+                taken = true;
+            }
+            let drawn = taken.then(|| self.drawn.expose().as_slice());
+            let rect = turning.rect.intersect(&canvas.bounds());
+            let rows = match drawn.filter(|_| keep) {
+                Some(drawn) => differ_in((turning.pixels.expose(), drawn), width, rect, most),
+                None => rows_of(rect),
+            };
+            let shown = (drawn, keep.then_some(rows.as_slice()));
+            if show_turn(turning, canvas, (now_ms, surface), shown, false) {
+                out.pace = Pace::Moving;
+                step.touched = merged(
+                    &rows,
+                    &pane.map_or_else(Vec::new, |(a, b)| {
+                        rows_of(union(a, b).intersect(&canvas.bounds()))
+                    }),
+                );
+                step.rows = rows;
+            } else {
+                self.end_turn();
+            }
+        }
+        if let Some(shade) = &self.shade {
+            if keep && !taken {
+                canvas.snapshot_into(self.drawn.expose_mut());
+                self.drawn_held = true;
+                taken = true;
+            }
+            let drawn = taken.then(|| self.drawn.expose().as_slice());
+            let whole = canvas.bounds();
+            let rows = match drawn {
+                Some(drawn) => differ_in((shade.pixels.expose(), drawn), width, whole, most),
+                None => rows_of(whole),
+            };
+            let shown = (drawn, drawn.map(|_| rows.as_slice()));
+            if show_shade(shade, canvas, (now_ms, surface), shown) {
+                out.pace = Pace::Moving;
+                step.rows.clone_from(&rows);
+                step.touched = rows;
+            } else {
+                self.end_shade();
+            }
+        }
+        let running = self.fade.is_some() || self.turn.is_some() || self.shade.is_some();
+        if keep && running && self.drawn_held {
+            self.step = Some(step);
+        } else {
+            self.wipe_drawn();
+        }
+    }
+
+    /// A step of the fade running that nothing else asked for (05 §2.5): the kept frame shown
+    /// over the frame as it was last drawn (`drawn`), in the rows the fade writes, and nothing
+    /// drawn; the same pixels as the frame drawn again and the fade shown over it. At its end
+    /// the rows are put back as drawn. False where there is no such step to take, so the frame
+    /// is drawn.
+    fn step_kept(&mut self, now_ms: u64, (width, height): (u16, u16)) -> bool {
+        let len = usize::from(width) * usize::from(height) * 4;
+        let (true, true, Some(theme)) =
+            (self.step.is_some(), self.canvas.is_some(), self.theme_last)
+        else {
+            return false;
+        };
+        let (Some(step), Some(mut canvas)) = (self.step.take(), self.canvas.take()) else {
+            return false;
+        };
+        let fits = canvas.width() == i32::from(width)
+            && canvas.height() == i32::from(height)
+            && self.drawn.expose().len() == len;
+        if !fits {
+            self.canvas = Some(canvas);
+            self.wipe_drawn();
+            return false;
+        }
+        let surface = turn_surface(theme);
+        let drawn = self.drawn.expose().as_slice();
+        let shown = (Some(drawn), Some(step.rows.as_slice()));
+        let running = if let Some(fade) = &mut self.fade {
+            show_step(fade, &mut canvas, now_ms, Some(drawn))
+        } else if let Some(turning) = &self.turn {
+            show_turn(turning, &mut canvas, (now_ms, surface), shown, true)
+        } else if let Some(shade) = &self.shade {
+            show_shade(shade, &mut canvas, (now_ms, surface), shown)
+        } else {
+            false
+        };
+        let pace = if running {
+            Pace::Moving
+        } else {
+            // The frame at rest, as it was drawn.
+            for &(first, end) in &step.touched {
+                let (y, h) = (i32::try_from(first), i32::try_from(end - first));
+                if let (Ok(y), Ok(h)) = (y, h) {
+                    canvas.put_back(Target::new(0, y, i32::from(width), h), drawn);
+                }
+            }
+            Pace::Rest
+        };
+        if let Some(out) = &mut self.out {
+            out.pace = pace;
+        }
+        self.painted_in = canvas.painted_in_bands().max(1);
+        self.paint_rows((width, height), canvas.pixels().rgba, &step.touched);
+        self.canvas = Some(canvas);
+        if running {
+            self.step = Some(step);
+        } else {
+            self.end_fade();
+            self.end_turn();
+            self.end_shade();
+            self.wipe_drawn();
+        }
+        self.since = Since::Whole;
+        self.number += 1;
+        self.fresh = true;
+        self.wanted = false;
+        self.motion_only = false;
+        self.hover_only = false;
+        self.fade_only = false;
+        // The fade came to rest under the pointer: the next frame shows what it is over.
+        if !running && self.pointer.at.is_some() {
+            self.want();
+        }
+        self.steps_kept += 1;
+        true
+    }
+
+    /// Wipes the frame kept as drawn, where one is held.
+    fn wipe_drawn(&mut self) {
+        self.step = None;
+        if std::mem::take(&mut self.drawn_held) {
+            self.drawn.expose_mut().fill(0);
+        }
     }
 
     /// Whether a frame may put back the rows it kept: nothing but a region's motion asked for
@@ -892,16 +1262,21 @@ impl<R: Root> Painted<R> {
         keeping: bool,
         len: usize,
     ) {
-        for kept in &mut self.rows {
-            kept.wipe();
+        // The rows kept before are the next frame's room: overwritten there, not wiped here.
+        for kept in self.rows.drain(..) {
+            self.spare_rows.push(kept.pixels);
         }
-        self.rows.clear();
+        self.spare_rows
+            .extend(out.spare_rows.drain(..).map(Secret::new));
         #[cfg(test)]
         {
             self.moved += out.moved;
         }
         for made in out.rows.drain(..) {
             let mut rows = made.rows;
+            if !self.lent_room.contains(&rows.as_ptr().addr()) {
+                self.rows_room += 1;
+            }
             let new = keeping
                 && self.fade.is_none()
                 && self.turn.is_none()
@@ -926,8 +1301,15 @@ impl<R: Root> Painted<R> {
                 });
             } else {
                 rows.fill(0);
+                self.spare_rows.push(Secret::new(rows));
             }
         }
+        if !keeping {
+            // Each wipes as it drops.
+            self.spare_rows.clear();
+        }
+        // Dropped past the most regions kept: wiped as they go.
+        self.spare_rows.truncate(MOVING_REGIONS);
     }
 
     /// After a frame: the copies whose sheet is no longer drawn, whose page was left or whose
@@ -986,11 +1368,11 @@ impl<R: Root> Painted<R> {
         let Some(out) = self.out.as_ref() else {
             return;
         };
-        let top = out.hits.iter().map(|hit| hit.layer).max();
+        let top = out.top_layer();
         let on_top = out
             .hits
             .iter()
-            .any(|hit| Some(hit.layer) == top && hit.press == *down);
+            .any(|hit| hit.layer == top && hit.press == *down);
         if !self.hold_sent && on_top && out.held.contains(down) {
             if self.hold_full {
                 self.hold_sent = true;
@@ -1020,7 +1402,7 @@ impl<R: Root> Painted<R> {
     /// drawn wins (04 §7.1).
     fn hit_at(&self, at: Point) -> Option<R::Press> {
         let out = self.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max()?;
+        let top = out.top_layer();
         out.hits
             .iter()
             .rev()
@@ -1162,12 +1544,23 @@ impl<R: Root> Runtime<R> {
         if self.mode.is_none() {
             return;
         }
-        if self.queue.dispatched == 0 && !self.frame.wanted {
+        if !self.queue.drawn_for() && !self.frame.wanted {
+            return;
+        }
+        // Input that only moved a region (a wheel, a trackpad, a finger's drag, a key that
+        // scrolls) is drawn at the next tick, with whatever else came before it: a burst of input
+        // between two refreshes is one frame, at the last of it. A press, a key a field takes and
+        // anything dispatched draw now (§2.5, MOTION §3.2).
+        if self.queue.input
+            && !self.queue.drawn_for()
+            && (self.frame.motion_only || self.frame.hover_only)
+        {
             return;
         }
         let laid = self.draw(true);
         self.osk_follow();
         self.bring_follow();
+        self.carry_views();
         // A hold held to its end sends its press as any press is sent (V24's mark included).
         let held = self.frame.hold_ready.take();
         if laid.is_empty() && held.is_none() {
@@ -1185,6 +1578,7 @@ impl<R: Root> Runtime<R> {
             self.draw(false);
             self.osk_follow();
             self.bring_follow();
+            self.carry_views();
         }
     }
 
@@ -1239,6 +1633,90 @@ impl<R: Root> Runtime<R> {
                 let by = rect.y - view.y;
                 if by != 0 {
                     self.glide(id, by as f32 / f, room as f32 / f);
+                }
+            }
+        }
+    }
+
+    /// `ViewOrder::Top` and `ViewOrder::Reveal` (04 §8.2): each order whose anchor the last frame
+    /// drew moves the motion store. `Top` puts the region named at its top at once. `Reveal`
+    /// glides the region the anchor's place is in (the innermost of the highest layer) until the
+    /// place is at the view's top, or as far as the region goes, at once under Reduce motion. The
+    /// next frame draws it moved. Where the same region has both, `Top` goes first and `Reveal`
+    /// is worked from where the frame drew the place, so a guide opens at its section from the
+    /// top. An order whose anchor the frame did not draw waits, one of the same anchor replaced
+    /// by the later.
+    fn carry_views(&mut self) {
+        if self.frame.orders.is_empty() {
+            return;
+        }
+        let Some(out) = self.frame.out.as_ref() else {
+            return;
+        };
+        let f = self.scale().max(0.1);
+        let now_ms = self.clock.now_ms;
+        // Each move: the region, how far it scrolls (units) and where it goes (units), none for
+        // the top.
+        let mut moves: Vec<(ComponentId, f32, Option<f32>)> = Vec::new();
+        let mut kept: Vec<ViewOrder> = Vec::new();
+        for order in std::mem::take(&mut self.frame.orders) {
+            let found = match order {
+                ViewOrder::Top(anchor) => out
+                    .regions
+                    .iter()
+                    .find(|r| r.id == anchor)
+                    .map(|r| (r, None)),
+                ViewOrder::Reveal(anchor) => out
+                    .anchors
+                    .iter()
+                    .find(|(a, _)| *a == anchor)
+                    .and_then(|(_, rect)| {
+                        let top = out.regions.iter().map(|r| r.layer).max()?;
+                        let holds = |r: &&faraday_atoms::Scrolled| {
+                            let offset = self.motion.offset_of(&ComponentId(out.page, r.id)) * f;
+                            let from = r.view.y - offset.round() as i32;
+                            rect.x >= r.view.x
+                                && rect.x < r.view.right()
+                                && rect.y >= from
+                                && rect.y < from + r.extent.h
+                        };
+                        let region = (0..=top).rev().find_map(|layer| {
+                            out.regions.iter().filter(|r| r.layer == layer).find(holds)
+                        })?;
+                        let offset = self.motion.offset_of(&ComponentId(out.page, region.id));
+                        let to = offset + (rect.y - region.view.y) as f32 / f;
+                        Some((region, Some(to)))
+                    }),
+                ViewOrder::Focus(_) => {
+                    kept.push(order);
+                    continue;
+                }
+            };
+            match found {
+                Some((r, to)) => {
+                    let max = (r.extent.h - r.view.h).max(0) as f32 / f;
+                    moves.push((ComponentId(out.page, r.id), max, to));
+                }
+                None => {
+                    kept.retain(|k| *k != order);
+                    kept.push(order);
+                }
+            }
+        }
+        self.frame.orders = kept;
+        for (id, max, to) in moves {
+            self.sync_motion();
+            match to {
+                None => {
+                    if self.motion.top_region(id, max, now_ms) {
+                        self.frame.want_motion();
+                    }
+                }
+                Some(to) => {
+                    let by = to.clamp(0.0, max) - self.motion.offset_of(&id);
+                    if by != 0.0 {
+                        self.glide(id, by, max);
+                    }
                 }
             }
         }
@@ -1327,6 +1805,14 @@ impl<R: Root> Runtime<R> {
         // Nothing but motion asked for it: no message was dispatched, the frame is the first
         // of its event and no job's progress is shown.
         let only_motion = send && self.queue.dispatched == 0 && self.running.is_empty();
+        // A fade's step nothing else asked for blends the frames kept and draws nothing.
+        if only_motion && keeping && self.frame.fade_only && !self.frame.draw_each_step {
+            let display = &self.facts.facts.display;
+            let size = (display.width, display.height);
+            if self.frame.step_kept(self.clock.now_ms, size) {
+                return Vec::new();
+            }
+        }
         let Runtime {
             root,
             tops,
@@ -1363,9 +1849,25 @@ impl<R: Root> Runtime<R> {
                 .map_or(readers as &dyn vaults::Read, |v| v as &dyn vaults::Read),
         };
         let scale = units(&facts.facts.display, settings.scale_pct);
-        let view = build_view(lent, &facts.facts, mode, clock, running, started);
+        let view = frame_view(
+            lent,
+            &facts.facts,
+            mode,
+            clock,
+            running,
+            started,
+            &facts.clock_read,
+        );
         let show = show_of(memo, notes.up(clock.now_ms), notes.refused());
-        let mut canvas = Canvas::at_pct(&facts.facts.display, settings.scale_pct);
+        let mut canvas = frame.canvas_for(&facts.facts.display, settings.scale_pct);
+        // A kept frame shown over the frame drawn (a change of page, of sheets or of theme) and a
+        // pane's glide run in bands of rows across the cores; the drawing itself is painted as
+        // each call is made (05 §2.5 step 4).
+        let bands = crate::bands::for_rows(frame.bands, canvas.height());
+        canvas.set_bands(bands, crate::bands::paint, crate::bands::rows);
+        // On the Pi the frame is recorded and painted in those bands as a call reads the pixels
+        // and at its end (`bands::records`).
+        canvas.record_calls(frame.records);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the
@@ -1411,9 +1913,20 @@ impl<R: Root> Runtime<R> {
                 rows: k.pixels.expose().as_slice(),
             })
             .collect();
+        let spare_rows: Vec<Vec<u8>> = frame
+            .spare_rows
+            .iter_mut()
+            .map(|s| std::mem::take(s.expose_mut()))
+            .collect();
+        frame.spare_rows.clear();
+        frame.lent_room.clear();
+        frame
+            .lent_room
+            .extend(spare_rows.iter().map(|r| r.as_ptr().addr()));
         let mut ui = Ui::new(&mut canvas, theme, scale, motion, &frame.pointer, frame.ink);
         ui.set_kept(&lent_frosts);
         ui.set_rows(&lent_rows);
+        ui.set_spare_rows(spare_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
         let external = facts.facts.display.external;
@@ -1427,25 +1940,28 @@ impl<R: Root> Runtime<R> {
         ui.size_class();
         root.frame(&lent_tops, &view, &show, &mut ui);
         let mut out = ui.finish();
+        canvas.record_calls(false);
+        frame.frames_drawn += 1;
+        // Whether the root drew a frame at rest, before a fade says it moves, with nothing
+        // hovered or pressed: a frame only motion asks for draws neither, so a fade's step that
+        // draws nothing may stand for it.
+        let at_rest = out.pace == Pace::Rest
+            && frame.pointer.hovered.is_none()
+            && frame.pointer.pressed.is_none();
         drop(lent_frosts);
         drop(lent_rows);
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
-        frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
+        frame.step_fade(&mut out, &canvas, clock.now_ms, (still, keeping), size);
         let (page_motion, speed) = motion_of(&settings.appearance, external);
         frame.page_turn(
-            &mut out,
-            &mut canvas,
-            (clock.now_ms, theme),
+            &out,
+            &canvas,
+            clock.now_ms,
             (page_motion, speed, keeping),
             size,
         );
-        frame.theme_fade(
-            &mut out,
-            &mut canvas,
-            (clock.now_ms, theme),
-            (still, keeping),
-            size,
-        );
+        frame.theme_fade(&out, (clock.now_ms, theme), (still, keeping), size);
+        frame.show_fades(&mut out, &mut canvas, (clock.now_ms, theme), at_rest);
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
         frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
@@ -1486,6 +2002,8 @@ impl<R: Root> Runtime<R> {
         frame.finish_hold();
         frame.wanted = false;
         frame.motion_only = false;
+        frame.hover_only = false;
+        frame.fade_only = false;
         // The keyboard rises, goes or changes kind with the focus on a typed field: one more
         // frame shows it.
         let typing = frame.typing_now();
@@ -1499,7 +2017,9 @@ impl<R: Root> Runtime<R> {
         frame.number += 1;
         frame.fresh = true;
         let display = &facts.facts.display;
+        frame.painted_in = canvas.painted_in_bands().max(1);
         frame.paint(display.width, display.height, canvas.pixels().rgba);
+        frame.canvas = Some(canvas);
         self.memo_frame_end();
         if send { pending } else { Vec::new() }
     }
@@ -1537,7 +2057,7 @@ impl<R: Root> Runtime<R> {
                     return;
                 }
                 // A touch stops a coast where it is.
-                if let Some((id, _, _)) = self.region_at(at)
+                if let Some((id, _, _)) = self.region_at(at, 0.0)
                     && self.motion.stop_coast(id)
                 {
                     self.frame.touch_from = None;
@@ -1994,6 +2514,14 @@ impl<R: Root> Runtime<R> {
                 if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
                     self.frame.want();
                 }
+                // A control shows it is under the pointer: a frame when the pointer comes over
+                // another control or off the one drawn hovered, none while it moves within one
+                // (04 §7.1). A button or a finger down hovers nothing.
+                if !self.frame.pointer.down
+                    && at.and_then(|p| self.frame.hit_at(p)) != self.frame.pointer.hovered
+                {
+                    self.frame.want_hover();
+                }
             }
             // The motion store moves against the last frame's regions (04 §8.1): no message.
             Input::Scroll { at, dx, dy } => {
@@ -2034,24 +2562,32 @@ impl<R: Root> Runtime<R> {
         units(&self.facts.facts.display, pct)
     }
 
-    /// The region of the top layer under `at`: its entry, how far it scrolls and how tall it is
-    /// seen, in units.
-    fn region_at(&self, at: Point) -> Option<(ComponentId, f32, f32)> {
+    /// The region of the top layer under `at` that takes a move toward `toward` (down is
+    /// positive, 0 for no direction): its entry, how far it scrolls and how tall it is seen, in
+    /// units. A region is reported once it is drawn, so one inside another comes first: the
+    /// innermost that can still move that way takes the wheel and the fingers, and one at its end
+    /// passes them to the region outside it. Where none can, the innermost that has somewhere to
+    /// go keeps them (it stretches), else the outermost.
+    fn region_at(&self, at: Point, toward: f32) -> Option<(ComponentId, f32, f32)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
-        // A region is reported once it is drawn, so one inside another comes first: the
-        // innermost that has somewhere to go takes the wheel and the fingers, else the outermost.
-        let region = out
-            .regions
-            .iter()
-            .find(|r| r.layer == top && r.view.contains(at.x, at.y) && r.extent.h > r.view.h)
-            .or_else(|| {
-                out.regions
-                    .iter()
-                    .rev()
-                    .find(|r| r.layer == top && r.view.contains(at.x, at.y))
-            })?;
+        let top = out.top_layer();
+        let here = || {
+            out.regions
+                .iter()
+                .filter(move |r| r.layer == top && r.view.contains(at.x, at.y))
+        };
+        let region = here()
+            .filter(|_| toward != 0.0)
+            .find(|r| {
+                let max = (r.extent.h - r.view.h).max(0) as f32 / f;
+                r.extent.h > r.view.h
+                    && self
+                        .motion
+                        .can_move(&ComponentId(out.page, r.id), toward, max)
+            })
+            .or_else(|| here().find(|r| r.extent.h > r.view.h))
+            .or_else(|| here().next_back())?;
         let max = (region.extent.h - region.view.h).max(0) as f32 / f;
         Some((
             ComponentId(out.page, region.id),
@@ -2066,7 +2602,7 @@ impl<R: Root> Runtime<R> {
     fn bar_strip_at(&self, at: Point) -> Option<(ComponentId, f32, faraday_draw::geom::Rect)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let strip = (faraday_atoms::BAR_GRAB * f).round() as i32;
         let region = out.regions.iter().find(|r| {
             r.layer == top
@@ -2135,7 +2671,7 @@ impl<R: Root> Runtime<R> {
     /// once under Reduce motion).
     fn scroll(&mut self, at: Point, dy: f32) {
         let f = self.scale().max(0.1);
-        let Some((id, max, _)) = self.region_at(at) else {
+        let Some((id, max, _)) = self.region_at(at, dy) else {
             return;
         };
         self.glide(id, dy / f, max);
@@ -2146,7 +2682,7 @@ impl<R: Root> Runtime<R> {
     fn across_at(&self, at: Point) -> Option<(ComponentId, f32)> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let region = out
             .regions
             .iter()
@@ -2186,7 +2722,7 @@ impl<R: Root> Runtime<R> {
         let f = self.scale().max(0.1);
         let found = at.and_then(|at| self.across_at(at)).or_else(|| {
             let out = self.frame.out.as_ref()?;
-            let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+            let top = out.top_layer();
             let region = out
                 .regions
                 .iter()
@@ -2246,8 +2782,13 @@ impl<R: Root> Runtime<R> {
                 y: hit.rect.y + hit.rect.h / 2,
             })
         });
+        let toward = match key {
+            Key::Down | Key::PageDown | Key::End => 1.0,
+            Key::Up | Key::PageUp | Key::Home => -1.0,
+            _ => 0.0,
+        };
         let region = at
-            .and_then(|at| self.region_at(at))
+            .and_then(|at| self.region_at(at, toward))
             .or_else(|| self.top_region());
         let Some((id, max, view)) = region else {
             return false;
@@ -2290,7 +2831,7 @@ impl<R: Root> Runtime<R> {
     /// The last region the top layer drew, as `region_at` gives one.
     fn top_region(&self) -> Option<(ComponentId, f32, f32)> {
         let out = self.frame.out.as_ref()?;
-        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let top = out.top_layer();
         let region = out
             .regions
             .iter()
@@ -2313,7 +2854,7 @@ impl<R: Root> Runtime<R> {
         let state = match self.frame.pan {
             Some(state) => state,
             None => {
-                let Some((id, max, view)) = self.region_at(at) else {
+                let Some((id, max, view)) = self.region_at(at, dy) else {
                     return;
                 };
                 PanState {
@@ -2369,18 +2910,25 @@ impl<R: Root> Runtime<R> {
         };
         let f = self.scale().max(0.1);
         let panning = self.frame.pan.map(|p| p.id);
-        if self.motion.advance(dt, f, panning)
+        let moved = self.motion.advance(dt, f, panning);
+        if moved
             || self.frame.fade.is_some()
             || self.frame.turn.is_some()
             || self.frame.shade.is_some()
         {
+            // A fade alone, nothing else wanting the frame: its step may draw nothing.
+            let fade_only = !moved && !self.frame.wanted;
             self.frame.want_motion();
+            self.frame.fade_only = fade_only;
         }
     }
 
     /// §7.2 step 7: the buffer zeroed, the call list and the frame's output dropped.
     pub(crate) fn wipe_frame(&mut self) {
         self.frame.buffer.expose_mut().fill(0);
+        // The canvas goes with it: the last frame's pixels and the record of the glyphs drawn.
+        self.frame.canvas = None;
+        self.frame.glyphs_found = 0;
         self.frame.brought = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
@@ -2395,6 +2943,7 @@ impl<R: Root> Runtime<R> {
         self.frame.out = None;
         self.facts.facts.flow_shown = false;
         self.frame.changed.clear();
+        self.frame.whole_next = true;
         self.frame.orders.clear();
         self.frame.sent.clear();
         self.frame.down = None;
@@ -2404,29 +2953,119 @@ impl<R: Root> Runtime<R> {
 }
 
 impl<R: Root> Painted<R> {
-    /// The canvas replays its call list into the buffer, recording the changed rectangles. The
-    /// replay is the kit's; the buffer is made the display's size and the whole of it is
-    /// recorded as changed.
+    /// The canvas for the next frame: the one kept, begun again, where it was made for this
+    /// display at this scale; a new one otherwise (`Canvas::made_for`).
+    fn canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {
+        let canvas = match self.canvas.take() {
+            Some(mut kept) if kept.made_for(display, pct) => {
+                kept.begin_again();
+                kept
+            }
+            _ => {
+                self.canvases += 1;
+                Canvas::at_pct(display, pct)
+            }
+        };
+        self.glyphs_found = canvas.cached_glyphs();
+        canvas
+    }
+
+    /// What the canvas kept tells a check: the canvases made, the glyphs the last frame found
+    /// cached as it began, and the glyphs cached now.
+    pub(crate) fn canvas_seen(&self) -> crate::seen::CanvasSeen {
+        crate::seen::CanvasSeen {
+            made: self.canvases,
+            glyphs_found: self.glyphs_found,
+            glyphs: self.canvas.as_ref().map_or(0, Canvas::cached_glyphs),
+            bands: self.painted_in,
+            drawn: self.frames_drawn,
+            steps_kept: self.steps_kept,
+            rows_room: self.rows_room,
+        }
+    }
+
+    /// The frame kept as drawn while a fade runs, where one is held: what `Runtime::seen`
+    /// lists among the images kept.
+    pub(crate) fn drawn_kept(&self) -> Option<&[u8]> {
+        self.drawn_held.then(|| self.drawn.expose().as_slice())
+    }
+
+    /// Costs a pass over the frame drawn and the one kept, and a copy of the rows that differ
+    /// (`changed::copy_changed`). The canvas's pixels go into the buffer the shell is handed, and
+    /// the rows that differ from the frame before are added to the changed list, which holds
+    /// what every frame drawn since the shell last took one changed. A frame whose change
+    /// cannot be bounded (the first, a new size, the first after a lock, a canvas not the
+    /// display's size) says the whole display; a frame that changed no row says its first, so
+    /// the list is never empty, which would mean unknown (spec 02 §5).
     fn paint(&mut self, width: u16, height: u16, drawn: &[u8]) {
         let len = usize::from(width) * usize::from(height) * 4;
+        let mut whole = std::mem::replace(&mut self.whole_next, false);
         if self.size != (width, height) {
             let buffer = self.buffer.expose_mut();
             buffer.fill(0);
             buffer.clear();
             buffer.resize(len, 0);
             self.size = (width, height);
+            whole = true;
+        }
+        if std::mem::replace(&mut self.taken, false) {
+            self.changed.clear();
         }
         // The canvas paints as it is drawn on: its pixels are the frame, premultiplied.
-        if drawn.len() == len {
+        if drawn.len() != len {
+            whole = true;
+        } else if whole {
             self.buffer.expose_mut().copy_from_slice(drawn);
+        } else {
+            let bands = crate::bands::for_pixels(self.bands, width, height);
+            let runs = crate::changed::copy_changed(
+                self.buffer.expose_mut(),
+                drawn,
+                usize::from(width),
+                bands,
+            );
+            crate::changed::add_rows(&mut self.changed, &runs, width);
+            if self.changed.is_empty() {
+                crate::changed::add_rows(&mut self.changed, &[(0, 1)], width);
+            }
         }
-        self.changed.clear();
-        self.changed.push(port::frame::Rect {
-            x: 0,
-            y: 0,
-            w: i32::from(width),
-            h: i32::from(height),
-        });
+        if whole {
+            self.changed.clear();
+            self.changed.push(port::frame::Rect {
+                x: 0,
+                y: 0,
+                w: i32::from(width),
+                h: i32::from(height),
+            });
+        }
+    }
+}
+
+impl<R: Root> Painted<R> {
+    /// Costs a pass over the rows `rows` of the frame drawn and the one kept, and a copy of
+    /// those that differ. `Painted::paint` for a frame that changed no row outside `rows`
+    /// (`(first, end)` runs): a fade's step that drew nothing. Where the next frame is to say the
+    /// whole display, or the size is not the buffer's, the frame is painted whole.
+    fn paint_rows(&mut self, (width, height): (u16, u16), drawn: &[u8], rows: &[(usize, usize)]) {
+        let len = usize::from(width) * usize::from(height) * 4;
+        if self.whole_next || self.size != (width, height) || drawn.len() != len {
+            self.paint(width, height, drawn);
+            return;
+        }
+        if std::mem::replace(&mut self.taken, false) {
+            self.changed.clear();
+        }
+        let runs = crate::changed::copy_changed_in(
+            self.buffer.expose_mut(),
+            drawn,
+            usize::from(width),
+            rows,
+            self.bands,
+        );
+        crate::changed::add_rows(&mut self.changed, &runs, width);
+        if self.changed.is_empty() {
+            crate::changed::add_rows(&mut self.changed, &[(0, 1)], width);
+        }
     }
 }
 

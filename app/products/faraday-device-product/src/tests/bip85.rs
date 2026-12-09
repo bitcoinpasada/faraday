@@ -173,10 +173,28 @@ fn explore_on_the_loaded_child_stands_on_the_child() {
         "Explore reads the path: {:?}",
         run.texts()
     );
-    run.touch(&explore(E::Key(0)));
+    // The keys stand as rows of the session pane beside Explore's card, the parent first.
+    let rows: Vec<Press> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                    faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
+                        E::Row(faraday_present::SessionPress::Key(_))
+                    ))
+                )))
+            )
+        })
+        .map(|h| h.press.clone())
+        .collect();
+    assert_eq!(rows.len(), 2, "both keys are rows");
+    run.touch(&rows[0]);
     run.rest();
     assert_ne!(readings(&run), opened, "opened on the parent");
-    run.touch(&explore(E::Key(1)));
+    run.touch(&rows[1]);
     run.rest();
     assert_eq!(readings(&run), opened, "opened on the child");
 }

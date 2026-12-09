@@ -34,7 +34,8 @@ paints. Section 05 owns the runtime's loop; this is the part presentation depend
 4. `Ui::finish` gives the frame's output (§7): hits, anchors, the page and sheets drawn, scrolled
    regions, laid facts, whether a secret was drawn, and whether motion wants another frame.
 5. The model is dropped when `frame` returns. Any reveal guard it borrowed ends here (01 §8.2).
-6. The canvas replays its call list in bands and wipes the list's text (§9).
+6. The canvas holds the frame painted, its blends run in bands of rows (05 §2.5 step 4), and the
+   drawn text is wiped (§9).
 7. The runtime compares the frame's laid facts with the last ones sent; each one that changed
    becomes a message, routed before the next event, and one more frame is drawn (§7.3).
 
@@ -664,7 +665,7 @@ pub struct Pointer<R> {
 pub fn step<R: Clone + PartialEq>(order: &[R], at: Option<&R>, back: bool) -> Option<R>;
 ```
 
-A press is taken by the top layer drawn alone, the last drawn hit first, at its `target`. Every
+A press is taken by the top layer drawn alone, the last drawn hit first, at its `target`. The top layer is the highest layer of any control or scroll region the frame drew (`FrameOut::top_layer`), so a sheet none of whose controls is on screen is still the top layer, and the page under it takes no press, wheel or finger. Every
 control that records a hit draws the focus ring round itself when its press is
 `Pointer::focused`, so the focus is a press, as on `main` (`Ui::focused`), and stays on its
 control when rows are added above it. The pointer and focus state is the runtime's, dropped at a
@@ -790,7 +791,8 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
   before drew, and only when nothing but a region's motion asked for this frame; a region that
   opts in (`Region::moves`) and was drawn in the same view puts them back moved, paints the strip
   the move uncovered, sees its whole view for hits, and gives the rows it took (`MadeRows`, in
-  `FrameOut::rows`) to be kept again (K16).
+  `FrameOut::rows`) to be kept again (K16); a region whose content fits its view takes none, since
+  no step can move them (`docs/DRAW-COST.md` §3).
   The frame says what it moved to the shell: `FrameOut::slid` gives each moved region's view and
   rows, the runtime hands the biggest as `port::Frame::moved` (composed over frames the shell did
   not take, none after a whole one), and a frame only motion asked for draws nothing hovered, so a
@@ -802,6 +804,7 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
   state. Turned down: an offset in each feature's state, set by a message per pan event.
 - Built: a pan (a trackpad or a finger past the slop) follows the fingers and stretches like rubber past an end; a lift coasts on at the speed the last moves saw, or springs a stretch back, advanced from the frame clock (`MotionStore::{pan_region, release_region, advance}`); no key sets off a hold (V31): Tab passes over one, and Enter or Space on one sends nothing.
 - Built: a region whose content is wider than its view (`Extent::across`, the codex32 worksheet) also pans across: `Input::Scroll` and `Wheel` carry `dx` beside `dy` (a trackpad's sideways part, Shift with the wheel, a finger's drag, and Left and Right where no typed line takes them), the runtime moves the region's across entry at once and within its content (`MotionStore::pan_across`), and the region draws a bar along its foot, which fades as the vertical one does. A region that fits across ignores `dx`. A view that keeps one thing in sight brings it in only when it changes (`Ui::follow_across`), so a person can pan away from it.
+- Built: a wheel, a finger or a key goes to the region of the top layer under it that can still move that way, the innermost first (`MotionStore::can_move`, a glide under way counted): a region at its end passes the move to the region outside it, so a sheet with a scroll area of its own does not hold the page, and only where none can does the innermost with room keep it (it stretches under a finger).
 - Built: Reduce motion (`Settings::appearance.motion` Off) makes a sheet or menu fully in on its first frame, the overlay bar go without fading, and a pan stop at an end with no coast or stretch; a wheel notch and the arrow keys, Page Up/Down, Home and End glide a region to the offset a jump would reach (`MotionStore::glide_region`), or jump under Reduce motion.
 
 ### 8.2 What an update may ask of the view
@@ -818,6 +821,8 @@ pub enum ViewOrder {
     Focus(Anchor),    // the focus ring moves to the anchor's field or control (§12.6.7)
 }
 ```
+
+`Reveal` and `Top` are carried out by the runtime after the frame that draws their anchor (05 §2.5, step 5): `Top` puts the region named at its top at once; `Reveal` glides the region the anchor's place is in until the place is at the view's top (at once under Reduce motion). The guide's sheet sends both on opening, so it opens at its section whatever part of it the last opening was read to.
 
 `Focus` is carried out as the other orders are: kept until a frame draws its anchor (V18), then
 the runtime moves the focus there: to the first Tab-reachable control drawn inside the anchor's
@@ -1006,8 +1011,8 @@ no text of a planted secret is drawn and no kept image of a frame that showed on
   no hook in the kit (01 R4, 07 TS15). By V19 only a step fade's source may have the flag set,
   and none is left at the frame after its fade out, a lock, a hide or a page left; the check holds
   V19. Built: the frost under a sheet is made once when it opens and kept in the runtime
-  (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a page with
-  no sheet and no secret, and none outlives a lock, a hide or the page.
+  (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a region that
+  scrolls on a page with no sheet and no secret, and none outlives a lock, a hide or the page.
 
 ## 12. The UI kit by atomic level
 
@@ -1104,7 +1109,9 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - `Block::Reveal` is filled from the kernel's reveal part (§12.6.6): `faraday_present::reveal::block`
   maps the part and the values a feature lends while it is open to `RevealModel`, the open text
   through `Shown::secret` and the shut one as eight bullets; `RevealModel` has no public fields and
-  rule h of K9 refuses one built in a feature crate.
+  rule h of K9 refuses one built in a feature crate, and a `Shown::secret` a feature draws itself.
+  `faraday_present::reveal::qr_block` is the same reveal holding the kit's QR grid (a SeedQR to
+  copy square by square): open, the grid the feature lends and the reveal's Hide; shut, its mask.
 - Built: the molecules `masked` (the masked secret, its `Masked` and `Button` forms), `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
 - **Open:** the content organism does not draw a `Choose` as segmented: `Block::Segmented`
   (`SegmentedRowModel`, `kit/faraday-molecules/src/appearance.rs:37`) is still a block a page
@@ -1168,7 +1175,7 @@ template says where (K8).
   dividers; a change of page is the runtime's (§8.3). It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`screen.rs`, `panes.rs`, `faraday-guide-sheet`): Guide beside the page. `ScreenModel::guide` (`faraday-present`) holds the Guide feature's model through `GuideDrawn`; the screen template stands it as the pane at `panes::guide_place` where the page area holds a flow's pair at its narrowest and the pane (`guide_fit`, 1536 dp of window beside the sidebar), else as the strip `GUIDE_STRIP_H` tall at the window's foot (`GuideKind`), and tells the page through `Ui::stand_guide`, which the pane container (`draw_with`) and the step-flow template read, so the pair stands left of the pane's room: the left pane stays and the card ends left of the pane where that leaves `FLOW_CARD_MIN`, else the pair moves left only as far as the pane needs (a card at the navigation's edge narrows). The ? on the bar (`guide_tool`) carries the window's room (`Opens`), and a page that keeps the supporting pane's place for its own (the backup flow's board) sends `place_free: false`, so Guide is the sheet there. The strip opens the sheet over the page (`Press::Expand`), Done returns to it, and its close puts Guide away. The small panel has the sheet.
-  **Open:** the ? and the follows give a step's own section only where its feature gives `guide_part`; the features held by other work (spend, gpg, keygen, seed checks, the checks area, the session's present, the code sheet) open at their own page's lead section until they do. The scroll to a step's section (`ViewOrder::Reveal`) is sent but no test of the product observes it: the drawn page is the same at every step.
+  **Open:** the ? and the follows give a step's own section only where its feature gives `guide_part`; the features held by other work (spend, gpg, keygen, seed checks, the checks area, the session's present, the code sheet) open at their own page's lead section until they do.
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; what fills the panes comes in `Parts`, not in `Panes`.
   **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane and the tile's foot as closures (`OwnPane`, `FootPane`), and a menu page declares its own pane as data (`MenuPageModel::with_own`, `menu_page::OwnPane`: its sections), from which the template makes the closure; Files is the one page that declares one (`Left::Own`, `app/composites/faraday-files-area/src/present.rs`). Guide's pane is not in `Parts`: the screen template draws it (below).
   **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.

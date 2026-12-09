@@ -50,6 +50,16 @@ impl State {
         &self.keygen
     }
 
+    /// The guide's section of the step the page on show stands at: New key's step, none where
+    /// the page is no flow with a section for it.
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::KeyGen => self.keygen.guide_part(),
+            _ => None,
+        }
+    }
+
     /// Add a key's state.
     #[must_use]
     pub fn add_key(&self) -> &faraday_add_key::State {

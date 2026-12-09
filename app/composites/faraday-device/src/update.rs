@@ -72,6 +72,12 @@ impl Feature for Device {
                 route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
                     .lift(Msg::Guide, guide_out)
             }
+            Msg::GuideAt(key) => {
+                let place =
+                    crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
+                route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                    .lift(Msg::Guide, guide_out)
+            }
             Msg::Devices(m) => {
                 // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
                 // (`main`'s `cancel`).
@@ -133,7 +139,10 @@ impl Feature for Device {
                 Page::Home | Page::Checks(_) => Effects::none(),
             },
             Msg::Keys(m) => {
-                if matches!(m, faraday_keys_area::Msg::Left) {
+                if matches!(
+                    m,
+                    faraday_keys_area::Msg::Left | faraday_keys_area::Msg::PageLeft(_)
+                ) {
                     state.waiting.left();
                 }
                 route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
@@ -415,7 +424,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
-            Msg::GuideHome => None,
+            Msg::GuideHome | Msg::GuideAt(_) => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -626,6 +635,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
     use faraday_keys_area::Out as K;
     match out {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
+        K::Guide(key) => Route::To(Msg::GuideAt(key)),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
         K::Camera(on) => Route::To(Msg::Camera(on)),
@@ -639,6 +649,19 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // Add a key's seed for Restore's open slot goes back to the slot.
         K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
             added.fingerprint,
+        ))),
+        // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
+        // the shares typed there: back to the slot.
+        K::SlotTyped(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTyped(
+            added.fingerprint,
+        ))),
+        // The worksheet begun for Make a new wallet's single key loaded it: back to the slot.
+        K::Codex32Made(made) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::codex32_made(
+            made.key,
+            made.identifier,
+            made.k,
+            made.n,
+            made.length,
         ))),
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
@@ -673,12 +696,17 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        // Check an address's Sign a message with this address: Sign a message opens begun there.
+        W::SignMessage(at) => Route::To(Msg::Signing(faraday_signing_area::Msg::SignAt(at))),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
         // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
+        // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
+        // keys area holds, opens for its slot.
+        W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
         // Restore's open slot: Add a key, which the keys area holds, begins for it.
         W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
             faraday_add_key::Begin {
@@ -705,6 +733,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
         S::Code(of, text) => code(of, text),
+        // Check a signed message's Use a sample: the online composite's strip loads it.
+        S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
         S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,

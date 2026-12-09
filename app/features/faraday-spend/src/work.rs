@@ -62,6 +62,17 @@ pub struct Work {
     /// The keys Signers and Collect list, a row each: the loaded wallet's keys in its order,
     /// else the keys taking part. Worked out with `held_keys`.
     pub(crate) listed_keys: Vec<Fingerprint>,
+    /// The ways of a wallet with several, read against the transaction, as the Path step lists
+    /// them: worked out in `refresh` when the session's keys or wallets change, read while
+    /// drawing.
+    pub(crate) ways: Vec<crate::paths::PathView>,
+    /// The session's keys and wallets `ways` were worked out against.
+    pub(crate) ways_for: Option<Edits>,
+    /// The way chosen on the Path step: the signatures counted as needed are its keys'.
+    pub(crate) way: Option<usize>,
+    /// MuSig2's first round, a row per participant, as the Nonces step lists them: worked out
+    /// in `refresh`, read while drawing.
+    pub(crate) nonce_rows: Vec<crate::round::NonceRow>,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -87,6 +98,17 @@ pub struct Work {
 }
 
 plain_at_lock!(Work);
+
+/// How round 1's press shares this device's nonce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Share {
+    /// No other participant's nonce is in: this device goes first.
+    First,
+    /// Another's is in.
+    Next,
+    /// This device's nonce on the transaction was made before a lock: a new one replaces it.
+    Again,
+}
 
 impl Work {
     /// A spend opened on `spend`, worked out as `fresh` says; its open step is set by `settle`.
@@ -116,6 +138,10 @@ impl Work {
             held_keys: Vec::new(),
             key_names: Vec::new(),
             listed_keys: Vec::new(),
+            ways: Vec::new(),
+            ways_for: None,
+            way: None,
+            nonce_rows: Vec::new(),
             steps: Vec::new(),
             needed: 1,
             complete: false,
@@ -149,6 +175,10 @@ impl Work {
         // Check was passed for another wallet, or none: owed again.
         if self.spend.wallet_id != f.wallet_id {
             self.done[Step::Check.index()] = false;
+            // A way chosen is another wallet's: chosen again.
+            self.done[Step::Path.index()] = false;
+            self.way = None;
+            self.ways_for = None;
             self.spend.wallet_id = f.wallet_id;
         }
         self.wallet = f.wallet;
@@ -314,6 +344,48 @@ impl Work {
         true
     }
 
+    /// Whether round 1 still waits for another participant's nonce: the Nonces step takes the
+    /// others' copies then.
+    pub(crate) fn nonces_wanted(&self) -> bool {
+        use crate::round::NonceIs;
+        self.nonce_rows
+            .iter()
+            .any(|r| !r.here && r.is != NonceIs::In)
+    }
+
+    /// Whether this device's nonce is wanted on round 1, and how the press that shares it reads:
+    /// a nonce made before a lock is replaced; else one is shared while this device's is not in
+    /// and the others' are not all in (with all of theirs in, this device signs last in round 2
+    /// and shares none).
+    pub(crate) fn share(&self) -> Option<Share> {
+        use crate::round::NonceIs;
+        let mine = || self.nonce_rows.iter().filter(|r| r.here);
+        let others = || self.nonce_rows.iter().filter(|r| !r.here);
+        if mine().any(|r| r.is == NonceIs::Stale) {
+            return Some(Share::Again);
+        }
+        let wanted = mine().any(|r| r.is == NonceIs::Waiting);
+        if !wanted || others().all(|r| r.is == NonceIs::In) {
+            return None;
+        }
+        Some(if others().any(|r| r.is == NonceIs::In) {
+            Share::Next
+        } else {
+            Share::First
+        })
+    }
+
+    /// The Path step's choice of way `k`: kept, and Path done, only for a way the transaction
+    /// has aged enough for. Whether it was.
+    pub(crate) fn choose_way(&mut self, k: usize) -> bool {
+        if !self.ways.get(k).is_some_and(crate::paths::PathView::aged) {
+            return false;
+        }
+        self.way = Some(k);
+        self.error = None;
+        true
+    }
+
     /// Where a step before the one a press needs (never past Sign) is not done, opens it with the
     /// error that says so. `round_held`: this device holds a MuSig2 round. Whether it did.
     pub(crate) fn stop_at_undone_step(&mut self, round_held: bool) -> bool {
@@ -347,7 +419,13 @@ impl Work {
             },
             1,
         ));
-        self.needed = needed;
+        // A way chosen on Path needs its own keys' signatures, not the fewest of any way: a
+        // recovery way of one key does not make a two-key primary need one.
+        self.needed = self
+            .way
+            .and_then(|k| self.ways.get(k))
+            .and_then(crate::paths::PathView::seeds)
+            .unwrap_or(needed);
         self.steps = kind.steps();
         if self.wallet.is_some() && checked {
             self.done[Step::Check.index()] = true;

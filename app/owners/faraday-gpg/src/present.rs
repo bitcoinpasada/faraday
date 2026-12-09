@@ -404,18 +404,19 @@ fn restore_blocks<'s>(
         mono: false,
     });
     if !live.complete() {
-        blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            edit: None,
-            label: Some(Shown::plain(s.gpg_restore_card)),
-            text: Shown::secret(live.typed.as_str()),
-            focused: true,
-            error: live
-                .error
-                .as_ref()
-                .map(|f| Shown::made(fault_text(s, f, &state.names))),
-            offered: Offered::No,
-        }));
+        let mut line = faraday_present::text_field_model(
+            &live.typed.read(0),
+            Some(Shown::plain(s.gpg_restore_card)),
+            true,
+            offer::<Press, Gpg>(state, &Msg::Press(Press::Line), Press::Line, view),
+            Press::LineAt,
+            faraday_organisms::KeyFn::new(Press::LineKey),
+        );
+        line.error = live
+            .error
+            .as_ref()
+            .map(|f| Shown::made(fault_text(s, f, &state.names)));
+        blocks.push(Block::Field(line));
         blocks.push(Block::Buttons(vec![
             button(state, view, s.gpg_restore_next, Style::Tonal, Press::Next),
             button(

@@ -27,7 +27,8 @@ fn menu_file(state: &mut State, cx: &Ctx<'_>) -> Option<(StickId, Text)> {
 pub(crate) fn open_rename(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if let Some((stick, from)) = menu_file(state, cx) {
         let (stem, ext) = names::split(from.as_str());
-        let (stem, ext) = (Text::of(stem), Text::of(ext));
+        let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+        let ext = Text::of(ext);
         state.rename = Some(Renaming {
             stick,
             from,
@@ -73,7 +74,7 @@ pub(crate) fn open_details(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// The name the popup makes, `Ok(None)` for the file's own name (nothing to do and no line), else
 /// why not.
 pub(crate) fn checked(r: &Renaming) -> Result<Option<Text>, names::NameRefusal> {
-    let to = names::checked(r.stem.as_str(), r.ext.as_str())?;
+    let to = names::checked(r.stem.secret().as_str(), r.ext.as_str())?;
     Ok((to != r.from.as_str()).then(|| Text::of(&to)))
 }
 
@@ -184,8 +185,9 @@ pub(crate) fn follow(state: &mut State, listed: &[faraday_port::storage::StickIn
     }
 }
 
-/// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With no popup, a key is none of this feature's.
+/// A key while the Rename popup is up: the name's field takes it (its characters at the caret,
+/// the caret's moves, Delete and Backspace), Enter renames, Escape closes. With no popup, a key is
+/// none of this feature's.
 pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
     if state.sheet != Some(Sheet::Rename) {
         return Effects::none();
@@ -196,23 +198,9 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
     match key {
         Key::Enter => return go(state, cx),
         Key::Escape => close(state),
-        Key::Char(c) => r.stem.push(c),
-        Key::Backspace => {
-            r.stem.pop();
+        key => {
+            let _ = faraday_text_field::update(&mut r.stem, faraday_text_field::Msg::Key(key), cx);
         }
-        Key::Delete
-        | Key::Up
-        | Key::Down
-        | Key::Left
-        | Key::Right
-        | Key::Tab
-        | Key::BackTab
-        | Key::Home
-        | Key::End
-        | Key::PageUp
-        | Key::PageDown
-        | Key::SelectAll
-        | Key::Paste => {}
     }
     Effects::none()
 }

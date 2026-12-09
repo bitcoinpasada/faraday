@@ -24,13 +24,13 @@ pub struct State {
     #[lock(kept)]
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
-    pub(crate) keys: faraday_keys_area::State,
+    pub(crate) keys: Box<faraday_keys_area::State>,
     #[lock(kept)]
-    pub(crate) wallets: faraday_wallets_area::State,
+    pub(crate) wallets: Box<faraday_wallets_area::State>,
     #[lock(kept)]
-    pub(crate) signing: faraday_signing_area::State,
+    pub(crate) signing: Box<faraday_signing_area::State>,
     #[lock(kept)]
-    pub(crate) checks: faraday_checks_area::State,
+    pub(crate) checks: Box<faraday_checks_area::State>,
     #[lock(kept)]
     pub(crate) tools: faraday_tools_area::State,
     #[lock(kept)]
@@ -80,10 +80,10 @@ impl State {
             devices,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
-            keys: <faraday_keys_area::Keys as Feature>::start(carried, cx).0,
-            wallets,
-            signing,
-            checks: <faraday_checks_area::Checks as Feature>::start(carried, cx).0,
+            keys: Box::new(<faraday_keys_area::Keys as Feature>::start(carried, cx).0),
+            wallets: Box::new(wallets),
+            signing: Box::new(signing),
+            checks: Box::new(<faraday_checks_area::Checks as Feature>::start(carried, cx).0),
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
             secrets: faraday_secrets::State::new(),
@@ -116,6 +116,7 @@ impl State {
     pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
         match page {
             crate::Page::Wallets(p) => self.wallets.guide_part(p),
+            crate::Page::Keys(p) => self.keys.guide_part(p),
             _ => None,
         }
     }

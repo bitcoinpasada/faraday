@@ -63,7 +63,7 @@ pub(crate) struct Renaming {
     #[lock(public)]
     pub(crate) from: Text,
     #[lock(session)]
-    pub(crate) stem: Text,
+    pub(crate) stem: faraday_text_field::Plain,
     #[lock(public)]
     pub(crate) ext: Text,
     /// A name being typed is something a lock loses for as long as the popup is up.

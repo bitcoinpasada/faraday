@@ -1,6 +1,6 @@
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::{KeyId, Message, SampleAsk};
+use faraday_kernel::{KeyId, Message, Public, SampleAsk};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -76,6 +76,26 @@ pub enum Out {
     ByHand,
     /// Done on the loaded key's Made card: the flow is over, and New key's with it.
     Done,
+    /// Lock in loaded the key a set made here makes: its plain facts, for the wallet the flow
+    /// was begun for.
+    Locked(Locked),
+    /// Cancel put the worksheet away.
+    Cancelled,
+}
+
+/// The plain facts of a set made here once its key is loaded: no string.
+#[derive(Public, PartialEq, Eq)]
+pub struct Locked {
+    /// The key loaded.
+    pub key: KeyId,
+    /// The set's four-character identifier, lower case.
+    pub identifier: faraday_text::Text,
+    /// How many strings rebuild the key.
+    pub k: u8,
+    /// How many strings were made.
+    pub n: u8,
+    /// Characters per string, `ms1` included: 48 or 74.
+    pub length: usize,
 }
 
 /// What a press on this feature's page sends. A press that carries a rolled face or a typed

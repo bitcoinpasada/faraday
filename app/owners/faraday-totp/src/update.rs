@@ -30,7 +30,7 @@ impl Feature for Totp {
         match msg {
             Msg::Press(press) => pressed(state, press, cx),
             Msg::Key(key) => {
-                typed(state, key);
+                typed(state, key, cx);
                 Effects::none()
             }
             Msg::Show(each) => shown(state, each),
@@ -66,7 +66,11 @@ impl Feature for Totp {
                 }
             }
             // Each wall second: the time left, and the codes of a period that has turned.
-            Notice::Facts(FactsChanged::Time) => refresh(state, cx),
+            Notice::Facts(FactsChanged::Time) => {
+                if refresh(state, cx) {
+                    return Effects::none().shown();
+                }
+            }
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
@@ -81,7 +85,7 @@ impl Feature for Totp {
 fn leave(state: &mut State) {
     state.held.clear();
     state.place.up = false;
-    state.place.query.clear();
+    state.place.forget_query();
     state.place.typing = false;
     state.place.cleared = false;
     state.place.waiting = None;
@@ -93,7 +97,7 @@ fn shown(state: &mut State, each: Vec<(VaultId, Text)>) -> Effects<Msg, Out> {
     state.held.clear();
     state.place.each = each;
     state.place.up = !state.place.each.is_empty();
-    state.place.query.clear();
+    state.place.forget_query();
     state.place.typing = false;
     state.place.cleared = false;
     state.place.waiting = None;
@@ -148,10 +152,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         };
     }
-    pressed_on(state, press)
+    pressed_on(state, press, cx)
 }
 
-fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
+fn pressed_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
         Press::Row(i) => {
             let row = state
@@ -163,9 +167,18 @@ fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
             }
         }
         Press::Search => state.place.typing = true,
-        Press::SearchClear => state.place.query.clear(),
+        Press::SearchAt(p) => {
+            state.place.typing = true;
+            let _ = faraday_text_field::update(
+                &mut state.place.query,
+                faraday_text_field::Msg::Press(p),
+                cx,
+            );
+        }
+        Press::SearchKey(t) => typed(state, t.key, cx),
+        Press::SearchClear => state.place.forget_query(),
         Press::SearchAway => {
-            state.place.query.clear();
+            state.place.forget_query();
             state.place.typing = false;
         }
         Press::SetTime => return Effects::none().out(Out::SetTime),
@@ -177,27 +190,29 @@ fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
     Effects::none()
 }
 
-fn typed(state: &mut State, key: Key) {
+fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) {
     if !state.place.typing || !state.place.up {
         return;
     }
     match key {
-        Key::Char(c) if !c.is_control() => state.place.query.push(c),
-        Key::Backspace => {
-            let _ = state.place.query.pop();
-        }
         Key::Enter | Key::Escape => state.place.typing = false,
-        _ => {}
+        key => {
+            let _ = faraday_text_field::update(
+                &mut state.place.query,
+                faraday_text_field::Msg::Key(key),
+                cx,
+            );
+        }
     }
 }
 
 /// Costs one HMAC for each entry whose period has turned or that has no code yet. Keeps the
 /// rows' codes up to date: each period of each entry is worked out once, the seconds left
 /// follow the clock, and a row made for a clock that was not known is made again once it is.
-fn refresh(state: &mut State, cx: &Ctx<'_>) {
+fn refresh(state: &mut State, cx: &Ctx<'_>) -> bool {
     if !state.place.up || !state.place.cleared {
         state.held.clear();
-        return;
+        return false;
     }
     let now = cx.view.clock.checked();
     let store = cx.view.vaults.open();
@@ -230,6 +245,8 @@ fn refresh(state: &mut State, cx: &Ctx<'_>) {
         }
     }
     state.held.rows = rows;
+    // The seconds left are shown.
+    true
 }
 
 /// Whether the row's code is still the one to show at `now`; the seconds left are moved on.

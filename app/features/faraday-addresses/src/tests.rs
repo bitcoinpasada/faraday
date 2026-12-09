@@ -742,3 +742,53 @@ fn keys_on_the_result_change_nothing_and_escape_goes_back_or_leaves() {
     assert!(state.inner().list().is_some_and(|l| l.shown.is_none()));
     assert!(state.inner().step() == CheckStep::Result);
 }
+
+/// Invariant: A find in the standard account of a loaded key draws Sign a message with this address, and its press asks the signing area to sign at the key's full path for that very address; a find in a wallet whose key is not loaded, and a row of a file's list, draw no Sign and a press of it sends nothing; nor does a find of a key held for its backup.
+/// Regression: Check an address had no way to Sign a message, or offered it for an address no loaded key can sign, or sent a path other than the one the address was found at.
+/// Owner: app
+#[test]
+fn a_find_of_a_loaded_keys_address_offers_sign_at_its_path() {
+    let view = abandon();
+    let mut state = new(&view);
+    let _ = pasted(&mut state, &view, ABANDON_FIRST);
+    let (presses, _) = drawn(&view, &state);
+    assert!(presses.contains(&Press::Way(crate::Way::Sign)));
+    let fx = press(&mut state, &view, Press::Way(crate::Way::Sign));
+    match fx.outs.as_slice() {
+        [crate::Out::SignMessage(session::MessageAt::Key { path, address, .. })] => {
+            assert_eq!(path.to_string(), "84'/0'/0'/0/0");
+            assert_eq!(address.as_str(), ABANDON_FIRST);
+        }
+        _ => panic!("Sign asks to sign at the key's path"),
+    }
+
+    // The Spending wallet's key is not loaded here: its address signs nothing.
+    let watched = self::view();
+    let mut state = new(&watched);
+    let _ = pasted(&mut state, &watched, &address(&watched, true, 3));
+    let (presses, _) = drawn(&watched, &state);
+    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
+    let none = press(&mut state, &watched, Press::Way(crate::Way::Sign));
+    assert!(none.outs.is_empty() && none.changes.is_empty());
+
+    // A key held for its backup signs nothing yet.
+    let held = abandon().with_held_key();
+    let mut state = new(&held);
+    let _ = pasted(&mut state, &held, ABANDON_FIRST);
+    let (presses, _) = drawn(&held, &state);
+    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
+
+    // A row of a file's list (two addresses: one alone is checked as typed) offers no Sign, as
+    // it offers no way over.
+    let (view, a, _) = with_files(abandon());
+    let mut state = new(&view);
+    taking(
+        &mut state,
+        &view,
+        a,
+        format!("{ABANDON_FIRST}\n1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\n").into_bytes(),
+    );
+    let _ = press(&mut state, &view, Press::Row(0));
+    let (presses, _) = drawn(&view, &state);
+    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
+}

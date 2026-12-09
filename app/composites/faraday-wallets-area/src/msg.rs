@@ -70,6 +70,12 @@ pub enum Msg {
     /// Add a key, opened for Restore's open slot, has its seed: Restore takes it and its page
     /// opens again.
     SlotTook(faraday_restore::Fingerprint),
+    /// Make codex32 shares, opened for Make a new wallet's single key, loaded the key: Make a
+    /// new wallet takes it into the slot.
+    Codex32Made(faraday_create::SharesMade),
+    /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
+    /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
+    SlotTyped(faraday_restore::Fingerprint),
 }
 
 impl Msg {
@@ -120,6 +126,25 @@ impl Msg {
         Msg::Addresses(faraday_addresses::Msg::Press(
             faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Key(place)),
         ))
+    }
+
+    /// The key a codex32 set made for Make a new wallet's single key makes, loaded: the key and
+    /// the set's plain facts.
+    #[must_use]
+    pub fn codex32_made(
+        key: faraday_kernel::KeyId,
+        identifier: faraday_text::Text,
+        k: u8,
+        n: u8,
+        length: usize,
+    ) -> Msg {
+        Msg::Codex32Made(faraday_create::SharesMade {
+            key,
+            identifier,
+            k,
+            n,
+            length,
+        })
     }
 
     /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
@@ -194,12 +219,18 @@ pub enum Out {
     Reveal(Gate),
     /// Load a published sample.
     Sample(SampleAsk),
-    /// A tool another area holds (Sign a message on a found address): the parent opens it.
+    /// A tool another area holds: the parent opens it.
     Go(Tool),
+    /// Sign a message at the address Check an address found: the parent opens Sign a message,
+    /// which the signing area holds, begun there.
+    SignMessage(faraday_kernel::session::MessageAt),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
+    /// opens the worksheet, which the keys area holds, for the slot.
+    Codex32,
     /// A secret for the Secret out sheet: a silent payments wallet's scan key or `sp()` descriptor.
     Secret(Box<faraday_kernel::SecretOut>),
     /// Lock now, with no Lock sheet: the backup flow's **Lock and write**, whose card is the

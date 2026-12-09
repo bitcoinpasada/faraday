@@ -48,11 +48,21 @@ impl<R: Root> Runtime<R> {
                     secret: false,
                     pixels: t.pixels.expose().as_slice(),
                 }))
+                .chain(self.frame.drawn_kept().map(|pixels| {
+                    let page = out.map_or(NO_PAGE, |out| out.page);
+                    KeptImage {
+                        id: ComponentId(page, page),
+                        taken_at: self.clock.now_ms,
+                        secret: false,
+                        pixels,
+                    }
+                }))
                 .collect(),
             page: out.map_or(NO_PAGE, |out| out.page),
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),
             marks: &self.marks,
             turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
+            canvas: self.frame.canvas_seen(),
         }
     }
 
@@ -78,6 +88,26 @@ impl<R: Root> Runtime<R> {
     pub fn record_ink(&mut self, on: bool) {
         self.frame.ink = on;
     }
+
+    /// The frames after this run their passes over the pixels (a kept frame shown, a pane's
+    /// glide) in at most `n` bands of rows across threads; 1 runs them on the root's thread
+    /// alone. A check's, to compare the two.
+    pub fn paint_in_bands(&mut self, n: usize) {
+        self.frame.bands = n.max(1);
+    }
+
+    /// The frames after this are recorded as a call list and painted in the bands
+    /// `paint_in_bands` allows (on), or painted as they are drawn (off), whatever the machine:
+    /// what the device app does on the Pi. A check's, to compare the two.
+    pub fn record_in_bands(&mut self, on: bool) {
+        self.frame.records = on;
+    }
+
+    /// Every step of a fade after this is drawn (on), rather than shown over the frame as last
+    /// drawn with nothing drawn (off, as the app runs). A check's, to compare the two.
+    pub fn draw_each_step(&mut self, on: bool) {
+        self.frame.draw_each_step = on;
+    }
 }
 
 /// What the runtime saw of a frame.
@@ -96,6 +126,32 @@ pub struct Seen<'a> {
     /// The last frame is part way through a step's fade or a change of page or of sheets: what
     /// it shows is not yet the screen the state draws.
     pub turning: bool,
+    /// The canvas the runtime keeps from frame to frame.
+    pub canvas: CanvasSeen,
+}
+
+/// What the canvas kept from frame to frame shows a check: that a frame drawn again starts with
+/// the glyphs the one before filled, and that a lock leaves none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CanvasSeen {
+    /// The canvases made since the runtime started: one, and one more at each change of the
+    /// display's size or scale and at the first frame after a lock.
+    pub made: u64,
+    /// The glyph bitmaps the last frame found cached when it began.
+    pub glyphs_found: usize,
+    /// The glyph bitmaps cached now; none after a lock.
+    pub glyphs: usize,
+    /// The most bands of rows a pass over the last frame's pixels ran in, across threads; 1
+    /// where it ran on the root's thread alone, or there was none.
+    pub bands: usize,
+    /// The frames the root drew since the runtime started.
+    pub drawn: u64,
+    /// The steps of a fade shown since the runtime started without a frame drawn: the kept
+    /// frame shown over the frame as it was last drawn.
+    pub steps_kept: u64,
+    /// The regions' rows the frames took since the runtime started into room of their own, not
+    /// the room the rows kept before were given back as: none on a frame at rest.
+    pub rows_room: u64,
 }
 
 /// What the runtime marked as it worked.

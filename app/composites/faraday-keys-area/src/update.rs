@@ -57,6 +57,13 @@ impl Feature for Keys {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
+            // The bar's way back is New key's flow's: over the codex32 worksheet it goes a card
+            // back, and from the worksheet's first card it leaves New key's page.
+            Msg::KeyGen(faraday_kernel::FlowMsg::Back)
+                if built::CODEX_SHARES && state.codex_shares.card_before().is_some() =>
+            {
+                Self::update(state, Msg::sheet_back(), cx)
+            }
             Msg::KeyGen(m) => when(built::KEYGEN, || {
                 route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
             }),
@@ -65,8 +72,9 @@ impl Feature for Keys {
                     .lift(Msg::Randomness, randomness_out)
             }),
             Msg::CodexShares(m) => when(built::CODEX_SHARES, || {
-                route::<CodexShares>(&mut state.codex_shares, m, cx)
-                    .lift(Msg::CodexShares, codex_shares_out)
+                // Begun for a wallet, what the worksheet ends with goes back to the wallet.
+                let out = codex_outs(state);
+                route::<CodexShares>(&mut state.codex_shares, m, cx).lift(Msg::CodexShares, out)
             }),
             Msg::AddKey(m) => when(built::ADD_KEY, || {
                 // Begun for Restore's slot, the key added goes back to the slot.
@@ -97,6 +105,20 @@ impl Feature for Keys {
                     cx,
                 )
                 .lift(Msg::CodexShares, codex_shares_out)
+            }),
+            Msg::Codex32ForWallet => when(built::CODEX_SHARES, || {
+                let begin = faraday_codex_shares::Begin {
+                    shares_only: true,
+                    for_wallet: true,
+                    ..codex_begin(cx)
+                };
+                route::<CodexShares>(
+                    &mut state.codex_shares,
+                    faraday_codex_shares::Msg::Begin(begin),
+                    cx,
+                )
+                .lift(Msg::CodexShares, codex_shares_out)
+                .out(Out::Open(Page::KeyGen))
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
@@ -152,6 +174,8 @@ impl Feature for Keys {
             },
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
             Msg::Left => Self::notice(state, &Notice::Left, cx),
+            Msg::PageLeft(Page::Entry) => Self::notice(state, &Notice::Left, cx),
+            Msg::PageLeft(_) => left_but_entry(state, cx),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
                 // What an earlier visit held is dropped, then the key is chosen as a press on
                 // its row would choose it.
@@ -206,6 +230,25 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::Codex32ByHand => when(built::ADD_KEY, || {
+                // The worksheet that handed over is closed: what it held is dropped.
+                if built::CODEX_SHARES {
+                    let _ = <CodexShares as Feature>::notice(
+                        &mut state.codex_shares,
+                        &Notice::Left,
+                        cx,
+                    );
+                }
+                let begun = faraday_add_key::Begin {
+                    back: faraday_add_key::Back::Create,
+                    ..faraday_add_key::Begin::add_a_key()
+                };
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                // The form chosen keeps the begin (`Msg::Form` would drop it).
+                let codex32 = faraday_add_key::Msg::FormKept(faraday_forms::Form::Codex32.code());
+                let _ = route::<AddKey>(&mut state.add_key, codex32, cx);
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -242,38 +285,7 @@ impl Feature for Keys {
         if matches!(notice, Notice::Left) {
             state.asked.left();
         }
-        when(built::KEYGEN, || {
-            <KeyGen as Feature>::notice(&mut state.keygen, notice, cx).lift(Msg::KeyGen, keygen_out)
-        })
-        .and(when(built::RANDOMNESS, || {
-            <Randomness as Feature>::notice(&mut state.randomness, notice, cx)
-                .lift(Msg::Randomness, randomness_out)
-        }))
-        .and(when(built::CODEX_SHARES, || {
-            <CodexShares as Feature>::notice(&mut state.codex_shares, notice, cx)
-                .lift(Msg::CodexShares, codex_shares_out)
-        }))
-        .and(when(built::ADD_KEY, || {
-            <AddKey as Feature>::notice(&mut state.add_key, notice, cx)
-                .lift(Msg::AddKey, add_key_out)
-        }))
-        .and(when(built::KRUX, || {
-            <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
-        }))
-        .and(when(built::BIP85, || {
-            <Bip85 as Feature>::notice(&mut state.bip85, notice, cx).lift(Msg::Bip85, bip85_out)
-        }))
-        .and(when(built::CONVERT, || {
-            <Convert as Feature>::notice(&mut state.convert, notice, cx)
-                .lift(Msg::Convert, convert_out)
-        }))
-        .and(when(built::VANITY, || {
-            <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
-        }))
-        .and(when(built::SECURE_BOOT, || {
-            <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
-                .lift(Msg::SecureBoot, secure_boot_out)
-        }))
+        tell(state, notice, cx, true)
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them.
@@ -356,7 +368,10 @@ impl Feature for Keys {
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
             | Msg::OpenCodex32
+            | Msg::Codex32ForWallet
+            | Msg::Codex32ByHand
             | Msg::Dropped
+            | Msg::PageLeft(_)
             | Msg::Left => None,
         }
     }
@@ -504,6 +519,8 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
         // A key already held: Add a key opens on its form.
         K::AddKey(code) => Route::To(Msg::OpenAddKey(code)),
         K::Codex32 => Route::To(Msg::OpenCodex32),
+        // The strip's info button: the guide is the device's.
+        K::Guide(key) => Route::Up(Out::Guide(key)),
     }
 }
 
@@ -554,6 +571,32 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
         }
         // Done on the loaded key ends New key's flow too.
         faraday_codex_shares::Out::Done => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        // quiet: Cancel leaves New key on its Start card, and the key Lock in loaded is New
+        // key's own, already in the session: neither asks anything of the composite here.
+        faraday_codex_shares::Out::Cancelled | faraday_codex_shares::Out::Locked(_) => Route::Drop,
+    }
+}
+
+/// Where what the worksheet asks goes: back to Make a new wallet where it was begun for it.
+fn codex_outs(state: &State) -> fn(faraday_codex_shares::Out) -> Route<Msg, Out> {
+    if state.codex_shares.make().for_wallet() {
+        wallet_codex_out
+    } else {
+        codex_shares_out
+    }
+}
+
+/// What the worksheet begun for Make a new wallet asks: the key loaded goes to the wallet's
+/// slot, and Cancel leaves New key's page for the wallet's, as Done does.
+fn wallet_codex_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_codex_shares::Out::Locked(made) => Route::Up(Out::Codex32Made(made)),
+        // Shares made by hand are typed on Add a key's codex32 form, begun for the slot.
+        faraday_codex_shares::Out::ByHand => Route::To(Msg::Codex32ByHand),
+        faraday_codex_shares::Out::Cancelled => {
+            Route::Up(Out::Leave(faraday_kernel::Ending::Cancelled))
+        }
+        other => codex_shares_out(other),
     }
 }
 
@@ -569,10 +612,13 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Where what Add a key asks goes: back to Restore's slot where it was begun for one.
+/// Where what Add a key asks goes: back to Restore's or Make a new wallet's slot where it was
+/// begun for one.
 fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
     if state.add_key.for_restore() {
         slot_key_out
+    } else if state.add_key.for_create() {
+        create_key_out
     } else {
         add_key_out
     }
@@ -585,6 +631,56 @@ pub(crate) fn slot_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         faraday_add_key::Out::Added(added) => Route::Up(Out::Took(added)),
         other => add_key_out(other),
     }
+}
+
+/// What Add a key, begun for Make a new wallet's single key, asks of the composite: its scan and
+/// reveal as for itself, and the key added goes back to the slot.
+fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::Up(Out::SlotTyped(added)),
+        other => add_key_out(other),
+    }
+}
+
+/// A page of the area other than Entry was left: every built child but Add a key hears it, as
+/// `notice` tells them (03 A13). Add a key heard its own page left when it was.
+fn left_but_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.asked.left();
+    tell(state, &Notice::Left, cx, false)
+}
+
+/// The notice to each child that is built, in order (03 A21); to Add a key only where `add_key`.
+fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> Effects<Msg, Out> {
+    when(built::KEYGEN, || {
+        <KeyGen as Feature>::notice(&mut state.keygen, notice, cx).lift(Msg::KeyGen, keygen_out)
+    })
+    .and(when(built::RANDOMNESS, || {
+        <Randomness as Feature>::notice(&mut state.randomness, notice, cx)
+            .lift(Msg::Randomness, randomness_out)
+    }))
+    .and(when(built::CODEX_SHARES, || {
+        <CodexShares as Feature>::notice(&mut state.codex_shares, notice, cx)
+            .lift(Msg::CodexShares, codex_shares_out)
+    }))
+    .and(when(built::ADD_KEY && add_key, || {
+        <AddKey as Feature>::notice(&mut state.add_key, notice, cx).lift(Msg::AddKey, add_key_out)
+    }))
+    .and(when(built::KRUX, || {
+        <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
+    }))
+    .and(when(built::BIP85, || {
+        <Bip85 as Feature>::notice(&mut state.bip85, notice, cx).lift(Msg::Bip85, bip85_out)
+    }))
+    .and(when(built::CONVERT, || {
+        <Convert as Feature>::notice(&mut state.convert, notice, cx).lift(Msg::Convert, convert_out)
+    }))
+    .and(when(built::VANITY, || {
+        <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
+    }))
+    .and(when(built::SECURE_BOOT, || {
+        <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
+            .lift(Msg::SecureBoot, secure_boot_out)
+    }))
 }
 
 /// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.

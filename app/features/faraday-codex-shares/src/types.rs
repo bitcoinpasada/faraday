@@ -328,6 +328,9 @@ pub struct Begin {
     /// The flow runs in Practice: the person's own rolled strings never leave the entry
     /// screen (`docs/CODEX32.md` §12).
     pub practice: bool,
+    /// Begun for Make a new wallet's single key: the key loaded goes back to its slot
+    /// (`Out::Locked`), and Cancel leaves the page for the wallet's.
+    pub for_wallet: bool,
 }
 
 /// A symbol's character, lowercase, from a masked scan of the whole alphabet.

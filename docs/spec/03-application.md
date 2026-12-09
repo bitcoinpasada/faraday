@@ -209,8 +209,9 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 - **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
   sends `Notice::Left` to the area whose page was left, which tells each of its features
   (the device composite's `Msg::page_left` is the one rule for every area's page; only the
-  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing), and the
-  feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
+  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing; the keys
+  area is told which page, and tells Add a key only when its own page, Entry, was left, since
+  Entry opened from another keys page was begun for it), and the feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
   its answers (it is resumed later) but empties its passphrase fields and hides. Held by
   `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
   that leaves) and by an update test of each feature with a typed secret.
@@ -317,6 +318,9 @@ pub enum Fx<M, O> {
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
     DropNotes(Fingerprint),
+    /// What this state shows changed at a wall second and nothing else says so: the frame
+    /// is drawn (section 05, §2.5).
+    Shown,
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -338,6 +342,7 @@ impl<M: Message, O: Message> Effects<M, O> {
     /// waiting; every other note keeps its turn.
     pub fn drop_notes(self, key: Fingerprint) -> Self;
     pub fn view(self, v: ViewOrder) -> Self;
+    pub fn shown(self) -> Self;
     /// A composite takes a child's effects into its own (§6).
     pub fn lift<N: Message, P: Message>(self, msg: fn(M) -> N, out: fn(O) -> Route<N, P>) -> Effects<N, P>;
     /// The runtime's only: the list, in the order it was made (section 05, §3).
@@ -678,7 +683,7 @@ composite is the one place the hand-over is written, and its test is one routing
   band, stripe and outlined tags, the stick box, the vault box under its solid band), the places
   in as many columns as a wide window holds with a place's boxes side by side, **+ stick** and
   **+ place** dashed, a chip's glyph (fingerprint, passphrase, lock) and its warning, link
-  (a vault kept at more than one place) and lock (a chip placed in a vault) marks, the plan's three checks and warnings under the board, and in the narrow
+  (a vault kept at more than one place) and lock (a chip placed in a vault) marks, the plan's three checks and warnings under the board, on a wide window the list at the right of the places in the pane the step-flow template gives a full-width step (`pane_beside_work`, `Ui::set_pane_beside`), and in the narrow
   column the list behind **Add**. Its rules and
   refusals are `main`'s: the zones' `takes`, the last form of a chip staying on, the places' limit of
   one a key, the empty sticks, the vault (its x, its Take off, its keeps-a-copy-of-the-plan checkbox)
@@ -729,6 +734,48 @@ composite is the one place the hand-over is written, and its test is one routing
   as **Drawn copy: Not scanned**; Practice's sample for the scanner; the Backups record of the code (its
   two file names and status) and reading it back after the lock, so a code made here is kept only until
   the lock.
+- **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
+  by hand and a passphrase on paper show the words with their numbers (or the passphrase) through
+  the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
+  the kit's mask while shut) behind **Show the seed**, only once the ask `Out::Reveal(gate)` its
+  press minted is answered (`Own::Revealed(reveal::Answer)`, which the wallets area makes from the
+  device check's answer beside the codex32 item's `Own::Cleared`), copied once out of
+  `faraday-keys` through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a
+  wiping text and dropped at Hide, at Check my copy, at a scan, when the item closes (left, another
+  opened, or closed by a rebuild a key's arrival made), at the idle warning's hide and at a lock;
+  the item's Continue reads **Check my copy** until it is done and opens the typed check of the
+  copy-check part (`faraday-copy-check`): the words on the word grid, compared by
+  `Keys::words_match` once the last is taken (a space or Enter), a copy that differs naming the
+  first word that differs and keeping the words before it, a passphrase in the pass field compared
+  whole at **Compare** or Enter (`Keys::passphrase_matches`) and wiped either way; only a match marks
+  the item done, and Clear wipes what is typed. Where the plan copies the seed as a SeedQR in
+  English words, the item draws its SeedQR block (`seedqr_blocks`): **Standard SeedQR** or
+  **Compact SeedQR**, and, behind its own **Show the SeedQR** through the reveal part's QR grid
+  (`faraday_present::reveal::qr_block`), made at that ask's answer through `Keys::seedqr_matrix`
+  (`Reveal::SeedQr`) and kept in its guard, the ruled grid to copy by hand, its fixed squares in
+  grey, gone as the words go; another word list reads that SeedQR is for English words only. The
+  checks are `CopyForms::checks`: with a camera listed, a SeedQR copy is checked by **Scan my
+  copy** (a scan for a copy, `ScanFor::CheckCopy`, which gives the code up as read: a Standard
+  SeedQR's digits as text, a Compact SeedQR's entropy as its bytes, the wallets area's
+  `ScannedCode` for Back up; every kind read goes to the comparison, and nothing is loaded, filed
+  or offered: no read card and no way over, what is no SeedQR named "Not a SeedQR" on the item
+  with Scan my copy still offered; read by the copy-check part's `copy_indices` and
+  compared in the key store by `Keys::words_match`, naming the first word that differs and
+  counting the scans without a match), else by its typed words; the item is done once every check
+  the current plan's forms ask has matched, worked out again at every rebuild, so a SeedQR a
+  changed plan adds is still to check. **Keep the words only**, on a SeedQR copy's
+  item, turns the seed's SeedQR copies into words (`faraday_plan::keep_words`), the plan saved
+  again. A match where the plan keeps that form at more than one place asks **Which copy was
+  this?**, a button a place, the answer kept with the backup's marks. The Templates item reads a
+  fact "Print {n} from Faraday Starter: Blank templates" a kind (the words by word count and copy,
+  codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
+  place holds, as the map names it.
+- **Open:** **Keep the words only** joining the foot after three scans without a match (the flow
+  template's foot carries only Continue) and the drawn-in-part line on the map; the copy matched
+  dated by **Which copy was this?** (the backups list's dating); the bodies of Show the descriptor
+  (missing component: the wallet's code, `QrWallet`, as a block a feature draws; the wallet's code
+  sheet is the wallets area's), the vault item's **Save into**, the sheets and the public files
+  (their writers are not wired to the checklist).
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
   `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
   read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a
@@ -753,7 +800,10 @@ composite is the one place the hand-over is written, and its test is one routing
   order. Make the checklist asks the owner to save the plan, and what changes the plan after that
   (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
   the owner as a notes change.
-- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
+- **Open:** Scan my copy reads no code on the device or in Faraday Demo yet: the products drop the
+  scan's camera hold and the camera's stream (`Device::fact`, `Out::Camera`), so the path from the
+  scan's read onward is built and no camera feeds it; the Backups record's seals line is not
+  written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
@@ -895,7 +945,8 @@ pub mod session {
     /// `WaitingItem`, and `waiting()` returns `&[WaitingItem]`.
     pub enum WaitingItem { Psbt(WalletId), Held(KeyId) }   // a PSBT to sign; a key held for its backup
     pub enum Changed { KeyCame(KeyId), KeyGone(KeyId), WalletCame(WalletId), WalletGone(WalletId),
-                       FileCame(FileId), FileGone(FileId), HeldReleased(KeyId), Network(Network) }
+                       FileCame(FileId), FileGone(FileId), Held(KeyId), HeldReleased(KeyId),
+                       Network(Network) }
 }
 pub mod vaults {
     pub trait Read {

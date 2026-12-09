@@ -14,6 +14,7 @@
 
 mod edit;
 mod lines;
+mod plain;
 mod read;
 mod rules;
 mod state;
@@ -25,6 +26,7 @@ mod window;
 
 pub use edit::Edit;
 pub use lines::Line;
+pub use plain::Plain;
 pub use read::Read;
 pub use rules::{Chars, Refused, Rules, typed};
 pub use state::{Last, State};

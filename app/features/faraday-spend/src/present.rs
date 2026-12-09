@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    AddressModel, ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered,
-    Role, RowModel, Shown, Style, TableColumn, TableModel, TableRow,
+    AddressModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, Role,
+    RowModel, Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
@@ -15,7 +15,7 @@ use faraday_strings::Strings;
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
 use crate::work::Work;
-use crate::{Answer, Own, Press, Refusal, Said, Spend, Step, TxidSays};
+use crate::{Answer, NonceIs, NotAged, Own, Press, Refusal, Said, Spend, Step, TxidSays};
 
 type P = FlowPress<Step, Press>;
 
@@ -45,6 +45,12 @@ impl Worded for Refusal {
                 show.strings().primary_finish_step,
                 &[Text::num(*place as u64).as_str()],
             )),
+            Refusal::NotAged(why) => Line::Fixed(not_aged_words(show.strings(), *why)),
+            Refusal::NoWay => Line::Fixed(show.strings().step_path_choose),
+            Refusal::NoKeyOfWay(n) => Line::Filled(Text::fill(
+                show.strings().step_path_no_key_here,
+                &[Text::num(*n as u64).as_str()],
+            )),
         }
     }
 }
@@ -72,6 +78,25 @@ impl Worded for Said {
             Said::NotOpened(why) => Line::Fixed(why.words(show.strings())),
             Said::NoSuchFile => Line::Fixed(show.strings().decode_file_gone),
         }
+    }
+}
+
+/// Why a way is refused, as the Path step says it.
+fn not_aged_words(s: &'static Strings, why: NotAged) -> &'static str {
+    match why {
+        NotAged::Sequence => s.step_this_transaction,
+        NotAged::Locktime => s.step_this_transaction_locktime,
+    }
+}
+
+/// A step's title; a MuSig2 spend's rounds by their own names (WALLETS §4: Round 1: nonces,
+/// Round 2: sign, Collect partial signatures).
+fn title_of(s: &'static Strings, step: Step, musig: bool) -> &'static str {
+    match step {
+        Step::Nonces if musig => s.app_round_nonces,
+        Step::Sign if musig => s.app_round_sign,
+        Step::Collect if musig => s.app_collect_partials,
+        _ => name(s, step),
     }
 }
 
@@ -134,8 +159,18 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
                 Text::num(w.needed as u64).as_str(),
             ],
         ),
-        Step::Path => Text::of(s.step_summary_not_reached),
-        Step::Nonces => Text::of(s.step_summary_not_reached),
+        Step::Path => match w.way {
+            Some(k) => Text::fill(s.step_path, &[Text::num(k as u64 + 1).as_str()]),
+            None => Text::of(s.step_summary_not_reached),
+        },
+        Step::Nonces => Text::fill(
+            s.step_summary_of_nonces,
+            &[
+                Text::num(w.nonce_rows.iter().filter(|r| r.is == NonceIs::In).count() as u64)
+                    .as_str(),
+                Text::num(w.nonce_rows.len() as u64).as_str(),
+            ],
+        ),
         Step::Finish => Text::of(if w.spend.finished.is_some() {
             s.step_summary_signed
         } else {
@@ -250,6 +285,8 @@ impl Spend {
                     (s.step_signed_here, Role::Ok)
                 } else if held && w.to_sign.contains(fp) {
                     (s.step_signs_here, Role::Ok)
+                } else if held && w.in_file.contains(fp) {
+                    (s.step_in_file_unconfirmed, Role::OnSurfaceVariant)
                 } else if held {
                     ("", Role::OnSurfaceVariant)
                 } else {
@@ -357,6 +394,128 @@ impl Spend {
             ),
         ];
         if !w.complete {
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.step_scan_a_copy),
+                Style::Tonal,
+                Press::ScanCopy,
+            )]));
+        }
+        blocks
+    }
+
+    /// The Path card (WALLETS §4): a row per way of the wallet, with its keys, its waits and
+    /// whether the transaction's inputs have aged enough for it, pressed to choose it; a way not
+    /// aged enough is drawn refused, and its press says why.
+    fn path_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let rows = w
+            .ways
+            .iter()
+            .enumerate()
+            .map(|(k, way)| {
+                let keys: Vec<Text> = way
+                    .keys
+                    .iter()
+                    .map(|key| {
+                        let fp = key.fingerprint.map(|f| fp_text(f.0)).unwrap_or_default();
+                        Text::fill(
+                            s.step_key,
+                            &[Text::num(key.slot as u64).as_str(), fp.as_str()],
+                        )
+                    })
+                    .collect();
+                let waits: Vec<Text> = if way.locks.is_empty() {
+                    vec![Text::of(s.step_no_wait)]
+                } else {
+                    way.locks
+                        .iter()
+                        .map(|l| {
+                            Text::fill(s.step_waits, &[crate::warnings::wait_text(*l, s).as_str()])
+                        })
+                        .collect()
+                };
+                let supporting = Text::joined(
+                    &[Text::joined(&keys, ", "), Text::joined(&waits, ", ")],
+                    " · ",
+                );
+                let trailing = match (way.aged(), way.locks.is_empty()) {
+                    (false, _) => Some((Shown::plain(s.step_path_not_aged), Role::Warning.paint())),
+                    (true, false) => Some((Shown::plain(s.step_path_aged), Role::Ok.paint())),
+                    (true, true) => None,
+                };
+                RowModel {
+                    headline: Shown::made(Text::fill(
+                        s.step_path,
+                        &[Text::num(k as u64 + 1).as_str()],
+                    )),
+                    supporting: Shown::made(supporting),
+                    trailing,
+                    offered: self.offered(view, Press::Way(u8::try_from(k).unwrap_or(u8::MAX))),
+                    chosen: w.way == Some(k),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        vec![Block::Rows(rows)]
+    }
+
+    /// The Nonces card, MuSig2's first round (WALLETS §4.2): a row per participant with whether
+    /// its nonce is in, this device's marked; where this device's nonce was made before a lock,
+    /// that the round starts again; the press that shares this device's nonce while it is
+    /// wanted; the file the cosigners take it from; and while others' nonces are missing the
+    /// ways they come in (the step's pick of held files and Scan a copy), as Collect's.
+    fn nonce_blocks<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+    ) -> Vec<Block<'s, P>> {
+        let rows = w
+            .nonce_rows
+            .iter()
+            .map(|r| {
+                let (tag, role) = match r.is {
+                    NonceIs::In => (s.step_nonce_here, Role::Ok),
+                    NonceIs::Waiting => (s.step_waiting, Role::OnSurfaceVariant),
+                    NonceIs::Stale => (s.step_nonce_stale, Role::Warning),
+                };
+                RowModel {
+                    headline: Shown::made(fp_text(r.fingerprint.0)),
+                    supporting: Shown::plain(if r.here { s.step_this_device } else { "" }),
+                    trailing: Some((Shown::plain(tag), role.paint())),
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        let mut blocks = vec![Block::Rows(rows)];
+        let share = w.share();
+        if share == Some(crate::work::Share::Again) {
+            blocks.push(Block::Caution(CautionModel {
+                text: Shown::plain(s.step_nonce_round_again),
+                size: CautionSize::Body,
+            }));
+        }
+        if let Some(share) = share {
+            let label = match share {
+                crate::work::Share::First => s.step_go_first_share,
+                crate::work::Share::Next => s.step_share_nonce,
+                crate::work::Share::Again => s.step_share_new_nonce,
+            };
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(label),
+                Style::Filled,
+                Press::SignHere,
+            )]));
+        }
+        if let Some(part) = &w.out_names.part {
+            blocks.push(Self::fact(s.step_nonces_file, part.clone()));
+        }
+        if w.nonces_wanted() {
             blocks.push(Block::Buttons(vec![self.button(
                 view,
                 Shown::plain(s.step_scan_a_copy),
@@ -650,15 +809,16 @@ impl Spend {
                 pick(1, s.register_reading_in_order),
             ]));
         }
-        blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            label: Some(Shown::plain(s.register_name)),
-            text: Shown::made(Text::of(&ask.name)),
-            focused: ask.typing,
-            error: ask.refused.as_ref().map(|why| Shown::made(why.words(s))),
-            offered: self.offered(view, Press::RegisterField),
-            edit: None,
-        }));
+        let mut name = faraday_present::text_field_model(
+            &ask.name.read(0),
+            Some(Shown::plain(s.register_name)),
+            ask.typing,
+            self.offered(view, Press::RegisterField),
+            |p| FlowPress::Own(Press::RegisterName(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::RegisterKey(t))),
+        );
+        name.error = ask.refused.as_ref().map(|why| Shown::made(why.words(s)));
+        blocks.push(Block::Field(name));
         if let Some(rows) = &ask.rows {
             let list = rows
                 .keys
@@ -709,7 +869,13 @@ impl ShowFlow for Spend {
         show: &Show<'s>,
     ) -> Option<PickDecl<'s, Press>> {
         let w = &self.open.as_ref()?.work;
-        if at != Step::Collect || w.complete {
+        // Round 1 takes the others' nonces the way Collect takes signatures.
+        let collecting = match at {
+            Step::Collect => !w.complete,
+            Step::Nonces => w.nonces_wanted(),
+            _ => false,
+        };
+        if !collecting {
             return None;
         }
         // The step's title asks the question.
@@ -755,7 +921,11 @@ impl ShowFlow for Spend {
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
-        Line::Fixed(name(show.strings(), step))
+        let musig = self
+            .open
+            .as_ref()
+            .is_some_and(|o| o.work.steps.contains(&Step::Nonces));
+        Line::Fixed(title_of(show.strings(), step, musig))
     }
 
     /// The signing's sequence line: which of the four steps (pull the stick, load the key,
@@ -1102,9 +1272,8 @@ impl ShowFlow for Spend {
             Step::Sign => blocks.extend(self.sign_blocks(s, view, w)),
             Step::Collect => blocks.extend(self.collect_blocks(s, view, w)),
             Step::Finish => blocks.extend(self.finish_blocks(s, view, w)),
-            Step::Path | Step::Nonces => {
-                blocks.push(Self::fact(name(s, self.at()), summary(s, w, self.at())));
-            }
+            Step::Path => blocks.extend(self.path_blocks(s, view, w)),
+            Step::Nonces => blocks.extend(self.nonce_blocks(s, view, w)),
         }
         Content(blocks)
     }

@@ -69,10 +69,22 @@ pub enum Effect {
 ```
 
 The root takes events from `poll`, hands each to the runtime, hands every effect the runtime
-returns to `carry`, and paints the runtime's frame (§5) through its display adapter. The paint
+returns to `carry`, and paints the runtime's frame (§5) through its display adapter, when the
+runtime made one: input that only moves a region is drawn at the next tick (section 05, §2.5),
+which the display adapter sends at the screen's next refresh after input. The paint
 and the end status are the display adapter's own methods, not `Adapters`': the device's
 `Stick::present(&Frame)` and `Stick::ended() -> Option<u8>` (section 06, §2.1), a window's
-`Window::paint(&Frame)` (section 09, §6). The runtime is the only caller of `carry` with an
+`Window::paint(&Frame, render)`, with what the runtime's handling and drawing took, timed by the
+root (section 09, §6).
+
+The display adapter owns the loop's wait, and the root sleeps on nothing else: a pass that found
+no event, no effect and no frame waits until input comes, a worker or an adapter thread wakes it,
+or the next tick is due (§3.3), a frame away while the last frame said `Pace::Moving`. A window
+waits in its own pump (`Window::wait`), and its waker (`Window::waker`) is the one the root gives
+the runtime and its other adapters, so a press, a redraw, a finished job and a tick all end the
+one wait. The device's root waits on its gate, and the stick adapter's pacer thread wakes it at
+each tick's deadline, set on the frame grid while something moves (`docs/MOTION.md` §3.2). No
+root sleeps a fixed time. The runtime is the only caller of `carry` with an
 `Ask`: it mints the `AskId` (§2.2).
 
 ## 2. Asks, answers and the worker job
@@ -749,8 +761,9 @@ pub struct Frame<'a> {
     /// Premultiplied RGBA8888, row-major, width x height x 4 bytes; the
     /// adapter converts to its panel's format.
     pub rgba: &'a [u8],
-    /// Rectangles that may have changed since the last frame. Empty is
-    /// unknown, not unchanged: the adapter takes the frame whole.
+    /// Rectangles that may have changed since the last frame the root
+    /// took. Empty is unknown, not unchanged: the adapter takes the
+    /// frame whole.
     pub changed: &'a [Rect],
     /// A band moved by dy since the last frame (a scroll).
     pub moved: Option<Moved>,

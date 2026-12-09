@@ -1,11 +1,15 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod add_key_entry;
 mod address_field;
+mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
+mod banded_paint;
 mod bip85;
+mod canvas_kept;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,6 +25,9 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod backup_copy;
+mod backup_copy_scan;
+mod backup_list_beside;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -30,6 +37,7 @@ mod convert_codex32;
 mod convert_set;
 mod core_wallet;
 mod create_card;
+mod create_codex32;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -39,26 +47,35 @@ mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
+mod explore_keys;
 mod explore_wheel;
+mod fade_steps;
+mod files_foot;
 mod files_stick;
+mod frame_rows;
 mod gpg_restore;
 mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
 mod held;
 mod invoice_no_paste;
-// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+// Marked again so the layer lint reads them as test-only: they find the container's Continue.
+#[cfg(test)]
+mod dice_working;
 #[cfg(test)]
 mod key_mix;
 mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+mod messages_ways;
 mod multisig_setup;
 mod nav_badges;
+mod nested_scroll;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod plain_fields;
 mod public_codes;
 mod public_files;
 mod remove_keys;
@@ -67,6 +84,7 @@ mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
 mod rotation_turns;
+mod rows_kept;
 mod seed_compare;
 mod signer_check;
 mod silent;
@@ -147,6 +165,7 @@ impl Run {
         }
         // The frame drawn, so its hits are the ones a touch meets.
         if let Some(f) = self.runtime.frame() {
+            self.fixtures.present(&f);
             self.last = f.rgba.to_vec();
         }
     }
@@ -284,6 +303,9 @@ impl Run {
         for effect in self.runtime.event(Event::Input(input)) {
             self.fixtures.carry(effect);
         }
+        // The screen's next refresh, which draws what the input moved, as the device's loop
+        // ticks after input.
+        self.fixtures.advance(0);
         self.settle();
     }
 
@@ -2351,7 +2373,8 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
             set: now.clock.set,
             last_input_ms: now.clock.last_input_ms,
             prev_key_ms: now.clock.prev_key_ms,
-        },
+        }
+        .into(),
         running: now.running,
         started: now.started,
     };
@@ -2905,6 +2928,11 @@ fn back_up(
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Backup(press),
     )))
+}
+
+/// Back up's Continue, as the flow's container draws it.
+fn back_up_continue() -> Press {
+    back_up(faraday_present::FlowPress::continue_hit())
 }
 
 /// Whether the drawn hit is one of Your choices' rows in Back up.

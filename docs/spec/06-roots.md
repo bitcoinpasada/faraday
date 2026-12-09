@@ -514,6 +514,10 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   pills' `ToggleStick`, Downloads, opening, the print folder, the memory figures), the capture
   adapter (V4L2 or Media Foundation) and the scanning adapter with `ReadMode::Full`.
 - **Carries alone:** the strip, `PreviewSize`, sticks as folders made at start.
+- **The wait:** the window's (section 02, §1). The root opens the window first and gives its
+  waker to the desktop adapter and the runtime; a pass that did nothing calls `Window::wait`, and
+  each frame goes to `Window::paint` with what its handling and drawing took. The Starter's root
+  waits the same way once its loop is written.
 - **Settings:** as the device app, over the folder boot stick and the carry.
 - **Options:** `--text` (the starting text size) and `--transfer` (Transfer shown first) are
   `Options`. Until a destination shows Transfer, `--transfer` is refused as an unknown argument

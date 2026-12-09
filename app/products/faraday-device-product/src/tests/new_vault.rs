@@ -30,7 +30,7 @@ fn passphrase_box(which: Which) -> Press {
 impl Run {
     /// The device's runtime on a `width` by `height` display, the session's randomness given,
     /// with Make a new vault opened from the vault list by its drawn New vault.
-    fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
+    pub(super) fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
         Run::at_new_vault_on(std::path::Path::new(""), width, height, dpi)
     }
 

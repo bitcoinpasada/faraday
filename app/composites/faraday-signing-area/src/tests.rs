@@ -136,6 +136,48 @@ fn a_message_scan_is_answered_to_its_page_once_and_ends_when_the_pages_are_left(
     assert!(!check_page_shows_a_result(&view, &state));
 }
 
+/// Invariant: A message scanned at Sign a message's Message card fills its field: the card the composite draws shows the scanned text, and Check a signed message is left as it was.
+/// Regression: The composite sent a scanned message on as plain text Sign's field did not take, or dropped it, so the message signed was not the one scanned.
+/// Owner: app
+#[test]
+fn a_message_scanned_at_sign_fills_its_field() {
+    let spending = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the Spending kit");
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_loaded_wallet(spending);
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    let _ = Signing::update(&mut state, Msg::Show(Page::Message), &cx);
+    let id = cx.view.session.wallets()[0].id;
+    let _ = Signing::update(
+        &mut state,
+        Msg::Messages(faraday_messages::Msg::Sign(faraday_kernel::FlowMsg::Own(
+            faraday_messages::SignOwn::Wallet(id),
+        ))),
+        &cx,
+    );
+    let _ = Signing::update(&mut state, Msg::Asked(ScanFor::Message), &cx);
+    let _ = Signing::update(
+        &mut state,
+        Msg::Scanned(SecretText::of("scanned words")),
+        &cx,
+    );
+    let texts = view.showing(|v, s| {
+        use faraday_present::Drawn as _;
+        let body = body(&state, Page::Message, v, s);
+        faraday_app_test::texts_of((480, 3000), |ui| body.draw(ui))
+    });
+    assert!(
+        texts.iter().any(|t| t.contains("scanned words")),
+        "the Message card holds the scanned text: {texts:?}"
+    );
+    assert!(!check_page_shows_a_result(&view, &state));
+}
+
 /// Invariant: Each message page draws its own flow, whichever page the area was last told of: Back or Forward to Sign a message after Check a signed message draws Sign's cards.
 /// Regression: Both pages drew the flow of the page last shown by a tile, so Back from Check a signed message showed Check's cards on Sign a message's page.
 /// Owner: app

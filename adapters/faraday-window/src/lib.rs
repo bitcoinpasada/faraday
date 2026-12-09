@@ -1,10 +1,13 @@
 //! An adapter: the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens
 //! (`ReadMode::Full`) (09 §6).
 //!
-//! The root's loop owns the pace: `poll` lets the window system speak (winit's pump, no waiting),
-//! sends a `Time` when one is due and hands out the events queued, one at a time; `carry` takes the
-//! effects of the window's family (the camera, the clipboard, randomness, the preview size, the
-//! reset and the end); `paint` shows the runtime's frame.
+//! The window owns the root's wait (02 §1): `wait` is the loop's one wait, winit's pump blocked
+//! until the window system speaks (input, a redraw, the compositor's frame callback), a worker or
+//! an adapter thread wakes it through [`Window::waker`], or the next tick is due, one frame away
+//! while something moves (`docs/MOTION.md` §3.2). `poll` lets the window system speak without
+//! waiting, sends a `Time` when one is due and hands out the events queued, one at a time; `carry`
+//! takes the effects of the window's family (the camera, the clipboard, randomness, the preview
+//! size, the reset and the end); `paint` shows the runtime's frame with what it cost to make.
 
 mod camera;
 mod clipboard;
@@ -18,8 +21,13 @@ pub mod start;
 pub mod system32;
 mod view;
 
+#[cfg(test)]
+mod first_frame_tests;
+#[cfg(test)]
+mod surface_tests;
+
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes, EntropySource};
@@ -31,7 +39,7 @@ use faraday_text::Text;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Window as OsWindow, WindowAttributes, WindowId};
 use zeroize::Zeroize;
@@ -40,7 +48,7 @@ use crate::clipboard::Clipboard;
 use crate::drag::TitleDrag;
 use crate::input::Pointer;
 use crate::lens::Lens;
-use crate::pace::{Pacer, TICK};
+use crate::pace::{FRAME, Pacer, TICK};
 use crate::panel::Panel;
 use crate::view::View;
 
@@ -55,6 +63,10 @@ const SMALLEST: (f64, f64) = (640.0, 400.0);
 
 /// How long `open` waits for the window system to show the window.
 const OPENING: Duration = Duration::from_secs(10);
+
+/// How long `open` waits, on a compositor that gives the window its scale only once it exists
+/// (Wayland), for that scale, so the first frame is drawn at it rather than stretched.
+const SCALE_WAIT: Duration = Duration::from_millis(100);
 
 /// The window icon: 8-bit RGBA pixels, row by row, decoded by the root.
 #[derive(Clone)]
@@ -100,9 +112,9 @@ pub struct WindowOptions {
 pub struct Window {
     event_loop: EventLoop<()>,
     shell: Shell,
-    /// Given by the root; the pass wakes through winit's own pump, and the adapter's threads (the
-    /// capture, the scanner) are read on each pass.
-    _waker: Arc<dyn Waker>,
+    /// Wakes the pump from another thread: the root gives it to the runtime's workers and to its
+    /// other adapters.
+    waker: Arc<PumpWaker>,
     /// The window system ended the loop.
     ended: bool,
     /// The `Start` went out (P17: once, first).
@@ -113,7 +125,7 @@ pub struct Window {
 
 impl Window {
     /// Opens the window, or says why not: a `--panel` that cannot be shown, no window system.
-    pub fn open(o: WindowOptions, waker: Arc<dyn Waker>) -> Result<Self, Failure> {
+    pub fn open(o: WindowOptions) -> Result<Self, Failure> {
         let panel = match o.panel.as_ref() {
             Some(inches) => match Panel::from_options(inches, o.aspect.as_ref(), o.ppi) {
                 Ok(p) => {
@@ -156,12 +168,25 @@ impl Window {
         if shell.view.is_none() {
             return Err(Failure::Unavailable);
         }
+        // A compositor that paces the frames (Wayland) gives the window its scale after it exists:
+        // the window waits a moment for it, so the `Start` and the first frame are at the scale
+        // shown, not drawn for scale 1 and stretched. Elsewhere the scale is known already.
+        if shell.view.as_ref().is_some_and(View::paced) {
+            let until = Instant::now() + SCALE_WAIT;
+            while !shell.scale_told && Instant::now() < until {
+                let left = until.saturating_duration_since(Instant::now());
+                if let PumpStatus::Exit(_) = event_loop.pump_app_events(Some(left), &mut shell) {
+                    break;
+                }
+            }
+        }
         // What the first passes made is the opening's, not the app's.
         shell.queue.clear();
+        let waker = Arc::new(PumpWaker(Mutex::new(event_loop.create_proxy())));
         Ok(Window {
             event_loop,
             shell,
-            _waker: waker,
+            waker,
             ended: false,
             started: false,
             no_camera: o.no_camera,
@@ -173,9 +198,54 @@ impl Window {
         self.shell.display()
     }
 
-    /// Shows a frame of the runtime's.
-    pub fn paint(&mut self, f: &Frame<'_>) {
-        self.shell.paint(f);
+    /// What wakes the loop's wait from another thread: the root gives it to the runtime's workers
+    /// and to its other adapters, so one wait serves input, ticks and work.
+    pub fn waker(&self) -> Arc<dyn Waker> {
+        Arc::clone(&self.waker) as Arc<dyn Waker>
+    }
+
+    /// Shows a frame of the runtime's, which took `render` to make (the runtime's handling and
+    /// drawing, timed by the root): for `--timings`, and for the step of the frame grid where the
+    /// window keeps it (`docs/MOTION.md` §3.2).
+    pub fn paint(&mut self, f: &Frame<'_>, render: Duration) {
+        self.shell.paint(f, render);
+    }
+
+    /// The loop's one wait, when a pass found nothing to do: until the window system speaks, a
+    /// worker or an adapter thread wakes the loop ([`Window::waker`]), or the next tick is due,
+    /// one frame away while something moves. Returns at once while an event waits.
+    pub fn wait(&mut self) {
+        if !self.started || !self.shell.queue.is_empty() {
+            return;
+        }
+        if self.ended {
+            // The window system ended: no event comes from it again, and the root's other
+            // adapters are read at the idle tick's pace until the runtime ends.
+            std::thread::sleep(TICK);
+            return;
+        }
+        let timeout = self.shell.wait_for(Instant::now());
+        if let PumpStatus::Exit(_) = self
+            .event_loop
+            .pump_app_events(Some(timeout), &mut self.shell)
+        {
+            self.ended = true;
+        }
+    }
+}
+
+/// Wakes the window's pump from any thread: a user event through winit's proxy, which ends the
+/// pump's wait. The proxy is not `Sync` on every system, so it is held behind a lock.
+struct PumpWaker(Mutex<EventLoopProxy<()>>);
+
+impl Waker for PumpWaker {
+    fn wake(&self) {
+        // The loop is gone once the window closed: nothing is left to wake.
+        let _ = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send_event(());
     }
 }
 
@@ -256,6 +326,34 @@ struct Kept {
     pace: Pace,
 }
 
+/// Costs a copy of what `f` changed. Brings `held`, the picture of the frame before `f`, `was`
+/// wide and high, to `f`'s picture: the rows of each rectangle `f` says changed, or the whole
+/// picture where its size differs or it does not say.
+fn keep_into(held: &mut Vec<u8>, was: (u16, u16), f: &Frame<'_>) {
+    let stride = usize::from(f.width) * 4;
+    let rows = usize::from(f.height);
+    if f.changed.is_empty() || was != (f.width, f.height) || held.len() != f.rgba.len() {
+        held.zeroize();
+        held.extend_from_slice(f.rgba);
+        return;
+    }
+    for r in f.changed {
+        let x0 = usize::try_from(r.x.max(0)).unwrap_or(0) * 4;
+        let x1 = (usize::try_from(r.x.saturating_add(r.w).max(0)).unwrap_or(0) * 4).min(stride);
+        let y0 = usize::try_from(r.y.max(0)).unwrap_or(0);
+        let y1 = usize::try_from(r.y.saturating_add(r.h).max(0))
+            .unwrap_or(0)
+            .min(rows);
+        if x1 <= x0 {
+            continue;
+        }
+        for y in y0..y1 {
+            let at = y * stride;
+            held[at + x0..at + x1].copy_from_slice(&f.rgba[at + x0..at + x1]);
+        }
+    }
+}
+
 /// What the window holds and the window system calls into.
 struct Shell {
     /// The size the window opens at.
@@ -292,6 +390,21 @@ struct Shell {
     kept: Option<Kept>,
     /// The window changed size or scale since a frame was shown: the kept one is drawn again.
     stale: bool,
+    /// The window system has said the window's scale since it opened.
+    scale_told: bool,
+    /// The kept frame is not shown yet: on a compositor that paces the frames the first frame
+    /// waits for the window's first redraw, by which the window has its size and scale.
+    held: bool,
+    /// The size of the last frame shown, in pixels, and how many were shown.
+    presented: Option<(u16, u16)>,
+    shows: u64,
+    /// A frame of the runtime's was not handed to the surface (not current, or held): the
+    /// surface lacks what it changed, so the next frame handed says nothing and is
+    /// taken whole.
+    behind: bool,
+    /// What the surface was handed, frame by frame, for a test to replay.
+    #[cfg(test)]
+    handed: Vec<(u16, u16, Vec<u8>, Vec<Rect>)>,
 }
 
 impl Shell {
@@ -314,7 +427,25 @@ impl Shell {
             regions: Vec::new(),
             kept: None,
             stale: false,
+            scale_told: false,
+            held: false,
+            presented: None,
+            shows: 0,
+            behind: false,
+            #[cfg(test)]
+            handed: Vec::new(),
         }
+    }
+
+    /// How long the loop may wait from `now`: until the next tick is due, and no longer than a
+    /// frame while the camera runs, whose frames and reads are taken on each pass.
+    fn wait_for(&self, now: Instant) -> Duration {
+        let due = if self.lens.running() {
+            self.pace.next_tick.min(now + FRAME)
+        } else {
+            self.pace.next_tick
+        };
+        pace::wait_until(due, now)
     }
 
     /// The window's own display, for the app to lay itself out in.
@@ -373,23 +504,127 @@ impl Shell {
         view::identify(attributes, APP_ID, self.look.icon.as_ref())
     }
 
-    /// Shows a frame, and keeps what is needed to show it again.
-    fn paint(&mut self, f: &Frame<'_>) {
+    /// Shows a frame that took `render` to make, and keeps what is needed to show it again. A
+    /// frame made before the window's size or scale changed is not shown: the app draws again
+    /// for the new one, which is shown instead. On a compositor that paces the frames, the first
+    /// frame waits for the window's first redraw.
+    ///
+    /// The frame's changed rows are since the frame before it, so a frame not handed to the
+    /// surface makes the next one handed say nothing: the surface compares or takes it whole.
+    fn paint(&mut self, f: &Frame<'_>, render: Duration) {
         self.regions = f.regions.iter().map(|Region::MovesWindow(r)| *r).collect();
         self.keep(f);
+        if !self.current((f.width, f.height)) {
+            self.behind = true;
+            return;
+        }
+        if self.pace.paced && self.presented.is_none() {
+            self.held = true;
+            self.behind = true;
+            if let Some(view) = self.view.as_ref() {
+                view.window.request_redraw();
+            }
+            return;
+        }
         self.stale = false;
+        self.presented = Some((f.width, f.height));
+        self.shows += 1;
+        let said = if std::mem::take(&mut self.behind) {
+            &[][..]
+        } else {
+            f.changed
+        };
+        let frame = Frame {
+            width: f.width,
+            height: f.height,
+            rgba: f.rgba,
+            changed: said,
+            moved: f.moved,
+            regions: f.regions,
+            pace: f.pace,
+        };
+        self.hand(&frame, render);
+    }
+
+    /// Hands a frame to the surface. A window opened later takes its first frame whole.
+    fn hand(&mut self, f: &Frame<'_>, render: Duration) {
+        #[cfg(test)]
+        self.handed
+            .push((f.width, f.height, f.rgba.to_vec(), f.changed.to_vec()));
         if let Some(view) = self.view.as_mut() {
-            view.draw(f, &mut self.pace);
+            view.draw(f, &mut self.pace, render);
         }
     }
 
-    /// Copies the frame's picture into the kept one.
+    /// Whether a frame of this size is for the window as it is now: the display the app was
+    /// last told, with no change of it still on its way to the app.
+    fn current(&self, (width, height): (u16, u16)) -> bool {
+        let display = self.display();
+        (display.width, display.height) == (width, height)
+            && !self.queue.iter().any(|e| matches!(e, Event::Display(_)))
+    }
+
+    /// The window system asks for the window to be drawn: with the compositor pacing the
+    /// frames, this is the moment before the screen's next refresh, and the tick moves whatever
+    /// moves to now. The kept frame is shown again where the window needs it and it is still the
+    /// window's size and scale.
+    fn redraw_asked(&mut self) {
+        // The frame the runtime makes of the tick is drawn for the moment it will be seen. The
+        // timer stays as the idle tick, pushed back so it does not tick between two refreshes.
+        if self.pace.paced {
+            self.send_tick();
+            self.pace.next_tick = Instant::now() + TICK;
+        }
+        if !self.pace.paced || self.stale || self.held {
+            self.stale = false;
+            self.held = false;
+            if self
+                .kept
+                .as_ref()
+                .is_some_and(|k| self.current((k.width, k.height)))
+            {
+                self.show_kept();
+            }
+        }
+    }
+
+    /// The window system says the window's scale.
+    fn scaled(&mut self, scale_factor: f64) {
+        self.scale = scale_factor;
+        self.scale_told = true;
+        // A device's screen stays the same size in this screen's pixels at any scale.
+        if let (Some(p), Some(view)) = (self.panel, self.view.as_ref()) {
+            let (w, h) = p.pixels();
+            let size = PhysicalSize::new(w, h);
+            view.window.set_min_inner_size(Some(size));
+            view.window.set_max_inner_size(Some(size));
+            let _ = view.window.request_inner_size(size);
+        }
+        self.stale = true;
+        self.send_display();
+    }
+
+    /// The window system says the window's size.
+    fn resized(&mut self, size: PhysicalSize<u32>) {
+        if size.width > 0 && size.height > 0 && (size.width, size.height) != self.shown {
+            self.shown = (size.width, size.height);
+            // The app lays itself out again.
+            self.send_display();
+        }
+        self.stale = true;
+        if let Some(view) = self.view.as_ref() {
+            view.window.request_redraw();
+        }
+    }
+
+    /// Costs a copy of what the frame changed. Keeps the frame's picture to show again: over a
+    /// kept picture of the same size, only the rows the frame says changed are copied, since the
+    /// kept one holds every frame before it; a frame of another size, or one that does not say
+    /// what changed, is copied whole.
     fn keep(&mut self, f: &Frame<'_>) {
         match self.kept.as_mut() {
             Some(k) => {
-                let held = k.rgba.expose_mut();
-                held.clear();
-                held.extend_from_slice(f.rgba);
+                keep_into(k.rgba.expose_mut(), (k.width, k.height), f);
                 k.width = f.width;
                 k.height = f.height;
                 k.pace = f.pace;
@@ -407,7 +642,16 @@ impl Shell {
 
     /// Shows the kept frame again.
     fn show_kept(&mut self) {
-        let (Some(k), Some(view)) = (self.kept.as_ref(), self.view.as_mut()) else {
+        let Some(k) = self.kept.as_ref() else {
+            return;
+        };
+        self.presented = Some((k.width, k.height));
+        self.shows += 1;
+        // The kept picture is the last frame the runtime handed: shown whole, the surface holds
+        // it and is behind no frame.
+        self.behind = false;
+        // Taken out while it is handed, and put back: shown from where it is kept, not copied.
+        let Some(k) = self.kept.take() else {
             return;
         };
         let frame = Frame {
@@ -419,7 +663,9 @@ impl Shell {
             regions: &[],
             pace: k.pace,
         };
-        view.draw(&frame, &mut self.pace);
+        // Shown again, not made again: no render.
+        self.hand(&frame, Duration::ZERO);
+        self.kept = Some(k);
     }
 
     /// Whether a point is where a press is the window's.
@@ -505,44 +751,9 @@ impl ApplicationHandler for Shell {
                     size,
                 }));
             }
-            WindowEvent::RedrawRequested => {
-                // With the compositor pacing the frames, this is the moment before the screen's
-                // next refresh: the tick moves whatever moves to now, and the frame the runtime
-                // makes of it is drawn for the moment it will be seen. The timer stays as the
-                // idle tick, pushed back so it does not tick between two refreshes.
-                if self.pace.paced {
-                    self.send_tick();
-                    self.pace.next_tick = Instant::now() + TICK;
-                }
-                if !self.pace.paced || self.stale {
-                    self.stale = false;
-                    self.show_kept();
-                }
-            }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.scale = scale_factor;
-                // A device's screen stays the same size in this screen's pixels at any scale.
-                if let (Some(p), Some(view)) = (self.panel, self.view.as_ref()) {
-                    let (w, h) = p.pixels();
-                    let size = PhysicalSize::new(w, h);
-                    view.window.set_min_inner_size(Some(size));
-                    view.window.set_max_inner_size(Some(size));
-                    let _ = view.window.request_inner_size(size);
-                }
-                self.stale = true;
-                self.send_display();
-            }
-            WindowEvent::Resized(size) => {
-                if size.width > 0 && size.height > 0 && (size.width, size.height) != self.shown {
-                    self.shown = (size.width, size.height);
-                    // The app lays itself out again.
-                    self.send_display();
-                }
-                self.stale = true;
-                if let Some(view) = self.view.as_ref() {
-                    view.window.request_redraw();
-                }
-            }
+            WindowEvent::RedrawRequested => self.redraw_asked(),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scaled(scale_factor),
+            WindowEvent::Resized(size) => self.resized(size),
             // The mouse, a finger, the wheel and the keyboard, as the port's input.
             other => {
                 // A press on a place that moves the window, and a drag, move it, and a
@@ -567,6 +778,13 @@ impl ApplicationHandler for Shell {
                 }
                 for input in pointer.translate(&other) {
                     pace.before(&input);
+                    // Drawn at the screen's next refresh: the redraw brings the tick.
+                    if pace.paced
+                        && Pacer::moves(&input)
+                        && let Some(view) = view.as_ref()
+                    {
+                        view.window.request_redraw();
+                    }
                     queue.push_back(Event::Input(input));
                 }
             }
@@ -579,11 +797,9 @@ impl ApplicationHandler for Shell {
         }
         // The newest camera frame, and whatever the scanner has read since.
         self.lens.pump(&mut self.queue);
-        let now = Instant::now();
-        if now >= self.pace.next_tick {
+        let window = self.view.as_ref().map(|v| &*v.window);
+        if self.pace.due(Instant::now(), || view::refresh(window)) {
             self.send_tick();
-            let refresh = view::refresh(self.view.as_ref().map(|v| &*v.window));
-            self.pace.ticked_at(now, refresh);
         }
     }
 
@@ -591,5 +807,76 @@ impl ApplicationHandler for Shell {
         self.lens.off();
         self.kept = None;
         self.view = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame `w` x `h` saying it changed `changed`.
+    fn frame<'a>(rgba: &'a [u8], (w, h): (u16, u16), changed: &'a [Rect]) -> Frame<'a> {
+        Frame {
+            width: w,
+            height: h,
+            rgba,
+            changed,
+            moved: None,
+            regions: &[],
+            pace: Pace::Rest,
+        }
+    }
+
+    /// Invariant: The window's kept picture, given only the rows each frame says it changed, is each frame's picture: through frames that change a few rows, one that says nothing, a new size and a frame of the old size again.
+    /// Regression: The kept picture copied the whole frame every frame, a third pass over the frame for a redraw it may never need; one that copied only the rows said and missed a new size would show a stale picture at the next redraw.
+    /// Owner: adapter
+    #[test]
+    fn the_kept_picture_given_only_the_rows_said_is_each_frame() {
+        let (w, h) = (6u16, 9u16);
+        let stride = usize::from(w) * 4;
+        let mut picture: Vec<u8> = (0..stride * usize::from(h))
+            .map(|i| (i % 253) as u8)
+            .collect();
+        let mut held = Vec::new();
+        let all = [Rect {
+            x: 0,
+            y: 0,
+            w: 6,
+            h: 9,
+        }];
+        keep_into(&mut held, (0, 0), &frame(&picture, (w, h), &all));
+        assert_eq!(held, picture, "the first frame");
+        for (step, rows) in [(1u8, vec![2i32]), (2, vec![0, 8]), (3, vec![4, 5, 6])] {
+            for &y in &rows {
+                picture[y as usize * stride + 5] ^= step;
+            }
+            let said: Vec<Rect> = rows
+                .iter()
+                .map(|&y| Rect {
+                    x: 0,
+                    y,
+                    w: 6,
+                    h: 1,
+                })
+                .collect();
+            keep_into(&mut held, (w, h), &frame(&picture, (w, h), &said));
+            assert_eq!(held, picture, "step {step}");
+        }
+        // A frame that does not say what changed is taken whole.
+        picture[0] ^= 9;
+        keep_into(&mut held, (w, h), &frame(&picture, (w, h), &[]));
+        assert_eq!(held, picture, "nothing said");
+        // A new size, then the old one, each taken whole whatever it says.
+        let small: Vec<u8> = vec![7; 4 * 4 * 3];
+        let one = [Rect {
+            x: 0,
+            y: 0,
+            w: 4,
+            h: 1,
+        }];
+        keep_into(&mut held, (w, h), &frame(&small, (4, 3), &one));
+        assert_eq!(held, small, "a new size");
+        keep_into(&mut held, (4, 3), &frame(&picture, (w, h), &one));
+        assert_eq!(held, picture, "the old size again");
     }
 }

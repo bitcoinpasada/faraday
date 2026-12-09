@@ -19,7 +19,6 @@ use faraday_pass_field::State as PassField;
 
 /// Where a person is inside the vaults open: which vault, which kind, which item, what is typed
 /// in the search box. Nothing here is a secret; a lock leaves none of it.
-#[derive(Default)]
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
@@ -31,8 +30,8 @@ pub struct Place {
     pub(crate) category: usize,
     /// The record whose page is up, an index into the vault's records.
     pub(crate) item: Option<usize>,
-    /// The search box's text and whether typing goes to it.
-    pub(crate) query: Text,
+    /// The search box's text, the text-field part's field, and whether typing goes to it.
+    pub(crate) query: faraday_text_field::State,
     pub(crate) typing: bool,
     /// What a form, a prompt, a saving panel or a signing page puts over the item: while it is
     /// up no secret is on show (`area.rs:1258-1271`).
@@ -55,6 +54,41 @@ pub struct Place {
     pub(crate) waiting_form: Option<Gate>,
     /// The gates asked for so far.
     pub(crate) gates: u32,
+}
+
+impl Default for Place {
+    fn default() -> Place {
+        Place {
+            each: Vec::new(),
+            at: 0,
+            up: false,
+            category: 0,
+            item: None,
+            query: faraday_text_field::State::new(faraday_text_field::Rules::any()),
+            typing: false,
+            aside: false,
+            covered: false,
+            saving: false,
+            found: Found::default(),
+            waiting: None,
+            notes_ok: false,
+            waiting_notes: None,
+            waiting_form: None,
+            gates: 0,
+        }
+    }
+}
+
+impl Place {
+    /// The words typed in the search box.
+    pub(crate) fn query_text(&self) -> &str {
+        self.query.secret().as_str()
+    }
+
+    /// The search box emptied.
+    pub(crate) fn forget_query(&mut self) {
+        self.query = faraday_text_field::State::new(faraday_text_field::Rules::any());
+    }
 }
 
 /// A secret asked for, held until the device check answers for its gate.

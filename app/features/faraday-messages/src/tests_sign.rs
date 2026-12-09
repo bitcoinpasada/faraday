@@ -11,6 +11,7 @@ use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_present::ShowFlow;
 use faraday_psbt::message::{Error, Format as Standard, Signed};
+use faraday_text::secret::SecretText;
 
 use crate::sign::Signature;
 use crate::tests::{NESTED, OF_SPENDING, SPENDING, session, wallet, with_cx};
@@ -61,7 +62,7 @@ fn signed_with(cx: &Ctx<'_>, n: u32, message: &str, answer: Made) -> SignFlow {
 pub(crate) fn ready(cx: &Ctx<'_>, n: u32, message: &str) -> SignFlow {
     let mut flow = SignFlow::new();
     let _ = flow.own(SignOwn::Wallet(wallet(n)), cx);
-    let _ = flow.own(SignOwn::Message(Text::of(message)), cx);
+    let _ = flow.own(SignOwn::Scanned(SecretText::of(message)), cx);
     flow
 }
 
@@ -240,7 +241,7 @@ fn a_change_drops_the_signature_and_a_late_answer() {
         let made = signed_as(SPENDING_0, Standard::Bip322);
         let changes: [SignOwn; 4] = [
             SignOwn::Index(1),
-            SignOwn::Message(Text::of("Hello")),
+            SignOwn::Scanned(SecretText::of("Hello")),
             SignOwn::Field(faraday_text_field::Msg::Key(Key::Char('!'))),
             SignOwn::Format(Format::Bip322),
         ];
@@ -307,7 +308,7 @@ fn presses_that_change_the_request_are_refused_while_it_signs() {
             SignOwn::Index(1),
             SignOwn::Format(Format::Bip322),
             SignOwn::Wallet(wallet(SPENDING)),
-            SignOwn::Message(Text::of("x")),
+            SignOwn::Scanned(SecretText::of("x")),
             SignOwn::Scan,
         ] {
             assert_eq!(flow.refuses(&own, &cx.view), Some(SignRefusal::Waiting));
@@ -493,7 +494,7 @@ fn a_key_with_no_origin_is_not_signed_with() {
     with_cx(&s, |cx| {
         let mut flow = SignFlow::new();
         let _ = flow.own(SignOwn::Wallet(wallet(7)), cx);
-        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        let _ = flow.own(SignOwn::Scanned(SecretText::of("Hello World")), cx);
         assert_eq!(
             flow.refuses(&SignOwn::Sign, &cx.view),
             Some(SignRefusal::NoOrigin)

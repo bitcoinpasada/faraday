@@ -27,8 +27,20 @@ pub enum Msg {
     SecureBoot(faraday_secure_boot::Msg),
     /// New key chose Make codex32 shares: the worksheet begins, told what the device holds.
     OpenCodex32,
+    /// Make a new wallet's single key, backed up as codex32 shares, asked for its key: New
+    /// key's page opens on the worksheet begun for it, with no "the secret alone" (F240).
+    Codex32ForWallet,
+    /// The worksheet begun for Make a new wallet went on with shares made by hand: it closes,
+    /// and Add a key opens on its codex32 form for the slot, its key going back as
+    /// `Out::SlotTyped`.
+    Codex32ByHand,
     /// New key's page was left (Back, Escape or another page): the worksheet is dropped.
     Left,
+    /// This page of the area was left for another: as `Left`, but Add a key, whose page is Entry
+    /// alone, is told only when Entry is the page left. Entry opened from another page of the
+    /// area was begun for it (a slot's form, the worksheet's shares made by hand) before this
+    /// reaches the area, and a Left then would drop that begin.
+    PageLeft(crate::Page),
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
     /// A press on a drawn hit.
@@ -108,6 +120,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Opens a page.
     Open(Page),
+    /// Opens the guide at a section key (New key's strip's info button).
+    Guide(&'static str),
     /// Leaves the area with the given ending.
     Leave(Ending),
     /// Asks for a scan for the given purpose.
@@ -131,6 +145,12 @@ pub enum Out {
     Explore(u8),
     /// Add a key, begun for Restore's open slot, has the slot's seed: its fingerprint.
     Took(faraday_add_key::Added),
+    /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
+    /// typed there: its fingerprint, for the slot.
+    SlotTyped(faraday_add_key::Added),
+    /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain
+    /// facts, for the wallet's slot.
+    Codex32Made(faraday_codex_shares::Locked),
     /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
     #[withheld]
     Seed(Box<faraday_seeds::Opening>),

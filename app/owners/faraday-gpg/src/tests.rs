@@ -544,7 +544,7 @@ fn a_line_that_does_not_check_is_never_taken() {
     drop(route::<Gpg>(&mut state, Msg::Key(Key::Char('g')), &cx));
     let live = state.restore.as_ref().expect("restoring");
     assert_eq!(live.error, Some(Fault::Chars));
-    assert_eq!(live.typed.as_str(), "  1: 0", "the line is kept");
+    assert_eq!(live.typed.secret().as_str(), "  1: 0", "the line is kept");
     // A line with a changed digit: ends by itself at its last digit, its CRC does not match, so
     // it runs on; Next line says why.
     let mut state = State::new();

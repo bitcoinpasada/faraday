@@ -14,7 +14,8 @@ use faraday_text::Text;
 
 use crate::sheets;
 use crate::{
-    Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
+    Body, Files, FilesPress, Model, Msg, OWN_SCROLL, Over, Page, Press, Refusal, SCROLL, State,
+    TILE_SCROLL,
 };
 
 /// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
@@ -313,6 +314,7 @@ fn files_page<'s>(
             Press::Files(FilesPress::Tab(true)),
         ),
         tile_shown: state.stick_tab,
+        scroll: OWN_SCROLL,
     };
     Body::Files(Box::new(Model {
         page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes()).with_own(own),

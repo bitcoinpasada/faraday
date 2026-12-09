@@ -45,10 +45,10 @@ pub enum RegisterWhy {
 
 /// The register sheet while it is open: the name, whether typing goes to it, and why the last
 /// hold registered nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct RegisterAsk {
-    /// The wallet's name as typed; the PSBT's file name at first.
-    pub name: String,
+    /// The wallet's name as typed, the text-field part's field; the PSBT's file name at first.
+    pub name: faraday_text_field::State,
     /// The name field has focus.
     pub typing: bool,
     /// Why the last hold registered nothing.
@@ -188,7 +188,10 @@ impl RegisterAsk {
     /// The sheet as it opens for the PSBT named `file`.
     pub(crate) fn new(file: &str) -> Self {
         Self {
-            name: name_of_file(file),
+            name: faraday_text_field::State::filled(
+                faraday_text_field::Rules::any().capped(NAME_MAX),
+                &name_of_file(file),
+            ),
             typing: false,
             refused: None,
             reading: 0,
@@ -196,35 +199,39 @@ impl RegisterAsk {
         }
     }
 
-    /// A key typed while the name field has focus. Whether it took it.
-    pub(crate) fn key(&mut self, key: Key) -> bool {
+    /// A key typed while the name field has focus. Whether it took it: the field's own keys
+    /// (characters at the caret, its moves, Backspace, Delete) and Enter, which ends the typing.
+    pub(crate) fn key(&mut self, key: Key, cx: &Ctx<'_>) -> bool {
         if !self.typing {
             return false;
         }
-        match key {
-            // A character key is the field's, even when the name is full.
-            Key::Char(c) if !c.is_control() => {
-                if self.name.len() + c.len_utf8() <= NAME_MAX {
-                    self.name.push(c);
-                }
-            }
-            Key::Backspace => {
-                self.name.pop();
-            }
-            // Enter ends the typing: the hold is what registers.
-            Key::Enter => {
-                self.typing = false;
-                return true;
-            }
-            _ => return false,
+        // Enter ends the typing: the hold is what registers.
+        if key == Key::Enter {
+            self.typing = false;
+            return true;
         }
-        self.refused = None;
-        true
+        let _ = faraday_text_field::update(&mut self.name, faraday_text_field::Msg::Key(key), cx);
+        match self.name.last() {
+            faraday_text_field::Last::Typed => {
+                self.refused = None;
+                true
+            }
+            faraday_text_field::Last::Moved | faraday_text_field::Last::Refused(_) => true,
+            faraday_text_field::Last::Nothing
+            | faraday_text_field::Last::Enter
+            | faraday_text_field::Last::Escape
+            | faraday_text_field::Last::Ignored => false,
+        }
+    }
+
+    /// The wallet's name as typed.
+    pub fn name_text(&self) -> &str {
+        self.name.secret().as_str()
     }
 
     /// The name the wallet is added under: what is typed, trimmed, or `fallback` when nothing is.
     pub(crate) fn name_or(&self, fallback: &str) -> String {
-        let typed = self.name.trim();
+        let typed = self.name_text().trim();
         if typed.is_empty() {
             fallback.to_string()
         } else {
@@ -320,6 +327,18 @@ impl Spend {
         }
     }
 
+    /// A press on the name's words: typing goes to it and the caret goes where the press landed.
+    pub(crate) fn register_placed(&mut self, press: faraday_text_field::Press, cx: &Ctx<'_>) {
+        if let Some(ask) = self.open.as_mut().and_then(|o| o.work.register.as_mut()) {
+            ask.typing = true;
+            let _ = faraday_text_field::update(
+                &mut ask.name,
+                faraday_text_field::Msg::Press(press),
+                cx,
+            );
+        }
+    }
+
     /// The sheet reads the policy as reading `k` of the offer's.
     pub(crate) fn register_reading(&mut self, k: u8, cx: &Ctx<'_>) {
         if let Some(ask) = self.open.as_mut().and_then(|o| o.work.register.as_mut()) {
@@ -336,11 +355,11 @@ impl Spend {
     }
 
     /// A key typed on the sheet's name field. Whether the sheet took it.
-    pub(crate) fn register_key(&mut self, key: Key) -> bool {
+    pub(crate) fn register_key(&mut self, key: Key, cx: &Ctx<'_>) -> bool {
         self.open
             .as_mut()
             .and_then(|o| o.work.register.as_mut())
-            .is_some_and(|ask| ask.key(key))
+            .is_some_and(|ask| ask.key(key, cx))
     }
 
     /// Costs what `faraday_psbt::register` costs. The hold: registers the wallet the spend's PSBT

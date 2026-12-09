@@ -6,6 +6,7 @@
 //! Every input is a published test vector: the BIP-39 vectors' words and
 //! their passphrase, Coldcard's Seed XOR example, and a PSBT built from
 //! the all-"abandon" test seed on regtest. No key of a person is read.
+//! The drawing operations paint a made-up page of cards.
 
 // A measurement calls the domain functions themselves, with a token that counts nothing, on public
 // vectors (a tool, section 01 R2): the key boundary and the mint rule are for the app.
@@ -22,8 +23,12 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::{MasterKey, Network};
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_draw::canvas::Kept;
+use faraday_draw::icons::Icon;
+use faraday_draw::{Canvas, Font, Rect, Scale};
 use faraday_entropy::SeedXor;
 use faraday_psbt::{Aux, Context, KeyRef, Nonce, Psbt, sign};
+use faraday_tokens::palette::Color;
 
 /// The BIP-39 test vector for 256 bits of zeros, 24 words.
 const WORDS_24: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
@@ -47,7 +52,7 @@ const ABANDON: &str =
 const PSBT: &str = include_str!("psbt.txt");
 
 /// The operations, by name.
-const OPERATIONS: [(&str, fn()); 7] = [
+const OPERATIONS: [(&str, fn()); 15] = [
     ("mnemonic-parse-24", mnemonic_parse),
     ("mnemonic-to-seed", mnemonic_to_seed),
     ("seed-xor-combine", seed_xor_combine),
@@ -55,6 +60,14 @@ const OPERATIONS: [(&str, fn()); 7] = [
     ("psbt-sign", psbt_sign),
     ("text-file-words-1mib", text_file_words),
     ("qr-in-png-limit", qr_in_png_limit),
+    ("draw-cards-1366x768", draw_cards),
+    ("draw-cards-banded-1366x768", draw_cards_banded),
+    ("fade-step-1920x1080", fade_step_1920),
+    ("fade-step-3840x2160", fade_step_3840),
+    ("frame-page-480x640", || frame_page(480, 640, 286)),
+    ("frame-page-1920x1080", || frame_page(1920, 1080, 160)),
+    ("frame-page-1892x2079", || frame_page(1892, 2079, 240)),
+    ("frame-page-3840x2160", || frame_page(3840, 2160, 240)),
 ];
 
 /// A sentence of plain English, repeated to about 1 MiB: what a note on a
@@ -153,6 +166,169 @@ fn qr_in_png_limit() {
     let c = Compute::unchecked();
     let codes = faraday_files::qr_in_png(&c, &png).expect("a picture at the limit");
     assert!(codes.is_empty());
+}
+
+/// Frames of the card scene each drawing operation paints: the first
+/// fills the glyph cache, the rest are what a frame costs once it is.
+const FRAMES: usize = 6;
+
+fn card_canvas() -> Canvas {
+    Canvas::part(1366, 768, Scale::new(160))
+}
+
+/// A frame of a page of cards as Faraday draws one: the background, then
+/// rows of raised cards, each with its two shadows, a title, two lines of
+/// text and an icon, beside a column of plain rows.
+fn card_scene(c: &mut Canvas) {
+    let surface = Color::rgb(250, 246, 242);
+    let card = Color::rgb(255, 255, 255);
+    let ink = Color::rgb(30, 28, 26);
+    let quiet = Color::rgb(90, 86, 82);
+    c.clear(surface);
+    for row in 0..4 {
+        for col in 0..3 {
+            let r = Rect::new(24 + col * 300, 24 + row * 180, 280, 160);
+            c.elevation(r, 12.0, 1 + (row as u8 % 3), 1.0);
+            c.fill_rounded_rect(r, 12.0, card);
+            c.text(
+                r.x + 16,
+                r.y + 16,
+                "Savings wallet",
+                Font::semibold(16.0),
+                ink,
+            );
+            c.text(
+                r.x + 16,
+                r.y + 48,
+                "Two of three keys, on this device",
+                Font::regular(14.0),
+                quiet,
+            );
+            c.text(
+                r.x + 16,
+                r.y + 72,
+                "Last used 3 December 2026",
+                Font::regular(14.0),
+                quiet,
+            );
+            c.icon(
+                Rect::new(r.right() - 48, r.y + 12, 32, 32),
+                Icon::Scan,
+                24.0,
+                ink,
+            );
+        }
+    }
+    for i in 0..20 {
+        let y = 24 + i * 36;
+        c.fill_rect(Rect::new(940, y, 400, 1), quiet);
+        c.text(
+            956,
+            y + 8,
+            "bc1q receive address, index and label",
+            Font::regular(14.0),
+            ink,
+        );
+    }
+}
+
+/// The card scene painted on the canvas call by call.
+fn draw_cards() {
+    let mut c = card_canvas();
+    for _ in 0..FRAMES {
+        card_scene(&mut c);
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+/// The card scene recorded and painted in four bands, one after the other.
+fn draw_cards_banded() {
+    let mut c = card_canvas();
+    c.record_calls(true);
+    for _ in 0..FRAMES {
+        card_scene(&mut c);
+        c.replay_banded(4, &mut |bands| {
+            for b in bands {
+                b.paint();
+            }
+        });
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+/// A fade's steps as the runtime takes them with nothing drawn (`docs/DRAW-COST.md` §6): the
+/// kept frame blended over the frame as it was drawn, in the rows the two differ in, here every
+/// row, in one band.
+fn fade_steps(width: u16, height: u16) {
+    let mut c = Canvas::part(width, height, Scale::new(160));
+    let surface = Color::rgb(250, 246, 242);
+    let (w, h) = (i32::from(width), i32::from(height));
+    c.clear(surface);
+    for y in (0..h).step_by(8) {
+        c.fill_rect(Rect::new(0, y, w, 2), Color::rgb(200, 196, 190));
+    }
+    let before = c.snapshot();
+    c.clear(surface);
+    for y in (0..h).step_by(12) {
+        c.fill_rect(Rect::new(w / 4, y, w / 2, 6), Color::rgb(60, 90, 200));
+    }
+    let drawn = c.snapshot();
+    let rows = [(0, usize::from(height))];
+    let whole = c.bounds();
+    for i in 0..FRAMES {
+        let t = i as f32 / FRAMES as f32;
+        c.show_kept_between((whole, &rows), (&before, &drawn), surface, Kept::Blend(t));
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+/// Whole frames of a page that fills the display at its density, as the runtime draws one on
+/// the canvas it keeps: begun again, cleared to the surface, rows of raised cards across the
+/// page, and the rows of the page's region that scrolls taken for the next frame to move.
+fn frame_page(width: u16, height: u16, dpi: u16) {
+    let scale = Scale::new(dpi);
+    let f = scale.factor();
+    let px = |dp: f32| (dp * f).round() as i32;
+    let mut c = Canvas::part(width, height, scale);
+    let surface = Color::rgb(250, 246, 242);
+    let card = Color::rgb(255, 255, 255);
+    let ink = Color::rgb(30, 28, 26);
+    let page = Rect::new(0, px(64.0), i32::from(width), i32::from(height) - px(64.0));
+    let (w, h, gap) = (px(160.0), px(96.0), px(16.0));
+    for _ in 0..3 {
+        c.begin_again();
+        c.clear(surface);
+        let mut y = page.y + gap;
+        while y + h <= page.bottom() {
+            let mut x = gap;
+            while x + w <= page.right() {
+                let r = Rect::new(x, y, w, h);
+                c.elevation(r, 12.0 * f, 1, f);
+                c.fill_rounded_rect(r, 12.0 * f, card);
+                c.text(
+                    r.x + gap,
+                    r.y + gap,
+                    "Savings wallet",
+                    Font::semibold(16.0 * f),
+                    ink,
+                );
+                x += w + gap;
+            }
+            y += h + gap;
+        }
+        let mut rows = Vec::new();
+        c.copy_region(page, &mut rows);
+        black_box(&rows);
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+fn fade_step_1920() {
+    fade_steps(1920, 1080);
+}
+
+fn fade_step_3840() {
+    fade_steps(3840, 2160);
 }
 
 fn main() -> ExitCode {

@@ -1,6 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
 use faraday_plan::Item;
 use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
 use faraday_strings::EN;
@@ -117,6 +117,10 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
+                Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
+                _ => s.item_action_check_my,
+            },
             Step::Item(_) => match self
                 .open_row()
                 .and_then(|n| self.rows().get(n).map(|r| (n, r)))
@@ -269,6 +273,9 @@ impl ShowFlow for BackUp {
                     }
                     Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
                     Item::KefCode(i) => blocks.extend(self.kef_blocks(i, view, _show.strings())),
+                    Item::Copy(_) | Item::Passphrase(_) => blocks.extend(self.copy_blocks(view)),
+                    Item::Templates => blocks.extend(self.templates_blocks(view)),
+                    Item::Envelopes => blocks.extend(self.envelope_blocks(view)),
                     _ => {}
                 }
                 Content(blocks)
@@ -297,6 +304,10 @@ impl crate::BackUp {
     }
 }
 
+/// The side of the Krux code's blank template the Templates item names: the Starter's size for
+/// a 12 or 24 word seed at the default version (`docs/KEF.md` §15.5).
+const KEF_TEMPLATE_SIDE: usize = 33;
+
 /// Why the open vaults did not take the plan, as the toast says it.
 fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str {
     use faraday_kernel::vaults::PlanRefusal;
@@ -304,5 +315,396 @@ fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str 
         PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
         PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
         PlanRefusal::NoRoom => EN.vaults_slot_too_small,
+    }
+}
+
+impl crate::BackUp {
+    /// The open copy item's body (`docs/WALLETS.md` §13): the seed's words with their numbers (or
+    /// the passphrase) through the reveal part, masked until the device check answers Show; once
+    /// Check my copy is pressed, the typed check in its place, with what the last comparison found
+    /// and Clear. Draws only through the reveal part, the kit's buttons, the word grid and the
+    /// passphrase field.
+    fn copy_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use crate::copy::{Found, Of};
+        use faraday_organisms::KeyFn;
+        let Some(of) = self.open_copy() else {
+            return Vec::new();
+        };
+        let mut blocks = Vec::new();
+        let words = matches!(of, Of::Words(_));
+        let (show, hide) = if words {
+            (EN.backup_show_the_seed, EN.backup_hide_the_seed)
+        } else {
+            (EN.backup_show_the_passphrase, EN.backup_hide_the_passphrase)
+        };
+        match self.copy().check(of) {
+            Some(check) => {
+                if let Some(grid) = check.grid() {
+                    blocks.push(Block::Heading(Shown::plain(EN.copy_check_your_copys_words)));
+                    let read = faraday_word_grid::Read::of(grid);
+                    blocks.extend(faraday_present::word_grid(
+                        &read,
+                        &faraday_present::Grid {
+                            count_label: EN.seed_check_words_n,
+                            heading: None,
+                            count: &|_| Offered::No,
+                            key: |t| FlowPress::Own(Press::CopyKey(t)),
+                            pick: |n| FlowPress::Own(Press::CopyPick(n)),
+                            place: |to| FlowPress::Own(Press::CopyAt(to)),
+                            field: Offered::No,
+                            focused: true,
+                        },
+                    ));
+                }
+                if let Some(pass) = check.pass() {
+                    blocks.push(Block::Heading(Shown::plain(
+                        EN.copy_check_your_copys_passphrase,
+                    )));
+                    blocks.push(Block::Pass(faraday_present::pass_model_keyed(
+                        pass.read(faraday_pass_field::Which::First, true, view),
+                        |p| FlowPress::Own(Press::CopyPass(p)),
+                        KeyFn::new(|t| FlowPress::Own(Press::CopyKey(t))),
+                    )));
+                }
+            }
+            None => {
+                // The words with their numbers (or the passphrase) through the reveal part: the
+                // kit's mask while shut, what the key store lent while open.
+                let shown = self.copy().shown(of);
+                let rows: Vec<(Shown<'s>, Option<&'s str>)> = if words {
+                    let mut lent = shown.map(|t| t.split(' '));
+                    (0..self.copy_words(of, view))
+                        .map(|k| {
+                            let word = lent.as_mut().and_then(Iterator::next);
+                            (
+                                Shown::made(Text::of(Text::num(k as u64 + 1).as_str())),
+                                word,
+                            )
+                        })
+                        .collect()
+                } else {
+                    vec![(
+                        Shown::made(Text::fill(
+                            EN.backup_passphrase_item,
+                            &[self.title_names(of).as_str()],
+                        )),
+                        shown,
+                    )]
+                };
+                blocks.push(faraday_present::reveal::block(
+                    self.copy().reveal(),
+                    crate::copy::Shows::Text(of),
+                    rows,
+                    true,
+                    RevealForm::Button {
+                        offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
+                        show: Shown::plain(show),
+                        hide: Shown::plain(hide),
+                    },
+                ));
+                if words {
+                    blocks.extend(self.seedqr_blocks(of, view));
+                }
+            }
+        }
+        match self.copy().found() {
+            Some(Found::Matches) => blocks.push(Block::Headline(Shown::plain(if words {
+                EN.copy_check_your_copy
+            } else {
+                EN.copy_check_passphrase_matches
+            }))),
+            Some(Found::Differs(line)) => blocks.push(Block::Refused(Shown::plain(line))),
+            None => {}
+        }
+        blocks.extend(self.copy_after(of, view));
+        if self.copy().check(of).is_some() {
+            blocks.push(Block::Buttons(vec![ButtonModel {
+                label: Shown::plain(EN.copy_check_clear),
+                style: Style::Text,
+                offered: Offered::Yes(FlowPress::Own(Press::CopyClear)),
+                chosen: false,
+                icon: None,
+            }]));
+        }
+        blocks
+    }
+
+    /// The SeedQR block of a seed the plan copies as one (`docs/BACKUP-FLOW.md` §19.2, one
+    /// block for the copy item and the quick paper backup): Standard or Compact SeedQR, and the
+    /// ruled grid to copy by hand, its fixed squares in grey, through the reveal part's QR grid
+    /// (masked until the device check answers Show the SeedQR); for
+    /// a seed in another word list, the line that SeedQR is for English words only.
+    pub(crate) fn seedqr_blocks<'s>(
+        &'s self,
+        of: crate::copy::Of,
+        view: &View<'s>,
+    ) -> Vec<Block<'s, Press2>> {
+        use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
+        use faraday_organisms::{CautionModel, CautionSize};
+        if !self.copy_forms(of).seedqr {
+            return Vec::new();
+        }
+        if !self.copy_english(of, view) {
+            return vec![Block::Caution(CautionModel {
+                text: Shown::plain(EN.backup_seedqr_english_only),
+                size: CautionSize::Body,
+            })];
+        }
+        let copy = self.copy();
+        let form = |label: &'static str, compact: bool| ButtonModel {
+            label: Shown::plain(label),
+            style: Style::Outlined,
+            offered: Offered::Yes(FlowPress::Own(Press::CopyCompact(compact))),
+            chosen: copy.compact() == compact,
+            icon: None,
+        };
+        let mut blocks = vec![Block::Buttons(vec![
+            form(EN.backup_standard_seedqr, false),
+            form(EN.backup_compact_seedqr, true),
+        ])];
+        // The grid to copy by hand through the reveal part: lent only while it holds it open.
+        let grid = copy.qr().map(|code| {
+            let n = code.size();
+            let name = if copy.rows() {
+                Text::fill(EN.seed_grid_row, &[Text::num(copy.pin() as u64).as_str()])
+            } else {
+                Text::fill(
+                    EN.copy_grid_block,
+                    &[copy_block_name(copy.pin(), n, false).as_str()],
+                )
+            };
+            QrGridModel {
+                code,
+                printed: faraday_paper::pdf::structural_fixed,
+                lettered: false,
+                rows: copy.rows(),
+                pin: copy.pin(),
+                pick: |b| FlowPress::Own(Press::CopyBlock(b)),
+                mode: |r| FlowPress::Own(Press::CopyRows(r)),
+                words: GridWords {
+                    blocks: Shown::plain(EN.copy_grid_blocks),
+                    rows: Shown::plain(EN.copy_grid_rows),
+                    printed: Shown::plain(EN.copy_grid_printed),
+                    draw: Shown::plain(EN.copy_grid_draw),
+                    previous: Shown::plain(EN.copy_grid_prev),
+                    next: Shown::plain(EN.copy_grid_next),
+                },
+                name: Shown::made(name),
+            }
+        });
+        blocks.extend(faraday_present::reveal::qr_block(
+            copy.reveal(),
+            crate::copy::Shows::SeedQr(of.seed()),
+            Shown::plain(EN.board_seedqr),
+            grid,
+            RevealForm::Button {
+                offered: Offered::Yes(FlowPress::Own(Press::CopySeedQr)),
+                show: Shown::plain(EN.quick_seedqr),
+                hide: Shown::plain(EN.quick_hide_seedqr),
+            },
+        ));
+        blocks
+    }
+
+    /// What follows the copy item's check: **Which copy was this?** after a match where the plan
+    /// keeps the form at more than one place, one button a place; and, while the item is not
+    /// done, the scans without a match, **Scan my copy** and **Keep the words only**.
+    fn copy_after<'s>(&'s self, of: crate::copy::Of, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        let button = |label: Shown<'s>, press: Press| ButtonModel {
+            label,
+            style: Style::Outlined,
+            offered: Offered::Yes(FlowPress::Own(press)),
+            chosen: false,
+            icon: None,
+        };
+        let mut blocks = Vec::new();
+        if let Some((_, places)) = self.copy().which() {
+            blocks.push(Block::Heading(Shown::plain(EN.copy_check_which_copy)));
+            blocks.push(Block::Buttons(
+                places
+                    .iter()
+                    .map(|&p| {
+                        button(
+                            Shown::made(crate::board::view::place_name(p)),
+                            Press::CopyWhich(p),
+                        )
+                    })
+                    .collect(),
+            ));
+        }
+        let done = self
+            .open_row()
+            .and_then(|n| self.rows().get(n))
+            .is_some_and(|r| r.done);
+        if done || !matches!(of, crate::copy::Of::Words(_)) {
+            return blocks;
+        }
+        let misses = self.copy_misses(of.seed());
+        if misses > 0 {
+            blocks.push(Block::Fact {
+                label: Shown::plain(EN.c32_scan_my_copy),
+                value: Shown::made(Text::fill(
+                    EN.copy_check_scans_without,
+                    &[Text::num(u64::from(misses)).as_str()],
+                )),
+                mono: false,
+            });
+        }
+        let mut row = Vec::new();
+        if self.copy_scan_offered(view) {
+            row.push(button(Shown::plain(EN.c32_scan_my_copy), Press::CopyScan));
+        }
+        if self.copy_forms(of).seedqr {
+            row.push(button(
+                Shown::plain(EN.copy_check_keep_the_words),
+                Press::CopyKeepWords,
+            ));
+        }
+        if !row.is_empty() {
+            blocks.push(Block::Buttons(row));
+        }
+        blocks
+    }
+
+    /// The Templates item's body (`docs/BACKUP-FLOW.md` §10.2): the blank templates to print
+    /// from Faraday Starter, a line a kind, as the Starter names its choices: the words' by word
+    /// count and copy, codex32's by length and copy, and the Krux code's at the Starter's size
+    /// for 12 or 24 words at the default version. The device makes none; Done is the press.
+    fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use faraday_plan::codex32::PaperCopy;
+        use faraday_plan::{At, What};
+        let Some(m) = self.mapped() else {
+            return Vec::new();
+        };
+        let num = |n: usize| Text::num(n as u64);
+        let mut lines = Vec::new();
+        // The words: one template a place copying a seed, by word count and copy.
+        let mut words: Vec<(usize, Option<&'static str>, usize)> = Vec::new();
+        for i in self.shape().here() {
+            let places = m
+                .map
+                .iter()
+                .filter(|s| matches!(s.at, At::Place(_)))
+                .filter(|s| {
+                    s.holds
+                        .iter()
+                        .any(|(w, _)| *w == What::words(i) || *w == What::seed_qr(i))
+                })
+                .count();
+            if places == 0 {
+                continue;
+            }
+            let forms = faraday_plan::copy_forms_on(m, i);
+            let copy = match (forms.words, forms.seedqr) {
+                (true, true) => Some(EN.starter_tpl_both),
+                (false, true) => Some(EN.starter_tpl_seedqr),
+                _ => None,
+            };
+            let count = self.copy_words(crate::copy::Of::Words(i), view);
+            match words.iter_mut().find(|(w, c, _)| *w == count && *c == copy) {
+                Some((_, _, n)) => *n += places,
+                None => words.push((count, copy, places)),
+            }
+        }
+        for (count, copy, n) in words {
+            lines.push(match copy {
+                Some(copy) => Text::fill(
+                    EN.item_templates_starter_copy,
+                    &[
+                        num(n).as_str(),
+                        EN.starter_tpl_form_words,
+                        num(count).as_str(),
+                        copy,
+                    ],
+                ),
+                None => Text::fill(
+                    EN.item_templates_starter,
+                    &[
+                        num(n).as_str(),
+                        EN.starter_tpl_form_words,
+                        num(count).as_str(),
+                    ],
+                ),
+            });
+        }
+        for (length, copy, n) in faraday_plan::codex32::templates_of(self.answers(), m) {
+            let length = num(usize::from(length));
+            lines.push(match copy {
+                PaperCopy::Written => Text::fill(
+                    EN.c32_templates_starter,
+                    &[num(n).as_str(), length.as_str()],
+                ),
+                PaperCopy::Codex32Qr | PaperCopy::Both => Text::fill(
+                    EN.c32_templates_starter_copy,
+                    &[
+                        num(n).as_str(),
+                        length.as_str(),
+                        if copy == PaperCopy::Both {
+                            EN.starter_tpl_both
+                        } else {
+                            EN.starter_tpl_codex32qr
+                        },
+                    ],
+                ),
+            });
+        }
+        let kef: usize = self
+            .shape()
+            .here()
+            .into_iter()
+            .map(|i| faraday_plan::kef_paper_places(m, i))
+            .sum();
+        if kef > 0 {
+            let side = num(KEF_TEMPLATE_SIDE);
+            lines.push(Text::fill(
+                EN.kef_templates_starter,
+                &[num(kef).as_str(), side.as_str(), side.as_str()],
+            ));
+        }
+        lines
+            .into_iter()
+            .map(|t| Block::Fact {
+                label: Shown::plain(EN.starter_tpl_print),
+                value: Shown::made(t),
+                mono: false,
+            })
+            .collect()
+    }
+
+    /// One envelope per place's body: what each place's envelope holds, as the plan's map
+    /// names it. Done is the press: the device cannot see an envelope.
+    fn envelope_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        let Some(m) = self.mapped() else {
+            return Vec::new();
+        };
+        let cap = self.medium_noun(view.facts.medium);
+        m.map
+            .iter()
+            .filter_map(|s| match s.at {
+                faraday_plan::At::Place(p) if !s.holds.is_empty() => {
+                    let mut holds = Text::new();
+                    for (k, (w, _)) in s.holds.iter().enumerate() {
+                        if k > 0 {
+                            holds.push_str(", ");
+                        }
+                        holds.push_str(w.label(self.shape(), cap).as_str());
+                    }
+                    Some(Block::Fact {
+                        label: Shown::made(crate::board::view::place_name(p)),
+                        value: Shown::made(holds),
+                        mono: false,
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The seed's name, as the item's title fills it.
+    fn title_names(&self, of: crate::copy::Of) -> Text {
+        self.rows()
+            .iter()
+            .find(|r| crate::copy::Of::item(r.item) == Some(of))
+            .map_or_else(Text::new, |r| r.title.names.clone())
     }
 }

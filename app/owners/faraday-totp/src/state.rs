@@ -103,14 +103,14 @@ impl AtLock for Held {
 }
 
 /// Where a person is on the screen. Nothing here is a secret.
-#[derive(Default)]
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
     /// The screen is up.
     pub(crate) up: bool,
-    /// The search box's text and whether typing goes to it.
-    pub(crate) query: Text,
+    /// The search box's text, the text-field part's field, and whether typing goes to it. The
+    /// titles searched are public: nothing typed is a secret.
+    pub(crate) query: faraday_text_field::State,
     pub(crate) typing: bool,
     /// The device check cleared the Show: until then no code is made.
     pub(crate) cleared: bool,
@@ -118,6 +118,32 @@ pub struct Place {
     pub(crate) waiting: Option<faraday_kernel::Gate>,
     /// The gates asked for so far.
     pub(crate) gates: u32,
+}
+
+impl Default for Place {
+    fn default() -> Place {
+        Place {
+            each: Vec::new(),
+            up: false,
+            query: faraday_text_field::State::new(faraday_text_field::Rules::any()),
+            typing: false,
+            cleared: false,
+            waiting: None,
+            gates: 0,
+        }
+    }
+}
+
+impl Place {
+    /// The words typed in the search box.
+    pub(crate) fn query_text(&self) -> &str {
+        self.query.secret().as_str()
+    }
+
+    /// The search box emptied.
+    pub(crate) fn forget_query(&mut self) {
+        self.query = faraday_text_field::State::new(faraday_text_field::Rules::any());
+    }
 }
 
 impl AtLock for Place {
@@ -160,7 +186,7 @@ impl State {
     /// The rows the search leaves, by place in the list: those whose public title holds the query
     /// (live, case-insensitive); every row for an empty query.
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let want = faraday_text::Text::lowercase(self.place.query.as_str());
+        let want = faraday_text::Text::lowercase(self.place.query_text());
         self.held
             .rows
             .iter()

@@ -445,3 +445,38 @@ pub(crate) fn musig_unsigned_psbt() -> Result<Psbt, Text> {
     );
     Ok(Psbt::from(inner))
 }
+
+/// Test seed `n`'s pass over `psbt`, a spend of the MuSig2 wallet, as a cosigner's own device
+/// makes it: with no nonce of its in the file, round 1 shares one and keeps its secret in
+/// `round`; once every nonce is in, round 2 writes its partial signature with what `round` kept.
+/// `seed` is where the round draws its nonces from.
+pub(crate) fn musig_pass(
+    n: usize,
+    mut psbt: Psbt,
+    round: &mut Option<faraday_psbt::MusigSession>,
+    seed: [u8; 32],
+) -> Result<Psbt, Text> {
+    let c = compute();
+    let master = master(n)?;
+    let refs = faraday_keys::psbt::key_refs(&c, &[&master]);
+    let policies = [musig_policy()?];
+    let view = round.as_ref().map(faraday_psbt::MusigSession::view);
+    let context = faraday_psbt::Context {
+        network: NET,
+        keys: &refs,
+        wallets: &policies,
+        musig_session: view.as_ref(),
+    };
+    let seed = zeroize::Zeroizing::new(seed);
+    faraday_keys::psbt::sign(
+        &c,
+        &mut psbt,
+        &[&master],
+        &[master.fingerprint()],
+        (&context, &[]),
+        round,
+        Some(&seed),
+    )
+    .map_err(|e| text!("musig pass of seed {n}: {e:?}"))?;
+    Ok(psbt)
+}

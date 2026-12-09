@@ -11,6 +11,8 @@ pub struct State {
     make: Make,
     /// Whether the worksheet is up: begun by the parent, not yet done, left or locked.
     open: bool,
+    /// How many times the worksheet was begun: each begin opens at the top of its page.
+    round: u32,
 }
 
 impl State {
@@ -18,7 +20,21 @@ impl State {
         State {
             make: Make::new(Begin::default()),
             open: false,
+            round: 0,
         }
+    }
+
+    /// The worksheet put away: what it held is dropped, and wipes; the count of begins stays.
+    pub(crate) fn reset(&mut self) {
+        let round = self.round;
+        *self = State::new();
+        self.round = round;
+    }
+
+    /// Which begin of the worksheet this is.
+    #[must_use]
+    pub fn round(&self) -> u32 {
+        self.round
     }
 
     /// Whether the worksheet is up over its page.
@@ -68,12 +84,14 @@ impl State {
     pub(crate) fn begin(&mut self, begin: Begin) {
         self.make = Make::new(begin);
         self.open = true;
+        self.round = self.round.wrapping_add(1);
     }
 
     /// The flow replaced by `make`.
     pub(crate) fn put(&mut self, make: Make) {
         self.make = make;
         self.open = true;
+        self.round = self.round.wrapping_add(1);
     }
 }
 
@@ -98,6 +116,6 @@ impl AtLock for State {
     }
 
     fn at_lock(&mut self) {
-        *self = State::new();
+        self.reset();
     }
 }

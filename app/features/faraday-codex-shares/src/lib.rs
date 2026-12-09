@@ -33,7 +33,7 @@ use faraday_port::values::Anchor;
 
 pub use make::{Made, Make};
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Locked, Msg, Out, Press};
 pub use present::correction_words;
 pub use state::State;
 pub use types::*;

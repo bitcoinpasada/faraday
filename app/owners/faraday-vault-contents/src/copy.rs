@@ -692,7 +692,7 @@ pub(crate) fn unlocked(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<
         state.place.category = w.view.0;
         state.place.item = w.view.1;
         state.place.aside = false;
-        state.place.query.clear();
+        state.place.forget_query();
         state.place.typing = false;
     }
     let Some(staged) = store.stage(w.from, w.record, &without(&w.keeps), cx.view.mode.online)

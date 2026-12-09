@@ -1529,7 +1529,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("libsecp256k1 documents its signing as constant time; the BIP 137 low-R grind repeats the signing until r is small."), p("The secret key is borrowed for the moment it signs; the two Schnorr copies bitcoin forces for a taproot address are overwritten with secp256k1's non_secure_erase before the function returns, which the library calls best effort.")],
         limits: &[p("BIP 322 simple only: no full form, no proof of funds."), p("A nested SegWit address has no BIP 322 simple form and is signed as BIP 137 only."), p("A taproot address is signed as BIP 322 only.")],
         own_calls: &[p("The app signs with the low-R nonce and zero aux_rand for a taproot address. Neutral, F156.")],
-        screens: &["faraday-messages", "faraday-session"],
+        screens: &["faraday-addresses", "faraday-messages", "faraday-session"],
         from_step: &[],
     },
     Block {

@@ -79,6 +79,10 @@ pub struct Fixtures {
     clipboard: Option<String>,
     /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
     unreadable: bool,
+    /// The panel: the picture as the frames handed to it left it ([`Fixtures::present`]).
+    panel: Vec<u8>,
+    /// The rows the last frame presented said it changed, top to bottom.
+    said: Vec<(usize, usize)>,
 }
 
 impl Fixtures {
@@ -152,6 +156,8 @@ impl Fixtures {
             randomness: None,
             clipboard: None,
             unreadable: false,
+            panel: Vec::new(),
+            said: Vec::new(),
         }
     }
 
@@ -191,6 +197,59 @@ impl Fixtures {
         self.kept = Some(carry);
     }
 
+    /// The window is made this size, or its screen this density (a change of scale): the next
+    /// `poll` tells the app the display, as a window does.
+    pub fn resize(&mut self, width: u16, height: u16, dpi: u16) {
+        self.size = Some((width, height, dpi));
+        self.events.push_back(Event::Display(self.display()));
+    }
+
+    /// Takes a frame as a window or a panel does: over a picture of the same size, only the
+    /// rectangles the frame says changed are copied in; a frame of another size, or one that does
+    /// not say what changed, is taken whole.
+    pub fn present(&mut self, frame: &faraday_port::Frame<'_>) {
+        let stride = usize::from(frame.width) * 4;
+        let rows = usize::from(frame.height);
+        let whole = frame.changed.is_empty() || self.panel.len() != frame.rgba.len();
+        if whole {
+            self.panel.clear();
+            self.panel.extend_from_slice(frame.rgba);
+            self.said = vec![(0, rows)];
+            return;
+        }
+        let mut said: Vec<(usize, usize)> = Vec::new();
+        for r in frame.changed {
+            let clip = |v: i32, most: usize| usize::try_from(v.max(0)).unwrap_or(0).min(most);
+            let (x0, x1) = (
+                clip(r.x, stride / 4) * 4,
+                clip(r.x.saturating_add(r.w), stride / 4) * 4,
+            );
+            let (y0, y1) = (clip(r.y, rows), clip(r.y.saturating_add(r.h), rows));
+            for y in y0..y1 {
+                let at = y * stride;
+                self.panel[at + x0..at + x1].copy_from_slice(&frame.rgba[at + x0..at + x1]);
+            }
+            if y1 > y0 {
+                said.push((y0, y1));
+            }
+        }
+        said.sort_unstable();
+        self.said = said;
+    }
+
+    /// The picture on the panel, as the frames presented left it.
+    #[must_use]
+    pub fn panel(&self) -> &[u8] {
+        &self.panel
+    }
+
+    /// The rows the last frame presented said it changed, as `(first, end)` runs, top to
+    /// bottom.
+    #[must_use]
+    pub fn said(&self) -> &[(usize, usize)] {
+        &self.said
+    }
+
     /// Queues a script of input, in order.
     pub fn input(&mut self, script: &[Scripted]) {
         self.script.extend(script.iter().cloned());
@@ -198,9 +257,15 @@ impl Fixtures {
 
     /// Moves the scripted clock on by `ms`; the next `poll` gives the `Time` event.
     pub fn advance(&mut self, ms: u64) {
-        self.now_ms += ms;
-        self.unix_secs += ms / 1000;
+        self.pass(ms);
         self.events.push_back(Event::Time(self.time()));
+    }
+
+    /// The clock moved on by `ms`: the wall clock turns a second each time the ticks pass a
+    /// whole second, as a real clock does, whatever the steps.
+    fn pass(&mut self, ms: u64) {
+        self.unix_secs += (self.now_ms + ms) / 1000 - self.now_ms / 1000;
+        self.now_ms += ms;
     }
 
     /// What a journey asserts: every file written, by stick, name and hash.
@@ -375,8 +440,7 @@ impl Fixtures {
                     return self.events.pop_front();
                 }
                 Scripted::Wait(ms) => {
-                    self.now_ms += ms;
-                    self.unix_secs += ms / 1000;
+                    self.pass(ms);
                     return Some(Event::Time(self.time()));
                 }
                 Scripted::Usb(devices) => {

@@ -128,6 +128,17 @@ fn scrolled_through(run: &mut Run) -> Vec<String> {
     frames
 }
 
+/// Whether the coins' entry stands: their pad's Heads (`heads`, the press on this page), or on a
+/// large window, where flips start Typed, the box they are typed into.
+fn coins_entry(run: &mut Run, heads: &Press) -> bool {
+    run.watch_text();
+    drawn(run, |p| p == heads)
+        || run
+            .texts()
+            .iter()
+            .any(|t| t == faraday_strings::EN.keygen_h_or_1_for_heads)
+}
+
 /// The text lines the frame draws that are exactly `word`.
 fn shows(run: &Run, word: &str) -> bool {
     run.texts().iter().any(|t| t == word)
@@ -147,7 +158,7 @@ fn a_mix_of_dice_and_coins_makes_the_vectors_words() {
         run.rest();
         // The dice are taken and the coins' pad stands: no key is made from the dice alone.
         assert!(
-            drawn(&mut run, |p| *p == create_press(C::Making(M::Flip(true)))),
+            coins_entry(&mut run, &create_press(C::Making(M::Flip(true)))),
             "the coins' pad follows the dice"
         );
         assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
@@ -268,7 +279,7 @@ fn new_key_mix_entered() -> Run {
 #[test]
 fn new_keys_mix_enters_the_second_source_on_entries() {
     let mut run = new_key_mix_entered();
-    assert!(drawn(&mut run, |p| *p == making(M::Flip(true))));
+    assert!(coins_entry(&mut run, &making(M::Flip(true))));
     assert!(!drawn(&mut run, |p| *p == new_key(FlowPress::Own(P::Lock))));
     run.typed(&flips());
     run.rest();
@@ -290,7 +301,7 @@ fn undo_after_a_mixs_words_enters_its_last_source_again() {
     run.touch(&making(M::Undo));
     run.rest();
     assert!(
-        drawn(&mut run, |p| *p == making(M::Flip(true))),
+        coins_entry(&mut run, &making(M::Flip(true))),
         "the coins' pad is live again"
     );
     run.typed(&flips());
@@ -319,6 +330,13 @@ fn words_so_far_are_masked_and_never_hold_the_checksum() {
         // All tails: eleven words of "abandon", and the checksum word "about".
         run.typed(&"T".repeat(128));
         run.rest();
+        // On the Pi's panel Words so far stand on their own page, behind their button.
+        let page = making(M::WordsPage(true));
+        let close = making(M::WordsPage(false));
+        if drawn(&mut run, |p| *p == page) {
+            run.touch(&page);
+            run.rest();
+        }
         let eye = making(M::Show);
         assert!(drawn(&mut run, |p| *p == eye), "Words so far's eye");
         assert!(
@@ -344,11 +362,19 @@ fn words_so_far_are_masked_and_never_hold_the_checksum() {
             "the eleventh word and no checksum word: {:?}",
             run.texts()
         );
+        if run.draws_where(|p| *p == close) {
+            run.touch(&close);
+            run.rest();
+        }
         next(&mut run, new_key);
         assert!(drawn(&mut run, |p| *p == new_key(FlowPress::Own(P::Lock))));
         run.touch(&new_key(FlowPress::Back));
         run.rest();
-        // Back on Entries, at the foot of the card: Words so far's last rows stand masked.
+        if drawn(&mut run, |p| *p == page) {
+            run.touch(&page);
+            run.rest();
+        }
+        // Back on Entries, at the foot of Words so far: their last rows stand masked.
         run.wheel_until(&|_| false, 40);
         run.rest();
         assert!(shows(&run, MASK), "{w}: masked rows: {:?}", run.texts());
