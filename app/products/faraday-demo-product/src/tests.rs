@@ -32,6 +32,7 @@ mod hover;
 mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
+mod samples_picks;
 mod scan_button;
 mod scan_camera;
 mod stick_secrets;
@@ -153,6 +154,15 @@ impl Run {
         self.settle();
     }
 
+    /// Opens Load samples, picks every sample with Select all and presses Load ticked.
+    fn load_samples(&mut self) {
+        self.touch(&strip(faraday_strip::Press::Menu(
+            faraday_strip::Menu::Samples,
+        )));
+        self.touch(&strip(faraday_strip::Press::All));
+        self.touch(&strip(faraday_strip::Press::Load));
+    }
+
     /// Whether a control of the top layer sends a press that `is`.
     fn on_screen_where(&self, is: impl Fn(&Press) -> bool) -> bool {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
@@ -183,6 +193,7 @@ fn the_demo_starts_and_loads_a_sample() {
     let samples = strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples));
     assert!(run.on_screen(&samples));
     run.touch(&samples);
+    run.touch(&strip(faraday_strip::Press::All));
     run.touch(&strip(faraday_strip::Press::Load));
     // The first wallet the load added is shown.
     assert_ne!(run.page(), (home.scope, home.n));
@@ -195,10 +206,7 @@ fn the_demo_starts_and_loads_a_sample() {
 #[test]
 fn a_note_in_the_demo_is_drawn_and_goes_when_its_time_is_over() {
     let mut run = Run::start();
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let drawn = run.last.clone();
     assert!(run.runtime.note_shown(), "loading a sample says so");
     // `TOAST_SHOW_MS`: a product names no tokens crate.
@@ -418,10 +426,7 @@ fn remove_the_stick_shows_in_the_demo() {
     run.settle();
     run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
     run.settle();
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     run.runtime.record_ink(true);
     let line = faraday_port::Text::fill(
         faraday_strings::EN.notices_remove_medium,
@@ -564,10 +569,7 @@ fn the_page_stands_above_the_strip() {
 /// Loads a sample, opens Settings and presses Remove every key; the power feature's sheet is up.
 fn open_remove_every_key_sheet(run: &mut Run) {
     use faraday_port::event::{Event, Input};
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let open = run
         .runtime
         .hits()
