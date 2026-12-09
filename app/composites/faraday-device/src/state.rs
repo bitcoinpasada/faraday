@@ -67,6 +67,9 @@ pub struct State {
     /// facts go to it alone.
     #[lock(public)]
     pub(crate) camera: Option<crate::CameraChild>,
+    /// The press that begins a key's making, held under the Pull sheet while a stick is in.
+    #[lock(session)]
+    pub(crate) after_pull: Option<crate::after_pull::AfterPull>,
 }
 
 impl State {
@@ -99,6 +102,7 @@ impl State {
             sticks_seen: Vec::new(),
             sticks_looked: false,
             camera: None,
+            after_pull: None,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)

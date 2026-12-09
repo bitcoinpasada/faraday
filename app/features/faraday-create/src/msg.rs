@@ -10,6 +10,20 @@ use crate::steps::Step;
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Whether `msg` begins a key's making on the Keys card: New key on a slot, Other ways, or the
+/// count chosen on the card a slot holds. With a stick in, the parent holds it under the Pull
+/// sheet and sends it again once the stick is out (FLOWS, Make a new wallet's "Where it opens");
+/// it carries no entry.
+#[must_use]
+pub fn begins_a_making(msg: &Msg) -> bool {
+    use faraday_key_making::{Msg as M, Press as P};
+    matches!(
+        msg,
+        FlowMsg::Own(Own::Press(Press::KeyOnCard(_) | Press::OtherWays))
+            | FlowMsg::Own(Own::Making(M::Press(P::Words(_))))
+    )
+}
+
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {

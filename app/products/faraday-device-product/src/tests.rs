@@ -65,6 +65,7 @@ mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.
 #[cfg(test)]
 mod dice_working;
+mod stick_secrets;
 #[cfg(test)]
 mod kept_lists;
 #[cfg(test)]

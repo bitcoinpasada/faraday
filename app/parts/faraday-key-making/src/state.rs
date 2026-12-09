@@ -54,6 +54,8 @@ pub enum Finished {
     Next,
     /// The words are made.
     Made,
+    /// A stick is in: nothing was made.
+    Stick,
 }
 
 /// A key being made: the entries, the words, the passphrase pair and the quiz.
@@ -302,7 +304,7 @@ impl State {
     }
 
     /// The word open in the BIP-39 list, by its number.
-    pub fn listed(&self) -> Option<u16> {
+    pub fn listed(&self, _: faraday_kernel::NoStick) -> Option<u16> {
         self.listed
     }
 
@@ -367,6 +369,12 @@ impl State {
         self.quiz.as_ref()
     }
 
+    /// The quiz as a screen may draw it: its choices are words of the key, so none is drawn
+    /// while a stick is in (`Facts::stick_in`). Drawing reads the quiz only through this.
+    pub fn quiz_on_screen(&self, view: &faraday_kernel::View<'_>) -> Option<&Quiz> {
+        self.quiz.as_ref().filter(|_| !view.facts.stick_in())
+    }
+
     /// The person was asked to skip the quiz; a second press skips it.
     pub fn skip_asked(&self) -> bool {
         self.skip_ask
@@ -392,7 +400,7 @@ impl State {
     }
 
     /// The word the words made name at `place`, for the Words card and the quiz.
-    pub fn word(&self, place: usize) -> Option<&'static str> {
+    pub fn word(&self, place: usize, _: faraday_kernel::NoStick) -> Option<&'static str> {
         let m = self.mnemonic.as_ref()?;
         m.indices().get(place).map(|&i| m.language().word(i))
     }
@@ -787,21 +795,29 @@ impl State {
         self.device.set(bytes);
     }
 
+    /// The generator's answer came with a stick in: it is not taken, and the ask is over.
+    pub(crate) fn device_dropped(&mut self) {
+        self.device_asked = false;
+    }
+
     /// The generator had nothing to give.
     pub(crate) fn device_refused(&mut self) {
         self.device_asked = false;
         self.note = Some(Note::NoRandomness);
     }
 
-    /// Done with the entries: makes the words. True when they were made. Entries still to come
-    /// make nothing and say how many are in; a mix's source taken makes none either.
-    pub fn finish(&mut self) -> bool {
-        self.finish_entry() == Finished::Made
+    /// Done with the source entered, as its owner's onward press asks: nothing is made while a
+    /// stick is in (`Facts::stick_in`), and the owner stays where it is.
+    pub fn finish_entry(&mut self, view: &faraday_kernel::View<'_>) -> Finished {
+        if view.facts.stick_in() {
+            return Finished::Stick;
+        }
+        self.finish_now()
     }
 
     /// Done with the source entered: the words, or for a mix its commitment is taken and the next
     /// source is entered. Entries still to come make nothing and say how many are in.
-    pub fn finish_entry(&mut self) -> Finished {
+    pub(crate) fn finish_now(&mut self) -> Finished {
         if self.mnemonic.is_some() {
             return Finished::Made;
         }
@@ -978,7 +994,11 @@ impl AtLock for State {
         AtLock::hide(&mut self.pass);
     }
 
+    /// Nothing secret stands with a stick in: the words, the list and Words so far's page close
+    /// (the runtime hides the rest), and the passphrase field empties.
     fn stick_arrived(&mut self) {
+        self.shown = false;
+        self.set_words_page(false);
         AtLock::stick_arrived(&mut self.pass);
     }
 

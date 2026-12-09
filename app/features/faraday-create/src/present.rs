@@ -584,7 +584,7 @@ impl MakeWallet {
         let mut blocks = Vec::new();
         if making.made() {
             let rows = (0..making.words())
-                .map(|i| (Shown::made(num(i + 1)), self.word(i)))
+                .map(|i| (Shown::made(num(i + 1)), self.word(i, view)))
                 .collect();
             blocks.push(faraday_present::reveal::block(
                 &self.reveal,
@@ -875,6 +875,7 @@ impl ShowFlow for MakeWallet {
             &|p| self.gate(view, Press::Making(p)),
             (&self.reveal, crate::state::Shows::SoFar),
             faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,

@@ -161,6 +161,10 @@ pub struct PadAt<'r, K, A> {
     pub small: bool,
     /// The route of the keys typed into the rolls' or flips' box (04 §12.6.7).
     pub keys: KeyFn<A>,
+    /// No stick is in (`Facts::no_stick`). With one in the pad takes nothing and shows nothing of
+    /// the key: the making lends no working, so neither the strip nor Words so far is drawn. Set
+    /// by `on` from the view, so no host can leave it out.
+    pub free: Option<faraday_kernel::NoStick>,
 }
 
 impl<'r, K, A> PadAt<'r, K, A> {
@@ -178,6 +182,7 @@ impl<'r, K, A> PadAt<'r, K, A> {
             strip,
             small: crate::help::small_panel(view),
             keys,
+            free: view.facts.no_stick(),
         }
     }
 }
@@ -195,8 +200,13 @@ fn place(n: usize) -> Shown<'static> {
     Shown::plain(PLACES.get(n).copied().unwrap_or(""))
 }
 
-/// The count of entries: "25 of 70 rolls", the entry just made and the bar.
-fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
+/// The count of entries: "25 of 70 rolls", the entry just made and the bar. The entry just made
+/// is the key's own: not drawn with a stick in (no `NoStick`).
+fn count<'s, A>(
+    making: &'s State,
+    s: &'static Strings,
+    free: Option<faraday_kernel::NoStick>,
+) -> Block<'s, A> {
     let (have, need) = making.progress();
     let unit = match making.pad_way() {
         Way::DiceFlips | Way::Coins => s.keygen_flips_inline,
@@ -231,6 +241,7 @@ fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
             (_, face) => Text::of(face),
         }),
     }
+    .filter(|_| free.is_some())
     .map(|e| Shown::made(Text::fill(s.keygen_last, &[&e])));
     let done = if need == 0 {
         0.0
@@ -437,6 +448,14 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     offered: &dyn Fn(Press) -> Offered<A>,
     at: PadAt<'_, K, A>,
 ) -> Vec<Block<'s, A>> {
+    // With a stick in every press of the pad is drawn dimmed and takes nothing; the making's own
+    // `update` refuses them too.
+    let refused = |_: Press| Offered::No;
+    let offered: &dyn Fn(Press) -> Offered<A> = if at.free.is_none() {
+        &refused
+    } else {
+        offered
+    };
     let (have, need) = making.progress();
     let mut blocks = Vec::new();
     if let Some((place, of)) = making.mix_place() {
@@ -451,12 +470,12 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     }
     let way = making.pad_way();
     if way != Way::Device && way != Way::Mix {
-        blocks.push(count(making, s));
+        blocks.push(count(making, s, at.free));
     }
     // The working shows only where the host lends a reveal, and only once an entry is in.
     let working = at
         .so_far
-        .zip(making.working())
+        .zip(at.free.and_then(|free| making.working(free)))
         .filter(|_| !making.entered().is_empty());
     let open = working
         .as_ref()
@@ -518,8 +537,12 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
             keys: at.keys,
             edit: None,
             label: Some(Shown::plain(caption)),
-            text: Shown::secret(making.entered()),
-            focused: true,
+            text: Shown::secret(if at.free.is_some() {
+                making.entered()
+            } else {
+                ""
+            }),
+            focused: at.free.is_some(),
             error: None,
             offered: offered(Press::Typing(true)),
         }));
@@ -665,6 +688,7 @@ pub struct MakingSheet<'s, A> {
 /// The sheet over the pad, where one is open: the BIP-39 list at a word of the key while Words
 /// so far shows it (`so` open), else on the Pi's panel (`small`) Words so far as a page of its
 /// own, which the card holds under the pad on a larger display. Closing the list leaves the page.
+/// None with a stick in (`view`'s `Facts::no_stick`): the making lends nothing of the key then.
 #[must_use]
 pub fn sheet<'s, K: Copy + Eq, A: 'static>(
     making: &'s State,
@@ -672,9 +696,11 @@ pub fn sheet<'s, K: Copy + Eq, A: 'static>(
     offered: &dyn Fn(Press) -> Offered<A>,
     so: (&Reveal<K>, K),
     small: bool,
+    view: &View<'_>,
 ) -> Option<MakingSheet<'s, A>> {
+    let free = view.facts.no_stick()?;
     let open = so.0.is_open(so.1);
-    if let Some(body) = word_list(making, open) {
+    if let Some(body) = word_list(making, open, free) {
         return Some(MakingSheet {
             head: s.wordlist_bip_39_english,
             body,
@@ -685,7 +711,7 @@ pub fn sheet<'s, K: Copy + Eq, A: 'static>(
     if !small || !making.words_page() || making.entered().is_empty() {
         return None;
     }
-    let w = making.working()?;
+    let w = making.working(free)?;
     Some(MakingSheet {
         head: s.keygen_words_so_far,
         body: Content(so_far(&w, s, open, offered)),
@@ -698,8 +724,12 @@ pub fn sheet<'s, K: Copy + Eq, A: 'static>(
 /// with its place and bits, that word marked and brought into view. None while no word is open or
 /// the working that showed it is shut.
 #[must_use]
-pub fn word_list<'s, A>(making: &State, open: bool) -> Option<Content<'s, A>> {
-    let i = making.listed().filter(|_| open)?;
+pub fn word_list<'s, A>(
+    making: &State,
+    open: bool,
+    free: faraday_kernel::NoStick,
+) -> Option<Content<'s, A>> {
+    let i = making.listed(free).filter(|_| open)?;
     let word = faraday_bip::bip39::Language::English.word(i);
     Some(Content(vec![Block::Part(Organism::WordList(
         WordListModel {

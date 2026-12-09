@@ -360,6 +360,10 @@ fn state_with(mut state: State, _held: bool, fx: Fx) -> (State, Fx) {
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
     match msg {
         Msg::Press(p) => press(state, p),
+        // With a stick in no secret is shown (SECURITY-MODEL, "A stick plugged in while a vault
+        // is open"): the ask goes unanswered, so the reveal that asked stays shut. Every reveal
+        // of the app and of the vault owners asks here.
+        Msg::Reveal(_) if cx.view.facts.stick_in() => Effects::none(),
         Msg::Reveal(gate) => reveal(state, gate),
         Msg::Usb(devices) => {
             let a = state.check_mut().usb(&devices);
