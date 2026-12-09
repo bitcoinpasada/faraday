@@ -29,7 +29,7 @@ fn making(m: M) -> Press {
 }
 
 /// New key opened on a display of `size`, twelve words and `way` pressed: on Entries.
-fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
+pub(super) fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     for press in [

@@ -108,11 +108,14 @@ impl KeyGen {
         }
     }
 
-    /// What the reveal opens on this step: the words made, on Key and Words. The working on
-    /// Entries has no eye: its rolls are on the screen.
+    /// What the reveal opens on this step: the words made, on Key and Words, where they stand
+    /// behind the eye (`words_behind_eye`: the generator's). The working on Entries has no eye,
+    /// and nor have the words of a key made from entries on the screen: its rolls are drawn.
     fn revealable(&self) -> Option<Shows> {
         match self.at {
-            Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
+            Step::Key | Step::Words if self.making.made() && self.making.words_behind_eye() => {
+                Some(Shows::Words)
+            }
             _ => None,
         }
     }

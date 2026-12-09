@@ -295,7 +295,7 @@ impl MakeWallet {
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
                 // Show the words made, where they stand behind the eye.
-                M::Press(P::Show) if !(c.making.made() && c.words_behind_eye()) => {
+                M::Press(P::Show) if !(c.making.made() && c.making.words_behind_eye()) => {
                     Some(Refusal::NotOffered)
                 }
                 // The passphrase pair takes keys once Add a passphrase opened it.

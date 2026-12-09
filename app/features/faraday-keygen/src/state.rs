@@ -141,9 +141,10 @@ impl KeyGen {
         self.making.locked()
     }
 
-    /// Whether the words are on screen: made, and the device check answered this flow's own ask.
+    /// Whether the words are on screen: made, and either made from entries on the screen or the
+    /// device check answered this flow's own ask.
     pub fn words_shown(&self) -> bool {
-        self.making.made() && self.reveal.is_open(Shows::Words)
+        self.making.made() && (!self.making.words_behind_eye() || self.reveal.is_open(Shows::Words))
     }
 
     /// The word at `place`, lent to the drawing only while the words show.

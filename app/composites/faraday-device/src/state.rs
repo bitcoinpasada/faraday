@@ -67,6 +67,10 @@ pub struct State {
     /// facts go to it alone.
     #[lock(public)]
     pub(crate) camera: Option<crate::CameraChild>,
+    /// What the runtime was last told of a hide of real risk (`Top::Hiding`): sent only when it
+    /// changes.
+    #[lock(public)]
+    pub(crate) hiding_sent: bool,
 }
 
 impl State {
@@ -99,6 +103,7 @@ impl State {
             sticks_seen: Vec::new(),
             sticks_looked: false,
             camera: None,
+            hiding_sent: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -107,6 +112,13 @@ impl State {
             .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out))
             .and(signing_fx.lift(Msg::Signing, crate::update::signing_out));
         (state, effects)
+    }
+
+    /// A hide of real risk stands now: the device check holds an item, or the idle warning's
+    /// mask is up. `Some` once the answer is not what the runtime was last told.
+    pub(crate) fn hiding_changed(&mut self) -> Option<bool> {
+        let now = self.devices.hiding() || self.power.hiding();
+        (now != core::mem::replace(&mut self.hiding_sent, now)).then_some(now)
     }
 
     /// The guide's state: whether it stands, and what its keys do.

@@ -140,7 +140,7 @@ impl MakeWallet {
         // answered this press's own ask; Show while they show hides them. The making's own Show
         // is never pressed here: the reveal part alone says whether the words show.
         if let MakingMsg::Press(MakingPress::Show) = &msg {
-            if !(card.making.made() && card.words_behind_eye()) {
+            if !(card.making.made() && card.making.words_behind_eye()) {
                 return FlowFx::<MakeWallet>::none();
             }
             return match self.reveal.press(Shows::Words) {
@@ -188,7 +188,7 @@ impl MakeWallet {
                 && self
                     .card
                     .as_ref()
-                    .is_some_and(|c| c.making.made() && c.words_behind_eye());
+                    .is_some_and(|c| c.making.made() && c.making.words_behind_eye());
             if !holds {
                 self.reveal.hide();
             }
@@ -200,7 +200,7 @@ impl MakeWallet {
     /// once for a key made from entries on the screen, else only while the eye is open.
     pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
         let card = self.card.as_ref()?;
-        if !card.words_behind_eye() || self.reveal.is_open(Shows::Words) {
+        if !card.making.words_behind_eye() || self.reveal.is_open(Shows::Words) {
             card.making.word(place)
         } else {
             None

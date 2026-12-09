@@ -587,7 +587,7 @@ impl MakeWallet {
             let rows = (0..making.words())
                 .map(|i| (Shown::made(num(i + 1)), self.word(i)))
                 .collect();
-            if card.words_behind_eye() {
+            if card.making.words_behind_eye() {
                 blocks.push(faraday_present::reveal::block(
                     &self.reveal,
                     Shows::Words,
@@ -600,7 +600,7 @@ impl MakeWallet {
                     },
                 ));
             } else {
-                blocks.extend(faraday_present::making::words_made(rows));
+                blocks.extend(faraday_present::making::words_made(view, rows));
             }
             if !making.locked() {
                 let mut again = vec![(
@@ -876,7 +876,7 @@ impl ShowFlow for MakeWallet {
             &card.making,
             show.strings(),
             &|p| self.gate(view, Press::Making(p)),
-            faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,

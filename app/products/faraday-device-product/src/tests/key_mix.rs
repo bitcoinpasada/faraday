@@ -8,7 +8,7 @@ use faraday_keygen::Press as P;
 use faraday_port::event::Input;
 use faraday_present::FlowPress;
 
-use super::{KeysPress, Run, create_press, open_keys_page, understood};
+use super::{KeysPress, Run, create_press, open_keys_page};
 use crate::{AppPress, Press};
 
 /// The vector's fifty rolls and 128 flips (`tools/vectors/mix/vectors.json`).
@@ -301,10 +301,12 @@ fn undo_after_a_mixs_words_enters_its_last_source_again() {
     run.rest();
     next(&mut run, new_key);
     run.watch_text();
-    run.touch(&making(M::Show));
     run.rest();
-    understood(&mut run);
-    run.rest();
+    // Made from entries on the screen, the words show with no Show words to press.
+    assert!(
+        !drawn(&mut run, |p| *p == making(M::Show)),
+        "no Show words for a mix of entries on the screen"
+    );
     let text = run.texts().join(" ");
     assert!(
         WORDS[..6].iter().all(|w| text.contains(w)),

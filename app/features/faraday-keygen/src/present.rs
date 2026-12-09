@@ -165,13 +165,21 @@ impl KeyGen {
         )
     }
 
-    /// The words through the reveal part: one row per word, masked until the device check
-    /// answered Show's own ask, then the Show (or Hide) button.
-    fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
+    /// The words of a key made from entries on the screen, one row per word with no eye (and
+    /// none while a hide stands); the generator's through the reveal part: masked until the
+    /// device check answered Show's own ask, then the Show (or Hide) button.
+    fn words_blocks<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
         let rows = (0..self.making.words())
             .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
             .collect();
-        faraday_present::reveal::block(
+        if !self.making.words_behind_eye() {
+            return faraday_present::making::words_made(view, rows);
+        }
+        vec![faraday_present::reveal::block(
             &self.reveal,
             crate::state::Shows::Words,
             rows,
@@ -181,13 +189,13 @@ impl KeyGen {
                 show: Shown::plain(s.keygen_show_words),
                 hide: Shown::plain(s.keygen_hide_words),
             },
-        )
+        )]
     }
 
     fn key_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         if self.making.made() {
-            blocks.push(self.words_block(view, s));
+            blocks.extend(self.words_blocks(view, s));
         }
         if let Some(key) = self.key
             && let Some(k) = view.session.key(key)
@@ -213,7 +221,7 @@ impl KeyGen {
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = vec![self.words_block(view, s)];
+        let mut blocks = self.words_blocks(view, s);
         if let Some(note) = self.making.note() {
             blocks.push(Block::Refused(Shown::made(
                 faraday_present::making::note_line(s, note),
@@ -382,7 +390,7 @@ impl ShowFlow for KeyGen {
             &self.making,
             show.strings(),
             &|p| self.offered(view, Press::Making(p)),
-            faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,

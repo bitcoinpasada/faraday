@@ -155,6 +155,9 @@ pub struct PadAt<A> {
     pub small: bool,
     /// The route of the keys typed into the rolls' or flips' box (04 §12.6.7).
     pub keys: KeyFn<A>,
+    /// A hide of real risk stands (`Facts::hiding`): the entries, the strip and Words so far are
+    /// not drawn. Set by `on` from the view, so no host can leave it out.
+    pub hidden: bool,
 }
 
 impl<A> PadAt<A> {
@@ -164,6 +167,7 @@ impl<A> PadAt<A> {
         PadAt {
             small: crate::help::small_panel(view),
             keys,
+            hidden: view.facts.hiding,
         }
     }
 }
@@ -182,7 +186,7 @@ fn place(n: usize) -> Shown<'static> {
 }
 
 /// The count of entries: "25 of 70 rolls", the entry just made and the bar.
-fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
+fn count<'s, A>(making: &'s State, s: &'static Strings, hidden: bool) -> Block<'s, A> {
     let (have, need) = making.progress();
     let unit = match making.pad_way() {
         Way::DiceFlips | Way::Coins => s.keygen_flips_inline,
@@ -217,6 +221,7 @@ fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
             (_, face) => Text::of(face),
         }),
     }
+    .filter(|_| !hidden)
     .map(|e| Shown::made(Text::fill(s.keygen_last, &[&e])));
     let done = if need == 0 {
         0.0
@@ -410,10 +415,12 @@ pub fn pad_with<'s, A: 'static>(
     }
     let way = making.pad_way();
     if way != Way::Device && way != Way::Mix {
-        blocks.push(count(making, s));
+        blocks.push(count(making, s, at.hidden));
     }
-    // The working shows once an entry is in.
-    let working = making.working().filter(|_| !making.entered().is_empty());
+    // The working shows once an entry is in, and not while a hide stands.
+    let working = making
+        .working()
+        .filter(|_| !making.entered().is_empty() && !at.hidden);
     if let Some(w) = working.as_ref()
         && let Some(b) = strip(w, s, offered)
     {
@@ -470,7 +477,7 @@ pub fn pad_with<'s, A: 'static>(
             keys: at.keys,
             edit: None,
             label: Some(Shown::plain(caption)),
-            text: Shown::secret(making.entered()),
+            text: Shown::secret(if at.hidden { "" } else { making.entered() }),
             focused: true,
             error: None,
             offered: offered(Press::Typing(true)),
@@ -571,9 +578,16 @@ pub fn pad_with<'s, A: 'static>(
 }
 
 /// The words of a key made from entries on the screen, with no eye: each word's place over the
-/// word, drawn as the secret it is. A word `None` is not lent and draws empty.
+/// word, drawn as the secret it is. A word `None` is not lent and draws empty. While a hide of
+/// real risk stands (`Facts::hiding`) none are drawn, and they come back with it gone.
 #[must_use]
-pub fn words_made<'s, A>(rows: Vec<(Shown<'s>, Option<&'s str>)>) -> Vec<Block<'s, A>> {
+pub fn words_made<'s, A>(
+    view: &View<'_>,
+    rows: Vec<(Shown<'s>, Option<&'s str>)>,
+) -> Vec<Block<'s, A>> {
+    if view.facts.hiding {
+        return Vec::new();
+    }
     rows.into_iter()
         .map(|(label, word)| Block::Fact {
             label,
@@ -597,15 +611,20 @@ pub struct MakingSheet<'s, A> {
 }
 
 /// The sheet over the pad, where one is open: the BIP-39 list at a word of the key, else on the
-/// Pi's panel (`small`) Words so far as a page of its own, which the card holds under the pad on
-/// a larger display. Closing the list leaves what was under it as it was.
+/// Pi's panel Words so far as a page of its own, which the card holds under the pad on a larger
+/// display. Closing the list leaves what was under it as it was. None while a hide of real risk
+/// stands (`Facts::hiding`): the list shows a word of the key.
 #[must_use]
 pub fn sheet<'s, A: 'static>(
     making: &'s State,
     s: &'static Strings,
     offered: &dyn Fn(Press) -> Offered<A>,
-    small: bool,
+    view: &View<'_>,
 ) -> Option<MakingSheet<'s, A>> {
+    if view.facts.hiding {
+        return None;
+    }
+    let small = crate::help::small_panel(view);
     if let Some(body) = word_list(making) {
         return Some(MakingSheet {
             head: s.wordlist_bip_39_english,

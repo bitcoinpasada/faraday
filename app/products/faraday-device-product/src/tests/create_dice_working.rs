@@ -19,7 +19,7 @@ fn making(m: M) -> Press {
 
 /// Make a new wallet opened on a display of `size`, a single key backed up as words, twelve words
 /// and `way` chosen under Other ways: the pad is up.
-fn card_way(size: (u16, u16, u16), way: Way) -> Run {
+pub(super) fn card_way(size: (u16, u16, u16), way: Way) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,

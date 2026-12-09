@@ -377,7 +377,7 @@ roll the strip clears and the pad is greyed. The rule lines are in the Guide ("H
 words"), which the step's ? and the strip's info button open (the same section on both). Words so far is a row a word (each
 entry's face over its bits, the checksum's bits, the word and its place in the list), with no eye
 (the rolls are on the screen), and a word pressed opens the BIP-39 list at it at once as a sheet over
-the step (the flow's `sheet`); closing it leaves everything as it was. *Not built on next:* no flow answers `Width::Full`: Make codex32 shares is a
+the step (the flow's `sheet`); closing it leaves everything as it was. While a hide of real risk stands (a capture device held by the device check, the idle warning's mask) the card draws none of the working, the entries or the words made, and draws them again with no press once it ends. *Not built on next:* no flow answers `Width::Full`: Make codex32 shares is a
 page of `faraday-codex-shares`, and Back up's plan and the backup flow are column steps with the
 board organism (`kit/faraday-organisms/src/board.rs`) not on them; the word made glides within its
 row of Words so far, not from the strip across the pad (the template carries no place from one

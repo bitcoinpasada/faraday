@@ -380,6 +380,14 @@ impl<R: Root> Runtime<R> {
                 self.frame.want();
                 self.notify(Pending::Hide);
             }
+            Top::Hiding(on) => {
+                // The screens that read `Facts::hiding` draw again at the change, so what a
+                // hide took off comes back with no press once it ends.
+                if self.facts.facts.hiding != on {
+                    self.facts.facts.hiding = on;
+                    self.frame.want();
+                }
+            }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
                 if self.phase == Phase::Running {

@@ -332,6 +332,21 @@ impl State {
         }
     }
 
+    /// Whether the words made stay behind Show words on every screen that draws them (Make a new
+    /// wallet's Keys card, New key's Key and Words). A key made from entries on the screen (dice,
+    /// flips, coins, cards, hex, a mix of those) shows its working and its words with no eye, for
+    /// the rolls they come from are drawn; the generator's, and a mix that takes the generator,
+    /// are not made from what is drawn, so they hide. The one place to change if the generator's
+    /// words are to show too.
+    #[must_use]
+    pub fn words_behind_eye(&self) -> bool {
+        match self.way {
+            Way::Device => true,
+            Way::Mix => self.members().any(|(s, on)| on && s == Source::Device),
+            _ => false,
+        }
+    }
+
     /// The words are made.
     pub fn made(&self) -> bool {
         self.mnemonic.is_some()

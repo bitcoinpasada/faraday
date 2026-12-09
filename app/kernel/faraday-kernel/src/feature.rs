@@ -170,6 +170,11 @@ pub enum VaultAsk {
 pub enum Top {
     /// Every secret on show off the screen now: the idle warning.
     Hide,
+    /// Whether a hide of real risk stands: a device that can capture the screen is held by the
+    /// device check, or the idle warning has put every secret away and nothing was done since.
+    /// The runtime keeps it as `Facts::hiding`, so a screen that draws what a key's entries
+    /// make reads it with no state of its own; it is sent when the answer changes.
+    Hiding(bool),
     /// What an owner holds came, went or changed; broadcast as `Notice::Shared`.
     Shared(shared::Changed),
     /// Begin a lock of the scope.

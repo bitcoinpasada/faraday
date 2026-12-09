@@ -47,370 +47,16 @@ impl Feature for Device {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match msg {
-            Msg::Home(m) => route::<Home>(&mut state.home, m, cx).lift(Msg::Home, home_out),
-            Msg::Find(p) => crate::find::pressed(state, p, cx),
-            Msg::Power(m) => {
-                let covered = lock_up(state);
-                let fx = route::<Power>(&mut state.power, m, cx).lift(Msg::Power, power_out);
-                if covered || !lock_up(state) {
-                    return fx;
-                }
-                // The Lock sheet comes up over whatever is open: what waited under the Devices
-                // sheet goes (`main`'s `lock_sheet_replaces_devices`). Only devices is told: a
-                // notice to power would give a mode change's Lock sheet up.
-                let left = <Devices as Feature>::notice(&mut state.devices, &Notice::Left, cx);
-                let dropped = dropped_ask(state);
-                fx.and(left.lift(Msg::Devices, devices_out)).and(dropped)
-            }
-            Msg::Guide(m) => {
-                route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out)
-            }
-            // Home's own Guide row: the guide opens at Home's key, which reads the session.
-            Msg::GuideHome => {
-                let place = home_place(&cx.view);
-                route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
-                    .lift(Msg::Guide, guide_out)
-            }
-            Msg::GuideAt(key) => {
-                let place =
-                    crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
-                route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
-                    .lift(Msg::Guide, guide_out)
-            }
-            Msg::Devices(m) => {
-                // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
-                // (`main`'s `cancel`).
-                let cancel = matches!(
-                    m,
-                    faraday_devices::Msg::Press(faraday_devices::Press::Cancel)
-                );
-                let fx =
-                    route::<Devices>(&mut state.devices, m, cx).lift(Msg::Devices, devices_out);
-                if cancel {
-                    fx.and(dropped_ask(state))
-                } else {
-                    fx
-                }
-            }
-            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
-            Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
-            // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
-            // mode change's sheet is its own question and stays.
-            Msg::StickPulled => {
-                let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
-                    && state.power.mode_change().is_none()
-                {
-                    Self::update(
-                        state,
-                        Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
-                        cx,
-                    )
-                } else {
-                    Effects::none()
-                };
-                away.out(Out::Pulled)
-            }
-            Msg::Session(press) => session_pressed(press),
-            Msg::Published(press) => crate::published::update(press, &cx.view),
-            Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
-            // A key goes to the area that owns the shown page: on Files, to the field of its
-            // Rename popup, a file's own or a stick file's. Home and Checks have no field.
-            Msg::Key(page, key) => match page {
-                Page::Keys(p) => {
-                    Self::update(state, Msg::Keys(faraday_keys_area::Msg::Key(p, key)), cx)
-                }
-                Page::Wallets(p) => Self::update(
-                    state,
-                    Msg::Wallets(faraday_wallets_area::Msg::Key(p, key)),
-                    cx,
-                ),
-                Page::Tools(p) => {
-                    Self::update(state, Msg::Tools(faraday_tools_area::Msg::Key(p, key)), cx)
-                }
-                Page::Signing(p) => Self::update(
-                    state,
-                    Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
-                    cx,
-                ),
-                Page::Files(_) => {
-                    Self::update(state, Msg::Files(faraday_files_area::Msg::Key(key)), cx)
-                }
-                Page::Home | Page::Checks(_) => Effects::none(),
-            },
-            Msg::Keys(m) => {
-                if matches!(
-                    m,
-                    faraday_keys_area::Msg::Left | faraday_keys_area::Msg::PageLeft(_)
-                ) {
-                    state.waiting.left();
-                }
-                route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
-            }
-            Msg::Wallets(m) => {
-                if matches!(m, faraday_wallets_area::Msg::Left) {
-                    state.waiting.left();
-                }
-                // Explore works its reading out when it is shown: the page the area is told of
-                // opens beside that message (`faraday_wallets_area::Msg::Show`).
-                let shown = match &m {
-                    faraday_wallets_area::Msg::Show(page) => Some(*page),
-                    _ => None,
-                };
-                let fx =
-                    route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out);
-                match shown {
-                    Some(page) => fx.out(Out::Open(Page::Wallets(page))),
-                    None => fx,
-                }
-            }
-            // The scan sheet a page's Scan opened, the scan's answers from the camera, and the
-            // QR sheet.
-            Msg::Scan(m) => {
-                route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
-            }
-            Msg::AreaAsked(who, Ask::Reveal(gate)) => {
-                state.waiting.ask_reveal(who);
-                Self::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)
-            }
-            Msg::AreaAsked(who, Ask::Scan(scan)) => {
-                state.waiting.ask_scan(who);
-                Self::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
-            }
-            // An area's gate is of the app's space; a vault owner's goes up to the root. An
-            // answer nobody waits for goes up as it did.
-            Msg::Cleared(gate) => {
-                let area = if gate.is_vaults() {
-                    None
-                } else {
-                    state.waiting.cleared()
-                };
-                match area {
-                    Some(Area::Keys) => {
-                        Self::update(state, Msg::Keys(faraday_keys_area::Msg::Cleared(gate)), cx)
-                    }
-                    Some(Area::Wallets) => Self::update(
-                        state,
-                        Msg::Wallets(faraday_wallets_area::Msg::Cleared(gate)),
-                        cx,
-                    ),
-                    // The signing area asks for no reveal, so no answer is its.
-                    Some(Area::Signing) => Effects::none(),
-                    // Nor does the checks area: its `Out` has no reveal.
-                    Some(Area::Checks) => Effects::none(),
-                    Some(Area::Tools) => Self::update(
-                        state,
-                        Msg::Tools(faraday_tools_area::Msg::Cleared(gate)),
-                        cx,
-                    ),
-                    // Nothing in the files area asks for a reveal (neither the boot import nor the
-                    // stick visit sends one), so no answer is its.
-                    Some(Area::Files) => Effects::none(),
-                    // The vault owner's reveal goes up by the gate; it asks for a scan only.
-                    Some(Area::Vaults(_)) => Effects::none(),
-                    None => Effects::none().out(Out::Top(Top::Cleared(gate))),
-                }
-            }
-            Msg::Scanned(text) => match state.waiting.scanned() {
-                Some(Area::Keys) => {
-                    Self::update(state, Msg::Keys(faraday_keys_area::Msg::Scanned(text)), cx)
-                }
-                Some(Area::Wallets) => Self::update(
-                    state,
-                    Msg::Wallets(faraday_wallets_area::Msg::Scanned(text)),
-                    cx,
-                ),
-                Some(Area::Signing) => Self::update(
-                    state,
-                    Msg::Signing(faraday_signing_area::Msg::Scanned(text)),
-                    cx,
-                ),
-                Some(Area::Checks) => Self::update(
-                    state,
-                    Msg::Checks(faraday_checks_area::Msg::Scanned(text)),
-                    cx,
-                ),
-                Some(Area::Tools) => Self::update(
-                    state,
-                    Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
-                    cx,
-                ),
-                // Nothing in the files area asks for a scan (neither the boot import nor the stick
-                // visit sends one), so no answer is its.
-                Some(Area::Files) => Effects::none(),
-                // What the camera read goes up to the vault owner, with the ticket it asked with.
-                Some(Area::Vaults(ticket)) => {
-                    Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
-                }
-                None => Effects::none(),
-            },
-            // The area that asked for the scan of a seed goes on to the way that types the words;
-            // the others end the scan and have nothing more: their page offers its typed way.
-            Msg::TypeWords => match state.waiting.scanned() {
-                Some(Area::Keys) => {
-                    Self::update(state, Msg::Keys(faraday_keys_area::Msg::TypeWords), cx)
-                }
-                Some(Area::Checks) => {
-                    Self::update(state, Msg::Checks(faraday_checks_area::Msg::TypeWords), cx)
-                }
-                _ => Effects::none(),
-            },
-            // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
-            // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
-            // Convert, a block header's bytes to the tools area's Check a timestamp. Every other
-            // area's scan takes text, so its ask is done with and the code dropped.
-            Msg::ScannedCode(code) => match state.waiting.scanned() {
-                Some(Area::Keys) => Self::update(
-                    state,
-                    Msg::Keys(faraday_keys_area::Msg::ScannedCode(code)),
-                    cx,
-                ),
-                Some(Area::Wallets) => Self::update(
-                    state,
-                    Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
-                    cx,
-                ),
-                Some(Area::Signing) => Self::update(
-                    state,
-                    Msg::Signing(faraday_signing_area::Msg::ScannedCode(code)),
-                    cx,
-                ),
-                Some(Area::Tools) => Self::update(
-                    state,
-                    Msg::Tools(faraday_tools_area::Msg::ScannedCode(code)),
-                    cx,
-                ),
-                _ => Effects::none(),
-            },
-            Msg::ScanClosed => scan_closed(state, cx),
-            // The scan ended with the way: the area that asked hears it closed, then a private
-            // key's Sweep way opens the Sweep sheet on it. The other ways' areas do not take
-            // them yet.
-            Msg::ScanWay(gone) => {
-                let fx = scan_closed(state, cx);
-                if gone.way == faraday_scan::Way::Sweep {
-                    let code = faraday_port::bytes::Bytes::new(gone.code().to_vec());
-                    let sweep = Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code));
-                    fx.and(Self::update(state, sweep, cx))
-                } else {
-                    fx
-                }
-            }
-            Msg::Signing(m) => {
-                // The page the area is told of opens beside that message, as Wallets' does.
-                let shown = match &m {
-                    faraday_signing_area::Msg::Show(page) => Some(*page),
-                    _ => None,
-                };
-                let fx =
-                    route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out);
-                match shown {
-                    Some(page) => fx.out(Out::Open(Page::Signing(page))),
-                    None => fx,
-                }
-            }
-            Msg::Checks(m) => when(built::CHECKS, || {
-                route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
-            }),
-            Msg::Tools(m) => {
-                if matches!(m, faraday_tools_area::Msg::Left) {
-                    state.waiting.left();
-                }
-                route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
-            }
-            Msg::Files(m) => {
-                let outs = files_outs(state.backup_flow_shown);
-                route::<Files>(&mut state.files, m, cx).lift(Msg::Files, outs)
-            }
-            Msg::Offered(offer) => match offer_route(offer) {
-                Some((page, msg)) => {
-                    let fx = Effects::none().then(msg);
-                    match page {
-                        Some(page) => fx.out(Out::Open(page)),
-                        None => fx,
-                    }
-                }
-                None => match vault_top(offer, &cx.view) {
-                    Some(top) => Effects::none().out(Out::Top(top)),
-                    None => Effects::none(),
-                },
-            },
-            Msg::SecretCode(title, text) => Self::update(
-                state,
-                Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
-                    title,
-                    faraday_text::Text::of(text.as_str()),
-                ))),
-                cx,
-            ),
-            Msg::Camera(child, on) => crate::camera::held(state, child, on, cx),
-            Msg::CameraFact(fact) => crate::camera::fact(state, fact, cx),
-            Msg::Secrets(m) => secrets(state, m, cx),
-            Msg::SecretsLeft => {
-                <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
-                state.recording.take();
-                Effects::none()
-            }
-            Msg::KruxLeft => Effects::none()
-                .then(Msg::keys_left())
-                .then(Msg::wallets_left()),
-            Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
-                faraday_files_area::Msg::UnlockAnswered(ticket, answer),
-            )),
-        }
+        let fx = handle(state, msg, cx);
+        fx.and(hiding(state))
     }
 
     /// Every notice goes to each child that is built, in order (03 A21); the other children are
     /// not built and take none. The keys and wallets areas take it on to the children of theirs
     /// that are built.
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        let held = state.backup_flow_shown;
-        if matches!(notice, Notice::Left) {
-            state.waiting.left();
-            // The sheet belongs to the page that offered the secret: that page left, it closes,
-            // and the facts of the set it would have recorded go with it.
-            <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
-            state.recording.take();
-        }
-        <Home as Feature>::notice(&mut state.home, notice, cx)
-            .lift(Msg::Home, home_out)
-            .and(
-                <Power as Feature>::notice(&mut state.power, notice, cx)
-                    .lift(Msg::Power, power_out),
-            )
-            .and(
-                <Devices as Feature>::notice(&mut state.devices, notice, cx)
-                    .lift(Msg::Devices, devices_out),
-            )
-            .and(
-                <GuideSheet as Feature>::notice(&mut state.guide, notice, cx)
-                    .lift(Msg::Guide, guide_out),
-            )
-            .and(
-                <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
-                    .lift(Msg::Scan, scan_out),
-            )
-            .and(<Keys as Feature>::notice(&mut state.keys, notice, cx).lift(Msg::Keys, keys_out))
-            .and(
-                <WalletsArea as Feature>::notice(&mut state.wallets, notice, cx)
-                    .lift(Msg::Wallets, wallets_out),
-            )
-            .and(
-                <Signing as Feature>::notice(&mut state.signing, notice, cx)
-                    .lift(Msg::Signing, signing_out),
-            )
-            .and(when(built::CHECKS, || {
-                <Checks as Feature>::notice(&mut state.checks, notice, cx)
-                    .lift(Msg::Checks, checks_out)
-            }))
-            .and(
-                <Tools as Feature>::notice(&mut state.tools, notice, cx)
-                    .lift(Msg::Tools, tools_out),
-            )
-            .and(
-                <Files as Feature>::notice(&mut state.files, notice, cx)
-                    .lift(Msg::Files, files_outs(held)),
-            )
+        let fx = noticed(state, notice, cx);
+        fx.and(hiding(state))
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -448,6 +94,383 @@ impl Feature for Device {
             _ => None,
         }
     }
+}
+
+/// A hide of real risk begins or ends: a device that can capture the screen held by the device
+/// check, or the idle warning's mask. Sent to the runtime only when the answer changes, after
+/// every message and notice, so the screens that read `Facts::hiding` draw what it hid again at
+/// once with no press.
+fn hiding(state: &mut State) -> Effects<Msg, Out> {
+    match state.hiding_changed() {
+        Some(on) => Effects::none().out(Out::Top(Top::Hiding(on))),
+        None => Effects::none(),
+    }
+}
+
+/// One message to the child it is for.
+fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match msg {
+        Msg::Home(m) => route::<Home>(&mut state.home, m, cx).lift(Msg::Home, home_out),
+        Msg::Find(p) => crate::find::pressed(state, p, cx),
+        Msg::Power(m) => {
+            let covered = lock_up(state);
+            let fx = route::<Power>(&mut state.power, m, cx).lift(Msg::Power, power_out);
+            if covered || !lock_up(state) {
+                return fx;
+            }
+            // The Lock sheet comes up over whatever is open: what waited under the Devices
+            // sheet goes (`main`'s `lock_sheet_replaces_devices`). Only devices is told: a
+            // notice to power would give a mode change's Lock sheet up.
+            let left = <Devices as Feature>::notice(&mut state.devices, &Notice::Left, cx);
+            let dropped = dropped_ask(state);
+            fx.and(left.lift(Msg::Devices, devices_out)).and(dropped)
+        }
+        Msg::Guide(m) => route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out),
+        // Home's own Guide row: the guide opens at Home's key, which reads the session.
+        Msg::GuideHome => {
+            let place = home_place(&cx.view);
+            route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                .lift(Msg::Guide, guide_out)
+        }
+        Msg::GuideAt(key) => {
+            let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
+            route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                .lift(Msg::Guide, guide_out)
+        }
+        Msg::Devices(m) => {
+            // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
+            // (`main`'s `cancel`).
+            let cancel = matches!(
+                m,
+                faraday_devices::Msg::Press(faraday_devices::Press::Cancel)
+            );
+            let fx = route::<Devices>(&mut state.devices, m, cx).lift(Msg::Devices, devices_out);
+            if cancel {
+                fx.and(dropped_ask(state))
+            } else {
+                fx
+            }
+        }
+        Msg::Press(press) => <Device as Feature>::update(state, Msg::from(press), cx),
+        Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+        // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
+        // mode change's sheet is its own question and stays.
+        Msg::StickPulled => {
+            let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
+                && state.power.mode_change().is_none()
+            {
+                <Device as Feature>::update(
+                    state,
+                    Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
+                    cx,
+                )
+            } else {
+                Effects::none()
+            };
+            away.out(Out::Pulled)
+        }
+        Msg::Session(press) => session_pressed(press),
+        Msg::Published(press) => crate::published::update(press, &cx.view),
+        Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
+        // A key goes to the area that owns the shown page: on Files, to the field of its
+        // Rename popup, a file's own or a stick file's. Home and Checks have no field.
+        Msg::Key(page, key) => match page {
+            Page::Keys(p) => <Device as Feature>::update(
+                state,
+                Msg::Keys(faraday_keys_area::Msg::Key(p, key)),
+                cx,
+            ),
+            Page::Wallets(p) => <Device as Feature>::update(
+                state,
+                Msg::Wallets(faraday_wallets_area::Msg::Key(p, key)),
+                cx,
+            ),
+            Page::Tools(p) => <Device as Feature>::update(
+                state,
+                Msg::Tools(faraday_tools_area::Msg::Key(p, key)),
+                cx,
+            ),
+            Page::Signing(p) => <Device as Feature>::update(
+                state,
+                Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
+                cx,
+            ),
+            Page::Files(_) => <Device as Feature>::update(
+                state,
+                Msg::Files(faraday_files_area::Msg::Key(key)),
+                cx,
+            ),
+            Page::Home | Page::Checks(_) => Effects::none(),
+        },
+        Msg::Keys(m) => {
+            if matches!(
+                m,
+                faraday_keys_area::Msg::Left | faraday_keys_area::Msg::PageLeft(_)
+            ) {
+                state.waiting.left();
+            }
+            route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
+        }
+        Msg::Wallets(m) => {
+            if matches!(m, faraday_wallets_area::Msg::Left) {
+                state.waiting.left();
+            }
+            // Explore works its reading out when it is shown: the page the area is told of
+            // opens beside that message (`faraday_wallets_area::Msg::Show`).
+            let shown = match &m {
+                faraday_wallets_area::Msg::Show(page) => Some(*page),
+                _ => None,
+            };
+            let fx =
+                route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out);
+            match shown {
+                Some(page) => fx.out(Out::Open(Page::Wallets(page))),
+                None => fx,
+            }
+        }
+        // The scan sheet a page's Scan opened, the scan's answers from the camera, and the
+        // QR sheet.
+        Msg::Scan(m) => {
+            route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
+        }
+        Msg::AreaAsked(who, Ask::Reveal(gate)) => {
+            state.waiting.ask_reveal(who);
+            <Device as Feature>::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)
+        }
+        Msg::AreaAsked(who, Ask::Scan(scan)) => {
+            state.waiting.ask_scan(who);
+            <Device as Feature>::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
+        }
+        // An area's gate is of the app's space; a vault owner's goes up to the root. An
+        // answer nobody waits for goes up as it did.
+        Msg::Cleared(gate) => {
+            let area = if gate.is_vaults() {
+                None
+            } else {
+                state.waiting.cleared()
+            };
+            match area {
+                Some(Area::Keys) => <Device as Feature>::update(
+                    state,
+                    Msg::Keys(faraday_keys_area::Msg::Cleared(gate)),
+                    cx,
+                ),
+                Some(Area::Wallets) => <Device as Feature>::update(
+                    state,
+                    Msg::Wallets(faraday_wallets_area::Msg::Cleared(gate)),
+                    cx,
+                ),
+                // The signing area asks for no reveal, so no answer is its.
+                Some(Area::Signing) => Effects::none(),
+                // Nor does the checks area: its `Out` has no reveal.
+                Some(Area::Checks) => Effects::none(),
+                Some(Area::Tools) => <Device as Feature>::update(
+                    state,
+                    Msg::Tools(faraday_tools_area::Msg::Cleared(gate)),
+                    cx,
+                ),
+                // Nothing in the files area asks for a reveal (neither the boot import nor the
+                // stick visit sends one), so no answer is its.
+                Some(Area::Files) => Effects::none(),
+                // The vault owner's reveal goes up by the gate; it asks for a scan only.
+                Some(Area::Vaults(_)) => Effects::none(),
+                None => Effects::none().out(Out::Top(Top::Cleared(gate))),
+            }
+        }
+        Msg::Scanned(text) => match state.waiting.scanned() {
+            Some(Area::Keys) => <Device as Feature>::update(
+                state,
+                Msg::Keys(faraday_keys_area::Msg::Scanned(text)),
+                cx,
+            ),
+            Some(Area::Wallets) => <Device as Feature>::update(
+                state,
+                Msg::Wallets(faraday_wallets_area::Msg::Scanned(text)),
+                cx,
+            ),
+            Some(Area::Signing) => <Device as Feature>::update(
+                state,
+                Msg::Signing(faraday_signing_area::Msg::Scanned(text)),
+                cx,
+            ),
+            Some(Area::Checks) => <Device as Feature>::update(
+                state,
+                Msg::Checks(faraday_checks_area::Msg::Scanned(text)),
+                cx,
+            ),
+            Some(Area::Tools) => <Device as Feature>::update(
+                state,
+                Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
+                cx,
+            ),
+            // Nothing in the files area asks for a scan (neither the boot import nor the stick
+            // visit sends one), so no answer is its.
+            Some(Area::Files) => Effects::none(),
+            // What the camera read goes up to the vault owner, with the ticket it asked with.
+            Some(Area::Vaults(ticket)) => {
+                Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
+            }
+            None => Effects::none(),
+        },
+        // The area that asked for the scan of a seed goes on to the way that types the words;
+        // the others end the scan and have nothing more: their page offers its typed way.
+        Msg::TypeWords => match state.waiting.scanned() {
+            Some(Area::Keys) => {
+                <Device as Feature>::update(state, Msg::Keys(faraday_keys_area::Msg::TypeWords), cx)
+            }
+            Some(Area::Checks) => <Device as Feature>::update(
+                state,
+                Msg::Checks(faraday_checks_area::Msg::TypeWords),
+                cx,
+            ),
+            _ => Effects::none(),
+        },
+        // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
+        // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
+        // Convert, a block header's bytes to the tools area's Check a timestamp. Every other
+        // area's scan takes text, so its ask is done with and the code dropped.
+        Msg::ScannedCode(code) => match state.waiting.scanned() {
+            Some(Area::Keys) => <Device as Feature>::update(
+                state,
+                Msg::Keys(faraday_keys_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Wallets) => <Device as Feature>::update(
+                state,
+                Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Signing) => <Device as Feature>::update(
+                state,
+                Msg::Signing(faraday_signing_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Tools) => <Device as Feature>::update(
+                state,
+                Msg::Tools(faraday_tools_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            _ => Effects::none(),
+        },
+        Msg::ScanClosed => scan_closed(state, cx),
+        // The scan ended with the way: the area that asked hears it closed, then a private
+        // key's Sweep way opens the Sweep sheet on it. The other ways' areas do not take
+        // them yet.
+        Msg::ScanWay(gone) => {
+            let fx = scan_closed(state, cx);
+            if gone.way == faraday_scan::Way::Sweep {
+                let code = faraday_port::bytes::Bytes::new(gone.code().to_vec());
+                let sweep = Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code));
+                fx.and(<Device as Feature>::update(state, sweep, cx))
+            } else {
+                fx
+            }
+        }
+        Msg::Signing(m) => {
+            // The page the area is told of opens beside that message, as Wallets' does.
+            let shown = match &m {
+                faraday_signing_area::Msg::Show(page) => Some(*page),
+                _ => None,
+            };
+            let fx = route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out);
+            match shown {
+                Some(page) => fx.out(Out::Open(Page::Signing(page))),
+                None => fx,
+            }
+        }
+        Msg::Checks(m) => when(built::CHECKS, || {
+            route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
+        }),
+        Msg::Tools(m) => {
+            if matches!(m, faraday_tools_area::Msg::Left) {
+                state.waiting.left();
+            }
+            route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
+        }
+        Msg::Files(m) => {
+            let outs = files_outs(state.backup_flow_shown);
+            route::<Files>(&mut state.files, m, cx).lift(Msg::Files, outs)
+        }
+        Msg::Offered(offer) => match offer_route(offer) {
+            Some((page, msg)) => {
+                let fx = Effects::none().then(msg);
+                match page {
+                    Some(page) => fx.out(Out::Open(page)),
+                    None => fx,
+                }
+            }
+            None => match vault_top(offer, &cx.view) {
+                Some(top) => Effects::none().out(Out::Top(top)),
+                None => Effects::none(),
+            },
+        },
+        Msg::SecretCode(title, text) => <Device as Feature>::update(
+            state,
+            Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
+                title,
+                faraday_text::Text::of(text.as_str()),
+            ))),
+            cx,
+        ),
+        Msg::Camera(child, on) => crate::camera::held(state, child, on, cx),
+        Msg::CameraFact(fact) => crate::camera::fact(state, fact, cx),
+        Msg::Secrets(m) => secrets(state, m, cx),
+        Msg::SecretsLeft => {
+            <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+            state.recording.take();
+            Effects::none()
+        }
+        Msg::KruxLeft => Effects::none()
+            .then(Msg::keys_left())
+            .then(Msg::wallets_left()),
+        Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
+            faraday_files_area::Msg::UnlockAnswered(ticket, answer),
+        )),
+    }
+}
+
+/// One notice to each child that is built.
+fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let held = state.backup_flow_shown;
+    if matches!(notice, Notice::Left) {
+        state.waiting.left();
+        // The sheet belongs to the page that offered the secret: that page left, it closes,
+        // and the facts of the set it would have recorded go with it.
+        <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+        state.recording.take();
+    }
+    <Home as Feature>::notice(&mut state.home, notice, cx)
+        .lift(Msg::Home, home_out)
+        .and(<Power as Feature>::notice(&mut state.power, notice, cx).lift(Msg::Power, power_out))
+        .and(
+            <Devices as Feature>::notice(&mut state.devices, notice, cx)
+                .lift(Msg::Devices, devices_out),
+        )
+        .and(
+            <GuideSheet as Feature>::notice(&mut state.guide, notice, cx)
+                .lift(Msg::Guide, guide_out),
+        )
+        .and(
+            <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
+                .lift(Msg::Scan, scan_out),
+        )
+        .and(<Keys as Feature>::notice(&mut state.keys, notice, cx).lift(Msg::Keys, keys_out))
+        .and(
+            <WalletsArea as Feature>::notice(&mut state.wallets, notice, cx)
+                .lift(Msg::Wallets, wallets_out),
+        )
+        .and(
+            <Signing as Feature>::notice(&mut state.signing, notice, cx)
+                .lift(Msg::Signing, signing_out),
+        )
+        .and(when(built::CHECKS, || {
+            <Checks as Feature>::notice(&mut state.checks, notice, cx).lift(Msg::Checks, checks_out)
+        }))
+        .and(<Tools as Feature>::notice(&mut state.tools, notice, cx).lift(Msg::Tools, tools_out))
+        .and(
+            <Files as Feature>::notice(&mut state.files, notice, cx)
+                .lift(Msg::Files, files_outs(held)),
+        )
 }
 
 /// Whether the Secret out sheet is up: a secret waits on it, or its ask for the hold does.

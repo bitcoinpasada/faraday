@@ -78,6 +78,9 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+// Marked again so the layer lint reads it as test-only: it presses the Devices sheet.
+#[cfg(test)]
+mod making_hide;
 mod messages_ways;
 mod motion_cost;
 mod multisig_setup;
@@ -2363,6 +2366,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
+        hiding: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),
