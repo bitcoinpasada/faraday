@@ -74,15 +74,24 @@ pub enum Msg {
         faraday_kernel::shared::session::FileKind,
         Result<faraday_kernel::shared::session::Arrived, Text>,
     ),
-    /// A file of the import read back to load its key or wallet.
+    /// A file of a key or a wallet the loader loads read back, under the ticket of that load.
+    /// Withheld: it may be a seed's.
     #[withheld]
-    Fetched(
-        FileId,
-        faraday_kernel::shared::session::FileKind,
-        Result<Bytes, Text>,
+    Fetched(Ticket, Result<Bytes, Text>),
+    /// The session's answer to the `AddKey` of the load of this ticket: why not, in words where
+    /// the session words it.
+    Loaded(Ticket, Result<(), faraday_keys::Refusal>),
+    /// The session's answer to the `AddWallet` of the load of this ticket: a wallet of several
+    /// keys waits for its confirmation sheet.
+    WalletAdded(
+        Ticket,
+        Result<faraday_kernel::WalletId, Box<faraday_kernel::shared::session::AddRefusal>>,
     ),
-    /// A key or a wallet of the import was added or not.
-    Loaded(faraday_kernel::shared::session::FileKind, bool),
+    /// The session's answer to the confirmation sheet's hold, under its ticket.
+    WalletConfirmed(
+        Ticket,
+        Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
+    ),
     /// Load the seed several Inbox files make only together, by one of them (the Found panel's
     /// Load, which the device composite routes back here): each file read, then one `AddKey`.
     LoadTogether(FileId),
@@ -216,4 +225,9 @@ pub enum FilesPress {
     Found(Offer),
     /// One column's tab: On the stick, else In Faraday.
     Tab(bool),
+    /// The wallet confirmation sheet's hold, held through: the wallet the loader held back first
+    /// is added.
+    WalletHold,
+    /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
+    WalletCancel,
 }

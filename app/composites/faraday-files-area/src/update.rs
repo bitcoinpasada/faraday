@@ -69,6 +69,12 @@ pub enum Refusal {
     /// That seed did not load: a file of it could not be read or the session refused the key, why
     /// in words where they are known.
     TogetherNotLoaded(Option<Text>),
+    /// A key or a wallet the Inbox's loader read did not load: its name and why, in words (a
+    /// file not read, a file that reads as no wallet, the session's refusal).
+    NotLoaded(Text, Text),
+    /// A wallet held back for its sheet was added by the hold, outside an import's toast: its
+    /// name.
+    WalletAdded(Text),
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
@@ -297,13 +303,15 @@ impl Feature for Files {
                 Effects::none().note(Refusal::KeptAs(asked, kept))
             }
             Msg::Brought(brought) => state.loader.brought(brought),
-            Msg::AfterPull(names) => state.loader.after_pull(&names),
+            Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
             Msg::VisitPulled(load) => state.loader.visit_pulled(&load, &cx.view).out(Out::Pulled),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
-            Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
-            Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
-            Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
+            Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
+            Msg::Fetched(ticket, answer) => state.loader.fetched(ticket, answer, cx),
+            Msg::Loaded(ticket, done) => state.loader.loaded(ticket, done),
+            Msg::WalletAdded(ticket, done) => state.loader.wallet_added(ticket, done, cx),
+            Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done),
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
             Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
@@ -427,6 +435,10 @@ impl Feature for Files {
                 | FilesPress::NameKey(_)
                 | FilesPress::RenameGo
                 | FilesPress::Tab(_) => None,
+                // The confirmation sheet's hold and Cancel act on the wallet whose sheet is up.
+                FilesPress::WalletHold | FilesPress::WalletCancel => {
+                    state.loader.sheet().is_none().then_some(Refusal::Gone)
+                }
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
@@ -474,6 +486,8 @@ impl Feature for Files {
             | Msg::Put(..)
             | Msg::Fetched(..)
             | Msg::Loaded(..)
+            | Msg::WalletAdded(..)
+            | Msg::WalletConfirmed(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
             | Msg::Arrived(_)
@@ -530,6 +544,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         }
         FilesPress::NameKey(t) => return typed(state, t.key, cx),
         FilesPress::Tab(stick) => state.stick_tab = stick,
+        FilesPress::WalletHold => return state.loader.hold(),
+        FilesPress::WalletCancel => return state.loader.cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();
