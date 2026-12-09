@@ -309,3 +309,53 @@ fn a_scrolled_pane_keeps_its_four_rounded_corners() {
         }
     }
 }
+
+/// The Wallets page's press of way `p`, as the page draws it.
+fn wallets_way(p: faraday_wallets::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Wallets(p),
+    )))
+}
+
+/// Invariant: With nothing loaded, the Wallets page on a desktop window shows "No wallet is loaded" and its ways in (Make a new wallet, Restore an existing wallet) in the menu pane, and pressing Restore opens Restore; Vaults shows its Make a new vault the same way.
+/// Regression: A menu pane whose only list is an empty state drew the empty state alone, centred, and dropped the page's foot, so the ways in were not on the screen and no press reached Restore.
+/// Owner: app
+#[test]
+fn an_empty_menu_pane_keeps_its_ways_in() {
+    for size in [(1280, 800), (1366, 768)] {
+        let mut run = Run::start_at(size.0, size.1, 160);
+        Page_::Wallets.open(&mut run);
+        let make = wallets_way(faraday_wallets::Press::Make);
+        let restore = wallets_way(faraday_wallets::Press::Restore);
+        assert!(
+            super::has(&run, &make) && super::has(&run, &restore),
+            "{size:?}: the ways in stand in the menu pane"
+        );
+        let wallets = run.page();
+        run.touch_drawn(&|p| *p == restore);
+        run.rest();
+        let restoring = faraday_restore::ANCHORS[0];
+        assert_ne!(
+            run.page(),
+            wallets,
+            "{size:?}: Restore leaves the Wallets page"
+        );
+        assert_eq!(
+            run.page(),
+            (restoring.scope, restoring.n),
+            "{size:?}: Restore opens Restore"
+        );
+
+        let mut run = Run::start_at(size.0, size.1, 160);
+        Page_::Vaults.open(&mut run);
+        assert!(
+            super::has(
+                &run,
+                &Press::Vaults(faraday_vaults::Press::List(
+                    faraday_vault_list::Press::Create
+                ))
+            ),
+            "{size:?}: Vaults offers Make a new vault with none open"
+        );
+    }
+}

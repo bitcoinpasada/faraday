@@ -533,7 +533,9 @@ pub fn draw_with<A: Pressed>(
     tile_surface(ui, menu);
     let (dx, cw) = m.content(p.card_w);
     let (cx, from) = (menu.0 + dx, top + PAD);
-    if let Some(empty) = parts.empty {
+    // A sole empty state is centred; with a foot (the page's ways in) the list stands at the top
+    // line with its foot under it, as it does with rows, so the ways are never lost.
+    if let (Some(empty), None) = (parts.empty, foot) {
         content::draw_empty_centred(empty, ui, (cx, top, cw, pane_h));
         return pane_h;
     }

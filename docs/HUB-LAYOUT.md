@@ -146,10 +146,10 @@ names (spec 04 §7.3), in place of `main`'s memo written while drawing (spec 04 
 - **Where content stands.** In the menu pane, top-aligned: every page's content starts at one top
   line, the pane's `PAD` under its top, whatever the page, and a longer page scrolls inside the
   pane (the pane's edges and rounded corners stay still); only an empty state (DESIGN §4.14), "Nothing
-  loaded" among them, is centred vertically in its pane. Reading content is one column of at most
+  loaded" among them, is centred vertically in its pane when it is the pane's whole content; where the page has a foot (Wallets' and Vaults' ways in) the empty state stands at the top line with the foot under it. Reading content is one column of at most
   `COLUMN_MAX`, centred horizontally in the menu pane, so every reading page, a flow's step among
   them, stands in the same place. Wide content (Settings' tiles, Tools' and Check's grid, tables,
-  worksheets) is centred on the same centre line and is wider; its grid takes as many columns of at least `CATALOG_TILE_MIN` as the pane's column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX` (to add; one column at 568 dp). In the session pane the content fills the pane's width
+  worksheets) is centred on the same centre line and is wider; its grid takes as many columns of at least `CATALOG_TILE_MIN` as the pane's column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX` (one column at 568 dp). In the session pane the content fills the pane's width
   with the same padding and the same top line on every page; what is loaded keeps its place, and a
   page's own part of it (Files' In Faraday) fades in in its own place.
 - **A flow's pair** is the same two places: Your choices at the session pane's place and width, the
