@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailButton, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
@@ -284,6 +284,7 @@ pub fn frame_model<'s, R: Pressed>(
         (Dest_::Settings, Icon::Settings, s.compact_settings),
     ];
     let many = || Shown::plain(s.nav_badge_many);
+    let scan_press = || faraday_device::frame::scan_open(view).map(Press::Device);
     // The rail and the sidebar carry the destinations, so the foot's bar has none; the Pi's Home
     // is the menu of places, so no bar there either.
     let (dests, side) = match nav {
@@ -298,7 +299,12 @@ pub fn frame_model<'s, R: Pressed>(
                     .chain(under.iter().copied().map(dest_of))
                     .collect(),
                 foot: Vec::new(),
-                button: None,
+                // Scan, while a camera is listed; with none, no button.
+                button: scan_press().map(|p| RailButton {
+                    icon: Icon::Scan,
+                    label: Shown::plain(s.home_scan),
+                    press: lift(p),
+                }),
                 mark: true,
             };
             (Vec::new(), Side::Rail(rail))
@@ -315,11 +321,11 @@ pub fn frame_model<'s, R: Pressed>(
                     .chain(std::iter::once(guide_dest()))
                     .collect(),
                 many: many(),
-                // Scan has no press here yet: drawn dimmed, taking none.
+                // Scan, enabled while a camera is listed, dimmed with none.
                 scan: ButtonModel {
                     label: Shown::plain(s.home_scan),
                     style: Style::Tonal,
-                    offered: Offered::No,
+                    offered: scan_press().map_or(Offered::No, |p| Offered::Yes(lift(p))),
                     chosen: false,
                     icon: Some(Icon::Scan),
                 },

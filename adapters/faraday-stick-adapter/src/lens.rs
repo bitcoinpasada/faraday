@@ -26,6 +26,8 @@ pub struct Lens {
     scanner: Option<Scanner>,
     /// The `camera::On` whose stream is running: what each fact names.
     stream: Option<AskId>,
+    /// The list of cameras the app was last told.
+    pub(crate) known: Option<Vec<(String, String)>>,
 }
 
 impl Lens {
@@ -35,20 +37,36 @@ impl Lens {
             camera,
             scanner: None,
             stream: None,
+            known: None,
         }
     }
 
     /// The cameras this machine has, as the app is told of them: once after its `Start`, so a
-    /// screen can offer the camera as a source, and before each answer to `camera::On`.
-    pub fn listed() -> Event {
-        let cameras = camera::list()
+    /// screen can offer the camera before any scan opened it, again whenever the list changes
+    /// (a webcam the laptop finds after the stick has started), and before each answer to
+    /// `camera::On`.
+    fn listed(&mut self) -> Event {
+        let found = camera::list();
+        let cameras = found
             .iter()
             .map(|(path, name)| CameraInfo {
                 id: CameraId(Text::of(path)),
                 name: Text::of(name),
             })
             .collect();
+        self.known = Some(found);
         Event::Camera(CameraFact::Listed(cameras))
+    }
+
+    /// The list, sent if it is the first or differs from the one the app was last told.
+    pub fn relist(&mut self, out: &mut VecDeque<Event>) {
+        if self.camera.disabled() {
+            return;
+        }
+        if self.known.as_ref() != Some(&camera::list()) {
+            let listed = self.listed();
+            out.push_back(listed);
+        }
     }
 
     /// The app asked for the camera (`camera::On`, named `id`; `chosen` is the camera the person
@@ -57,7 +75,8 @@ impl Lens {
     /// will not open says so later, as the stream's end.
     pub fn on(&mut self, id: AskId, chosen: Option<CameraId>, out: &mut VecDeque<Event>) {
         if !self.camera.disabled() {
-            out.push_back(Lens::listed());
+            let listed = self.listed();
+            out.push_back(listed);
         }
         if let Some(CameraId(path)) = chosen {
             self.camera.choose(PathBuf::from(path.as_str()));

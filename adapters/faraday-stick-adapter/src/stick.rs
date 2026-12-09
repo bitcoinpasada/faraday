@@ -50,6 +50,9 @@ const READBACK_AFTER: Duration = Duration::from_millis(250);
 /// touches a controller can report between two passes.
 const WAKES: usize = 64;
 
+/// How often the machine's cameras are looked for again after the Start.
+const CAMERA_RELIST: Duration = Duration::from_secs(2);
+
 /// The exit statuses init reads (`faraday/image/common/rootfs-overlay/etc/inittab`): a lock
 /// starts a fresh process, a restart restarts the computer, anything else powers off.
 pub const RESTART_CODE: u8 = 75;
@@ -75,6 +78,8 @@ pub struct Stick {
     watch: Option<evdev::Watch>,
     window: start_window::Window,
     scanned: Instant,
+    /// When the cameras were last looked for.
+    relisted: Instant,
     trust_told: Option<(bool, bool)>,
     epoch: Instant,
     /// When the next tick is due, and the pacer thread that wakes the loop for it (`due.rs`).
@@ -292,6 +297,7 @@ impl Stick {
             watch,
             window,
             scanned: now,
+            relisted: now,
             trust_told: None,
             epoch: now,
             due,
@@ -582,6 +588,12 @@ impl Stick {
     /// Takes in what the camera and its scanner have for the app, as input is: it is drawn at the
     /// grid's next step and the CPU clock is raised before the frame it causes is drawn.
     fn take_camera(&mut self) {
+        // A camera found after the Start (the laptop's webcam can finish enumerating later) is
+        // told as a changed list; sysfs is read once in `CAMERA_RELIST`.
+        if !self.no_camera && self.relisted.elapsed() >= CAMERA_RELIST {
+            self.relisted = Instant::now();
+            self.lens.relist(&mut self.queue);
+        }
         if self.lens.pump(&mut self.queue) {
             let now = Instant::now();
             self.boost.moving(now);
@@ -1036,7 +1048,7 @@ impl Adapters for Stick {
             // The cameras there are, right after the Start, so that a screen can offer the camera
             // as a source before any scan opened it.
             if !self.no_camera {
-                self.queue.push_back(Lens::listed());
+                self.lens.relist(&mut self.queue);
             }
             return Some(Event::Start(self.start()));
         }
@@ -1527,6 +1539,32 @@ mod tests {
             panic!("the first event is the Start");
         };
         assert!(start.abilities.camera);
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: a camera the machine finds after the Start is told to the app as a changed list, and an unchanged list is not told again.
+    /// Regression: the list was sent once after the Start, so a webcam that finished enumerating later left Scan greyed out for the whole run.
+    /// Owner: adapter
+    #[test]
+    fn a_camera_found_after_the_start_is_listed_when_the_list_changes() {
+        let (mut stick, path) = open("camera-late");
+        let listed = |stick: &mut Stick| {
+            let mut told = 0;
+            while let Some(e) = stick.poll() {
+                if matches!(e, Event::Camera(CameraFact::Listed(_))) {
+                    told += 1;
+                }
+            }
+            told
+        };
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        assert_eq!(listed(&mut stick), 1, "the list comes once after the Start");
+        stick.relisted = Instant::now() - CAMERA_RELIST;
+        assert_eq!(listed(&mut stick), 0, "an unchanged list is not told again");
+        // The app was last told of a camera the machine no longer has: the list changed.
+        stick.lens.known = Some(vec![("/dev/video9".to_owned(), "Late camera".to_owned())]);
+        stick.relisted = Instant::now() - CAMERA_RELIST;
+        assert_eq!(listed(&mut stick), 1, "a changed list is told");
         let _ = std::fs::remove_file(path);
     }
 
