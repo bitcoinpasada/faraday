@@ -212,8 +212,7 @@ fn a_failed_self_test_makes_no_share_and_no_new_set() {
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
     abandon abandon about";
 
-/// Invariant: A store is made with the self-test's answer, and one made without a pass takes no
-/// key until it is told the self-test passed.
+/// Invariant: A store made before the self-test passed takes no key until it is told it passed.
 /// Regression: A store started as if the self-test had passed, so one nobody told let a key in.
 /// Owner: domain
 #[test]
@@ -232,9 +231,8 @@ fn a_store_made_before_the_self_test_passed_takes_no_key() {
     assert_eq!(keys.len(), 1);
 }
 
-/// Invariant: The store a job is handed keeps the session store's answer: before the self-test
-/// has passed it takes no key either.
-/// Regression: A job's store was made as if the self-test had passed, whatever the session's said.
+/// Invariant: A job's store keeps the session store's self-test answer and takes no key before it.
+/// Regression: A job's store was made as if the self-test had passed, whatever the session's store said.
 /// Owner: domain
 #[test]
 fn a_jobs_store_keeps_the_self_tests_answer() {

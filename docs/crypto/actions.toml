@@ -1206,6 +1206,7 @@ screens = [
   "faraday-convert",
   "faraday-backup",
   "faraday-seed-checks",
+  "faraday-seeds",
   "faraday-session",
   "faraday-spend-backup",
 ]
