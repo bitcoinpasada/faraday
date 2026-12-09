@@ -77,6 +77,8 @@ pub struct FrameOut<R: Pressed> {
     pub frosts: Vec<crate::keeps::MadeFrost>,
     /// The rows taken of each region that moves, for the runtime to keep (K16).
     pub rows: Vec<crate::keeps::MadeRows>,
+    /// The room given for rows (`Ui::set_spare_rows`) that no region took.
+    pub spare_rows: Vec<Vec<u8>>,
     /// How many regions were drawn as moved frames: their rows put back, only the strip painted.
     pub moved: usize,
     /// Where each of them moved: the region's view and the rows its kept rows now stand lower

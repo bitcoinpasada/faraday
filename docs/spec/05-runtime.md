@@ -43,6 +43,9 @@ pub trait Root: Sized + 'static {
     /// Whether the root has a part outside the lock scope: true for the Starter, false where
     /// `Outside` is `Nothing`. The runtime reads this and never compares types.
     const OUTSIDE: bool;
+    /// Whether a whole frame is recorded and painted in bands of rows on an ARM target with
+    /// more than one core (the Pi): the device app's. Default false (`docs/DRAW-COST.md` §6).
+    const BANDS_ON_ARM: bool = false;
 
     /// The mode the scope is built in: the carried one, or the root's own (§7.5).
     fn mode(&self, carried: &mut Carried, facts: &Facts) -> Mode;
@@ -431,7 +434,14 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    across the cores (`runtime/faraday-runtime/src/bands.rs`): as many as the machine has cores,
    at most four, each at least 64 rows and 256 Ki pixels, the first on the root's thread and
    the others on threads started for the pass and joined before it ends (`std::thread::scope`).
-   The pixels are the same for any count of bands. The frame drawn is compared with the frame
+   The pixels are the same for any count of bands. A fade's later steps that nothing but the
+   fade asks for draw nothing: where one fade runs, the frame drawn showed no secret and the root
+   drew it at rest with nothing hovered or pressed, the frame as drawn is kept (wiping, P13)
+   with the rows in which it and the kept frame differ, and each later step shows the kept frame
+   over it in those rows alone (`Canvas::show_kept_between`, `Painted::step_kept`), the same
+   pixels as the frame drawn again; input, a note, a clock read or anything dispatched draws
+   the frame. Its last step puts those rows back as drawn. Reason: each step drew the whole
+   frame again before blending (47 to 60 ms a step at 4K, where main took 33). The frame drawn is compared with the frame
    buffer (`Secret<Vec<u8>>`, P13) a row at a time, in the same bands, and only the rows that
    differ are copied into it (`runtime/faraday-runtime/src/changed.rs`); they become the frame's
    `changed` list (02 §5), bands of whole rows holding every row the frames drawn since the root
@@ -442,9 +452,12 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    change of size or scale reached the app, one held for the window's first redraw, one that
    does not fit the panel) makes the next one it puts out compared whole. Reason: such a pass over a large
    window on one thread made every step of the motion slow (main blended in bands too). The
-   kit can also paint a recorded call list in bands (`Canvas::record_calls`,
-   `Canvas::set_bands`); the runtime does not record, since that measured slower than painting
-   as the calls are made (`docs/DRAW-COST.md` §6). Threads kept from frame to frame would save
+   frame of a root whose `BANDS_ON_ARM` is set (the device app) is recorded as a call list and
+   painted in those bands on an ARM target with more than one core (the Pi; `bands::records`,
+   `Canvas::record_calls`), as main did; elsewhere it is painted as the calls are made, which
+   measured faster on a PC before the frame was made cheaper and is to be measured again
+   (`docs/DRAW-COST.md` §6). A region's rows a frame keeps are taken into the room the rows
+   before them were kept in (`Ui::set_spare_rows`), so a frame at rest allocates and wipes none. Threads kept from frame to frame would save
    their start but write borrowed rows, which needs `unsafe` or a new dependency.
 5. Each `Fx::View` order waiting (§3) whose anchor this frame drew moves the motion store: a
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its

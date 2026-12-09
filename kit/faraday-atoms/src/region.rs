@@ -385,7 +385,7 @@ impl<A: Pressed> Ui<'_, A> {
             && !self.secret
             && self.c.bounds().intersect(&view) == view
         {
-            let mut rows = Vec::new();
+            let mut rows = self.keeps.spare_rows.pop().unwrap_or_default();
             self.c.copy_region(view, &mut rows);
             self.keeps.made_rows.push(crate::keeps::MadeRows {
                 page: self.page,

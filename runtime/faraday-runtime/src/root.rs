@@ -32,6 +32,10 @@ pub trait Root: Sized + 'static {
     /// Whether the root has a part outside the lock scope (the Starter, §7.9): true when
     /// `Outside` is a feature of its own, false for `Nothing` (§1).
     const OUTSIDE: bool;
+    /// Whether a whole frame is recorded and painted in bands of rows across the cores on an
+    /// ARM target with more than one (the Pi): the device app's. Default false: painted as it
+    /// is drawn (`docs/DRAW-COST.md` §6).
+    const BANDS_ON_ARM: bool = false;
 
     /// The mode the scope is built in: the carried one, or the root's own (§7.5).
     fn mode(&self, carried: &mut Carried, facts: &Facts) -> Mode;

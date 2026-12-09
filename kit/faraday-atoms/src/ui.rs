@@ -410,6 +410,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.keeps.rows = rows;
     }
 
+    /// Room for the rows this frame takes of the regions that move, each overwritten before it
+    /// is given back as a region's rows: the rows the runtime kept before, which it no longer
+    /// needs, so a frame at rest allocates and wipes nothing (04 K16). What is not used comes
+    /// back in `FrameOut::spare_rows`. The runtime's only.
+    pub fn set_spare_rows(&mut self, spare: Vec<Vec<u8>>) {
+        self.keeps.spare_rows = spare;
+    }
+
     /// The runtime's only.
     pub fn finish(self) -> FrameOut<A> {
         let typed = self.fields.iter().map(|f| f.action.clone()).collect();
@@ -480,6 +488,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             held: self.keeps.held,
             frosts: self.keeps.made,
             rows: self.keeps.made_rows,
+            spare_rows: self.keeps.spare_rows,
             moved: self.keeps.moved,
             slid: self.keeps.slid,
             caret: self.caret_drawn,
@@ -616,7 +625,10 @@ impl<'f, A: Pressed> Ui<'f, A> {
             guide: self.guide,
             beside: self.beside,
             press: PhantomData,
-            keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
+            keeps: crate::keeps::Keeps {
+                spare_rows: core::mem::take(&mut self.keeps.spare_rows),
+                ..crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows)
+            },
             seen: self.seen,
             refusal: self.refusal.take(),
         };
@@ -705,6 +717,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.cut.extend(cut);
         self.keeps.made.extend(keeps.made);
         self.keeps.made_rows.extend(keeps.made_rows);
+        self.keeps.spare_rows = keeps.spare_rows;
         self.keeps.moved += keeps.moved;
         self.keeps.slid.extend(keeps.slid);
         self.keeps.holds.extend(keeps.holds.into_iter().map(lift));

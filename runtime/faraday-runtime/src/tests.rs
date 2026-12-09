@@ -2773,12 +2773,13 @@ fn the_frost_under_a_sheet_is_made_once_and_gone_when_the_sheet_closes() {
     assert!(seen.kept[0].pixels.iter().any(|&b| b != 0));
     DRAW.set(Some(|_, ui| ui.set_page(PAGE)));
     at(&mut runtime, 3_000);
-    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend.
+    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend,
+    // and the page as drawn for the blend's later steps.
     let kept = runtime.seen().kept;
-    assert_eq!(kept.len(), 1);
-    assert_eq!(
-        kept[0].id,
-        faraday_atoms::ComponentId(PAGE, PAGE),
+    assert_eq!(kept.len(), 2);
+    assert!(
+        kept.iter()
+            .all(|k| k.id == faraday_atoms::ComponentId(PAGE, PAGE)),
         "the sheet's blend alone"
     );
     at(&mut runtime, 3_000 + faraday_atoms::motion::SHEET_FADE_MS);
@@ -2905,6 +2906,45 @@ fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
     assert_ne!(into, live, "not yet whole at 150 ms");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
     assert_ne!(live, old);
+}
+
+/// A refresh at `now_ms` and nothing else: the clock moves on.
+fn refresh_at(runtime: &mut Runtime<Device>, now_ms: u64) {
+    runtime.event(Event::Time(Time {
+        now_ms,
+        unix_secs: now_ms / 1000,
+    }));
+}
+
+/// Invariant: A step's fade through, its fade out from the kept picture and its fade in, takes every step after the change with nothing drawn, and each frame is pixel for pixel the one drawing each step shows, to the step at rest.
+/// Regression: Every step of a step's fade drew the page again; or a step taken without drawing faded from the card as the step before left it, not as it was drawn.
+/// Owner: runtime
+#[test]
+fn a_steps_fade_steps_without_drawing_and_shows_what_drawing_shows() {
+    let mut runs = [on_a_step(&[]), on_a_step(&[])];
+    runs[1].draw_each_step(true);
+    for run in &mut runs {
+        pixels(run);
+        to_step(run, 1, 2_000);
+    }
+    let shown: Vec<Vec<u8>> = runs.iter_mut().map(pixels).collect();
+    assert!(shown[0] == shown[1], "the change");
+    let drawn = runs[0].seen().canvas.drawn;
+    for ms in (2_016..=2_304).step_by(16) {
+        let shown: Vec<Vec<u8>> = runs
+            .iter_mut()
+            .map(|run| {
+                refresh_at(run, ms);
+                pixels(run)
+            })
+            .collect();
+        assert!(!shown[0].is_empty(), "a frame at {ms}");
+        assert!(shown[0] == shown[1], "the frame at {ms}");
+    }
+    assert_eq!(runs[0].frame.pace(), port::values::Pace::Rest);
+    assert_eq!(runs[0].seen().canvas.drawn, drawn, "no step drawn");
+    assert!(runs[0].seen().canvas.steps_kept >= 18);
+    assert!(runs[0].seen().kept.is_empty(), "nothing kept at rest");
 }
 
 /// Invariant: The kept picture of a step's fade out is empty when the fade is cut short: by another step change, a lock, an end of the scope, or the page left.
@@ -3083,7 +3123,8 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the old page at the change");
-    assert_eq!(kept_secret(&runtime), (0, 1));
+    // The page before, and the new page as drawn for the turn's later steps.
+    assert_eq!(kept_secret(&runtime), (0, 2));
     at(&mut runtime, 2_300);
     let mid = pixels(&mut runtime);
     assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);

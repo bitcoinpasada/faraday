@@ -4,6 +4,8 @@
 //! changed is said to the shell as bands of whole rows, so the window converts and damages those
 //! rows alone and the stick's panel takes those rows alone.
 
+use core::ops::Range;
+
 use faraday_port as port;
 
 /// The most bands a changed list holds: past it, one band from the first changed row to the last.
@@ -85,6 +87,103 @@ fn copy_band(kept: &mut [u8], drawn: &[u8], stride: usize, top: usize) -> Vec<(u
         }
     }
     runs
+}
+
+/// Costs a pass over the bytes compared. The rows `rows` of two frames `width` pixels wide whose
+/// bytes `cols` differ, as `(first, end)` runs top to bottom, compared in at most `bands` bands
+/// of rows (the first on this thread, the others on threads joined before it returns). None
+/// where the frames are not the same length or the rows are not inside them.
+pub(crate) fn differing(
+    (a, b): (&[u8], &[u8]),
+    width: usize,
+    rows: Range<usize>,
+    cols: Range<usize>,
+    bands: usize,
+) -> Vec<(usize, usize)> {
+    let stride = width * 4;
+    if stride == 0 || a.len() != b.len() || rows.end * stride > a.len() || cols.end > stride {
+        return Vec::new();
+    }
+    let count = rows.len();
+    let bands = bands.clamp(1, count.max(1));
+    let per = count.div_ceil(bands).max(1);
+    let band = |first: usize| {
+        let end = (first + per).min(rows.end);
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for y in first..end {
+            let at = y * stride;
+            let span = at + cols.start..at + cols.end;
+            if a[span.clone()] != b[span] {
+                match runs.last_mut() {
+                    Some(last) if last.1 == y => last.1 = y + 1,
+                    _ => runs.push((y, y + 1)),
+                }
+            }
+        }
+        runs
+    };
+    let firsts: Vec<usize> = rows.clone().step_by(per).collect();
+    let parts: Vec<Vec<(usize, usize)>> = if firsts.len() <= 1 {
+        firsts.iter().map(|&f| band(f)).collect()
+    } else {
+        std::thread::scope(|s| {
+            let others: Vec<_> = firsts[1..]
+                .iter()
+                .map(|&f| s.spawn(move || band(f)))
+                .collect();
+            let mut parts = vec![band(firsts[0])];
+            // A band panicking is the frame panicking: every band is joined first.
+            let joined: Vec<_> = others.into_iter().map(|h| h.join()).collect();
+            for j in joined {
+                match j {
+                    Ok(r) => parts.push(r),
+                    Err(e) => std::panic::resume_unwind(e),
+                }
+            }
+            parts
+        })
+    };
+    let mut all: Vec<(usize, usize)> = Vec::new();
+    for (first, end) in parts.into_iter().flatten() {
+        match all.last_mut() {
+            Some(last) if last.1 == first => last.1 = end,
+            _ => all.push((first, end)),
+        }
+    }
+    all
+}
+
+/// Costs a pass over the rows `runs` of both frames, and a copy of those that differ.
+/// [`copy_changed`] over the rows `runs` (`(first, end)`, top to bottom) alone: the rows a
+/// fade's step wrote, each run in as many bands of `most` as its pixels allow. Gives the rows
+/// copied.
+pub(crate) fn copy_changed_in(
+    kept: &mut [u8],
+    drawn: &[u8],
+    width: usize,
+    runs: &[(usize, usize)],
+    most: usize,
+) -> Vec<(usize, usize)> {
+    let stride = width * 4;
+    let mut all = Vec::new();
+    if stride == 0 || kept.len() != drawn.len() {
+        return all;
+    }
+    for &(first, end) in runs {
+        let end = end.min(kept.len() / stride);
+        if first >= end {
+            continue;
+        }
+        let span = first * stride..end * stride;
+        let bands = crate::bands::for_pixels(
+            most,
+            u16::try_from(width).unwrap_or(u16::MAX),
+            u16::try_from(end - first).unwrap_or(u16::MAX),
+        );
+        let copied = copy_changed(&mut kept[span.clone()], &drawn[span], width, bands);
+        all.extend(copied.into_iter().map(|(a, b)| (a + first, b + first)));
+    }
+    all
 }
 
 /// Adds the rows `runs` (`(first, end)`, top to bottom) of a frame `width` pixels wide to

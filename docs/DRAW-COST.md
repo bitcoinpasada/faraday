@@ -1,7 +1,7 @@
 # Cheaper drawing: what is left
 
 **Kind:** Spec
-**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and a recorded frame painted in bands on threads measured slower than painting it as it is drawn (§6), so the runtime runs only its blends in bands. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and a recorded frame painted in bands on threads measured slower on a PC than painting it as it is drawn (§6), so the runtime records and paints a whole frame in bands on the Pi alone, the desktop to be measured again now its frame is cheaper; a fade's later steps draw nothing and blend only the rows that differ, in bands (§6). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 `docs/SPEED.md` holds what keeps costly work out of drawing and
 `docs/FRAMES.md` how a frame reaches the panel at its refresh rate. This
@@ -170,8 +170,13 @@ is not proposed.
   band painted alone: the largest of four bands fell from 88.1 to 77.6
   million instructions, an eighth; the four together cost 2 per cent more
   (more shapes cross an edge and go through a band's scratch).
-- **A frame recorded and painted in four bands on threads is slower than
-  painted as it is drawn**, so the runtime does not record it. Timed in
+- **A frame recorded and painted in four bands on threads was slower than
+  painted as it is drawn on a PC**, so the runtime records it on the Pi
+  alone (the device app on an ARM target with more than one core,
+  `bands::records`), as main did there (main's Pi 3B+: a mean frame of 13.1
+  ms fell to 9.5, the slowest of five seconds from 36 to 16.5). The desktop
+  is to be measured again, since its frame has since been made cheaper.
+  Timed in
   Faraday Demo (release, the build machine, twelve threads; Settings
   opened and left six times, a tick each 16 ms, the time of the runtime's
   draw per tick): the drawing and its paint took 2.6 ms whole and 3.1 ms
@@ -189,8 +194,26 @@ is not proposed.
   `Canvas::over_rows`, the runtime's `bands.rs`): at most four, each at
   least 256 Ki pixels. Built. The same timing per tick of a change of page:
   4.6 ms on one thread and 4.2 in bands at 1366x768, 9.3 and 7.7 at
-  1920x1080, 32.7 and 30.5 at 3840x2160 at 1.5 (8 bands: 29.5). The blends
-  of a fade's step (`fade_region`, `fade_to_background`) are not banded yet.
+  1920x1080, 32.7 and 30.5 at 3840x2160 at 1.5 (8 bands: 29.5). A step's
+  card fade (`fade_region`, `fade_to_background`) runs in the same bands.
+- **A fade's later steps draw nothing.** Built: the frame as drawn is kept
+  and each step shows the kept frame over it in the rows the two differ in
+  alone (`Canvas::show_kept_between`, the kit's `Canvas::over_runs` sharing
+  those rows among the bands; the runtime's `Painted::step_kept`), the same
+  bytes as drawing the frame again. Counted with callgrind on one band, the
+  device app's Home to Settings, five steps 16 ms apart (a scratch bench, the
+  release profile): 186.5 million instructions a step
+  before and 126.6 after at 1920x1080, 593.6 and 411.3 at 3840x2160 at 1.5
+  (the first of the five steps is still drawn, since the press left its
+  control hovered; the figures include the test harness's own copy of each
+  frame). `tools/op-cost` holds the step itself
+  (`fade-step-1920x1080`, `fade-step-3840x2160`, six steps over every row).
+- **A frame at rest takes a region's rows into the room of the rows kept
+  before** (`Ui::set_spare_rows`): no allocation, wipe or free at each
+  frame. Counted the same way, a frame of Home drawn again at rest:
+  58.9 million instructions before and 31.0 after at
+  1920x1080, 346.8 and 113.7 at 3840x2160 at 1.5. No ARM count: callgrind
+  was run on the build machine only.
 - **Threads are started for each pass** (`runtime/faraday-runtime/src/bands.rs`,
   `std::thread::scope`, as main's `faraday/faraday-core/src/fade/bands.rs`). Threads kept from frame to frame, given the same
   rows, save their starting: 0.1 to 0.3 ms a whole frame on the Pi, a

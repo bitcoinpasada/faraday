@@ -61,6 +61,8 @@ impl Root for Device {
     type Press = Press;
     type Options = NoOptions;
     const OUTSIDE: bool = false;
+    /// The Pi's panel: a whole frame painted in bands across its cores (`docs/DRAW-COST.md` §6).
+    const BANDS_ON_ARM: bool = true;
 
     /// The mode a lock carried (`docs/MODES.md` §4): a lock that changes the mode, or an empty
     /// session's move, comes back in the mode asked for; a power-on, or a mode the device does not

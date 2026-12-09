@@ -1017,14 +1017,17 @@ impl Canvas {
         let u = 256 - t;
         let stride = self.pixmap.width() as usize * 4;
         let n = r.w as usize * 4;
-        let data = self.pixmap.data_mut();
-        for (k, row) in (r.y..r.bottom()).enumerate() {
-            let at = row as usize * stride + r.x as usize * 4;
-            let was = &before[k * n..(k + 1) * n];
-            for (now, &w) in data[at..at + n].iter_mut().zip(was) {
-                *now = ((u16::from(w) * u + u16::from(*now) * t) >> 8) as u8;
+        let (x, y) = (r.x as usize * 4, r.y as usize);
+        let work = |data: &mut [u8], top: usize| {
+            for (i, row) in data.chunks_exact_mut(stride).enumerate() {
+                let k = top + i - y;
+                let was = &before[k * n..(k + 1) * n];
+                for (now, &w) in row[x..x + n].iter_mut().zip(was) {
+                    *now = ((u16::from(w) * u + u16::from(*now) * t) >> 8) as u8;
+                }
             }
-        }
+        };
+        self.over_rows(y..r.bottom() as usize, &work);
         self.damaged(r);
     }
 
@@ -1041,19 +1044,23 @@ impl Canvas {
         }
         let stride = self.pixmap.width() as usize * 4;
         let keep = (keep.clamp(0.0, 1.0) * 256.0) as i32;
-        let data = self.pixmap.data_mut();
+        // Read before the rows are split: the pixel may be in any band.
         let at = y as usize * stride + x as usize * 4;
+        let data = self.pixmap.data();
         let bg = [data[at], data[at + 1], data[at + 2], data[at + 3]];
         let n = r.w as usize * 4;
-        for row in r.y..r.bottom() {
-            let from = row as usize * stride + r.x as usize * 4;
-            for px in data[from..from + n].chunks_exact_mut(4) {
-                for (c, &b) in px.iter_mut().zip(&bg) {
-                    let (b, v) = (i32::from(b), i32::from(*c));
-                    *c = (b + (((v - b) * keep) >> 8)).clamp(0, 255) as u8;
+        let from = r.x as usize * 4;
+        let work = |data: &mut [u8], _: usize| {
+            for row in data.chunks_exact_mut(stride) {
+                for px in row[from..from + n].chunks_exact_mut(4) {
+                    for (c, &b) in px.iter_mut().zip(&bg) {
+                        let (b, v) = (i32::from(b), i32::from(*c));
+                        *c = (b + (((v - b) * keep) >> 8)).clamp(0, 255) as u8;
+                    }
                 }
             }
-        }
+        };
+        self.over_rows(r.y as usize..r.bottom() as usize, &work);
         self.damaged(r);
     }
 
@@ -2367,6 +2374,55 @@ mod tests {
         c.copy_region(menu, &mut before);
         c.fade_region(menu, &before, 0.6);
         assert_eq!(pixel(&c, 20, 10), [60, 70, 80, 255], "faded from itself");
+    }
+
+    /// Invariant: A step's card fading out from its kept picture and in from its surface, run in bands of rows, shows what the same fade run in one band shows, wherever a band starts.
+    /// Regression: A band reads the kept picture from its own first row instead of the card's, or takes the surface from a pixel another band has already faded, and the card shows seams.
+    /// Owner: kit
+    #[test]
+    fn a_cards_fade_in_bands_of_rows_shows_what_one_band_shows() {
+        let display = Display {
+            width: 1024,
+            height: 768,
+            dpi: 160,
+            orientation: Orientation::Landscape,
+            rotation_offered: None,
+            external: false,
+            preview: None,
+        };
+        // The bands painted last first, so a band that read another's rows would show it.
+        fn backwards(bands: &mut [RowBand<'_>]) {
+            for b in bands.iter_mut().rev() {
+                b.run();
+            }
+        }
+        let card = Rect::new(40, 30, 900, 700);
+        let run = |n: usize| {
+            let mut c = Canvas::new(&display);
+            c.set_bands(n, |_| {}, backwards);
+            c.clear(Color::rgb(10, 20, 30));
+            for y in (0..768).step_by(9) {
+                c.fill_rect(Rect::new(0, y, 1024, 4), Color::rgb(y as u8, 90, 200));
+            }
+            let mut before = Vec::new();
+            c.copy_region(card, &mut before);
+            c.clear(Color::rgb(240, 236, 230));
+            c.fill_rounded_rect(Rect::new(60, 50, 700, 600), 12.0, Color::rgb(90, 160, 20));
+            c.fade_region(card, &before, 0.0);
+            c.fade_to_background(card, (card.x, card.y), 0.4);
+            let out = c.snapshot();
+            c.fade_to_background(card, (card.x + 5, card.y + 650), 0.7);
+            (out, c.snapshot(), c.painted_in_bands())
+        };
+        let (one, two, bands) = run(1);
+        assert_eq!(bands, 1);
+        let (many, many_two, bands) = run(4);
+        assert!(bands > 1, "the fade ran in bands: {bands}");
+        assert!(one == many, "the fade out in bands is the fade out in one");
+        assert!(
+            two == many_two,
+            "the fade in in bands is the fade in in one"
+        );
     }
 
     /// Invariant: A fade starts on the old frame and ends on the new frame exactly as drawn.

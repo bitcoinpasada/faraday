@@ -23,6 +23,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::{MasterKey, Network};
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_draw::canvas::Kept;
 use faraday_draw::icons::Icon;
 use faraday_draw::{Canvas, Font, Rect, Scale};
 use faraday_entropy::SeedXor;
@@ -51,7 +52,7 @@ const ABANDON: &str =
 const PSBT: &str = include_str!("psbt.txt");
 
 /// The operations, by name.
-const OPERATIONS: [(&str, fn()); 9] = [
+const OPERATIONS: [(&str, fn()); 11] = [
     ("mnemonic-parse-24", mnemonic_parse),
     ("mnemonic-to-seed", mnemonic_to_seed),
     ("seed-xor-combine", seed_xor_combine),
@@ -61,6 +62,8 @@ const OPERATIONS: [(&str, fn()); 9] = [
     ("qr-in-png-limit", qr_in_png_limit),
     ("draw-cards-1366x768", draw_cards),
     ("draw-cards-banded-1366x768", draw_cards_banded),
+    ("fade-step-1920x1080", fade_step_1920),
+    ("fade-step-3840x2160", fade_step_3840),
 ];
 
 /// A sentence of plain English, repeated to about 1 MiB: what a note on a
@@ -247,6 +250,40 @@ fn draw_cards_banded() {
         });
     }
     black_box(c.pixels().rgba[0]);
+}
+
+/// A fade's steps as the runtime takes them with nothing drawn (`docs/DRAW-COST.md` §6): the
+/// kept frame blended over the frame as it was drawn, in the rows the two differ in, here every
+/// row, in one band.
+fn fade_steps(width: u16, height: u16) {
+    let mut c = Canvas::part(width, height, Scale::new(160));
+    let surface = Color::rgb(250, 246, 242);
+    let (w, h) = (i32::from(width), i32::from(height));
+    c.clear(surface);
+    for y in (0..h).step_by(8) {
+        c.fill_rect(Rect::new(0, y, w, 2), Color::rgb(200, 196, 190));
+    }
+    let before = c.snapshot();
+    c.clear(surface);
+    for y in (0..h).step_by(12) {
+        c.fill_rect(Rect::new(w / 4, y, w / 2, 6), Color::rgb(60, 90, 200));
+    }
+    let drawn = c.snapshot();
+    let rows = [(0, usize::from(height))];
+    let whole = c.bounds();
+    for i in 0..FRAMES {
+        let t = i as f32 / FRAMES as f32;
+        c.show_kept_between((whole, &rows), (&before, &drawn), surface, Kept::Blend(t));
+    }
+    black_box(c.pixels().rgba[0]);
+}
+
+fn fade_step_1920() {
+    fade_steps(1920, 1080);
+}
+
+fn fade_step_3840() {
+    fade_steps(3840, 2160);
 }
 
 fn main() -> ExitCode {

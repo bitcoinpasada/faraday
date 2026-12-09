@@ -48,6 +48,15 @@ impl<R: Root> Runtime<R> {
                     secret: false,
                     pixels: t.pixels.expose().as_slice(),
                 }))
+                .chain(self.frame.drawn_kept().map(|pixels| {
+                    let page = out.map_or(NO_PAGE, |out| out.page);
+                    KeptImage {
+                        id: ComponentId(page, page),
+                        taken_at: self.clock.now_ms,
+                        secret: false,
+                        pixels,
+                    }
+                }))
                 .collect(),
             page: out.map_or(NO_PAGE, |out| out.page),
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),
@@ -86,6 +95,19 @@ impl<R: Root> Runtime<R> {
     pub fn paint_in_bands(&mut self, n: usize) {
         self.frame.bands = n.max(1);
     }
+
+    /// The frames after this are recorded as a call list and painted in the bands
+    /// `paint_in_bands` allows (on), or painted as they are drawn (off), whatever the machine:
+    /// what the device app does on the Pi. A check's, to compare the two.
+    pub fn record_in_bands(&mut self, on: bool) {
+        self.frame.records = on;
+    }
+
+    /// Every step of a fade after this is drawn (on), rather than shown over the frame as last
+    /// drawn with nothing drawn (off, as the app runs). A check's, to compare the two.
+    pub fn draw_each_step(&mut self, on: bool) {
+        self.frame.draw_each_step = on;
+    }
 }
 
 /// What the runtime saw of a frame.
@@ -122,6 +144,14 @@ pub struct CanvasSeen {
     /// The most bands of rows a pass over the last frame's pixels ran in, across threads; 1
     /// where it ran on the root's thread alone, or there was none.
     pub bands: usize,
+    /// The frames the root drew since the runtime started.
+    pub drawn: u64,
+    /// The steps of a fade shown since the runtime started without a frame drawn: the kept
+    /// frame shown over the frame as it was last drawn.
+    pub steps_kept: u64,
+    /// The regions' rows the frames took since the runtime started into room of their own, not
+    /// the room the rows kept before were given back as: none on a frame at rest.
+    pub rows_room: u64,
 }
 
 /// What the runtime marked as it worked.

@@ -1,13 +1,15 @@
 //! A frame's passes over its pixels in bands of rows across the cores (05 §2.5 step 4,
 //! `docs/DRAW-COST.md` §6).
 //!
-//! A kept frame shown over the frame drawn and a pane's glide read and write each pixel alone;
-//! the canvas splits their rows into bands and runs them here, the first on the root's thread and
-//! the others on threads started for the pass and joined before it ends (`std::thread::scope`,
-//! since a band borrows the frame's rows). A call list recorded and painted in bands is painted
-//! the same way; the runtime does not record one, since it measured slower (`docs/DRAW-COST.md`
-//! §6). A band panicking is the frame panicking: every band is joined first, then the panic goes
-//! on.
+//! A kept frame shown over the frame drawn, a step's card fading and a pane's glide read and
+//! write each pixel alone; the canvas splits their rows into bands and runs them here, the first
+//! on the root's thread and the others on threads started for the pass and joined before it ends
+//! (`std::thread::scope`, since a band borrows the frame's rows). A frame of a product that asks
+//! for it ([`crate::Root::BANDS_ON_ARM`], the device app) is recorded as a call list and painted
+//! in bands the same way on an ARM target (the Pi); elsewhere it is painted as it is drawn, as
+//! measured on a PC before the frame was made cheaper, to be measured again
+//! (`docs/DRAW-COST.md` §6). A band panicking is the frame panicking: every band is joined
+//! first, then the panic goes on.
 
 use faraday_draw::canvas::{Band, RowBand};
 
@@ -16,6 +18,15 @@ const MOST: usize = 4;
 
 /// The fewest rows of a band: below it a thread costs more than it saves.
 const ROWS: usize = 64;
+
+/// The target is ARM: the Pi's.
+pub(crate) const ARM: bool = cfg!(any(target_arch = "arm", target_arch = "aarch64"));
+
+/// Whether a whole frame is recorded and painted in bands of rows: the product asks for it on
+/// ARM (`asks`), the target is ARM (`arm`) and the machine gives more than one band.
+pub(crate) fn records(asks: bool, arm: bool, bands: usize) -> bool {
+    asks && arm && bands > 1
+}
 
 /// The bands the machine's cores allow, at most [`MOST`]; 1 on one core.
 pub(crate) fn for_machine() -> usize {
@@ -70,4 +81,22 @@ pub(crate) fn rows(bands: &mut [RowBand<'_>]) {
         }
         mine.run();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::records;
+
+    /// Invariant: A frame is recorded and painted in bands only for a product that asks for it on ARM, on an ARM target, with more than one core; anywhere else it is painted as it is drawn.
+    /// Regression: The device app on the Pi painted every frame on one core while three stood idle (main painted it in bands: 13.1 to 9.5 ms a frame on a Pi 3B+), or the desktop recorded frames it paints faster as drawn.
+    /// Owner: runtime
+    #[test]
+    fn a_frame_is_recorded_in_bands_only_for_the_device_app_on_arm_with_cores_to_spare() {
+        assert!(records(true, true, 4), "the device app on the Pi");
+        assert!(records(true, true, 2), "two cores");
+        assert!(!records(true, true, 1), "one core");
+        assert!(!records(true, false, 4), "the device app on a PC");
+        assert!(!records(false, true, 4), "another product on ARM");
+        assert!(!records(false, false, 4), "another product on a PC");
+    }
 }
