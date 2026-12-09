@@ -770,7 +770,9 @@ the tree holds a path.
 A directory under `boards/` with three fragments and a `board.conf`:
 
 - `board.conf` — `NAME`, the toolchain
-  main's `faraday-pi-bin` recipe builds the shell with (`RUST_TARGET`, `CC`, `CFLAGS`), and
+  `faraday-pi-bin` builds the shell with (`RUST_TARGET`, `RUST_FEATURES`, `CC`, `CFLAGS`,
+  `LINKER=lld` where GNU ld links the board wrong, as on the Pi, and `QEMU`
+  and `QEMU_CPU`, the qemu-user and CPU the build starts the app on), and
   how the machine boots:
 
   | Key | Meaning |
