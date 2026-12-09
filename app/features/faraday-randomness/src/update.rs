@@ -50,6 +50,12 @@ impl Feature for Randomness {
                 Effects::none()
             }
             Msg::Camera(answer) => camera_answered(state, answer),
+            Msg::Ended { stream } if state.stream == Stream::On(stream) => camera_gone(state),
+            Msg::Ended { .. } => Effects::none(),
+            Msg::Taken => match state.stream {
+                Stream::Starting | Stream::On(_) => camera_gone(state),
+                Stream::Off => Effects::none(),
+            },
             Msg::Added => Effects::none(),
             Msg::Drew(answer) => drew(state, answer, cx),
         }
@@ -82,8 +88,15 @@ impl Feature for Randomness {
                 | FactsChanged::System,
             )
             | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::LockStopped => Effects::none(),
+            | Notice::Shared(_) => Effects::none(),
+            // The runtime turned the stream off as the lock began (R17): a stream that ran is
+            // asked for again; one still starting has its answer given back.
+            Notice::LockStopped => {
+                if matches!(state.stream, Stream::On(_)) {
+                    state.stream = Stream::Off;
+                }
+                sync_camera(state)
+            }
         }
     }
 
@@ -106,6 +119,8 @@ impl Feature for Randomness {
             | Msg::Key(_)
             | Msg::Frame { .. }
             | Msg::Camera(_)
+            | Msg::Ended { .. }
+            | Msg::Taken
             | Msg::Added
             | Msg::Drew(_) => None,
         }
@@ -221,6 +236,14 @@ fn camera_answered(
         }
         (Err(_), Stream::Off | Stream::On(_)) => Effects::none(),
     }
+}
+
+/// The camera went off by itself (its stream ended, or another holder took it): no order, and
+/// the page's camera is off as when it did not start.
+fn camera_gone(state: &mut State) -> Effects<Msg, Out> {
+    state.stream = Stream::Off;
+    state.page.camera_off();
+    Effects::none().out(Out::Camera(false))
 }
 
 /// Whether Reduce motion is on: Off chosen, or in force where none was.

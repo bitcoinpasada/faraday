@@ -68,9 +68,14 @@ pub enum Msg {
     PublishedDone,
     /// The session answered the record of a set saved: nothing more is done.
     SetRecorded,
-    /// The camera goes on or off (a scan, camera randomness): it goes up, and the stick visit is
-    /// told, which holds a stick back while it is on.
-    Camera(bool),
+    /// A child turned the camera on or off (a scan, camera randomness): the composite records
+    /// which child holds it (06 §6.2), the stick visit holds a stick back while any does, and a
+    /// change goes up.
+    Camera(crate::CameraChild, bool),
+    /// A camera fact of the running stream, from the root: it goes to the child that holds the
+    /// camera, and is dropped where none does. Withheld: a frame.
+    #[withheld]
+    CameraFact(faraday_port::event::CameraFact),
     /// A key typed on the shown page: the page's area takes it for its feature's field.
     #[withheld]
     Key(Page, faraday_port::event::Key),
@@ -274,7 +279,7 @@ pub enum Out {
     SettingsAt(u8),
     /// The composite was left with this ending.
     Leave(Ending),
-    /// A child turned the camera on or off (06 §6.2).
+    /// A child turned the camera on or off (06 §6.2): `true` while any child holds it.
     Camera(bool),
     /// A frame sheet (06 §4.4).
     Front(Option<FrameSheet>),

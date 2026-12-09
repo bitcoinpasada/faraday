@@ -1237,6 +1237,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codex-shares",
  "faraday-create",
+ "faraday-decode",
  "faraday-device",
  "faraday-devices",
  "faraday-files-area",
@@ -2341,7 +2342,6 @@ dependencies = [
  "faraday-qr",
  "faraday-scan-part",
  "faraday-strings",
- "faraday-templates",
  "faraday-testkit",
  "faraday-text",
 ]

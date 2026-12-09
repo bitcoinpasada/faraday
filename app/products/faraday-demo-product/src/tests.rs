@@ -31,6 +31,7 @@ mod hover;
 mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
+mod scan_camera;
 #[cfg(test)]
 mod vault_aids;
 mod wallet_card;

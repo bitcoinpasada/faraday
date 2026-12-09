@@ -1916,6 +1916,79 @@ def check_v28(crates, root, r):
             r.notes.append(f"V28 {name}: {len(got)} hits, below the ceiling {cap}: lower it in {V28_FILE}")
 
 
+# CAM (04 §12.6, the camera's holder; 06 §6.2): no route drops a camera hold. A `Route::Drop` in an
+# app crate whose arm names a `Camera(` variant is refused, with no ceiling and no `quiet:` way out:
+# a composite records the child that holds the camera, and the frame the top of the path.
+def check_cam(crates, root, r):
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            toks = sf.rest
+            for i in range(len(toks)):
+                if not _seq(toks, i, ("Route", "::", "Drop")):
+                    continue
+                if i + 3 < len(toks) and toks[i + 3].text == "=>":
+                    continue
+                start = _v28_arm_start(toks, i)
+                if any(_seq(toks, j, ("Camera", "(")) for j in range(start, i)):
+                    r.add("CAM", f"{sf.where}:{toks[i].line}", "a camera hold dropped: the composite records which child holds the camera and the frame the top (06 §6.2); no route drops one")
+
+
+# STICK (04 §12.6, device facts): `Facts::stick_in()` is the one predicate for a stick in the way.
+# A statement in an app or kit crate outside the kernel that reads `sticks.attached` and
+# `sticks.listed.is_empty()` together is a copy of it, held by a ratchet per crate in
+# `tools/lint-layers-stick.json` (counts only fall).
+STICK_FILE = "tools/lint-layers-stick.json"
+
+
+def _stick_copies(toks):
+    """The lines of the statements that read `sticks.attached` and `sticks.listed.is_empty()`."""
+    bounds = {";", "{", "}"}
+    found = []
+    i = 0
+    n = len(toks)
+    while i < n:
+        lo = i
+        while i < n and toks[i].text not in bounds:
+            i += 1
+        attached = any(_seq(toks, j, ("sticks", ".", "attached")) for j in range(lo, i))
+        listed = any(_seq(toks, j, ("sticks", ".", "listed", ".", "is_empty")) for j in range(lo, i))
+        if attached and listed:
+            found.append(toks[lo].line if lo < n else 0)
+        i += 1
+    return found
+
+
+def check_stick(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer not in ("app", "kit") or c.name == "faraday-kernel":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            for line in _stick_copies(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / STICK_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("STICK", where, f"a copy of `Facts::stick_in()`: read the one predicate ({name}: {len(got)} hits, the ceiling in {STICK_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"STICK {name}: {len(got)} hits, below the ceiling {cap}: lower it in {STICK_FILE}")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -1929,6 +2002,8 @@ def run(meta, root):
     check_v30(crates, root, r)
     check_aids(crates, root, r)
     check_v28(crates, root, r)
+    check_cam(crates, root, r)
+    check_stick(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

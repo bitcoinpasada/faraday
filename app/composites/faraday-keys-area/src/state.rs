@@ -41,6 +41,9 @@ pub struct State {
     /// The reveal and the scan in flight, and which child asked each.
     #[lock(kept)]
     pub(crate) asked: Asked,
+    /// Add randomness holds the camera (06 §6.2): the camera's facts go to it while it does.
+    #[lock(public)]
+    pub(crate) camera: bool,
 }
 
 impl State {
@@ -83,7 +86,8 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             keygen: <faraday_keygen::KeyGen as Feature>::start(carried, cx).0,
-            // The camera's frames are not routed to the page yet: it offers no Camera.
+            // No drawn press opens Add randomness yet, so its Camera is not offered; its frames
+            // are routed by the holder's record (`camera`).
             randomness: faraday_randomness::State::new(faraday_randomness::Offers {
                 no_camera: true,
                 ..Default::default()
@@ -96,6 +100,7 @@ impl State {
             vanity: <faraday_vanity::Vanity as Feature>::start(carried, cx).0,
             secure_boot: <faraday_secure_boot::SecureBoot as Feature>::start(carried, cx).0,
             asked: Asked::default(),
+            camera: false,
         }
     }
 }

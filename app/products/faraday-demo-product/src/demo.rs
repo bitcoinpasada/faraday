@@ -233,8 +233,15 @@ impl Root for Demo {
             .collect()
     }
 
-    fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+    /// A camera fact goes down the holder's path the frame records (06 §6.2), to the device
+    /// composite while it holds the camera; with no holder it is dropped, and a frame wipes as it
+    /// drops.
+    fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         match fact {
+            Stream::Camera(fact) => tops
+                .app()
+                .filter(|app| app.frame().camera().is_some())
+                .map(|_| Addr::App(Msg::Device(faraday_device::Msg::CameraFact(fact)))),
             Stream::Devices(fact) => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
                 fact.into(),
             )))),
@@ -242,7 +249,7 @@ impl Root for Demo {
             Stream::Host(faraday_port::event::HostFact::Hovered(on)) => {
                 Some(Addr::App(Msg::file_dragged(on)))
             }
-            Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => None,
+            Stream::Host(_) | Stream::System(_) => None,
         }
     }
 

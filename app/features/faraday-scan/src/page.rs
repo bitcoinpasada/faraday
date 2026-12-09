@@ -10,7 +10,6 @@ use faraday_organisms::{
     Icon, Offered, QrModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
-use faraday_templates::menu_page;
 
 use crate::model::{CardView, Foot, QrSheet, Sheet};
 use crate::{Model, Press, Scan};
@@ -18,24 +17,22 @@ use crate::{Model, Press, Scan};
 /// Keys the scroll of the Qr sheet's codes and choices: the sheet's own anchor.
 const QR_SCROLL: Anchor = crate::ANCHORS[1];
 
-/// Keys the scroll of the scan page: its title, the picture or the card, and the foot.
+/// Keys the scroll of the scan sheet: its title, and the picture or the card.
 const SCROLL: Anchor = Anchor {
     scope: "scan.Scan",
     n: 2,
 };
 
-fn buttons<'a>(foot: &'a [Foot]) -> Block<'a, Press> {
-    Block::Buttons(
-        foot.iter()
-            .map(|f| ButtonModel {
-                label: Shown::plain(&f.label),
-                style: f.style,
-                offered: f.offered.clone(),
-                chosen: false,
-                icon: None,
-            })
-            .collect(),
-    )
+fn buttons<'a>(foot: &'a [Foot]) -> Vec<ButtonModel<'a, Press>> {
+    foot.iter()
+        .map(|f| ButtonModel {
+            label: Shown::plain(&f.label),
+            style: f.style,
+            offered: f.offered.clone(),
+            chosen: false,
+            icon: None,
+        })
+        .collect()
 }
 
 fn para<'a>(text: Shown<'a>) -> Block<'a, Press> {
@@ -95,8 +92,9 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
     blocks
 }
 
-/// The scan page: its title, the read card or the camera's picture, and the foot, one body that
-/// scrolls through the page's template when it is taller than the room.
+/// The scan sheet: its title, the read card or the camera's picture, and the foot. A dialog over
+/// the page on a wide panel, the small panel's sheet on a small one; Back, Escape and a press
+/// beside it are its Cancel.
 fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
     let mut blocks = vec![Block::Headline(Shown::plain(&s.title))];
     match &s.card {
@@ -107,8 +105,19 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
             blocks.push(Block::Part(Organism::Viewfinder(m)));
         }
     }
-    blocks.push(buttons(&s.foot));
-    menu_page::draw_content(&Content(blocks), ui, SCROLL);
+    let dialog = DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(blocks),
+            foot: ButtonsModel::row(buttons(&s.foot)),
+            beside: Some(Press::Cancel),
+            close: Close::Press(Press::Cancel),
+            scroll: SCROLL,
+        },
+        want: 0.0,
+    };
+    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+    sheet::dialog(&dialog, ui, (0.0, w, h));
 }
 
 /// The Qr sheet: its title, what the codes are, a caution, whether scanning is safe, the code

@@ -1,7 +1,8 @@
 //! What Decode a PSBT's Scan does with a code that is no text: a binary PSBT, and a UR or BBQr
 //! PSBT the scan assembles to its bytes, opens Decode's review; any other binary code is refused.
-//! The scan sheet is not drawn yet (nothing holds the camera), so the camera's stream and codes
-//! are sent as its messages; Decode's Scan is pressed where its page draws it.
+//! Decode's Scan is pressed where its page draws it; the camera's answer naming the stream is the
+//! scan's own message, and its codes come as the camera's facts the root gives the composite,
+//! which sends them to the scan as the camera's holder.
 
 use faraday_app_test::{TestView, seen};
 use faraday_decode::DecodePress;
@@ -48,11 +49,11 @@ fn scanned_on_decode(view: &TestView, state: &mut State, codes: &[Vec<u8>]) -> b
     let mut notes = noted(state, Msg::Scan(faraday_scan::Msg::Streaming(stream)), &cx);
     for code in codes {
         let code = Bytes::new(code.clone());
-        notes |= noted(
-            state,
-            Msg::Scan(faraday_scan::Msg::Code { stream, code }),
-            &cx,
-        );
+        let fact = faraday_port::event::CameraFact::Code {
+            stream,
+            bytes: code,
+        };
+        notes |= noted(state, Msg::CameraFact(fact), &cx);
     }
     notes
 }

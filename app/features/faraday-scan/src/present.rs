@@ -240,9 +240,10 @@ impl Present for Scan {
             }
             None => {
                 // The line inside the picture: what the scan last said, else what the camera
-                // is doing.
+                // is doing, or that there is none.
                 let line = match read.note() {
                     Some(note) => crate::note(note, &EN),
+                    None if state.no_camera => Text::of(EN.event_no_camera),
                     None if state.stream.is_none() => Text::of(EN.scan_starting_the_camera),
                     None => Text::of(EN.scan_hold_the_code),
                 };

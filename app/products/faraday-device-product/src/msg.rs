@@ -35,6 +35,9 @@ pub enum Msg {
     /// Set the time is done (`Top::SetTimeDone`): the page kept by `SetTimeAndBack` is shown
     /// again, while Settings is still shown.
     SetTimeDone,
+    /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
+    /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
+    Camera(bool),
 }
 
 impl From<AppPress> for Msg {
