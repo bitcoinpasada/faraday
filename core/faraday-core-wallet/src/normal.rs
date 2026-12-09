@@ -15,6 +15,7 @@
 use faraday_bip::bitcoin::base58;
 use faraday_bip::bitcoin::hashes::{Hash, hash160};
 use faraday_bip::descriptor::descriptor_checksum;
+use faraday_bip::origin::{KeyOrigin, Path};
 use faraday_bip::xkey;
 use faraday_text::{Text, text};
 use zeroize::Zeroizing;
@@ -130,14 +131,12 @@ fn lowered(s: &str) -> Text {
     s.chars().map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// `h` for every hardened mark of a path's steps.
-fn marked(step: &str) -> Option<(u32, bool)> {
-    let (digits, hardened) = match step.strip_suffix(['\'', 'h', 'H']) {
-        Some(digits) => (digits, true),
-        None => (step, false),
-    };
-    let n: u32 = digits.parse().ok()?;
-    (n < 1 << 31).then_some((n, hardened))
+/// One step of a path, hardened by `'` or `h`, as its BIP-32 index (a hardened one from 2^31 up).
+fn marked(step: &str) -> Option<u32> {
+    match Path::parse_steps(step).ok()?.steps() {
+        [one] => Some(u32::from(*one)),
+        _ => None,
+    }
 }
 
 fn path_text(steps: &[u32]) -> Text {
@@ -181,16 +180,14 @@ fn key(
     let (origin, rest) = match token.strip_prefix('[') {
         Some(t) => {
             let (inside, rest) = t.split_once(']').ok_or(Failed::Unreadable)?;
-            let mut parts = inside.split('/');
-            let fp = parts.next().ok_or(Failed::Unreadable)?;
-            if fp.len() != 8 || !fp.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(Failed::Unreadable);
-            }
-            let steps = parts
-                .map(|s| marked(s).map(|(n, h)| n | (u32::from(h) << 31)))
-                .collect::<Option<Vec<u32>>>()
-                .ok_or(Failed::Unreadable)?;
-            (Some((lowered(fp), steps)), rest)
+            let read = KeyOrigin::parse_inner(inside).map_err(|_| Failed::Unreadable)?;
+            let steps = read
+                .path
+                .as_ref()
+                .iter()
+                .map(|s| u32::from(*s))
+                .collect::<Vec<u32>>();
+            (Some((text!("{}", read.fingerprint), steps)), rest)
         }
         None => (None, token),
     };
@@ -224,7 +221,7 @@ fn key(
     let steps = &raw[..raw.len() - usize::from(ranged)];
     let steps = steps
         .iter()
-        .map(|s| marked(s).map(|(n, h)| n | (u32::from(h) << 31)))
+        .map(|s| marked(s))
         .collect::<Option<Vec<u32>>>()
         .ok_or(Failed::Unreadable)?;
     let last_hardened = steps.iter().rposition(|s| s >> 31 == 1);

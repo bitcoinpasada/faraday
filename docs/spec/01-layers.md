@@ -151,7 +151,7 @@ not depend on `faraday-intake`, `faraday-forms` or any crate that depends on eit
 | Thing | Its one owner (what new code uses) | Not written beside it | Held by | Built |
 |---|---|---|---|---|
 | Hex text | `faraday_crypto::hex` (the outsiders its header names stay) | a local nibble table, a `{:02x}` loop over bytes | review; `lint-crypto.counts` for primitives | yes |
-| A key's fingerprint, origin, derivation path, script type, wallet kind, descriptor text | `faraday_bip::keys` (`Fingerprint`, `Network`, `ScriptType`) and `faraday_bip::policy::WalletPolicy`; a public key-origin and path type with display, parse and limits is the missing owner | `format!("m/{}'/…")`, a `{fp:08x}`, a local script-type enum or descriptor assembly | review | partly |
+| A key's fingerprint, origin, derivation path, script type, wallet kind, descriptor text | `faraday_bip::origin` (`Fingerprint`, read from eight hex digits of either case and written lower case; `Path`, its steps read with BIP 380's marks and Faraday's stricter digits (no sign, no leading zero), written `m/84'/0'/0'` and with `{:#}` `m/84h/0h/0h`, its limits `MAX_PATH_STEPS` and 2^31; `KeyOrigin`, `[fingerprint/path]` with `h`), `faraday_bip::keys` (`Network`, `ScriptType`) and `faraday_bip::policy::WalletPolicy` | `format!("m/{}'/…")`, a `{fp:08x}`, a local step reader, a local script-type enum or descriptor assembly | `lint-layers` D5 (a string `m/{…}` or `{:08x}` in a crate's library code, a ratchet per crate in `tools/lint-layers-d5.json`); review for the rest | partly |
 | Dates, sizes, durations, plurals and joined lists | `faraday_crypto::date` for days; `faraday_text` (`Text::joined`, `Num`) for the rest; formatters for date, size and duration are the missing owner | a copy of `thousands`, `joined` or a civil-date formula | review | partly |
 | What came in (a scan, a paste, a file): its kind, whether it is a secret, a codex32 header, a SeedQR, a key's network | `faraday-intake` alone (`faraday_bip::codex32::Codex32`'s accessors for a share's parts) | an app crate or another domain crate reading a header by offset or deciding "this looks like a seed" | review; a ratchet on parser calls from feature crates is the missing check | partly |
 | A file's name, a free name, a name compare on FAT | `faraday-files`' free-name search (private today, beside the kernel's `outbox_free_name`); a public one and one FAT name compare are the missing owner | a feature's own suffix loop or `eq_ignore_ascii_case` | review | partly |
@@ -178,10 +178,12 @@ not depend on `faraday-intake`, `faraday-forms` or any crate that depends on eit
 | Hashing loops, wallet exports as JSON, handwriting numerics | one function per operation in the crate that owns the format | a hand JSON string; a second hashing loop | review | no |
 | Randomness and Faraday's own constructions | the domain (`faraday-crypto`, `faraday-entropy`) | a draw sliced by hand, or a generator or expansion, in an app crate (STANDARDS §0) | `lint-standards`; the crypto inventory | yes |
 
-**Open:** the owners the table calls missing are not built (a public key-origin and path type, the
-formatters, the intake moves, the FAT compare, the registry's single table), and the copies
-on `main` that the table rules out for new code are still in the tree. No ratchet counts any row
-yet: each is held by review until a count is added that only falls.
+**Open:** the owners the table calls missing are not built (the formatters, the intake moves, the
+FAT compare, the registry's single table), and the copies on `main` that the table rules out for
+new code are still in the tree: among them the app's paths and fingerprints written by hand, which
+D5 counts, and the domain's script-type copies and descriptor assembly. Only the fingerprint and
+path row has a ratchet (D5); every other row is held by review until a count is added that only
+falls.
 
 ## 3. The port
 

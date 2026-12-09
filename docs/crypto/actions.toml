@@ -2495,6 +2495,11 @@ text = "One text is written, with h for hardened."
 kind = "Neutral"
 decision = "F66"
 
+[[action.own]]
+text = "A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31."
+kind = "Conservative"
+decision = "no decision"
+
 [action.review]
 places = [
   "core/faraday-bip/README.md",

@@ -30,7 +30,8 @@ use alloc::string::String;
 
 use bitcoin::secp256k1::PublicKey;
 
-use crate::keys::{Fingerprint, Network};
+use crate::keys::{ChildNumber, Fingerprint, Network};
+use crate::origin::{KeyOrigin, Path};
 use crate::silent;
 use faraday_crypto::work::Compute;
 
@@ -87,13 +88,20 @@ impl SilentWallet {
     /// The key's origin as a descriptor writes it, which is the one
     /// fact the record states about the key.
     pub fn origin(&self) -> String {
-        alloc::format!(
-            "[{}/{}h/{}h/{}h]",
-            self.fingerprint,
-            silent::PURPOSE,
-            self.network.coin_type(),
-            self.account
-        )
+        alloc::format!("{}", self.key_origin())
+    }
+
+    /// The key's origin, `[fingerprint/352h/coinh/accounth]`.
+    fn key_origin(&self) -> KeyOrigin {
+        // Each step is written as it stands: an account read or made is
+        // below 2^31, and one set by hand is written, never refused here.
+        let step = |index| ChildNumber::Hardened { index };
+        let path = [
+            step(silent::PURPOSE),
+            step(self.network.coin_type()),
+            step(self.account),
+        ];
+        KeyOrigin::new(self.fingerprint, path.as_slice())
     }
 
     /// The whole record, as the blob and a file carry it.
@@ -154,31 +162,17 @@ impl SilentWallet {
 /// account. The purpose and the coin type are BIP-352's and the
 /// network's, and a record that states others is not this wallet.
 fn read_origin(text: &str, network: Network) -> Option<(Fingerprint, u32)> {
-    let inside = text.strip_prefix('[')?.strip_suffix(']')?;
-    let mut parts = inside.split('/');
-    let hex = parts.next()?;
-    if hex.len() != 8 {
+    let origin: KeyOrigin = text.parse().ok()?;
+    let [
+        ChildNumber::Hardened { index: purpose },
+        ChildNumber::Hardened { index: coin },
+        ChildNumber::Hardened { index: account },
+    ] = origin.path.as_ref()
+    else {
         return None;
-    }
-    let bytes: [u8; 4] = faraday_crypto::hex::decode_exact(hex)?;
-    let hardened = |step: &str| -> Option<u32> {
-        step.strip_suffix('h')
-            .or_else(|| step.strip_suffix('\''))?
-            .parse()
-            .ok()
     };
-    if hardened(parts.next()?)? != silent::PURPOSE {
-        return None;
-    }
-    if hardened(parts.next()?)? != network.coin_type() {
-        return None;
-    }
-    let account = hardened(parts.next()?)?;
-    // A hardened index is below 2^31, as `sp()` reads it.
-    if account >= 1 << 31 || parts.next().is_some() {
-        return None;
-    }
-    Some((Fingerprint(bytes), account))
+    (*purpose == silent::PURPOSE && *coin == network.coin_type())
+        .then_some((origin.fingerprint, *account))
 }
 
 /// Why BIP-392's `sp()` descriptor, or its key expression alone, was not
@@ -256,12 +250,14 @@ pub fn from_scan_key(
     fingerprint: &str,
     deriv: &str,
 ) -> Result<SilentWallet, ReadError> {
-    let path = deriv.trim().trim_start_matches('m').trim_start_matches('/');
-    if fingerprint.contains(['[', ']', '/']) || path.contains(['[', ']']) {
-        return Err(ReadError::Origin);
-    }
+    let deriv = deriv.trim();
+    let origin = Path::parse_steps(deriv.strip_prefix("m/").unwrap_or(deriv))
+        .and_then(|path| Ok(KeyOrigin::new(fingerprint.trim().parse()?, path)));
     let read = silent::decode_scan_key(c, key).map_err(ReadError::Key)?;
-    wallet_of(read, &alloc::format!("[{}/{path}]", fingerprint.trim()))
+    wallet_of(
+        read,
+        &alloc::format!("{}", origin.map_err(|_| ReadError::Origin)?),
+    )
 }
 
 /// The wallet a scan key read and its origin `[…]` state, the origin

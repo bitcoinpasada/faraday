@@ -383,15 +383,10 @@ pub fn spend_path(network: Network, account: u32) -> DerivationPath {
 
 /// `m/352h/coin_typeh/accounth/changeh/0`, the shape both keys have.
 fn path(network: Network, account: u32, change: u32) -> DerivationPath {
-    use bitcoin::bip32::ChildNumber;
-    let hardened = |i: u32| ChildNumber::from_hardened_idx(i).expect("index below 2^31");
-    DerivationPath::from(alloc::vec![
-        hardened(PURPOSE),
-        hardened(network.coin_type()),
-        hardened(account),
-        hardened(change),
-        ChildNumber::from_normal_idx(0).expect("zero"),
-    ])
+    crate::origin::Path::hardened(&[PURPOSE, network.coin_type(), account, change])
+        .and_then(|p| p.and_normal(&[0]))
+        .map(DerivationPath::from)
+        .expect("index below 2^31")
 }
 
 impl Receiver {
@@ -497,18 +492,12 @@ impl Receiver {
         let mut write = |s: &str| fmt::Write::write_str(&mut out, s).map_err(|_| Error::TooLong);
         write("sp(")?; // not wording: a descriptor's function name
         if let Some((fingerprint, account)) = origin {
-            write("[")?;
-            let hex = fingerprint.to_hex();
-            write(core::str::from_utf8(&hex).map_err(|_| Error::TooLong)?)?;
-            write("/352h/")?;
-            let mut digits = StackText::<12>::new();
-            fmt::Write::write_fmt(
-                &mut digits,
-                format_args!("{}h/{}h", self.network.coin_type(), account),
-            )
-            .map_err(|_| Error::TooLong)?;
-            write(digits.as_str())?;
-            write("]")?;
+            // Each step as it stands, as the wallet's record writes it.
+            let step = |index| bitcoin::bip32::ChildNumber::Hardened { index };
+            let path = [step(PURPOSE), step(self.network.coin_type()), step(account)];
+            let origin = crate::origin::KeyOrigin::new(fingerprint, path.as_slice());
+            fmt::Write::write_fmt(&mut out, format_args!("{origin}"))
+                .map_err(|_| Error::TooLong)?;
         }
         write(key.as_str())?;
         write(")")?;

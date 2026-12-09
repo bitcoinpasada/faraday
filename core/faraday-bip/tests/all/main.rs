@@ -33,6 +33,7 @@ mod liana_shapes;
 mod long_keys;
 mod miniscript;
 mod musig;
+mod origin;
 mod policy_key_path;
 mod readings;
 mod repeated_keys;

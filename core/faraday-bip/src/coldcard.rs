@@ -32,6 +32,7 @@ use alloc::vec::Vec;
 
 use crate::json::{self, Value};
 use crate::keys::{MultisigScriptType, Network, ScriptType};
+use crate::origin::{KeyOrigin, Path};
 use crate::policy::{DESCRIPTOR_SUFFIX, Error, PolicyKey, WalletPolicy};
 use crate::slip132::{self, Script};
 use faraday_crypto::work::Compute;
@@ -158,7 +159,7 @@ fn single_of(
 ) -> Result<(WalletPolicy, &'static str), ReadError> {
     let deriv = string_field(account, "deriv").ok_or(ReadError::NoDeriv(name))?;
     let origin = origin(xfp, deriv).ok_or(ReadError::NoDeriv(name))?;
-    let key = text!("[{origin}]{xpub}{DESCRIPTOR_SUFFIX}");
+    let key = text!("{origin}{xpub}{DESCRIPTOR_SUFFIX}");
     let template = match script {
         ScriptType::Legacy => text!("pkh({})", &*key),
         ScriptType::NestedSegwit => text!("sh(wpkh({}))", &*key),
@@ -286,7 +287,7 @@ pub fn cosigner_key(text: &str, account: Cosigner) -> Result<String, Error> {
         }
     };
     let origin = origin(xfp, deriv).ok_or(Error::Key)?;
-    Ok(alloc::format!("[{origin}]{key}"))
+    Ok(alloc::format!("{origin}{key}"))
 }
 
 /// Every account key a Coldcard file offers a cosigner, each as
@@ -306,8 +307,7 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let key = |deriv: &str, xpub: &str, around: Option<Script>| {
-        let line =
-            slip132::key_line(&alloc::format!("[{}]{xpub}", origin(master, deriv)?))?.ok()?;
+        let line = slip132::key_line(&alloc::format!("{}{xpub}", origin(master, deriv)?))?.ok()?;
         if let Some(around) = around
             && !slip132::agrees(line.named, around)
         {
@@ -348,13 +348,16 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
     keys
 }
 
-/// `fingerprint/path` from the file's `xfp` and an account's `deriv`
-/// (`m/84'/0'/0'`), the fingerprint in lower case as a descriptor writes
-/// it; `None` for a `deriv` that names no step, which would claim the
-/// account key is the master.
-fn origin(xfp: &str, deriv: &str) -> Option<String> {
-    let path = deriv.trim_start_matches('m').trim_start_matches('/');
-    (!path.is_empty()).then(|| alloc::format!("{}/{path}", xfp.to_ascii_lowercase()))
+/// The key origin from the file's `xfp` and an account's `deriv`
+/// (`m/84'/0'/0'`, or its steps alone); `None` for a `deriv` that names no
+/// step, which would claim the account key is the master, or for either
+/// field not read as one.
+fn origin(xfp: &str, deriv: &str) -> Option<KeyOrigin> {
+    let steps = deriv.strip_prefix("m/").unwrap_or(deriv);
+    Some(KeyOrigin::new(
+        xfp.parse().ok()?,
+        Path::parse_steps(steps).ok()?,
+    ))
 }
 
 /// An account key as `xpub` or `tpub`, whichever spelling the file wrote
@@ -488,7 +491,7 @@ mod tests {
                 Cosigner::Multisig(MultisigScriptType::NativeSegwit)
             )
             .unwrap(),
-            "[73c5da0a/48'/0'/0'/2']xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf"
+            "[73c5da0a/48h/0h/0h/2h]xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf"
         );
         assert_eq!(
             cosigner_key(
@@ -496,11 +499,11 @@ mod tests {
                 Cosigner::Multisig(MultisigScriptType::NestedSegwit)
             )
             .unwrap(),
-            "[73c5da0a/48'/0'/0'/1']xpub6DkFAXWQ2dHxnMKoSBogHrw1rgNJKR4umdbnNVNTYeCGcduxWnNUHgGptqEQWPKRmeW4Zn4FHSbLMBKEWYaMDYu47Ytg6DdFnPNt8hwn5mE"
+            "[73c5da0a/48h/0h/0h/1h]xpub6DkFAXWQ2dHxnMKoSBogHrw1rgNJKR4umdbnNVNTYeCGcduxWnNUHgGptqEQWPKRmeW4Zn4FHSbLMBKEWYaMDYu47Ytg6DdFnPNt8hwn5mE"
         );
         assert_eq!(
             cosigner_key(MULTISIG_EXPORT, Cosigner::Taproot).unwrap(),
-            "[73c5da0a/86'/0'/0']xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ"
+            "[73c5da0a/86h/0h/0h]xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ"
         );
     }
 

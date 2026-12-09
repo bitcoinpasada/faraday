@@ -40,6 +40,7 @@ use faraday_text::{Text, text};
 
 use faraday_crypto::work::Compute;
 
+use crate::origin::{KeyOrigin, Path};
 use crate::policy::{Error, WalletPolicy};
 use crate::slip132::{self, Mismatch, Script};
 
@@ -113,13 +114,12 @@ pub fn parse_named(c: &Compute, text: &str) -> Result<(WalletPolicy, Option<Text
             let path = derivation.as_deref().ok_or(Error::Derivation)?;
             // A key at the master has no steps and is written `[fp]`,
             // which a config's `Derivation: m` does not say.
-            if path.is_empty() {
-                return Err(Error::Derivation);
-            }
+            let path = Path::parse_steps(path).map_err(|_| Error::Derivation)?;
+            let fingerprint = label.parse().map_err(|_| Error::Key)?;
             let key = slip132::decode(value).map_err(|_| Error::Key)?;
             keys.push(text!(
-                "[{}/{path}]{}",
-                Text::ascii_lowercase(label).as_str(),
+                "{}{}",
+                KeyOrigin::new(fingerprint, path),
                 key.plain.as_str()
             ));
             named.push(key.named);
@@ -235,12 +235,14 @@ fn quorum(value: &str) -> Option<(usize, usize)> {
     Some((m.trim().parse().ok()?, n.trim().parse().ok()?))
 }
 
-/// The path without its `m/` head, which is how a key origin writes it.
+/// The path without its `m/` head, which is how a key origin writes it;
+/// empty for the master's own, `m`.
 fn path_body(value: &str) -> &str {
-    value
-        .trim()
-        .trim_start_matches(['m', 'M'])
-        .trim_start_matches('/')
+    let value = value.trim();
+    if value == "m" {
+        return "";
+    }
+    value.strip_prefix("m/").unwrap_or(value)
 }
 
 /// The wrapper a `Format:` value names.

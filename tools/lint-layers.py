@@ -1846,6 +1846,53 @@ def check_k9(crates, root, r):
 
 # ---------------------------------------------------------------------------------------------
 
+# D5 (01 §2.4): a key's fingerprint, origin and derivation path are written by their one owner,
+# `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`), and never beside it. A string literal
+# in a crate's library code that writes a path by hand (it starts `m/` and holds a `{`, as
+# `format!("m/{}'/…")` or a wording template does) or a value as eight hex digits (`{:08x}`, the
+# way a fingerprint is written by hand) is a hit outside the owner's file. Each crate's count is a
+# ratchet in `tools/lint-layers-d5.json`, as K9's are: above its ceiling fails, below it fails until
+# the ceiling is lowered in the same change. Tools are not counted.
+D5_FILE = "tools/lint-layers-d5.json"
+D5_OWNER = "core/faraday-bip/src/origin.rs"
+D5_WHY = "a path written `m/{…}` or a value written `{:08x}` by hand: a fingerprint, a key origin and a derivation path are written by `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`)"
+
+
+def _d5_hit(text):
+    return (text.startswith("m/") and "{" in text) or bool(re.search(r"\{[A-Za-z0-9_.]*:0?8[xX]\}", text))
+
+
+def check_d5(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer == "tool":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if sf.where == D5_OWNER:
+                continue
+            for t in sf.toks:
+                if t.kind == "str" and _d5_hit(t.text):
+                    hits.setdefault(c.name, []).append(f"{sf.where}:{t.line}")
+    try:
+        ceiling = json.loads((Path(root) / D5_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for name in sorted(set(hits) | set(ceiling)):
+        wheres, cap = hits.get(name, []), ceiling.get(name, 0)
+        n = len(wheres)
+        if n > cap:
+            for where in wheres:
+                r.add("D5", where, f"{D5_WHY} ({name}: {n} hits, the ceiling in {D5_FILE} is {cap}; counts only fall)")
+        elif n < cap:
+            r.add("D5", D5_FILE, f"{name}: {n} hits, below the ceiling {cap}: lower it in {D5_FILE} in this change")
+
+
+# ---------------------------------------------------------------------------------------------
+
 
 # V28 (04 §12.6.4): no out a press makes is dropped. A `Route::Drop` in an app crate's routing is a
 # hit unless its arm carries a `// quiet: <reason>` comment (a stale press of a control not drawn,
@@ -2053,6 +2100,7 @@ def run(meta, root):
     check_stick(crates, root, r)
     check_gate(crates, root, r)
     check_k9(crates, root, r)
+    check_d5(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 
