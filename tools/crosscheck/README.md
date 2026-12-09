@@ -24,10 +24,11 @@ answers.
 
 `run.sh` first checks that every outside tool is there (`judges.py`:
 dosfstools, mtools, `sfdisk`, `sgdisk`, `blkid`, `xz`, 7-Zip (`7zz` or `7z`), QEMU, OVMF's Secure Boot firmware,
-systemd-boot) and stops naming a missing one; their versions go into the
+systemd-boot, GnuPG, paperkey, KeePassXC and pykeepass) and stops naming a missing one; their versions go into the
 stamp. A full run then runs the judged test files (faraday-fat's `judged`,
-`formatted`, faraday-files' `foreign`, faraday-boot's `table`, the Starter's `ids`, `image_finish`,
-`outside` and `stick_layout`) with `FARADAY_JUDGES_REQUIRED=1`, under which a missing
+`formatted`, faraday-files' `foreign` and `head`, faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
+`attachments` (pykeepass and KeePassXC read what Faraday writes), faraday-boot's `table`, the Starter's `ids`,
+`image_finish`, `outside` and `stick_layout`) with `FARADAY_JUDGES_REQUIRED=1`, under which a missing
 tool fails the test instead of skipping it. The OVMF Secure Boot run
 (`tools/sb-ovmf-check.py`) runs beside the areas, and a failure of it
 stops the run; each boot ends once its serial log holds the answer, or fails

@@ -77,6 +77,9 @@ pub struct Stick {
     touch_panel: evdev::TouchPanel,
     watch: Option<evdev::Watch>,
     window: start_window::Window,
+    /// The notice of what was plugged in at start, made when the window closed and told once the
+    /// stick Faraday started from is known.
+    notice: Option<start_window::Notice>,
     scanned: Instant,
     /// When the cameras were last looked for.
     relisted: Instant,
@@ -296,6 +299,7 @@ impl Stick {
             touch_panel,
             watch,
             window,
+            notice: None,
             scanned: now,
             relisted: now,
             trust_told: None,
@@ -648,6 +652,7 @@ impl Stick {
             }
         }
         self.close_window();
+        self.tell_boot_usb();
         self.look_at_devices();
         let trust = self.trust();
         if self.trust_told != Some(trust) && self.watch.is_some() {
@@ -690,7 +695,8 @@ impl Stick {
     }
 
     /// Closes the start window (F202) once the USB device list has been quiet, or at the cap: the
-    /// devices found are trusted, and the app is told which external USB devices were plugged in.
+    /// devices found are trusted, and the notice of the external USB devices plugged in is made,
+    /// told by [`Self::tell_boot_usb`].
     fn close_window(&mut self) {
         if !self.window.is_open() {
             return;
@@ -715,14 +721,25 @@ impl Stick {
         self.window.close();
         self.window.save(Path::new(machine::BOXES));
         let usb = usb::devices(Path::new(machine::USB_DEVICES));
-        let boot =
-            match Record::parse(&std::fs::read_to_string(machine::EXCHANGE).unwrap_or_default()) {
-                Record::Found { partition, .. } => {
-                    start_window::medium_port(Path::new(machine::SYS_BLOCK), &partition)
-                }
-                _ => None,
-            };
-        let names = start_window::names(Path::new(machine::USB_DEVICES), &usb, boot.as_deref());
+        self.notice = Some(start_window::Notice::new(usb, up));
+    }
+
+    /// Tells the app which external USB devices were plugged in at start, once the record of
+    /// the medium Faraday started from says which one to leave out (`start_window::Notice`).
+    fn tell_boot_usb(&mut self) {
+        let Some(notice) = self.notice.as_ref() else {
+            return;
+        };
+        let record = Record::parse(&std::fs::read_to_string(machine::EXCHANGE).unwrap_or_default());
+        let Some(names) = notice.names(
+            Path::new(machine::USB_DEVICES),
+            Path::new(machine::SYS_BLOCK),
+            &record,
+            self.epoch.elapsed(),
+        ) else {
+            return;
+        };
+        self.notice = None;
         if !names.is_empty() {
             let names = names.iter().map(|n| faraday_text::Text::of(n)).collect();
             self.queue

@@ -82,8 +82,13 @@ pub enum Failure {
 /// device gives.
 #[must_use]
 pub fn list() -> Vec<(String, String)> {
+    list_in(std::path::Path::new("/sys/class/video4linux"))
+}
+
+/// [`list`] over the sysfs class directory `class`.
+fn list_in(class: &std::path::Path) -> Vec<(String, String)> {
     let mut out: Vec<(u32, String, String)> = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else {
+    let Ok(dir) = std::fs::read_dir(class) else {
         return Vec::new();
     };
     for e in dir.flatten() {
@@ -132,5 +137,29 @@ mod tests {
         assert_eq!(half.luma.len(), 8);
         assert_eq!(half.chroma.as_ref().map(Vec::len), Some(4));
         assert!(Frame::from_nv12(&luma[..10], 8, 4, 8, None, 8).is_none());
+    }
+
+    /// Invariant: a laptop webcam's capture node is listed by its name and its metadata node (the same device's second node, which has no picture format) is not, nor does it empty the list.
+    /// Regression: Faraday Demo's Scan stayed dimmed beside a webcam that shows as /dev/video0 and /dev/video1; the lister was suspected of dropping the camera for its metadata node.
+    /// Owner: adapter
+    #[test]
+    fn a_webcam_with_a_metadata_node_is_listed_once() {
+        let class =
+            std::env::temp_dir().join(format!("faraday-video4linux-{}", std::process::id()));
+        for (node, index) in [("video0", "0"), ("video1", "1")] {
+            let dir = class.join(node);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("name"), "Integrated_Webcam_HD: Integrate\n").unwrap();
+            std::fs::write(dir.join("index"), format!("{index}\n")).unwrap();
+        }
+        let listed = list_in(&class);
+        std::fs::remove_dir_all(&class).unwrap();
+        assert_eq!(
+            listed,
+            vec![(
+                String::from("/dev/video0"),
+                String::from("Integrated_Webcam_HD: Integrate")
+            )]
+        );
     }
 }

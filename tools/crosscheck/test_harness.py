@@ -953,7 +953,7 @@ class RunScript(unittest.TestCase):
         shutil.copy(HERE / "run.sh", self.script)
         for name in ("judges.py", "soft.py"):
             (self.script.parent / name).write_text("")
-        (self.root / "tools").mkdir(parents=True)
+        (self.root / "tools").mkdir(parents=True, exist_ok=True)
         stubs = self.root / "stubs"
         stubs.mkdir()
         self.stub(stubs / "go", "#!/bin/sh\nexit 0\n")

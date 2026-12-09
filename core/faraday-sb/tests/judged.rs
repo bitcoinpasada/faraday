@@ -7,9 +7,10 @@
 //! `pesigcheck` (pesign, over NSS) verifies the
 //! real signed binaries of `tools/reference/signed-efi/`, whose signer and
 //! image hash `pesign` names too; python3-pefile reads the checksum and
-//! certificate-table entry of an image. A tool not on PATH (`sbverify`
-//! also as `FARADAY_SBVERIFY`) fails the test: nothing here is skipped
-//! (docs/DEVELOPING.md names the packages).
+//! certificate-table entry of an image. `openssl` and `sbverify` (also as
+//! `FARADAY_SBVERIFY`) not on PATH fail the test. The judges added after them (`certtool`,
+//! `pesign`, python3-pefile) skip, and say so, under plain `just`, and fail under `just
+//! crosscheck`, which sets `FARADAY_JUDGES_REQUIRED` (docs/DEVELOPING.md names the packages).
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};

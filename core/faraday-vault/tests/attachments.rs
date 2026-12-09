@@ -7,6 +7,8 @@
     reason = "tests and examples mint their own work token and keys; library code does not"
 )]
 
+mod judges;
+
 use std::path::PathBuf;
 
 use faraday_crypto::work::Compute;
@@ -328,11 +330,11 @@ fn pykeepass_reads(file: &[u8]) -> Option<String> {
         .arg("more")
         .output();
     let _ = std::fs::remove_dir_all(&dir);
-    let out = out.ok()?;
+    let out = judges::started("python3", out)?;
     let err = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
     {
-        eprintln!("pykeepass is not installed: skipped");
+        judges::missing("pykeepass");
         return None;
     }
     assert!(out.status.success(), "pykeepass: {err}");
@@ -352,15 +354,15 @@ fn keepassxc(
 ) -> Option<std::process::Output> {
     use std::io::Write;
     use std::process::{Command, Stdio};
-    let mut child = Command::new("keepassxc-cli")
+    let child = Command::new("keepassxc-cli")
         .args(args)
         .arg(file)
         .args(after)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .ok()?;
+        .spawn();
+    let mut child = judges::started("keepassxc-cli", child)?;
     let _ = child
         .stdin
         .take()?
@@ -389,7 +391,6 @@ fn keepassxc_reads_a_file_with_an_attachment_emptied_in_the_middle() {
     std::fs::write(&path, out).unwrap();
     let listed = keepassxc(&["ls", "-q", "-R"], &path, &[]);
     let Some(listed) = listed else {
-        eprintln!("keepassxc-cli is not installed: skipped");
         let _ = std::fs::remove_dir_all(&dir);
         return;
     };
