@@ -24,6 +24,7 @@ mod keys_read;
 mod labels;
 mod model;
 mod msg;
+mod on_stick;
 mod page;
 mod present;
 mod save;
@@ -77,6 +78,7 @@ pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,
     summaries::SUMMARIES,
+    on_stick::ON_STICK,
 ];
 /// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[

@@ -46,6 +46,47 @@ fn a_wallet_saved_twice_is_written_once() {
     assert!(fx.notes.is_empty());
 }
 
+/// Invariant: Save under a silent payments wallet's row writes its record into the one open vault once: a second Save writes no second record.
+/// Regression: The silent branch wrote a record its own read did not take for the wallet (a descriptor where the vault holds silent records), so the held check missed it and every Save wrote another.
+/// Owner: app
+#[test]
+fn a_silent_wallet_saved_twice_is_written_once() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    assert!(
+        keys.add_words(
+            faraday_app_test::test_compute(),
+            seed.words,
+            seed.name,
+            None
+        )
+        .is_ok()
+    );
+    let own = keys
+        .silent_receiver(faraday_app_test::test_compute(), 0, 0)
+        .expect("a receiver");
+    let record = faraday_bip::silent_wallet::SilentWallet {
+        network: faraday_bip::keys::Network::Mainnet,
+        fingerprint: keys.info(0).expect("a key").fingerprint,
+        account: 0,
+        scan: own.scan_public_key(),
+        spend: own.spend_public_key(),
+        labels: 0,
+    };
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_silent_wallet(record);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let wallet = cx.view.session.wallets()[0].id;
+    let fx = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
+    assert!(fx.notes.is_empty(), "{:?}", said(&fx));
+    assert_eq!(wallets_in(&state, id), 1);
+    let _ = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
+    assert_eq!(wallets_in(&state, id), 1);
+}
+
 /// Invariant: Save under a wallet's row into a vault with no room for it writes nothing and says so in the note, in the vault's words for a record too large.
 /// Regression: A refused Save did nothing at all, so the person was not told the wallet was not saved.
 /// Owner: app

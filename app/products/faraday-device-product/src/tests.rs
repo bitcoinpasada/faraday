@@ -63,6 +63,7 @@ mod invoice_no_paste;
 #[cfg(test)]
 mod dice_working;
 #[cfg(test)]
+mod kept_lists;
 mod key_mix;
 mod krux_reads;
 mod lightning_out;
@@ -2728,6 +2729,18 @@ impl Kit {
         let kit = faraday_testkit::kits().remove(1);
         let psbt = faraday_testkit::unsigned(&kit).expect("the unsigned spend");
         std::fs::write(stick.join("spend.psbt"), psbt).expect("the file");
+        Kit(dir)
+    }
+
+    /// One stick, named `stick`, holding the test vault as `test.kdbx`.
+    fn with_the_vault_on_a_stick() -> Kit {
+        let dir = std::env::temp_dir().join(format!("device-product-kept-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
+        std::fs::write(
+            dir.join("stick").join("test.kdbx"),
+            faraday_testkit::test_vault().unwrap_or_default(),
+        )
+        .expect("the vault file");
         Kit(dir)
     }
 

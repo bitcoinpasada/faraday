@@ -48,6 +48,7 @@ struct TestVaults {
     unsealed: Vec<faraday_port::Text>,
     names: Vec<faraday_port::Text>,
     sources: Vec<faraday_kernel::FileId>,
+    standings: Vec<vaults::Standing>,
     last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
     nonces: vaults::Nonces,
@@ -88,6 +89,10 @@ impl vaults::Read for TestVaults {
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
         &self.sources
+    }
+
+    fn standings(&self) -> &[vaults::Standing] {
+        &self.standings
     }
 
     fn last_seal(&self) -> vaults::LastSeal {
@@ -235,6 +240,8 @@ pub struct TestView {
     vault_unsealed: Vec<faraday_port::Text>,
     vault_names: Vec<faraday_port::Text>,
     vault_sources: Vec<faraday_kernel::FileId>,
+    /// Where each open vault stands, in the order of `vault_names`; none read where empty.
+    vault_standings: Vec<vaults::Standing>,
     vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
@@ -348,6 +355,7 @@ impl TestView {
             vault_unsealed: Vec::new(),
             vault_names: Vec::new(),
             vault_sources: Vec::new(),
+            vault_standings: Vec::new(),
             vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
             vault_nonces: vaults::Nonces::default(),
@@ -580,6 +588,7 @@ impl TestView {
             unsealed: self.vault_unsealed.clone(),
             names: self.vault_names.clone(),
             sources: self.vault_sources.clone(),
+            standings: self.vault_standings.clone(),
             last: self.vault_last,
             key_files: self.vault_key_files.clone(),
             nonces: self.vault_nonces.clone(),
@@ -634,6 +643,14 @@ impl TestView {
         self.vault_names.push(faraday_port::Text::of(name));
         self.vault_sources
             .push(faraday_kernel::FileId::minted(at as u32));
+        self.rebuild_vaults();
+        self
+    }
+
+    /// Where each open vault stands, in the order they were opened (`vaults::Read::standings`).
+    #[must_use]
+    pub fn with_vault_standings(mut self, standings: Vec<vaults::Standing>) -> Self {
+        self.vault_standings = standings;
         self.rebuild_vaults();
         self
     }

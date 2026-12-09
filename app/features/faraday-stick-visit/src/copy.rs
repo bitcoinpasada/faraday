@@ -203,6 +203,11 @@ pub(crate) fn read(
     state.inn.retain(|n| *n != ask.name);
     state.inn_own.retain(|n| *n != ask.name);
     match bytes {
+        // A vault read: the vault owner keeps the stick its bytes are on (`main`'s `vault-from`).
+        Ok(bytes) if faraday_codec::vault_file::is_vault_file(bytes.expose()) => {
+            let sha = faraday_crypto::sha256_whole(cx.compute, bytes.expose());
+            crate::on_stick::told(&ask.stick, sha, cx).and(put(ask, own, bytes))
+        }
         Ok(bytes) => put(ask, own, bytes),
         Err(failure) => {
             state
