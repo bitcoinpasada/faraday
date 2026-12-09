@@ -96,11 +96,12 @@ impl View {
         )
     }
 
-    /// Copies `frame` into the window and presents it. A frame that
-    /// says it is moving (a fade part of the way) gets a redraw from
-    /// here: no event is coming to ask on its behalf. Returns whether
-    /// `--timings` printed its line with this frame.
-    pub fn draw(&mut self, frame: &Frame<'_>, pacer: &mut Pacer) -> bool {
+    /// Copies `frame`, which took `render` to make, into the window and
+    /// presents it. A frame that says it is moving (a fade part of the
+    /// way) gets a redraw from here, or its tick within a frame: no
+    /// event is coming to ask on its behalf. Returns whether `--timings`
+    /// printed its line with this frame.
+    pub fn draw(&mut self, frame: &Frame<'_>, pacer: &mut Pacer, render: Duration) -> bool {
         let window = &self.window;
         let size = window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
@@ -154,21 +155,18 @@ impl View {
             // What the buffers hold is no longer known.
             self.shown = Shown::default();
         }
+        let now = Instant::now();
+        let copied = now - begun;
         let again = frame.pace == Pace::Moving;
-        pacer.animating = again;
         // Where the compositor paces the frames, its next refresh brings the redraw that ticks;
-        // elsewhere the timer's ticks keep the pace.
+        // elsewhere the timer's ticks keep the pace, on a grid whose step holds what a frame
+        // costs: the runtime's render and this copy.
         if again && pacer.paced {
             window.request_redraw();
         }
-        if !pacer.paced {
-            pacer.drew(begun.elapsed(), refresh(Some(window)));
-        }
+        pacer.shown(again, render + copied, now, refresh(Some(window)));
         if pacer.timed() {
-            let now = Instant::now();
-            // The runtime drew the frame before it came here: only the wait
-            // and the copy are this window's.
-            return pacer.presented(begun - asked, Duration::ZERO, now - begun, now);
+            return pacer.presented(begun - asked, render, copied, now);
         }
         false
     }

@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -25,6 +25,7 @@ use crate::bootreport;
 use crate::cursor::{Cursor, Pointed};
 use crate::devices_watch::DevicesWatch;
 use crate::devnodes;
+use crate::due::Due;
 use crate::evdev::{self, Direct};
 use crate::fb::Depth;
 use crate::files::Files;
@@ -41,10 +42,6 @@ use crate::usb;
 use crate::wakechan::{self, WakeRx, WakeTx};
 use crate::{Arrow, StickOptions, Wake};
 
-/// How long the loop waits between ticks at rest.
-const TICK: Duration = Duration::from_millis(50);
-/// The tick while the last frame said `Pace::Moving`.
-const FRAME: Duration = Duration::from_millis(16);
 /// How long after the last frame a dev card reads the framebuffer back: the write is done and the
 /// panel holds what was put out.
 const READBACK_AFTER: Duration = Duration::from_millis(250);
@@ -79,12 +76,12 @@ pub struct Stick {
     scanned: Instant,
     trust_told: Option<(bool, bool)>,
     epoch: Instant,
-    last_tick: Instant,
+    /// When the next tick is due, and the pacer thread that wakes the loop for it (`due.rs`).
+    due: Due,
     /// The last frame said `Pace::Moving`, or a finger is down.
-    moving: Arc<AtomicBool>,
-    /// The step of the frame grid while something moves, microseconds: the pacer's sleep, from
-    /// what a pass costs (`pace.rs`).
-    step_us: Arc<AtomicU64>,
+    moving: bool,
+    /// The step of the frame grid while something moves, from what a pass costs (`pace.rs`).
+    step: Duration,
     grid: crate::pace::Pace,
     /// The CPU clock, raised while something moves (`clock.rs`).
     boost: crate::clock::Boost,
@@ -267,11 +264,9 @@ impl Stick {
             );
         }
         let (answer_tx, answers) = mpsc::channel();
-        let moving = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        let step_us = Arc::new(AtomicU64::new(FRAME.as_micros() as u64));
-        pacer(waker.clone(), moving.clone(), step_us.clone(), stop.clone());
         let now = Instant::now();
+        let due = Due::start(now, waker.clone(), stop.clone());
         Ok(Stick {
             rx,
             tx,
@@ -291,9 +286,9 @@ impl Stick {
             scanned: now,
             trust_told: None,
             epoch: now,
-            last_tick: now,
-            moving,
-            step_us,
+            due,
+            moving: false,
+            step: crate::pace::FRAME,
             grid: crate::pace::Pace::new(),
             boost: crate::clock::Boost::new(o.timings),
             pass_began: None,
@@ -386,13 +381,15 @@ impl Stick {
             && frame.pace == Pace::Moving
         {
             self.grid.drew(began.elapsed());
-            self.step_us
-                .store(self.grid.step().as_micros() as u64, Ordering::Relaxed);
+            self.step = self.grid.step();
         }
         if moving {
-            self.boost.moving(Instant::now());
+            let now = Instant::now();
+            self.boost.moving(now);
+            // The motion's next tick comes a step on, not at the idle tick.
+            self.due.moving(now, self.step);
         }
-        self.moving.store(moving, Ordering::Relaxed);
+        self.moving = moving;
         self.drawn += 1;
         if self.frame_limit.is_some_and(|n| self.drawn >= n) {
             self.end(0);
@@ -694,22 +691,12 @@ impl Stick {
     }
 
     fn tick_due(&mut self) {
-        let step = if self.moving.load(Ordering::Relaxed) {
-            FRAME
-        } else {
-            TICK
-        };
-        if !self.moving.load(Ordering::Relaxed) {
-            self.boost.still(Instant::now());
+        let now = Instant::now();
+        if !self.moving {
+            self.boost.still(now);
         }
-        let step = if self.moving.load(Ordering::Relaxed) {
-            Duration::from_micros(self.step_us.load(Ordering::Relaxed))
-        } else {
-            step
-        };
-        if self.last_tick.elapsed() >= step {
-            self.last_tick = Instant::now();
-            self.pass_began = Some(self.last_tick);
+        if self.due.tick(now, self.moving.then_some(self.step)) {
+            self.pass_began = Some(now);
             self.queue.push_back(Event::Time(self.time()));
             self.read_back();
             self.write_timings(false);
@@ -966,29 +953,6 @@ fn collapse_moves(batch: &mut Vec<Wake>) {
             _ => i += 1,
         }
     }
-}
-
-/// The thread that wakes the root's loop every tick, so a tick is sent when nothing else woke it
-/// (every 50 ms at rest, about every frame while moving); it ends when `stop` is set.
-fn pacer(
-    waker: Arc<dyn Waker>,
-    moving: Arc<AtomicBool>,
-    step_us: Arc<AtomicU64>,
-    stop: Arc<AtomicBool>,
-) {
-    let spawned = std::thread::Builder::new()
-        .name(String::from("pacer"))
-        .spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
-                std::thread::sleep(if moving.load(Ordering::Relaxed) {
-                    Duration::from_micros(step_us.load(Ordering::Relaxed))
-                } else {
-                    TICK
-                });
-                waker.wake();
-            }
-        });
-    drop(spawned);
 }
 
 impl Adapters for Stick {

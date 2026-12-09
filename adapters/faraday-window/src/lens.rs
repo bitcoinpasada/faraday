@@ -67,6 +67,11 @@ impl Lens {
         out.push_back(Event::Answer(id, Answer::Camera(answer)));
     }
 
+    /// Whether a stream is running: its frames are read on each pass.
+    pub fn running(&self) -> bool {
+        self.stream.is_some()
+    }
+
     /// The app is done with the camera (`Order::CameraOff`), or the
     /// window is closing.
     pub fn off(&mut self) {
