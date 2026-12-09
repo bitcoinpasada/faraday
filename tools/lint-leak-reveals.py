@@ -12,7 +12,11 @@ the flows of each arm. This reads the enums and the arms and fails on:
 - an empty arm of a part function for a `Reveal::X(Part::Y)` that appears in
   the sources outside faraday-keys (the app does ask it; the empty list says it never does);
 - a flow name that is no running `#[test]` function of tests/leaks/ (one
-  with `#[ignore]` is none) and no flow label of flows.rs.
+  with `#[ignore]` is none) and no flow label of flows.rs;
+- a reveal that ignores its reason: a function in any file of faraday-keys
+  that takes a `Reveal` and names it `_…` or never reads it (docs/KEYS.md
+  §2: a reason gives only its own text, so each reveal checks the reason
+  it is asked for, or hands it to one that does).
 """
 import re
 import sys
@@ -36,6 +40,43 @@ GAPS = {
     ("backup_stick", "Words"): "no flow yet: the words of a vault key saved to a stick; a fixture stick (a folder of the kit) keeps the written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
+KEYS_SRC = ROOT / "core/faraday-keys/src"
+
+
+def plain(src: str) -> str:
+    """src with comments, strings and char literals blanked, so braces count."""
+    pat = re.compile(r'//[^\n]*|/\*.*?\*/|r#*"(?:.|\n)*?"#*|b?"(?:\\.|[^"\\])*"|b?\'(?:\\.|[^\\\'])\'', re.S)
+    return pat.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+
+
+def ignored_reasons(path: Path) -> list[str]:
+    """The functions of path that take a `Reveal` and do not read it."""
+    src = plain(path.read_text())
+    rel = path.relative_to(ROOT)
+    out = []
+    for m in re.finditer(r"\bfn\s+(\w+)\s*(?:<[^>{]*>)?\s*\(", src):
+        depth, j = 1, m.end()
+        while depth and j < len(src):
+            depth += {"(": 1, ")": -1}.get(src[j], 0)
+            j += 1
+        params = src[m.end() : j - 1]
+        names = re.findall(r"(?:^|,)\s*(?:mut\s+)?(\w+)\s*:\s*(?:crate::(?:session::)?)?Reveal\b", params)
+        if not names:
+            continue
+        line = src.count("\n", 0, m.start()) + 1
+        open_ = re.compile(r"[{;]").search(src, j)
+        if not open_ or open_.group(0) == ";":
+            continue
+        depth, k = 1, open_.end()
+        while depth and k < len(src):
+            depth += {"{": 1, "}": -1}.get(src[k], 0)
+            k += 1
+        body = src[open_.end() : k - 1]
+        for n in names:
+            used = re.search(r"\b%s\b" % re.escape(n), body)
+            if n.startswith("_") or not used or re.search(r"let\s+_\s*=\s*%s\s*;" % re.escape(n), body):
+                out.append(f"{rel}:{line}: {m.group(1)} takes its reason `{n}` and does not check it")
+    return out
 
 
 def variants(src: str, name: str) -> list[str]:
@@ -115,10 +156,20 @@ def main() -> int:
             for n in names:
                 if n not in tests and n not in labels:
                     bad.append(f"{fn}: {v} names {n!r}, no leak test or flow label")
+    reveal_files = [f for f in sorted(KEYS_SRC.rglob("*.rs")) if re.search(r"\w+\s*:\s*Reveal\b", f.read_text())]
+    if KEYS not in reveal_files:
+        print(f"lint-leak-reveals: no reveal found in {KEYS.relative_to(ROOT)}; the reveal scan reads nothing")
+        return 1
+    ignored = [b for f in reveal_files for b in ignored_reasons(f)]
     if bad:
         print("lint-leak-reveals: a reveal with no leak flow (docs/SECRET-LEAKS.md §4):")
         for b in bad:
             print("  " + b)
+    if ignored:
+        print("lint-leak-reveals: a reveal that ignores its reason (docs/KEYS.md §2):")
+        for b in ignored:
+            print("  " + b)
+    if bad or ignored:
         return 1
     if GAPS:
         print("lint-leak-reveals: every reveal reaches a leak flow but these, which have none:")

@@ -1922,3 +1922,177 @@ fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
             .is_none()
     );
 }
+
+/// Every reason a secret leaves the store, each kind of part of the four that carry one. A new
+/// reason or part does not compile in the matches here until it is listed below as well.
+fn every_reason() -> Vec<Reveal> {
+    let _ = |r: Reveal, p: Part| {
+        match r {
+            Reveal::Words
+            | Reveal::Passphrase
+            | Reveal::SeedQr
+            | Reveal::CopyByHand
+            | Reveal::PaperForm
+            | Reveal::Bip85Child
+            | Reveal::LightningKey
+            | Reveal::GpgPaperkey
+            | Reveal::SeedShown
+            | Reveal::ExtendedPrivateKey
+            | Reveal::AddressKey
+            | Reveal::KefCode
+            | Reveal::VaultEntry(_)
+            | Reveal::VaultLent(_)
+            | Reveal::OutboxFile(_)
+            | Reveal::BackupStick(_) => {}
+        }
+        match p {
+            Part::Words
+            | Part::Passphrase
+            | Part::SeedQr
+            | Part::Password
+            | Part::Totp
+            | Part::Note
+            | Part::EntryNotes
+            | Part::Revocation
+            | Part::ScanKey
+            | Part::NodeKey
+            | Part::Codex32
+            | Part::KeyFile => {}
+        }
+    };
+    let parts = [
+        Part::Words,
+        Part::Passphrase,
+        Part::SeedQr,
+        Part::Password,
+        Part::Totp,
+        Part::Note,
+        Part::EntryNotes,
+        Part::Revocation,
+        Part::ScanKey,
+        Part::NodeKey,
+        Part::Codex32,
+        Part::KeyFile,
+    ];
+    let mut all = vec![
+        Reveal::Words,
+        Reveal::Passphrase,
+        Reveal::SeedQr,
+        Reveal::CopyByHand,
+        Reveal::PaperForm,
+        Reveal::Bip85Child,
+        Reveal::LightningKey,
+        Reveal::GpgPaperkey,
+        Reveal::SeedShown,
+        Reveal::ExtendedPrivateKey,
+        Reveal::AddressKey,
+        Reveal::KefCode,
+    ];
+    for p in parts {
+        all.extend([
+            Reveal::VaultEntry(p),
+            Reveal::VaultLent(p),
+            Reveal::OutboxFile(p),
+            Reveal::BackupStick(p),
+        ]);
+    }
+    all
+}
+
+/// Invariant: A key's SeedQR picture is made only for the SeedQR shown on screen or for the picture a stick or a file carries; any other reason gets none.
+/// Regression: The SeedQR reveal took its reason and ignored it, so a screen asking for any reason got the words' picture.
+/// Owner: domain
+#[test]
+fn a_seedqr_picture_is_made_only_for_a_seedqr_reason() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    let fits = [
+        Reveal::SeedQr,
+        Reveal::BackupStick(Part::SeedQr),
+        Reveal::OutboxFile(Part::SeedQr),
+    ];
+    for why in every_reason() {
+        let made = keys.seedqr_matrix(&c, 0, false, why).map(|(_, n)| n);
+        if fits.contains(&why) {
+            assert_eq!(made, Some(12), "{why:?}");
+        } else {
+            assert_eq!(made, None, "{why:?}");
+        }
+    }
+}
+
+/// Invariant: A key's vault record (its words, and its passphrase when asked) is made only for a vault entry's words; any other reason gets none.
+/// Regression: The key record reveal took its reason and ignored it, so a screen asking for any reason got the words in a record.
+/// Owner: domain
+#[test]
+fn a_key_record_is_made_only_for_a_vault_entrys_words() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_words_with(&c, ABANDON, "x", "", None).unwrap();
+    for why in every_reason() {
+        let made = keys.key_record(&c, 0, None, true, &[], why).is_some();
+        assert_eq!(made, why == Reveal::VaultEntry(Part::Words), "{why:?}");
+    }
+}
+
+/// Invariant: A BIP-85 child is derived only for the BIP-85 child's reason; any other reason gets none.
+/// Regression: The BIP-85 reveal took its reason and ignored it, so a screen asking for any reason got a child of the key.
+/// Owner: domain
+#[test]
+fn a_bip85_child_is_derived_only_for_its_own_reason() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    for why in every_reason() {
+        let made = keys
+            .bip85_child(&c, 0, bip85::App::Words(12), 0, why)
+            .is_some();
+        assert_eq!(made, why == Reveal::Bip85Child, "{why:?}");
+    }
+}
+
+/// Invariant: A key's words are split into Seed XOR parts only for the paper form; any other reason is refused.
+/// Regression: The Seed XOR reveal took its reason and ignored it, so a screen asking for any reason got the parts.
+/// Owner: domain
+#[test]
+fn seed_xor_parts_are_made_only_for_the_paper_form() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    let random = vec![7u8; faraday_keys::seed_xor_random_len(3)];
+    for why in every_reason() {
+        let made = keys
+            .seed_xor(&c, 0, 3, &random, why)
+            .map(|h| h.release().len());
+        if why == Reveal::PaperForm {
+            assert_eq!(made, Ok(3), "{why:?}");
+        } else {
+            assert_eq!(made, Err(faraday_keys::Paper::Failed), "{why:?}");
+        }
+    }
+}
+
+/// Invariant: A seed key's codex32 shares are made only for the paper form, whichever identifiers are taken; any other reason is refused.
+/// Regression: The codex32 shares reveal with identifiers to avoid took its reason and ignored it, so a screen asking for any reason got the shares.
+/// Owner: domain
+#[test]
+fn codex32_shares_avoiding_taken_ids_are_made_only_for_the_paper_form() {
+    let c = compute();
+    let keys = seed_key(
+        &c,
+        Network::Mainnet,
+        &unhex("000102030405060708090a0b0c0d0e0f"),
+    );
+    let random = vec![3u8; faraday_keys::codex32_random_len(2)];
+    for why in every_reason() {
+        let made = keys
+            .codex32_shares_avoiding(0, 2, 3, &random, &[*b"abcd"], why)
+            .map(|h| h.release().len());
+        if why == Reveal::PaperForm {
+            assert_eq!(made, Ok(3), "{why:?}");
+        } else {
+            assert_eq!(made, Err(faraday_keys::Paper::Failed), "{why:?}");
+        }
+    }
+}
