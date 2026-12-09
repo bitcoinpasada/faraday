@@ -781,3 +781,24 @@ fn a_search_after_a_find_counts_its_own_tries() {
         .expect("the find drawn");
     assert_eq!(said, "Account 0 of this key, after 16 tries");
 }
+
+/// Invariant: Showing a find's suffix works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the suffix having been found by the search before the press.
+/// Regression: The suffix was worked out again for the answer or for each message while it showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_suffix_works_nothing_out() {
+    let view = view();
+    let cx = view.ctx();
+    let mut state = found_on_passphrase(&view);
+    faraday_app_test::forget_counts();
+    let gate = show_asked(&mut state, &cx);
+    cleared(&mut state, &cx, gate);
+    assert_eq!(drawn_suffix(&state, &cx).0, "ZZ", "the suffix shows");
+    let _ = Vanity::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    );
+    assert_eq!(drawn_suffix(&state, &cx).0, "ZZ", "it still shows");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}

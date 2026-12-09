@@ -2270,3 +2270,31 @@ fn a_lock_puts_the_rounds_back_to_100000_and_make_seals_them() {
         assert_eq!(seal.count, 100_000, "{typed}");
     }
 }
+
+/// Invariant: Showing the opened note or bytes works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the plaintext having been opened by the job before the press.
+/// Regression: The plaintext was opened or turned to text again for the answer or for each message while it showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_opened_note_works_nothing_out() {
+    let v = view();
+    let mut k = opened_to(&v, b"buy milk");
+    faraday_app_test::forget_counts();
+    let gate = show(&mut k, &v);
+    let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+    assert_eq!(
+        contents(&k, &v).as_deref(),
+        Some("buy milk"),
+        "the note shows"
+    );
+    let _ = StepFlow::notice(
+        &mut k,
+        &Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &v.ctx(),
+    );
+    assert_eq!(
+        contents(&k, &v).as_deref(),
+        Some("buy milk"),
+        "it still shows"
+    );
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}

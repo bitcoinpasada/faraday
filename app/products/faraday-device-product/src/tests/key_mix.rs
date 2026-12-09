@@ -173,11 +173,9 @@ fn a_mix_of_dice_and_coins_makes_the_vectors_words() {
         run.rest();
         // The words stand among the slot's ways and the card's own rows, taller than either
         // window: read as the wheel takes the page from its top to its foot, each of the
-        // vector's words is drawn after its number. The small panel's page reaches up only to
-        // the sixth word, its number cut at the top: there the seventh word on is read.
+        // vector's words is drawn after its number, on the small panel's page too.
         let frames = scrolled_through(&mut run);
-        let first = if w < 1280 { 6 } else { 0 };
-        for (i, word) in WORDS.iter().enumerate().skip(first) {
+        for (i, word) in WORDS.iter().enumerate() {
             let numbered = format!(" {} {word} ", i + 1);
             assert!(
                 frames.iter().any(|f| f.contains(&numbered)),

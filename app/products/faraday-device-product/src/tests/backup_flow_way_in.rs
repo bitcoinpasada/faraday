@@ -161,7 +161,7 @@ fn after_the_lock(run: &Run) -> Run {
 }
 
 /// A process on the small panel started from `carry`, the ink record on.
-fn started_from(carry: Carry) -> Run {
+pub(super) fn started_from(carry: Carry) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(carry);

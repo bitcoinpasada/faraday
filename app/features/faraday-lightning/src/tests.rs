@@ -612,3 +612,23 @@ fn leaving_the_invoice_page_starts_it_afresh() {
         assert!(flow.field().is_empty());
     });
 }
+
+/// Invariant: Showing the node's private key works nothing out: the press that asks the device check and its answer count no costly work, the key being lent from the session while it shows.
+/// Regression: The node key was derived again for the answer or for each message while it showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_private_key_works_nothing_out() {
+    with_key(TestView::device(), |cx, fp| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        faraday_app_test::forget_counts();
+        let gate = show_asked(&mut flow, cx);
+        answer(&mut flow, gate, cx);
+        assert_ne!(
+            private_drawn(&flow, cx).as_deref(),
+            Some("\u{2022}".repeat(8).as_str()),
+            "the key shows"
+        );
+        assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+    });
+}

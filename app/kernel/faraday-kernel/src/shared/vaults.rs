@@ -154,6 +154,26 @@ pub trait Read {
     fn file_is(&self, _file: crate::FileId) -> FileIs {
         FileIs::Locked
     }
+    /// Where each open vault stands, in the order of `open_names`, as read when a vault changed
+    /// (never worked out while drawing): what a Lock or a power-off says of it (`docs/VAULT.md`
+    /// §6). Empty outside the vault owner.
+    fn standings(&self) -> &[Standing] {
+        &[]
+    }
+}
+
+/// Where an open vault stands, for what a Lock or a power-off says of it (`docs/VAULT.md` §6):
+/// the vault owner reads it from the store, its changes and the sticks its bytes were written to
+/// or read from (`OnStick`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Standing {
+    /// The vault is read-only: a Lock closes it as it is.
+    pub read_only: bool,
+    /// It holds changes a seal would write (an edit, or a new passphrase, memory step or key).
+    pub changed: bool,
+    /// The label of the stick the bytes it was opened from were written to or read from
+    /// (`main`'s receipt and `vault-from`): with no changes it reads "On {label} · current".
+    pub on_stick: Option<Text>,
 }
 
 /// What a vault file of Files is to the vault owner (`Read::file_is`): what its line in Files
@@ -373,6 +393,17 @@ pub struct NoteAmounts {
     pub amounts: Vec<u64>,
 }
 
+/// A vault file's bytes are on a stick: the stick visit wrote them there, or read them from it
+/// into the Inbox. Answered `()` in every case. The vault owner keeps the newest label for each
+/// SHA-256 until power-off, across locks, and an open vault opened from those bytes reads "On
+/// {label} · current" (`docs/VAULT.md` §6; `main`'s receipt and `vault-from`).
+pub struct OnStick {
+    /// The SHA-256 of the file's bytes.
+    pub sha: [u8; 32],
+    /// The stick's label.
+    pub label: Text,
+}
+
 /// A silent payments wallet has handed out `labels` labels: every open vault's record of the
 /// same wallet is raised to that count, never lowered (03 §7.6).
 pub struct RaiseLabels {
@@ -443,6 +474,8 @@ pub enum Change {
     RaiseLabels(Box<RaiseLabels>),
     /// Boxed: two policies are large.
     KeepTicks(Box<KeepTicks>),
+    /// Notes the stick a vault file's bytes are on.
+    OnStick(OnStick),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -592,6 +625,8 @@ pub enum Done {
     RaiseLabels(Result<(), LabelsRefusal>),
     /// The ticks were kept or refused.
     KeepTicks(Result<(), TicksRefusal>),
+    /// The stick was noted.
+    OnStick(()),
 }
 
 /// What the vault owner reports changed.
@@ -615,6 +650,7 @@ change!(Vaults, Close => Closed, Closed::All);
 change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
 change!(Vaults, NoteNonces => (), ());
 change!(Vaults, NoteAmounts => (), ());
+change!(Vaults, OnStick => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
 change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 

@@ -767,3 +767,18 @@ fn a_match_with_two_copies_asks_which_copy_it_was() {
     let (texts, _) = drawn(&state, &cx, false);
     assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
 }
+
+/// Invariant: Showing the seed to copy works nothing out: the press that asks the device check and its answer, both routed as the wallets area routes them, count no costly work, the words being lent from the key the session holds.
+/// Regression: The seed's words were made again from the key at the press or the answer, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_seed_to_copy_works_nothing_out() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy(&cx);
+    faraday_app_test::forget_counts();
+    show(&mut state, &cx);
+    assert!(seed_drawn(&state, &cx), "the seed shows");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}

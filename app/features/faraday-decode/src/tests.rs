@@ -886,6 +886,39 @@ fn inspections() -> usize {
         .count()
 }
 
+/// Invariant: In Check a signer only the second card's answer is costly: opening the page and asking for the first card work nothing out, taking the first file and asking for the second card inspect nothing, and the result is made by the second answer alone.
+/// Regression: The check was made at each press of the compare (a scan asked, a first file taken), so the Pi ground through two inspections before the second file was even in.
+/// Owner: app
+#[test]
+fn check_a_signers_first_card_works_no_inspection_out() {
+    use crate::{SignerOwn, Slot};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let signer = |state: &mut State, own: SignerOwn| {
+        let _ = Decode::update(state, Msg::Signer(faraday_kernel::FlowMsg::Own(own)), &cx);
+    };
+    faraday_app_test::forget_counts();
+    signer(&mut state, SignerOwn::Open);
+    signer(&mut state, SignerOwn::Scan(Slot::Sent));
+    assert_eq!(
+        faraday_app_test::counted(),
+        [],
+        "opening and asking work nothing out"
+    );
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())),
+    );
+    signer(&mut state, SignerOwn::Scan(Slot::Returned));
+    assert_eq!(inspections(), 0, "the first card makes no result");
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())),
+    );
+    assert_eq!(inspections(), 4, "the second card's answer makes it");
+}
+
 /// Invariant: Check a signer's Result is made once, by the answer that completes the second card (the comparison's and the check's inspection of each side), and drawing it again reads what was made: no costly work (SIGNER-CHECK §8.2).
 /// Regression: The page worked the check out again on every frame, or the result was made twice for one answer.
 /// Owner: app

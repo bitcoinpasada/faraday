@@ -776,7 +776,9 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
   it holds no secret and needs no wipe; a lock drops it with the model.
 - **Rule K10.** A component's entry is keyed by an `Anchor` the page or template gives it, never
   by call order, so an entry survives a row added above it. Held by the kit's component
-  signatures (a scrolled region, a sheet and a hold button take an `Anchor`).
+  signatures (a scrolled region, a sheet and a hold button take an `Anchor`). A hold's fill is kept
+  under its anchor with a bit set (`hold_key`), so a hold and a region on one anchor, a sheet's scroll
+  and the hold it holds, do not take each other's entry.
 - **Rule K11.** An entry no frame drew is dropped at that frame's end, except a page's own region
   offset, kept per page anchor for the last 32 pages (`main`'s trail holds 32 spots, inventory
   `features/flow-container.md`), so Back lands where the person was. A sheet therefore opens at
