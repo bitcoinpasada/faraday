@@ -2766,6 +2766,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-boot",
  "faraday-camera",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-leak-scan",
  "faraday-paper",

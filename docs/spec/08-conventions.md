@@ -31,6 +31,15 @@ and section 01 for the layers.
   repository. Held by `lint-docs` (a path into a checkout's private working folder anywhere but `CLAUDE.md` fails, as on
   `main`), by the commit hooks that check for personal information, and by review.
 
+- **Rule C4.** A rule of the specification says what holds it: a type, a derive, a lint that
+  only falls, or "review only", in the table that ends its section. A rule held by a comment, a
+  name or a marker is not held (03 A53). A stub, a `todo!()` body or a crate-wide `dead_code`
+  allowance is allowed only while a feature is being ported, is named in the section's **Open:**
+  line, and is not reachable from a press (a `_ => todo!()` over a request the device can receive
+  is a refusal instead). Held by `lint-stubs` (a release), review of each section's table.
+  **Open:** 32 stubs and crate-wide allowances remain; the device's request match has a reachable
+  `todo!()`.
+
 **Decision: `next`'s `CLAUDE.md` keeps `main`'s shape.** Its parts are the same: a paragraph on
 what the file is, "Everywhere", "Keys, cryptography and what the app takes in", and "By area",
 with one part added, "Layers and structure", after "Keys". Reason: a reader who knows `main`'s
@@ -555,6 +564,7 @@ unchanged.
 |---|---|---|
 | C1, C2 | `main`'s rules kept unless named here; `CLAUDE.md` states them | review |
 | C3 | nothing about people, machines or the work's organisation | `lint-docs`; the commit hooks; review |
+| C4 | a rule says what holds it; no stub reachable from a press | `lint-stubs`; review of each table |
 | §2 | the rules carried unchanged | as on `main` (its table) |
 | §3.1 | the layers replace `impl Faraday` and area folders | `lint-layers`; the compiler; clippy |
 | §3.2 | standard parts are templates, organisms and parts | `lint-layers` (K6, K8, A3) |
