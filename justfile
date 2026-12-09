@@ -74,6 +74,7 @@ lint:
     python3 -I -B tools/lint-test-headers.py
     just lint-touch-targets
     # Every reveal of a secret has a leak flow or a named gap (docs/SECRET-LEAKS.md §4, on `main`).
+    python3 -I -B tools/lint-leak-reveals.py --self-test
     python3 -I -B tools/lint-leak-reveals.py
     # The registry of what a change brings with it reads, and matches the tree (08 section 6).
     python3 -I -B tools/impact.py lint

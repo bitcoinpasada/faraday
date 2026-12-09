@@ -582,8 +582,8 @@ pub struct Edits(u64);
 - **Rule V14.** A memo entry is `Public` and owned (01 R5): no borrow, no secret, no reveal, and
   so is what `fill` is given (`I: Public`, which rules out a borrow, a reveal guard and a wiping
   type). A `fill` takes no `Compute`, so the memo holds nothing costly. Held by the bounds, V2,
-  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text reaching `Memo::get`
-  (a check listed in 08 §8.1).
+  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text, or a name made from
+  it in the same function, reaching `Memo::get` (a check listed in 08 §8.1).
 - An entry is kept while the last frame used it: at each frame's end the runtime drops every entry
   that frame did not use, so the memo is as large as what one frame shows. The value's type is
   part of the key, so two uses of one slot with different values never meet. The store is emptied
@@ -993,8 +993,9 @@ takes owned text, so a secret cannot be made plain or owned. Turned down: a fram
   made by `Shown::secret`. Drawing one sets the frame's `secret` flag (V19); the ink record keeps
   its text marked secret, wiped like the rest, and the screens check reads both (§11.1). Held by
   the private variants (`plain` takes only a `Text` or a `&'static str`, so a borrowed secret
-  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text turned into a
-  `Text` (a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
+  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text, or a name made
+  from it in the same function, turned into a `Text` (`Text::of`, `text!`, `format!`,
+  `Shown::made`, `.to_string()`; a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
   share boxes and worksheet, the modules of a QR copied by hand) is drawn inside `Ui::marking`,
   which sets the same flag and marks the same ink; the organism holds it (a test of each), so a
   frame that shows it is never kept.
