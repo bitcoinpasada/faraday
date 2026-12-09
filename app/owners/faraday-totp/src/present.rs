@@ -166,7 +166,10 @@ impl Present for Totp {
                 p.typing,
                 gate(state, view, Press::Search),
                 Press::SearchAt,
-                faraday_organisms::KeyFn::new(Press::SearchKey),
+                faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Search),
+                    Press::SearchKey,
+                ),
             )));
             if !p.query_text().is_empty() {
                 blocks.push(Block::Buttons(vec![button(

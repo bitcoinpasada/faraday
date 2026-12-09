@@ -287,7 +287,7 @@ impl Restore {
             custom: None,
             typing: None,
             field: faraday_text_field::State::new(
-                faraday_text_field::Rules::any().capped(FIELD_MOST),
+                faraday_text_field::Rules::public().capped(FIELD_MOST),
             ),
             field_note: None,
             reading: faraday_kernel::Waiting::default(),

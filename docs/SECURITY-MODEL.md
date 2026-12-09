@@ -178,11 +178,19 @@ internal error rather than carrying on.
     the stick arrives, and the device check answers no reveal ask until
     it is out. Typed seed words and shares take no key either. Typing,
     entry, reveals and key loads are held where every feature passes: the
+    input route (every typed field declares whether it takes a secret or
+    names the public thing it takes, with no default, and the runtime
+    drops a key, an editing key or an on-screen keyboard's tap meant for
+    a secret one; a page declares the same for the keys the root sends
+    it, and the device and vault roots send a secret page none), the
     passphrase field (which takes no typing with a stick in, whatever its
     owner offers), the secret text field and the word grid, the
     key-making part (whose working and words are lent to a screen only
-    for the proof `Facts::no_stick` mints), the device check, the
-    runtime's hide at a stick's arrival and the session's key boundary.
+    for the proof `Facts::no_stick` mints), the reveal part (which
+    forgets the ask it has out when a stick arrives), the device check
+    (which drops an ask it holds when a stick arrives and lets none
+    through while one is in), the runtime's hide at a stick's arrival
+    and the session's key boundary.
     What a feature still checks itself (a refusal it words, a job's
     answer it drops, what it lets go at a stick's arrival) is counted by
     a lint whose counts only fall.

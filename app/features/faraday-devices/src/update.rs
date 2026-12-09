@@ -111,14 +111,20 @@ fn arrived(state: &mut State, arrived: bool) -> Fx {
     fx.and(devices_sheet(state))
 }
 
-/// The hold ended: the sheet goes, and what waited carries on.
-fn released(state: &mut State) -> Fx {
+/// The hold ended: the sheet goes, and what waited carries on. With a stick in, what waited is
+/// dropped unanswered, as a new ask is: no reveal opens (SECURITY-MODEL, "A stick plugged in
+/// while a vault is open").
+fn released(state: &mut State, stick_in: bool) -> Fx {
     let mut fx = Effects::none();
     if state.devices_up() {
         state.set_devices_up(false);
         fx = fx.out(Out::Away(FrameSheet::Devices));
     }
     match state.waiting() {
+        Some(_) if stick_in => {
+            state.wait(None);
+            fx
+        }
         Some(gate) => {
             state.wait(None);
             fx.out(Out::Cleared(gate))
@@ -130,10 +136,10 @@ fn released(state: &mut State) -> Fx {
 /// The waiting press goes through the hold again once nothing is named (`main`'s
 /// `device_released`): while a reminder is still due it stays held under the sheet, which then
 /// shows the reminders and I understand.
-fn rerun(state: &mut State) -> Fx {
+fn rerun(state: &mut State, stick_in: bool) -> Fx {
     match state.waiting() {
         Some(_) if state.check().holding() => Effects::none(),
-        _ => released(state),
+        _ => released(state, stick_in),
     }
 }
 
@@ -153,13 +159,13 @@ fn reveal(state: &mut State, gate: Gate) -> Fx {
     }
 }
 
-fn press(state: &mut State, press: Press) -> Fx {
+fn press(state: &mut State, press: Press, stick_in: bool) -> Fx {
     match press {
         Press::Check => {
             if state.check_mut().check_again() {
                 Effects::none().note(Said::Still)
             } else {
-                rerun(state)
+                rerun(state, stick_in)
             }
         }
         Press::Continue => {
@@ -176,14 +182,14 @@ fn press(state: &mut State, press: Press) -> Fx {
             if state.waiting().is_some() {
                 state.check_mut().understand();
             }
-            released(state)
+            released(state, stick_in)
         }
         Press::Understood => {
             if !state.check().held().is_empty() {
                 return Effects::none();
             }
             state.check_mut().understand();
-            released(state)
+            released(state, stick_in)
         }
         Press::Cancel => {
             // What was pressed while held is not done, and Continue anyway asks again.
@@ -323,6 +329,13 @@ impl Feature for Devices {
             // The Devices sheet is not on show any more (Back, a lock's sheet over it): what
             // waited for the check is dropped, and Continue anyway asks again. The New input
             // sheet stays until its device is decided (F202), so this does not touch it.
+            // A stick arrived: what waited for the check is dropped unanswered, so no reveal
+            // opens on it (SECURITY-MODEL, "A stick plugged in while a vault is open"). No ask is
+            // taken while one is in (`step`), so at a stick's pull there is none to drop.
+            Notice::Facts(FactsChanged::Sticks) => {
+                state.wait(None);
+                Effects::none()
+            }
             Notice::Left => {
                 state.wait(None);
                 state.check_mut().set_asking(false);
@@ -358,12 +371,13 @@ fn state_with(mut state: State, _held: bool, fx: Fx) -> (State, Fx) {
 
 /// What a message does; `update` then starts or ends the Enter line's wait.
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
+    let stick_in = cx.view.facts.stick_in();
     match msg {
-        Msg::Press(p) => press(state, p),
+        Msg::Press(p) => press(state, p, stick_in),
         // With a stick in no secret is shown (SECURITY-MODEL, "A stick plugged in while a vault
         // is open"): the ask goes unanswered, so the reveal that asked stays shut. Every reveal
         // of the app and of the vault owners asks here.
-        Msg::Reveal(_) if cx.view.facts.stick_in() => Effects::none(),
+        Msg::Reveal(_) if stick_in => Effects::none(),
         Msg::Reveal(gate) => reveal(state, gate),
         Msg::Usb(devices) => {
             let a = state.check_mut().usb(&devices);

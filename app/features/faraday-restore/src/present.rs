@@ -403,13 +403,16 @@ impl Restore {
         };
         vec![
             Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::FieldKey(t)))
-                    .of(keyboard)
-                    .placed(|p| {
-                        FlowPress::Own(Press::FieldAt(faraday_text_field::Press::placed(
-                            p.to, p.double, p.drag,
-                        )))
-                    }),
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Path),
+                    |t| FlowPress::Own(Press::FieldKey(t)),
+                )
+                .of(keyboard)
+                .placed(|p| {
+                    FlowPress::Own(Press::FieldAt(faraday_text_field::Press::placed(
+                        p.to, p.double, p.drag,
+                    )))
+                }),
                 edit: Some(faraday_organisms::FieldEdit {
                     first: read.first(),
                     caret: edit.caret,

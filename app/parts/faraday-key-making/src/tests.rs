@@ -15,6 +15,16 @@ fn view() -> TestView {
     TestView::device().with_selftest_passed()
 }
 
+/// The proof that no stick is in, as the test's view has none.
+fn free() -> faraday_kernel::NoStick<'static> {
+    let v: &'static TestView = Box::leak(Box::new(view()));
+    v.ctx()
+        .view
+        .facts
+        .no_stick()
+        .expect("no stick in the test's view")
+}
+
 fn press(state: &mut State, p: Press) {
     let view = view();
     let _ = seen(update(state, Msg::Press(p), &view.ctx()));
@@ -264,20 +274,20 @@ fn the_quiz_checks_every_word_and_skips_only_twice() {
     ));
     let indices: Vec<u16> = s.indices().expect("made").to_vec();
     // A wrong choice waits for Ask again.
-    let q = s.quiz().expect("begun");
+    let q = s.quiz(free()).expect("begun");
     let wrong = (q.correct_slot() + 1) % crate::CHOICES;
     press(&mut s, Press::Pick(wrong as u8));
     press(&mut s, Press::Answer);
-    assert_eq!(s.quiz().expect("q").state(), QuizState::Wrong);
-    assert_eq!(s.quiz().expect("q").progress(), (0, 12));
+    assert_eq!(s.quiz(free()).expect("q").state(), QuizState::Wrong);
+    assert_eq!(s.quiz(free()).expect("q").progress(), (0, 12));
     press(&mut s, Press::Retry);
-    assert_eq!(s.quiz().expect("q").state(), QuizState::Asking);
+    assert_eq!(s.quiz(free()).expect("q").state(), QuizState::Asking);
     // An answer with nothing checked is no answer.
     press(&mut s, Press::Answer);
-    assert_eq!(s.quiz().expect("q").progress(), (0, 12));
+    assert_eq!(s.quiz(free()).expect("q").progress(), (0, 12));
     let mut seen_places = Vec::new();
     for _ in 0..12 {
-        let q = s.quiz().expect("q");
+        let q = s.quiz(free()).expect("q");
         let place = q.position();
         assert!(!seen_places.contains(&place));
         seen_places.push(place);
@@ -286,7 +296,7 @@ fn the_quiz_checks_every_word_and_skips_only_twice() {
         press(&mut s, Press::Pick(right));
         press(&mut s, Press::Answer);
     }
-    assert_eq!(s.quiz().expect("q").state(), QuizState::Passed);
+    assert_eq!(s.quiz(free()).expect("q").state(), QuizState::Passed);
     assert!(s.backed_up());
 
     let mut t = zero_key(false);
@@ -340,14 +350,14 @@ fn a_quiz_seed_that_fails_begins_no_quiz() {
         Msg::QuizSeed(Err(NoRandomness::System)),
         &v.ctx(),
     ));
-    assert!(s.quiz().is_none());
+    assert!(s.quiz(free()).is_none());
     assert_eq!(s.note(), Some(crate::Note::NoRandomness));
     let _ = seen(update(
         &mut s,
         Msg::QuizSeed(Ok(Bytes::new(vec![7; 32]))),
         &v.ctx(),
     ));
-    assert!(s.quiz().is_some() && s.note().is_none());
+    assert!(s.quiz(free()).is_some() && s.note().is_none());
 }
 
 /// Invariant: A press that carries an entry prints its name and nothing it carries, and the messages that carry entries are withheld from the log.
@@ -405,10 +415,10 @@ fn a_lock_leaves_nothing_held() {
     ));
     press(&mut s, Press::Show);
     type_pass(&mut s, "secret");
-    assert!(s.made() && s.shown() && s.quiz().is_some() && !s.pass().is_empty());
+    assert!(s.made() && s.shown() && s.quiz(free()).is_some() && !s.pass().is_empty());
     assert!(s.holds().typed);
     s.at_lock();
-    assert!(!s.made() && !s.shown() && s.quiz().is_none() && s.pass().is_empty());
+    assert!(!s.made() && !s.shown() && s.quiz(free()).is_none() && s.pass().is_empty());
     assert_eq!(s.progress(), (0, 1));
     assert!(!s.holds().any());
     assert!(s.phrase().is_none());

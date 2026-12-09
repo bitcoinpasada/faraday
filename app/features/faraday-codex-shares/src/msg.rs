@@ -54,6 +54,8 @@ pub enum Msg {
     Loaded(Result<Option<KeyId>, KeysRefusal>),
     /// The session holds the key made here for its backup.
     Held,
+    /// The device check's answer to the Eye's ask.
+    Revealed(faraday_kernel::reveal::Answer),
 }
 
 impl From<Press> for Msg {
@@ -81,6 +83,8 @@ pub enum Out {
     Locked(Locked),
     /// Cancel put the worksheet away.
     Cancelled,
+    /// The Eye asks the device check before masked values show again (06 §7).
+    Reveal(faraday_kernel::Gate),
 }
 
 /// The plain facts of a set made here once its key is loaded: no string.

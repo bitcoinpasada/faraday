@@ -125,7 +125,7 @@ impl Default for Place {
         Place {
             each: Vec::new(),
             up: false,
-            query: faraday_text_field::State::new(faraday_text_field::Rules::any()),
+            query: faraday_text_field::State::new(faraday_text_field::Rules::public()),
             typing: false,
             cleared: false,
             waiting: None,
@@ -142,7 +142,7 @@ impl Place {
 
     /// The search box emptied.
     pub(crate) fn forget_query(&mut self) {
-        self.query = faraday_text_field::State::new(faraday_text_field::Rules::any());
+        self.query = faraday_text_field::State::new(faraday_text_field::Rules::public());
     }
 }
 

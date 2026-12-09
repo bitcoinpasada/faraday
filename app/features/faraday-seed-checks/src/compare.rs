@@ -43,7 +43,7 @@ pub(crate) struct Comparing {
 impl Comparing {
     fn new() -> Comparing {
         Comparing {
-            field: faraday_text_field::State::new(Rules::any()),
+            field: faraday_text_field::State::new(Rules::secret()),
             answer: None,
             scan: false,
             files: false,

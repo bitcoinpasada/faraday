@@ -145,7 +145,11 @@ pub fn pass_model<'s, A: Pressed>(
     v: faraday_pass_field::Read<'s>,
     to: fn(PassPress) -> A,
 ) -> PassModel<'s, A> {
-    pass_model_keyed(v, to, faraday_organisms::KeyFn::root())
+    pass_model_keyed(
+        v,
+        to,
+        faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+    )
 }
 
 /// [`pass_model`] with the route a key typed in the field takes (04 §12.6.7): the page declares

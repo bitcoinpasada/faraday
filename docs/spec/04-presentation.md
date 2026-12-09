@@ -582,8 +582,8 @@ pub struct Edits(u64);
 - **Rule V14.** A memo entry is `Public` and owned (01 R5): no borrow, no secret, no reveal, and
   so is what `fill` is given (`I: Public`, which rules out a borrow, a reveal guard and a wiping
   type). A `fill` takes no `Compute`, so the memo holds nothing costly. Held by the bounds, V2,
-  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text reaching `Memo::get`
-  (a check listed in 08 §8.1).
+  and `lint-leak-reveals`, which refuses a reveal's or a `SecretText`'s text, or a name made from
+  it in the same function, reaching `Memo::get` (a check listed in 08 §8.1).
 - An entry is kept while the last frame used it: at each frame's end the runtime drops every entry
   that frame did not use, so the memo is as large as what one frame shows. The value's type is
   part of the key, so two uses of one slot with different values never meet. The store is emptied
@@ -993,8 +993,9 @@ takes owned text, so a secret cannot be made plain or owned. Turned down: a fram
   made by `Shown::secret`. Drawing one sets the frame's `secret` flag (V19); the ink record keeps
   its text marked secret, wiped like the rest, and the screens check reads both (§11.1). Held by
   the private variants (`plain` takes only a `Text` or a `&'static str`, so a borrowed secret
-  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text turned into a
-  `Text` (a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
+  cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text, or a name made
+  from it in the same function, turned into a `Text` (`Text::of`, `text!`, `format!`,
+  `Shown::made`, `.to_string()`; a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
   share boxes and worksheet, the modules of a QR copied by hand) is drawn inside `Ui::marking`,
   which sets the same flag and marks the same ink; the organism holds it (a test of each), so a
   frame that shows it is never kept.
@@ -1585,12 +1586,17 @@ everywhere, a flow's Cancel dialog included.
 
 This completes §7.1's reach order. A field declares its keys with its model: `keys: KeyFn<A>`
 (`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
-(`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
-on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
+(`KeyFn::new(typing, Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
+on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. Every
+`KeyFn`, `KeyFn::root(typing)` included, declares what the field takes (`Typing::Private`, or
+`Typing::Public` naming the public thing: a search, a name, a label, an address, a path, a number
+or a message), with no constructor and no default without it; the frame lists the secret ones
+drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
+row). It also
 names the field's `KeyKind` (text, words, hex, path, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
-so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
+so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares
 no route: a page not yet on it, whose keys still reach `Root::input`. A field whose owner keeps
 its caret (the text-field part, the passphrase field part) also names the press that places it (`KeyFn::placed`, from a
 `Place`): the frame keeps the edges each such field drew its characters at

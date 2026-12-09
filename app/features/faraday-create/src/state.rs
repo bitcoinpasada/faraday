@@ -146,7 +146,7 @@ impl MakeWallet {
             card: None,
             reveal: Reveal::new(0),
             xpub: faraday_text_field::State::new(
-                faraday_text_field::Rules::any().capped(XPUB_MOST),
+                faraday_text_field::Rules::public().capped(XPUB_MOST),
             ),
             xpub_note: None,
             flight: Flight::default(),

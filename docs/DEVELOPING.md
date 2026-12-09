@@ -50,14 +50,18 @@ just dev=1 faraday-pi-image               out/pi/faraday-pi3-any-dev.img
 `faraday-pi-bin` builds the same three programs for the board the `board`
 variable names (`pi3`, the default: the Pi 3B, 3B+ and Zero 2 W), for armv7
 and static against glibc, in the same container of `build/device/`, from the
-same root; `build/image/boards/pi3/board.conf` names the Rust target and the C
-compiler. The binaries are checked as the stick's are. `faraday-pi-image`
-builds one card image for every screen the Pi lists, since a boot script finds
-the screen at start (`docs/IMAGES.md` §3). Flash it to a microSD card and boot
-the Pi from it. `dev=1` adds a console and a root login on the board's serial
-port; `release=1` and `version=X.Y.Z` work as for the stick image. Nobody has
-built these recipes from this tree yet, so `build/builds.toml` marks the Pi
-image `untried`.
+same root; `build/image/boards/pi3/board.conf` names the Rust target, the C
+compiler and the linker (lld, which the Rust toolchain carries: GNU ld drops
+the Thumb bit from glibc's IFUNC resolvers in a binary this large). The
+binaries are checked as the stick's are, and the app is started under the
+container's qemu-user as the board's CPU (`QEMU_CPU`), which refuses a build
+that does not start there. `faraday-pi-image` builds one card image for every
+screen the Pi lists, since a boot script finds the screen at start
+(`docs/IMAGES.md` §3). Flash it to a microSD card and boot the Pi from it.
+`dev=1` adds a console and a root login on the board's serial port;
+`release=1` and `version=X.Y.Z` work as for the stick image. Nobody has built
+these recipes from this tree yet, so `build/builds.toml` marks the Pi image
+`untried`.
 
 ## Faraday Demo for Linux
 

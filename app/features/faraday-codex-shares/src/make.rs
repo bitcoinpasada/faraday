@@ -843,15 +843,9 @@ impl Make {
                     self.cell = Some(n);
                 }
             }
-            Press::Eye => {
-                if self.eye_offered() {
-                    self.hidden = !self.hidden;
-                    // A working shows values: it closes when they are masked.
-                    if self.hidden {
-                        self.cell = None;
-                    }
-                }
-            }
+            // The Eye is the state's (`State::eye`): masking here, showing on the device
+            // check's answer only.
+            Press::Eye => self.mask_values(),
             Press::Check => self.check_open = !self.check_open,
             Press::Card(_)
             | Press::Next
@@ -916,6 +910,19 @@ impl Make {
         self.open = Some(card);
         self.note = None;
         self.cell = None;
+    }
+
+    /// The values masked by the Eye: a working shows values, so it closes too.
+    pub(crate) fn mask_values(&mut self) {
+        if self.eye_offered() {
+            self.hidden = true;
+            self.cell = None;
+        }
+    }
+
+    /// The values shown again, on the device check's answer to the Eye.
+    pub(crate) fn unmask(&mut self) {
+        self.hidden = false;
     }
 
     /// The flow is left or put aside: the sheets are masked (§6.4.6).

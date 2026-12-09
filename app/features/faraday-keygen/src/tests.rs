@@ -22,9 +22,9 @@ fn view() -> TestView {
 }
 
 /// The proof that no stick is in, as the test's view has none.
-fn free() -> faraday_kernel::NoStick {
-    view()
-        .ctx()
+fn free() -> faraday_kernel::NoStick<'static> {
+    let v: &'static TestView = Box::leak(Box::new(view()));
+    v.ctx()
         .view
         .facts
         .no_stick()
@@ -343,7 +343,7 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
         Answer::Session(Done::Draw(Ok(Bytes::new(vec![9; 32])))),
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
-    assert!(kg.making().quiz().is_some());
+    assert!(kg.making().quiz_stands().is_some());
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
     assert_eq!(kg.at, Step::Words);
     let again = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Quiz"));
@@ -489,7 +489,7 @@ fn a_lock_leaves_nothing_the_flow_held() {
     assert!(!kg.holds().any());
     assert!(!kg.making().made() && kg.making().progress().0 == 0);
     assert!(kg.making().pass().is_empty());
-    assert!(kg.making().phrase().is_none());
+    assert!(kg.making().indices().is_none());
     assert!(matches!(StepFlow::cancel(&kg), CancelOffer::Now));
 }
 
@@ -547,7 +547,7 @@ fn a_quiz_without_randomness_waits_on_words() {
         ))),
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
-    assert!(kg.making().quiz().is_none());
+    assert!(kg.making().quiz_stands().is_none());
     assert_eq!(kg.at, Step::Words);
     assert!(kg.making().note().is_some());
     let retry = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
