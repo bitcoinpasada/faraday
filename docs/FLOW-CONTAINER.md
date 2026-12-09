@@ -365,12 +365,15 @@ in its card under the count, the strip of the word being made (six slots of a ro
 bits, eleven of an entry's one bit for the flips, the 11-bit number, the word), then the pad, then
 Words so far, on the Pi's panel behind a "Words so far · n" button that opens a page. After the last
 roll the strip clears and the pad is greyed. The rule lines are in the Guide ("How dice make your
-words"), which the step's ? and the strip's info button open. *Not built on next:* no flow answers
-`Width::Full`: Make codex32 shares is a page of `faraday-codex-shares`, and Back up's plan and the
-backup flow are column steps with the board organism (`kit/faraday-organisms/src/board.rs`) not on
-them; New key's strip is not in `faraday-keygen`'s card, and Words so far stands below the pad on
-every display (masked behind the words' reveal, never the checksum word), with no button on the
-Pi's panel; Make a new wallet's card draws them the same way, behind its own reveal.
+words"), which the step's ? and the strip's info button open. Words so far is a row a word (each
+entry's face over its bits, the checksum's bits, the word and its place in the list), masked behind
+the words' reveal, and a word pressed opens the BIP-39 list at it as a sheet over the step (the
+flow's `sheet`); Make a new wallet's card holds the same pad and Words so far, without the strip,
+behind its own reveal. *Not built on next:* no flow answers `Width::Full`: Make codex32 shares is a
+page of `faraday-codex-shares`, and Back up's plan and the backup flow are column steps with the
+board organism (`kit/faraday-organisms/src/board.rs`) not on them; the word made glides within its
+row of Words so far, not from the strip across the pad (the template carries no place from one
+block to another).
 
 ## 6. Worksheets inside a flow (LAYOUT §14 on `main`)
 

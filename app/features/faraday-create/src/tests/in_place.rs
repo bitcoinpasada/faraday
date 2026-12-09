@@ -105,6 +105,7 @@ fn multi_on_keys(tv: &TestView, s: &Session) -> MakeWallet {
 /// key it added is the session's key at place 0.
 fn lock_in_key_1(f: &mut MakeWallet, tv: &TestView, s: &Session) {
     let _ = tap(f, tv, s, Press::Making(P::Words(12)));
+    let _ = tap(f, tv, s, Press::Making(P::Typing(false)));
     let _ = tap(f, tv, s, Press::OtherWays);
     let _ = tap(f, tv, s, Press::Making(P::Way(Way::Hex.index())));
     for _ in 0..32 {
@@ -239,6 +240,7 @@ fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
     let _ = tap(&mut f, &tv, &s, Press::SlotLater(0));
     let _ = tap(&mut f, &tv, &s, Press::KeyOnCard(1));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     for _ in 0..3 {
         let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
     }
@@ -277,6 +279,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     let (tv, s) = (view(), Session::of(&[0]));
     let mut f = multi_on_keys(&tv, &s);
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
     let _ = tap(&mut f, &tv, &s, Press::SlotLater(0));
     assert!(f.card.is_none(), "the making is put away");
@@ -287,6 +290,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     let text = Session::of(&[1]).text(0, NewKind::Multi, 0);
     let c = cx(&tv, &s);
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
     for ch in text.as_str().chars() {
         let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
@@ -308,6 +312,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     for gone in [true, false] {
         let mut r = on_keys(&tv, &ses);
         let _ = card(&mut r, &tv, &ses, Press::Making(P::Words(12)));
+        let _ = card(&mut r, &tv, &ses, Press::Making(P::Typing(false)));
         let _ = card(&mut r, &tv, &ses, Press::Making(P::Roll(1)));
         let answer = vault_pressed(&mut r, &tv, &ses);
         assert!(r.inner().card.is_none(), "no making while the load is out");
@@ -360,6 +365,7 @@ fn the_card_takes_presses_only_at_keys() {
     assert_eq!(r.inner().at, Step::Keys);
     assert!(refused(r.inner(), &c, Press::Making(P::Words(12))).is_none());
     let _ = card(&mut r, &tv, &s, Press::Making(P::Words(12)));
+    let _ = card(&mut r, &tv, &s, Press::Making(P::Typing(false)));
     let _ = card(&mut r, &tv, &s, Press::Making(P::Roll(1)));
     assert!(
         refused(r.inner(), &c, Press::OtherWays).is_none(),
@@ -399,6 +405,7 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     let progress = |f: &MakeWallet| f.card.as_ref().map_or(0, |k| k.making.progress().0);
     let mut f = multi_on_keys(&tv, &s);
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(1)));
     assert_eq!(progress(&f), 1);
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
@@ -449,6 +456,7 @@ fn a_page_left_leaves_a_fresh_making_in_place() {
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = tap(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(3)));
     assert!(entered(&f) && AtLock::holds(&f).typed);
     StepFlow::left(&mut f);
@@ -473,6 +481,7 @@ fn a_cosigner_of_another_network_over_rolls_is_not_carried() {
     let c = cx(&tv, &s);
     let mut f = multi_on_keys(&tv, &s);
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(1)));
     let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text), &c));
     let (change, _) = changed(fx.changes.remove(0));

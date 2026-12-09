@@ -157,7 +157,12 @@ impl KeyGen {
             &self.making,
             s,
             &|p| self.offered(view, Press::Making(p)),
-            Some((&self.reveal, crate::state::Shows::SoFar)),
+            faraday_present::making::PadAt::on(
+                view,
+                Some((&self.reveal, crate::state::Shows::SoFar)),
+                true,
+                faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
+            ),
         )
     }
 
@@ -335,6 +340,31 @@ impl ShowFlow for KeyGen {
             } else {
                 s.keygen_quiz
             }),
+        })
+    }
+
+    /// The BIP-39 list, open at the word of Words so far or of the strip that was pressed, or on
+    /// the Pi's panel Words so far as a page of their own.
+    fn sheet<'s>(
+        &'s self,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<faraday_present::FlowSheet<'s, Step, Press>> {
+        if self.at != Step::Enter {
+            return None;
+        }
+        let sheet = faraday_present::making::sheet(
+            &self.making,
+            show.strings(),
+            &|p| self.offered(view, Press::Making(p)),
+            (&self.reveal, crate::state::Shows::SoFar),
+            faraday_present::help::small_panel(view),
+        )?;
+        Some(faraday_present::FlowSheet {
+            head: sheet.head,
+            body: sheet.body,
+            close: Press::Making(sheet.close),
+            opening: sheet.opening,
         })
     }
 

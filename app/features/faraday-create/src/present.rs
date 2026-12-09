@@ -684,7 +684,12 @@ impl MakeWallet {
                     making,
                     s,
                     &gate,
-                    Some((&self.reveal, Shows::SoFar)),
+                    faraday_present::making::PadAt::on(
+                        view,
+                        Some((&self.reveal, Shows::SoFar)),
+                        false,
+                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
+                    ),
                 ));
                 let mut foot = vec![(
                     Shown::plain(s.keygen_make_the_words),
@@ -829,6 +834,29 @@ impl ShowFlow for MakeWallet {
             sheet: &standing.sheet,
             hold: Press::Confirm,
             cancel: Press::Decline,
+        })
+    }
+
+    /// The BIP-39 list, open at a word of Words so far on the Keys card's making, or on the Pi's
+    /// panel Words so far as a page of their own.
+    fn sheet<'s>(
+        &'s self,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<faraday_present::FlowSheet<'s, Step, Press>> {
+        let card = self.card.as_ref().filter(|_| self.at == Step::Keys)?;
+        let sheet = faraday_present::making::sheet(
+            &card.making,
+            show.strings(),
+            &|p| self.gate(view, Press::Making(p)),
+            (&self.reveal, crate::state::Shows::SoFar),
+            faraday_present::help::small_panel(view),
+        )?;
+        Some(faraday_present::FlowSheet {
+            head: sheet.head,
+            body: sheet.body,
+            close: Press::Making(sheet.close),
+            opening: sheet.opening,
         })
     }
 

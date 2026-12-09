@@ -38,8 +38,13 @@ impl MakeWallet {
                 | MakingPress::Clear
                 | MakingPress::Finish
                 | MakingPress::Draw
+                | MakingPress::Typing(_)
+                | MakingPress::List(_)
+                | MakingPress::WordsPage(_)
                 | MakingPress::Show => true,
-                MakingPress::Pick(_)
+                // The strip and its Guide button are New key's own.
+                MakingPress::Guide
+                | MakingPress::Pick(_)
                 | MakingPress::Answer
                 | MakingPress::Retry
                 | MakingPress::Skip
@@ -132,7 +137,7 @@ impl MakeWallet {
         if let MakingMsg::Press(MakingPress::Show) = &msg {
             let shows = if card.making.made() {
                 Shows::Words
-            } else if !card.making.words_so_far().is_empty() {
+            } else if card.making.has_working() {
                 Shows::SoFar
             } else {
                 return FlowFx::<MakeWallet>::none();
@@ -182,7 +187,7 @@ impl MakeWallet {
             let holds = self.at == Step::Keys
                 && self.card.as_ref().is_some_and(|c| match opened {
                     Shows::Words => c.making.made(),
-                    Shows::SoFar => !c.making.made() && !c.making.words_so_far().is_empty(),
+                    Shows::SoFar => !c.making.made() && c.making.has_working(),
                 });
             if !holds {
                 self.reveal.hide();

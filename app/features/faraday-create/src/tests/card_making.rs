@@ -52,9 +52,25 @@ fn count_row(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(Vec<Press>, 
 fn so_far(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(bool, Vec<String>)> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
-        f.card(&c.view, show).0.into_iter().find_map(|b| match b {
+        let blocks = f.card(&c.view, show).0;
+        // The words the open working draws, each in its row.
+        let mut words: Vec<String> = blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Part(faraday_organisms::content::Organism::DiceRows(m)) => Some(
+                    m.rows
+                        .iter()
+                        .filter_map(|r| r.word.as_ref().map(|w| w.word.as_str().to_string()))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        blocks.into_iter().find_map(|b| match b {
             Block::Reveal(r) if matches!(r.form(), RevealForm::Masked { .. }) => {
-                Some((r.open(), r.rows().map(|(_, v)| v.to_string()).collect()))
+                words.extend(r.rows().map(|(_, v)| v.to_string()));
+                Some((r.open(), core::mem::take(&mut words)))
             }
             _ => None,
         })
@@ -122,6 +138,8 @@ fn the_card_asks_the_count_before_its_pad() {
         "a digit typed before a count is no roll"
     );
     tap(&mut f, &tv, &s, Press::Making(P::Words(24)));
+    // The pad's keys are Buttons; a wide window starts on Typed.
+    tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     assert_eq!(count_row(&f, &tv, &s).map(|r| r.1), Some(Some(1)));
     // The dice that name the words: five four-faced rolls and a coin roll per word, and for the
     // last word only the faces that cover its kept bits (two at 24 words, four at 12).
@@ -141,6 +159,7 @@ fn the_card_asks_the_count_before_its_pad() {
         );
     }
     tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     assert_eq!(progress(&f), (0, 70), "12 words take 70 rolls");
     let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
     assert_eq!(
@@ -158,11 +177,14 @@ fn another_count_drops_the_rolls_and_the_same_count_keeps_them() {
     let (tv, s) = (view(), Session::of(&[]));
     let mut f = single_card(&tv, &s);
     tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    // The pad's keys are Buttons; a wide window starts on Typed.
+    tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     for face in [1, 2, 3] {
         tap(&mut f, &tv, &s, Press::Making(P::Roll(face)));
     }
     assert_eq!(progress(&f).0, 3);
     tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     assert_eq!(progress(&f).0, 3, "the same count keeps the rolls");
     let at_12 = progress(&f).1;
     tap(&mut f, &tv, &s, Press::Making(P::Words(24)));
@@ -180,6 +202,8 @@ fn words_so_far_stand_behind_the_cards_reveal() {
     let c = cx(&tv, &s);
     let mut f = single_card(&tv, &s);
     tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
+    // The pad's keys are Buttons; a wide window starts on Typed.
+    tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     while f
         .card
         .as_ref()
@@ -409,6 +433,7 @@ fn card_on_key_3(tv: &TestView, s: &Session) -> Run {
     run_tap(&mut flow, tv, s, Press::SlotLater(1));
     run_tap(&mut flow, tv, s, Press::KeyOnCard(2));
     run_tap(&mut flow, tv, s, Press::Making(P::Words(12)));
+    run_tap(&mut flow, tv, s, Press::Making(P::Typing(false)));
     flow
 }
 
@@ -506,6 +531,7 @@ fn single_on_rolls(tv: &TestView, s: &Session) -> Run {
     run_tap(&mut flow, tv, s, Press::Backup(Form::Words.code()));
     assert_eq!(flow.inner().at, Step::Keys);
     run_tap(&mut flow, tv, s, Press::Making(P::Words(12)));
+    run_tap(&mut flow, tv, s, Press::Making(P::Typing(false)));
     run_tap(&mut flow, tv, s, Press::Making(P::Roll(2)));
     assert!(
         flow.inner()

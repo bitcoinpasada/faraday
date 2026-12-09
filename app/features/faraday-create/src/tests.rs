@@ -1147,6 +1147,7 @@ fn every_way_and_the_typed_xpub_are_drawn_live_on_the_card() {
     assert!(!drawn_presses(&f, &tv, &s).contains(&way));
     assert!(refused(&f, &c, way.clone()).is_some());
     let _ = press(&mut f, &c, Press::Making(P::Words(12)));
+    let _ = press(&mut f, &c, Press::Making(P::Typing(false)));
     assert!(!drawn_presses(&f, &tv, &s).contains(&way));
     assert!(refused(&f, &c, way).is_some());
     let _ = press(&mut f, &c, Press::OtherWays);
@@ -1203,6 +1204,7 @@ fn card_with_words(c: &Ctx<'_>, byte: u8) -> MakeWallet {
 fn make_words(f: &mut MakeWallet, c: &Ctx<'_>, byte: u8) {
     use faraday_key_making::{Msg as M, Press as P, Way};
     let _ = press(f, c, Press::Making(P::Words(12)));
+    let _ = press(f, c, Press::Making(P::Typing(false)));
     if !f.card.as_ref().is_some_and(|k| k.other_ways) {
         let _ = press(f, c, Press::OtherWays);
     }
@@ -1510,6 +1512,7 @@ fn the_key_card_opens_on_the_dice_that_name_the_words() {
         Some(Way::DiceWords)
     );
     let _ = press(&mut f, &c, Press::Making(P::Words(12)));
+    let _ = press(&mut f, &c, Press::Making(P::Typing(false)));
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(drawn.contains(&Press::Making(P::Roll(1))));
     assert!(!drawn.contains(&Press::Making(P::Draw)));
@@ -2221,6 +2224,7 @@ mod vault_key {
         let answer = vault_pressed(&mut f, &tv, &ses);
         let _ = card(&mut f, &tv, &ses, Press::KeyOnCard(0));
         let _ = card(&mut f, &tv, &ses, Press::Making(P::Words(12)));
+        let _ = card(&mut f, &tv, &ses, Press::Making(P::Typing(false)));
         let _ = card(&mut f, &tv, &ses, Press::OtherWays);
         let device = Press::Making(P::Way(faraday_key_making::Way::Device.index()));
         let _ = card(&mut f, &tv, &ses, device);

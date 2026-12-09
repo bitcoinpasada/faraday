@@ -209,6 +209,14 @@ pub enum Organism<'s, A> {
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
     Target(TargetModel<'s, A>),
+    /// The count of a key's entries, the last one and the bar.
+    DiceCount(crate::dice_work::DiceCountModel<'s>),
+    /// The strip of the word being made from dice or flips.
+    DiceStrip(crate::dice_work::DiceStripModel<'s, A>),
+    /// Words so far: each word's entries over their bits, its number and the word.
+    DiceRows(crate::dice_work::DiceRowsModel<'s, A>),
+    /// A BIP-39 list, one word marked.
+    WordList(crate::word_list::WordListModel<'s>),
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
@@ -378,6 +386,10 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
             h
         }
         Organism::Target(m) => crate::target::draw(m, ui, at),
+        Organism::DiceCount(m) => crate::dice_work::draw_count(m, ui, at),
+        Organism::DiceStrip(m) => crate::dice_work::draw_strip(m, ui, at),
+        Organism::DiceRows(m) => crate::dice_work::draw_rows(m, ui, at),
+        Organism::WordList(m) => crate::word_list::draw(m, ui, at),
     }
 }
 

@@ -159,6 +159,9 @@ pub enum Press {
     /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
     /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
     PassKey(faraday_port::event::Typed),
+    /// A key typed into the rolls' or flips' box of the key made on the card, from the same
+    /// route: taken as a key typed on the page.
+    EntryKey(faraday_port::event::Typed),
     /// Keys' row, a vault already on a stick.
     ExistingVault(bool),
     /// Check's Path Change: the made wallet taken back.
@@ -186,6 +189,7 @@ impl core::convert::From<Press> for Own {
             Press::PassKey(t) => Own::Making(faraday_key_making::Msg::Pass(
                 faraday_pass_field::Msg::Key(t.key, t.by.into()),
             )),
+            Press::EntryKey(t) => Own::Key(t.key),
             other => Own::Press(other),
         }
     }

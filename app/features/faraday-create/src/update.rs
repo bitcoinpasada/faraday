@@ -10,7 +10,7 @@ use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::{MakeWallet, OnCard};
+use crate::state::{MakeWallet, OnCard, Shows};
 use crate::steps::{Answer, Step};
 use faraday_forms::Form;
 
@@ -19,6 +19,13 @@ const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries
 const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
 
 impl MakeWallet {
+    /// Words so far's page (the Pi's) closes with its step.
+    fn shut_words_page(&mut self) {
+        if let Some(card) = self.card.as_mut() {
+            card.making.set_words_page(false);
+        }
+    }
+
     /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
     /// then Keys and Check.
     fn list(&self) -> Vec<Step> {
@@ -200,6 +207,8 @@ impl MakeWallet {
                 _ => Some(Refusal::NotOffered),
             }),
             Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
+            // A key typed into the rolls' box is taken as a key typed on the page.
+            Press::EntryKey(_) => None,
             // The passphrase pair is on the card once Add a passphrase was pressed over the words
             // made, until Lock in.
             Press::Pass(_) | Press::PassKey(_) => {
@@ -286,7 +295,11 @@ impl MakeWallet {
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
                 // Show the words made, or the words so far while they stand.
-                M::Press(P::Show) if !c.making.made() && c.making.words_so_far().is_empty() => {
+                M::Press(P::Show) if !c.making.made() && !c.making.has_working() => {
+                    Some(Refusal::NotOffered)
+                }
+                // A word of the key opens in the list only while Words so far shows it.
+                M::Press(P::List(Some(_))) if !self.reveal.is_open(Shows::SoFar) => {
                     Some(Refusal::NotOffered)
                 }
                 // The passphrase pair takes keys once Add a passphrase opened it.
@@ -406,6 +419,7 @@ impl MakeWallet {
                     cx,
                 );
             }
+            Press::EntryKey(t) => return self.typed(t.key, cx),
             Press::PassKey(t) => {
                 return self.making_msg(
                     faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),
@@ -660,8 +674,10 @@ impl StepFlow for MakeWallet {
     }
 
     fn back(&mut self) -> Back {
-        // A step change takes the card's words, and the words so far, off the screen.
+        // A step change takes the card's words, and the words so far and their page, off the
+        // screen.
         self.reveal.hide();
+        self.shut_words_page();
         let list = self.list();
         match list.iter().position(|s| *s == self.at) {
             Some(n) if n > 0 => {
@@ -685,6 +701,7 @@ impl StepFlow for MakeWallet {
             return false;
         }
         self.reveal.hide();
+        self.shut_words_page();
         self.at = s;
         true
     }

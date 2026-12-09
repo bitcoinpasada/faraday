@@ -955,3 +955,30 @@ fn each_step_draws_the_next_main_drew() {
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
 }
+
+/// Invariant: On Entries the strip's info button sends the Guide out at "How dice make your words" (`keygen.dice`) for dice and coins, the same section the bar's ? opens there, and each other step names its own section.
+/// Regression: The info button opens nothing, or the ? on the dice step opens New key's page from its top.
+/// Owner: app
+#[test]
+fn the_dice_step_opens_the_guide_at_how_dice_make_your_words() {
+    for (way, key) in [
+        (Way::DiceWords, "keygen.dice"),
+        (Way::Coins, "keygen.dice"),
+        (Way::Hex, "keygen.enter"),
+    ] {
+        let mut kg = KeyGen::new(false);
+        let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+        assert_eq!(StepFlow::guide_part(&kg, kg.at), Some("keygen.length"));
+        let _ = making(&mut kg, Making::Words(12));
+        let _ = making(&mut kg, Making::Way(way.index()));
+        assert_eq!(kg.at, Step::Enter);
+        assert_eq!(StepFlow::guide_part(&kg, kg.at), Some(key), "{way:?}");
+        let fx = making(&mut kg, Making::Guide);
+        assert!(
+            fx.outs
+                .iter()
+                .any(|o| matches!(o, Out::Guide(k) if *k == key)),
+            "{way:?}"
+        );
+    }
+}
