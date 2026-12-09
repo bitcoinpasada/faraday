@@ -125,12 +125,9 @@ pub enum Own {
     SetDestroyed(usize),
     /// Leave the set action.
     SetLeave,
-    /// Show the string made here at this index, once the device check clears the press.
+    /// Show the string made here at this index, once the device check answers the press's own
+    /// ask; on show, hide it.
     ShowString(usize),
-    /// Hide the string shown.
-    HideString,
-    /// The device check answered a gate: the codex32 item's string.
-    Cleared(Gate),
     /// Scan the drawn copy of the open string.
     ScanCopy,
     /// The new set's threshold, one more or one fewer.
@@ -157,7 +154,8 @@ pub enum Own {
     CopyShow,
     /// Show (or Hide) the open copy item's SeedQR, as `CopyShow`.
     CopySeedQr,
-    /// The device check's answer to the copy items' reveal part, as the composite routes it.
+    /// The device check's answer to the reveal parts (the copy items' and the codex32 items'),
+    /// as the composite routes it.
     Revealed(faraday_kernel::reveal::Answer),
     /// What the camera read off a drawn SeedQR whose code is no text (a Compact SeedQR's
     /// entropy): the seed's own bytes, so withheld.
@@ -319,10 +317,8 @@ pub enum Press {
     SetDestroyed(usize),
     /// Leave the set action.
     SetLeave,
-    /// Show the string made here at this index.
+    /// Show the string made here at this index, or hide it while it shows.
     ShowString(usize),
-    /// Hide the string shown.
-    HideString,
     /// Scan the drawn copy of the open string.
     ScanCopy,
     /// The new set's threshold, one more or one fewer.
@@ -414,7 +410,6 @@ impl core::convert::From<Press> for Own {
             Press::SetDestroyed(j) => Own::SetDestroyed(j),
             Press::SetLeave => Own::SetLeave,
             Press::ShowString(j) => Own::ShowString(j),
-            Press::HideString => Own::HideString,
             Press::ScanCopy => Own::ScanCopy,
             Press::SetK(d) => Own::SetK(d),
             Press::SetN(d) => Own::SetN(d),

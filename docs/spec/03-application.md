@@ -659,8 +659,11 @@ composite is the one place the hand-over is written, and its test is one routing
   take the next index the set has not used (`next_index`) or the one replaced, **Rotate the set**
   marks each old string held, lost or exposed and counts those out of reach (`rotation`: from the
   threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
-  the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
-  gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
+  the string made shows through the reveal part (one `Reveal` for the item's strings, keyed by
+  seed and string, drawn by `faraday_present::reveal::block`, its Codex32QR by `qr_block`) only
+  after the ask `Out::Reveal(gate)` its **Show** minted is answered (`Own::Revealed`), and only
+  while that string is the one at hand (another string or the list opened, or the strings made
+  again, closes it), and **Scan my copy** asks for `ScanFor::Text` on a string made
   here of 48 characters alone (the Codex32QR's); a string shown is put away when another item is
   opened. The set's actions are drawn for a split set alone (a threshold of 2 or more) and are
   drawn refused (`Refusal::SetNeedsInput`, Rule A10) until their input has a sender, so no walk to
@@ -739,7 +742,8 @@ composite is the one place the hand-over is written, and its test is one routing
   the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
   the kit's mask while shut) behind **Show the seed**, only once the ask `Out::Reveal(gate)` its
   press minted is answered (`Own::Revealed(reveal::Answer)`, which the wallets area makes from the
-  device check's answer beside the codex32 item's `Own::Cleared`), copied once out of
+  device check's answer; the codex32 item's part takes the same answer and opens only on its
+  own ask), copied once out of
   `faraday-keys` through its named reveal (`Reveal::CopyByHand`, `Reveal::Passphrase`) into a
   wiping text and dropped at Hide, at Check my copy, at a scan, when the item closes (left, another
   opened, or closed by a rebuild a key's arrival made), at the idle warning's hide and at a lock;

@@ -1,10 +1,10 @@
 //! The codex32 item's card: the list of strings placed on paper, and the open string typed back.
 
 use faraday_kernel::View;
-use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::content::Block;
 use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RevealForm, RowModel, Shown, Style,
 };
 use faraday_plan::Item;
 use faraday_plan::codex32::{SECRET, index_char};
@@ -421,14 +421,23 @@ impl BackUp {
                         size: CautionSize::Body,
                     }));
                 }
-                if let Some(shown) = st.and_then(|s| s.shown()) {
-                    let drawn = st.and_then(|s| s.qr());
-                    if shown.len() == 48 {
+                // The string made here, through the reveal part: the kit's mask while shut, the
+                // string lent while it is open; its Codex32QR, once drawn, in its place.
+                if st.is_some_and(|s| s.made(j).is_some()) {
+                    let shown = self.codex().shown(i);
+                    let drawn = st.and_then(|s| s.qr()).filter(|_| shown.is_some());
+                    if shown.is_some_and(|s| s.len() == 48) {
                         blocks.push(Block::Buttons(vec![
                             chosen_button(EN.codex32_string, Press::Qr, drawn.is_none()),
                             chosen_button(EN.codex32_codex32qr, Press::Qr, drawn.is_some()),
                         ]));
                     }
+                    let form = RevealForm::Button {
+                        offered: Offered::Yes(FlowPress::Own(Press::ShowString(j))),
+                        show: Shown::plain(EN.tip_show),
+                        hide: Shown::plain(EN.tip_hide),
+                    };
+                    let label = Shown::plain(EN.codex32_string);
                     match (drawn, st) {
                         (Some(code), Some(st)) => {
                             let n = code.size();
@@ -441,7 +450,7 @@ impl BackUp {
                                     &[copy_block_name(pin, n, true).as_str()],
                                 )
                             };
-                            blocks.push(Block::Part(Organism::QrGrid(QrGridModel {
+                            let grid = QrGridModel {
                                 code,
                                 printed: |x, y, _| printed(x, y),
                                 lettered: true,
@@ -458,34 +467,30 @@ impl BackUp {
                                     next: Shown::plain(EN.copy_grid_next),
                                 },
                                 name: Shown::made(name),
-                            })));
+                            };
+                            blocks.extend(faraday_present::reveal::qr_block(
+                                self.codex().reveal(),
+                                (i, j),
+                                label,
+                                Some(grid),
+                                form,
+                            ));
                         }
-                        _ => blocks.push(Block::Field(FieldModel {
-                            keys: faraday_organisms::KeyFn::root(),
-                            edit: None,
-                            label: Some(Shown::plain(EN.codex32_string)),
-                            text: Shown::secret(shown),
-                            focused: false,
-                            error: None,
-                            offered: Offered::No,
-                        })),
+                        _ => blocks.push(faraday_present::reveal::block(
+                            self.codex().reveal(),
+                            (i, j),
+                            vec![(label, shown)],
+                            true,
+                            form,
+                        )),
                     }
-                }
-                if st.is_some_and(|s| s.made(j).is_some()) {
-                    let shown = st.is_some_and(|s| s.shown().is_some());
-                    let mut buttons = vec![if shown {
-                        button(EN.tip_hide, Style::Outlined, Press::HideString)
-                    } else {
-                        button(EN.tip_show, Style::Outlined, Press::ShowString(j))
-                    }];
                     if self.c32_can_scan() {
-                        buttons.push(button(
+                        blocks.push(Block::Buttons(vec![button(
                             EN.c32_scan_my_copy,
                             Style::Outlined,
                             Press::ScanCopy,
-                        ));
+                        )]));
                     }
-                    blocks.push(Block::Buttons(buttons));
                 }
                 blocks.push(Block::Buttons(vec![
                     button(EN.codex32_skip, Style::Outlined, Press::StringSkip),

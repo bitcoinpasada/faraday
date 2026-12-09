@@ -11,7 +11,7 @@ use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{Read, WalletSource, WalletView};
-use faraday_kernel::{AtLock, Ctx, Gate, ScanFor, StepFlow, WalletId};
+use faraday_kernel::{AtLock, Ctx, FlowMsg, Gate, ScanFor, StepFlow, WalletId};
 use faraday_keys::Keys;
 use faraday_organisms::content::{Block, Organism};
 use faraday_plan::{Item, KeyForm, Medium, Piece, What, Writing, Written};
@@ -24,8 +24,8 @@ use faraday_text::secret::SecretText;
 use faraday_vault::codex32::{SetFacts, State};
 
 use crate::codex32::set::{Note, SetStep};
-use crate::tests::{Held, checklist, on};
-use crate::{BackUp, Mark, Out, Own, stick_name};
+use crate::tests::{Held, Pressing, Run, checklist, checklist_run, drawn, on, press_drawn};
+use crate::{BackUp, Mark, Out, Own, Press, stick_name};
 
 const SEED: [u8; 16] = [
     0xd1, 0x80, 0x8e, 0x09, 0x6b, 0x35, 0xb2, 0x09, 0xca, 0x12, 0x13, 0x2b, 0x26, 0x46, 0x62, 0xa5,
@@ -358,12 +358,31 @@ fn fields(flow: &BackUp, cx: &Ctx<'_>) -> Vec<String> {
         flow.card(&cx.view, show)
             .0
             .into_iter()
-            .filter_map(|b| match b {
-                Block::Field(f) => Some(f.text.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Field(f) => vec![f.text.as_str().to_owned()],
+                Block::Reveal(r) => r.rows().map(|(_, v)| v.to_owned()).collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
+}
+
+/// The device check's answer to `gate`, as the wallets area routes it to the backup.
+fn answered(flow: &mut BackUp, cx: &Ctx<'_>, gate: Gate) {
+    let _ = flow.own(
+        Own::Revealed(faraday_kernel::reveal::Answer::cleared(gate)),
+        cx,
+    );
+}
+
+/// Show on string `j` pressed, and the device check's answer to its ask.
+fn show_answered(flow: &mut BackUp, cx: &Ctx<'_>, j: usize) {
+    let out = seen(flow.own(Own::ShowString(j), cx)).outs;
+    let [Out::Reveal(gate)] = out.as_slice() else {
+        panic!("Show asks the device check");
+    };
+    let gate = *gate;
+    answered(flow, cx, gate);
 }
 
 /// Invariant: Rotating a set counts the strings out of reach, the lost and the exposed: while fewer than the threshold may be in other hands the held strings are to be destroyed, and from the threshold on the card says rotating is not enough.
@@ -487,14 +506,23 @@ fn a_string_made_shows_only_once_the_device_check_cleared_it() {
     assert!(seen(flow.own(Own::ShowString(C), &cx)).outs.is_empty());
     let _ = flow.own(Own::OpenString(A), &cx);
     let out = seen(flow.own(Own::ShowString(A), &cx)).outs;
-    assert!(matches!(out.as_slice(), [Out::Reveal(_)]));
+    let [Out::Reveal(gate)] = out.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let gate = *gate;
     assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
-    let _ = flow.own(Own::Cleared(Gate::app(2)), &cx);
+    // Another gate's answer, or the copy items' part's, shows nothing.
+    answered(&mut flow, &cx, Gate::app(gate.get().wrapping_add(8)));
+    answered(&mut flow, &cx, Gate::app(gate.get() & !7));
+    assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+    answered(&mut flow, &cx, gate);
+    assert!(fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+    // Hide, the same press, puts it away; Show again asks again, and the earlier answer opens
+    // nothing.
+    assert!(seen(flow.own(Own::ShowString(A), &cx)).outs.is_empty());
     assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
     let _ = flow.own(Own::ShowString(A), &cx);
-    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
-    assert!(fields(&flow, &cx).iter().any(|f| f == SHARE_A));
-    let _ = flow.own(Own::HideString, &cx);
+    answered(&mut flow, &cx, gate);
     assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
 }
 
@@ -740,8 +768,7 @@ fn a_codex32qr_to_copy_is_drawn_only_after_the_device_check() {
     // Before the check cleared the string there is no chip and a press draws nothing.
     let _ = flow.own(Own::Qr, &cx);
     assert_eq!(drawn(&flow), None);
-    let _ = flow.own(Own::ShowString(A), &cx);
-    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
+    show_answered(&mut flow, &cx, A);
     // The chip the card draws is the press.
     let chip = with_show(|show| {
         flow.card(&cx.view, show)
@@ -777,7 +804,7 @@ fn a_codex32qr_to_copy_is_drawn_only_after_the_device_check() {
         let _ = flow.own(Own::from(p), &cx);
     }
     assert_eq!(drawn(&flow), Some((29, 0, true)));
-    let _ = flow.own(Own::HideString, &cx);
+    let _ = flow.own(Own::ShowString(A), &cx);
     assert_eq!(drawn(&flow), None);
 }
 
@@ -874,6 +901,123 @@ fn a_set_that_is_not_split_draws_no_set_actions() {
     );
 }
 
+/// The checklist's codex32 item open, reached by the drawn presses.
+fn codex_run(cx: &Ctx<'_>) -> Run {
+    let mut state = checklist_run(cx);
+    let _ = press_drawn(
+        &mut state,
+        cx,
+        false,
+        FlowPress::Own(Press::Open(Item::Templates)),
+    );
+    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
+    assert_eq!(state.inner().open_codex(), Some(0));
+    state
+}
+
+/// The plan's split job answers with `strings` for seed 0.
+fn made_run(state: &mut Run, cx: &Ctx<'_>, strings: &[(usize, &str)]) {
+    let strings = strings
+        .iter()
+        .map(|(j, s)| (*j, SecretText::of(s)))
+        .collect();
+    let _ = faraday_kernel::route::<BackUp>(
+        state,
+        FlowMsg::Own(Own::StringsMade { seed: 0, strings }),
+        cx,
+    );
+}
+
+/// A press of a control the card draws.
+fn tap(state: &mut Run, cx: &Ctx<'_>, p: Press) -> Vec<Out> {
+    press_drawn(state, cx, false, FlowPress::Own(p)).outs
+}
+
+/// Show (or Hide) on string `j`, pressed as drawn: the gate it asks, if it asks.
+fn tap_show(state: &mut Run, cx: &Ctx<'_>, j: usize) -> Option<Gate> {
+    match tap(state, cx, Press::ShowString(j)).as_slice() {
+        [Out::Reveal(gate)] => Some(*gate),
+        [] => None,
+        _ => panic!("Show asks once at most"),
+    }
+}
+
+/// The device check's answer to `gate`, as the wallets area routes it.
+fn answer_run(state: &mut Run, cx: &Ctx<'_>, gate: Gate) {
+    let answer = faraday_kernel::reveal::Answer::cleared(gate);
+    let _ = faraday_kernel::route::<BackUp>(state, FlowMsg::Own(Own::Revealed(answer)), cx);
+}
+
+/// Whether the page draws a string made here, rather than its mask.
+fn on_show(state: &Run, cx: &Ctx<'_>) -> bool {
+    drawn(state, cx, false)
+        .0
+        .iter()
+        .any(|t| t.contains(SHARE_A) || t.contains(SHARE_C))
+}
+
+/// Invariant: A string made here is drawn only on the device check's answer to its own Show, and only while it is the string at hand: an answer that comes after another string or the list was opened shows nothing, and a string shown is masked again by its Hide, by opening the list, by the strings being made again, by a hide over the page or by a lock.
+/// Regression: The answer opened the string asked whatever string was then at hand, any answer of the device check opened it, or a string once shown came back with no device check after the list, a new set, a hide or a lock.
+/// Owner: app
+#[test]
+fn a_string_shows_only_while_it_is_the_one_at_hand() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut state = codex_run(&cx);
+    made_run(&mut state, &cx, &[(A, SHARE_A), (C, SHARE_C)]);
+    // Masked until the answer to its own ask; another gate's answer shows nothing.
+    let _ = tap(&mut state, &cx, Press::OpenString(A));
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks the device check");
+    assert!(!on_show(&state, &cx));
+    answer_run(&mut state, &cx, Gate::app(gate.get().wrapping_add(8)));
+    assert!(!on_show(&state, &cx));
+    answer_run(&mut state, &cx, gate);
+    assert!(on_show(&state, &cx), "the answer shows the string");
+    // Hide, the same control, masks it and asks nothing; the old answer opens nothing.
+    assert!(tap_show(&mut state, &cx, A).is_none());
+    assert!(!on_show(&state, &cx));
+    answer_run(&mut state, &cx, gate);
+    assert!(!on_show(&state, &cx));
+    // Asked on A, then the list and C opened before the answer: nothing shows, there or on A.
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks again");
+    let _ = tap(&mut state, &cx, Press::StringList);
+    let _ = tap(&mut state, &cx, Press::OpenString(C));
+    answer_run(&mut state, &cx, gate);
+    assert!(!on_show(&state, &cx));
+    let _ = tap(&mut state, &cx, Press::StringList);
+    let _ = tap(&mut state, &cx, Press::OpenString(A));
+    assert!(!on_show(&state, &cx));
+    // Shown, then the list and A again: masked.
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks");
+    answer_run(&mut state, &cx, gate);
+    assert!(on_show(&state, &cx));
+    let _ = tap(&mut state, &cx, Press::StringList);
+    let _ = tap(&mut state, &cx, Press::OpenString(A));
+    assert!(!on_show(&state, &cx));
+    // Shown, then the strings made again: masked.
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks");
+    answer_run(&mut state, &cx, gate);
+    assert!(on_show(&state, &cx));
+    made_run(&mut state, &cx, &[(A, SHARE_A), (C, SHARE_C)]);
+    assert!(!on_show(&state, &cx));
+    // Shown, then a hide over the page (a sheet, the idle warning): masked.
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks");
+    answer_run(&mut state, &cx, gate);
+    assert!(on_show(&state, &cx));
+    AtLock::hide(&mut state);
+    assert!(!on_show(&state, &cx));
+    // Shown, then a lock: masked.
+    let mut state = codex_run(&cx);
+    made_run(&mut state, &cx, &[(A, SHARE_A)]);
+    let _ = tap(&mut state, &cx, Press::OpenString(A));
+    let gate = tap_show(&mut state, &cx, A).expect("Show asks");
+    answer_run(&mut state, &cx, gate);
+    assert!(on_show(&state, &cx));
+    AtLock::at_lock(&mut state);
+    assert!(!on_show(&state, &cx));
+}
+
 /// Invariant: A string shown does not come back by opening another item and the codex32 item again: it shows only after the device check clears the press anew.
 /// Regression: The shown string and its code were kept while another item was open, so the string was drawn again with no device check.
 /// Owner: app
@@ -891,8 +1035,7 @@ fn a_shown_string_is_gone_once_another_item_is_opened() {
         &cx,
     );
     let _ = flow.own(Own::OpenString(A), &cx);
-    let _ = flow.own(Own::ShowString(A), &cx);
-    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
+    show_answered(&mut flow, &cx, A);
     assert!(fields(&flow, &cx).iter().any(|f| f == SHARE_A));
     let _ = flow.own(Own::Open(Item::Templates), &cx);
     let _ = flow.own(Own::Open(Item::Codex32(0)), &cx);
@@ -916,14 +1059,13 @@ fn a_rebuild_that_drops_the_item_leaves_no_string_shown() {
         &cx,
     );
     let _ = flow.own(Own::OpenString(A), &cx);
-    let _ = flow.own(Own::ShowString(A), &cx);
-    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
-    assert!(flow.codex().item(0).is_some_and(|s| s.shown().is_some()));
+    show_answered(&mut flow, &cx, A);
+    assert!(flow.codex().shown(0).is_some());
     let mut answers = flow.answers().clone();
     answers.set_c32(flow.shape(), 0, None);
     flow.set_answers(answers, &cx);
     assert_eq!(flow.open_codex(), None);
-    assert!(flow.codex().item(0).is_some_and(|s| s.shown().is_none()));
+    assert!(flow.codex().shown(0).is_none());
 }
 
 /// Invariant: Make share, drawn once the strings are typed in, is drawn refused with the one reason where a vault keeps the wallet's plan for the other key order, and the press the screen draws on it is refused; with no such plan it is offered.

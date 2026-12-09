@@ -848,7 +848,7 @@ pub(crate) fn press_bar(state: &mut Run, cx: &Ctx<'_>, p: Pressing) -> Seen {
 }
 
 /// A backup begun and its plan made into the checklist, by the drawn Continue.
-fn checklist_run(cx: &Ctx<'_>) -> Run {
+pub(crate) fn checklist_run(cx: &Ctx<'_>) -> Run {
     use faraday_kernel::{Feature, FlowMsg};
     let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), cx);
     let begin = FlowMsg::Own(Own::Begin {
