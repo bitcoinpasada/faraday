@@ -32,7 +32,16 @@ fn held_for_its_sheet(w: u16, h: u16, dpi: u16) -> Run {
     for (slot, text) in (0u8..).zip(KEYS) {
         let open = create_press(C::XpubOpen(slot));
         run.scroll_to(&open);
-        assert!(has(&run, &open), "slot {slot} takes a typed key: {:?} {:?}", run.runtime.hits().iter().map(|h| h.press.kind()).collect::<Vec<_>>(), run.texts());
+        assert!(
+            has(&run, &open),
+            "slot {slot} takes a typed key: {:?} {:?}",
+            run.runtime
+                .hits()
+                .iter()
+                .map(|h| h.press.kind())
+                .collect::<Vec<_>>(),
+            run.texts()
+        );
         run.touch(&open);
         run.rest();
         run.typed(text);
