@@ -186,8 +186,8 @@ fn finish(state: &mut State) -> Effects<Msg, Out> {
 
 /// A published sample a page asked for (03 §4.4), answered as `main` answered Load sample PSBT on
 /// a step that is not What do you have?: the sample spend comes in as a file, so it stands in
-/// Files and in the step's own list of what Files holds (`main`'s `sample_psbt_use`). The
-/// codex32 worksheet's sample set goes back to the worksheet (`Out::Codex32`), which puts it in.
+/// Files and in the step's own list of what Files holds (`main`'s `sample_psbt_use`), and so does
+/// the sample signed message, for Check a signed message's pick. The codex32 worksheet's sample set goes back to the worksheet (`Out::Codex32`), which puts it in.
 /// A tool's sample text is answered by a message to the feature that asked, which no path from
 /// the strip reaches: nothing is loaded for it, and no page draws a button that asks for it.
 pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -203,6 +203,16 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             None => Effects::none(),
         },
+        // The sample signed message comes in as a file too, so Check a signed message's pick
+        // lists it.
+        SampleAsk::Message => Effects::none().change(
+            PutInbox {
+                name: Text::of(EN.sample_message_file),
+                bytes: Bytes::new(SAMPLES.inputs.signed_message.as_bytes().to_vec()),
+            },
+            (),
+            |(), _| Msg::Filed,
+        ),
         // BIP 93's second vector's shares, which the worksheet puts in.
         SampleAsk::Codex32 => {
             let set: Vec<Codex32> = SAMPLES

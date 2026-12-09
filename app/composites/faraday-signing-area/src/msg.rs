@@ -40,6 +40,9 @@ pub enum Msg {
     Left,
     /// Decode opens on this file (the Nonce check's **Decode it**).
     DecodeOpen(faraday_kernel::FileId),
+    /// Sign a message opens begun at this address (Check an address's **Sign a message with this
+    /// address**).
+    SignAt(faraday_kernel::session::MessageAt),
 }
 
 impl Msg {
@@ -117,6 +120,9 @@ pub enum Out {
     Write(faraday_text::Text),
     /// Show this text as a code on the public code sheet.
     Code(CodeOf, faraday_text::Text),
+    /// Practice's sample, asked for by a page of the area (Check a signed message's Use a
+    /// sample): the online composite's strip loads it.
+    Sample(faraday_kernel::SampleAsk),
     /// Check a signer asks for a key by its fingerprint: its seed, checked against the
     /// fingerprint (`seed`), or any form of it (`docs/SIGNER-CHECK.md` §12).
     LoadKey {

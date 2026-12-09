@@ -21,6 +21,7 @@ faraday-messages = { path = "../../features/faraday-messages" }
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 
 [lints]

@@ -1238,6 +1238,7 @@ dependencies = [
  "faraday-codex-shares",
  "faraday-device",
  "faraday-devices",
+ "faraday-files-area",
  "faraday-fixture-adapters",
  "faraday-forms",
  "faraday-gpg",
@@ -1247,6 +1248,7 @@ dependencies = [
  "faraday-keygen",
  "faraday-keys-area",
  "faraday-lightning",
+ "faraday-messages",
  "faraday-online",
  "faraday-organisms",
  "faraday-pass-field",
@@ -1258,6 +1260,7 @@ dependencies = [
  "faraday-samples",
  "faraday-session",
  "faraday-settings",
+ "faraday-signing-area",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
@@ -2516,6 +2519,7 @@ name = "faraday-signing-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-decode",
  "faraday-kernel",
  "faraday-messages",

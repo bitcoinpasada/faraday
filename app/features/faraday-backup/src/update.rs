@@ -329,7 +329,8 @@ impl StepFlow for BackUp {
                     self.end();
                     FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left))
                 }
-                session::Changed::WalletCame(_)
+                session::Changed::Held(_)
+                | session::Changed::WalletCame(_)
                 | session::Changed::WalletGone(_)
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)

@@ -1,5 +1,4 @@
-use faraday_kernel::session::WalletView;
-use faraday_kernel::{Line, Refused, Show, Worded};
+use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
@@ -142,7 +141,7 @@ fn searched(s: &Strings, look: &Look) -> Text {
     )
 }
 
-fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Card {
+fn found_card(s: &Strings, look: &Look, f: &Found, view: &View<'_>) -> Card {
     let place = Text::fill(
         if f.change {
             s.address_check_change
@@ -208,16 +207,18 @@ fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Ca
         facts,
         looks: Vec::new(),
         stoppable: false,
-        ways: ways::to(look, wallets)
+        ways: ways::to(look, view.session.wallets())
             .map(|to| {
                 let way = to.way();
                 let words = match way {
                     Way::Open => s.explore_open_wallet,
                     Way::Make => s.explore_make_wallet,
+                    Way::Sign => s.read_go_sign_address,
                 };
                 (way, words)
             })
             .into_iter()
+            .chain(ways::sign(look, view).map(|_| (Way::Sign, s.read_go_sign_address)))
             .collect(),
     }
 }
@@ -230,9 +231,9 @@ fn key_line(s: &Strings, fp: &faraday_bip::keys::Fingerprint, path: &Text) -> Te
 }
 
 /// The card of a look: found where, or the miss with the longer looks offered.
-pub(crate) fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
+pub(crate) fn card(s: &Strings, look: &Look, view: &View<'_>) -> Card {
     if let Some(f) = look.found() {
-        return found_card(s, look, f, wallets);
+        return found_card(s, look, f, view);
     }
     let progress = look.progress();
     let value = match progress {
