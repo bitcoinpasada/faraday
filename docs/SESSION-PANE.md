@@ -258,7 +258,7 @@ on next yet.
 
 ## 4. The pick
 
-A flow's pick (`docs/WORKSPACE.md` §2 on `main`, "The pick") is a mode of the pane, drawn by
+A flow's pick (`docs/WORKSPACE.md` §2 on `main`, "The pick") is the list of loaded items inside the flow's Your choices (F351), drawn by
 `session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what a step takes and
 never builds a row: the question, which kinds it takes (keys, wallets, files), for each item the
 fill hands it what it takes or nothing (nothing: the item is not listed), the words a group with
@@ -266,7 +266,7 @@ nothing in it shows in its rows' place (`PickDecl::none`, else the group is left
 (`main`'s `Decl` and `Take`, carried with its rule `pick-own-rows`). The declaration is
 `ShowFlow::pick`, a `PickDecl` of `PickTake`s; the presentation kernel's fill builds the pick's
 groups from it and `View::session` and gives them to the step-flow template
-(`FlowModel::with_pick`), so the pane lists the items, never the flow. The types and what holds
+(`FlowModel::with_pick`), so Your choices lists the items, never the flow. The types and what holds
 each rule are 04 §12.6.10 (Rule V32).
 
 The groups are Keys, Wallets, Files, then the ways in ("Other ways in" while anything is listed,
@@ -291,15 +291,17 @@ as opens. Every row wraps its head and line. A row the pick refuses is `Offered:
 reason as its line, no press by pointer or keyboard. A press the gate refuses (03 A10) is
 `Refused` and is answered with its note (04 V11).
 
-Where the flow's pair stands, the pick is the pane at the left in place of Your choices, and the
-card keeps the step's way on; once the choice is made and the flow moves on, the pane is Your
-choices. On a window too narrow for the pair the step-flow template draws the same groups in the
+Where the flow's pair stands, the pick is part of Your choices at the left (F351): its groups stand
+below the rows of the choices already made, the pane scrolling within itself where the list is long,
+and the step on the right asks the same question's other answers and keeps the step's way on. Your
+choices is never replaced by the pick; once the choice is made the list goes and the answer is a
+row like any other. On a window too narrow for the pair the step-flow template draws the same groups in the
 step's card, from the same model. In neither case does the flow draw them: no flow keeps buttons
 or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a message, KEF, My
 seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
 in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
+**Open:** the pick standing inside Your choices under the choices made (F351): built, the template draws it in the pane in place of Your choices; Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
 ask for a key, a wallet or a file still build their own rows from the session in their `present`:
 Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Spend from a backup
 (`faraday-spend-backup`), BIP-85 (`faraday-bip85`), Vanity (`faraday-vanity`), Silent payments

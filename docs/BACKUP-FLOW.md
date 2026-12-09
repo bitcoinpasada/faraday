@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet asks its vault question first, always (§10.2, F351), and Restore's vault row is an answer of a key's question, neither yet built; the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -67,7 +67,7 @@ Rules still in force:
   will be kept on is read before the key exists. For a wallet the stick
   read before the keys is that of the one vault the person brings in.
   Restore, which makes nothing new, asks nothing about vaults and has the
-  same one row on Keys (§11).
+  same one answer on Keys (§11).
 - **The plan decides what each stick holds**, before any stick is
   inserted. An empty stick holds what the plan puts there and nothing
   else; a vault has one copy per place the plan keeps it at, as many as
@@ -612,20 +612,8 @@ and matched. A write made on the stick visit page does not count
 
 (Every bullet below keeps what the plan can say: §2.)
 
-- **Make a new wallet** asks nothing about vaults: its cards are Kind,
-  Keys, Check and Back up, and its plan is made in Back up after the keys
-  (owner, 2026-10-15). In order:
-  1. **A vault already on a stick**, only if the person has one: the
-     switch row **Use a vault I already have on a stick**, at the head of
-     Keys, off by default and offered only before any key exists. On, it
-     brings in that one stick and unlocks its vault in this flow, never
-     on the stick visit page, as §4.2 and §4.3 describe (§17.21 item 5:
-     a stick not read this power-on cannot be read after the keys without
-     the lock, which wipes them). A stick that holds vaults offers which
-     existing vault this is; a stick with no vault is not made into one.
-     The row is refused once any key is held, as a stick is never read
-     with a key open. A new vault is not made here: it is added on the
-     plan (step 5).
+- **Make a new wallet** asks first about the one kind of vault that must come before the keys, an existing one (F351): its main steps are **Vault**, Kind (Quorum for a multisig), Keys and It matches, and its plan is made in Back up after the keys (owner, 2026-10-15; the order, 2026-12-09). In order:
+  1. **A vault you already have on a stick**, always asked, first, loaded keys or not: "Use a vault you already have on a stick?". The rule is the owner's: if the person intends to use an existing vault as part of their backup, it must be in Faraday before the keys are loaded, or loaded at the same time as them, and before a new key is created; the keys themselves can come from anywhere (a plain-text file, a QR code, typed, a vault, any way in), only the vault is bound (§17.21 item 5: a stick not read this power-on cannot be read after the keys without the lock, which wipes them). With nothing loaded, a yes brings in that one stick and unlocks its vault in this flow, never on the stick visit page, as §4.2 and §4.3 describe, and it stays open for the flow, its row of Your choices naming it ("Vault: Family"); a stick that holds vaults offers which existing vault this is; a stick with no vault is not made into one. With keys loaded, a yes on a stick shows a warning on screen: a vault you already have on a stick cannot be opened now, because keys are loaded, so it cannot back the new wallet up; the existing vaults already open in Faraday are what can be used. The warning names existing vaults only, never vaults in general. A new vault is not bound by any of this and nothing about new vaults moves: it is not made here, it is added on the plan (step 5, §4.8's round).
   2. **Keys**, made into memory, as before. No key or wallet description
      is written to any vault by the setup.
   3. **Back up's plan**, after the keys, as it was before F31: which
@@ -644,9 +632,7 @@ and matched. A write made on the stick visit page does not count
      inserted.
   The stick read for a vault goes to the first place the plan gives that
   vault's stick; a stick the plan then gives no vault is not written.
-- **Restore** asks nothing about vaults (§11): its Keys card has the one
-  row, off by default, that brings in a vault already on a stick and
-  unlocks it before any seed is typed. Its plan is in Back up after (§11).
+- **Restore** asks nothing about vaults (§11): on `next` its Seeds step asks for each key "Where does Key N come from?" (F351), and a vault already on a stick is one answer of it, offered only while no key is held (the same rule), unlocking it before any seed is typed. Its plan is in Back up after (§11).
 - **New key** makes each seed into memory, with F6's flag set;
   **Restore** takes its seed into memory. Neither writes to a vault.
   `Item::Vault(v)` is done when the open vault set up for plan vault `v`
@@ -803,9 +789,8 @@ public files on any stick, with no line.
 
 ## 11. Restore
 
-Restore asks nothing about vaults, as Make a new wallet does not (§10.2):
-Kind, Keys, Check, Done. Keys has one row, off by default, **Use a vault I
-already have on a stick**, shown before any seed is typed: it brings in
+Restore asks nothing about vaults of its own (Make a new wallet asks first about an existing one, §10.2):
+Kind, Keys, Check, Done. Keys has one answer, offered while no key is held, **Use a vault you already have on a stick** (an answer of each key's "Where does Key N come from?", F351), shown before any seed is typed: it brings in
 that one stick and unlocks its vault, under the flow's own title, so a seed
 in it can fill a row. The seeds go into memory. Back up's plan, which says
 which seed goes into which vault and adds any new vault, comes after, as it

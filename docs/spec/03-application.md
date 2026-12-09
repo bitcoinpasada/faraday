@@ -2078,6 +2078,13 @@ could forget.
   tests of the runner over a test flow.
 - **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
   The step's fade is the runtime's (04 V19).
+- **One question a step (F351).** A step asks one thing, so `steps` lists a flow's questions one a step
+  and `answer` gives each one's row; a flow run inside another is more steps of the same flow, a step
+  one of several of a kind (a slot's), its answers rows under the slot, and the step count counts the
+  main steps. A row's `open` and `back` ask first where the change would clear later work the person
+  did, as `cancel` does with `CancelOffer::Ask(Loss)`; where nothing is lost they go at once.
+  **Open:** none of it is built: a step is still a card of several questions in Make a new wallet,
+  Restore and the other flows `docs/FLOW-CONTAINER.md` §8.1 names, and `open` and `back` never ask.
 - A step that exists only after something is made holds what it made in its own variant (below),
   so leaving the step drops it and a step before it cannot reach it.
 - The flow container's layout facts are what `StepFlow` reads out: the steps and whether their

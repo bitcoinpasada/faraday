@@ -1,7 +1,7 @@
 # This session as Faraday's hub: one pane of what is loaded, everywhere
 
 **Kind:** Spec
-**Open:** To build: the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the one pane shape (F350: two full-height panes fixed in place, the stack, the three looks and Files' equal pair gone, the guide beside the menu pane or as a side sheet, the page changes' and the guide's times, §4, §6, §7, §9); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** To build: the one Your choices of F351 (this text's pick that turns the pane into a picker and back, and its take-away that turns it into the take-away, become lists inside Your choices under the choices made; each step asks one thing); the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the one pane shape (F350: two full-height panes fixed in place, the stack, the three looks and Files' equal pair gone, the guide beside the menu pane or as a side sheet, the page changes' and the guide's times, §4, §6, §7, §9); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 "This session", Home's raised card, becomes the session pane, Faraday's hub: everything about
 what is loaded and going on lives in it, and it works with every part of
@@ -204,6 +204,11 @@ the foot (Wallets' right tile, above), so no wallet row repeats it (owner,
 A signed message's file For the stick whose signing key waits for its backup stays in Files, says so on its row and is neither written nor shown as a QR until the key is backed up (`docs/WALLETS.md`).
 
 - **The pick (the picker; a flow's first step, and each later step that takes one).**
+  *Amended by F351 (2026-12-09): the pane is never replaced by the pick; the loaded items stand inside
+  Your choices, under the choices already made, at the step that asks for one, the pane scrolling
+  where the list is long, and the step area on the right asks the same question's other answers;
+  once picked, the list goes and the answer is a row. Read this section's "the pane turns into the
+  picker" and "folds to its row" so (`docs/FLOW-CONTAINER.md` §4).*
   The flow opens with the pane where its pair has it (§4) and the choice is
   made in the pane. Rows are selectable: a radio button where the flow
   takes one, a checkbox where it takes several. The groups are Keys,
@@ -280,8 +285,9 @@ A signed message's file For the stick whose signing key waits for its backup sta
   one card (§4), the pick at the left and the step at the right, in one
   transition at the Speed setting (§9), from a page beside its pane, with no
   side-by-side stage between:
-  (a) the heading changes from "This session" to the flow's question
-  ("Choose a key", "Choose the keys", "Choose a wallet");
+  (a) the heading changes from "This session" to "Your choices" (F351); the flow's question
+  ("Choose a key", "Choose the keys", "Choose a wallet") is the step's, at its top line, and heads
+  the list of loaded items under the choices made;
   (b) the pick lists what the flow takes, made from the flow alone and not
   from what the page was showing: rows it does not take fade out, and rows
   it takes that the page's own mode hid (an open vault, a file to write, a
@@ -295,15 +301,15 @@ A signed message's file For the stick whose signing key waits for its backup sta
   pane has no outline of its own (owner, 2026-11-23, 2026-11-24);
   (e) the flow's own first step has nothing that competes with the pane: no
   other key control, only its Next (off until a pick) and its way back.
-- **Your choices (a flow under way).** Once the pick is made the other rows
-  fade out and the pane becomes the flow's Your choices, in place, at the
-  left (F319): never at the right and never in the middle of the screen.
-  The pick is its first row, a label and its value as every row of Your
-  choices is ("Key: Savings", "Keys: 3 keys"), and each answer adds a row
-  under it. A press on a row goes back to its step on F296's rules; the key
-  row brings the pick back, and the pick folds to its row again after. A
+- **Your choices (a flow under way).** From the flow's first step the pane is the flow's Your choices,
+  in place, at the left (F319, F351): never at the right and never in the middle of the screen, and
+  never replaced; the pick's rows stand in it under the choices made.
+  Each answer is a row, a label and its value as every row of Your
+  choices is ("Key: Savings", "Keys: 3 keys"), and the pick's list stands under the rows
+  made while its question is open and goes once it is answered, the answer a row like any other.
+  A press on a row goes back to its step on F296's rules, and the question's pick stands under the rows made again. A
   later step that needs another choice (a multisig's next slot, Check a
-  signer's second PSBT) opens the pick in the pane again. The heading
+  signer's second PSBT) lists the loaded items in Your choices again, under the rows made. The heading
   becomes "Your choices". A flow begun from Home's lead, the sidebar or a
   search result has the same pane at the left from its first step. The
   wallet chip at the flow card's head (FLOW-CONTAINER §2) goes: the wallet
@@ -396,7 +402,7 @@ is one column.
    fades in in its own.
 3. **A flow's pair and a flow-bound page's pair stand at the same place, at the
    same widths**: Tools' and Check's tile is the menu pane's wide content, and
-   the pane does not move when a tool opens: it turns into the pick in place
+   the pane does not move when a tool opens: it turns into Your choices in place
    and the tile into the step card, by a fade (§6). A flow's two panes are
    one card (rule 5).
 4. **Home has the pair too.** The session pane holds Home's rows (§2); the menu pane
@@ -476,7 +482,7 @@ Motion Off (§6). A popout button on the viewfinder's corner enlarges it over th
 page, centred, with a button that puts it back (§6). The viewfinder is as
 tall as the session pane's content needs and never moves the menu pane.
 
-**In a flow** the pane (the pick, then Your choices) and the step card are
+**In a flow** the pane (Your choices, the pick inside it) and the step card are
 **one card with an inset divider** (F324, F350): the divider stands at the middle
 of the gap and is inset at its top and bottom by the card's padding, with content 24 dp clear of it on each side; the
 outer edges and everything inside stay exactly where two panes would have
@@ -532,8 +538,8 @@ Speed's duration unless the row says otherwise):
 | What changes | Smooth motion | Crossfade | Off |
 |---|---|---|---|
 | A change of menu page (Home to a page, a page to another) | the panes stand still, what they hold fades through at the Speed's time (600 ms by default); the session pane keeps what both pages share | the whole frame blends from the old screen to the new | at once |
-| Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade at the Speed's time: the pane turns into the pick, the menu pane into the step card, the step where the menu's content stood | blends | at once |
-| The pick becoming Your choices | in place, the other rows fading out, the pick folding to its row | blends | at once |
+| Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade at the Speed's time: the session pane becomes Your choices (at a step that asks for a loaded key the pick's rows stand in it under the choices made, F351), the menu pane the step card, the step where the menu's content stood | blends | at once |
+| The pick's list leaving Your choices once a key is picked (F351) | in place, the list fading out and the answer a row | blends | at once |
 | The search, menu page to menu page | no change | no change | no change |
 | The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar and the search go; back on leaving | blends | at once |
 | The search, into a flow and out of it | stays; the field shrinks only where the flow's heading needs the room | blends | at once |
@@ -679,7 +685,7 @@ window never scrolls as a whole.
    it: the file's name, how the list of vaults names it and its state,
    where it is, and what is known of what it holds. Not built: details for
    the key and wallet rows of Vaults' pane.
-2. **The pane as a flow's pick and Your choices** (§2), beside the step, as
+2. **The pane as a flow's Your choices, a pick standing inside it** (§2, F351), beside the step, as
    one card (§4).
 3. **Search results sit in the menu pane**, beside This session. A search finds tools, then Settings' cards, then
    the guide's glossary words (`faraday/faraday-core/src/tools/search.rs`). In
@@ -845,7 +851,8 @@ Today a key step draws the loaded keys as a wrapped row of buttons of
 varying widths, `faraday_ui::parts::button_rows` with
 `crate::wallet::key_line` labels, the chosen one in the selected style (the
 "pill row"). Each place reads `app.session` directly; none shares a
-component with Home's pane.
+component with Home's pane. ("Picker" in this table is the pick's rows inside Your choices, under
+the choices made, where the flow's pair stands (F351); it never replaces Your choices.)
 
 | Place (file) | Shows | Picks | Becomes |
 |---|---|---|---|
@@ -1061,7 +1068,7 @@ that eases away, as the key moment does, at the Speed setting (at once
 under Off). "Here is your key" (§2) is unchanged.
 
 **The flow's end: in the session pane** (owner, 2026-11-22, on the mock).
-At the last step the session pane at the left turns, by a fade (§6), from Your choices into the
+At the last step the take-away stands at the left inside Your choices, under the choices made (F351, the owner to confirm; this text had the session pane turn from Your choices into it, by a fade (§6)): the
   take-away plus next steps: what follows from the result only, never Tools,
   Files or Home, which the sidebar has. The step's card states what
   happened ("Signed: 2 of 3 signatures", the amounts, what is still
@@ -1115,10 +1122,9 @@ still makes the PNG.
 
 **What this changes.** F319 puts Your choices at the left in
 every flow and F296 makes the last step a card in the column: Your
-choices stays at the left in every step but the last, which the session pane
-takes over (the answers given are not lost: the pane's session form lists
-them as the session's rows, and Back returns the pane to Your choices); the
-last step is a card of the outcome in the column.
+choices stays at the left in every step to the last and nothing replaces it (F351): at the last
+step the take-away, where the flow has one, stands in it under the choices made, and the last
+step is a card of the outcome in the column.
 
 **Elevation and Material.** It stands in the flow's one card and has that
 card's height, level 3 (§3, F331), none of its own.

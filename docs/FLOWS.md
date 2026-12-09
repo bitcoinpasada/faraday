@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -117,10 +117,7 @@ taken into a slot of Restore or the Spend tab with words and no
 passphrase opens the same sheet: a vault may keep a seed apart from its
 passphrase.
 
-**Step cards** (decisions 16 and 34; `docs/FLOW-CONTAINER.md`). Every step flow is drawn by the flow container and shows only its current step's card, at one fixed place: no step past it, no finished step above it, no closed line and no **Change**. A finished step is a row in Your choices (the pane on a wide layout, the top app bar's button and its sheet elsewhere), a press on it opens the step, and a later answer is kept while it still fits an earlier one changed. The card's head reads "Step n of m", or "Step n" while the count is not known (Sign a transaction, Back up, Restore, Spend from a backup). Back up's checklist, a list of independent items, is its first card: each item is a row of Your choices and opens its own card; an item that waits on an earlier one takes no press and reads "After {the item}"; an item that can be done now reads "To do", never "Not chosen yet". A card that asks one thing moves on at the choice (F103). Make a new wallet opens on Kind, open, with nothing
-ticked and no way on until a row is pressed, and only the Kind card
-shows until then (a single key's Backup card, Words and Shares, starts
-the same way: neither ticked, no way on until one is pressed); **It matches** on Check
+**Step cards** (decisions 16 and 34; `docs/FLOW-CONTAINER.md`). Every step flow is drawn by the flow container and shows only its current step's card, at one fixed place: no step past it, no finished step above it, no closed line and no **Change**. A finished step is a row in Your choices (the pane on a wide layout, the top app bar's button and its sheet elsewhere), a press on it opens the step, and a later answer is kept while it still fits an earlier one changed (and asks first where clearing the rest would lose work the person did, F351). Your choices is one list from the first step to the end and nothing replaces it, a pick of a loaded key included, which stands in it under the choices made; each card asks one thing and each answer is a row (F351). The card's head reads "Step n of m", or "Step n" while the count is not known (Sign a transaction, Back up, Restore, Spend from a backup). Back up's checklist, a list of independent items, is its first card: each item is a row of Your choices and opens its own card; an item that waits on an earlier one takes no press and reads "After {the item}"; an item that can be done now reads "To do", never "Not chosen yet". A card that asks one thing moves on at the choice (F103). Make a new wallet opens on its Vault question, "Use a vault you already have on a stick?", always asked, with nothing ticked and no way on until a row is pressed, and only that card shows until then (Kind, and for a single key New key's first question, Words or Shares, start the same way on `main`'s order: neither ticked, no way on until one is pressed); **It matches** on Check
 opens Back up in the same press, except for a wallet made to move
 another's money, which stays on Check, whose foot has the spend of the
 old wallet's coins; a Tools tile that ticks a
@@ -129,7 +126,7 @@ opened it.
 A card that asks one thing (a kind, Yes
 or No, a format, a size) takes the choice and opens the next, and a
 press on the option already chosen does too (F103); **Continue** stays
-under a card of several values (steppers, ticks, typing) and where the
+under a card whose one entry is several values (a pair of steppers, ticks, typing) and where the
 press is the act.
 
 **Back within a flow** (F104). In Restore, Sign a transaction, the Spend
@@ -514,13 +511,23 @@ read as Restore's cosigner box reads one and then as a scanned xpub is
 fills the slot, and a bare xpub, a malformed one or one of the other
 network is refused with its reason under the field.
 
+**One question at a time in Make a new wallet (F351; the worked order is the owner's).** The two paragraphs above describe `main`'s Keys card, which stacks the account and its Change, the vault switch, every slot, the length and the dice entry in one card, and in which the loaded keys replace Your choices. On `next` the flow's main steps are **Vault**, **Kind** (with its Quorum for a multisig), **Keys** and **It matches**, then the backup plan, and each asks one thing.
+
+- **Vault comes first and is always asked**, loaded keys or not: "Use a vault you already have on a stick?". The rule: if the person intends to use an existing vault as part of their backup, it must be loaded before any keys are loaded (or at the same time as them) and before a new key is created, because a stick's vault cannot be opened while keys are loaded. The keys can come from anywhere (a plain-text file, a QR code, typed, a vault, any way in); only the vault is bound. With nothing loaded a yes opens the vault there (stick, passphrase) and it stays open for the flow, its row naming it ("Vault: Family"). With keys loaded a yes shows a warning that a vault you already have on a stick cannot be opened now, because keys are loaded, so it cannot back the new wallet up; the existing vaults already open in Faraday are what can be used. A new vault is not bound by this: the backup plan sets one up, `docs/BACKUP-FLOW.md` §4.8, and nothing about new vaults moves.
+- **Kind** is the next question ("Kind: Single key", a multisig kind with its Quorum, "Quorum: 2 of 3").
+- **Keys** is one main step in which each slot asks "Where does Key N come from?", the answer a row of the one Your choices ("Key 1: 1a2b3c4d"). The loaded keys (with the open vaults' keys) stand in Your choices under the rows made; the question's other answers are on the right: **Make a new key**, **Scan its xpub**, **Type or paste an xpub**, **Someone else adds it later**, and the other ways in. "Use a vault you already have on a stick" is no answer here: it was asked first. **Account** is a row at the head of Keys ("Account: 0"), a press changing it, and a path's standard form is one too. Once **Make a new key** is chosen the loaded-key list goes for that slot and does not come back for it; a multisig's next slot lists the loaded keys again, less those used.
+- **A key made here** asks its questions one at a time on the right, the next fading in as each is answered: **Words or Shares** (New key's first question; it is no main step, and for a multisig slot Words alone), **Length** (12 or 24 words), **Source** (dice, coins, cards, this device, other ways), **Entry** (the rolls or the typed words), then the words made and **Lock in** (the passphrase "none" a default row); their answers are rows under the slot ("Words: 12", "Source: dice"), and once the key is locked in the slot's rows fold to "Key 1 · 12 words from dice · 1a2b3c4d", a press opening them. Changing Length after rolls were made asks first ("This clears the 23 rolls you made"). The step count counts Keys once.
+
+*Not built on next:* all of it; the Keys card is the stack above and the order is Kind, Backup, Keys.
+
 **A wallet's key stays in Make a new wallet** (owner, 2026-11-18). While a wallet is being made, no press and no event
 leaves Make a new wallet for the separate New key flow. Every way of
 putting a key in a slot that New key offers there (This device, the other
 dice procedures, coins, cards, the camera, a mix, typed words, a SeedQR,
 codex32 strings, SLIP-39 shares, Seed XOR parts, and Make codex32 shares
 for a single key backed up as shares) is a step of Make a new wallet: the
-same cards New key draws, opened on Make a new wallet's own page.
+same questions New key asks, one at a time, opened in Make a new wallet's own flow; their answers
+are rows under the slot in its one Your choices, and they add nothing to its step count (F351).
 
 - **Where it opens.** **Other ways** under a slot's making on the Keys
   card, **New key** on a slot (a single key backed up as shares, a
@@ -542,8 +549,8 @@ same cards New key draws, opened on Make a new wallet's own page.
   cards, and the rolls start on Typed or Buttons as on the Keys card.
   This is Material 3's full-screen step within a flow, under the flow's
   own top app bar; no step list is nested in another.
-- **Nothing asked twice.** Kind and the Backup card answer what New key's
-  Start would: Start stands answered, its row in Your choices opening
+- **Nothing asked twice.** Kind answers what New key's
+  Start would (on `next` New key's first question is Words or Shares, "Backup: Words or Shares" being no main step of Make a new wallet, F351): Start stands answered, its row in Your choices opening
   the list, which offers only the forms the slot may take (BIP-39 words on a multisig
   slot or a single key backed up as words; codex32 shares on a single key
   backed up as shares) beside every way to add a key already held. A
@@ -605,7 +612,7 @@ up for a single key, on Keys otherwise) or, on its own, opens Words,
 whose head shows the fingerprint, the source and the key text; the Key
 card, reopened, shows **Locked in** and the fingerprint to read, with no
 Continue. Length, Randomness and the entry card then open to be read
-only. The Quiz's last button reads **Done**. A key added with a
+only. The Quiz's last button reads **Done**. On `next` (F351) New key's cards are the flow's questions, one a step, each answer a row of Your choices (Start, Length, Randomness, the entry), and the Key card asks one thing: **Lock in**, the passphrase "none" being a default row whose press asks the pair of fields; the words made stand on a card that asks nothing. *Not built on next:* the passphrase as a default row (the Key card holds the pair). A key added with a
 passphrase is a seed with a passphrase to Back up's plan, which asks
 where it goes.
 

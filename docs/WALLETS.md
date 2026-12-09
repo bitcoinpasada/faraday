@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -990,7 +990,7 @@ rule of its flow.
 - **Make a new wallet** (decisions 17, 20 and 37; F53, F55, F98, F240; `docs/CODEX32.md` §6.9, §14 D5).
   A single key's cards are Kind · Backup · Keys · Check; a
   multisig's Kind · Quorum · Keys · Check, **Back up
-  wallet** at Check's foot for both. The flow opens on Kind, open, no row
+  wallet** at Check's foot for both (on `main`; on `next` below). The flow opens on Kind, open, no row
   ticked (owner, 2026-11-09). Kind asks only who signs: **Single key**
   ("One key signs") and **Multisig** ("3 keys, any 2 sign", the
   quorum's counts), both native SegWit; the address types (Single key
@@ -998,9 +998,27 @@ rule of its flow.
   are behind **More kinds**. A kind pressed closes Kind and opens the
   next card, the one pressed again too. Next waits until a row is
   chosen; a Tools tile that opens Create with a kind chosen ticks it.
-  It asks nothing else about vaults: Keys' switch **Use a vault I already
+  On `main` it asks nothing else about vaults: Keys' switch **Use a vault I already
   have on a stick** brings one in before any key exists, and Back up's
   plan sets up the rest (F175, `docs/BACKUP-FLOW.md` §10.2).
+  **One question at a time (F351).** On `next` each step asks one thing and its answer is a row
+  of the one Your choices. The main steps are **Vault**, **Kind** (a multisig's Quorum, "Quorum: 2 of 3"),
+  **Keys** and **It matches**, then the backup plan. **Vault** comes first and is always asked, loaded
+  keys or not: "Use a vault you already have on a stick?". The rule: if the person intends to use an
+  existing vault as part of their backup, it must be in Faraday before the keys are loaded, or loaded
+  at the same time as them, and before a new key is created; the keys can come from anywhere, only the
+  vault is bound. With nothing loaded a yes opens it there (stick, passphrase) and its row names it
+  ("Vault: Family"); with keys loaded a yes on a stick shows a warning that it cannot be opened now, so
+  only the existing vaults already open can back the wallet up. A new vault is not bound: the plan sets
+  one up (`docs/BACKUP-FLOW.md` §4.8, §10.2). **Keys** asks for each slot in turn "Where does Key N come
+  from?", the loaded keys (with the open vaults' keys) standing in Your choices under the choices made and
+  the other answers (Make a new key, Scan its xpub, Type or paste an xpub, Someone else adds it later,
+  the other ways in) on the right. "Backup: Words or Shares" is no main step: it is New key's first
+  question, once Make a new key is chosen, followed one at a time by 12 or 24 words, the source and the
+  entry, each a row under the slot. The Account is a row at the head of Keys ("Account: 0"), a press
+  changing it. `docs/FLOW-CONTAINER.md` §8.1 lists them. *Not built on next:* the order Kind, Backup,
+  Keys is on `main`; the Vault question, the Account row and the switch's move into the Vault question
+  are not built.
 - **A single key's Backup card** (F240; `docs/CODEX32.md` §6.9, §14 D5).
   A single key of any address type has a **Backup** card after Kind with
   **Words (BIP-39)** ("12 to 24 words on paper") and **Shares
@@ -1642,10 +1660,12 @@ with its backup finished.
   words by hand, and a grid already drawn stays on the map marked "drawn in
   part", counted as a secret at its place for "One place found" and not as
   a copy that rebuilds, until **I destroyed this copy** takes it off.
-- **Vaults come after the keys.** Make a new wallet and Restore ask nothing
-  about vaults (`docs/BACKUP-FLOW.md` §10.2): Make a new wallet's Keys card
-  has the one switch **Use a vault I already have on a stick**, before any
-  key exists, and the plan that follows the keys sets up the vaults it
+- **An existing vault comes before the keys; a new vault comes after.** Make a new wallet's first
+  question is "Use a vault you already have on a stick?" (`docs/BACKUP-FLOW.md` §10.2, F351): an existing
+  vault used in the backup must be in Faraday before the keys are loaded, or loaded at the same time
+  as them, and before a new key is created, because a stick's vault cannot be opened while keys are
+  loaded; Restore asks nothing about vaults of its own and has the same answer on a key's question while
+  no key is held. The plan that follows the keys sets up the new vaults it
   wants, a plan that wants one not set up taking one guided round inside
   the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
   the wallet sits at one place the check lines say so in `WARN`; they
@@ -1660,6 +1680,7 @@ with its backup finished.
   its record stores and fills the slot; the vault stays open and nothing in
   it changes. A locked vault whose file is read is one **Unlock {vault}**
   button, returning to the Keys card with the vault open and nothing loaded.
+  On `next` an existing vault on a stick is opened at the flow's first question, before any key is loaded (F351), so a vault's keys are offered here only from a vault open by then.
 - **New wallet from this one.** The wallet card's button opens Make a new
   wallet filled from that wallet, each card closed with its value and
   **Change**: Kind, Quorum, the **Account** (starting at the lowest no
