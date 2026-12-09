@@ -444,7 +444,9 @@ How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. Wh
   the material, hold none (`tools/clippy.py` fails when the files drift).
 - **Each reveal checks its reason.** `tools/lint-leak-reveals.py` reads
   every file of faraday-keys with a function that takes a `Reveal`, and
-  fails on one that names it `_…` or never reads it.
+  fails on one that names it `_…` or never reads it (`operations.rs` among them; the lint fails
+  if it finds no reveal there). It also refuses a reveal's text turned into a `Text` or passed to
+  `Memo::get` (`docs/SECRET-LEAKS.md` §4).
 - **`Keys::master_for_tests`**, behind the `master-for-tests` feature,
   stays for tests. `tools/lint-keys-tests.sh` fails when a binary
   Faraday ships turns that feature, or the testkit, on.

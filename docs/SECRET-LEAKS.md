@@ -102,7 +102,19 @@ variant with no arm, an arm with no flow, and a flow name that is no running tes
 asks that has no flow yet is named in its `GAPS` with why, and the lint fails once it gets one, so
 the entry is removed. The lint holds the names, not the reach: a flow renamed fails it, a flow that
 stops calling its reveal does not. It also reads every file of faraday-keys with a function that
-takes a `Reveal` and fails on one that names it `_…` or never reads it (`docs/KEYS.md` §4).
+takes a `Reveal` (`operations.rs` and `session.rs` named: the lint fails if either holds none) and
+fails on one that names it `_…` or never reads it (`docs/KEYS.md` §4).
+
+It also reads the source of every application, kit, runtime, adapter and root crate, outside its
+tests, one function at a time, and fails on a reveal's text (what a faraday-keys function that takes
+a `Reveal` returns when it is given one, a `Revealed` or a `Held`, and a name made from it) turned
+into a `Text` (`Text::of`, `Text::fill`, `text!`, `format!`, `Shown::made`, `Shown::plain`,
+`.to_string()`), and on that text or a `SecretText` reaching `Memo::get`. Copying it into a
+`SecretText` and drawing it with `Shown::secret` are allowed. The lint follows names inside a
+function: a text carried through a field, a message or a closure's capture is not followed, nor a
+value whose call was mapped or counted on the way, so a flow of this file's list still finds what
+it does not. `--self-test` plants each case in a tree of its own and fails when a plant is let
+through or the clean copy is refused.
 
 **Every feature that holds a secret** has a flow: the leak crate's `flows` match over the device
 composite's features has no wildcard arm, so a new feature does not compile there until it has a
@@ -206,6 +218,8 @@ Held by `just` and the tests:
 - a reason a secret leaves the store (`Reveal`, `Part`) has an arm naming its leak flow, a running
   test (`tools/lint-leak-reveals.py`, with the compiler's match in `tests/leaks/reveals.rs`);
 - a function of faraday-keys that takes a reason reads it (`tools/lint-leak-reveals.py`);
+- a reveal's text is no `Text` and no input of `Memo::get`, by name inside a function
+  (`tools/lint-leak-reveals.py`, with its `--self-test`);
 - a secret type follows §6, through the compiler, clippy, `costs-lint` and `lint-secrets`;
 - a manifest never lists `faraday-leak-scan` outside a `dev-dependencies` table (`lint-secrets`,
   rule 6);
