@@ -255,8 +255,13 @@ sign yet) draw the same rows in their own card, not in the pane. The other flows
 transaction's wallet, the signers, the seed set and the rest of WORKSPACE §10's list on `main`) are
 not built on `main` either. On next the flow declares the pick (`ShowFlow::pick`, 04 §12.6.10) and the
 fill builds it; the template draws it with `session_pane::draw_pick` in the pane where the pair
-stands and in the step's card, before its blocks, on every other size. *Not built on next:* every
-pick but Lightning's source step (the other flows still list the session's items in their card).
+stands and in the step's card, before its blocks, on every other size. Declared on next:
+Lightning's source step, Child keys', Convert's, Vanity's, Silent payments' and Make a new wallet's
+key steps, Krux codes' file and key steps, Sign a message's wallets and Decode's transaction step
+(a flow's own aezeed or set Convert is handed stands at the end of Keys, `PickDecl::apart`). *Not
+built on next:* Restore, Spend from a backup, codex-shares and Explore (their cards still list the
+session's items), a flow begun from Check keeping Check's order (06 §4.3), and the wallets and files
+openers.
 
 Explore and Derive is not a step flow: where the pair fits, its Path page stands as the same pair
 with the loaded keys as the pick's rows (one choice, checked against Material's single-choice list

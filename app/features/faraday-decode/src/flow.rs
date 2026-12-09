@@ -207,6 +207,14 @@ impl DecodeFlow {
     }
 }
 
+/// The Inbox holds a file read as a transaction: the Transaction step's pick lists them.
+pub(crate) fn holds_transaction(view: &View<'_>) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| f.kind == FileKind::Transaction)
+}
+
 impl DecodeFlow {
     /// A finished transaction is on show: every PSBT of Files that holds no secret is read, for
     /// the amounts its inputs spend (`docs/COMPARE.md` §2.2). The transaction shows at once, its

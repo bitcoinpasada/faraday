@@ -479,6 +479,16 @@ fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
     let cx = v.ctx();
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
+        // The step's pick, which the template draws before the card's blocks.
+        if let Some(pick) = faraday_present::pick_of(c, StepFlow::at(c), &cx.view, show) {
+            for row in pick.groups().iter().flat_map(|g| g.rows()) {
+                match row.offered() {
+                    Offered::Yes(FlowPress::Own(p)) => out.push((p.clone(), true)),
+                    Offered::Refused(FlowPress::Own(p), _) => out.push((p.clone(), false)),
+                    _ => {}
+                }
+            }
+        }
         for block in c.card(&cx.view, show).0 {
             match block {
                 Block::Choose(choice) => {

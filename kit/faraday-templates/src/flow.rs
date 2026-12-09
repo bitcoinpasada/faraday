@@ -133,6 +133,12 @@ impl<'s, A> Pick<'s, A> {
             ways,
         }
     }
+
+    /// The groups of pick rows, in the pane's order.
+    #[must_use]
+    pub fn groups(&self) -> &[PickGroup<'s, A>] {
+        &self.groups
+    }
 }
 
 /// Draws a pick from `y`: its question, its groups and its ways in. Returns the height.

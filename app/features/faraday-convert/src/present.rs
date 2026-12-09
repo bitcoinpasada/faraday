@@ -7,7 +7,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldEdit, FieldModel, Look, Offered,
     OptionRow, QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
 };
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
@@ -309,76 +309,31 @@ impl Convert {
         )
     }
 
+    /// The From card: the keys of the open vaults the session does not hold (pressed, they load),
+    /// the set's groups, the ways in and the entry opened. The keys the session holds, the
+    /// aezeed and the SLIP-39 set held apart are the step's pick (`ShowFlow::pick`).
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let keys = view.session.keys();
-        let mut rows: Vec<_> = keys
-            .all()
-            .map(|k| OptionRow {
-                name: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
-                line: Shown::made(source(s, k)),
-                on: !self.aezeed && self.key == Some(k.fingerprint),
-                press: FlowPress::Own(Press::Key(k.fingerprint)),
-                tip: None,
-            })
-            .collect();
-        // The keys the open vaults keep and the session does not hold: pressed, they load.
-        for row in &self.vault_keys {
-            if keys.all().any(|k| k.fingerprint == row.fingerprint) {
-                continue;
-            }
-            rows.push(OptionRow {
+        let mut blocks = Vec::new();
+        let rows: Vec<_> = self
+            .vault_keys
+            .iter()
+            .filter(|row| keys.position_of(row.fingerprint.0).is_none())
+            .map(|row| OptionRow {
                 name: Shown::made(row.line.clone()),
                 line: Shown::made(Text::fill(s.convert_from_vault, &[&row.vault_name])),
                 on: false,
                 press: FlowPress::Own(Press::VaultKey(row.fingerprint)),
                 tip: None,
-            });
+            })
+            .collect();
+        if !rows.is_empty() {
+            blocks.push(Block::Choose(ChoiceModel {
+                rows,
+                more: None,
+                enabled: !self.draw.live(),
+            }));
         }
-        // The aezeed the session holds for this flow is not a key: its row opens To.
-        if let Some((_, info)) = self.source(keys).filter(|_| self.aezeed) {
-            rows.push(OptionRow {
-                name: Shown::made(Text::formatted(format_args!(
-                    "{} \u{b7} {}",
-                    faraday_organisms::fp_text(info.fingerprint.0).as_str(),
-                    s.convert_lnd_aezeed
-                ))),
-                line: Shown::plain(s.convert_from_aezeed),
-                on: true,
-                press: FlowPress::Own(Press::Held),
-                tip: None,
-            });
-        }
-        // The SLIP-39 set the session holds is not a key: its row opens To once an action is offered.
-        let mut blocks = Vec::new();
-        if let Some(f) = self
-            .set
-            .as_ref()
-            .filter(|_| self.done[Step::From.index()])
-            .and_then(|_| keys.slip39_set_facts())
-        {
-            rows.push(OptionRow {
-                name: Shown::made(Text::fill(
-                    s.convert_set_summary,
-                    &[&text!("{:04x}", f.identifier)],
-                )),
-                line: Shown::made(Text::fill(
-                    s.convert_set_id_value,
-                    &[
-                        &text!("{:04x}", f.identifier),
-                        &Text::num(u64::from(f.group_threshold)),
-                        &Text::num(u64::from(f.group_count)),
-                    ],
-                )),
-                on: true,
-                press: FlowPress::Own(Press::Held),
-                tip: None,
-            });
-        }
-        blocks.push(Block::Choose(ChoiceModel {
-            rows,
-            more: None,
-            enabled: !self.draw.live(),
-        }));
         if self.set.is_some() {
             blocks.extend(self.set_groups(view, s));
         }
@@ -1126,6 +1081,68 @@ impl Convert {
 
 impl ShowFlow for Convert {
     type Press = Press;
+
+    /// The From step's pick: each held key with where it was loaded from, then what the flow
+    /// holds apart from the keys (04 §12.6.10): the LND aezeed the session holds for it and the
+    /// SLIP-39 set once an action is offered, each a row that opens To.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::From {
+            return None;
+        }
+        let s = show.strings();
+        let keys = view.session.keys();
+        let (aezeed, chosen) = (self.aezeed, self.key);
+        let mut decl = PickDecl::new("").keys(move |_, k| {
+            let line = keys
+                .position_of(k.fingerprint.0)
+                .and_then(|i| keys.info(i))
+                .map(|info| source(s, info));
+            let take = PickTake::of(
+                !aezeed && chosen == Some(k.fingerprint),
+                Press::Key(k.fingerprint),
+            );
+            [match line {
+                Some(line) => take.line(line),
+                None => take,
+            }]
+        });
+        if let Some((_, info)) = self.source(keys).filter(|_| self.aezeed) {
+            decl = decl.apart(
+                Text::formatted(format_args!(
+                    "{} \u{b7} {}",
+                    faraday_organisms::fp_text(info.fingerprint.0).as_str(),
+                    s.convert_lnd_aezeed
+                )),
+                Text::of(s.convert_from_aezeed),
+                PickTake::of(true, Press::Held),
+            );
+        }
+        if let Some(f) = self
+            .set
+            .as_ref()
+            .filter(|_| self.done[Step::From.index()])
+            .and_then(|_| keys.slip39_set_facts())
+        {
+            decl = decl.apart(
+                Text::fill(s.convert_set_summary, &[&text!("{:04x}", f.identifier)]),
+                Text::fill(
+                    s.convert_set_id_value,
+                    &[
+                        &text!("{:04x}", f.identifier),
+                        &Text::num(u64::from(f.group_threshold)),
+                        &Text::num(u64::from(f.group_count)),
+                    ],
+                ),
+                PickTake::of(true, Press::Held),
+            );
+        }
+        Some(decl)
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();

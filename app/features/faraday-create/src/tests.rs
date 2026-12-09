@@ -124,6 +124,10 @@ impl session::Read for Session {
         })
     }
 
+    fn key_ids(&self) -> Vec<KeyId> {
+        (0..self.keys.len()).map(|i| self.id(i)).collect()
+    }
+
     fn wallets(&self) -> &[WalletView] {
         &self.wallets
     }
@@ -565,9 +569,11 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
         Some((make.into(), "refused"))
     );
     for key in 0..2 {
-        let (row, _) = drawn_keys(flow.inner(), &tv, &s)
+        let row = drawn_keys(flow.inner(), &tv, &s)
             .into_iter()
-            .find(|(p, _)| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key)))
+            .find_map(|(p, _)| {
+                p.filter(|p| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key)))
+            })
             .expect("the key's row is drawn");
         let _ = tap(&mut flow, row);
     }
@@ -982,18 +988,20 @@ fn the_same_key_twice_stops_the_make() {
     assert!(!f.running());
 }
 
-/// The presses of the held-key rows the Keys card draws, with each row's line.
-fn drawn_keys(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<(Press, String)> {
+/// The held-key rows the Keys step's pick draws: the press each takes (none for a row the pick
+/// refuses) and its line.
+fn drawn_keys(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<(Option<Press>, String)> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
-        for block in f.card(&c.view, show).0 {
-            if let Block::Choose(choice) = block {
-                for row in choice.rows {
-                    if let FlowPress::Own(p @ Press::SlotHere(..)) = row.press {
-                        out.push((p, row.line.as_str().to_string()));
-                    }
-                }
+        if let Some(pick) = faraday_present::pick_of(f, StepFlow::at(f), &c.view, show) {
+            for row in pick.groups().iter().flat_map(|g| g.rows()) {
+                let line = row.line().as_str().to_string();
+                let press = match row.offered() {
+                    faraday_organisms::Offered::Yes(FlowPress::Own(p)) => Some(p.clone()),
+                    _ => None,
+                };
+                out.push((press, line));
             }
         }
         out
@@ -1011,16 +1019,23 @@ fn the_keys_card_draws_held_keys_and_a_drawn_row_fills_the_slot() {
     multi_keys(&mut f, &c);
     let rows = drawn_keys(&f, &tv, &s);
     assert_eq!(rows.len(), 2);
-    let (first, _) = rows[0].clone();
+    let first = rows[0].0.clone().expect("a free key takes a press");
     assert!(matches!(first, Press::SlotHere(0, fp) if fp == s.fp(0)));
     let _ = press(&mut f, &c, first);
     assert_eq!(f.draft.filled(), 1);
     let rows = drawn_keys(&f, &tv, &s);
-    let (again, line) = rows[0].clone();
-    assert!(matches!(again, Press::SlotHere(1, fp) if fp == s.fp(0)));
-    assert_ne!(line, rows[1].1, "the key in another slot says where");
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows[0].0.is_none(),
+        "the key in another slot takes no press"
+    );
+    assert_ne!(rows[0].1, rows[1].1, "the key in another slot says where");
     assert!(matches!(
-        refused(&f, &c, again),
+        rows[1].0,
+        Some(Press::SlotHere(1, fp)) if fp == s.fp(1)
+    ));
+    assert!(matches!(
+        refused(&f, &c, Press::SlotHere(1, s.fp(0))),
         Some(Refusal::KeyTaken { slot: 1, other: 0 })
     ));
 }
@@ -1030,6 +1045,15 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
+        if let Some(pick) = faraday_present::pick_of(f, StepFlow::at(f), &c.view, show) {
+            for row in pick.groups().iter().flat_map(|g| g.rows()) {
+                if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
+                | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = row.offered()
+                {
+                    out.push(p.clone());
+                }
+            }
+        }
         for block in f.card(&c.view, show).0 {
             match block {
                 Block::Choose(choice) => {

@@ -494,6 +494,30 @@ where
     }
 }
 
+/// The step's pick as the fill builds it, from the step's own state, for a feature's tests: the
+/// press of each row as the flow's gate offers it.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn pick_of<'s, F: ShowFlow>(
+    inner: &'s F,
+    at: F::Step,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<flow::Pick<'s, PressOf<F>>>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    let decl = inner.pick(at, view, show)?;
+    let own = |press: <F as ShowFlow>::Press| match <F as StepFlow>::refuses(
+        inner,
+        &press.clone().into(),
+        view,
+    ) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
+    };
+    Some(crate::pick::build(decl, view, show, &own, FlowPress::Own))
+}
+
 /// The step's Continue as the container draws it, from the step's own state: none for a step of
 /// one choice, live where `forward` would accept, refused with its reason otherwise. (`fill`
 /// puts the flow's own gate on it too, so it is refused while a step runs.) A feature's tests

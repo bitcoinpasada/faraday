@@ -1187,6 +1187,24 @@ impl<'s, A> PickRow<'s, A> {
             offered,
         }
     }
+
+    /// The row's head.
+    #[must_use]
+    pub fn head(&self) -> &Shown<'s> {
+        &self.head
+    }
+
+    /// The row's second line: the pane's, the flow's, or the reason the pick refuses it.
+    #[must_use]
+    pub fn line(&self) -> &Shown<'s> {
+        &self.line
+    }
+
+    /// What a press on the row does.
+    #[must_use]
+    pub fn offered(&self) -> &Offered<A> {
+        &self.offered
+    }
 }
 
 /// A group of pick rows under its heading. Built by the fill alone (04 V32).
@@ -1217,6 +1235,12 @@ impl<'s, A> PickGroup<'s, A> {
             rows: Vec::new(),
             none: Some(none),
         }
+    }
+
+    /// The group's rows.
+    #[must_use]
+    pub fn rows(&self) -> &[PickRow<'s, A>] {
+        &self.rows
     }
 }
 

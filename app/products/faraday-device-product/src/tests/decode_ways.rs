@@ -30,6 +30,15 @@ pub(super) const TALL: (u16, u16, u16) = (480, 3200, 286);
 
 /// The product on `size` with `inbox` From the stick, as a lock leaves it.
 pub(super) fn with_inbox(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
+    let files: Vec<(&str, Vec<u8>)> = inbox
+        .iter()
+        .map(|(name, body)| (*name, body.trim().as_bytes().to_vec()))
+        .collect();
+    with_inbox_bytes(size, &files)
+}
+
+/// [`with_inbox`] with files of any bytes.
+pub(super) fn with_inbox_bytes(size: (u16, u16, u16), inbox: &[(&str, Vec<u8>)]) -> Run {
     let (width, height, dpi) = size;
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(width, height, dpi);
@@ -39,7 +48,7 @@ pub(super) fn with_inbox(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
             .map(|(name, body)| {
                 (
                     faraday_text::Text::of(name),
-                    faraday_port::bytes::Bytes::new(body.trim().as_bytes().to_vec()),
+                    faraday_port::bytes::Bytes::new(body.clone()),
                 )
             })
             .collect(),
