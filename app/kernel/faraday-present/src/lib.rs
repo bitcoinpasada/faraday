@@ -51,6 +51,19 @@ where
 {
     flow::onward_button(inner, view, show)
 }
+/// The step's pick as the fill builds it, for a test to draw. Only a dev-dependency turns it on.
+#[cfg(feature = "test-support")]
+pub fn pick_of<'s, F: ShowFlow>(
+    inner: &'s F,
+    at: F::Step,
+    view: &faraday_kernel::View<'s>,
+    show: &faraday_kernel::Show<'s>,
+) -> Option<faraday_templates::flow::Pick<'s, PressOf<F>>>
+where
+    <F as faraday_kernel::StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    flow::pick_of(inner, at, view, show)
+}
 pub use help::{
     Ways, busy, compact_window, foot, line, memory_short, mib, offer, pass_field_model, pass_model,
     pass_model_keyed, plain_hold, refused, small_panel, text_field_model, text_size, ways_model,

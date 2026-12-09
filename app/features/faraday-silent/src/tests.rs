@@ -1168,3 +1168,128 @@ fn a_put_refused_for_memory_names_the_need_and_the_free_figure() {
         faraday_port::Text::fill(EN.vaults_needs_this_computer, &[&mib(300), &mib(200)]).as_str()
     );
 }
+
+/// The raises the page sends when it is told `notice`.
+fn raised_at(
+    state: &mut crate::State,
+    view: &TestView,
+    notice: &faraday_kernel::Notice<'_>,
+) -> Vec<WalletPolicy> {
+    let cx = view.ctx();
+    seen(<Silent as Feature>::notice(state, notice, &cx))
+        .changes
+        .into_iter()
+        .filter_map(|c| match changed(c).0 {
+            AnyChange::Vaults(VaultChange::RaiseLabels(raise)) => Some(raise.policy),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: A label count a vault refuses while it is being sealed is told once, in the words "The vault is being sealed", waits, and is sent again when the seal stops with the vault still open and at the next press, until a raise is taken.
+/// Regression: A count refused while a vault was being sealed was neither told nor sent again, so the label was given again after a restart.
+/// Owner: app
+#[test]
+fn a_count_refused_while_the_vault_seals_is_told_and_sent_again() {
+    use faraday_strings::EN;
+    let (view, id) = vault_view_id(0);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let sent = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    let cx = view.ctx();
+    let sealing = || {
+        Err(LabelsRefusal::NotAll(vec![NotRaised {
+            vault: id,
+            why: Unraised::Sealing,
+        }]))
+    };
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Raised(Box::new(sent.clone()), sealing())),
+        &cx,
+    ));
+    assert_eq!(fx.notes.len(), 1, "the refusal is told");
+    let drawn = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    assert!(drawn.contains(EN.vault_save_sealing), "{drawn}");
+    // The seal stops at a lock, the vault still open: the count is sent again.
+    let stopped = raised_at(&mut state, &view, &faraday_kernel::Notice::LockStopped);
+    assert_eq!(stopped, vec![sent.clone()]);
+    // Refused again while it seals, it is not told twice, and waits for the next press.
+    assert_eq!(
+        answer_raise(&mut state, &view, &sent, Some((id, Unraised::Sealing))),
+        0
+    );
+    assert_eq!(
+        raised_by(&mut state, &view, Press::Record),
+        vec![sent.clone()]
+    );
+    assert_eq!(answer_raise(&mut state, &view, &sent, None), 0);
+    assert!(raised_at(&mut state, &view, &faraday_kernel::Notice::LockStopped).is_empty());
+    assert!(raised_by(&mut state, &view, Press::Record).is_empty());
+}
+
+/// Invariant: A count that waits is no longer sent once no open vault holds its record (the vault that refused it closed); a vault that opens later is raised as any other.
+/// Regression: A waiting count was sent again at every press for as long as the session lasted after its vault closed.
+/// Owner: app
+#[test]
+fn a_waiting_count_ends_when_no_open_vault_holds_its_record() {
+    let (view, id) = vault_view_id(0);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let sent = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    answer_raise(&mut state, &view, &sent, Some((id, Unraised::Sealing)));
+    assert_eq!(
+        raised_by(&mut state, &view, Press::Record),
+        vec![sent.clone()]
+    );
+    let cx = view.ctx();
+    let _ = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Raised(
+            Box::new(sent.clone()),
+            Err(LabelsRefusal::NoVault),
+        )),
+        &cx,
+    ));
+    assert!(raised_by(&mut state, &view, Press::Record).is_empty());
+}
+
+/// Invariant: A label handed out past the count of the session's own wallet of the key raises that wallet's count in the session to it, telling nothing; a label at or under the count raises nothing.
+/// Regression: The session's silent payments wallet kept the count it came with, so what the session held of it (and wrote from it) gave its labels again.
+/// Owner: app
+#[test]
+fn a_label_handed_out_raises_the_session_wallets_own_count() {
+    let view = seed_view().with_silent_wallet(handed_three());
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let added = |fx: faraday_app_test::Seen<crate::Msg, crate::Out>| -> Vec<u32> {
+        fx.changes
+            .into_iter()
+            .filter_map(|c| match changed(c).0 {
+                AnyChange::Session(session::Change::AddWallet(add)) => {
+                    add.policy.silent().map(|w| w.labels)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::LabelUp)),
+        &cx,
+    ));
+    assert_eq!(state.inner().label, 4);
+    assert_eq!(added(fx), vec![4], "the session's wallet is raised to 4");
+    let answer = seen(Silent::update(&mut state, FlowMsg::Own(Own::Counted), &cx));
+    assert!(answer.notes.is_empty(), "the raise tells nothing");
+    let down = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::LabelDown)),
+        &cx,
+    ));
+    assert!(added(down).is_empty());
+}

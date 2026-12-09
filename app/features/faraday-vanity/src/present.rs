@@ -8,7 +8,7 @@ use faraday_organisms::{
     Shown as Said, Style,
 };
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::{Answer, Dial, Own, Press, Refusal, Step, Vanity};
@@ -136,31 +136,13 @@ impl Vanity {
         }
     }
 
+    /// The Key step's card: Add a key. The held keys are the step's pick (`ShowFlow::pick`).
     fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = view
-            .session
-            .keys()
-            .all()
-            .map(|k| OptionRow {
-                name: Said::made(k.label.clone()),
-                line: Said::made(Text::of(&k.fingerprint.to_string())),
-                on: self.key == Some(k.fingerprint),
-                press: FlowPress::Own(Press::Key(k.fingerprint)),
-                tip: None,
-            })
-            .collect();
-        vec![
-            Block::Choose(ChoiceModel {
-                rows,
-                more: None,
-                enabled: true,
-            }),
-            Block::Buttons(vec![self.button(
-                view,
-                Said::plain(s.vanity_add_a_key),
-                Press::AddKey,
-            )]),
-        ]
+        vec![Block::Buttons(vec![self.button(
+            view,
+            Said::plain(s.vanity_add_a_key),
+            Press::AddKey,
+        )])]
     }
 
     fn dial_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
@@ -378,6 +360,26 @@ impl Vanity {
 
 impl ShowFlow for Vanity {
     type Press = Press;
+
+    /// The Key step's pick: each held key, the one chosen ticked.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::Key {
+            return None;
+        }
+        let chosen = self.key;
+        // The step's title asks the question.
+        Some(PickDecl::new("").keys(move |_, k| {
+            [PickTake::of(
+                chosen == Some(k.fingerprint),
+                Press::Key(k.fingerprint),
+            )]
+        }))
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();

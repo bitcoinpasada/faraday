@@ -159,18 +159,7 @@ fn the_dns_record_is_made_on_the_small_panel_too() {
 
 fn dns_record_typed(run: Run) {
     let mut run = at_the_address_in(run);
-    run.touch_where(|p| *p == name_field());
-    run.typed("alice");
-    // The box is drawn at the foot of a small page: one more turn brings all of it in.
-    run.scroll_to(&domain_field());
-    run.input(faraday_port::event::Input::Wheel {
-        at: faraday_port::values::Point { x: 240, y: 300 },
-        dx: 0,
-        dy: 60,
-    });
-    run.rest();
-    run.touch_where(|p| *p == domain_field());
-    run.typed("example.com");
+    type_the_dns_record(&mut run);
     let human = "\u{20bf}alice@example.com";
     assert!(
         run.texts().iter().any(|t| t == human),
@@ -187,6 +176,23 @@ fn dns_record_typed(run: Run) {
         run.texts()
     );
     assert!(!run.texts().iter().any(|t| t == human));
+}
+
+/// Types "alice" in the DNS record's Name box and "example.com" in its Domain box, as a person
+/// does, scrolling the Domain box in on a small page.
+pub(super) fn type_the_dns_record(run: &mut Run) {
+    run.touch_where(|p| *p == name_field());
+    run.typed("alice");
+    // The box is drawn at the foot of a small page: one more turn brings all of it in.
+    run.scroll_to(&domain_field());
+    run.input(faraday_port::event::Input::Wheel {
+        at: faraday_port::values::Point { x: 240, y: 300 },
+        dx: 0,
+        dy: 60,
+    });
+    run.rest();
+    run.touch_where(|p| *p == domain_field());
+    run.typed("example.com");
 }
 
 /// Invariant: A silent payments wallet of the session shows its own entry on the Wallets tab, which opens Silent payments on that wallet.

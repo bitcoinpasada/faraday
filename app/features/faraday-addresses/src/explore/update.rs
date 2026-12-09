@@ -99,6 +99,8 @@ fn code_text(state: &State, view: &View<'_>, coin: u32, of: CodeOf) -> Option<Te
             CodeOf::Descriptor(_)
             | CodeOf::NodeId(_)
             | CodeOf::SilentAddress(_)
+            | CodeOf::SilentRecord(_)
+            | CodeOf::SilentDns(_)
             | CodeOf::Transaction
             | CodeOf::Message => return None,
         }

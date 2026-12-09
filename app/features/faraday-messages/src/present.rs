@@ -2,7 +2,7 @@ use crate::Press;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_port::Text;
 use faraday_present::aids::Aids;
 use faraday_present::{
@@ -162,39 +162,11 @@ fn sign_button<'s>(
 }
 
 impl SignFlow {
-    /// The Address card: a row for each wallet, dimmed with its reason where it cannot sign, and
-    /// the receive index.
+    /// The Address card: the receive index. The wallets are the step's pick (`ShowFlow::pick`).
     fn address_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
         let s = show.strings();
         let session = view.session;
-        let rows = session
-            .wallets()
-            .iter()
-            .filter(|w| crate::sign::lists(self.of_key(), w))
-            .map(|w| {
-                let press = FlowPress::Own(SignPress::Wallet(w.id));
-                let (offered, supporting) = match crate::sign::pick(view, w.id) {
-                    None => (Offered::Yes(press), Shown::plain("")),
-                    Some(why) => (
-                        Offered::Refused(press, faraday_present::refused(&why)),
-                        said(why.words(show)),
-                    ),
-                };
-                RowModel {
-                    headline: Shown::plain(&w.name),
-                    supporting,
-                    trailing: None,
-                    offered,
-                    chosen: self.chosen().is_some_and(|(id, _)| id == w.id),
-                    whole: false,
-                    chevron: false,
-                }
-            })
-            .collect();
-        let mut blocks = vec![
-            Block::Heading(Shown::plain(s.message_which_wallet)),
-            Block::Rows(rows),
-        ];
+        let mut blocks = Vec::new();
         // An address a check found at the key's full path: its path and the address, and no
         // index to step; choosing a wallet above leaves it.
         if let Some(path) = self.key_path() {
@@ -347,6 +319,32 @@ impl SignFlow {
 
 impl ShowFlow for SignFlow {
     type Press = SignPress;
+
+    /// The Address step's pick: each wallet that can be listed, with why where it cannot sign
+    /// (a key not held, one waiting for its backup, a wallet of several keys).
+    fn pick<'s>(
+        &'s self,
+        at: SignStep,
+        _view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, SignPress>> {
+        if at != SignStep::Address {
+            return None;
+        }
+        let of_key = self.of_key();
+        let chosen = self.chosen().map(|(id, _)| id);
+        Some(
+            PickDecl::new(show.strings().message_which_wallet).wallets_in(move |w, view, show| {
+                crate::sign::lists(of_key, w).then(|| {
+                    let take = PickTake::of(chosen == Some(w.id), SignPress::Wallet(w.id));
+                    match crate::sign::pick(view, w.id) {
+                        None => take,
+                        Some(why) => take.refused_by(why.words(show)),
+                    }
+                })
+            }),
+        )
+    }
 
     fn onward_label(&self, _at: SignStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         show.strings().message_continue
