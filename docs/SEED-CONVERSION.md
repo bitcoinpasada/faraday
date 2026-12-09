@@ -111,7 +111,8 @@ checked on the plan, by their recorded fingerprint. A whole Seed XOR set
   **An LND aezeed** opens the Lightning screen's entry (the same 24 words, passphrase and
   refusals) with a read on the worker; the 16 bytes of entropy and the birthday are held in
   `faraday-keys`, never among the keys, the vault, Explore or Lock in, and are dropped and
-  wiped when the flow is left, another source is chosen, or the session locks. To offers the
+  wiped when the flow is ended (Cancel, Back from its first step), another source is chosen, or
+  the session locks; a page left keeps them until a lock (A13). To offers the
   rows of a 16-byte seed (master seed hex, xprv, codex32, SLIP-39 1 of 1 and the set), the
   rows that need BIP-39 words dimmed; Result adds Birthday, Paths and the channels line, and
   its Fingerprint has no "same as the source". Tested against LND's published vectors.
@@ -357,7 +358,7 @@ on that key.
    set is no longer to be used. Buttons: **Check my copy** (scanned back
    for a SeedQR or CompactSeedQR, typed for any other result), **Save as a file…** (the Secret out
    sheet, §4.10; for a set its Who can use it line says how many of the files recover the key, or all of them for Seed XOR), **Another** (starts again on the same key), **Done**. Nothing is written or kept unless pressed.
-5. Leaving drops every result (rule 5).
+5. Cancel drops every result (rule 5); a page left keeps them until a lock (A13).
 
 On the small panel, a page per step, as every step flow. The work of a
 conversion (PBKDF2, scrypt, a split) runs on the press that asks for
@@ -482,8 +483,8 @@ with the script and the reference's commit that made it, as
 And, user-facing: each §5 target is dimmed with its line; a result
 whose read-back fingerprint differed is not shown (a corrupted decoder
 in a test build); SLIP-39 1 of 1 of one seed is the same words twice;
-the Practice rows of §7; leaving the flow drops the results (no secret in
-the kept state, `tools/lint-secrets.sh`).
+the Practice rows of §7; ending the flow drops the results and a page left
+keeps them until a lock (A13; no secret in the kept state, `tools/lint-secrets.sh`).
 
 ## 11. Shamir39
 

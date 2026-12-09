@@ -700,11 +700,11 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     <Own as NotClone<_>>::probe();
 }
 
-/// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the making in place stands again fresh, with no count and no entries.
-/// Regression: A flow that kept its key-on-card's entries and passphrase after its page was left would show them again on return; `left` is the one place that empties them, and the runner now calls it.
+/// Invariant: A page left keeps a key being made on the card, its entries and its passphrase pair, until a lock; the creation ended by the person (`discard`, which the runner calls at a Cancel) empties them, the making in place standing again fresh with no count and no entries.
+/// Regression: A creation resumed came back without the entries and passphrase typed before its page was left, or a cancelled one kept them.
 /// Owner: app
 #[test]
-fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
+fn a_page_left_keeps_the_key_on_the_card_and_a_discard_empties_it() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
@@ -727,7 +727,13 @@ fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
     assert!(AtLock::holds(&f).typed);
-    StepFlow::left(&mut f);
+    let _ = faraday_app_test::left(&mut f, &c);
+    assert!(
+        f.card.as_ref().is_some_and(|k| k.making.entered_any()),
+        "the entries are kept while the page is left"
+    );
+    assert!(AtLock::holds(&f).typed, "the passphrase is kept");
+    let _ = faraday_app_test::discarded(&mut f);
     assert!(
         f.card
             .as_ref()
@@ -1280,15 +1286,16 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     assert!(f.word(0).is_none(), "another gate's answer shows nothing");
     cleared(&mut f, &c, gate);
     assert!(f.word(0).is_some(), "shown once the check answered");
-    // Left with an ask waiting: the answer opens nothing on the card opened again.
+    // Left with an ask waiting: the card and its words are kept for the flow resumed, and the
+    // answer opens nothing on it.
     let gate = {
         // The words shown, Show is their Hide; pressed again, it asks anew.
         let _ = press(&mut f, &c, Press::Making(faraday_key_making::Press::Show));
         assert!(f.word(0).is_none(), "hidden");
         show_asked(&mut f, &c)
     };
-    StepFlow::left(&mut f);
-    make_words(&mut f, &c, 7);
+    let _ = faraday_app_test::left(&mut f, &c);
+    assert!(f.card.is_some(), "the card is kept across a leave");
     cleared(&mut f, &c, gate);
     assert!(f.word(0).is_none(), "an answer after Left shows nothing");
     // A lock with an ask waiting: nothing is shown after it.

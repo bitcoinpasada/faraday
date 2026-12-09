@@ -193,8 +193,6 @@ impl Feature for CodexShares {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
-            // What was entered is dropped however the flow was left (A13).
-            Notice::Left => state.reset(),
             // The sheets are masked and the code put away; what was entered stays.
             Notice::Hide => state.hide(),
             // The dice tumble and land as time goes on.
@@ -211,6 +209,7 @@ impl Feature for CodexShares {
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             )
+            | Notice::Left
             | Notice::Shared(_)
             | Notice::LockStopped => {}
         }

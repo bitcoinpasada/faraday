@@ -1172,16 +1172,20 @@ impl StepFlow for SignFlow {
 
     /// Every notice (a key loaded or gone, a backup's hold let go, a file gone) keeps the signed
     /// files' holds in step with the keys.
-    fn notice(&mut self, _n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+    /// A page left keeps the message typed and its signature until a lock (A13); a read still
+    /// out is let go.
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+        if matches!(n, Notice::Left) {
+            self.reading = None;
+        }
         self.sync_files(&cx.view);
         FlowFx::<SignFlow>::none()
     }
 
-    /// The page is left: the message typed, its marked copy and its signature go, and the
-    /// answers (the wallet, the index, the format) stay as A13 says; the ticket moves on, so an
-    /// answer of a signing still out is never live, and a step that needs the message goes back
-    /// to the text.
-    fn left(&mut self) {
+    /// The person ended the flow: the message typed, its marked copy and its signature go; the
+    /// ticket moves on, so an answer of a signing still out is never live, and a step that needs
+    /// the message goes back to the text.
+    fn discard(&mut self) {
         self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
         self.shown = SecretText::new();
         self.reading = None;

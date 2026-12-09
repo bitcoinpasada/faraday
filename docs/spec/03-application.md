@@ -192,7 +192,8 @@ know a typed secret is held.
 ```rust
 pub enum Notice<'a> {
     /// None of this feature's pages is shown any more: a press elsewhere,
-    /// Back, Home, a sheet's Cancel. Drop what only a screen needed.
+    /// Back, Home, a sheet's Cancel. Take what was shown off the screen; keep what was typed or
+    /// made until a lock (A13).
     Left,
     /// Take secrets off the screen now (`AtLock::hide` is called after).
     Hide,
@@ -206,15 +207,22 @@ pub enum Notice<'a> {
 pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 ```
 
-- **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
-  sends `Notice::Left` to the area whose page was left, which tells each of its features
-  (the device composite's `Msg::page_left` is the one rule for every area's page; only the
-  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing; the keys
-  area is told which page, and tells Add a key only when its own page, Entry, was left, since
-  Entry opened from another keys page was begun for it), and the feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
-  its answers (it is resumed later) but empties its passphrase fields and hides. Held by
-  `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
-  that leaves) and by an update test of each feature with a typed secret.
+- **Rule A13.** A screen left takes its secrets off the screen and keeps them in the session until
+  a lock (F347), however it was left: the root's navigation sends `Notice::Left` to the area whose
+  page was left, which tells each of its features (the device composite's `Msg::page_left` is the
+  one rule for every area's page; only the menu pages that hold nothing, Home, the Tools catalog
+  and the Check menu, send nothing; the keys area is told which page, and tells Add a key only when
+  its own page, Entry, was left, since Entry opened from another keys page was begun for it). The
+  area then sends `Notice::Hide`, the one place what the page showed comes off the screen (a
+  flow's runner also hides at `Left`); at `Left` a feature only drops what is no secret and waits
+  on the page: an ask out (a reveal's, so a late answer opens nothing), a read, a search with no
+  end. A flow left keeps
+  everything it was given, its passphrase fields included, and Resume finds it as it was. A secret
+  goes before a lock only when the person discards it: Cancel or Discard on a flow, Back from its
+  first step, Clear, Make again, Remove a key. Held by the runner (at `Notice::Left` it only hides;
+  it calls `StepFlow::discard`, which has no default, at a cancel and a Back that leaves), by the
+  device-product journeys that leave a page and come back (`new_vault.rs`, `add_key_entry.rs`:
+  nothing drawn while away, kept on return) and by the leak flows (nothing live after a lock).
 
 ## 3. Messages and handles
 
@@ -1977,7 +1985,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    fn left(&mut self);                             // required: empty every typed secret (A13)
+    fn discard(&mut self);                          // required: the person ended it; empty every typed secret (A13)
     /// What the flow owes others at any ending, a cancel with no page behind it included: only
     /// changes of the `Forget` kind (A29).
     fn owes(&mut self) -> Owed<Self> { Owed::none() }
@@ -2259,7 +2267,7 @@ hold a secret (P14).
 |---|---|---|
 | A9, A10 | one gate, `refuses`, for update and drawing | `route`; `lint-layers`' module rule; update tests |
 | A11, A12 | every state field says what a lock does; nothing held after `at_lock` | the `AtLock` derive; the runtime's debug assertion; update tests |
-| A13 | a screen left drops what it held | `StepFlow::left` with no default; update tests |
+| A13 | a screen left hides its secrets and keeps them until a lock; the person's discard empties them | the runner; the areas' hide after `Left`; `StepFlow::discard` with no default; the device-product leave journeys and the leak flows |
 | A14 | only the derive makes a type `Public` | the derive; the compiler; `lint-secrets` |
 | A15 | an event settles before the next; no feature names the runtime's orders | the runtime; a runtime test; `lint-layers` (section 05, R6) |
 | A16 | replies hold a `Public` context and `fn`s | private fields; `clippy.toml` on `into_parts` |

@@ -57,14 +57,18 @@ fn on_unlock(run: &mut Run) {
     run.touch(&Press::App(faraday_online::Press::Open(
         faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
     )));
-    run.touch_where(&|p| {
+    // A vault picked before and left is kept on its Unlock (A13); otherwise the list's row opens it.
+    let open = |p: &Press| {
         matches!(
             p,
             Press::Vaults(faraday_vaults::Press::List(
                 faraday_vault_list::Press::Open(_)
             ))
         )
-    });
+    };
+    if run.runtime.hits().iter().any(|h| open(&h.press)) {
+        run.touch_where(&open);
+    }
     settle(run);
 }
 

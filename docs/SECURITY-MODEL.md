@@ -496,8 +496,8 @@ file goes wrong are absent by construction, not patched after the fact.
   its memory after use, which the device's use (in a secure place,
   powered off afterwards) and cold boot's place above put outside this
   model. What Faraday does is bounded: its own secret types wipe what
-  they hold, a secret leaves the application's state when the screen
-  that needed it is done, the application restarts at every lock and the
+  they hold, a secret leaves the application's state at a lock (a screen
+  left only takes it off the screen, F347), the application restarts at every lock and the
   kernel zeroes freed memory, signing goes through a constant-time
   library, and a comparison that decides access is constant-time. Beyond
   that, a copy of a secret left in freed memory, on the stack or in a

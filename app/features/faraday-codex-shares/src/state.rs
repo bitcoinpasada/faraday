@@ -31,6 +31,12 @@ impl State {
         self.round = round;
     }
 
+    /// The worksheet is ended: the person went Back from its first card, or it handed its flow
+    /// over to Add a key's codex32 form. What it held goes (a page left keeps it, A13).
+    pub fn discard(&mut self) {
+        self.reset();
+    }
+
     /// Which begin of the worksheet this is.
     #[must_use]
     pub fn round(&self) -> u32 {

@@ -132,6 +132,7 @@ The model is never `Clone` (rule L1), so the drop at step 7 is the only copy the
   state's `at_lock` against its `holds`. Its own tests hold the order of the steps (R19), that a
   typed secret then `at_lock` stays not clean (R14), and that the buffer is cleared (R20).
 - **The update tests** of each feature that holds a secret hold that nothing is held after
-  `at_lock` (A12) and that a screen left drops what it held (A13).
+  `at_lock` (A12) and that a screen left takes its secrets off the screen and keeps them until a
+  lock (A13).
 - **The leak flows** (`docs/SECRET-LEAKS.md` §4) hold that no copy outside the marked fields stays
   live after a lock: a model a memo kept, a part's buffer.

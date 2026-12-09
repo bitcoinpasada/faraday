@@ -1495,7 +1495,7 @@ answer is "Checksum holds" in the positive colour or "Checksum fails" in
 the negative one, with the final row of its checksum worksheet
 (`SECRETSHARE32`, or what it reads instead) and **Show the worksheet**
 (§7.1, verification form). Nothing is loaded, kept or filed; the string
-is dropped on leaving. Checking needs no key and no vault, and it is
+is dropped at a lock. Checking needs no key and no vault, and it is
 offered where loading a key is not (a stick attached), since it loads
 none.
 

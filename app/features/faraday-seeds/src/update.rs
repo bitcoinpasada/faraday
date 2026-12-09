@@ -96,12 +96,6 @@ impl Feature for Seeds {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // The page is gone: the sheet's words, the passphrase pair and the key swept go.
-            Notice::Left => {
-                state.read_mut().sheet = None;
-                state.read_mut().carried = None;
-                state.sweep_mut().tidy();
-            }
             Notice::Hide => faraday_kernel::AtLock::hide(state),
             // A stick arriving: the passphrase pair takes no typing, and what was typed into it
             // and the key it made are dropped.
@@ -122,6 +116,7 @@ impl Feature for Seeds {
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             )
+            | Notice::Left
             | Notice::Shared(_)
             | Notice::LockStopped => {}
         }

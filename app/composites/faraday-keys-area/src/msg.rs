@@ -34,8 +34,11 @@ pub enum Msg {
     /// and Add a key opens on its codex32 form for the slot, its key going back as
     /// `Out::SlotTyped`.
     Codex32ByHand,
-    /// New key's page was left (Back, Escape or another page): the worksheet is dropped.
+    /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
+    /// Back from the worksheet's first card left New key's page: the person's discard, so what
+    /// the worksheet held goes.
+    SheetDiscard,
     /// This page of the area was left for another: as `Left`, but Add a key, whose page is Entry
     /// alone, is told only when Entry is the page left. Entry opened from another page of the
     /// area was begun for it (a slot's form, the worksheet's shares made by hand) before this
@@ -97,6 +100,12 @@ impl Msg {
     #[must_use]
     pub fn sheet_back() -> Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
+    }
+
+    /// Back from the worksheet's first card: what it held goes.
+    #[must_use]
+    pub fn sheet_discard() -> Msg {
+        Msg::SheetDiscard
     }
 
     /// The codex32 sample the worksheet asked for (`SampleAsk::Codex32`), answered.

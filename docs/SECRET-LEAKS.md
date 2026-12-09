@@ -7,8 +7,7 @@ Faraday keeps its secrets in types that wipe on drop (`Secret`, `SecretText`, `Z
 `faraday-keys`' holders, `docs/KEYS.md`), and the lints keep heap text out of the files that hold
 them (§6). Neither says whether a copy was kept anyway: a model a memo kept, a part's buffer, a
 string made for the screen. The tests here find such a copy by looking for the secret itself, in
-memory still live after a screen is left or after a lock, and on the screen after a frame that
-should have forgotten it.
+memory still live after a lock, and on the screen after a frame that should have forgotten it.
 
 What wiping does and does not reach is in `docs/KEYS.md` ("What wiping does not reach") and
 `docs/SECURITY-MODEL.md` ("What locking wipes, and how"). Everything here is test-only: no shipped
@@ -20,9 +19,9 @@ amended by F336, and `docs/spec/07-tests.md` §5.3 and §6 hold the detail.
 A test secret is planted through the app's input and the flow is run. The test fails, and names
 the form, when:
 
-1. **A block still live after a screen is left, or after a lock, holds a form of the secret** (§3).
-   After the screen that needed it is done, and after a lock, no secret is kept (`docs/KEYS.md`;
-   F281 point 2), so what is found was kept by mistake. This is one of the Security scope's four
+1. **A block still live after a lock holds a form of the secret** (§3). After a lock no secret is
+   kept (`docs/KEYS.md`; F281 point 2 as F347 amends it), so what is found was kept by mistake. A
+   screen left keeps its secrets until the lock, so a block live after leaving is no finding. This is one of the Security scope's four
    ordinary bugs (`CLAUDE.md`, "Security scope").
 2. **A frame drawn after a lock, a hide or leaving a page or sheet shows one** in its text, or a
    frame kept for it holds one (§5).
@@ -81,7 +80,7 @@ are long and unusual, so no form matches by chance; a PIN is looked for only in 
 
 | What | Where |
 |---|---|
-| A flow's secret is not live after its screen is left, nor after a lock | the leak crate, `tools/faraday-leaks/tests/leaks/flows.rs` |
+| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/flows.rs` |
 | Every reveal has a flow that ends clean | the leak crate's `tests/leaks/reveals.rs` |
 | A Faraday secret type wipes on drop | the type's domain crate: `tests/leak.rs`, the allocator as a dev-dependency |
 | The stick adapter's frame copies wipe at exit (rule P13) | the stick adapter's `tests/leak.rs` |
@@ -107,9 +106,11 @@ stops calling its reveal does not.
 composite's features has no wildcard arm, so a new feature does not compile there until it has a
 flow or a line saying it holds no secret (rule TS18). This carries `main`'s match over its areas.
 
-The update tests of A12 (nothing held after `at_lock`) and A13 (a screen left drops what it held)
-stay beside the flows: they hold the state's marks, and a flow holds that no copy outside the marked
-fields stays live.
+The update tests of A12 (nothing held after `at_lock`) stay beside the flows: they hold the state's
+marks, and a flow holds that no copy outside the marked fields stays live. A13 (a screen left hides
+what it holds and keeps it until a lock) is held once by the device-product journeys that leave a
+page and come back and by the flows here (`add_a_key_typed_and_left_is_gone_after_a_lock`,
+`convert_paper_words`), not by a test in each feature.
 
 ## 5. The screens check
 

@@ -433,11 +433,10 @@ fn the_words_show_only_after_the_device_check_clears_the_press() {
     let _ = StepFlow::forward(&mut kg, &view().ctx());
     assert_eq!(kg.at, Step::Key);
     assert!(masked(&kg));
-    // Asked, then the page left and walked to Key again: the late answer opens nothing.
+    // Asked, then the page left and resumed on Key: the late answer opens nothing.
     let gate = show_asked(&mut kg);
-    StepFlow::left(&mut kg);
-    AtLock::hide(&mut kg);
-    enter(&mut kg);
+    let _ = faraday_app_test::left(&mut kg, &TestView::device().ctx());
+    assert_eq!(kg.at, Step::Key);
     answer(&mut kg, gate);
     assert!(masked(&kg));
     // Asked, then a lock: the answer opens nothing, and the flow holds nothing.
@@ -469,11 +468,11 @@ fn a_lock_leaves_nothing_the_flow_held() {
     assert!(matches!(StepFlow::cancel(&kg), CancelOffer::Now));
 }
 
-/// Invariant: Cancelling wipes the entries and ends with Cancelled; leaving the screen drops the flow unless the session's answer to the key is awaited, and what is left of a flow is not offered as in progress.
-/// Regression: Leaving New key keeps the rolls in a state nothing shows.
+/// Invariant: Cancelling wipes the entries and ends with Cancelled; leaving the screen keeps the flow, its entries and its place in progress until a lock; the flow ended by the person drops it unless the session's answer to the key is awaited.
+/// Regression: Leaving New key lost the rolls, so a flow resumed began again, or an ended flow kept them.
 /// Owner: app
 #[test]
-fn cancel_and_leaving_drop_what_was_entered() {
+fn cancel_drops_and_leaving_keeps_what_was_entered() {
     let v = view();
     let mut kg = entered(false);
     assert!(StepFlow::begun(&kg));
@@ -481,10 +480,12 @@ fn cancel_and_leaving_drop_what_was_entered() {
     assert!(!kg.making().made());
     let mut left = entered(false);
     let _ = faraday_app_test::left(&mut left, &v.ctx());
+    assert!(left.making().made() && StepFlow::begun(&left), "kept while the page is left");
+    let _ = faraday_app_test::discarded(&mut left);
     assert!(!left.making().made() && !StepFlow::begun(&left));
     let mut waiting = entered(false);
     let _ = StepFlow::own(&mut waiting, Own::from(Press::Lock), &v.ctx());
-    let _ = faraday_app_test::left(&mut waiting, &v.ctx());
+    let _ = faraday_app_test::discarded(&mut waiting);
     assert!(waiting.making().made() && waiting.adding());
 }
 

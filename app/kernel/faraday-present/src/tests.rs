@@ -73,7 +73,7 @@ const CANCEL_NOT_OFFERED: u16 = 8;
 const FORWARD_BLOCKED: u16 = 16;
 const GO_DENIED: u16 = 32;
 const C_CLOSED: u16 = 64;
-const RESTARTS_ON_LEFT: u16 = 128;
+const STEPS_BACK_ON_LEFT: u16 = 128;
 const MONO_ANSWER: u16 = 256;
 const KEYS_UNDER_B: u16 = 512;
 const ONE_ROW_FOR_A_AND_B: u16 = 1024;
@@ -107,7 +107,7 @@ struct Two {
     at: usize,
     setup: u16,
     hides: u32,
-    lefts: u32,
+    discards: u32,
     owed: u32,
     notices: u32,
     went: u32,
@@ -180,7 +180,7 @@ impl StepFlow for Two {
             at: 0,
             setup,
             hides: 0,
-            lefts: 0,
+            discards: 0,
             owed: 0,
             notices: 0,
             went: 0,
@@ -235,15 +235,15 @@ impl StepFlow for Two {
         }
         Effects::none()
     }
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Two> {
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Two> {
         self.notices += 1;
-        Effects::none()
-    }
-    fn left(&mut self) {
-        self.lefts += 1;
-        if self.on(RESTARTS_ON_LEFT) {
+        if matches!(n, Notice::Left) && self.on(STEPS_BACK_ON_LEFT) {
             self.at = 0;
         }
+        Effects::none()
+    }
+    fn discard(&mut self) {
+        self.discards += 1;
     }
     fn owes(&mut self) -> faraday_kernel::Owed<Two> {
         self.owed += 1;
@@ -482,8 +482,8 @@ fn cancel_asks_where_the_flow_asks() {
     assert_eq!(sent(&mut none, FlowMsg::Cancel).0, 1);
 }
 
-/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen; the page left also calls the flow's `left`, once, and no other notice does.
-/// Regression: The blanket impl answered notices with nothing, or hid only at a step change, or the runner never called `left`, so a flow's typed entries and passphrase outlived its page.
+/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen; no notice empties the flow, a page left included, so what was typed is kept until a lock.
+/// Regression: The blanket impl answered notices with nothing, or hid only at a step change, or the runner emptied a flow whose page was left, so a flow resumed came back without its typed entries and passphrase.
 /// Owner: app
 #[test]
 fn notices_reach_the_flow_and_left_hides() {
@@ -495,32 +495,32 @@ fn notices_reach_the_flow_and_left_hides() {
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Hide, &cx);
     assert_eq!((flow.inner().notices, flow.inner().hides), (3, 2));
-    assert_eq!(flow.inner().lefts, 1);
+    assert_eq!(flow.inner().discards, 0);
 }
 
-/// Invariant: A flow's page ending by a cancel, a confirmed cancel or a Back that leaves, with no page behind it to send `Notice::Left`, asks what the flow owes, sends it on and empties its secrets, once each, as does the page left; a step's Back does neither.
-/// Regression: Only `Notice::Left` reached `left`, or the runner dropped what the flow owed, so a cancelled flow's aezeed or set stayed held in the session until the next read, a forget or a lock.
+/// Invariant: A flow the person ends by a cancel, a confirmed cancel or a Back that leaves asks what the flow owes, sends it on and empties its secrets, once each; a step's Back and a page left do neither, so the flow is resumed as it was.
+/// Regression: The runner dropped what the flow owed, so a cancelled flow's aezeed or set stayed held in the session until a lock, or a page left made the session forget the set a flow resumed still needed.
 /// Owner: app
 #[test]
 fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
     let mut cancel = started(0);
     assert_eq!(paid(&mut cancel, FlowMsg::Cancel), (1, 1));
-    assert_eq!(cancel.inner().lefts, 1);
+    assert_eq!(cancel.inner().discards, 1);
 
     let mut sure = started(CANCEL_ASKS);
     assert_eq!(paid(&mut sure, FlowMsg::Cancel), (0, 0));
-    assert_eq!(sure.inner().lefts, 0);
+    assert_eq!(sure.inner().discards, 0);
     assert_eq!(paid(&mut sure, FlowMsg::CancelSure), (1, 1));
-    assert_eq!(sure.inner().lefts, 1);
+    assert_eq!(sure.inner().discards, 1);
 
     let mut back = started(0);
     paid(&mut back, FlowMsg::Forward);
     assert_eq!(paid(&mut back, FlowMsg::Back), (0, 0));
-    assert_eq!(back.inner().lefts, 0);
+    assert_eq!(back.inner().discards, 0);
     assert_eq!(paid(&mut back, FlowMsg::Back), (1, 1));
-    assert_eq!(back.inner().lefts, 1);
+    assert_eq!(back.inner().discards, 1);
 
-    // The page left: what is owed is sent on beside what the notice itself asked.
+    // The page left: nothing is owed and nothing emptied.
     let mut gone = started(0);
     let tv = TestView::device();
     let sent_on = seen(<Two as Feature>::notice(
@@ -528,7 +528,7 @@ fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
         &Notice::Left,
         &tv.ctx(),
     ));
-    assert_eq!((sent_on.changes.len(), gone.inner().lefts), (1, 1));
+    assert_eq!((sent_on.changes.len(), gone.inner().discards), (0, 0));
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.
@@ -814,14 +814,14 @@ fn the_pane_is_new_at_a_back_an_ending_and_a_begin_alone() {
     assert_ne!(flow.pane(), begun, "a Back that leaves has a new pane");
 }
 
-/// Invariant: A flow that starts over when its page is left opens on a new pane, so its next opening shows Your choices from the top.
-/// Regression: Make a new key, finished or left by Home, reset to its first step but kept the pane's old scroll, so it opened again with Your choices scrolled past its few rows.
+/// Invariant: A flow whose own notice of its page left moves it to another step opens on a new pane, so its next opening shows Your choices from the top.
+/// Regression: A flow put back to its first step when its page was left kept the pane's old scroll, so it opened again with Your choices scrolled past its few rows.
 /// Owner: app
 #[test]
-fn a_flow_that_starts_over_when_left_has_a_new_pane() {
+fn a_flow_that_steps_back_when_left_has_a_new_pane() {
     let tv = TestView::device();
     let cx = tv.ctx();
-    let mut flow = started(RESTARTS_ON_LEFT);
+    let mut flow = started(STEPS_BACK_ON_LEFT);
     let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
     let before = flow.pane();
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);

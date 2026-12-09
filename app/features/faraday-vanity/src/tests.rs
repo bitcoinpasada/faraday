@@ -344,8 +344,8 @@ fn cleared(state: &mut State, cx: &Ctx<'_>, gate: Gate) {
     own(state, cx, Own::Reveal(Cleared::cleared(gate)));
 }
 
-/// Invariant: A find on the Passphrase dial draws its suffix masked (eight bullets, never the suffix nor its length) until the device check answers the drawn Show's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide keeps the ask; Show while shown hides it asking nothing; Stop hides it; an ask answered after Another or after Left shows nothing; a lock or leaving the flow leaves nothing held.
-/// Regression: The suffix of a find showed at once or for a stray answer, its mask gave away its length, or it survived a lock or the flow's end for the next person.
+/// Invariant: A find on the Passphrase dial draws its suffix masked (eight bullets, never the suffix nor its length) until the device check answers the drawn Show's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide keeps the ask; Show while shown hides it asking nothing; Stop hides it; an ask answered after Another or after Left shows nothing; a page left keeps the find, masked, and a lock leaves nothing held.
+/// Regression: The suffix of a find showed at once or for a stray answer, its mask gave away its length, or it survived a lock for the next person, or a page left lost the find.
 /// Owner: app
 #[test]
 fn the_passphrase_suffix_shows_after_the_check_and_a_lock_wipes_it() {
@@ -393,17 +393,20 @@ fn the_passphrase_suffix_shows_after_the_check_and_a_lock_wipes_it() {
     state.at_lock();
     assert!(!state.holds().any());
     assert!(!state.inner().suffix_held());
-    // Asked, then Left and a new find on return: the late answer opens nothing.
+    // Asked, then Left: the find is kept for the page shown again, masked, and the late answer
+    // opens nothing; a lock then leaves nothing held.
     let mut left = found_on_passphrase(&view);
     let late = show_asked(&mut left, &cx);
     let _ = Vanity::notice(&mut left, &Notice::Left, &cx);
-    assert!(!left.inner().suffix_held());
-    assert!(!left.holds().typed);
-    let fp = cx.view.session.keys().info(0).map(|i| i.fingerprint);
-    refind(&mut left, &cx, fp);
+    left.hide();
     assert!(left.inner().suffix_held());
+    assert!(left.holds().typed);
     cleared(&mut left, &cx, late);
     assert!(!left.inner().suffix_shown());
+    assert_eq!(drawn_suffix(&left, &cx).0, mask);
+    left.at_lock();
+    assert!(!left.inner().suffix_held());
+    assert!(!left.holds().typed);
 }
 
 /// Invariant: Use on the Account dial asks the session to add the wallet at the account found, its answer ends the flow, and the answer to an earlier ask is dropped.
@@ -467,7 +470,7 @@ fn use_on_the_passphrase_dial_adds_the_key_with_the_suffix_and_holds_it() {
     assert_eq!(add.key, handle(&view));
     assert_eq!(add.suffix.as_str(), "ZZ");
     assert!(add.label.as_str().ends_with("vanity passphrase"));
-    // Done while the session works, and the flow ends: the key is held all the same.
+    // Done while the session works, and the page left: the key is held all the same.
     let _ = seen(Vanity::update(&mut state, FlowMsg::Forward, &cx));
     let _ = Vanity::notice(&mut state, &Notice::Left, &cx);
     let fx = answer(
@@ -476,9 +479,13 @@ fn use_on_the_passphrase_dial_adds_the_key_with_the_suffix_and_holds_it() {
         reply,
         Done::Session(session::Done::AddFound(Ok(handle(&view)))),
     );
-    assert_eq!(fx.changes.len(), 1);
-    let (held, _) = changed(fx.changes.into_iter().next().expect("the hold"));
-    assert!(matches!(held, AnyChange::Session(Change::Hold(_))));
+    let held = fx
+        .changes
+        .into_iter()
+        .map(|c| changed(c).0)
+        .filter(|c| matches!(c, AnyChange::Session(Change::Hold(_))))
+        .count();
+    assert_eq!(held, 1, "the key added is held");
 }
 
 /// Invariant: A refusal of the add keeps the find, so Use can be tried again, and says why; a key with no words is refused with nothing said, as `main` refused it.

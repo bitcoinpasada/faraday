@@ -531,7 +531,11 @@ impl StepFlow for SignerFlow {
     /// A key or a wallet came or went, or the network changed, while a result is kept: it is
     /// made again, since the nonce lines and which outputs are the person's depend on them. A
     /// file came into Files or left it: the lists and the marks follow.
+    /// A page left keeps the flow as it is, kept for the tile; a scan asked for is not waited on.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
+        if matches!(n, Notice::Left) {
+            self.scanning = None;
+        }
         let Notice::Shared(Changed::Session(c)) = n else {
             return Fx::none();
         };
@@ -556,9 +560,8 @@ impl StepFlow for SignerFlow {
         }
     }
 
-    /// The page is left: the flow stays as it is, kept for the tile; a scan asked for is not
-    /// waited on.
-    fn left(&mut self) {
+    /// The person ended the flow: a scan asked for is not waited on.
+    fn discard(&mut self) {
         self.scanning = None;
     }
 

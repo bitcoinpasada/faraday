@@ -451,7 +451,7 @@ fn escape_clears_and_leaves() {
     }
 }
 
-/// Invariant: A lock leaves nothing typed or worked out, and leaving the pages drops both.
+/// Invariant: A lock leaves nothing typed or worked out, and leaving the pages keeps both until the lock.
 /// Regression: A lock left a typed line or the digests of a mistyped secret in the app's state.
 /// Owner: app
 #[test]
@@ -475,6 +475,11 @@ fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
     }
     assert!(f.inner().outcome().is_some());
     let _ = <Calculators as Feature>::notice(&mut f, &Notice::Left, &cx);
+    assert!(
+        !f.inner().text().is_empty() && f.inner().outcome().is_some(),
+        "a page left keeps what was typed until a lock"
+    );
+    faraday_kernel::AtLock::at_lock(&mut f);
     assert!(f.inner().text().is_empty() && f.inner().outcome().is_none());
 }
 

@@ -861,8 +861,7 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
-    StepFlow::left(&mut c);
-    AtLock::hide(&mut c);
+    let _ = faraday_app_test::left(&mut c, &v.ctx());
     let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
     let _ = press(&mut c, &v, Press::To(row(Target::Words)));
     assert!(c.holds_value() && c.at == Step::Result);
@@ -910,11 +909,11 @@ fn the_seedqr_is_drawn_by_the_reveal_only_while_it_shows() {
     assert!(codes(&c, &v).is_empty() && !c.holds_value());
 }
 
-/// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.
-/// Regression: A converted seed stays held or shown after the person leaves Convert, and opens again unasked.
+/// Invariant: Leaving the page (`Notice::Left`) closes the open eye and keeps the converted form and the copy typed to check until a lock; the flow ended by the person drops them all and the card stands on From again.
+/// Regression: A converted seed stays shown after the person leaves Convert and opens again unasked, it was gone when the person came back, or a cancel kept it.
 /// Owner: app
 #[test]
-fn leaving_the_page_drops_every_converted_form() {
+fn leaving_the_page_hides_and_a_discard_drops_every_converted_form() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::Words);
     opened(&mut c, &v);
@@ -923,6 +922,9 @@ fn leaving_the_page_drops_every_converted_form() {
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
     assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
     let _ = faraday_app_test::left(&mut c, &v.ctx());
+    assert!(c.shown().is_none(), "the eye is closed");
+    assert!(c.holds_value() && c.check.is_some(), "kept while the page is left");
+    let _ = faraday_app_test::discarded(&mut c);
     assert!(!c.holds_value());
     assert!(c.check.is_none() && c.at == Step::From);
     assert!(c.shown().is_none());
@@ -1079,15 +1081,17 @@ mod aezeed {
         assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
         assert!(forgets(&mut fx));
 
+        // A page left keeps the aezeed for the flow resumed; the flow ended forgets it.
         let mut c = holding(&v, fp);
-        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
-        assert!(forgets(&mut left));
+        assert!(seen(faraday_app_test::left(&mut c, &v.ctx())).changes.is_empty());
+        let mut ended = seen(faraday_app_test::discarded(&mut c));
+        assert!(forgets(&mut ended));
 
         // A read asked and not yet answered is forgotten too; a flow with neither asks nothing.
         let mut c = Convert::new(None);
         let _ask = typed(&mut c, &v);
-        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
-        assert!(forgets(&mut left));
+        let mut ended = seen(faraday_app_test::discarded(&mut c));
+        assert!(forgets(&mut ended));
         let mut plain = made(&v, 0, Target::SeedHex);
         assert!(press(&mut plain, &v, Press::Another).changes.is_empty());
     }
@@ -1354,13 +1358,13 @@ mod aezeed {
         holding(v, fp)
     }
 
-    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed when the page is left.
-    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after its screen is gone.
+    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed at the flow's ending.
+    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after the flow is ended.
     /// Owner: app
     #[test]
-    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
+    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_ending() {
         let v = holding_view();
-        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::discarded(c));
 
         // Cancelled after the read: the aezeed is held and the flow was reset.
         let mut c = on_aezeed(&v);
@@ -1687,13 +1691,13 @@ mod slip39_set {
         assert_eq!(c.part_of(), Some((0, 3)));
     }
 
-    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow's page is left and a cancel while a share is out; a flow that holds none asks nothing.
+    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow ends and a cancel while a share is out; a flow that holds none asks nothing.
     /// Regression: The typed shares outlive the flow in the session's key store, or every press asks the session something it need not.
     /// Owner: app
     #[test]
     fn the_flow_forgets_the_set_where_main_did_and_a_cancel_owes_it() {
         let v = base().with_key(seed(TWELVE)).with_slip39_set(&[A, B]);
-        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::discarded(c));
 
         let mut c = on_set(&v);
         assert!(forgets(&mut press(&mut c, &v, Press::SetAgain)));

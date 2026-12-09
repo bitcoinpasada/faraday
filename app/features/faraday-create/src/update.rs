@@ -722,11 +722,10 @@ impl StepFlow for MakeWallet {
         self.settle(&cx.view);
         fx
     }
-    /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
-    /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
-    /// away, unless the session's answer to a key is still awaited. A making in place stands
-    /// again fresh, as the page is drawn on return with no message first.
-    fn left(&mut self) {
+    /// The person ended the creation: the key-on-card's entries and passphrase pair empty and
+    /// the words put away, unless the session's answer to a key is still awaited. A making in
+    /// place stands again fresh.
+    fn discard(&mut self) {
         if let Some(card) = self.card.as_mut()
             && !card.adding
         {
@@ -734,7 +733,6 @@ impl StepFlow for MakeWallet {
             let again = card.in_place.then_some(card.slot);
             self.card = again.map(OnCard::placed);
         }
-        // The words' ask is dropped, so an answer after the page was left opens nothing.
         self.reveal.forget();
         self.close_xpub();
     }
@@ -879,8 +877,10 @@ impl MakeWallet {
                     self.taken_back();
                 }
             }
-            Notice::Left
-            | Notice::Facts(_)
+            // A page left keeps the creation as it was until a lock (A13); the words' ask is
+            // dropped, so an answer after the page was left opens nothing.
+            Notice::Left => self.reveal.forget(),
+            Notice::Facts(_)
             | Notice::Hide
             | Notice::Shared(_)
             | Notice::LockStopped => {}

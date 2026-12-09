@@ -39,7 +39,7 @@ One row per key. **Make the wallet** waits for every row.
 
 **Use a vault I already have on a stick** brings in its vault's keys.
 
-On a single key backed up as words, and on a multisig's empty row (**New words**), the row makes its key in place: pick **12 words** or **24 words**, roll dice (**Typed** or **Buttons**, **Undo**, **Clear**) to the count, then **Make the words**. **Show words** reveals them, **Make again** drops them, **Add a passphrase** adds one; **Lock in** waits for the eye. **Make the wallet** or **Lock in** takes the key. **Other ways** opens the key's cards. Leaving drops the rolls and words.
+On a single key backed up as words, and on a multisig's empty row (**New words**), the row makes its key in place: pick **12 words** or **24 words**, roll dice (**Typed** or **Buttons**, **Undo**, **Clear**) to the count, then **Make the words**. **Show words** reveals them, **Make again** drops them, **Add a passphrase** adds one; **Lock in** waits for the eye. **Make the wallet** or **Lock in** takes the key. **Other ways** opens the key's cards. Cancel drops the rolls and words; leaving the page keeps them until a lock.
 
 **Scan its xpub** fills a multisig row with a signer's key. **Type or paste an xpub** takes one as text; a bare xpub is refused. **Someone else adds it later** leaves the row waiting. **Clear** empties it; **Show xpub QR** shows it.
 

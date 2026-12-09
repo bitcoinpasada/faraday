@@ -3769,7 +3769,7 @@ fn a_move_past_the_cascade_bound_still_gives_its_mode_before_the_lock() {
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
 }
 
-/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and no other part.
+/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and then `Notice::Hide`, and no other part.
 /// Regression: The runtime's step from the product's note that the vault pages were left to the vault owner's notice was held by no test, so a shown secret could stay in the vault owner's state while Home was up.
 /// Owner: runtime
 #[test]
@@ -3778,8 +3778,14 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     take_log();
     send(&mut runtime, Addr::App(Msg::LeaveVaults));
     let log = take_log();
-    assert!(log.contains(&"vaults:notice Left".to_string()));
+    let at = |what: &str| log.iter().position(|line| line == what);
+    assert!(at("vaults:notice Left").is_some());
+    assert!(
+        at("vaults:notice Hide") > at("vaults:notice Left"),
+        "the vault part hides after it is told it was left: {log:?}"
+    );
     assert!(!log.contains(&"settings:notice Left".to_string()));
+    assert!(!log.contains(&"settings:notice Hide".to_string()));
 }
 
 /// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.

@@ -410,8 +410,8 @@ is done or after a lock, and a Faraday secret type that does not wipe (its point
 freed memory in general (F336).**
 - No flow scans freed blocks, and no freed copy is listed: `tools/leak-entries.toml` is not
   carried, and no leak test has an entry or any other way through.
-- After a screen that held a typed, scanned or shown secret is left, no live block holds that
-  secret's forms (F281 point 2).
+- After a screen that held a typed, scanned or shown secret is left, no frame drawn shows that
+  secret; it may stay live until the lock, which a screen left does not end (F347).
 - After a lock no live block of the process holds a form of a planted secret.
 - Each of Faraday's own secret types wipes what it holds when it drops: its domain crate's test of
   that type finds no form in the blocks freed by that one drop. This reads freed memory, but only
@@ -487,8 +487,9 @@ idle or ended.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a
   lock"); the flows of one feature differ by the way in.
 
-The update tests of A12 (nothing held after `at_lock`) and A13 (a screen left drops what it held)
-are kept beside the flows. They hold the state's marks; a flow holds that no copy outside the
+The update tests of A12 (nothing held after `at_lock`) are kept beside the flows; A13 (a screen
+left hides what it held and keeps it until a lock) is held once, by the device-product journeys
+that leave a page and come back and by the leak flows, not by a test in each feature. They hold the state's marks; a flow holds that no copy outside the
 marked fields stays live (a model a memo kept, a part's buffer). Two invariants, two tests.
 
 ## 7. Cross-checks, fuzz targets and costs
@@ -559,7 +560,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 |---|---|---|---|
 | A9, A10 | a refused press gives one `Fx::Refused` and no other effect | `app` | refusal of each feature (with A32's, below) |
 | A12 | after `at_lock`, `holds()` is all false | `app` | feature that holds a secret |
-| A13 | `Notice::Left` drops every typed secret and shown value | `app` | feature with a typed secret |
+| A13 | after a page is left no secret is drawn and what was typed is there on return; after a lock none is | `app` | the device-product leave journeys and the leak flows |
 | A22 | a change given to an owner is answered once, also when refused | `app` | refusal of each owner's change (`faraday_keys::Refusal` and the owner's own variants, one test each) |
 | A25 | a stale answer changes nothing and its payload is dropped | `app` | feature that starts a job or waits on an ask |
 | A26 | while waiting, only Back, Cancel and the eye are taken | `app` | feature that waits |

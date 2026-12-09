@@ -220,6 +220,12 @@ pub type State = Flow<BackUp>;
 
 impl BackUp {
     /// The codex32 strings made or typed back are wiped (the page is left, A13).
+    /// A page left: the codex32 strings on show are put away and their ask dropped, so a late
+    /// answer opens nothing; what was typed and made is kept until a lock (A13).
+    pub(crate) fn left_page(&mut self) {
+        self.codex.put_away();
+    }
+
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();

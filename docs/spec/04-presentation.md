@@ -1335,7 +1335,7 @@ is built and finds none on a screen the walk does not reach.
 | Your choices: its rows (a step not reached reads "Not chosen yet"; a lead row never stands alone), a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | yes |
 | A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | yes (Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode on it; Restore, Spend from a backup, codex-shares and Explore not yet, §5's Open) |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
-| What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
+| What ending a flow drops | the runner, at a cancel and a Back that leaves | `StepFlow::discard`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | no block of the content organism draws a job's line; `disallowed-methods` on `BusyModel::new` (V27) | yes |
 | Every other job's busy line (§12.6.3) | the product frame, along the window's foot | nothing: the job's kind | the same | yes |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `StepFlow::REACH`: `Column`, or `Wide` with each step's `Width` | V9; the template alone places the card | yes |
@@ -1552,8 +1552,9 @@ everywhere, a flow's Cancel dialog included.
   to eight), not the first. A feature declares a loss a sealing Lock keeps (`kept_by_seal`, a
   vault's changes), and the Lock sheet leaves it out: it names a vault's changes only by its own
   seal and block lines (05 §1.1).
-- `StepFlow::left(&mut self)` is required; the runner calls it at `Notice::Left` after `hide()`,
-  and it empties what was typed (03 A13).
+- `StepFlow::discard(&mut self)` is required; the runner calls it at a cancel and a Back that
+  leaves, after `owes`, and it empties what was typed; at `Notice::Left` the runner only hides,
+  and the flow keeps what it holds until a lock (03 A13).
 - A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
   fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
   `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,

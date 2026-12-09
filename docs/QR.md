@@ -126,7 +126,7 @@ one, and the way over to the flow that takes it, which receives what
 was read: **Add this key** (the seed sheet), **Add this share** (its
 form), **Sweep a private key**, **Add to {vault}**, **Unlock {vault}**
 (the code carried through the unlock, the entry's form opened filled
-once the vault is open, wiped once Unlock is left) or **Make a vault**
+once the vault is open, wiped at a lock) or **Make a vault**
 (the code not kept), **Sign it**, **Add to the signatures**, **Decode
 it**, **Load the wallet**, **Restore the wallet**, **Check the
 signature**, **Save as a note**, **Keep in Files**. Tools' **Sign a

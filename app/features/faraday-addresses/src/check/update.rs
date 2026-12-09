@@ -140,14 +140,14 @@ impl StepFlow for Check {
         }
     }
 
-    /// A wallet that came or went ends a look begun in the others; leaving stops the look under
-    /// way, whose answer is dropped.
+    /// A wallet that came or went ends a look begun in the others; a page left keeps the text and
+    /// what was checked until a lock (A13), and stops a look under way, whose answer is dropped.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match n {
             Notice::Shared(Changed::Session(
                 session::Changed::WalletCame(_) | session::Changed::WalletGone(_),
             )) => wallets_changed(self, cx),
-            Notice::Left if self.looking() => Effects::none().stop(LOOK),
+            Notice::Left if self.let_go() => Effects::none().stop(LOOK),
             Notice::Left
             | Notice::Hide
             | Notice::Shared(_)
@@ -156,8 +156,8 @@ impl StepFlow for Check {
         }
     }
 
-    /// The text, what was checked and everything asked for are gone.
-    fn left(&mut self) {
+    /// The person ended the check: the text, what was checked and everything asked for are gone.
+    fn discard(&mut self) {
         let _ = self.empty();
     }
 
