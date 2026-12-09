@@ -1104,7 +1104,9 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - `Block::Reveal` is filled from the kernel's reveal part (§12.6.6): `faraday_present::reveal::block`
   maps the part and the values a feature lends while it is open to `RevealModel`, the open text
   through `Shown::secret` and the shut one as eight bullets; `RevealModel` has no public fields and
-  rule h of K9 refuses one built in a feature crate.
+  rule h of K9 refuses one built in a feature crate, and a `Shown::secret` a feature draws itself.
+  `faraday_present::reveal::qr_block` is the same reveal holding the kit's QR grid (a SeedQR to
+  copy square by square): open, the grid the feature lends and the reveal's Hide; shut, its mask.
 - Built: the molecules `masked` (the masked secret, its `Masked` and `Button` forms), `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
 - **Open:** the content organism does not draw a `Choose` as segmented: `Block::Segmented`
   (`SegmentedRowModel`, `kit/faraday-molecules/src/appearance.rs:37`) is still a block a page

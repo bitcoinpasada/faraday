@@ -160,9 +160,12 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         ScanFor::Message | ScanFor::CheckMessage => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
-        ScanFor::Key | ScanFor::AddKey | ScanFor::Text | ScanFor::Entries | ScanFor::Paperkey => {
-            Secrets::Whole
-        }
+        ScanFor::Key
+        | ScanFor::AddKey
+        | ScanFor::Text
+        | ScanFor::CheckCopy
+        | ScanFor::Entries
+        | ScanFor::Paperkey => Secrets::Whole,
     }
 }
 
@@ -396,6 +399,13 @@ impl State {
                 if core::str::from_utf8(code).is_err()
                     && faraday_codec::kef::recognize(code).is_some()
                 {
+                    (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if ask == ScanFor::CheckCopy
+                    && (core::str::from_utf8(code).is_err()
+                        || faraday_codec::classify::is_compact_seedqr(code))
+                {
+                    // A copy check compares the code as read: a CompactSeedQR's entropy is
+                    // seldom text, and the lossy, trimmed text above would never match it.
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if ask == ScanFor::Message && core::str::from_utf8(code).is_err() {
                     // The message is the code's own bytes, which are no text: the lossy text

@@ -21,6 +21,8 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod backup_copy;
+mod backup_copy_scan;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -2906,6 +2908,11 @@ fn back_up(
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Backup(press),
     )))
+}
+
+/// Back up's Continue, as the flow's container draws it.
+fn back_up_continue() -> Press {
+    back_up(faraday_present::FlowPress::continue_hit())
 }
 
 /// Whether the drawn hit is one of Your choices' rows in Back up.

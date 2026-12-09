@@ -41,7 +41,7 @@ pub enum Own {
     },
     /// The descriptor was shown to the watch-only software.
     Shown,
-    /// Seed `seed`'s copy by hand matched.
+    /// Seed `seed`'s copy by hand matched in every form (its words typed back, its SeedQR scanned).
     Copied {
         /// The seed's place in the plan.
         seed: usize,
@@ -125,7 +125,7 @@ pub enum Own {
     ShowString(usize),
     /// Hide the string shown.
     HideString,
-    /// The device check answered a gate.
+    /// The device check answered a gate: the codex32 item's string.
     Cleared(Gate),
     /// Scan the drawn copy of the open string.
     ScanCopy,
@@ -148,6 +148,42 @@ pub enum Own {
     /// in its passphrase is a secret.
     #[withheld]
     Kef(KefMsg),
+    /// Show (or Hide) the open copy item's seed or passphrase: shown only once the device check
+    /// answers the reveal part's ask (`Revealed`).
+    CopyShow,
+    /// Show (or Hide) the open copy item's SeedQR, as `CopyShow`.
+    CopySeedQr,
+    /// The device check's answer to the copy items' reveal part, as the composite routes it.
+    Revealed(faraday_kernel::reveal::Answer),
+    /// What the camera read off a drawn SeedQR whose code is no text (a Compact SeedQR's
+    /// entropy): the seed's own bytes, so withheld.
+    #[withheld]
+    CodeScanned(Bytes),
+    /// A key typed into the open copy item's check: a word's letter, so withheld.
+    #[withheld]
+    CopyKey(Key),
+    /// A candidate of the check's word grid picked: a word of the seed, so withheld.
+    #[withheld]
+    CopyPick(u8),
+    /// A press on a cell of the check's word grid, which places the caret: withheld.
+    #[withheld]
+    CopyAt(usize),
+    /// A press on the passphrase field of a passphrase's check.
+    CopyPass(PassPress),
+    /// Clear: what is typed into the check is wiped.
+    CopyClear,
+    /// The SeedQR beside the words, Compact (`true`) or Standard.
+    CopyCompact(bool),
+    /// A block (or row) of the SeedQR grid marked.
+    CopyBlock(usize),
+    /// The SeedQR grid marked by rows (`true`) or by blocks.
+    CopyRows(bool),
+    /// **Scan my copy**: the camera reads the drawn SeedQR.
+    CopyScan,
+    /// **Keep the words only**: the seed's SeedQR copies become its words.
+    CopyKeepWords,
+    /// **Which copy was this?** answered: the copy checked is the one at place `p`.
+    CopyWhich(usize),
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -317,6 +353,32 @@ pub enum Press {
     KefNotOnPaper,
     /// **Make another**.
     KefAnother,
+    /// Show the seed (or the passphrase), and Hide.
+    CopyShow,
+    /// Show the SeedQR, and Hide.
+    CopySeedQr,
+    /// A key typed on the check's word grid or into its passphrase field.
+    CopyKey(Typed),
+    /// A candidate of the check's word grid.
+    CopyPick(u8),
+    /// A cell of the check's word grid.
+    CopyAt(usize),
+    /// A press on the check's passphrase field.
+    CopyPass(PassPress),
+    /// Clear.
+    CopyClear,
+    /// Standard or Compact SeedQR.
+    CopyCompact(bool),
+    /// A block (or row) of the SeedQR grid.
+    CopyBlock(usize),
+    /// Rows or blocks.
+    CopyRows(bool),
+    /// Scan my copy.
+    CopyScan,
+    /// Keep the words only.
+    CopyKeepWords,
+    /// Which copy was this: place `p`'s.
+    CopyWhich(usize),
 }
 
 impl core::convert::From<Press> for Own {
@@ -361,6 +423,20 @@ impl core::convert::From<Press> for Own {
             Press::KefScan => Own::Kef(KefMsg::Scan),
             Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
             Press::KefAnother => Own::Kef(KefMsg::Another),
+            Press::CopyShow => Own::CopyShow,
+            Press::CopySeedQr => Own::CopySeedQr,
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::CopyKey(t) => Own::CopyKey(t.key),
+            Press::CopyPick(n) => Own::CopyPick(n),
+            Press::CopyAt(n) => Own::CopyAt(n),
+            Press::CopyPass(p) => Own::CopyPass(p),
+            Press::CopyClear => Own::CopyClear,
+            Press::CopyCompact(c) => Own::CopyCompact(c),
+            Press::CopyBlock(b) => Own::CopyBlock(b),
+            Press::CopyRows(r) => Own::CopyRows(r),
+            Press::CopyScan => Own::CopyScan,
+            Press::CopyKeepWords => Own::CopyKeepWords,
+            Press::CopyWhich(p) => Own::CopyWhich(p),
         }
     }
 }
