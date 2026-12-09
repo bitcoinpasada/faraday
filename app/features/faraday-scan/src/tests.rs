@@ -268,8 +268,9 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     );
     // Cancel.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    // The read turned the camera off already: Cancel only closes.
     let outs = send(&mut s, &view, Msg::Press(Press::Cancel));
-    assert!(matches!(outs.as_slice(), [Out::Camera(false), Out::Closed]));
+    assert!(matches!(outs.as_slice(), [Out::Closed]));
     assert!(!s.open() && s.read().card().is_none());
     // A stick in the way of Scan again.
     let stuck = TestView::device()
@@ -1186,4 +1187,66 @@ fn home_scan_names_electrums_words_and_points_to_their_form() {
     // The same words with one changed are no Electrum seed either.
     let changed = ELECTRUM_SEGWIT.replace("silver", "zoo");
     assert_eq!(line(&changed), en.secret_text_not_a_seed);
+}
+
+/// Invariant: The scan turns the camera on and off itself: an ask asks `camera::On` and tells the parent it holds the camera; asked again over a running stream it turns that off before asking, with no off told; an answer that comes after Cancel is turned off and not kept; a camera that does not start is off with no order and the sheet says so; a lock that stopped asks again for a stream that ran.
+/// Regression: The scan only told its parent the camera was on and never asked for it, so no camera came on and nothing it read reached the scan.
+/// Owner: app
+#[test]
+fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
+    use faraday_port::Order;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let fx = seen(route::<Scan>(&mut s, Msg::Ask(ScanFor::Psbt), &cx));
+    assert_eq!(fx.asks.len(), 1, "the camera is asked");
+    assert!(fx.orders.is_empty());
+    assert!(matches!(fx.outs.as_slice(), [Out::Camera(true)]));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let fx = seen(route::<Scan>(&mut s, Msg::Ask(ScanFor::Psbt), &cx));
+    assert!(matches!(fx.orders.as_slice(), [Order::CameraOff]));
+    assert_eq!(fx.asks.len(), 1);
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Camera(true)]),
+        "no off told"
+    );
+    let cancel = Msg::Press(Press::Cancel);
+    let fx = seen(route::<Scan>(&mut s, cancel, &cx));
+    assert!(matches!(fx.orders.as_slice(), [Order::CameraOff]));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Camera(false), Out::Closed]
+    ));
+    let late = seen(route::<Scan>(&mut s, Msg::Streaming(stream(2)), &cx));
+    assert!(
+        matches!(late.orders.as_slice(), [Order::CameraOff]),
+        "a late stream runs on"
+    );
+
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
+    let none = faraday_port::camera::Failure::Unavailable;
+    let fx = seen(route::<Scan>(&mut s, Msg::Unstarted(none), &cx));
+    assert!(fx.orders.is_empty());
+    assert!(matches!(fx.outs.as_slice(), [Out::Camera(false)]));
+    assert!(s.open(), "the sheet stays");
+    let line = view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+        Model::Scan(sheet) => sheet.state.as_str().to_owned(),
+        Model::Closed | Model::Qr(_) => String::new(),
+    });
+    assert_eq!(line, faraday_strings::EN.event_no_camera);
+    let fx = seen(route::<Scan>(&mut s, Msg::Press(Press::Cancel), &cx));
+    assert!(fx.orders.is_empty(), "no camera to turn off");
+
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(3)));
+    let again = seen(<Scan as Feature>::notice(
+        &mut s,
+        &faraday_kernel::Notice::LockStopped,
+        &cx,
+    ));
+    assert_eq!(
+        again.asks.len(),
+        1,
+        "a lock that stopped asks the camera again"
+    );
 }

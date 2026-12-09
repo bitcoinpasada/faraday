@@ -1,8 +1,10 @@
 use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_port::Order;
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
+use faraday_port::camera;
 use faraday_scan_part::{Around, Fed, asked, loads_a_key};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -14,6 +16,51 @@ use crate::{Msg, Out, Press, Scan, State};
 enum Input {
     Code(Bytes),
     Pasted(Bytes),
+}
+
+/// The scan asks the camera to come on, its stream named afresh by the answer; a stream it ran or
+/// asked for before (`running`) is turned off first. `Out::Camera(true)` keeps the scan the
+/// holder its parent records.
+fn ask_camera(state: &mut State, running: bool) -> Effects<Msg, Out> {
+    let fx = if running {
+        Effects::none().order(Order::CameraOff)
+    } else {
+        Effects::none()
+    };
+    state.stream = None;
+    state.starting = true;
+    state.no_camera = false;
+    fx.ask(camera::On { camera: None }, 0u8, |_, answer| match answer {
+        Ok(started) => Msg::Streaming(started.stream),
+        Err(why) => Msg::Unstarted(why),
+    })
+    .out(Out::Camera(true))
+}
+
+/// Every end of the scan (Cancel, Type the words instead, a read taken, a sample, a way, the read
+/// card shown): the camera it runs or asked for is turned off, and its parent told. Nothing where
+/// it is off already.
+fn camera_off(state: &mut State) -> Effects<Msg, Out> {
+    if !state.camera_on() {
+        return Effects::none();
+    }
+    state.stream = None;
+    state.starting = false;
+    Effects::none()
+        .order(Order::CameraOff)
+        .out(Out::Camera(false))
+}
+
+/// The scan's camera went off by itself (it did not start, its stream ended, another holder took
+/// it): no order, the parent told, and the sheet goes on with Paste and Cancel.
+fn camera_gone(state: &mut State) -> Effects<Msg, Out> {
+    if !state.open() || !state.camera_on() {
+        return Effects::none();
+    }
+    state.stream = None;
+    state.starting = false;
+    state.no_camera = true;
+    Effects::none().out(Out::Camera(false))
 }
 
 /// Paste: where the shell has a clipboard and the scan is not a copy check, the clipboard is
@@ -82,12 +129,13 @@ fn sample(state: &mut State, elsewhere: bool, view: &View<'_>) -> Effects<Msg, O
     let Some(bytes) = state.sample(elsewhere, view) else {
         return Effects::none();
     };
+    let off = camera_off(state);
     state.end();
     let read = match core::str::from_utf8(bytes) {
         Ok(text) => Out::Read(SecretText::of(text.trim())),
         Err(_) => Out::Code(faraday_scan_part::Kind::Psbt, Bytes::new(bytes.to_vec())),
     };
-    Effects::none().out(Out::Camera(false)).out(read)
+    off.out(read)
 }
 
 /// One press on the sheet. The part decides the eye, a way over and Scan again; what the part
@@ -117,8 +165,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return sample(state, elsewhere, &cx.view);
     }
     let Some(own) = own else {
+        let fx = camera_off(state);
         state.end();
-        let fx = Effects::none().out(Out::Camera(false));
         return if press == Press::WordsInstead {
             fx.out(Out::TypeWords)
         } else {
@@ -129,14 +177,15 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if let Some(gone) = state.part.take_gone() {
         // The way over is taken and the scan is done with: the code goes with it, and nothing of
         // the share the part held stays in the state.
+        let off = camera_off(state);
         state.end();
-        return Effects::none().out(Out::Way(gone));
+        return off.out(Out::Way(gone));
     }
     if state.part.take_again() && state.open() {
         // Scan again: the card is gone, the camera comes on, its stream is named afresh.
-        state.stream = None;
+        let running = state.camera_on();
         let _ = faraday_scan_part::update(&mut state.part, faraday_scan_part::Msg::Begin, cx);
-        return Effects::none().out(Out::Camera(true));
+        return ask_camera(state, running);
     }
     Effects::none()
 }
@@ -174,20 +223,41 @@ impl Feature for Scan {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Ask(ask) => {
-                // A new scan starts afresh: the last one's parts, card and stream are gone.
+                // A new scan starts afresh: the last one's parts, card and stream are gone, and
+                // its camera, if it ran, is turned off before it is asked again.
+                let running = state.camera_on();
                 state.end();
                 state.ask = Some(ask);
-                Effects::none().out(Out::Camera(true))
+                ask_camera(state, running)
             }
             Msg::Read(text) => {
+                let off = camera_off(state);
                 state.end();
-                Effects::none().out(Out::Camera(false)).out(Out::Read(text))
+                off.out(Out::Read(text))
             }
             Msg::Streaming(stream) => {
-                if state.open() {
+                if state.open() && state.starting {
+                    state.starting = false;
                     state.stream = Some(stream);
+                    Effects::none()
+                } else if state.camera_on() {
+                    // A stream of an ask before the one the scan waits on or reads: the order that
+                    // ended that ask turned it off.
+                    Effects::none()
+                } else {
+                    // The scan ended or the camera went before the answer: the stream is turned
+                    // off and not kept.
+                    Effects::none().order(Order::CameraOff)
                 }
-                Effects::none()
+            }
+            // Which failure is not said yet: the one line says there is no camera.
+            Msg::Unstarted(_) => camera_gone(state),
+            Msg::Ended { stream, why: _ } => {
+                if state.stream == Some(stream) {
+                    camera_gone(state)
+                } else {
+                    Effects::none()
+                }
             }
             Msg::Code { stream, code } => {
                 let Some(ask) = state.ask.filter(|_| state.stream == Some(stream)) else {
@@ -246,8 +316,16 @@ impl Feature for Scan {
         }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
+    /// A lock that stopped: the runtime turned the stream off as the lock began (R17), so a scan
+    /// whose stream ran asks the camera again; one still starting has its answer held and given
+    /// back by the runtime.
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            Notice::LockStopped if state.open() && state.stream.is_some() => {
+                ask_camera(state, false)
+            }
+            _ => Effects::none(),
+        }
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -305,21 +383,22 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             .map(SecretText::of);
             match text {
                 Some(text) if asked(ask, whole.kind()) => {
+                    let off = camera_off(state);
                     state.end();
-                    Effects::none().out(Out::Camera(false)).out(Out::Read(text))
+                    off.out(Out::Read(text))
                 }
                 // A code that is no UTF-8 (a raw Krux code, a binary PSBT) goes up as its bytes.
                 None if asked(ask, whole.kind()) => {
                     let (kind, bytes) = (whole.kind(), Bytes::new(whole.bytes().to_vec()));
+                    let off = camera_off(state);
                     state.end();
-                    Effects::none()
-                        .out(Out::Camera(false))
-                        .out(Out::Code(kind, bytes))
+                    off.out(Out::Code(kind, bytes))
                 }
                 _ => {
                     // The read card stands in place of the picture; the camera goes off.
+                    let off = camera_off(state);
                     state.part.show(cx.compute, whole, &Around::none());
-                    Effects::none().out(Out::Camera(false))
+                    off
                 }
             }
         }

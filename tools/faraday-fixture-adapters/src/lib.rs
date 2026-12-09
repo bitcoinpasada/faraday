@@ -19,7 +19,8 @@ use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
 use faraday_port::devices::{Edid, UsbDevice};
 use faraday_port::event::{
-    Abilities, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, Time, Watched,
+    Abilities, CameraFact, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, Time,
+    Watched,
 };
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
@@ -79,6 +80,11 @@ pub struct Fixtures {
     clipboard: Option<String>,
     /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
     unreadable: bool,
+    /// The cameras the fixture lists, by name; none: every `camera::On` is answered
+    /// `Unavailable`.
+    cameras: Vec<Text>,
+    /// The camera stream running, by the ask that started it, until `Order::CameraOff` or its end.
+    stream: Option<faraday_port::AskId>,
     /// The panel: the picture as the frames handed to it left it ([`Fixtures::present`]).
     panel: Vec<u8>,
     /// The rows the last frame presented said it changed, top to bottom.
@@ -156,6 +162,8 @@ impl Fixtures {
             randomness: None,
             clipboard: None,
             unreadable: false,
+            cameras: Vec::new(),
+            stream: None,
             panel: Vec::new(),
             said: Vec::new(),
         }
@@ -177,6 +185,74 @@ impl Fixtures {
     /// with it.
     pub fn clipboard(&mut self, text: &str) {
         self.clipboard = Some(text.to_owned());
+    }
+
+    /// The fixture has these cameras, by name: it lists them before every answer to `camera::On`
+    /// (P29) and answers it `Started`, the stream running until `Order::CameraOff` or its end.
+    /// Without it every `camera::On` is answered `Unavailable`.
+    pub fn camera(&mut self, names: &[&str]) {
+        self.cameras = names.iter().map(|n| Text::of(n)).collect();
+    }
+
+    /// The running stream's scanner reads a code of these bytes; nothing while no stream runs.
+    pub fn camera_code(&mut self, bytes: &[u8]) {
+        if let Some(stream) = self.stream {
+            self.events.push_back(Event::Camera(CameraFact::Code {
+                stream,
+                bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
+            }));
+        }
+    }
+
+    /// One scan pass of the running stream saw a code, read or not; nothing while no stream runs.
+    pub fn camera_seen(&mut self, read: bool) {
+        if let Some(stream) = self.stream {
+            self.events.push_back(Event::Camera(CameraFact::Seen {
+                stream,
+                seen: camera::QrSeen {
+                    width: 640,
+                    height: 480,
+                    corners: [(200, 120), (440, 120), (440, 360), (200, 360)],
+                    module_px: 8.0,
+                    read,
+                    whole: true,
+                },
+            }));
+        }
+    }
+
+    /// The running stream ends without being asked to, for `why`; nothing while no stream runs.
+    pub fn camera_ended(&mut self, why: camera::Failure) {
+        if let Some(stream) = self.stream.take() {
+            self.events
+                .push_back(Event::Camera(CameraFact::Ended { stream, why }));
+        }
+    }
+
+    /// Whether a camera stream runs: started and not turned off or ended.
+    #[must_use]
+    pub fn camera_running(&self) -> bool {
+        self.stream.is_some()
+    }
+
+    /// The camera's answer to `camera::On` asked as `id`: with cameras, the list first and the
+    /// stream started; without, `Unavailable`.
+    fn camera_on(&mut self, id: faraday_port::AskId) -> Answer {
+        if self.cameras.is_empty() {
+            return Answer::Camera(Err(camera::Failure::Unavailable));
+        }
+        let listed = self
+            .cameras
+            .iter()
+            .map(|name| camera::CameraInfo {
+                id: camera::CameraId(name.clone()),
+                name: name.clone(),
+            })
+            .collect();
+        self.events
+            .push_back(Event::Camera(CameraFact::Listed(listed)));
+        self.stream = Some(id);
+        Answer::Camera(Ok(camera::Started { stream: id }))
     }
 
     /// The root file system is mounted writable: the self-test the run makes at its start
@@ -481,7 +557,8 @@ impl Fixtures {
                 Answer::Forgotten(Ok(()))
             }
             Ask::Host(_) => Answer::Host(HostAnswer::Opened(Err(Failure::Unsupported))),
-            Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Unavailable)),
+            // Answered in `carry`, which knows the ask's id: the stream is named by it.
+            Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Adapter)),
             Ask::Clipboard => Answer::Clipboard(match (&self.clipboard, device) {
                 (_, true) => Err(Failure::Unsupported),
                 (Some(text), false) => Ok(faraday_text::secret::SecretText::of(text)),
@@ -698,6 +775,10 @@ impl Adapters for Fixtures {
     /// `poll`; an order is recorded and acted on where it changes what the fixtures report.
     fn carry(&mut self, effect: Effect) {
         match effect {
+            Effect::Ask(id, Ask::Camera(_)) => {
+                let answer = self.camera_on(id);
+                self.events.push_back(Event::Answer(id, answer));
+            }
             Effect::Ask(id, ask) => {
                 let answer = self.answer(ask);
                 self.events.push_back(Event::Answer(id, answer));
@@ -720,6 +801,7 @@ impl Adapters for Fixtures {
                         }
                     }
                     Order::Exit(Exit::End) => self.ended = true,
+                    Order::CameraOff => self.stream = None,
                     // Every `true` is a check told nothing: the first look tells the list.
                     Order::WatchDevices(on) => {
                         self.watching = *on;

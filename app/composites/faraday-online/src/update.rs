@@ -6,6 +6,10 @@ use faraday_transfer::Transfer;
 
 use crate::{Msg, Online, OnlineApp, Out, Page, Press};
 
+/// The frame's name for the device composite as the camera's holder: the one child of the app
+/// that turns the camera on.
+const DEVICE: faraday_kernel::Holder = faraday_kernel::Holder(0);
+
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
@@ -62,6 +66,10 @@ impl Feature for Online {
                     }
                     _ => fx,
                 }
+            }
+            Msg::Camera(on) => {
+                state.parts().2.hold_camera(on.then_some(DEVICE));
+                Effects::none()
             }
             Msg::StoodBeside => {
                 state.parts().2.nav_mut().stood_beside();
@@ -351,8 +359,8 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         D::Sample(ask) => Route::To(Msg::Strip(faraday_strip::Msg::Ask(ask))),
         // A flow that ends leaves its page, as Back does.
         D::Leave(_) => Route::To(Msg::Press(Press::Back)),
-        // The camera's holder is not routed here yet, so a hold is dropped.
-        D::Camera(_) => Route::Drop,
+        // The frame records the device app as the camera's holder.
+        D::Camera(on) => Route::To(Msg::Camera(on)),
     }
 }
 

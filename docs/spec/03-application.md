@@ -765,17 +765,26 @@ composite is the one place the hand-over is written, and its test is one routing
   the current plan's forms ask has matched, worked out again at every rebuild, so a SeedQR a
   changed plan adds is still to check. **Keep the words only**, on a SeedQR copy's
   item, turns the seed's SeedQR copies into words (`faraday_plan::keep_words`), the plan saved
-  again. A match where the plan keeps that form at more than one place asks **Which copy was
-  this?**, a button a place, the answer kept with the backup's marks. The Templates item reads a
+  again (by the item's own change of the answers, as any change after the checklist): it stands on
+  the card until three scans (`faraday_copy_check::MISSES`) have not matched, then at the step's
+  foot in Continue's row (`ShowFlow::onward_beside`, a text button before Continue), and the map's
+  chip reads the grid "SeedQR drawn in part" (`Answers::part`). A match where the plan keeps that
+  form at one place dates that copy at once, and one at more than one place asks **Which copy was
+  this?**, a button a place, the answer dating the place named: both are `NoteEdit::Check` of the
+  plan the open vaults keep, dated by the person's day (`Settings::zone_min`) and left undated
+  while the clock is not checked. **Show the descriptor**'s body is the descriptor row
+  (`faraday_present::descriptor_row`, shared with Create and Restore) and Shown or Not shown; its
+  press marks the item shown and opens the wallet's code sheet (`Out::Code`, `CodeOf::Descriptor`,
+  `faraday-scan`'s code sheet) over the card. The copy check's word grid is the field a hardware
+  key types into (`Press::CopyField`). The Templates item reads a
   fact "Print {n} from Faraday Starter: Blank templates" a kind (the words by word count and copy,
   codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
   place holds, as the map names it.
-- **Open:** **Keep the words only** joining the foot after three scans without a match (the flow
-  template's foot carries only Continue) and the drawn-in-part line on the map; the copy matched
-  dated by **Which copy was this?** (the backups list's dating); the bodies of Show the descriptor
-  (missing component: the wallet's code, `QrWallet`, as a block a feature draws; the wallet's code
-  sheet is the wallets area's), the vault item's **Save into**, the sheets and the public files
-  (their writers are not wired to the checklist).
+- **Open:** the vault item's **Save into** (the places while a vault is open), the sheets and
+  the public files (their writers are not wired to the checklist), so Show the descriptor is
+  reached only by a plan with no wallet sheet or public file before it; the Backups record's
+  RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up
+  does not sync.
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
   `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
   read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a

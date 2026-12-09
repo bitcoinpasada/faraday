@@ -9,6 +9,7 @@ mod backup_copy_gone;
 mod backup_flow_way_in;
 mod banded_paint;
 mod bip85;
+mod camera_holder;
 mod canvas_kept;
 
 use std::path::Path;
@@ -27,6 +28,7 @@ use crate::{AppPress, Device, Page, Press};
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
+mod backup_item_bodies;
 mod backup_list_beside;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
@@ -58,6 +60,7 @@ mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
 mod held;
+mod inbox_loader;
 mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.
 #[cfg(test)]

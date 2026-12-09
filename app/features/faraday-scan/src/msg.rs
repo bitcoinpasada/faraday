@@ -1,6 +1,8 @@
 use faraday_kernel::{Message, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
+use faraday_port::camera;
+use faraday_port::event::CameraFact;
 use faraday_present::Pressed;
 use faraday_scan_part::{Gone, Kind};
 
@@ -20,14 +22,26 @@ pub enum Msg {
     Saved,
     /// The Outbox's answer to the code's picture put there under this name: taken or not.
     Written(Text, bool),
-    /// A parent asks for a scan of this kind: the camera comes on.
+    /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
     /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
     #[withheld]
     Read(SecretText),
-    /// The camera answered the scan's `camera::On`: the stream the scan reads from here on.
+    /// The camera answered the scan's `camera::On`: the stream the scan reads from here on. One
+    /// that answers after the scan ended is turned off.
     #[withheld]
     Streaming(AskId),
+    /// The camera answered the scan's `camera::On` with why it gives no frames, or another holder
+    /// took it: the scan's camera is off and the sheet stays with Paste and Cancel.
+    Unstarted(camera::Failure),
+    /// The scan's stream ended without being asked to (`CameraFact::Ended`): its camera is off as
+    /// it is when it does not start. Another stream's end is dropped.
+    Ended {
+        /// The stream that ended.
+        stream: AskId,
+        /// Why it ended.
+        why: camera::Failure,
+    },
     /// One code the scanner read in a stream, as its bytes. A code of another stream, or one
     /// that comes when no scan is open, is dropped. Withheld: it may be a seed.
     #[withheld]
@@ -53,6 +67,30 @@ pub enum Msg {
         /// The module size in tenths of a pixel.
         module_tenths: u16,
     },
+}
+
+impl Msg {
+    /// What a camera fact of the stream the scan holds is to the scan: a code read, a pass seen,
+    /// the stream's end. A frame is not the scan's (its picture is not drawn), and the camera list
+    /// is the facts'; both are dropped, and a frame wipes as it drops.
+    #[must_use]
+    pub fn camera(fact: CameraFact) -> Option<Msg> {
+        match fact {
+            CameraFact::Code { stream, bytes } => Some(Msg::Code {
+                stream,
+                code: bytes,
+            }),
+            CameraFact::Seen { stream, seen } => Some(Msg::Pass {
+                stream,
+                read: seen.read,
+                whole: seen.whole,
+                // `as` saturates: a module wider than the field holds is the widest it says.
+                module_tenths: (seen.module_px * 10.0) as u16,
+            }),
+            CameraFact::Ended { stream, why } => Some(Msg::Ended { stream, why }),
+            CameraFact::Frame { .. } | CameraFact::Listed(_) => None,
+        }
+    }
 }
 
 impl From<Press> for Msg {
