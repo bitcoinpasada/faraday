@@ -624,6 +624,37 @@ class Wipe(Base):
         self.assertEqual(self.wipe(src, {"faraday-x": 0}), ([], []))
 
 
+class Gate(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="composite"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.GATE_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "GATE"], ll.run.notes
+
+    def test_a_new_stick_gate_outside_the_features_is_refused(self):
+        """Invariant: A crate anywhere under `app/` (a composite, a part, the present crate, a feature) that calls `.stick_in()`, `.may_load_keys()` or `.no_stick()` counts against its ceiling: with none it is refused, at it passes, below it passes and says to lower it; a call in a test module does not count.
+        Regression: The gate's lint read only `app/features/`, so a composite or a part could ask the stick for itself, or mint the proof that none is in, and nothing counted it.
+        Owner: tool"""
+        for role in ("composite", "part", "present", "feature"):
+            for call in ("stick_in", "may_load_keys", "no_stick"):
+                src = {"src/update.rs": f"fn f(v: V) -> bool {{ v.facts.{call}().is_some() }}\n"}
+                self.assertTrue(self.found(src, role=role)[0], (role, call))
+        two = {"src/update.rs": "fn f(v: V) -> bool { v.facts.stick_in() || v.facts.no_stick().is_none() }\n"}
+        self.assertEqual(len(self.found(two)[0]), 2)
+        self.assertEqual(self.found(two, {"crates": {"f": 2}})[0], [])
+        items, notes = self.found(two, {"crates": {"f": 3}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("GATE f" in n and "lower it" in n for n in notes))
+        tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    fn f(v: V) -> bool { v.facts.stick_in() }\n}\n"}
+        self.assertEqual(self.found(tested)[0], [])
+
+
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
     # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and

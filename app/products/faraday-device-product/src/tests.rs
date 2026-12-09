@@ -9,6 +9,7 @@ mod backup_copy_gone;
 mod backup_flow_way_in;
 mod banded_paint;
 mod bip85;
+mod boot_medium;
 mod camera_holder;
 mod canvas_kept;
 
