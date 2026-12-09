@@ -133,7 +133,7 @@ checked; the aids read their short words ("Sample" for Use a sample
 and Use faraday, as Material shortens a label before it moves an action
 to the overflow); the aids that do not fit go into **More**, the step's main
 press (Next, Roll) keeping its place; the sticks stand as **Sticks · N**
-alone; Samples joins More; narrowest (the Pi panel's 359 dp as a
+alone; Samples joins More; narrowest (the Pi panel's 268 dp as a
 window), the section's head (the mode's name: "Practice", or
 "Testnet" where Paste words is the one aid) and the die go, the
 sticks' pill reads **Sticks** and More reads the mode's name. The controls never shrink below
@@ -505,7 +505,7 @@ checked:
 | Choice | Size (dp) | Class (`docs/LAYOUT.md` §2) |
 |---|---|---|
 | This window (the default) | the window's own | by the window |
-| Pi panel | 359 × 479 | compact, short |
+| Pi panel | 268 × 358 | compact, short |
 | Narrow window | 400 × 800 | compact |
 | Half screen | 760 × 1000 | medium |
 | 7-inch panel | 964 × 565 | expanded, low |
