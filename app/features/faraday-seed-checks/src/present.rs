@@ -321,15 +321,14 @@ fn passphrase_card<'s>(
             ),
         ])];
     }
-    let typing = view.facts.may_load_keys();
     let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
     let mut blocks = vec![Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::First, typing, view),
+        f.pass.read(pass::Which::First, true, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     ))];
     blocks.push(Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::Again, typing, view),
+        f.pass.read(pass::Which::Again, true, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     )));
@@ -621,9 +620,8 @@ impl ShowFlow for Flow {
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
         let mut aids = Aids::new(view);
         if self.begun && self.open_card() == step::PASSPHRASE && self.adding {
-            let typing = view.facts.may_load_keys();
             aids.pass_chip(
-                &self.pass.read(pass::Which::First, typing, view),
+                &self.pass.read(pass::Which::First, true, view),
                 Offered::Yes(FlowPress::Own(Press::UseFaraday)),
                 show,
             );

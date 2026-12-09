@@ -32,6 +32,7 @@ mod invoice_paste;
 mod messages_samples;
 mod nav_badges;
 mod scan_camera;
+mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
 mod wallet_card;

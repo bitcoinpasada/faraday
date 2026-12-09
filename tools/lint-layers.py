@@ -828,6 +828,7 @@ HAND_WRITTEN_AT_LOCK = {
         "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
     },
     "faraday_files_area": {
+        "inbox_load.rs:Asking": "a list of the exports waiting for their account, each with its `AccountAsk`, faraday-silent's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every export waiting unadded, as it ends any sheet",
         "inbox_load.rs:HeldBack": "a list of `WalletConfirm`, faraday-present's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every wallet held back unadded, as it ends any sheet",
     },
     "faraday_krux": {
@@ -1992,6 +1993,49 @@ def check_stick(crates, root, r):
             r.notes.append(f"STICK {name}: {len(got)} hits, below the ceiling {cap}: lower it in {STICK_FILE}")
 
 
+# GATE (SECURITY-MODEL, "A stick plugged in while a vault is open"): with a stick in nothing
+# secret is typed, entered, made, loaded or shown, and the shared pieces hold it (the passphrase
+# field, the secret text field and the word grid, the key-making part, the reveal's device check,
+# the runtime's hide at a stick's arrival, the device's Pull sheet, the key boundary). A feature crate that asks `stick_in()` or `may_load_keys()` itself keeps a
+# gate of its own: today's are held by a ratchet per crate in `tools/lint-layers-gate.json`, and
+# counts only fall as they move onto the shared pieces.
+GATE_FILE = "tools/lint-layers-gate.json"
+
+
+def _gate_calls(toks):
+    """The lines of the calls `.stick_in()` and `.may_load_keys()`."""
+    return [
+        toks[j].line
+        for j in range(len(toks))
+        if _seq(toks, j, (".", "stick_in", "(")) or _seq(toks, j, (".", "may_load_keys", "("))
+    ]
+
+
+def check_gate(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/features/"):
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            for line in _gate_calls(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / GATE_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("GATE", where, f"a stick gate of the feature's own: the shared pieces hold it ({name}: {len(got)} hits, the ceiling in {GATE_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -2007,6 +2051,7 @@ def run(meta, root):
     check_v28(crates, root, r)
     check_cam(crates, root, r)
     check_stick(crates, root, r)
+    check_gate(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

@@ -98,6 +98,7 @@ mod secret_sheets;
 mod seed_compare;
 mod signer_check;
 mod silent;
+mod stick_secrets;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;

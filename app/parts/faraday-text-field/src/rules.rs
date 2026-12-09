@@ -34,6 +34,10 @@ pub struct Rules {
     pub most: Option<usize>,
     /// The field is of several lines: Up and Down move the caret a line.
     pub lines: bool,
+    /// What is typed in it is secret (seed words, a share): with a stick in, the field takes no
+    /// key and no press (SECURITY-MODEL, "A stick plugged in while a vault is open"); the field
+    /// holds that gate, not its owner.
+    pub secret: bool,
 }
 
 impl Rules {
@@ -43,6 +47,7 @@ impl Rules {
             chars: Chars::Any,
             most: None,
             lines: false,
+            secret: false,
         }
     }
 
@@ -67,6 +72,15 @@ impl Rules {
     pub const fn capped(self, most: usize) -> Rules {
         Rules {
             most: Some(most),
+            ..self
+        }
+    }
+
+    /// Secret: no key or press is taken while a stick is in.
+    #[must_use]
+    pub const fn secret(self) -> Rules {
+        Rules {
+            secret: true,
             ..self
         }
     }

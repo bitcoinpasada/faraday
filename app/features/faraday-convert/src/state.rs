@@ -34,12 +34,20 @@ const SHARE_MAX: usize = 400;
 
 /// An empty box for the aezeed's words.
 pub(crate) fn words_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(WORDS_MAX))
+    faraday_text_field::State::new(
+        faraday_text_field::Rules::latin()
+            .capped(WORDS_MAX)
+            .secret(),
+    )
 }
 
 /// An empty box for one share.
 pub(crate) fn share_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(SHARE_MAX))
+    faraday_text_field::State::new(
+        faraday_text_field::Rules::latin()
+            .capped(SHARE_MAX)
+            .secret(),
+    )
 }
 
 /// An empty box for the aezeed's passphrase.

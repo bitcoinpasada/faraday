@@ -357,9 +357,10 @@ impl StepFlow for KeyGen {
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Enter => {
-                match self.making.finish_entry() {
-                    // A mix's source is taken and the next is entered here.
-                    Finished::Next => {}
+                match self.making.finish_entry(&cx.view) {
+                    // A mix's source is taken and the next is entered here; with a stick in
+                    // nothing is made and the step stays.
+                    Finished::Next | Finished::Stick => {}
                     Finished::Made => self.at = Step::Key,
                     Finished::Short => {
                         let (have, need) = self.making.progress();

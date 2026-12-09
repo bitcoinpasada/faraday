@@ -113,7 +113,7 @@ impl State {
 
     /// The working of the words the entries name, where the way names them by hand (Dice that
     /// name words, Dice read as flips, Coins); none for any other way.
-    pub fn working(&self) -> Option<Working<'_>> {
+    pub fn working(&self, _: faraday_kernel::NoStick) -> Option<Working<'_>> {
         let one_bit = match self.way() {
             Way::DiceWords => false,
             Way::DiceFlips | Way::Coins => true,

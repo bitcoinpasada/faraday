@@ -645,10 +645,9 @@ impl LightningFlow {
 
     /// The passphrase's field.
     fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
-        let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view),
+                .read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
             faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
         );

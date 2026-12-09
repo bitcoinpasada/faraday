@@ -127,7 +127,20 @@ impl Facts {
     pub fn stick_in(&self) -> bool {
         self.sticks.attached || !self.sticks.listed.is_empty()
     }
+
+    /// The proof that no stick is in, which a secret's accessor asks for before it lends the
+    /// secret to a screen: none while one is (SECURITY-MODEL, "A stick plugged in while a vault
+    /// is open").
+    #[must_use]
+    pub fn no_stick(&self) -> Option<NoStick> {
+        (!self.stick_in()).then_some(NoStick(()))
+    }
 }
+
+/// No stick is in now: minted only by [`Facts::no_stick`], so a screen that draws a secret behind
+/// it cannot draw it with a stick in.
+#[derive(Clone, Copy)]
+pub struct NoStick(());
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {

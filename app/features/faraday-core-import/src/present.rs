@@ -116,7 +116,7 @@ impl CoreImport {
         }
         blocks.push(Block::Heading(Said::plain(s.core_wallet_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            self.pass.read(Which::First, !view.facts.stick_in(), view),
+            self.pass.read(Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
         )));
         if self.gone {

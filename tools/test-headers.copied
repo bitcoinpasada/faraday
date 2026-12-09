@@ -17,7 +17,6 @@ adapters/faraday-stick-adapter/src/writer.rs
 core/faraday-bip/src/aezeed.rs
 core/faraday-bip/src/base64.rs
 core/faraday-bip/src/codex32/mod.rs
-core/faraday-bip/src/coldcard.rs
 core/faraday-bip/src/compile.rs
 core/faraday-bip/src/hangul.rs
 core/faraday-bip/src/kana.rs
