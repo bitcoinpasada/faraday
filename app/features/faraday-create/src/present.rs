@@ -9,7 +9,7 @@ use faraday_organisms::{
     AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
     SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -499,33 +499,9 @@ impl MakeWallet {
         };
         let slot_n = u8::try_from(slot).unwrap_or(0);
         let mut blocks = Vec::new();
-        // The held keys, then the open vaults' keys, then the key being made in place of New key
+        // The held keys are the step's pick (`ShowFlow::pick`). Then the open vaults' keys, the key being made in place of New key
         // (F282: a key from a vault, a key file or one already loaded fills the slot as before),
         // then the slot's other ways.
-        blocks.push(Block::Heading(Shown::plain(s.create_which_key)));
-        let keys = view.session.keys();
-        let rows: Vec<OptionRow<'s, Pressing>> = (0..keys.len())
-            .filter_map(|p| keys.info(p))
-            .map(|k| {
-                let taken = self.offer(slot, k.fingerprint);
-                let line = match taken {
-                    Offer::Taken(other) => Text::fill(
-                        s.create_slot_source,
-                        &[s.create_key, &num(usize::from(other) + 1)],
-                    ),
-                    _ => faraday_organisms::fp_text(k.fingerprint.0),
-                };
-                self.row(
-                    Shown::made(Text::of(k.label.as_str())),
-                    Shown::made(line),
-                    taken == Offer::Chosen,
-                    Press::SlotHere(slot_n, k.fingerprint),
-                )
-            })
-            .collect();
-        if !rows.is_empty() {
-            blocks.push(self.rows(rows, None));
-        }
         // Each open vault's keys the session does not hold, under the vault's name: a press
         // loads the key into this slot (WALLETS §14), each row as `refuses` offers it.
         blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
@@ -812,6 +788,37 @@ impl MakeWallet {
 
 impl ShowFlow for MakeWallet {
     type Press = Press;
+
+    /// The Keys step's pick: the slot's held keys, the one standing in it ticked and one
+    /// standing in another slot refused, with that slot named (04 §12.6.10). The slot's other
+    /// ways in stay in the card.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::Keys || self.draft.built() {
+            return None;
+        }
+        let slot = self.pick_slot()?;
+        let slot_n = u8::try_from(slot).unwrap_or(0);
+        let s = show.strings();
+        Some(PickDecl::new(s.create_which_key).keys(move |_, k| {
+            let fp = k.fingerprint;
+            let take = PickTake::of(
+                self.offer(slot, fp) == Offer::Chosen,
+                Press::SlotHere(slot_n, fp),
+            );
+            [match self.offer(slot, fp) {
+                Offer::Taken(other) => take.refused(Text::fill(
+                    s.create_slot_source,
+                    &[s.create_key, &num(usize::from(other) + 1)],
+                )),
+                Offer::Free | Offer::Chosen => take,
+            }]
+        }))
+    }
 
     fn cancel_question(&self, show: &Show<'_>) -> &'static str {
         show.strings().flow_cancel_create

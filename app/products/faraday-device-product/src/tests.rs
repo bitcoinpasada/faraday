@@ -58,6 +58,7 @@ mod invoice_no_paste;
 mod key_mix;
 mod krux_reads;
 mod lightning_out;
+mod key_flow_picks;
 mod lightning_pick;
 mod lock_truth;
 mod messages_ways;

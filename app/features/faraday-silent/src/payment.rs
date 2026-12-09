@@ -124,3 +124,12 @@ where
 pub(crate) fn is_transaction(kind: FileKind) -> bool {
     matches!(kind, FileKind::Transaction | FileKind::Psbt)
 }
+
+/// The Inbox holds a transaction to check the key's address against: the Check step's pick lists
+/// them.
+pub(crate) fn holds_transaction(view: &faraday_kernel::View<'_>) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| is_transaction(f.kind))
+}

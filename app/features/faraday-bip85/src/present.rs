@@ -4,10 +4,10 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, FieldModel, Offered, RevealForm, RowModel, Shown, StepperModel, Style,
+    ButtonModel, FieldModel, Offered, RevealForm, Shown, StepperModel, Style,
 };
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, Question, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::state::To;
@@ -124,29 +124,8 @@ impl Bip85 {
         }
     }
 
+    /// The Key step's card: Add a key. The held keys are the step's pick (`ShowFlow::pick`).
     fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
-        let rows = view
-            .session
-            .keys()
-            .all()
-            .map(|k| {
-                let fp = k.fingerprint;
-                let label = k.label.trim();
-                RowModel {
-                    headline: Shown::made(if label.is_empty() {
-                        fp_text(fp)
-                    } else {
-                        Text::of(label)
-                    }),
-                    supporting: Shown::made(fp_text(fp)),
-                    trailing: None,
-                    offered: Offered::Yes(FlowPress::Own(Press::Pick(fp.0))),
-                    chosen: self.key == Some(fp.0),
-                    whole: false,
-                    chevron: false,
-                }
-            })
-            .collect();
         // Another key is added on Add a key's own page; the flow keeps its place for the way back.
         let add = button(
             self,
@@ -156,7 +135,7 @@ impl Bip85 {
             Press::AddKey,
             false,
         );
-        vec![Block::Rows(rows), Block::Buttons(vec![add])]
+        vec![Block::Buttons(vec![add])]
     }
 
     fn app_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
@@ -349,6 +328,26 @@ fn vault_way(view: &View<'_>, s: &'static Strings) -> Text {
 
 impl ShowFlow for Bip85 {
     type Press = Press;
+
+    /// The Key step's pick: each held key, the one chosen ticked. A press chooses it and goes on.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::Key {
+            return None;
+        }
+        let chosen = self.key;
+        // The step's title asks the question.
+        Some(PickDecl::new("").keys(move |_, k| {
+            [PickTake::of(
+                chosen == Some(k.fingerprint.0),
+                Press::Pick(k.fingerprint.0),
+            )]
+        }))
+    }
 
     /// "Record it as a child seed?" (F166): child words wait on it before they go into the vault
     /// or load as a key; Don't record and Record stand alike.
