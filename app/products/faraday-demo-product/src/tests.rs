@@ -587,9 +587,10 @@ fn open_remove_every_key_sheet(run: &mut Run) {
     run.touch(&open);
     let remove = Press::Settings(faraday_settings::Press::RemoveEvery);
     // Wheeled until the button is drawn, and a few turns more so that it stands clear of the
-    // strip along the foot.
+    // strip along the foot. The window is one column (under 1112 dp), where Settings' cards
+    // stand under the whole session pane, so the samples' rows are scrolled past first.
     let mut past = 0;
-    for _ in 0..60 {
+    for _ in 0..400 {
         if run.on_screen(&remove) {
             past += 1;
             if past > 4 {
