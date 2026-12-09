@@ -18,6 +18,7 @@ mod published;
 mod recording;
 mod sheet;
 mod state;
+mod step;
 #[cfg(test)]
 mod tests;
 mod update;

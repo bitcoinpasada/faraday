@@ -34,6 +34,8 @@ pub enum Refusal {
     Checks(faraday_checks_area::Refusal),
     /// A press on the session pane's.
     Session(faraday_present::session_press::SessionRefusal),
+    /// The step shown must not be left (a key being made): what would lead away is refused.
+    Stays,
 }
 
 impl Feature for Device {

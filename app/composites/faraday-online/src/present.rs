@@ -97,6 +97,28 @@ fn under(page: Page) -> Option<Dest_> {
     }
 }
 
+/// The destination lit while `nav`'s page is shown. A page lights its own destination; a tool
+/// opened from Tools or Check lights the one it was opened from, whichever area holds it; a flow
+/// with no destination of its own (New key, Spend, Sign a message) lights the one of the page it
+/// was begun from, and of that page's own begun-from where it has none either.
+fn lit(nav: &faraday_kernel::Nav<Page>) -> Option<Dest_> {
+    use faraday_device::Page as D;
+    let shown = nav.shown();
+    let tool = matches!(shown, Page::Device(p) if !p.has_search() && !matches!(p, D::Files(_)));
+    if tool && let Some(from @ (Dest_::Tools | Dest_::Check)) = nav.begun_of(shown).and_then(under)
+    {
+        return Some(from);
+    }
+    let mut page = shown;
+    for _ in 0..4 {
+        if let Some(dest) = under(page) {
+            return Some(dest);
+        }
+        page = nav.begun_of(page)?;
+    }
+    None
+}
+
 /// Home's first actions beside the bar's search: the three tonal buttons and the one Start button
 /// that stands for them where they do not fit.
 fn ways<'s, R: Pressed>(
@@ -237,6 +259,10 @@ pub fn frame_model<'s, R: Pressed>(
     }
     let page = shown(app, view);
     let here = under(page);
+    // The tab lit: a flow keeps the tab it was opened from lit (WORKSPACE §16).
+    let lit = lit(app.frame().nav());
+    // A step that must not be left (a key being made) has no ⋮ and leads nowhere.
+    let stays = matches!(page, Page::Device(p) if app.device().must_stay(p));
     // The navigation the window gets: the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
     let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
@@ -253,7 +279,7 @@ pub fn frame_model<'s, R: Pressed>(
             icon: icon.into(),
             label: Shown::plain(label),
             offered: offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view),
-            current: here == Some(dest),
+            current: lit == Some(dest),
             badge,
             flows: if wide { flows } else { 0 },
             // The bar keeps five destinations; Check and Settings are the rail's.
@@ -373,7 +399,11 @@ pub fn frame_model<'s, R: Pressed>(
             })
             .into_iter()
             .collect(),
-            more: more(app, view, s, small, lift),
+            more: if stays {
+                None
+            } else {
+                more(app, view, s, small, lift)
+            },
             cancel: None,
             choices: None,
             leave: None,

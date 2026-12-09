@@ -67,6 +67,10 @@ pub struct State {
     /// facts go to it alone.
     #[lock(public)]
     pub(crate) camera: Option<crate::CameraChild>,
+    /// The flow page last left, by the tab it counts under: a press on the tab returns to it
+    /// while the tab holds a flow in progress (WORKSPACE §16).
+    #[lock(public)]
+    pub(crate) left_flows: Vec<(crate::Tab, crate::Page)>,
 }
 
 impl State {
@@ -99,6 +103,7 @@ impl State {
             sticks_seen: Vec::new(),
             sticks_looked: false,
             camera: None,
+            left_flows: Vec::new(),
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)

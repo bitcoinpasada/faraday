@@ -1247,6 +1247,7 @@ dependencies = [
  "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keygen",
  "faraday-keys-area",
  "faraday-lightning",

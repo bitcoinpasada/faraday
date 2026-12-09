@@ -2,14 +2,14 @@
 //! destination, filled from the session, the vaults, the sticks and the flows in progress. The
 //! two products' frames call this one fill, and nothing else builds a badge or a count.
 
-use faraday_kernel::View;
+use faraday_kernel::{Public, View};
 use faraday_organisms::nav::Badge;
 use faraday_port::storage::StickInfo;
 
 use crate::State;
 
 /// A destination that carries a badge or a count of flows in progress.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tab {
     /// Wallets.
     Wallets,

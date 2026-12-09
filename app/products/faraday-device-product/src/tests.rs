@@ -78,6 +78,7 @@ mod lock_truth;
 mod messages_ways;
 mod multisig_setup;
 mod nav_badges;
+mod nav_flows;
 mod nested_scroll;
 mod new_vault;
 mod no_randomness;
