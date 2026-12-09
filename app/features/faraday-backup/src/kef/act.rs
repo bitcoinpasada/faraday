@@ -11,7 +11,6 @@ use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, ScanFor, Ticket, View};
 use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
 use faraday_present::kef_code::{Check, Made, Toast};
-use faraday_text::secret::SecretText;
 
 use super::{Code, Said};
 use crate::{BackUp, KefMsg, Out, Own, Refusal};
@@ -333,13 +332,13 @@ impl BackUp {
 
     /// The drawn copy, scanned: read as the code's base43 text, it is these very bytes or it is
     /// not this code. Nothing scanned here is loaded or filed.
-    fn kef_scanned(&mut self, text: &SecretText) {
+    pub(crate) fn kef_scanned(&mut self, code: &[u8]) {
         let Some(i) = self.open_kef() else {
             return;
         };
         let kef = self.kef_mut();
         let same = kef.code(i).is_some_and(|m| {
-            faraday_codec::kef::recognize(text.as_str().trim().as_bytes())
+            faraday_codec::kef::recognize(code.trim_ascii())
                 .is_some_and(|f| f.bytes.to_vec() == m.wire())
         });
         if !same {
@@ -399,7 +398,7 @@ impl BackUp {
             KefMsg::Sealed { ticket, got } => return self.kef_sealed(ticket, got, cx),
             KefMsg::Saved { ticket, got } => return self.kef_saved(ticket, got),
             KefMsg::Compared { ticket, got } => self.kef_compared(ticket, got),
-            KefMsg::Scanned(text) => self.kef_scanned(&text),
+            KefMsg::Scanned(text) => self.kef_scanned(text.as_str().as_bytes()),
             KefMsg::Check => {
                 let kef = self.kef_mut();
                 if kef.code(i).is_some() && kef.check == Check::Idle {
@@ -436,7 +435,7 @@ impl BackUp {
             // Only a code on Paper has a drawn copy to scan.
             KefMsg::Scan => {
                 if self.kef_on_paper(i) && self.kef().code(i).is_some() {
-                    return none.out(Out::Scan(ScanFor::Krux));
+                    return none.out(Out::Scan(ScanFor::CheckCopy));
                 }
             }
             KefMsg::NotOnPaper => {

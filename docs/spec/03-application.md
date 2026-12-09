@@ -721,7 +721,7 @@ composite is the one place the hand-over is written, and its test is one routing
   `PutOutboxPairBeside` with no hold, as the Krux tool's do (`faraday_present::kef_code`: the picture,
   the pair, the toast, the Code card's lines, the copy grid); **Check my code** asks the passphrase once
   more, Continue reads Check and sends `CheckKef` (yes or no from the key store; another seed's code says
-  so); on Paper the drawn copy is scanned (**Scan my copy**, `ScanFor::Krux`, its text back as the wallets
+  so); on Paper the drawn copy is scanned (**Scan my copy**, `ScanFor::CheckCopy`, its text back as the wallets
   area hands every scan to the backup, `Own::StringScanned`, taken by the open Krux code item: a copy that
   reads as the code's very bytes marks it, anything else reads Not this code; nothing scanned is loaded) or the code comes off Paper (**Not on
   Paper**, `faraday_plan::kef_not_on_paper`, refused past the lock); the item is done once its code is

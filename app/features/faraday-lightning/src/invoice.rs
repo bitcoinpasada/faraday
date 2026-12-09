@@ -285,7 +285,7 @@ impl StepFlow for InvoiceFlow {
                 *self = InvoiceFlow::new();
             }
             InvoiceOwn::Scan => {
-                return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Text));
+                return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Invoice));
             }
             InvoiceOwn::Paste if !cx.view.facts.abilities.clipboard => {}
             InvoiceOwn::Paste => {

@@ -290,6 +290,19 @@ impl Feature for Tools {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // Only Check a timestamp's header scan takes a code that is no text; any other
+            // child's ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::OtsCheck) => when(built::OTS_CHECK, || {
+                    route::<OtsCheck>(
+                        &mut state.ots_check,
+                        FlowMsg::Own(faraday_ots_check::Own::ScannedCode(code)),
+                        cx,
+                    )
+                    .lift(Msg::OtsCheck, ots_check_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
             Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
@@ -354,6 +367,7 @@ impl Feature for Tools {
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::Dropped
             | Msg::Left => None,
         }

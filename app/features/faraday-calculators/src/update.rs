@@ -431,7 +431,7 @@ fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calcu
         }
         Press::Scan => {
             if state.tool().takes_codes() {
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::ToolText))
             } else {
                 Effects::none()
             }

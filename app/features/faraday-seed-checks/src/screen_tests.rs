@@ -310,7 +310,10 @@ fn setup_scanned(s: &mut State, view: &TestView, text: &str) {
         Msg::from(p),
         &view.ctx(),
     ));
-    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Wallet)]));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(ScanFor::MultisigSetup)]
+    ));
     let _ = seen(<SeedChecks as Feature>::update(
         s,
         Msg::Own(Own::Scanned {

@@ -10,6 +10,8 @@ mod model;
 mod msg;
 mod page;
 mod present;
+#[cfg(test)]
+mod purposes_tests;
 mod qr;
 mod state;
 #[cfg(test)]

@@ -662,7 +662,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             ways::Press::Scan if f.open == step::SETUP => {
                 f.setup_scan = true;
                 f.problem = None;
-                return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Wallet));
+                return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::MultisigSetup));
             }
             // A SeedQR is read by the scanner: its answer is taken once.
             ways::Press::Scan => {

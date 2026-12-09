@@ -843,7 +843,7 @@ impl Convert {
             Press::Check if self.target.is_some_and(Target::is_code) => {
                 self.found = None;
                 self.found_part = None;
-                return none().out(Out::Scan(faraday_kernel::ScanFor::Key));
+                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckCopy));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
