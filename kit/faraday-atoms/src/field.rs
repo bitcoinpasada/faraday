@@ -323,7 +323,7 @@ pub fn draw<A: Pressed>(
                     m.text.as_str(),
                 );
                 if let Some(action) = press {
-                    ui.hit_drawn(x, top, w, fh, action);
+                    ui.press_dimmed((x, top, w, fh), action);
                 }
             }
         })

@@ -195,7 +195,7 @@ fn disabled<A: Pressed>(
         ink,
     );
     if let (Some(press), _) = taken(&m.press) {
-        ui.hit_drawn(x, y, w, h, press.clone());
+        ui.press_dimmed((x, y, w, h), press.clone());
     }
     h
 }

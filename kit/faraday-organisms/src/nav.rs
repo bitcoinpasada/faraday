@@ -936,6 +936,13 @@ pub fn draw_search<A: Pressed>(
         let cx = x + w - GAP_SMALL - TOUCH;
         let cy = y + (h - TOUCH) / 2.0;
         let cross = "\u{d7}";
+        let round = Shape::new(cx, cy, TOUCH, TOUCH, TOUCH / 2.0);
+        ui.press_to(
+            round,
+            (cx, cy, TOUCH, TOUCH),
+            Role::OnSurfaceVariant.paint(),
+            m.clear.0.clone(),
+        );
         ui.text_mid_as(
             (
                 cx + (TOUCH - ui.measure_as(TITLE_M, cross)) / 2.0,
@@ -946,7 +953,6 @@ pub fn draw_search<A: Pressed>(
             Role::OnSurfaceVariant,
             cross,
         );
-        ui.hit_drawn(cx, cy, TOUCH, TOUCH, m.clear.0.clone());
         ui.tip_plain((cx, cy, TOUCH, TOUCH), &m.clear.0, m.clear.1.as_str());
     }
     h + faraday_tokens::dims::GAP
