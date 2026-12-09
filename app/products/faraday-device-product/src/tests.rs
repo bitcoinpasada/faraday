@@ -76,6 +76,7 @@ mod nav_badges;
 mod nested_scroll;
 mod new_vault;
 mod no_randomness;
+mod motion_cost;
 mod nonce_page;
 mod plain_fields;
 mod public_codes;

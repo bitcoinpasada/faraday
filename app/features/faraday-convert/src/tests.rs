@@ -2399,3 +2399,22 @@ mod entry_cards {
         assert_eq!(c.found, Some(false));
     }
 }
+
+/// Invariant: Showing the converted value works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the value having been made when the card was reached.
+/// Regression: The value was converted again for the answer or for each message while it showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_value_works_nothing_out() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::Words);
+    faraday_app_test::forget_counts();
+    opened(&mut c, &v);
+    assert!(c.shown().is_some(), "the value shows");
+    let _ = StepFlow::notice(
+        &mut c,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &v.ctx(),
+    );
+    assert!(c.shown().is_some(), "the value still shows");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}

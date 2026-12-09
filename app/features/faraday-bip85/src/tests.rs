@@ -958,3 +958,37 @@ fn the_loaded_keys_offers_ask_for_that_key() {
         );
     });
 }
+
+/// Invariant: The press that shows the child works the derivation out once, for the device check's answer: the card on the Value step, the eye's ask, a note of the time and every redraw work nothing out, and the answer derives the one child (KeyDerive, once) that the drawing then lends.
+/// Regression: The child was derived on every frame or every message while it was shown, or again on each part of the press, so a shown secret cost the Pi a derivation a frame.
+/// Owner: app
+#[test]
+fn showing_the_child_derives_it_once_for_the_press() {
+    use faraday_crypto::work::Work;
+    use faraday_kernel::{FactsChanged, Notice};
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        faraday_app_test::forget_counts();
+        let gate = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks"));
+        let _ = flow.notice(&Notice::Facts(FactsChanged::Time), cx);
+        assert_eq!(
+            faraday_app_test::counted(),
+            [],
+            "asking the eye works nothing out"
+        );
+        answer(&mut flow, gate, cx);
+        assert_eq!(faraday_app_test::counted(), [Work::KeyDerive]);
+        assert!(drawn_open(&flow, cx).is_some());
+        faraday_app_test::forget_counts();
+        let _ = flow.notice(&Notice::Facts(FactsChanged::Time), cx);
+        assert!(drawn_open(&flow, cx).is_some());
+        assert_eq!(
+            faraday_app_test::counted(),
+            [],
+            "a shown child costs nothing again"
+        );
+    });
+}
