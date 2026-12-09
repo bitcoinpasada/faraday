@@ -622,7 +622,9 @@ fn one<A: Pressed>(ui: &mut Ui<'_, A>, d: &Drawn, (ox, oy): (f32, f32), s: f32, 
         // The characters of the string and of its working are a secret's, but the prefix and the
         // masking dots.
         let secret = d.number.is_none_or(|b| b > 3) && text.as_str() != MASK;
-        ui.marking(secret, |ui| ui.text_mid(x + left, y, s, size, W::M, c, text));
+        ui.marking(secret, |ui| {
+            ui.text_mid(x + left, y, s, size, W::M, c, text)
+        });
     }
     if let Some(l) = &d.letter {
         let lh = ui.line(note, W::R);
