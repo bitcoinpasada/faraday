@@ -1552,15 +1552,23 @@ impl Keys {
 
     /// Costs a parse of the words and a QR encoding. Key `i`'s SeedQR as a
     /// picture's matrix, standard or `compact`, with its word count: for
-    /// the picture a stick or a file carries. `None` where the words are
-    /// not here or the encoding refuses them.
+    /// the SeedQR shown on screen (`Reveal::SeedQr`) or the picture a stick
+    /// or a file carries (`Part::SeedQr` of `BackupStick` or `OutboxFile`).
+    /// `None` for any other reason, where the words are not here or where
+    /// the encoding refuses them.
     pub fn seedqr_matrix(
         &self,
         c: &Compute,
         i: usize,
         compact: bool,
-        _why: Reveal,
+        why: Reveal,
     ) -> Option<(Held<faraday_codec::qr::QrMatrix>, usize)> {
+        if !matches!(
+            why,
+            Reveal::SeedQr | Reveal::BackupStick(Part::SeedQr) | Reveal::OutboxFile(Part::SeedQr)
+        ) {
+            return None;
+        }
         let e = self.entries.get(i)?;
         let m = Mnemonic::parse(c, e.info.language, e.key.words.as_deref()?).ok()?;
         let matrix = if compact {
@@ -1619,7 +1627,8 @@ impl Keys {
     /// fields numbered in `without`, which the person left out; for a key
     /// loaded from Electrum's words, those words, with its extension when
     /// `with_passphrase` (the words only where the extension is empty or
-    /// kept). `None` for a key with neither words nor a seed.
+    /// kept). Given only for `Reveal::VaultEntry(Part::Words)`; `None` for
+    /// any other reason and for a key with neither words nor a seed.
     pub fn key_record(
         &self,
         c: &Compute,
@@ -1627,9 +1636,12 @@ impl Keys {
         flags: Option<u8>,
         with_passphrase: bool,
         without: &[u8],
-        _why: Reveal,
+        why: Reveal,
     ) -> Option<Held<faraday_vault::Record>> {
         use faraday_vault::records::{self, field, kind};
+        if why != Reveal::VaultEntry(Part::Words) {
+            return None;
+        }
         let e = self.entries.get(i)?;
         let payload = match (e.key.words.as_ref(), e.key.seed.as_ref()) {
             (Some(words), _) => {

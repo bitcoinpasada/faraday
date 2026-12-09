@@ -47,7 +47,8 @@ pub enum Paper {
     Words,
     /// The split was refused, with the reason's text.
     Refused(Text),
-    /// Something else went wrong; there is nothing to say.
+    /// Asked for a reason but `Reveal::PaperForm`, or something else went
+    /// wrong; there is nothing to say.
     Failed,
 }
 
@@ -185,15 +186,18 @@ impl Keys {
     }
 
     /// Costs what `bip85::child` costs. The BIP-85 child of `app` at
-    /// `index` below key `i`.
+    /// `index` below key `i`, given only for `Reveal::Bip85Child`.
     pub fn bip85_child(
         &self,
         c: &Compute,
         i: usize,
         app: bip85::App,
         index: u32,
-        _why: Reveal,
+        why: Reveal,
     ) -> Option<Held<Text>> {
+        if why != Reveal::Bip85Child {
+            return None;
+        }
         bip85::child(c, self.secrets(i)?.master, app, index).map(Held::of)
     }
 
@@ -224,15 +228,19 @@ impl Keys {
     /// `random` is fresh randomness, taken as it is: the random parts are
     /// its first bytes in turn, each as long as the words' entropy; fewer
     /// bytes than that are refused ([`seed_xor_random_len`] is always
-    /// enough).
+    /// enough). Given only for `Reveal::PaperForm`; any other reason is
+    /// [`Paper::Failed`].
     pub fn seed_xor(
         &self,
         c: &Compute,
         i: usize,
         parts: u8,
         random: &[u8],
-        _why: Reveal,
+        why: Reveal,
     ) -> Result<Held<Vec<Text>>, Paper> {
+        if why != Reveal::PaperForm {
+            return Err(Paper::Failed);
+        }
         let s = self.secrets(i).ok_or(Paper::NoWords)?;
         let m = Mnemonic::parse(c, s.language, s.words.ok_or(Paper::NoWords)?)
             .map_err(|_| Paper::NoWords)?;
@@ -303,7 +311,8 @@ impl Keys {
     /// [`Keys::codex32_shares`] where the set's drawn identifier is also
     /// none of `taken`, the identifiers other sets on the device carry
     /// (lower case): a draw that lands on one is stepped on as for the
-    /// key's own.
+    /// key's own. Given only for `Reveal::PaperForm`; any other reason is
+    /// [`Paper::Failed`].
     pub fn codex32_shares_avoiding(
         &self,
         i: usize,
@@ -311,8 +320,11 @@ impl Keys {
         n: u8,
         random: &[u8],
         taken: &[[u8; 4]],
-        _why: Reveal,
+        why: Reveal,
     ) -> Result<Held<Vec<Text>>, Paper> {
+        if why != Reveal::PaperForm {
+            return Err(Paper::Failed);
+        }
         let s = self.source_secrets(i).ok_or(Paper::NoWords)?;
         let fp = s.master.fingerprint().0;
         let seed: &[u8] = match (s.words, s.seed) {
@@ -917,6 +929,9 @@ pub fn slip39_seed(
 mod tests {
     use super::*;
 
+    /// Invariant: A conversion whose result reads back as another wallet's fingerprint, or as none, is not returned, and one that reads back as the key's own is.
+    /// Regression: A converted form was returned whatever wallet it read back as, so a person could write down another wallet's backup.
+    /// Owner: domain
     /// A result that reads back as another wallet is not returned.
     #[test]
     fn a_wrong_fingerprint_gives_the_error_and_no_result() {

@@ -101,7 +101,8 @@ and names the flows of `flows.rs` that reach it (rule TS19). `tools/lint-leak-re
 variant with no arm, an arm with no flow, and a flow name that is no running test; a reveal the app
 asks that has no flow yet is named in its `GAPS` with why, and the lint fails once it gets one, so
 the entry is removed. The lint holds the names, not the reach: a flow renamed fails it, a flow that
-stops calling its reveal does not.
+stops calling its reveal does not. It also reads every file of faraday-keys with a function that
+takes a `Reveal` and fails on one that names it `_…` or never reads it (`docs/KEYS.md` §4).
 
 **Every feature that holds a secret** has a flow: the leak crate's `flows` match over the device
 composite's features has no wildcard arm, so a new feature does not compile there until it has a
@@ -204,6 +205,7 @@ Held by `just` and the tests:
 - a feature that holds a secret has a leak flow (rule TS18, the compiler);
 - a reason a secret leaves the store (`Reveal`, `Part`) has an arm naming its leak flow, a running
   test (`tools/lint-leak-reveals.py`, with the compiler's match in `tests/leaks/reveals.rs`);
+- a function of faraday-keys that takes a reason reads it (`tools/lint-leak-reveals.py`);
 - a secret type follows §6, through the compiler, clippy, `costs-lint` and `lint-secrets`;
 - a manifest never lists `faraday-leak-scan` outside a `dev-dependencies` table (`lint-secrets`,
   rule 6);

@@ -82,7 +82,8 @@ auditor can state from it:
   part they carry (`Part`: words, passphrase, SeedQR picture, password,
   TOTP secret, note, entry notes, revocation certificate, scan key, node
   key, a key file Faraday made for a vault). A secret that leaves is lent (`Revealed`) or held (`Held`): not
-  `Clone`, not `Debug`, wiped on drop.
+  `Clone`, not `Debug`, wiped on drop. Each function that takes a reason refuses one that is not its
+  own (`tools/lint-leak-reveals.py` fails on one that never reads it).
 - **Types that hold a secret are opaque outside the crate:** the silent
   payments `Receiver`, a Lightning `Node`, a key made from fresh entropy
   (`MadeKey`), and
