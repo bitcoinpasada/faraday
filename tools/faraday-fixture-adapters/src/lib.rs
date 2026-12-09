@@ -187,11 +187,30 @@ impl Fixtures {
         self.clipboard = Some(text.to_owned());
     }
 
-    /// The fixture has these cameras, by name: it lists them before every answer to `camera::On`
-    /// (P29) and answers it `Started`, the stream running until `Order::CameraOff` or its end.
-    /// Without it every `camera::On` is answered `Unavailable`.
+    /// The fixture has these cameras, by name: it lists them right after the `Start` (and now,
+    /// if the `Start` went already, as an adapter does when its list changes) and before every
+    /// answer to `camera::On` (P29), and answers it `Started`, the stream running until
+    /// `Order::CameraOff` or its end. Without it every `camera::On` is answered `Unavailable`
+    /// and the `Start` says no camera.
     pub fn camera(&mut self, names: &[&str]) {
         self.cameras = names.iter().map(|n| Text::of(n)).collect();
+        if self.started {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
+    }
+
+    /// The cameras the fixture has, as the fact that lists them.
+    fn camera_list(&self) -> Event {
+        let listed = self
+            .cameras
+            .iter()
+            .map(|name| camera::CameraInfo {
+                id: camera::CameraId(name.clone()),
+                name: name.clone(),
+            })
+            .collect();
+        Event::Camera(CameraFact::Listed(listed))
     }
 
     /// The running stream's scanner reads a code of these bytes; nothing while no stream runs.
@@ -241,16 +260,8 @@ impl Fixtures {
         if self.cameras.is_empty() {
             return Answer::Camera(Err(camera::Failure::Unavailable));
         }
-        let listed = self
-            .cameras
-            .iter()
-            .map(|name| camera::CameraInfo {
-                id: camera::CameraId(name.clone()),
-                name: name.clone(),
-            })
-            .collect();
-        self.events
-            .push_back(Event::Camera(CameraFact::Listed(listed)));
+        let listed = self.camera_list();
+        self.events.push_back(listed);
         self.stream = Some(id);
         Answer::Camera(Ok(camera::Started { stream: id }))
     }
@@ -418,7 +429,7 @@ impl Fixtures {
             print: !device,
             host_files: !device,
             opens: !device,
-            camera: false,
+            camera: !self.cameras.is_empty(),
             names_sticks: device,
             holds_back_input: device,
             restart_computer: device,
@@ -427,6 +438,10 @@ impl Fixtures {
             lock_ends_process: device,
         };
         self.listed();
+        if !self.cameras.is_empty() {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
         Event::Start(Start {
             display: self.display(),
             medium: if device {

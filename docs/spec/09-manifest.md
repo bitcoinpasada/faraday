@@ -1061,14 +1061,39 @@ of the app's.
 | `faraday-storage` | | `Ask::Storage`, `Keep`, `Forget`, `Memory`, `Host`, `Print`; the disk-process client (02 §8) | port, files, crypto, qr, strings, text | codec, vault, leak-scan | `faraday-storage`, ~~core~~ |
 | `faraday-disk` | `process` | the disk process | boot, crypto, fat, files, strings, text | none | as it is, but its freed-memory test `tests/leak.rs`, not carried (07 §6.1, F336) |
 | `faraday-grant` | `process` | the grant helper | boot | none | as it is |
-| `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
+| `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
 | `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
 | `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
 | `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text; build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
-| `faraday-v4l2` | | V4L2 capture | camera | none | `shells/v4l2` |
+| `faraday-v4l2` | | V4L2 capture, and the two ioctls the stick adapter calls (`wait_vblank`, `grab_input`) | camera | none | `shells/v4l2` |
 | `faraday-mediafoundation` | `online` | Media Foundation capture | camera | none | `shells/mediafoundation` |
 | `faraday-scanner` | | reading codes from frames on its own thread | tokens | codec, crypto | `faraday-scanner`, ~~draw~~ |
+
+**Built:** the camera on Linux: `faraday-camera` (the frame, NV12, the shrink, the list of `/dev/video*`
+nodes), `faraday-v4l2` (capture through `ioctl`, `mmap` and `poll`: the formats in the order colour
+first, a frame shrunk to at most 1280 pixels across, the buffers wiped before they are unmapped, the
+capture thread's rate cap; every `unsafe` block under its own `#[expect(unsafe_code)]`), the stick
+adapter's lens (`lens.rs` over `camera.rs`) and Faraday Demo's (`faraday-window`'s `lens.rs` over its
+`camera.rs`). Each answers `camera::On` `Started` and tells the facts of the stream: the list of
+cameras before the answer (the stick and Faraday Demo on Linux also once after their `Start`, so the
+sidebar's and the rail's Scan is offered before any scan opened the camera, and the stick again whenever
+the list of `/dev/video*` nodes changes, looked at every 2 s), a frame, a code and what a pass
+saw, and the end of a stream that stops. The stick asks the device for 1920 by 1080 and then 1280 by
+720 and 640 by 480 when a size gives no frame in 2.5 s, reduces each frame on the capture thread for
+the preview and gives the scanner the captured pixels; Faraday Demo asks for 1280 by 720. `--no-camera`
+refuses the ask `Unavailable` and sends no list, and its Start says no camera; a machine with no
+`/dev/video*` is `NotFound`, which the scan sheet shows as no camera: Faraday Demo refuses the ask with
+it, and the stick, whose device opens on the capture thread so that the loop that draws never waits
+for it, answers `Started` and then ends the stream with it.
+
+**Open:** `faraday-mediafoundation`: Media Foundation capture is not ported (the crate is the port's
+types and `todo!()` bodies, with `main`'s one C file and its unsafe Rust declarations still to copy),
+so Faraday Demo on Windows has no camera: it lists none at its `Start` (its Scan is not offered) and a
+scan a page asks for would run into a `todo!()`. The stick's capture and
+the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
+only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not
+loaded.
 
 ```rust
 // faraday-stick-adapter
