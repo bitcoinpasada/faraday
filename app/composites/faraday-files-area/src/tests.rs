@@ -565,6 +565,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Show
             | Out::LockFirst
             | Out::Pulled
+            | Out::Resume
             | Out::Unlock(..)
             | Out::Lock
             | Out::Deleted { .. }

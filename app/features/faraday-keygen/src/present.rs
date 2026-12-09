@@ -171,7 +171,12 @@ impl KeyGen {
     /// answered Show's own ask, then the Show (or Hide) button.
     fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
         let rows = (0..self.making.words())
-            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
+            .map(|i| {
+                (
+                    Shown::made(Text::of(&(i + 1).to_string())),
+                    self.word(i, view),
+                )
+            })
             .collect();
         faraday_present::reveal::block(
             &self.reveal,
@@ -226,7 +231,7 @@ impl KeyGen {
 
     fn quiz_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let making = &self.making;
-        let Some(q) = making.quiz() else {
+        let Some(q) = making.quiz_on_screen(view) else {
             return Vec::new();
         };
         let mut blocks = Vec::new();
@@ -386,6 +391,7 @@ impl ShowFlow for KeyGen {
             &|p| self.offered(view, Press::Making(p)),
             (&self.reveal, crate::state::Shows::SoFar),
             faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,

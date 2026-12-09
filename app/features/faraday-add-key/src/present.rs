@@ -329,20 +329,19 @@ impl Present for AddKey {
             Form::Words | Form::Slip39 | Form::Xor | Form::Electrum
         ) {
             let which = faraday_pass_field::Which::First;
-            let typing = view.facts.may_load_keys();
             // The words form's grid has the keys until the passphrase is pressed: the
             // passphrase is pressable all the while but drawn focused only where it has them.
             let grid_has_keys =
                 matches!(form, Form::Words | Form::Electrum) && !state.on_passphrase;
-            pass = Some(state.pass.read(which, typing, view));
-            let mut first = pass_model(state.pass.read(which, typing, view), Press::Pass);
+            pass = Some(state.pass.read(which, true, view));
+            let mut first = pass_model(state.pass.read(which, true, view), Press::Pass);
             first.focused &= !grid_has_keys;
             blocks.push(Block::Pass(first));
             if state.pair() {
                 let mut again = pass_model(
                     state
                         .pass
-                        .read(faraday_pass_field::Which::Again, typing, view),
+                        .read(faraday_pass_field::Which::Again, true, view),
                     Press::Pass,
                 );
                 again.focused &= !grid_has_keys;

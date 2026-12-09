@@ -121,8 +121,20 @@ impl From<Press> for Msg {
     }
 }
 
-/// Handles one message and gives the effects.
+/// Handles one message and gives the effects. With a stick in (`Facts::stick_in`) nothing secret
+/// is taken or shown: no entry, typed character or generator answer is taken, and nothing that
+/// would show the working, the words or the quiz opens; only what closes them is (SECURITY-MODEL,
+/// "A stick plugged in while a vault is open"). Every owner of a making goes through here, so none
+/// has a gate of its own to forget.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+    if cx.view.facts.stick_in() && !taken_with_a_stick(&msg) {
+        // A generator's answer asked before the stick came is dropped, never turned into words:
+        // the person asks again once the stick is out.
+        if matches!(msg, Msg::Drawn(_)) {
+            state.device_dropped();
+        }
+        return Effects::none();
+    }
     match msg {
         Msg::Press(Press::Draw) => {
             // The generator is asked for by this press and never otherwise (`main`'s
@@ -163,6 +175,21 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
     Effects::none()
 }
 
+/// What a making takes while a stick is in: only what closes a thing on show (the BIP-39 list,
+/// Words so far's page, the ask to skip), the passphrase pair's messages (its field refuses every
+/// key with a stick in by itself, KEYS §2), and the quiz's order, drawn once the key was added
+/// with no stick in.
+fn taken_with_a_stick(msg: &Msg) -> bool {
+    match msg {
+        Msg::Press(p) => matches!(
+            p,
+            Press::List(None) | Press::WordsPage(false) | Press::SkipNot | Press::Guide
+        ),
+        Msg::Pass(_) | Msg::QuizSeed(_) => true,
+        Msg::Typed(_) | Msg::Drawn(_) => false,
+    }
+}
+
 /// A press, before and after Lock in: once the key is added only the words, the quiz and Skip
 /// take presses (`main`'s `inputs_closed`).
 fn press_on(state: &mut State, press: Press) {
@@ -198,7 +225,7 @@ fn press_on(state: &mut State, press: Press) {
         Press::Undo => state.undo(),
         Press::Clear => state.clear_active(),
         Press::Finish => {
-            let _ = state.finish_entry();
+            let _ = state.finish_now();
         }
         // Asked above, where the effect is.
         Press::Draw => {}

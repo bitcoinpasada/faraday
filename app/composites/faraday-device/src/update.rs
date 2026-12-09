@@ -111,6 +111,8 @@ impl Feature for Device {
                 };
                 away.out(Out::Pulled)
             }
+            Msg::NewKey => crate::after_pull::new_key(state, cx),
+            Msg::Resume => crate::after_pull::resume(state),
             Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
@@ -138,6 +140,10 @@ impl Feature for Device {
                 }
                 Page::Home | Page::Checks(_) => Effects::none(),
             },
+            // BIP-85's Load as a key with a stick in waits under the Pull sheet.
+            Msg::Keys(m) if cx.view.facts.stick_in() && m.waits_for_the_stick() => {
+                crate::after_pull::pull(state, crate::after_pull::AfterPull::Keys(m))
+            }
             Msg::Keys(m) => {
                 if matches!(
                     m,
@@ -146,6 +152,11 @@ impl Feature for Device {
                     state.waiting.left();
                 }
                 route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
+            }
+            // A making begun on Make a new wallet's Keys card with a stick in waits under the
+            // Pull sheet.
+            Msg::Wallets(m) if cx.view.facts.stick_in() && m.begins_a_making() => {
+                crate::after_pull::pull(state, crate::after_pull::AfterPull::Wallets(m))
             }
             Msg::Wallets(m) => {
                 if matches!(m, faraday_wallets_area::Msg::Left) {
@@ -866,7 +877,8 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
             )));
         }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
-        T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
+        // New key opens through the one place that holds it under the Pull sheet with a stick in.
+        T::NewKey => return Route::To(Msg::NewKey),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
         T::KruxCode => Page::Keys(faraday_keys_area::Page::KefTool),
         T::Bip85 => Page::Keys(faraday_keys_area::Page::Bip85),
@@ -962,6 +974,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
         // tells which vault file is open (the Open line of the manifest).
         F::Pulled => Route::To(Msg::StickPulled),
+        F::Resume => Route::To(Msg::Resume),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
         F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(

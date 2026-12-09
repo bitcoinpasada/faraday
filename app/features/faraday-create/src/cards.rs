@@ -198,10 +198,11 @@ impl MakeWallet {
     }
 
     /// The word at `place` of the card's key, lent to the drawing only while the words made show.
-    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+    pub(crate) fn word(&self, place: usize, view: &View<'_>) -> Option<&'static str> {
         let card = self.card.as_ref()?;
+        let free = view.facts.no_stick()?;
         if self.reveal.is_open(Shows::Words) {
-            card.making.word(place)
+            card.making.word(place, free)
         } else {
             None
         }

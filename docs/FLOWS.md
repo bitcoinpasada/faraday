@@ -232,7 +232,11 @@ Add a key opened with no opener lands on the Spend tab or Wallets. New key
 opened on its own has **Cancel** once something is entered and the key is
 not locked in, with the question a slot's has. New key pressed again over
 one that holds entries asks the same question before they go. A stick in
-the way of New key opens the Pull sheet, not a toast.
+the way of New key opens the Pull sheet, not a toast, and New key opens
+once the stick is out. A making's entries and its working count as
+secrets: with a stick in, a making open already takes no entry and draws
+neither the entry just made, the strip, Words so far, the word list nor
+the words made, and they come back once the stick is out.
 
 **A tool with nothing to work on opens.** Explore, BIP-85, Vanity and
 Silent payments, pressed with no key loaded, open on their Key card (Explore on

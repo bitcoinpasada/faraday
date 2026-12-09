@@ -69,8 +69,6 @@ pub enum Refusal {
     NoVault,
     /// Load as a key before the self-test has passed.
     SelfTest,
-    /// Load as a key with a stick attached (the card, where the medium is the card).
-    Stick(bool),
 }
 
 /// What a toast says.
@@ -636,9 +634,6 @@ impl StepFlow for Bip85 {
             {
                 Some(Refusal::SelfTest)
             }
-            Own::Press(Press::Load) if !view.facts.may_load_keys() => Some(Refusal::Stick(
-                matches!(view.facts.medium, faraday_port::values::Medium::SdCard),
-            )),
             Own::Press(_)
             | Own::Key(_)
             | Own::Reveal(_)
