@@ -101,7 +101,7 @@ impl session::Read for Session {
 /// The published master of BIP-85's vectors, loaded as a key.
 fn session() -> (Session, [u8; 4]) {
     let master = MASTER;
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys
         .add_xprv(test_compute(), master, "vectors")
         .expect("the published master loads");
@@ -882,7 +882,7 @@ fn the_only_loaded_key_is_the_key() {
     let tv = TestView::device_on(Network::Mainnet);
     let any = Changed::Settings(faraday_kernel::settings::Changed::Choices);
     let none = Session {
-        keys: Keys::on(Network::Mainnet),
+        keys: Keys::on(Network::Mainnet, true),
     };
     let (one, fp) = session();
     let mut flow = with_cx(&none, &tv, |cx| {

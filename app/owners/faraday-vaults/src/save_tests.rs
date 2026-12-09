@@ -52,7 +52,7 @@ fn a_wallet_saved_twice_is_written_once() {
 #[test]
 fn a_silent_wallet_saved_twice_is_written_once() {
     let seed = faraday_testkit::test_seeds()[0];
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     assert!(
         keys.add_words(
             faraday_app_test::test_compute(),
@@ -148,7 +148,7 @@ fn a_wallet_save_during_a_lock_says_the_vault_is_sealing() {
 #[test]
 fn a_silent_record_a_loaded_key_contradicts_is_not_saved() {
     let seeds = faraday_testkit::test_seeds();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     for seed in &seeds[..2] {
         assert!(
             keys.add_words(

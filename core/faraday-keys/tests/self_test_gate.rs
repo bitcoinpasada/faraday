@@ -2,7 +2,8 @@
 //! ordinary load: a private key swept, an aezeed read as a Lightning node or
 //! held for Convert, and a SLIP-39 set held, given a share or rotated. Each is
 //! refused while the app says the self-test has not passed, as a load is, and
-//! taken again once it says it has.
+//! taken again once it says it has. A store is made with the self-test's answer, and
+//! one made before it passed, or handed to a job while it has not, takes no key.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples mint their own work token and keys; library code does not"
@@ -74,7 +75,7 @@ fn slip39_shares() -> Vec<String> {
 #[test]
 fn a_failed_self_test_sweeps_no_key() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.set_self_test_passed(false);
     assert_eq!(keys.sweep_read(&c, WIF), Err(SweepRefused::SelfTest));
     assert!(keys.sweep().is_none());
@@ -91,7 +92,7 @@ fn a_failed_self_test_sweeps_no_key() {
 #[test]
 fn a_failed_self_test_reads_no_node() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.set_self_test_passed(false);
     let read = keys
         .aezeed_job(&indices(AEZEED), SecretText::of(""))
@@ -111,7 +112,7 @@ fn a_failed_self_test_reads_no_node() {
 #[test]
 fn a_stick_attached_reads_no_node() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.set_stick_attached(Some("stick"));
     let read = keys
         .aezeed_job(&indices(AEZEED), SecretText::of(""))
@@ -131,7 +132,7 @@ fn a_stick_attached_reads_no_node() {
 #[test]
 fn a_failed_self_test_holds_no_aezeed() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.set_self_test_passed(false);
     let read = keys
         .aezeed_seed_job(&indices(AEZEED), SecretText::of(""))
@@ -154,7 +155,7 @@ fn a_failed_self_test_holds_no_aezeed() {
 #[test]
 fn a_failed_self_test_holds_no_share() {
     let shares = slip39_shares();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.set_self_test_passed(false);
     assert_eq!(
         keys.slip39_set_hold(&shares[0]).err(),
@@ -174,7 +175,7 @@ fn a_failed_self_test_holds_no_share() {
 #[test]
 fn a_failed_self_test_makes_no_share_and_no_new_set() {
     let shares = slip39_shares();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     for s in &shares {
         keys.slip39_set_hold(s).unwrap();
     }
@@ -205,4 +206,48 @@ fn a_failed_self_test_makes_no_share_and_no_new_set() {
     keys.set_self_test_passed(true);
     assert!(share(&keys).is_ok());
     assert_eq!(rotated(&keys), Ok(3));
+}
+
+/// BIP-39's first published vector (Trezor's list): twelve words.
+const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
+    abandon abandon about";
+
+/// Invariant: A store is made with the self-test's answer, and one made without a pass takes no
+/// key until it is told the self-test passed.
+/// Regression: A store started as if the self-test had passed, so one nobody told let a key in.
+/// Owner: domain
+#[test]
+fn a_store_made_before_the_self_test_passed_takes_no_key() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, false);
+    assert_eq!(
+        keys.add_words(&c, WORDS, "", None),
+        Err(faraday_keys::Refusal::SelfTest)
+    );
+    assert!(keys.is_empty());
+    assert!(!keys.holds_secret());
+
+    keys.set_self_test_passed(true);
+    assert!(keys.add_words(&c, WORDS, "", None).is_ok());
+    assert_eq!(keys.len(), 1);
+}
+
+/// Invariant: The store a job is handed keeps the session store's answer: before the self-test
+/// has passed it takes no key either.
+/// Regression: A job's store was made as if the self-test had passed, whatever the session's said.
+/// Owner: domain
+#[test]
+fn a_jobs_store_keeps_the_self_tests_answer() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_words(&c, WORDS, "", None).unwrap();
+    keys.set_self_test_passed(false);
+
+    let mut view = keys.job_view();
+    assert!(!view.self_test_passed());
+    assert_eq!(
+        view.add_words_with(&c, WORDS, "another", "", None),
+        Err(faraday_keys::Refusal::SelfTest)
+    );
+    assert_eq!(view.len(), 1);
 }

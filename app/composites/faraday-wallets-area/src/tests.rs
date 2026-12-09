@@ -81,7 +81,7 @@ impl session::Read for Held {
 
 fn spending() -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     for s in faraday_testkit::test_seeds() {
         assert!(keys.add_words(c, s.words, s.name, None).is_ok());
     }
@@ -309,7 +309,7 @@ const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
 /// A mainnet key of the vector's seed with its codex32 set on paper, and its wallet.
 fn with_codex_set() -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &VECTOR_SEED, "Vector").expect("a key");
     assert!(keys.set_codex32(
         0,

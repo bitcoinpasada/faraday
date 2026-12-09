@@ -499,7 +499,7 @@ fn hex(text: &str) -> Vec<u8> {
 }
 
 fn fingerprint_of_seed(bytes: &[u8]) -> faraday_bip::keys::Fingerprint {
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     keys.add_seed(faraday_app_test::test_compute(), bytes, "")
         .unwrap()
 }
@@ -3193,7 +3193,7 @@ fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
     let mut state = started(&view);
     let loaded = add_words(&mut state, &cx, 1);
     let plain = loaded_fingerprint(&state);
-    let mut vector = faraday_keys::Keys::on(state.store.keys().network());
+    let mut vector = faraday_keys::Keys::on(state.store.keys().network(), true);
     let published = vector
         .add_xprv(cx.compute, TREZOR_XPRV, "")
         .map_err(|_| ())
@@ -4552,7 +4552,7 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let mut checked = faraday_keys::Keys::on(state.store.keys().network());
+    let mut checked = faraday_keys::Keys::on(state.store.keys().network(), true);
     let facts = checked
         .check_read(cx.compute, WORDS, "TREZOR")
         .map_err(|_| ())
@@ -4600,7 +4600,7 @@ fn a_checked_seed_is_kept_by_add_key_with_its_seed() {
     let cx = view.ctx();
     let mut state = started(&view);
     let seed = [7u8; 32];
-    let mut checked = faraday_keys::Keys::on(state.store.keys().network());
+    let mut checked = faraday_keys::Keys::on(state.store.keys().network(), true);
     let facts = checked
         .check_read_seed(cx.compute, &seed)
         .map_err(|_| ())
@@ -4718,7 +4718,7 @@ fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
     let mut state = started(&view);
     let net = state.store.keys().network();
     for n in 1..=3u32 {
-        let mut flow = faraday_keys::Keys::on(net);
+        let mut flow = faraday_keys::Keys::on(net, true);
         let read = match n {
             1 => flow.check_read(cx.compute, WORDS, ""),
             2 => flow.check_read(cx.compute, WORDS, "TREZOR"),
@@ -4751,7 +4751,7 @@ fn a_kept_check_is_refused_as_add_a_key_refuses_and_comes_back() {
     let mut state = started(&view);
     let net = state.store.keys().network();
     let _ = add_words(&mut state, &cx, 1);
-    let mut flow = faraday_keys::Keys::on(net);
+    let mut flow = faraday_keys::Keys::on(net, true);
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let fx = keep_check(&mut state, &cx, 2, &mut flow);
     assert!(matches!(kept(&fx), Err((Refusal::Duplicate(_), true))));
@@ -4782,7 +4782,7 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
     ));
     assert_eq!(state.store.keys().len(), 1);
     let _ = state.store.remove_all();
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let fx = keep_check(&mut state, &late, 3, &mut flow);
     assert!(matches!(kept(&fx), Err((Refusal::SelfTest, true))));
@@ -4792,7 +4792,7 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();
-    let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     owner.add_seed(c, seed, "").expect("a key");
     let need = faraday_bip::codex32::symbols_for(seed.len());
     let mut bytes = vec![random; need + 4];
@@ -4832,7 +4832,7 @@ fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
     let mut state = started(&view);
     let seed: Vec<u8> = (1..=16).collect();
     let set = codex_set(&seed, 1);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
     let refs: Vec<&str> = set[..2].iter().map(String::as_str).collect();
     flow.check_set_codex32(codex_facts(&set[..2]), &refs);
@@ -4856,7 +4856,7 @@ fn a_kept_check_whose_set_makes_another_seed_is_refused() {
     let other: Vec<u8> = (21..=36).collect();
     let set = codex_set(&other, 1);
     let c = faraday_app_test::test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     keys.add_seed(c, &other, "").expect("a key");
     let of = keys.info(0).expect("info").fingerprint.0;
     let view = TestView::device()
@@ -4864,7 +4864,7 @@ fn a_kept_check_whose_set_makes_another_seed_is_refused() {
         .with_vaults(Box::new(Vaults(vault_of_strings(of, &[&set[1]]))));
     let cx = view.ctx();
     let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
     flow.check_set_codex32(codex_facts(&set[..1]), &[set[0].as_str()]);
     let fx = keep_check(&mut state, &cx, 1, &mut flow);
@@ -4894,7 +4894,7 @@ fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_kee
         ))));
     let cx = view.ctx();
     let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
     flow.check_set_codex32(codex_facts(&set[..1]), &[set[0].as_str()]);
     let fx = keep_check(&mut state, &cx, 1, &mut flow);
@@ -4940,7 +4940,7 @@ fn a_keep_while_the_session_is_moving_is_refused_and_loads_nothing() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let moves = follow(&mut state, &cx, 1, Network::Testnet);
     assert_eq!(follow_answer(&moves), Ok(Followed::Moves(Network::Testnet)));
@@ -4961,7 +4961,7 @@ fn a_kept_check_wipes_at_lock_as_any_key() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let fx = keep_check(&mut state, &cx, 1, &mut flow);
     let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
@@ -5000,7 +5000,7 @@ mod compare {
     }
 
     fn account(cx: &Ctx<'_>, pass: &str) -> Account {
-        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         let facts = keys
             .check_read(cx.compute, WORDS, pass)
             .map_err(|_| ())
@@ -5166,7 +5166,7 @@ mod compare {
         ));
         // A master seed with no words: its own account.
         let seed = [7u8; 32];
-        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         let facts = keys
             .check_read_seed(cx.compute, &seed)
             .map_err(|_| ())
@@ -5245,7 +5245,7 @@ mod compare {
 
     /// The check of the words as a flow's store gives it up.
     fn taken(cx: &Ctx<'_>, pass: &str) -> (faraday_keys::Keys, faraday_keys::TakenCheck) {
-        let mut flow = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut flow = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         assert!(flow.check_read(cx.compute, WORDS, pass).is_ok());
         let check = flow.check_take().expect("the check holds a key");
         (flow, check)
@@ -6469,7 +6469,7 @@ fn a_key_line_file_is_listed_as_its_seed() {
 /// The key expression of another seed's account key at `path`, as a key file holds it.
 fn foreign_key_file(path: &str) -> String {
     let c = faraday_app_test::test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     let Ok(fp) = keys.add_seed(c, &[7u8; 32], "") else {
         panic!("the seed is refused");
     };
@@ -8036,7 +8036,7 @@ mod vault_key_source {
 
     /// The words' key under `passphrase`, as the keys make it.
     fn key_of(passphrase: &str) -> Fingerprint {
-        let mut keys = Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = Keys::on(faraday_bip::keys::Network::Mainnet, true);
         keys.add_words_with(test_compute(), WORDS, passphrase, "", None)
             .expect("the words make a key")
     }

@@ -17,7 +17,7 @@ const PATH: &str = "48h/0h/0h/2h";
 /// A check store reading `words` with `pass`: its fingerprint and its key at the cosigner path.
 fn held(words: &str, pass: &str) -> (Keys, String, String) {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let facts = keys.check_read(c, words, pass).unwrap();
     let path = format!("m/{PATH}").parse().unwrap();
     let xpub = keys.check_xpub_at(c, &path).unwrap();

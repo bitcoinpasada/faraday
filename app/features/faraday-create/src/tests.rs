@@ -37,7 +37,7 @@ struct Session {
 
 impl Session {
     fn of(seeds: &[usize]) -> Session {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         for &i in seeds {
             let seed = &test_seeds()[i];
             keys.add_words(test_compute(), seed.words, seed.name, None)
@@ -2039,7 +2039,7 @@ mod vault_key {
     }
 
     pub(super) fn about() -> Fingerprint {
-        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
     }
