@@ -815,7 +815,10 @@ impl Spend {
             ask.typing,
             self.offered(view, Press::RegisterField),
             |p| FlowPress::Own(Press::RegisterName(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::RegisterKey(t))),
+            faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                |t| FlowPress::Own(Press::RegisterKey(t)),
+            ),
         );
         name.error = ask.refused.as_ref().map(|why| Shown::made(why.words(s)));
         blocks.push(Block::Field(name));

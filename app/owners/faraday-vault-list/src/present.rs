@@ -382,7 +382,11 @@ impl NewVault {
             self.offer(view, CreatePress::Card(Card::Name)),
             |p| FlowPress::Own(CreatePress::Name(p)),
             // Tab leaves the name for the passphrase, as the field's own key does.
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(CreatePress::NameKey(t))).tab(true),
+            faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                |t| FlowPress::Own(CreatePress::NameKey(t)),
+            )
+            .tab(true),
         ))];
         if let Some(field) = form.phrases.first() {
             for which in [Which::First, Which::Again] {

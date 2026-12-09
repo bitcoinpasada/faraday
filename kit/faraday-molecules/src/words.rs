@@ -153,7 +153,7 @@ fn edges<A: Pressed>(
         first,
         edges,
         band: Some(band),
-        keys: faraday_atoms::KeyFn::root(),
+        keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Secret),
     });
 }
 
@@ -433,7 +433,7 @@ mod tests {
             never: Shown::plain(""),
             candidates: Shown::plain(""),
             none_match: false,
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Secret),
         }
     }
 

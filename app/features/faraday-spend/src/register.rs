@@ -189,7 +189,7 @@ impl RegisterAsk {
     pub(crate) fn new(file: &str) -> Self {
         Self {
             name: faraday_text_field::State::filled(
-                faraday_text_field::Rules::any().capped(NAME_MAX),
+                faraday_text_field::Rules::public().capped(NAME_MAX),
                 &name_of_file(file),
             ),
             typing: false,

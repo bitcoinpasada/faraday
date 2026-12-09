@@ -64,6 +64,8 @@ pub enum Msg {
     NewKey,
     /// The Pull sheet stood when the last stick went: the press it held carries on.
     Resume,
+    /// The Pull sheet was cancelled: the press it held is dropped.
+    PullGivenUp,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),

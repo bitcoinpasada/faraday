@@ -27,7 +27,7 @@ fn menu_file(state: &mut State, cx: &Ctx<'_>) -> Option<(StickId, Text)> {
 pub(crate) fn open_rename(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if let Some((stick, from)) = menu_file(state, cx) {
         let (stem, ext) = names::split(from.as_str());
-        let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+        let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::public(), stem);
         let ext = Text::of(ext);
         state.rename = Some(Renaming {
             stick,

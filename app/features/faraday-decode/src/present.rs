@@ -363,11 +363,13 @@ impl DecodeFlow {
             let (text, edit) = t.drawn();
             return vec![
                 Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root().placed(|p| {
-                        FlowPress::Own(DecodePress::Field(faraday_text_field::Press::placed(
-                            p.to, p.double, p.drag,
-                        )))
-                    }),
+                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Secret).placed(
+                        |p| {
+                            FlowPress::Own(DecodePress::Field(faraday_text_field::Press::placed(
+                                p.to, p.double, p.drag,
+                            )))
+                        },
+                    ),
                     edit: Some(edit),
                     label: Some(Shown::plain(s.decode_field)),
                     text: Shown::secret(text),

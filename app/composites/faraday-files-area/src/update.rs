@@ -109,6 +109,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
         V::Resume => Route::Up(Out::Resume),
+        V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
 }
 
@@ -531,7 +532,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             let (stem, ext) = names::split(file.name.as_str());
-            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::public(), stem);
             let ext = Text::of(ext);
             menus.close();
             menus.rename = Some(Renaming {

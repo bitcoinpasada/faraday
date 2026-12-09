@@ -546,7 +546,9 @@ impl MakeWallet {
         }
         if d.xpub_slot == Some(slot_n) {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
+                    faraday_organisms::PublicField::Address,
+                )),
                 edit: None,
                 label: Some(Shown::plain(s.create_type_xpub)),
                 text: Shown::made(Text::of(&self.xpub.read(0).shown())),
@@ -625,7 +627,9 @@ impl MakeWallet {
                     let mut pass = faraday_present::pass_model_keyed(
                         making.pass().read(which, true, view),
                         |p| FlowPress::Own(Press::Pass(p)),
-                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                            FlowPress::Own(Press::PassKey(t))
+                        }),
                     );
                     pass.focused &= card.pass_focus;
                     blocks.push(Block::Pass(pass));
@@ -664,7 +668,9 @@ impl MakeWallet {
                     &gate,
                     faraday_present::making::PadAt::on(
                         view,
-                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
+                        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Secret, |t| {
+                            FlowPress::Own(Press::EntryKey(t))
+                        }),
                     ),
                 ));
                 let mut foot = vec![(

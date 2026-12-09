@@ -1113,7 +1113,11 @@ fn a_message_reaches_explore() {
             faraday_addresses::Eye::Xprv,
         )),
     ));
-    let _ = Wallets::update(&mut state, eye, &cx);
+    let outs = settle(&mut state, eye, &cx);
+    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("the eye asks the device check: {outs:?}");
+    };
+    let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.holds().typed);
     state.at_lock();
     assert!(!state.holds().typed);

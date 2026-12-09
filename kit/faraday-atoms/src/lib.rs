@@ -48,7 +48,7 @@ pub use faraday_port::values::{Key, KeyBy, Typed};
 pub use faraday_tokens::{TextSize, Theme};
 
 pub use button::{Look, Style};
-pub use field::{KeyFn, KeyKind, Place};
+pub use field::{KeyFn, KeyKind, Place, PublicField, Typing};
 pub use flow_way::FlowWay;
 pub use focus::step as focus_step;
 pub use focus::typing_field;

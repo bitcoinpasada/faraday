@@ -1608,7 +1608,7 @@ mod tests {
                     here: P(50),
                     clear: (P(51), Shown::plain("Clear")),
                     raise: None,
-                    keys: faraday_atoms::KeyFn::root(),
+                    keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Secret),
                     edit: None,
                 },
                 ways: None,

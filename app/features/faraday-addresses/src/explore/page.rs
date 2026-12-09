@@ -61,7 +61,10 @@ impl Addresses {
                     press,
                 } => {
                     let model = FieldModel {
-                        keys: faraday_organisms::KeyFn::root().placed(match press {
+                        keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
+                            faraday_organisms::PublicField::Address,
+                        ))
+                        .placed(match press {
                             ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
                                 Press::Explore(ExplorePress::QueryBox(
                                     faraday_text_field::Press::placed(p.to, p.double, p.drag),

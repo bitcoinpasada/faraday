@@ -137,15 +137,17 @@ impl Facts {
     /// secret to a screen: none while one is (SECURITY-MODEL, "A stick plugged in while a vault
     /// is open").
     #[must_use]
-    pub fn no_stick(&self) -> Option<NoStick> {
-        (!self.stick_in()).then_some(NoStick(()))
+    pub fn no_stick(&self) -> Option<NoStick<'_>> {
+        (!self.stick_in()).then_some(NoStick(core::marker::PhantomData))
     }
 }
 
 /// No stick is in now: minted only by [`Facts::no_stick`], so a screen that draws a secret behind
-/// it cannot draw it with a stick in.
+/// it cannot draw it with a stick in. It borrows the facts it was minted from, so it lives no
+/// longer than the one view (one frame, one message): no state can keep it for after a stick
+/// arrives.
 #[derive(Clone, Copy)]
-pub struct NoStick(());
+pub struct NoStick<'v>(core::marker::PhantomData<&'v Facts>);
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {

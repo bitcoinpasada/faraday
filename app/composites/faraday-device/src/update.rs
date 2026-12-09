@@ -171,11 +171,23 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::Resume => crate::after_pull::resume(state),
+        // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
+        Msg::PullGivenUp => {
+            state.after_pull = None;
+            Effects::none()
+        }
         Msg::Session(press) => session_pressed(press),
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
         // A key goes to the area that owns the shown page: on Files, to the field of its
         // Rename popup, a file's own or a stick file's. Home and Checks have no field.
+        // With a stick in, a page that may take a secret gets no key from the root: the one
+        // place a key with no field route of its own is refused (SECURITY-MODEL).
+        Msg::Key(page, _)
+            if cx.view.facts.stick_in() && page.typing() == faraday_organisms::Typing::Secret =>
+        {
+            Effects::none()
+        }
         Msg::Key(page, key) => match page {
             Page::Keys(p) => <Device as Feature>::update(
                 state,
@@ -999,6 +1011,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // tells which vault file is open (the Open line of the manifest).
         F::Pulled => Route::To(Msg::StickPulled),
         F::Resume => Route::To(Msg::Resume),
+        F::PullGivenUp => Route::To(Msg::PullGivenUp),
         // The vault owner is a top state of the app, not a child of this composite: the ask goes
         // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
         F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(

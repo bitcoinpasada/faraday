@@ -36,7 +36,42 @@ pub struct KeyFn<A>(
     /// The keys of the field's keyboard that lead somewhere now, as the keyboard's key mask; the
     /// rest are drawn dimmed and press nothing. `None`: every key.
     Option<u64>,
+    /// Whether what is typed in it is secret, declared with the route and never defaulted.
+    Typing,
 );
+
+/// Whether what a field takes is secret, declared by every field with its route
+/// ([`KeyFn::new`], [`KeyFn::root`]) and never defaulted, so a new field cannot be public by
+/// omission. With a stick in, the runtime sends no key, typed or tapped on the on-screen
+/// keyboard, to a field declared secret (SECURITY-MODEL, "A stick plugged in while a vault is
+/// open").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typing {
+    /// What is typed is no secret, and says what it is.
+    Public(PublicField),
+    /// What is typed is secret: a seed's words, a share, a passphrase, a private key, entropy, a
+    /// vault entry.
+    Secret,
+}
+
+/// What a public field takes: the reason it may take keys with a stick in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicField {
+    /// A search of what is listed.
+    Search,
+    /// A name the person gives a file, a wallet, a vault or a stick.
+    Name,
+    /// A label or a note on something public.
+    Label,
+    /// An address, a public key or an extended public key to check or use.
+    Address,
+    /// A derivation path.
+    Path,
+    /// A number, a time or a date.
+    Number,
+    /// A message, a hash or a code that is public: to sign, to check, to decode.
+    Message,
+}
 
 /// Where a press on a field puts its caret: between the two characters nearest the pointer,
 /// counted in the whole text typed, worked out by the runtime from the edges the last frame drew
@@ -77,7 +112,14 @@ pub enum KeyKind {
 
 impl<A> Clone for KeyFn<A> {
     fn clone(&self) -> Self {
-        KeyFn(self.0.clone(), self.1, self.2, self.3.clone(), self.4)
+        KeyFn(
+            self.0.clone(),
+            self.1,
+            self.2,
+            self.3.clone(),
+            self.4,
+            self.5,
+        )
     }
 }
 
@@ -93,7 +135,7 @@ impl<A> core::fmt::Debug for KeyFn<A> {
 
 impl<A> PartialEq for KeyFn<A> {
     fn eq(&self, other: &Self) -> bool {
-        if self.1 != other.1 || self.2 != other.2 || self.4 != other.4 {
+        if self.1 != other.1 || self.2 != other.2 || self.4 != other.4 || self.5 != other.5 {
             return false;
         }
         let keys = match (&self.0, &other.0) {
@@ -112,16 +154,34 @@ impl<A> PartialEq for KeyFn<A> {
 impl<A> Eq for KeyFn<A> {}
 
 impl<A: 'static> KeyFn<A> {
-    /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
-    pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
-        KeyFn(Some(Arc::new(press)), KeyKind::Text, false, None, None)
+    /// The press a key makes, as the page's press variant takes it
+    /// (`KeyFn::new(Typing::Secret, Press::Key)`), and whether what is typed is secret.
+    pub fn new(typing: Typing, press: fn(Typed) -> A) -> KeyFn<A> {
+        KeyFn(
+            Some(Arc::new(press)),
+            KeyKind::Text,
+            false,
+            None,
+            None,
+            typing,
+        )
     }
 
     /// No route of its own: the key goes to the root's `input` as before. A field declared so is
     /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
-    /// falls.
-    pub fn root() -> KeyFn<A> {
-        KeyFn(None, KeyKind::Text, false, None, None)
+    /// falls. It still says whether what is typed is secret.
+    pub fn root(typing: Typing) -> KeyFn<A> {
+        KeyFn(None, KeyKind::Text, false, None, None, typing)
+    }
+
+    /// Whether what is typed in the field is secret, as it declared.
+    pub fn typing(&self) -> Typing {
+        self.5
+    }
+
+    /// Whether the field declared what is typed in it secret.
+    pub fn secret(&self) -> bool {
+        self.5 == Typing::Secret
     }
 
     /// The field takes `kind`: the keyboard that rises for it is that kind's.
@@ -203,6 +263,7 @@ impl<A: 'static> KeyFn<A> {
                 .clone()
                 .map(|f| Arc::new(move |p| to(f(p))) as Arc<dyn Fn(Place) -> B + Send + Sync>),
             self.4,
+            self.5,
         )
     }
 }
@@ -567,7 +628,7 @@ impl<A: Pressed> Ui<'_, A> {
             first: from,
             edges,
             band: None,
-            keys: KeyFn::root(),
+            keys: KeyFn::root(crate::Typing::Secret),
         });
         edge[to] - edge[from]
     }
@@ -747,7 +808,7 @@ mod tests {
         frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
             let m = crate::field::FieldModel {
-                keys: crate::KeyFn::root(),
+                keys: crate::KeyFn::root(crate::Typing::Secret),
                 label: None,
                 text: crate::Shown::plain("abcde"),
                 focused: true,
@@ -819,7 +880,8 @@ mod tests {
             let (x, y, w, h) = ink_text_at(&canvas, "abcde").expect("the text is drawn");
             (out, (x, y + h / 2, w))
         };
-        let (out, (x, y, w)) = draw(crate::KeyFn::root().placed(|p| P(100 + p.to as u8)));
+        let (out, (x, y, w)) =
+            draw(crate::KeyFn::root(crate::Typing::Secret).placed(|p| P(100 + p.to as u8)));
         let between = |chars: i32| x + w * chars / 5;
         // Just past the second character's middle: between the second and the third.
         assert_eq!(
@@ -829,7 +891,7 @@ mod tests {
         assert_eq!(out.place_at(&P(1), (x - 40, y), false), Some(P(110)));
         assert_eq!(out.place_at(&P(1), (x + w + 40, y), false), Some(P(115)));
         assert_eq!(out.place_at(&P(2), (between(2), y), false), None);
-        let (out, _) = draw(crate::KeyFn::root());
+        let (out, _) = draw(crate::KeyFn::root(crate::Typing::Secret));
         assert_eq!(out.place_at(&P(1), (between(2), y), false), None);
     }
 
