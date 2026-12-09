@@ -607,6 +607,22 @@ pub type HeightsKey = [u32; 4];
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ComponentId(pub Anchor, pub Anchor);
 
+/// The key a hold's fill is kept under: its own with the next bit down set (`HOLD_BIT`).
+fn hold_key(id: ComponentId) -> ComponentId {
+    ComponentId(
+        id.0,
+        Anchor {
+            scope: id.1.scope,
+            n: id.1.n | HOLD_BIT,
+        },
+    )
+}
+
+/// Marks the anchor a hold's fill is kept under; anchors are small numbers. A hold drawn not
+/// pressed takes its entry away each frame, so a hold that shared its anchor with a region (a
+/// sheet's scroll) would take the region's offset away with it and the region could not scroll.
+const HOLD_BIT: u32 = 1 << 30;
+
 /// The key a region's across entry is kept under: its own with the top bit of the number set.
 fn across_key(id: ComponentId) -> ComponentId {
     ComponentId(
@@ -959,7 +975,7 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
     /// `id` of the page drawn keeps (K10) begins when `pressed` is first seen and goes when it
     /// is not, so letting go empties it. Asks another frame while it fills.
     pub fn hold_fraction(&mut self, id: Anchor, pressed: bool) -> f32 {
-        let key = ComponentId(self.page, id);
+        let key = hold_key(ComponentId(self.page, id));
         if !pressed {
             self.motion.remove(&key);
             return 0.0;
@@ -1125,13 +1141,33 @@ mod tests {
         let mut store = MotionStore::new();
         assert_eq!(hold_frame(&mut store, true, 1_000), Pace::Moving);
         assert!(matches!(
-            store.get(&ComponentId(Anchor { scope: "", n: 0 }, ID)),
+            store.get(&hold_key(ComponentId(Anchor { scope: "", n: 0 }, ID))),
             Some(Motion::Hold { began_ms: 1_000 })
         ));
         assert_eq!(hold_frame(&mut store, true, 1_500), Pace::Moving);
         assert_eq!(hold_frame(&mut store, true, 1_000_000), Pace::Rest);
         assert_eq!(hold_frame(&mut store, false, 1_000_001), Pace::Rest);
         assert!(store.is_empty());
+    }
+
+    /// Invariant: A hold and a scrolled region given the same anchor each keep their own entry: the region's offset stays while the hold is drawn not pressed, frame after frame.
+    /// Regression: The hold, drawn not pressed, took away the entry of the region on its anchor, and a sheet holding one could not be scrolled to it (the wallet confirmation sheet).
+    /// Owner: kit
+    #[test]
+    fn a_hold_and_a_region_on_one_anchor_keep_their_own_entries() {
+        let mut store = MotionStore::new();
+        let id = ComponentId(Anchor { scope: "", n: 0 }, ID);
+        assert!(store.scroll_region(id, 30.0, 100.0, 1));
+        assert_eq!(hold_frame(&mut store, false, 1_000), Pace::Rest);
+        assert!(matches!(
+            store.get(&id),
+            Some(Motion::Region { offset, .. }) if (*offset - 30.0).abs() < f32::EPSILON
+        ));
+        assert_eq!(hold_frame(&mut store, true, 2_000), Pace::Moving);
+        assert!(matches!(
+            store.get(&id),
+            Some(Motion::Region { offset, .. }) if (*offset - 30.0).abs() < f32::EPSILON
+        ));
     }
 
     /// Invariant: The overlay scrollbar stays at full strength after the content moves, fades out in the time after, and is gone after that; none was shown if the content never moved.

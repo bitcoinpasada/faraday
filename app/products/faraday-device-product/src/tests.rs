@@ -108,6 +108,7 @@ mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_sheet;
 
 struct NoWake;
 
@@ -233,7 +234,7 @@ impl Run {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 return;
             }
-            let before = rects(self);
+            let before = (rects(self), self.last.clone());
             // On a wide window the tile scrolls apart from the page: the wheel turns over the
             // page at the left and over the tile where the window is wide enough to hold one.
             for x in [240, 900] {
@@ -248,7 +249,9 @@ impl Run {
                 self.fixtures.advance(100);
                 self.settle();
             }
-            if dy < 0 && rects(self) == before {
+            // A page whose controls are out of the window moves none of the hits: it has
+            // stopped at its top where the frame drawn stays as it was too.
+            if dy < 0 && (rects(self), self.last.clone()) == before {
                 return;
             }
         }
