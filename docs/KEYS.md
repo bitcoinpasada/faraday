@@ -56,7 +56,8 @@ boundary is.
   failed, no key joins the session and no secret comes in by any path: adding a key, the sweep of a
   WIF key, an aezeed read, a SLIP-39 set and every other way a key or a secret is taken in refuse
   alike, before anything is derived. The check is one function the ways in share, not a copy
-  in each (`Keys::gate`). **Open:** the five reveal functions that take a reason and ignore it are
+  in each (`Keys::gate`), which a load, a sweep, an aezeed read as a node or held for Convert, and a
+  SLIP-39 share held, a share made or a set rotated pass first. **Open:** the five reveal functions that take a reason and ignore it are
   to refuse a reason that is not theirs, and `lint-leak-reveals` does not yet read `operations.rs`;
   a key store starts open until it is told the self-test's result.
 - **One stick gate, at the input route** (owner, 2026-12-09). Whether a stick is attached is
@@ -464,7 +465,9 @@ How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. Wh
   the material, hold none (`tools/clippy.py` fails when the files drift).
 - **Each reveal checks its reason.** `tools/lint-leak-reveals.py` reads
   every file of faraday-keys with a function that takes a `Reveal`, and
-  fails on one that names it `_…` or never reads it.
+  fails on one that names it `_…` or never reads it (`operations.rs` among them; the lint fails
+  if it finds no reveal there). It also refuses a reveal's text turned into a `Text` or passed to
+  `Memo::get` (`docs/SECRET-LEAKS.md` §4).
 - **`Keys::master_for_tests`**, behind the `master-for-tests` feature,
   stays for tests. `tools/lint-keys-tests.sh` fails when a binary
   Faraday ships turns that feature, or the testkit, on.

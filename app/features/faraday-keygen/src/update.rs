@@ -199,7 +199,7 @@ impl KeyGen {
             self.passed.length = true;
             self.at = Step::Source;
         }
-        if seeding && self.making.quiz().is_none() {
+        if seeding && self.making.quiz_stands().is_none() {
             // No randomness for the order: no quiz begins, on whichever step the failure
             // arrives (Back may have left Quiz); Next on Words asks again.
             self.passed.words = false;
@@ -324,10 +324,10 @@ impl StepFlow for KeyGen {
             },
             // Done stands once the quiz is skipped or passed; before it the same button answers
             // the word asked, and Ask again stands where the answer was wrong.
-            Step::Quiz => match making.quiz() {
-                Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
-                Some(q) if q.state() == QuizState::Wrong => Onward::Hidden,
-                Some(q) if q.picked().is_some() => Onward::Ready,
+            Step::Quiz => match making.quiz_stands() {
+                Some((state, _)) if making.skipped() || state == QuizState::Passed => Onward::Ready,
+                Some((QuizState::Wrong, _)) => Onward::Hidden,
+                Some((_, true)) => Onward::Ready,
                 Some(_) => Onward::Refused(Refusal::QuizOpen),
                 None => Onward::Hidden,
             },
@@ -383,7 +383,7 @@ impl StepFlow for KeyGen {
                 self.passed.words = true;
                 self.at = Step::Quiz;
                 // The quiz begins once, with the order the session's randomness gives.
-                if self.making.quiz().is_some() {
+                if self.making.quiz_stands().is_some() {
                     return Ok(FlowFx::<KeyGen>::none());
                 }
                 Ok(faraday_key_making::quiz_seed()
@@ -392,7 +392,7 @@ impl StepFlow for KeyGen {
             Step::Quiz => {
                 if !self.making.backed_up() {
                     // Not yet done: Continue answers the word asked.
-                    let picked = self.making.quiz().is_some_and(|q| q.picked().is_some());
+                    let picked = self.making.quiz_stands().is_some_and(|(_, picked)| picked);
                     if !picked {
                         return Err(Refusal::QuizOpen);
                     }

@@ -2629,7 +2629,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
@@ -2718,7 +2718,7 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
 /// A routed field drawn focused, of one line or of several (`lines`).
 fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::new(|_| Press(true));
+    let keys = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, |_| Press(true));
     ui.press_box(10.0, 10.0, 150.0, 40.0, Press(false));
     ui.fields.push(faraday_atoms::field::FieldAt {
         action: Press(false),
@@ -2741,7 +2741,7 @@ fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
 fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::root();
+    let keys = faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private);
     let m = faraday_atoms::field::FieldModel {
         keys: if placed {
             keys.placed(|_| Press(false))
@@ -2798,7 +2798,7 @@ fn noted(place: faraday_atoms::Place) -> Press {
 fn draw_noted_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let m = faraday_atoms::field::FieldModel {
-        keys: faraday_atoms::KeyFn::root().placed(noted),
+        keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private).placed(noted),
         label: None,
         text: faraday_atoms::Shown::plain("abcde"),
         focused: true,

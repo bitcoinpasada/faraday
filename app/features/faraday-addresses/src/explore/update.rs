@@ -161,7 +161,7 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
                 return Effects::none().ask(Clipboard, ticket, Msg::ExploreClipboard);
             }
         }
-        ExplorePress::Eye(eye) => open_eye(state, cx, eye),
+        ExplorePress::Eye(eye) => return eye_pressed(state, cx, eye),
         ExplorePress::Make => return make(state, cx),
         ExplorePress::OpenWallet => {
             let at = account_of(e, &cx.view).and_then(|o| existing(&cx.view, &o));
@@ -369,8 +369,63 @@ pub(crate) fn clipboard(
     fx.and(settle(state, cx))
 }
 
-/// Costs a key derivation. An eye pressed: opened by the reveal that names it, or closed. With no
-/// key, or one not in the session, an eye does nothing.
+/// An eye pressed: an open one closes; a closed one asks the device check, and opens only on its
+/// answer (`revealed`), as every reveal does (06 §7). With a stick in the check answers none.
+fn eye_pressed(state: &mut State, cx: &Ctx<'_>, eye: Eye) -> Fx {
+    if eye_open(state, cx, eye) {
+        open_eye(state, cx, eye);
+        return Effects::none();
+    }
+    match state.explore_mut().reveal_mut().press(eye) {
+        Some(gate) => Effects::none().out(Out::Reveal(gate)),
+        None => Effects::none(),
+    }
+}
+
+/// Costs a key derivation. The device check's answer: the eye it answers opens.
+pub(crate) fn revealed(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    answer: faraday_kernel::reveal::Answer,
+) -> Fx {
+    let r = state.explore_mut().reveal_mut();
+    let eye = r.answer(answer);
+    // The part keeps only the ask: what is open is `Shown`'s.
+    r.hide();
+    if let Some(eye) = eye
+        && !eye_open(state, cx, eye)
+    {
+        open_eye(state, cx, eye);
+    }
+    settle(state, cx)
+}
+
+/// Whether `eye`'s secret is on show now.
+fn eye_open(state: &State, cx: &Ctx<'_>, eye: Eye) -> bool {
+    let e = state.explore();
+    let s = e.shown();
+    match eye {
+        Eye::Secret => s.secret(),
+        Eye::Xprv => s.xprv_open(),
+        Eye::Wif | Eye::Row(..) => {
+            wif_path(e, coin(cx), eye).is_some_and(|at| s.wif(&at).is_some())
+        }
+    }
+}
+
+/// The path of the address key an eye names.
+fn wif_path(e: &Explore, c: u32, eye: Eye) -> Option<DerivationPath> {
+    let path = e.path(c).ok();
+    match (eye, path) {
+        (Eye::Row(change, index), Some(p)) => {
+            account_of_path(&p).map(|account| address_path(&account, change, index))
+        }
+        (_, p) => p,
+    }
+}
+
+/// Costs a key derivation. An eye opened, on the device check's answer, or closed. With no key,
+/// or one not in the session, an eye does nothing.
 fn open_eye(state: &mut State, cx: &Ctx<'_>, eye: Eye) {
     let keys = cx.view.session.keys();
     let c = coin(cx);

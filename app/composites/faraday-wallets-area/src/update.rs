@@ -530,6 +530,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Create, create_out)
         }),
+        // Explore's eyes open only on their own ask.
+        Asker::Explore => when(built::EXPLORE, || {
+            route::<faraday_addresses::Addresses>(
+                &mut state.addresses,
+                faraday_addresses::Msg::Revealed(faraday_kernel::reveal::Answer::cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Addresses, addresses_out)
+        }),
         Asker::Wallets
         | Asker::Restore
         | Asker::Seeds
@@ -597,7 +606,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow
-        | Asker::SpendBackup => Effects::none(),
+        | Asker::SpendBackup
+        | Asker::Explore => Effects::none(),
     }
 }
 
@@ -773,6 +783,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
+        A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
     }
 }
 /// What Silent payments asks of the composite.

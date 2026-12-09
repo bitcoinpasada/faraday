@@ -11,7 +11,7 @@ use faraday_crypto::{Secret, SeedBytes};
 use faraday_text::Text;
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::session::{KeyId, KeyInfo, Secrets};
+use crate::session::{Closed, KeyId, KeyInfo, Secrets};
 use crate::{Part, Reveal};
 
 /// Words in an aezeed.
@@ -237,6 +237,14 @@ impl AezeedJob {
     }
 }
 
+/// The closed gate in a Lightning read's words, as a key load words it.
+fn closed_text(closed: Closed) -> Text {
+    match closed {
+        Closed::SelfTest => Text::of(faraday_strings::EN.vault_load_after_selftest),
+        Closed::Stick(noun) => Text::fill(faraday_strings::EN.stick_keys_keys_load, &[noun]),
+    }
+}
+
 impl crate::Keys {
     /// A read of the aezeed `words` (indices into the English list) under
     /// `passphrase`, which is moved in, on the store's network.
@@ -269,11 +277,14 @@ impl crate::Keys {
     /// The node key an aezeed read gave; while the demo is on, refused
     /// unless the node is a public one ([`crate::Keys::is_public_node`]),
     /// as a key that is not a sample is: whatever else is typed would be
-    /// someone's real node. The refused key wipes as it drops.
+    /// someone's real node. Refused before the self-test has passed and while
+    /// a stick is attached, as every way a key is added is ([`Keys::gate`]).
+    /// The refused key wipes as it drops.
     pub fn aezeed_node(&self, read: AezeedRead) -> Result<Node, Text> {
         let Found::Node(found) = read.found else {
             return Err(Text::new());
         };
+        self.gate().map_err(closed_text)?;
         let node = found?;
         if self.is_sample_node(node.public()) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));
@@ -287,7 +298,8 @@ impl crate::Keys {
 
     /// An aezeed read for Convert, held as the source of its conversions,
     /// with the demo's refusal as [`Keys::aezeed_node`] has it, and refused
-    /// while a stick is attached, as every way a key is added is; the
+    /// before the self-test has passed and while a stick is attached, as every
+    /// way a key is added is ([`Keys::gate`]); the
     /// fingerprint of its BIP-32 seed. Any aezeed held before is dropped,
     /// and any SLIP-39 set held as a source. It is not a key: [`Keys::len`] and the lists do not change.
     pub fn aezeed_hold(
@@ -297,12 +309,7 @@ impl crate::Keys {
         let Found::Seed(found) = read.found else {
             return Err(Text::new());
         };
-        if let Some(noun) = self.stick_attached() {
-            return Err(Text::fill(
-                faraday_strings::EN.stick_keys_keys_load,
-                &[noun],
-            ));
-        }
+        self.gate().map_err(closed_text)?;
         let (held, public) = found?;
         if self.is_sample_node(&public) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));

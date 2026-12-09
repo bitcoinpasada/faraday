@@ -492,6 +492,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Krux, krux_out)
         }),
+        Asker::CodexShares => when(built::CODEX_SHARES, || {
+            let out = codex_outs(state);
+            route::<CodexShares>(
+                &mut state.codex_shares,
+                faraday_codex_shares::Msg::Revealed(faraday_kernel::reveal::Answer::cleared(gate)),
+                cx,
+            )
+            .lift(Msg::CodexShares, out)
+        }),
         Asker::AddKey | Asker::SecureBoot => Effects::none(),
     }
 }
@@ -523,7 +532,9 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         }),
         // New key hands a scanned key to Add a key through its own out, which is open work, and
         // the other flows take no scanned text.
-        Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot => Effects::none(),
+        Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot | Asker::CodexShares => {
+            Effects::none()
+        }
     }
 }
 
@@ -593,6 +604,10 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
         // quiet: Cancel leaves New key on its Start card, and the key Lock in loaded is New
         // key's own, already in the session: neither asks anything of the composite here.
         faraday_codex_shares::Out::Cancelled | faraday_codex_shares::Out::Locked(_) => Route::Drop,
+        // The Eye asks the device check, as every reveal does.
+        faraday_codex_shares::Out::Reveal(gate) => {
+            Route::To(Msg::Asked(Ask::Reveal(Asker::CodexShares, gate)))
+        }
     }
 }
 

@@ -150,7 +150,7 @@ pub fn ways<'s, A>(
 }
 
 /// Where the making's pad stands and what its host lends it.
-pub struct PadAt<A> {
+pub struct PadAt<'v, A> {
     /// The display is the Pi's panel: dice and flips start on Buttons there, on Typed elsewhere.
     pub small: bool,
     /// The route of the keys typed into the rolls' or flips' box (04 §12.6.7).
@@ -161,13 +161,13 @@ pub struct PadAt<A> {
     /// No stick is in (`Facts::no_stick`). With one in the pad takes nothing and shows nothing of
     /// the key: the making lends no working, so neither the strip nor Words so far is drawn. Set
     /// by `on` from the view, so no host can leave it out.
-    pub free: Option<faraday_kernel::NoStick>,
+    pub free: Option<faraday_kernel::NoStick<'v>>,
 }
 
-impl<A> PadAt<A> {
+impl<'v, A> PadAt<'v, A> {
     /// The pad as `view`'s display has it, with the typed box's keys sent as `keys` says.
     #[must_use]
-    pub fn on(view: &View<'_>, keys: KeyFn<A>) -> Self {
+    pub fn on(view: &View<'v>, keys: KeyFn<A>) -> Self {
         PadAt {
             small: crate::help::small_panel(view),
             keys,
@@ -196,7 +196,7 @@ fn place(n: usize) -> Shown<'static> {
 fn count<'s, A>(
     making: &'s State,
     s: &'static Strings,
-    shown: Option<faraday_kernel::NoStick>,
+    shown: Option<faraday_kernel::NoStick<'_>>,
 ) -> Block<'s, A> {
     let (have, need) = making.progress();
     let unit = match making.pad_way() {
@@ -226,11 +226,13 @@ fn count<'s, A>(
     let last = match making.pad_way() {
         Way::Cards => making.last_card().map(|(r, su)| chars(&[r, su])),
         Way::Hex => making.last_hex().map(|c| chars(&[c])),
-        way => making.last_entry().map(|e| match (way, e) {
-            (Way::Coins | Way::DiceFlips, "H") => Text::of(s.create_heads),
-            (Way::Coins | Way::DiceFlips, "T") => Text::of(s.create_tails),
-            (_, face) => Text::of(face),
-        }),
+        way => shown
+            .and_then(|free| making.last_entry(free))
+            .map(|e| match (way, e) {
+                (Way::Coins | Way::DiceFlips, "H") => Text::of(s.create_heads),
+                (Way::Coins | Way::DiceFlips, "T") => Text::of(s.create_tails),
+                (_, face) => Text::of(face),
+            }),
     }
     .filter(|_| shown.is_some())
     .map(|e| Shown::made(Text::fill(s.keygen_last, &[&e])));
@@ -410,7 +412,7 @@ pub fn pad_with<'s, A: 'static>(
     making: &'s State,
     s: &'static Strings,
     offered: &dyn Fn(Press) -> Offered<A>,
-    at: PadAt<A>,
+    at: PadAt<'_, A>,
 ) -> Vec<Block<'s, A>> {
     // With a stick in every press of the pad is drawn dimmed and takes nothing; the making's own
     // `update` refuses them too.
@@ -437,7 +439,7 @@ pub fn pad_with<'s, A: 'static>(
     let working = at
         .free
         .and_then(|free| making.working(free))
-        .filter(|_| !making.entered().is_empty() && !at.hidden);
+        .filter(|_| making.any_entered() && !at.hidden);
     if let Some(w) = working.as_ref()
         && let Some(b) = strip(w, s, offered)
     {
@@ -494,10 +496,9 @@ pub fn pad_with<'s, A: 'static>(
             keys: at.keys,
             edit: None,
             label: Some(Shown::plain(caption)),
-            text: Shown::secret(if at.free.is_some() && !at.hidden {
-                making.entered()
-            } else {
-                ""
+            text: Shown::secret(match at.free.filter(|_| !at.hidden) {
+                Some(free) => making.entered(free),
+                None => "",
             }),
             focused: at.free.is_some(),
             error: None,
@@ -656,7 +657,7 @@ pub fn sheet<'s, A: 'static>(
             opening: 0,
         });
     }
-    if !small || !making.words_page() || making.entered().is_empty() {
+    if !small || !making.words_page() || !making.any_entered() {
         return None;
     }
     let w = making.working(free)?;
@@ -671,7 +672,10 @@ pub fn sheet<'s, A: 'static>(
 /// The BIP-39 list open at the word of the key the person pressed, as a sheet's body: every word
 /// with its place and bits, that word marked and brought into view. None while no word is open.
 #[must_use]
-pub fn word_list<'s, A>(making: &State, free: faraday_kernel::NoStick) -> Option<Content<'s, A>> {
+pub fn word_list<'s, A>(
+    making: &State,
+    free: faraday_kernel::NoStick<'_>,
+) -> Option<Content<'s, A>> {
     let i = making.listed(free)?;
     let word = faraday_bip::bip39::Language::English.word(i);
     Some(Content(vec![Block::Part(Organism::WordList(

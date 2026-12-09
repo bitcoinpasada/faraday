@@ -72,22 +72,30 @@ fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<
         Slot::Read => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Read, p)),
-            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Read, t))),
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::Key(Slot::Read, t))
+            }),
         ),
         Slot::Text => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Text, p)),
-            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Text, t))),
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::Key(Slot::Text, t))
+            }),
         ),
         Slot::Make => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Make, p)),
-            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Make, t))),
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::Key(Slot::Make, t))
+            }),
         ),
         Slot::Check => pass_model_keyed(
             read,
             |p| FlowPress::Own(Press::Pass(Slot::Check, p)),
-            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Check, t))),
+            KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::Key(Slot::Check, t))
+            }),
         ),
     })
 }
@@ -106,8 +114,14 @@ fn typed_field<'s>(
     let read = field.read(view.clock.now_ms);
     let edit = read.window_edit();
     let keys = match which {
-        Field::Rounds => KeyFn::new(|t| FlowPress::Own(Press::Typed(Field::Rounds, t))),
-        Field::Label => KeyFn::new(|t| FlowPress::Own(Press::Typed(Field::Label, t))),
+        Field::Rounds => KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+            |t| FlowPress::Own(Press::Typed(Field::Rounds, t)),
+        ),
+        Field::Label => KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Label),
+            |t| FlowPress::Own(Press::Typed(Field::Label, t)),
+        ),
     };
     Block::Field(FieldModel {
         keys: keys.placed(move |p| {

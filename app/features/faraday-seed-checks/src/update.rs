@@ -427,6 +427,8 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
         SecretText::new()
     };
     f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if f.words.is_empty() {
         f.keys.check_reread(cx.compute, passphrase.as_str())
     } else {
@@ -473,6 +475,8 @@ fn scanned(
         return FlowFx::<Flow>::none();
     }
     f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if is_codex32(words.as_str()) {
         f.keys.check_read_codex32(cx.compute, words.as_str())
     } else {
