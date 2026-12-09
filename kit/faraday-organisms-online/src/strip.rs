@@ -385,10 +385,25 @@ pub fn above<A: Pressed>(ui: &mut Ui<'_, A>, page: impl FnOnce(&mut Ui<'_, A>)) 
 /// Draws the strip along the foot of the window: on the whole canvas, where the page above it
 /// has drawn in the canvas less the strip ([`Ui::above_foot`]).
 pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
-    ui.whole_canvas(|ui| draw_foot(m, ui));
+    ui.whole_canvas(|ui| draw_foot(m, ui, None));
 }
 
-fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
+/// Draws the strip along the foot of a window that holds the app's frame of another size
+/// (a preview) at `frame` (`x`, `y`, width, height in pixels): the edge round the app's frame
+/// stands just outside that rectangle, not round the window less the strip.
+pub fn draw_round<A: Pressed>(
+    m: &StripModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    frame: (i32, i32, i32, i32),
+) {
+    ui.whole_canvas(|ui| draw_foot(m, ui, Some(frame)));
+}
+
+fn draw_foot<A: Pressed>(
+    m: &StripModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    frame: Option<(i32, i32, i32, i32)>,
+) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     // The strip is the window's: `HOST_STRIP_H` along its foot in the app's inverse surface, its
     // 48 dp controls with 8 dp above and below, and what stands on it drawn in the host scheme,
@@ -599,7 +614,11 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let menu = menu::draw(m, rows, ui, (w, y), over);
     // The app's frame's edges are the app's own scheme, over what the page drew.
     ui.theme = app;
-    edge::draw(ui, (w, h), (m.focus, m.drop), menu);
+    let frame = frame.map(|(x, y, fw, fh)| {
+        let f = ui.f;
+        (x as f32 / f, y as f32 / f, fw as f32 / f, fh as f32 / f)
+    });
+    edge::draw(ui, (w, h), (m.focus, m.drop), menu, frame);
     ui.theme = app;
 }
 

@@ -443,6 +443,19 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) pointer: Pointer<R::Press>,
     /// The press under the pointer when it went down.
     down: Option<R::Press>,
+    /// While a preview is shown: the window made for it, kept as the app's canvas is, where the
+    /// frame stands placed with the host round it (`docs/DESKTOP-HOST.md` §10.2).
+    host_canvas: Option<Canvas>,
+    /// Where the app's frame stood in the window in the last frame, while a preview is shown.
+    pub(crate) placed: Option<crate::host::Placed>,
+    /// Where the host's presses and regions held the window in the last frame.
+    zone: Vec<Target>,
+    /// The presses of the last frame as they stand in the window, while a preview is shown.
+    pub(crate) seen_hits: Option<Vec<faraday_atoms::Hit<R::Press>>>,
+    /// Where the pointer is in the window's own pixels, which the host is drawn at.
+    window_at: Option<Point>,
+    /// The plane the press that is down began in, held to its end.
+    held_plane: Option<crate::host::Plane>,
     /// A frame is wanted by something other than a dispatch: a tick, a note.
     pub(crate) wanted: bool,
     /// The frosted pages kept under the sheets drawn (K16); none outlives its sheet, a lock, a
@@ -605,6 +618,12 @@ impl<R: Root> Painted<R> {
             lent_room: Vec::new(),
             rows_room: 0,
             canvas: None,
+            host_canvas: None,
+            placed: None,
+            zone: Vec::new(),
+            seen_hits: None,
+            window_at: None,
+            held_plane: None,
             canvases: 0,
             bands: crate::bands::for_machine(),
             records: crate::bands::records(
@@ -1806,7 +1825,13 @@ impl<R: Root> Runtime<R> {
         // of its event and no job's progress is shown.
         let only_motion = send && self.queue.dispatched == 0 && self.running.is_empty();
         // A fade's step nothing else asked for blends the frames kept and draws nothing.
-        if only_motion && keeping && self.frame.fade_only && !self.frame.draw_each_step {
+        let previewed = self.facts.window.preview.is_some_and(|p| p.chosen.is_some());
+        if only_motion
+            && keeping
+            && self.frame.fade_only
+            && !self.frame.draw_each_step
+            && !previewed
+        {
             let display = &self.facts.facts.display;
             let size = (display.width, display.height);
             if self.frame.step_kept(self.clock.now_ms, size) {
@@ -1966,6 +1991,54 @@ impl<R: Root> Runtime<R> {
         frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
         frame.last_hot = frame.pointer.hovered.is_some() || frame.pointer.pressed.is_some();
+        // A preview of another size: the app's frame stands placed in the window and the host is
+        // drawn round it, in the window's pixels (`docs/DESKTOP-HOST.md` §10.2).
+        let mut window_canvas = None;
+        if previewed {
+            let win = facts.window;
+            let f_window = units(&win, settings.scale_pct);
+            let placed = crate::host::Placed::of(
+                (i32::from(win.width), i32::from(win.height)),
+                (canvas.width(), canvas.height()),
+                f_window,
+                scale,
+            );
+            let mut wc = frame.host_canvas_for(&win, settings.scale_pct);
+            let host_pointer = Pointer {
+                at: frame.window_at,
+                down: frame.pointer.down,
+                focused: frame.pointer.focused.clone(),
+                hovered: frame.pointer.hovered.clone(),
+                pressed: frame.pointer.pressed.clone(),
+            };
+            let host_out = {
+                let mut hui = Ui::new(&mut wc, theme, f_window, motion, &host_pointer, false);
+                hui.set_now_ms(clock.now_ms);
+                hui.set_reduce_motion(still);
+                hui.set_text_size(text_of(settings.appearance.text));
+                hui.size_class();
+                hui.host_space();
+                let at = placed.at;
+                hui.c
+                    .place_scaled((at.x, at.y, at.w, at.h), &canvas.pixels());
+                // The host stands over everything the app drew, as the strip does in the window.
+                hui.layer = u8::try_from(out.sheets.len()).unwrap_or(u8::MAX);
+                root.host(&lent_tops, &view, &show, &mut hui, placed.told());
+                hui.finish()
+            };
+            let (seen, zone) = placed.merge(&mut out, host_out);
+            frame.placed = Some(placed);
+            frame.zone = zone;
+            frame.seen_hits = Some(seen);
+            // What moved in the app's rows is not what moved in the window.
+            frame.since = Since::Whole;
+            window_canvas = Some(wc);
+        } else {
+            frame.placed = None;
+            frame.zone.clear();
+            frame.seen_hits = None;
+            frame.host_canvas = None;
+        }
         // The content came to rest under the pointer: the next frame shows what it is over.
         let settled = moving && out.pace == Pace::Rest && frame.pointer.at.is_some();
 
@@ -2016,9 +2089,15 @@ impl<R: Root> Runtime<R> {
         }
         frame.number += 1;
         frame.fresh = true;
-        let display = &facts.facts.display;
         frame.painted_in = canvas.painted_in_bands().max(1);
-        frame.paint(display.width, display.height, canvas.pixels().rgba);
+        if let Some(wc) = window_canvas {
+            let win = &facts.window;
+            frame.paint(win.width, win.height, wc.pixels().rgba);
+            frame.host_canvas = Some(wc);
+        } else {
+            let display = &facts.facts.display;
+            frame.paint(display.width, display.height, canvas.pixels().rgba);
+        }
         frame.canvas = Some(canvas);
         self.memo_frame_end();
         if send { pending } else { Vec::new() }
@@ -2538,6 +2617,7 @@ impl<R: Root> Runtime<R> {
         ) {
             self.frame.caret_from = self.clock.now_ms;
         }
+        let input = self.carried(input);
         match input {
             Input::Touch { at, phase } => self.touch(at, phase),
             Input::Hover(at) => {
@@ -2586,6 +2666,45 @@ impl<R: Root> Runtime<R> {
             Input::Key(key) => self.key(key),
             Input::KeyUp(key) => self.key_up(key),
             other => self.root_input(&other),
+        }
+    }
+
+    /// A pointer's input in the plane the frame was drawn in: while a preview is shown, a point
+    /// of the window is in the host's where one of its presses or regions holds it, else in the
+    /// app's frame (`docs/DESKTOP-HOST.md` §10.2); a press begun in the frame follows the pointer
+    /// to the frame's edge.
+    fn carried(&mut self, input: Input) -> Input {
+        let (at, phase) = match &input {
+            Input::Touch { at, phase } => (Some(*at), Some(*phase)),
+            Input::Hover(at) => (*at, None),
+            Input::Scroll { at, .. } | Input::Wheel { at, .. } | Input::ScrollEnd { at } => {
+                (Some(*at), None)
+            }
+            _ => return input,
+        };
+        self.frame.window_at = at;
+        let (Some(placed), Some(at)) = (self.frame.placed, at) else {
+            return input;
+        };
+        let held = match phase {
+            Some(TouchPhase::Move | TouchPhase::Up) if self.frame.pointer.down => {
+                self.frame.held_plane
+            }
+            _ => None,
+        };
+        let (to, plane) = placed.carry(at, &self.frame.zone, held);
+        match phase {
+            Some(TouchPhase::Down) => self.frame.held_plane = Some(plane),
+            Some(TouchPhase::Up) => self.frame.held_plane = None,
+            _ => {}
+        }
+        match input {
+            Input::Touch { phase, .. } => Input::Touch { at: to, phase },
+            Input::Hover(_) => Input::Hover(Some(to)),
+            Input::Scroll { dx, dy, .. } => Input::Scroll { at: to, dx, dy },
+            Input::Wheel { dx, dy, .. } => Input::Wheel { at: to, dx, dy },
+            Input::ScrollEnd { .. } => Input::ScrollEnd { at: to },
+            other => other,
         }
     }
 
@@ -2966,6 +3085,10 @@ impl<R: Root> Runtime<R> {
         self.frame.buffer.expose_mut().fill(0);
         // The canvas goes with it: the last frame's pixels and the record of the glyphs drawn.
         self.frame.canvas = None;
+        self.frame.host_canvas = None;
+        self.frame.placed = None;
+        self.frame.seen_hits = None;
+        self.frame.zone.clear();
         self.frame.glyphs_found = 0;
         self.frame.brought = None;
         self.frame.drop_kept();
@@ -2992,6 +3115,18 @@ impl<R: Root> Runtime<R> {
 }
 
 impl<R: Root> Painted<R> {
+    /// The canvas of the window for the next frame while a preview is shown: the one kept,
+    /// begun again, where it was made for this window; a new one otherwise.
+    fn host_canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {
+        match self.host_canvas.take() {
+            Some(mut kept) if kept.made_for(display, pct) => {
+                kept.begin_again();
+                kept
+            }
+            _ => Canvas::at_pct(display, pct),
+        }
+    }
+
     /// The canvas for the next frame: the one kept, begun again, where it was made for this
     /// display at this scale; a new one otherwise (`Canvas::made_for`).
     fn canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {

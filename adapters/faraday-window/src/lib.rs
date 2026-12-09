@@ -25,6 +25,8 @@ mod view;
 mod first_frame_tests;
 #[cfg(test)]
 mod surface_tests;
+#[cfg(test)]
+mod preview_tests;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
