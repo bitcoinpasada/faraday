@@ -242,7 +242,12 @@ just crosscheck-test                                the harness's own tests, no 
 just crosscheck-identity                            the same report under 1 and 4 workers, at a small scale
 ```
 
-`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
+`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The run
+needs every outside program the tests judge with (GnuPG, paperkey, dosfstools,
+mtools, KeePassXC, pykeepass, OpenSSL, sbverify and the rest `judges.py` names)
+and stops naming one that is missing; its judged tests (faraday-fat, -files,
+-sb, -boot, -vault, the Starter's stick tests) run with `FARADAY_JUDGES_REQUIRED=1`,
+under which one whose program is missing fails, where plain `just` skips it. The
 recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
 
 ## The test kit's sticks

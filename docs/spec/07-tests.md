@@ -624,8 +624,13 @@ holds for all of them.
 - **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
   one rule (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
   the cross-check's run. A request and an answer of the oracle have a schema, not a string table
-  and a copy of `fn err` per area. **Open:** the head and vault-reader tests skip when the tool
-  is missing and are not in the run; the oracle's requests are read by hand.
+  and a copy of `fn err` per area. **Built:** every outside-reader test of a vault or a
+  header (faraday-files' `head`; faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
+  `attachments`) fails under `FARADAY_JUDGES_REQUIRED` when its tool (python3, pykeepass,
+  `keepassxc-cli`, `mkfs.fat`) is missing, and is in `just crosscheck`'s judged run; the GnuPG,
+  paperkey, OpenSSL and sbverify tests fail without their tool in plain `just`. **Open:** the
+  oracle's requests are read by hand, a string table and a copy of `fn err` per area, with no
+  schema.
 
 ## 9. Running the suite
 
