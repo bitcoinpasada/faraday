@@ -86,9 +86,12 @@ pub(crate) struct Copy {
     rows: bool,
     /// The block (or row) marked.
     pin: usize,
-    /// A match of a seed whose checked form the plan keeps at more than one place: the seed and
-    /// those places, until **Which copy was this?** is answered.
-    which: Option<(usize, Vec<usize>)>,
+    /// A match of a seed whose checked form the plan keeps at more than one place: the seed, the
+    /// form and those places, until **Which copy was this?** is answered.
+    which: Option<(usize, faraday_plan::What, Vec<usize>)>,
+    /// The copy just matched and known by its place, to be dated in the plan's notes: the place
+    /// and the form. Taken by the update that set it.
+    dated: Option<(usize, faraday_plan::What)>,
 }
 
 impl Default for Copy {
@@ -103,6 +106,7 @@ impl Default for Copy {
             rows: false,
             pin: 0,
             which: None,
+            dated: None,
         }
     }
 }
@@ -251,14 +255,26 @@ impl Copy {
         self.pin = 0;
     }
 
-    /// The match that asks **Which copy was this?**: the seed and the places to name.
-    pub(crate) fn which(&self) -> Option<&(usize, Vec<usize>)> {
+    /// The match that asks **Which copy was this?**: the seed, the form and the places to name.
+    pub(crate) fn which(&self) -> Option<&(usize, faraday_plan::What, Vec<usize>)> {
         self.which.as_ref()
     }
 
-    /// A match of seed `seed` at more than one place of its form asks which copy it was.
-    pub(crate) fn ask_which(&mut self, seed: usize, places: Vec<usize>) {
-        self.which = (places.len() > 1).then_some((seed, places));
+    /// A match of seed `seed` in the form `what`, which the plan keeps at `places`: the one place
+    /// is the copy matched, to be dated; at more than one, which copy it was is asked first. A
+    /// question still open was for an earlier match, which is not dated.
+    pub(crate) fn ask_which(&mut self, seed: usize, what: faraday_plan::What, places: Vec<usize>) {
+        self.which = None;
+        match places[..] {
+            [] => {}
+            [p] => self.dated = Some((p, what)),
+            _ => self.which = Some((seed, what, places)),
+        }
+    }
+
+    /// The copy matched to be dated, taken: its place and form.
+    pub(crate) fn take_dated(&mut self) -> Option<(usize, faraday_plan::What)> {
+        self.dated.take()
     }
 
     /// **Which copy was this?** answered, or no longer asked.
@@ -512,7 +528,7 @@ impl crate::BackUp {
         self.recheck_copies(view);
         self.remark();
         let places = self.copy_places(what);
-        self.copy_mut().ask_which(of.seed(), places);
+        self.copy_mut().ask_which(of.seed(), what, places);
     }
 
     /// The places of the plan's map that keep `what`.
@@ -617,7 +633,8 @@ impl crate::BackUp {
     }
 
     /// **Keep the words only**: the open seed's SeedQR copies become its words on the plan, the
-    /// grid drawn so far kept on the map drawn in part; the SeedQR on show goes.
+    /// grid drawn so far kept on the map drawn in part; the SeedQR on show goes. The plan so
+    /// changed is saved again by `own`, as every change after Make the checklist is.
     pub(crate) fn copy_keep_words(&mut self, cx: &Ctx<'_>) {
         let Some(of @ Of::Words(i)) = self.open_copy() else {
             return;
@@ -633,9 +650,10 @@ impl crate::BackUp {
         }
     }
 
-    /// **Which copy was this?** answered with place `p`: recorded with the seed's checks.
+    /// **Which copy was this?** answered with place `p`: recorded with the seed's checks, and that
+    /// copy is the one dated.
     pub(crate) fn copy_which(&mut self, p: usize) {
-        let Some((seed, places)) = self.copy().which().cloned() else {
+        let Some((seed, what, places)) = self.copy().which().cloned() else {
             return;
         };
         if !places.contains(&p) {
@@ -645,6 +663,7 @@ impl crate::BackUp {
         marks.which.retain(|&(s, _)| s != seed);
         marks.which.push((seed, p));
         self.copy_mut().answered();
+        self.copy_mut().dated = Some((p, what));
     }
 
     /// A key typed into the open copy item's check.
@@ -675,6 +694,28 @@ impl crate::BackUp {
 }
 
 impl crate::BackUp {
+    /// Where **Keep the words only** stands on the open copy item: on its card while its seed's
+    /// SeedQR copy has had fewer than [`faraday_copy_check::MISSES`] scans without a match, at
+    /// its foot beside Check my copy from then on, and nowhere once the item is done or the seed
+    /// has no SeedQR copy.
+    pub(crate) fn keep_words_at(&self) -> Option<KeepAt> {
+        let of @ Of::Words(i) = self.open_copy()? else {
+            return None;
+        };
+        let done = self
+            .index_of(Item::Copy(i))
+            .and_then(|n| self.rows().get(n))
+            .is_none_or(|r| r.done);
+        if done || !self.copy_forms(of).seedqr {
+            return None;
+        }
+        Some(if self.copy_misses(i) >= faraday_copy_check::MISSES {
+            KeepAt::Foot
+        } else {
+            KeepAt::Card
+        })
+    }
+
     /// Whether `item` is the open copy item, not done, whose Continue is its next action (Check
     /// my copy, or a passphrase's Compare).
     pub(crate) fn copy_onward(&self, item: Item) -> bool {
@@ -689,4 +730,27 @@ impl crate::BackUp {
             && !(matches!(of, Of::Words(_)) && self.copy().check(of).is_some())
             && self.open_copy() == Some(of)
     }
+}
+
+/// Where **Keep the words only** stands on a copy item ([`crate::BackUp::keep_words_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeepAt {
+    /// On the item's card, among its own presses.
+    Card,
+    /// At the step's foot beside Check my copy, after the scans without a match.
+    Foot,
+}
+
+/// Today as the plan's notes keep a date, `YYYY-MM-DD`: the person's local day, the clock moved by
+/// the time zone (minutes east of UTC), as the backups list dates a check; empty while the clock
+/// is not checked, a date kept being a checked one.
+pub(crate) fn today(clock: &faraday_kernel::Clock, zone_min: Option<i16>) -> Text {
+    let Some(unix) = clock.checked() else {
+        return Text::new();
+    };
+    let local = i64::try_from(unix)
+        .unwrap_or(i64::MAX)
+        .saturating_add(i64::from(zone_min.unwrap_or(0)) * 60);
+    let (y, m, d) = faraday_crypto::date::civil_from_days(local.div_euclid(86_400));
+    Text::of(&format!("{y:04}-{m:02}-{d:02}"))
 }

@@ -469,11 +469,11 @@ impl Restore {
         };
         if let Some(w) = view.session.wallet(made.wallet) {
             // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
-            blocks.push(Block::Summary {
-                label: Shown::plain(s.descriptor_row_descriptor),
-                value: Shown::made(faraday_kernel::session::descriptor_summary(w, s)),
-                offered: gate(self, view, Press::Descriptor),
-            });
+            blocks.push(faraday_present::descriptor_row(
+                w,
+                s,
+                gate(self, view, Press::Descriptor),
+            ));
         }
         if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));

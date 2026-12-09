@@ -53,6 +53,21 @@ where
         false
     }
 
+    /// A second action the step keeps at its foot beside Continue (Material 3's card and dialog
+    /// actions: a text button before the filled one), with its press: Back up's **Keep the words
+    /// only** after three scans of a SeedQR copy without a match. The container draws it in the
+    /// forward action's row, on the card's end and in the small panel's pin bar, and alone where
+    /// the step has no Continue. A step whose onward act is a hold declares none: the hold stands
+    /// alone, so nothing pressed beside it is taken for it.
+    fn onward_beside(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<(&'static str, <Self as ShowFlow>::Press)> {
+        None
+    }
+
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
 
@@ -662,6 +677,19 @@ where
         show: FlowPress::ChoicesOpen,
         hide: FlowPress::ChoicesClose,
     });
+    let held = inner.onward_held(at, view, show);
+    // The step's second action at its foot, a text button before Continue; none beside a hold.
+    let beside = inner
+        .onward_beside(at, view, show)
+        .filter(|_| !held)
+        .map(|(label, press)| ButtonModel {
+            label: Shown::plain(label),
+            style: Style::Text,
+            offered: own(press),
+            chosen: false,
+            icon: None,
+        });
+    let mut row: Vec<ButtonModel<'s, PressOf<F>>> = beside.into_iter().collect();
     if let Some(mut button) = onward_button(inner, view, show) {
         // The step's own Continue (drawn refused with the step's reason; the press still reaches
         // `forward`, whose refusal fills the foot), unless the flow's gate refuses it first.
@@ -670,16 +698,19 @@ where
         {
             button.offered = other;
         }
-        model = if inner.onward_held(at, view, show) {
-            model.with_forward_hold(HoldModel {
+        if held {
+            model = model.with_forward_hold(HoldModel {
                 label: button.label,
                 tone: HoldTone::Primary,
                 id: ONWARD_HOLD,
                 offered: button.offered,
-            })
+            });
         } else {
-            model.with_forward(ButtonsModel::row(vec![button]))
-        };
+            row.push(button);
+        }
+    }
+    if !row.is_empty() {
+        model = model.with_forward(ButtonsModel::row(row));
     }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));

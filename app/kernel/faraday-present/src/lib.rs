@@ -8,6 +8,7 @@
 
 pub mod aids;
 pub mod confirm;
+pub mod descriptor_row;
 pub mod file_sheet;
 pub mod flow;
 pub mod help;
@@ -50,6 +51,7 @@ where
 {
     flow::onward_button(inner, view, show)
 }
+pub use descriptor_row::descriptor_row;
 pub use help::{
     Ways, busy, compact_window, foot, line, memory_short, mib, offer, pass_field_model, pass_model,
     pass_model_keyed, plain_hold, refused, small_panel, text_field_model, text_size, ways_model,

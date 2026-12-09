@@ -485,6 +485,9 @@ macro_rules! words_vm_names {
     /// Under a chip's form toggles: what was written where it was not the
     /// chosen form. `{}`: the form written.
     board_written_as: "Written as: {}",
+    /// Under a seed's chip at a place: the SeedQR copy there was dropped for
+    /// the words part way through, and the grid drawn so far stays there.
+    board_seedqr_drawn_in_part: "SeedQR drawn in part",
     /// A form: the description or a share as a QR picture.
     board_qr_picture: "QR picture",
     /// A form: the software's own file. `{}`: the software.

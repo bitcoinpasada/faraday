@@ -41,6 +41,8 @@ pub enum Own {
     },
     /// The descriptor was shown to the watch-only software.
     Shown,
+    /// The Show the descriptor item's row pressed: the wallet's code is shown, and the item done.
+    ShowDescriptor,
     /// Seed `seed`'s copy by hand matched in every form (its words typed back, its SeedQR scanned).
     Copied {
         /// The seed's place in the plan.
@@ -60,6 +62,8 @@ pub enum Own {
     },
     /// The vault owner's answer to the plan Make the checklist put in the open vaults.
     PlanSaved(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The vault owner's answer to dating a copy matched in the plan's notes.
+    Dated(Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on the board.
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
@@ -168,6 +172,8 @@ pub enum Own {
     /// A press on a cell of the check's word grid, which places the caret: withheld.
     #[withheld]
     CopyAt(usize),
+    /// A press on the check's word grid as a field, which a hardware key then types into.
+    CopyField,
     /// A press on the passphrase field of a passphrase's check.
     CopyPass(PassPress),
     /// Clear: what is typed into the check is wiped.
@@ -266,6 +272,8 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// Show a public value as a code: the wallet's descriptor, on its code sheet.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -363,6 +371,8 @@ pub enum Press {
     CopyPick(u8),
     /// A cell of the check's word grid.
     CopyAt(usize),
+    /// The check's word grid as the field typing goes to.
+    CopyField,
     /// A press on the check's passphrase field.
     CopyPass(PassPress),
     /// Clear.
@@ -379,6 +389,8 @@ pub enum Press {
     CopyKeepWords,
     /// Which copy was this: place `p`'s.
     CopyWhich(usize),
+    /// Show the descriptor's row: the wallet's code.
+    ShowDescriptor,
 }
 
 impl core::convert::From<Press> for Own {
@@ -429,6 +441,7 @@ impl core::convert::From<Press> for Own {
             Press::CopyKey(t) => Own::CopyKey(t.key),
             Press::CopyPick(n) => Own::CopyPick(n),
             Press::CopyAt(n) => Own::CopyAt(n),
+            Press::CopyField => Own::CopyField,
             Press::CopyPass(p) => Own::CopyPass(p),
             Press::CopyClear => Own::CopyClear,
             Press::CopyCompact(c) => Own::CopyCompact(c),
@@ -437,6 +450,7 @@ impl core::convert::From<Press> for Own {
             Press::CopyScan => Own::CopyScan,
             Press::CopyKeepWords => Own::CopyKeepWords,
             Press::CopyWhich(p) => Own::CopyWhich(p),
+            Press::ShowDescriptor => Own::ShowDescriptor,
         }
     }
 }

@@ -77,6 +77,10 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   act is a hold (DESIGN §2 principle 7), the container draws the hold control in the Continue's
   place, worded by `onward_label`, on the card's end and in the small panel's pin bar. It moves on
   only when the hold completes; a tap or a key sends nothing, and Tab passes over it.
+- **A second act beside Continue** (`ShowFlow::onward_beside`): a step may name one text button
+  that stands in Continue's row, before it, in the card's end and in the small panel's pin bar
+  alike, its press the flow's own (Back up's **Keep the words only** after three scans without a
+  match). It stands alone where the step has no Continue, and there is none beside a held act.
 - **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
   thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
   and what is under them scrolling above it. Sign a transaction's signatures box stands there at
