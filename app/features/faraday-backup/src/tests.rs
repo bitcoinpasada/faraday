@@ -34,6 +34,11 @@ impl Held {
         self
     }
 
+    /// The session's keys, to load or remove one as a stick's pull would.
+    pub(crate) fn keys_mut(&mut self) -> &mut Keys {
+        &mut self.keys
+    }
+
     pub(crate) fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
         Held {
             keys,
@@ -256,7 +261,13 @@ fn on_past_an_item_needs_it_done_except_the_templates_and_the_envelopes() {
         flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
         Some(Refusal::NotDone)
     ));
-    assert!(matches!(flow.forward(&cx), Err(Refusal::NotDone)));
+    // Its Continue is Check my copy, which opens the check and leaves the item to do.
+    assert!(flow.forward(&cx).is_ok());
+    assert!(!flow.rows()[1].done);
+    assert!(matches!(
+        flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
+        Some(Refusal::NotDone)
+    ));
     let _ = flow.own(Own::Copied { seed: 0 }, &cx);
     assert!(flow.refuses(&Own::Next(Item::Copy(0)), &cx.view).is_none());
     assert!(flow.forward(&cx).is_ok());
@@ -404,7 +415,7 @@ fn a_lock_leaves_nothing_of_the_backup() {
     assert!(flow.rows().is_empty());
     assert!(!flow.holds().any());
     assert_eq!(*flow.answers(), faraday_plan::Answers::default());
-    assert!(flow.marks().copied.is_empty() && flow.marks().parts.is_empty());
+    assert!(flow.marks().typed.is_empty() && flow.marks().parts.is_empty());
 }
 
 /// Invariant: A checklist of no backup is refused and never finishes: with no wallet begun, or after the wallet went, Make the checklist is refused and Done ends nothing as Finished; an item not on the checklist is refused.

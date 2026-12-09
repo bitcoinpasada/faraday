@@ -46,14 +46,18 @@ impl State {
         }
     }
 
-    /// Whether the open scan takes Paste: any but a copy check (`ScanFor::Text`), which compares
-    /// what the camera reads, and the Krux, vault entry and GPG paperkey scans, which `main`
-    /// drew none on.
+    /// Whether the open scan takes Paste: any but a copy check (`ScanFor::Text`,
+    /// `ScanFor::CheckCopy`), which compares what the camera reads, and the Krux, vault entry and
+    /// GPG paperkey scans, which `main` drew none on.
     pub fn pastes(&self) -> bool {
         self.ask.is_some_and(|ask| {
             !matches!(
                 ask,
-                ScanFor::Text | ScanFor::Krux | ScanFor::Entries | ScanFor::Paperkey
+                ScanFor::Text
+                    | ScanFor::CheckCopy
+                    | ScanFor::Krux
+                    | ScanFor::Entries
+                    | ScanFor::Paperkey
             )
         })
     }

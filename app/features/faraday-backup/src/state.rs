@@ -88,9 +88,9 @@ impl<T> AtLock for Lost<T> {
 
 /// The flow's own state.
 ///
-/// Its one secret is the codex32 items' strings (`codex`, `#[lock(typed)]`: wiping text, wiped at a
-/// lock); what a copy or a part shows or takes in comes with the cards that handle it, and each
-/// such card holds it in a wiping type of its own. A backup under
+/// Its secrets are the codex32 items' strings (`codex`), the Krux code items' passphrases (`kef`)
+/// and the copy items' seed or passphrase on show and typed back (`copy`), each `#[lock(typed)]`
+/// in a wiping type of its own and wiped at a lock. A backup under
 /// way is something a lock loses (A11): every field says so, and a lock ends the backup as it
 /// does on `main`, where nothing of the wallet, its plan or what was checked stays (the Backups
 /// record keeps what the person did, on its own).
@@ -177,12 +177,19 @@ pub struct BackUp {
     /// has to check.
     #[lock(session)]
     paper: Lost<Vec<Vec<usize>>>,
+    /// What checking each seed's copies by hand asks for under the current plan, by seed: what
+    /// the copy item's done mark is read against.
+    #[lock(session)]
+    copies: Lost<Vec<faraday_plan::CopyChecks>>,
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
     /// The Krux code items: the codes made and the open item's passphrases, wiped at a lock.
     #[lock(typed)]
     kef: crate::kef::Kef,
+    /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
+    #[lock(typed)]
+    copy: crate::copy::Copy,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -216,6 +223,7 @@ impl BackUp {
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();
+        self.copy.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -244,8 +252,10 @@ impl BackUp {
             added: Lost::new(|| None),
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
+            copies: Lost::new(Vec::new),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
+            copy: crate::copy::Copy::default(),
         }
     }
 
@@ -526,6 +536,7 @@ impl BackUp {
         let item = n.and_then(|n| self.rows.get(n)).map(|r| r.item);
         if *self.open != item {
             self.codex.put_away();
+            self.copy.put_away();
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -668,27 +679,59 @@ impl BackUp {
         let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
+        let copies = self.copy_asks(&mapped, &cx.view);
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+        let asks = checklist::Asks {
+            parts: &self.parts,
+            paper: &paper,
+            copies: &copies,
+        };
         let rows = checklist::rows(
             &self.shape,
             &self.answers,
             &mapped,
             &self.marks,
-            &self.parts,
-            &paper,
+            asks,
             cards,
         );
         self.paper.set(paper);
+        self.copies.set(copies);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         self.keep_open();
         self.board_refresh(cx);
     }
 
+    /// What checking each seed's copies by hand asks for under the plan's map `mapped`: by the
+    /// forms the map copies it in, whether a camera is listed and whether its words are English.
+    fn copy_asks(&self, mapped: &Mapped, view: &View<'_>) -> Vec<faraday_plan::CopyChecks> {
+        let camera = !view.facts.cameras.is_empty();
+        (0..self.shape.seeds.len())
+            .map(|i| {
+                let english = self
+                    .fps
+                    .get(i)
+                    .and_then(|fp| view.session.keys().find(*fp))
+                    .is_some_and(|k| k.language == faraday_bip::bip39::Language::English);
+                faraday_plan::copy_forms_on(mapped, i).checks(camera, english)
+            })
+            .collect()
+    }
+
+    /// What the copies ask for, read again from the view as it is (a camera listed since): at a
+    /// match, so the done mark reads what Scan my copy was offered against.
+    pub(crate) fn recheck_copies(&mut self, view: &View<'_>) {
+        if let Some(mapped) = (*self.mapped).as_ref() {
+            let copies = self.copy_asks(mapped, view);
+            self.copies.set(copies);
+        }
+    }
+
     /// The open item closes once it is no longer listed or no longer the next to do.
     fn keep_open(&mut self) {
         if self.open.is_some() && self.open_row().is_none_or(|n| !self.reachable(n)) {
             self.codex.put_away();
+            self.copy.put_away();
             self.open.set(None);
         }
     }
@@ -712,7 +755,12 @@ impl BackUp {
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
         for r in self.rows.iter_mut() {
-            r.done = checklist::done(r.item, &self.marks, &self.parts, &self.paper);
+            let asks = checklist::Asks {
+                parts: &self.parts,
+                paper: &self.paper,
+                copies: &self.copies,
+            };
+            r.done = checklist::done(r.item, &self.marks, asks);
         }
         self.keep_open();
     }
@@ -741,6 +789,14 @@ impl BackUp {
 
     pub(crate) fn kef_mut(&mut self) -> &mut crate::kef::Kef {
         &mut self.kef
+    }
+
+    pub(crate) fn copy(&self) -> &crate::copy::Copy {
+        &self.copy
+    }
+
+    pub(crate) fn copy_mut(&mut self) -> &mut crate::copy::Copy {
+        &mut self.copy
     }
 
     /// The codex32 item whose card is open, by its seed.
