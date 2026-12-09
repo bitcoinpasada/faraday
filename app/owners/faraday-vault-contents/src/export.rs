@@ -530,7 +530,7 @@ pub(crate) fn put(
     match done {
         Ok(_) => Effects::none().note(Said::Exported {
             name,
-            card: matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard),
+            medium: cx.view.facts.medium,
         }),
         Err(_) => {
             state.export.prompt = None;

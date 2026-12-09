@@ -15,8 +15,8 @@ use faraday_text::secret::SecretText;
 
 use crate::files::Files;
 use crate::random::{Mix, POOL, TAKE_MAX, answers};
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that checks a typed passphrase against a loaded key.
 pub(crate) const PASS_CHECK: JobKind = JobKind("session.pass_check");

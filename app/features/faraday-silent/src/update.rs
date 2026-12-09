@@ -14,7 +14,6 @@ use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -849,8 +848,7 @@ impl StepFlow for Silent {
                     name: name.clone(),
                     wrote: false,
                 });
-                FlowFx::<Silent>::none()
-                    .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
+                FlowFx::<Silent>::none().note(Toast::Waits(name, cx.view.facts.medium))
             }
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),

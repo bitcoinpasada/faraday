@@ -1322,35 +1322,6 @@ impl<A: Pressed> Ui<'_, A> {
         self.text_mid(right - width, y, h, size, w, color, s);
     }
 
-    /// How many lines `s` breaks onto at `max` width: the same
-    /// break-at-a-space rule [`Ui::wrap`] draws, counted rather than
-    /// drawn, so a caller can grow a row before drawing its background.
-    pub fn wrap_lines(&self, size: f32, w: W, s: &str, max: f32) -> usize {
-        let face = self.face(size, w);
-        let space = face.advance_64(' ');
-        let fits = |pen: u32| text::px_from_64(pen) as f32 / self.f <= max;
-        let mut lines = 1usize;
-        // The pen of the line so far, in 1/64 px: advances only add up, so
-        // it is what measuring the whole line would sum.
-        let mut cur: Option<u32> = None;
-        // A no-break space joins what it stands between, as drawing does.
-        for word in s
-            .split(|c: char| c.is_whitespace() && c != '\u{a0}')
-            .filter(|w| !w.is_empty())
-        {
-            let adv: u32 = word.chars().map(|c| face.advance_64(c)).sum();
-            match cur {
-                Some(pen) if fits(pen + space + adv) => cur = Some(pen + space + adv),
-                Some(_) => {
-                    lines += 1;
-                    cur = Some(adv);
-                }
-                None => cur = Some(adv),
-            }
-        }
-        lines
-    }
-
     /// `s` cut with an ellipsis to fit `max` units: the longest start of
     /// it that fits with "…" after it, or nothing when "…" alone does
     /// not. One pass over its characters' advances, which only add up,
@@ -1773,71 +1744,6 @@ mod tests {
         }
         let [inside, _, page, _] = tinted(crate::Theme::default());
         assert_ne!(inside, page);
-    }
-
-    /// The line count by building each candidate line and measuring it whole: what `wrap_lines`
-    /// did before it summed advances.
-    fn wrap_lines_whole(ui: &Ui<P>, size: f32, w: W, s: &str, max: f32) -> usize {
-        let mut lines = 1usize;
-        let mut cur = String::new();
-        for word in s.split_whitespace() {
-            let candidate = if cur.is_empty() {
-                word.to_string()
-            } else {
-                format!("{cur} {word}")
-            };
-            if cur.is_empty() || ui.measure(size, w, &candidate) <= max {
-                cur = candidate;
-            } else {
-                lines += 1;
-                cur = word.to_string();
-            }
-        }
-        lines
-    }
-
-    /// Invariant: A text breaks onto as many lines as measuring each whole line gives, in every face and size.
-    /// Regression: Counting a line by summed advances drifts from the drawn line for wide, narrow or combining characters.
-    /// Owner: kit
-    #[test]
-    fn wrap_lines_counts_what_measuring_each_whole_line_counts() {
-        let texts = [
-            "",
-            "   ",
-            "one",
-            "The quick brown fox jumps over the lazy dog and keeps running",
-            "  leading   and\ttrailing \n spaces  ",
-            "a supercalifragilisticexpialidocious_word_wider_than_any_line fits not",
-            "Zażółć gęślą jaźń — naïve café façade, 日本語のテキスト と 한국어",
-            "e\u{301} combining a\u{308}\u{323} marks n\u{303} on letters",
-            "iiiiii WWWWWW iiiiii WWWWWW mmm lll . , ; : ! ? 0123456789",
-        ];
-        for dpi in [120, 160, 240] {
-            let mut c = canvas(dpi);
-            let pointer = at_rest(None);
-            let mut motion = MotionStore::new();
-            let ui = Ui::new(
-                &mut c,
-                crate::Theme::default(),
-                1.0,
-                &mut motion,
-                &pointer,
-                false,
-            );
-            for t in texts {
-                for w in [W::R, W::S, W::M] {
-                    for size in [11.0, 14.0, 20.0] {
-                        for max in [1.0, 20.0, 57.5, 90.0, 140.0, 231.0, 480.0, 5000.0] {
-                            assert_eq!(
-                                ui.wrap_lines(size, w, t, max),
-                                wrap_lines_whole(&ui, size, w, t, max),
-                                "{t:?} at {size} {max} {dpi}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.

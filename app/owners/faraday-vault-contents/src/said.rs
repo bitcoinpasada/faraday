@@ -2,6 +2,7 @@
 //! `Show` is (`Worded`), never in `update`.
 
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Public, Show, Worded};
 use faraday_keys::Refusal;
 use faraday_strings::Strings;
@@ -13,8 +14,8 @@ use crate::copy::Cannot;
 /// kept as plain facts.
 #[derive(Public)]
 pub enum Why {
-    /// A stick is attached; true where the medium is a card.
-    Stick(bool),
+    /// A stick is attached; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// The key is already loaded.
     Duplicate(Fingerprint),
     /// The words are refused: what the refusal says.
@@ -34,10 +35,10 @@ pub enum Why {
 }
 
 impl Why {
-    /// `card`: the medium the device boots from is a card.
-    pub(crate) fn of(refusal: &Refusal, card: bool) -> Why {
+    /// `medium`: what the device boots from.
+    pub(crate) fn of(refusal: &Refusal, medium: faraday_port::values::Medium) -> Why {
         match refusal {
-            Refusal::StickAttached(_) => Why::Stick(card),
+            Refusal::StickAttached(_) => Why::Stick(medium),
             Refusal::Duplicate(fp) => Why::Duplicate(*fp),
             Refusal::Words(t) => Why::Words(t.clone()),
             Refusal::NotAllowed(t) => Why::NotAllowed(t.clone()),
@@ -51,14 +52,9 @@ impl Why {
 
     pub(crate) fn words(&self, s: &'static Strings) -> Text {
         match self {
-            Why::Stick(card) => Text::fill(
-                s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
-            ),
+            Why::Stick(medium) => {
+                Text::fill(s.stick_keys_keys_load, &[Words::of(s, *medium).noun()])
+            }
             Why::Duplicate(fp) => Text::fill(
                 s.wallet_is_already_loaded,
                 &[&faraday_organisms::fp_text(fp.0)],
@@ -152,14 +148,14 @@ pub enum Said {
         why: Cannot,
     },
     /// These files wait in the Outbox for the stick; `seed`: one of them is a seed's, let out
-    /// unprotected. `card`: the medium is a card.
+    /// unprotected, for the medium the device boots from.
     SavedToStick {
         /// The names of the files saved.
         names: Vec<Text>,
         /// Whether a seed was saved.
         seed: bool,
-        /// Whether a card was saved.
-        card: bool,
+        /// The medium they wait for.
+        medium: faraday_port::values::Medium,
     },
     /// The vault changed under the Save to a stick popup, or the record lost its words: nothing
     /// was saved.
@@ -179,12 +175,12 @@ pub enum Said {
         /// The name of the file.
         name: Text,
     },
-    /// The KeePass export of this name waits in the Outbox, sealed. `card`: the medium is a card.
+    /// The KeePass export of this name waits in the Outbox, sealed, for the medium the device boots from.
     Exported {
         /// The name of the file exported.
         name: Text,
-        /// Whether the medium is a card.
-        card: bool,
+        /// The medium it waits for.
+        medium: faraday_port::values::Medium,
     },
     /// The export could not be put in the Outbox.
     ExportNotPut,
@@ -346,12 +342,12 @@ impl Worded for Said {
                 &[name, &why.words(s, name)],
             ),
             Said::Put { name, why } => why.words(s, name),
-            Said::SavedToStick { names, seed, card } => {
-                let on = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
+            Said::SavedToStick {
+                names,
+                seed,
+                medium,
+            } => {
+                let on = Words::of(s, *medium).for_the();
                 match (names.as_slice(), seed) {
                     ([name], true) => Text::fill(s.secrets_waits_unprotected, &[name, on]),
                     (more, true) => Text::fill(
@@ -377,16 +373,9 @@ impl Worded for Said {
                 };
                 Text::fill(line, &[name])
             }
-            Said::Exported { name, card } => Text::fill(
+            Said::Exported { name, medium } => Text::fill(
                 s.vaults_waits_sealed,
-                &[
-                    name,
-                    if *card {
-                        s.medium_for_the_card_or_stick_inline
-                    } else {
-                        s.medium_for_the_stick_inline
-                    },
-                ],
+                &[name, Words::of(s, *medium).for_the()],
             ),
             Said::ExportNotPut => Text::of(s.vaults_cannot_write),
             Said::ExportChecked => Text::of(s.vault_export_checked),

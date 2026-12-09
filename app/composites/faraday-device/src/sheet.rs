@@ -3,11 +3,12 @@
 //! state; this reads it and offers its presses.
 
 use faraday_kernel::View;
+use faraday_kernel::medium::Words;
 use faraday_kernel::vaults::PutRefusal;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
-use faraday_port::values::{Anchor, Medium};
+use faraday_port::values::Anchor;
 use faraday_secrets::{Ack, Answer, Keep, Plain, SecretOut, Then};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -35,22 +36,6 @@ fn button<'s>(label: Shown<'s>, style: Style, p: faraday_secrets::Press) -> Butt
         offered: Offered::Yes(press(p)),
         chosen: false,
         icon: None,
-    }
-}
-
-/// The medium's noun, mid-sentence.
-pub(crate) fn noun(view: &View<'_>) -> &'static str {
-    match view.facts.medium {
-        Medium::SdCard => EN.medium_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => EN.medium_stick_inline,
-    }
-}
-
-/// "for the stick", mid-sentence.
-fn for_the(view: &View<'_>) -> &'static str {
-    match view.facts.medium {
-        Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
     }
 }
 
@@ -107,7 +92,7 @@ pub(crate) fn secrets<'s>(
 /// **Save without encryption?**: where the file goes and how safe that is, the hold that saves
 /// it, and Put it in a vault where the secret can go into the open vault, else Cancel.
 fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogModel<'s, Press> {
-    let noun = noun(view);
+    let noun = Words::of(&EN, view.facts.medium).noun();
     let first = Text::fill(
         EN.plain_goes_on,
         &[plain.name.as_str(), plain.on.as_str(), noun],
@@ -212,9 +197,15 @@ fn out_sheet<'s>(
     }
     blocks.extend(answer(said));
     let unprotected = if out.to_visit {
-        Text::fill(EN.secret_out_unprotected_medium, &[noun(view)])
+        Text::fill(
+            EN.secret_out_unprotected_medium,
+            &[Words::of(&EN, view.facts.medium).noun()],
+        )
     } else {
-        Text::fill(EN.secret_out_unprotected, &[for_the(view)])
+        Text::fill(
+            EN.secret_out_unprotected,
+            &[Words::of(&EN, view.facts.medium).for_the()],
+        )
     };
     blocks.push(Block::Heading(Shown::made(unprotected)));
     if !out.to_visit {
@@ -226,7 +217,7 @@ fn out_sheet<'s>(
     foot.push(button(
         Shown::made(Text::fill(
             EN.secret_out_put_it_unprotected,
-            &[for_the(view)],
+            &[Words::of(&EN, view.facts.medium).for_the()],
         )),
         Style::Tonal,
         faraday_secrets::Press::Unprotected,

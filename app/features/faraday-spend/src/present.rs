@@ -936,10 +936,7 @@ impl ShowFlow for Spend {
     fn note(&self, view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let w = &self.open.as_ref()?.work;
         let s = show.strings();
-        let noun = match view.facts.medium {
-            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
-            _ => s.medium_stick_inline,
-        };
+        let noun = show.medium(view.facts.medium).noun();
         let key_here = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
         let stick_in = view.facts.sticks.attached || !view.facts.sticks.listed.is_empty();
         let (n, name) = if w.spend.finished.is_some() {

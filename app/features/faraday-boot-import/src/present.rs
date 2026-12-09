@@ -1,4 +1,5 @@
 use faraday_kernel::feature::UnlockWhy;
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -17,22 +18,14 @@ use crate::state::{Import, Said, Staged, StagedFile, Why};
 use crate::{ANCHORS, BootImport, Model, Msg, Press, Refusal, State, Step};
 use crate::{Declined, Short};
 
-/// What the medium the machine started from is called where a sentence says it.
-fn noun(s: &Strings, card: bool) -> &'static str {
-    if card {
-        s.medium_started_from_sd_card
-    } else {
-        s.medium_stick_inline
-    }
-}
-
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::StickOut(card) => {
-                Line::Filled(Text::fill(s.boot_import_put_back, &[noun(s, *card)]))
-            }
+            Refusal::StickOut(medium) => Line::Filled(Text::fill(
+                s.boot_import_put_back,
+                &[Words::of(s, *medium).started_from()],
+            )),
             Refusal::NotClean => Line::Fixed(s.boot_import_not_clean),
             Refusal::Asked => Line::Fixed(s.boot_import_being_imported),
             Refusal::Listing => Line::Fixed(s.boot_import_listing_changed),
@@ -43,9 +36,10 @@ impl Worded for Refusal {
             )),
             Refusal::NoVault => Line::Fixed(s.boot_import_no_vault),
             Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            Refusal::PullStick(card) => {
-                Line::Filled(Text::fill(s.boot_import_pull_medium, &[noun(s, *card)]))
-            }
+            Refusal::PullStick(medium) => Line::Filled(Text::fill(
+                s.boot_import_pull_medium,
+                &[Words::of(s, *medium).started_from()],
+            )),
             Refusal::Eye => Line::Fixed(s.vault_show_passphrases),
         }
     }
@@ -95,20 +89,10 @@ fn dialog<'s>(
     }
 }
 
-/// What a noun mid-sentence is where the sentence is about the medium that holds the files:
-/// "stick", "card or stick".
-fn noun_in(s: &Strings, card: bool) -> &'static str {
-    if card {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    }
-}
-
 /// What a vault the Files area brought says when its unlock stopped, with the noun of the medium
 /// the machine started from (`main`'s `unlock_error`): the vault pages' one wording.
-fn unlock_words(why: &UnlockWhy, card: bool, s: &Strings) -> Text {
-    faraday_present::unlock_why(why, noun(s, card), s)
+fn unlock_words(why: &UnlockWhy, medium: Medium, s: &Strings) -> Text {
+    faraday_present::unlock_why(why, Words::of(s, medium).started_from(), s)
 }
 
 /// What a kind of file is called.
@@ -173,7 +157,7 @@ pub fn short_words(short: &Short, s: &Strings) -> Text {
     }
 }
 
-fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
+fn line(file: &StagedFile, s: &Strings, medium: Medium) -> Text {
     let size = size_text(file.size, s);
     match &file.state {
         Staged::Listed => Text::fill(s.boot_import_by_name, &[by_name(file, s), size.as_str()]),
@@ -181,7 +165,10 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
         Staged::Reading => Text::fill(s.boot_import_being_read, &[size.as_str()]),
         Staged::Failed(why) => {
             let why = match why {
-                Why::Gone => Text::fill(s.boot_import_the_was, &[noun(s, card)]),
+                Why::Gone => Text::fill(
+                    s.boot_import_the_was,
+                    &[Words::of(s, medium).started_from()],
+                ),
                 Why::Failed(_) => Text::of(s.boot_import_read_failed),
                 Why::Memory { need, free } => short_words(
                     &Short::Needs {
@@ -277,7 +264,7 @@ impl Present for BootImport {
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
-        let card = matches!(view.facts.medium, Medium::SdCard);
+        let medium = view.facts.medium;
         let mut blocks: Vec<Block<'s, Press>> = Vec::new();
         if let Some(ask) = state.asks.first() {
             blocks.push(Block::Headline(Shown::made(Text::fill(
@@ -320,7 +307,7 @@ impl Present for BootImport {
             } else {
                 blocks.push(Block::Heading(Shown::made(Text::fill(
                     s.boot_import_pull_medium,
-                    &[noun(s, card)],
+                    &[Words::of(s, medium).started_from()],
                 ))));
             }
             if import.trying {
@@ -328,7 +315,7 @@ impl Present for BootImport {
             }
             let line = import.error.as_ref().and_then(|why| match why {
                 Declined::Wrong => Some(Text::of(s.vault_error_wrong)),
-                Declined::Refused(why) => Some(unlock_words(why, card, s)),
+                Declined::Refused(why) => Some(unlock_words(why, medium, s)),
                 // A try that ended with nothing to say shows no line (`not_unlocked` keeps none).
                 Declined::Ended => None,
             });
@@ -380,7 +367,7 @@ impl Present for BootImport {
             .filter(|f| !(import.asked && matches!(f.state, Staged::Listed | Staged::NotRead)))
             .map(|f| RowModel {
                 headline: Shown::plain(&f.name),
-                supporting: Shown::made(line(f, s, card)),
+                supporting: Shown::made(line(f, s, medium)),
                 trailing: None,
                 offered: if import.enabled(f) {
                     gate(state, view, Press::Tick(f.id))
@@ -426,7 +413,7 @@ impl Present for BootImport {
                 ] {
                     blocks.push(Block::Heading(Shown::made(Text::fill(
                         line,
-                        &[noun_in(s, card)],
+                        &[Words::of(s, medium).noun()],
                     ))));
                 }
                 if !view.facts.clean {
@@ -435,7 +422,7 @@ impl Present for BootImport {
             } else {
                 blocks.push(Block::Heading(Shown::made(Text::fill(
                     s.boot_import_put_back,
-                    &[noun(s, card)],
+                    &[Words::of(s, medium).started_from()],
                 ))));
             }
             let go = if import.may_load_keys() {

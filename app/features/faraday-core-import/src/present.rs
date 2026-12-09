@@ -27,13 +27,9 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::NoFile => Line::Fixed(s.core_wallet_choose_file),
             Refusal::NoneInFiles => Line::Fixed(s.core_wallet_none_in_files),

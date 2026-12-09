@@ -36,8 +36,8 @@ pub enum Answer {
 /// Why Make a new vault does not go on (`main`'s `create_refusal`, in its order).
 #[derive(Public)]
 pub enum CreateRefusal {
-    /// A stick, or a card (`true`) or a stick, is in: remove it first.
-    RemoveFirst(bool),
+    /// A stick, or a card or stick, is in: remove it first; the medium it is.
+    RemoveFirst(Medium),
     /// Step `n` is not done.
     FinishStep(usize),
     /// A passphrase is empty.
@@ -55,7 +55,7 @@ impl CreateRefusal {
             Problem::FinishStep(n) => CreateRefusal::FinishStep(n),
             Problem::EveryPassphrase => CreateRefusal::EveryPassphrase,
             Problem::EachPassphrase => CreateRefusal::EachPassphrase,
-            _ => CreateRefusal::RemoveFirst(medium == Medium::SdCard),
+            _ => CreateRefusal::RemoveFirst(medium),
         }
     }
 }

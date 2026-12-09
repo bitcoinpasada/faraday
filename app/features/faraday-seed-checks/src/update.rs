@@ -24,8 +24,8 @@ use crate::{Field, Out, Own, Page, Press, Said};
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// A stick is in the way of keys and secrets; whether the medium is a card.
-    Stick(bool),
+    /// A stick is in the way of keys and secrets; the medium it is.
+    Stick(Medium),
     /// Keep this key before the self-test has passed.
     SelfTest,
 }
@@ -47,14 +47,6 @@ impl Flow {
             Step::Result => Some(Press::Done),
         }
     }
-}
-
-/// What the key store is told when a stick is in the way: the medium's noun in its line, as
-/// `main` told it (the Stick refusal's own line picks the same noun).
-fn stick_noun(view: &View<'_>) -> Option<&'static str> {
-    view.facts
-        .stick_in()
-        .then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
 }
 
 impl StepFlow for Flow {
@@ -217,7 +209,7 @@ impl StepFlow for Flow {
     }
 
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {
-        let card = view.facts.medium == Medium::SdCard;
+        let card = view.facts.medium;
         let stick = view.facts.stick_in();
         match msg {
             // Open from a Files file.
@@ -429,7 +421,8 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
     } else {
         SecretText::new()
     };
-    f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_stick_attached(faraday_kernel::medium::stick_in_the_way(cx.view.facts));
     f.keys
         .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if f.words.is_empty() {
@@ -477,7 +470,8 @@ fn scanned(
     if !f.begun || !core::mem::take(&mut f.scanning) {
         return FlowFx::<Flow>::none();
     }
-    f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_stick_attached(faraday_kernel::medium::stick_in_the_way(cx.view.facts));
     f.keys
         .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if is_codex32(words.as_str()) {

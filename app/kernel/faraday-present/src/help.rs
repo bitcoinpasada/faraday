@@ -1,5 +1,6 @@
 //! The helpers every `present` shares (04 §2).
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, View};
 use faraday_organisms::content::Block;
 use faraday_organisms::ways_in::{WayModel, WaysInModel};
@@ -61,10 +62,7 @@ pub fn plain_hold<'s, P: Pressed>(
     id: Anchor,
     offered: Offered<P>,
 ) -> Vec<Block<'s, P>> {
-    let noun = match medium {
-        Medium::SdCard => s.medium_card_or_stick_inline,
-        _ => s.medium_stick_inline,
-    };
+    let noun = Words::of(s, medium).noun();
     vec![
         Block::Headline(Shown::plain(s.plain_title)),
         Block::Heading(Shown::made(Text::fill(

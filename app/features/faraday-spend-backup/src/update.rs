@@ -71,10 +71,11 @@ pub enum Refusal {
     /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
     /// its passphrase wait.
     KeysMayNotLoad,
-    /// No stick is plugged in to copy from.
-    NoStick,
-    /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in.
-    LockFirst,
+    /// No stick is plugged in to copy from; the medium the device boots from.
+    NoStick(faraday_port::values::Medium),
+    /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in; the medium
+    /// the device boots from.
+    LockFirst(faraday_port::values::Medium),
 }
 
 /// The value an answered step shows in Your choices.
@@ -554,8 +555,8 @@ pub fn needed(w: &WalletView) -> (usize, bool) {
 fn stick_refusal(view: &View<'_>) -> Option<Refusal> {
     let sticks = &view.facts.sticks;
     if sticks.listed.is_empty() {
-        return Some(Refusal::NoStick);
+        return Some(Refusal::NoStick(view.facts.medium));
     }
     (view.session.keys().holds_secret() || view.vaults.current().is_some())
-        .then_some(Refusal::LockFirst)
+        .then_some(Refusal::LockFirst(view.facts.medium))
 }

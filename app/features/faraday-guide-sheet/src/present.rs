@@ -22,26 +22,12 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-/// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
-fn fold(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-fn words_in(text: &str, find: &str) -> bool {
-    let hay = fold(text);
-    find.split_whitespace()
-        .all(|word| hay.contains(&fold(word)))
-}
-
 /// Whether the page's title or one of its headings holds every word of `find`.
 fn found(page: &GuidePage, find: &str) -> bool {
     let heads = page.sections.iter().skip(1).map(|s| s.heading.as_str());
     std::iter::once(page.title.as_str())
         .chain(heads)
-        .any(|text| words_in(text, find))
+        .any(|text| faraday_text::finds(text, find))
 }
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {

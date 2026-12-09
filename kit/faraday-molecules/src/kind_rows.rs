@@ -5,7 +5,6 @@ use faraday_atoms::button::Look;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
 use faraday_tokens::dims::{BODY_S, BUTTON_H, TITLE_S, TOUCH};
 use faraday_tokens::palette::{Role, on_selected, selected_or};
-use faraday_tokens::type_roles::TypeRole;
 
 /// One row: its name, its second line and whether it is the one ticked.
 pub struct KindRow<'s, A> {
@@ -42,37 +41,6 @@ const PITCH: f32 = 54.0;
 /// What the quiet button under the rows takes.
 const MORE_H: f32 = 44.0;
 
-/// `s` broken at its spaces into lines no wider than `max` in `role`, a word wider than `max`
-/// on a line of its own. Slices of `s`, nothing copied.
-fn lines_of<'s, A: Pressed>(ui: &Ui<'_, A>, role: TypeRole, s: &'s str, max: f32) -> Vec<&'s str> {
-    let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    let mut end = 0;
-    for (at, word) in s.split(' ').scan(0, |pos, w| {
-        let at = *pos;
-        *pos += w.len() + 1;
-        Some((at, w))
-    }) {
-        if word.is_empty() {
-            continue;
-        }
-        let word_end = at + word.len();
-        match start {
-            None => start = Some(at),
-            Some(from) if ui.measure_as(role, &s[from..word_end]) > max => {
-                out.push(&s[from..end]);
-                start = Some(at);
-            }
-            Some(_) => {}
-        }
-        end = word_end;
-    }
-    if let Some(from) = start {
-        out.push(&s[from..end]);
-    }
-    out
-}
-
 /// Draws the rows from (x, y), `w` wide, and the button under them where there is one and it
 /// takes a press. On a compact window the name and the line each wrap and the row grows to hold
 /// them. Returns the height.
@@ -107,8 +75,8 @@ fn row<A: Pressed>(r: &KindRow<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32,
             let inner = w - 2.0 * INSET;
             let (names, lines) = if ui.compact {
                 (
-                    lines_of(ui, TITLE_S, name, inner),
-                    lines_of(ui, BODY_S, line, inner),
+                    ui.wrap_slices(TITLE_S, name, inner),
+                    ui.wrap_slices(BODY_S, line, inner),
                 )
             } else {
                 (Vec::new(), Vec::new())
@@ -192,5 +160,48 @@ mod tests {
         let (without, presses) = drawn(Offered::No);
         assert_eq!(presses, vec![1, 2]);
         assert!(with > without);
+    }
+
+    /// Invariant: A name or line wider than its row, with no space to break at, is broken between its characters where the row ends, so no glyph is drawn past the row at a small or a wide width.
+    /// Regression: A row broke its text at spaces by its own measure and left a word wider than the row whole, drawing it past the row's edge.
+    /// Owner: kit
+    #[test]
+    fn a_word_wider_than_its_row_breaks_inside_the_row() {
+        let long = "Multisig2of3WithAVeryLongNameThatHasNoSpaceToBreakAt";
+        for (dpi, width) in [(160u16, 220.0f32), (160, 640.0), (286, 220.0)] {
+            let mut c = canvas(dpi);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> =
+                Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+            ui.compact = true;
+            let row = |name: &'static str| KindRow {
+                name: Shown::plain(name),
+                line: Shown::plain(name),
+                on: false,
+                offered: Offered::Yes(P(1)),
+            };
+            let m = KindRowsModel {
+                rows: vec![row(long)],
+                more: None,
+            };
+            let h = draw(&m, &mut ui, (16.0, 16.0, width));
+            let (left, right) = (ui.px(16.0), ui.px(16.0 + width));
+            let out = ui.finish();
+            let ink = out.ink.expect("the record is on").0;
+            let lines: Vec<_> = ink
+                .iter()
+                .filter(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Text { .. }))
+                .collect();
+            assert!(lines.len() >= 2, "{dpi} {width}: {} lines", lines.len());
+            for line in lines {
+                assert!(
+                    line.rect.x >= left && line.rect.x + line.rect.w <= right,
+                    "{dpi} {width}: {:?} runs past the row",
+                    line.kind
+                );
+            }
+            assert!(h > 0.0);
+        }
     }
 }
