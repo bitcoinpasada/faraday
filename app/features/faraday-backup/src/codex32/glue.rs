@@ -2,6 +2,7 @@
 //! plan's form of the seed and the session's key (`docs/CODEX32.md` §9.4).
 
 use faraday_bip::codex32::Codex32;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{Ctx, Gate, View};
 use faraday_plan::codex32::C32;
 use faraday_port::event::Key;
@@ -10,7 +11,7 @@ use faraday_text::secret::SecretText;
 
 use super::rules::Mark;
 use super::set::{Note, SetStep};
-use super::{Found, Strings, rules};
+use super::{Found, rules};
 use crate::{BackUp, Own, Refusal};
 
 /// What the container's Continue stands for on an open codex32 item.
@@ -36,7 +37,7 @@ impl BackUp {
             return;
         }
         let js: Vec<usize> = strings.iter().map(|s| s.0).collect();
-        self.codex_mut().item_mut(seed).keep(strings);
+        self.codex_mut().keep(seed, strings);
         let marks = self.marks_mut();
         marks
             .strings
@@ -57,20 +58,11 @@ impl BackUp {
         }
     }
 
-    /// The gate of the device check a press to show a string made here waits for.
-    pub(crate) fn c32_gate() -> Gate {
-        Gate::app(1)
-    }
-
-    /// A press to show string `j` made here: whether it asks the device check (a string not
-    /// made here has nothing to show).
-    pub(crate) fn c32_ask_show(&mut self, j: usize) -> bool {
-        let Some(i) = self.open_codex() else {
-            return false;
-        };
-        self.codex_mut()
-            .existing_mut(i)
-            .is_some_and(|st| st.ask_show(j))
+    /// A press on Show (or Hide) of string `j` made here: the gate of the device check it asks,
+    /// or none where it hides the string or nothing is made at `j`.
+    pub(crate) fn c32_show(&mut self, j: usize) -> Option<Gate> {
+        let i = self.open_codex()?;
+        self.codex_mut().press_show(i, j)
     }
 
     /// How many characters of the open codex32 string are typed or scanned in.
@@ -85,20 +77,14 @@ impl BackUp {
     #[must_use]
     pub fn codex32_shown(&self) -> bool {
         self.open_codex()
-            .and_then(|i| self.codex().item(i))
-            .is_some_and(|st| st.shown().is_some())
+            .and_then(|i| self.codex().shown(i))
+            .is_some()
     }
 
-    /// The device check answered a gate: the string asked for shows, if it is the gate asked.
-    pub(crate) fn c32_cleared(&mut self, gate: Gate) {
-        if gate != BackUp::c32_gate() {
-            return;
-        }
-        if let Some(i) = self.open_codex()
-            && let Some(st) = self.codex_mut().existing_mut(i)
-        {
-            st.cleared();
-        }
+    /// The device check answered: the string asked for opens, if the answer is to its own ask and
+    /// it is still the string at hand.
+    pub(crate) fn c32_revealed(&mut self, a: Answer) {
+        self.codex_mut().revealed(a);
     }
 
     /// Why a press of the set's actions is refused: Add a share, Replace and Rotate the set start
@@ -128,11 +114,8 @@ impl BackUp {
 
     /// The shown string's Codex32QR, drawn or put away.
     pub(crate) fn c32_qr(&mut self, cx: &Ctx<'_>) {
-        if let Some(st) = self
-            .open_codex()
-            .and_then(|i| self.codex_mut().existing_mut(i))
-        {
-            st.toggle_qr(cx.compute);
+        if let Some(i) = self.open_codex() {
+            self.codex_mut().toggle_qr(i, cx.compute);
         }
     }
 
@@ -153,15 +136,6 @@ impl BackUp {
             .and_then(|i| self.codex_mut().existing_mut(i))
         {
             st.mark_rows(rows);
-        }
-    }
-
-    /// Hides the string shown.
-    pub(crate) fn c32_hide(&mut self) {
-        if let Some(i) = self.open_codex()
-            && let Some(st) = self.codex_mut().existing_mut(i)
-        {
-            st.unshow();
         }
     }
 
@@ -631,7 +605,7 @@ impl BackUp {
         answers.rotate_c32(self.shape(), i, fixed);
         self.set_answers(answers, cx);
         // The old set's strings are gone: the item starts over with the new set's.
-        *self.codex_mut().item_mut(i) = Strings::new(i);
+        self.codex_mut().start_over(i);
         let marks = self.marks_mut();
         marks.strings.retain(|&(x, _)| x != i);
         marks.skipped.retain(|&(x, _)| x != i);

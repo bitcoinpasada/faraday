@@ -131,9 +131,8 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         texts.iter().any(|t| t.contains('\u{2022}')),
         "the words are masked while shut: {texts:?}"
     );
-    // The codex32 item's answer, or another gate's, opens nothing.
-    let _ =
-        faraday_kernel::route::<crate::BackUp>(&mut state, FlowMsg::Own(Own::Cleared(gate)), &cx);
+    // The codex32 item's part's answer, or another gate's, opens nothing.
+    answer(&mut state, &cx, faraday_kernel::Gate::app(gate.get() | 1));
     answer(
         &mut state,
         &cx,
