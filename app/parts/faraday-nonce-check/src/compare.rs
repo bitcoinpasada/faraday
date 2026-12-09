@@ -58,6 +58,7 @@ pub struct Held<'a> {
 impl std::fmt::Debug for Held<'_> {
     /// Never prints bytes.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // not shown: the type's own name in a developer Debug
         f.debug_struct("Held")
             .field("name", &self.name)
             .field("kind", &self.kind)

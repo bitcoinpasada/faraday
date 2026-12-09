@@ -2942,6 +2942,7 @@ impl<R: Root> Runtime<R> {
         self.frame.calls = None;
         self.frame.out = None;
         self.facts.facts.flow_shown = false;
+        self.facts.facts.hiding = false;
         self.frame.changed.clear();
         self.frame.whole_next = true;
         self.frame.orders.clear();

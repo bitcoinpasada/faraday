@@ -59,6 +59,11 @@ pub enum Msg {
     StoodBeside,
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
+    /// in.
+    NewKey,
+    /// The Pull sheet stood when the last stick went: the press it held carries on.
+    Resume,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),

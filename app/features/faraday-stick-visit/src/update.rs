@@ -46,6 +46,12 @@ impl Feature for StickVisit {
                 state.origin = Some(origin);
                 Effects::none().out(Out::Show)
             }
+            Msg::Pull => {
+                if cx.view.facts.stick_in() {
+                    state.sheet = Some(Sheet::Pull);
+                }
+                Effects::none()
+            }
             Msg::Camera(on) => {
                 state.camera = on;
                 if on {
@@ -177,6 +183,7 @@ impl Feature for StickVisit {
                 }
             }
             Msg::Press(_)
+            | Msg::Pull
             | Msg::Camera(_)
             | Msg::Read { .. }
             | Msg::Codes { .. }

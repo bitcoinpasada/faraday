@@ -1273,14 +1273,8 @@ impl StepFlow for Convert {
             | Own::Scanned(_)
             | Own::ScannedCode(_)
             | Own::Forgot => None,
-            // A typed key goes nowhere with a stick in; a press on a box or its eye is no typing.
-            Own::Words(faraday_text_field::Msg::Key(k))
-            | Own::ShareLine(faraday_text_field::Msg::Key(k))
-            | Own::Pass(faraday_pass_field::Msg::Key(k, _))
-                if typing(*k) && view.facts.stick_in() =>
-            {
-                Some(Refusal::Stick)
-            }
+            // A typed key with a stick in goes nowhere: the words, share and passphrase fields
+            // are secret fields and refuse it themselves.
             Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
             Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),

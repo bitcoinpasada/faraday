@@ -67,13 +67,11 @@ impl OnCard {
     }
 }
 
-/// What the card's reveal opens: the words made, or the words so far under the pad.
+/// What the card's reveal opens: the words made.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     /// The words made.
     Words,
-    /// Words so far, under the pad.
-    SoFar,
 }
 
 /// What waits for the session's answer.
@@ -117,8 +115,9 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
-    /// The words' reveal on the card, the words made or the words so far: on screen only once the
-    /// device check answered its own ask.
+    /// The words' reveal on the card, for the words made behind the eye
+    /// (`faraday_key_making::State::words_behind_eye`): on screen only once the device check
+    /// answered its own ask.
     pub(crate) reveal: Reveal<Shows>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,

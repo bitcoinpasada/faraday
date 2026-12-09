@@ -51,16 +51,19 @@ on next; each moves into `lint` when it passes.
 | `tools/op-cost.counts` | ratchet | `tools/op-cost.py` | each operation's instruction count; more than 25% over fails, and a count is raised only in a commit that says why |
 | `tools/lint-guide.py` | lint | `just lint` (`--self-test`); `just lint` (the check) | guide lint: every bold name in `docs/guide/` is an app string, every link resolves, every key and place has its page, and pages keep their length bounds |
 | `tools/lint-guide.allow` | data | `tools/lint-guide.py` | the bold names the guide shows that are not app strings, and the pages over a length bound, each with its reason |
-| `tools/lint-secrets.sh` | lint | `just lint-carried` | secret-hygiene lint (below) |
+| `tools/lint-secrets.sh` | lint | `just lint` | secret-hygiene lint (below) |
+| `tools/lint-secrets.json` | ratchet | `tools/lint-secrets.sh` | rule 3's heap text held at a count for each crate that still has some; a count above it fails, one below it fails until the line is lowered |
 | `tools/secret-names.txt` | data | `tools/lint-secrets.sh`, `tools/costs-lint/` | the names of the types that hold or wipe a secret, one list for both lints |
-| `tools/lint-strings.sh` | lint | `just lint-carried` | user-facing-strings lint (below) |
+| `tools/lint-strings.sh` | lint | `just lint` | user-facing-strings lint (below) |
+| `tools/strings-unused.counts` | ratchet | `tools/lint-strings.sh` | the strings of each strings file no code reads yet; a count above it fails, one below it fails until the line is lowered |
 | `tools/lint-standards.py` | lint | `just lint` | `docs/STANDARDS.md` §0 held against `tools/lint-standards.toml`: cross-check coverage, work kept out of the app, every hold with its decision, §8's disagreements (below) |
 | `tools/lint-standards.toml` | data | `tools/lint-standards.py` | the cryptography the stamp does not cover with its reasons, the work kept out of the app, every hold with its decision (F136), one entry per STANDARDS §8 disagreement |
 | `tools/lint-docs.py` | lint | `just lint` | documentation lint (below) |
 | `tools/docs-index.py` | generator, lint | `python3 -I -B tools/docs-index.py write` by hand; `tools/lint-docs.py` (`--self-test`, `check`) | the "Every document" list of `docs/README.md`, between its `docs-index` marker lines, from each document's header |
 | `tools/decisions-index.py` | generator, lint | `python3 -I -B tools/decisions-index.py write` by hand; `tools/lint-docs.py` (`--self-test`, `check`) | the table of `docs/DECISIONS.md`, one row per decision file, from its title, date, Status and Area |
-| `tools/costs-lint/` | lint | `just lint-carried` (`cargo run -q --locked -p costs-lint`) | who takes, mints and keeps the compute token, and which secret types derive or print (below) |
+| `tools/costs-lint/` | lint | `just lint` (`cargo run -q --locked -p costs-lint`) | who takes, mints and keeps the compute token, and which secret types derive or print (below) |
 | `tools/costs-lint/` (`crypto-inventory`) | generator | `docs/crypto/check.py`, `tools/lint-standards.py` | the second binary of the package: the cryptographic functions of the tree with their callees, tests and call sites, as JSON lines (`docs/CRYPTO-LEARN.md` §4) |
+| `tools/costs-lint.json` | ratchet | `tools/costs-lint/` | the compute tokens the desktop adapter and the disk process mint, held at a count for each crate; above it fails, below it fails until the line is lowered |
 | `tools/lint-upstream.py` | lint | `just lint` | the project Faraday was forked from is named only in LICENSE; prints paths and counts, never the name (F73) |
 | `tools/lint-builds.py` | lint | `just lint` | `build/builds.toml`, the list of builds and hardware, against the recipes, the board and panel directories and what a release publishes (below) |
 | `tools/lint-fuzz-parsers.py` | lint | `just lint-carried` | each fuzz crate's README target table against its Cargo.toml; fails while a fuzz folder has no crate |
@@ -147,6 +150,9 @@ The checks that run before a release is staged. None is part of `just`.
 In order, one command a line:
 
 - `lint-layers.py`: every crate declares its layer; every edge and every path a layer names is one the layers allow (`docs/spec/01-layers.md` §1 to §11); the ratchets K8 and V30 and the per-crate K9 component rules hold their counts in `tools/lint-layers-k8.json`, `tools/lint-layers-v30.json` and `tools/lint-layers-k9.json`. Every refusal names the crate, edge or line and the rule.
+- `lint-secrets.sh`: no printing or logging macros in the `src/` of `core/`, `app/`, `kit/` and `runtime/`; no heap text and no call that builds a `String` from other text in the files that hold a secret, which the script works out from the names in `tools/secret-names.txt`, less its `UNHELD` list, plus its `NAMELESS` list; the heap text still in the files of some crates is held at a count for each crate in `tools/lint-secrets.json`, which only falls.
+- `lint-strings.sh`: no wording literal in screen code; every user-facing string is in `core/faraday-strings/src/en/`, which is also checked for untidy strings; the strings no code reads are held at a count for each strings file in `tools/strings-unused.counts`, which only falls.
+- `cargo run -q --locked -p costs-lint`: a function that counts work takes `&Compute`; `Compute` is minted only at the runtime's two mint sites; no `Compute` is stored but in `View`; drawing reaches the token only through `View`'s accessors (`docs/COMPUTE.md` §8); no `Clone`, `PartialEq` or `Debug` derive and no `Display` impl on a type that holds a secret (`docs/SECRET-LEAKS.md` §6); the tokens the desktop adapter and the disk process mint are held at a count for each crate in `tools/costs-lint.json`, which only falls.
 - `lint-test-headers.py`: the eight checks of `docs/spec/07-tests.md` §4: each test's Invariant, Regression and Owner lines, the Owner the crate's layer, no invariant named twice, the copied list `tools/test-headers.copied`, no test naming the tokens crate, and every `#[ignore]` naming the recipe that runs it.
 - `just lint-touch-targets`: every tour at the four sizes, no pictures, the targets under Material 3's floor held to `tools/touch-targets.counts`, which only falls (07 §5.2).
 - `lint-leak-reveals.py`: every `Reveal` and `Part` variant has an arm in `tools/faraday-leaks/tests/leaks/reveals.rs` that names its leak flows, and every flow named runs (`docs/SECRET-LEAKS.md` §4).
@@ -176,9 +182,6 @@ Clippy, rustfmt, `cargo deny` and `cargo vet` are recipes of their own in `just`
 
 These are lints ported from `main`. Each fails on next's tree now, so none of these is in `lint` yet; each moves into `lint` when it passes. `just lint-carried-all` runs them all to the end and lists what still fails. In order:
 
-- `lint-secrets.sh`: no printing or logging macros in the `src/` of `core/`, `app/`, `kit/` and `runtime/`; no heap text and no call that builds a `String` from other text in the files that hold a secret, which the script works out from the names in `tools/secret-names.txt`, less its `UNHELD` list, plus its `NAMELESS` list.
-- `lint-strings.sh`: no wording literal in screen code; every user-facing string is in `core/faraday-strings/src/en/`, which is also checked for untidy strings.
-- `cargo run -q --locked -p costs-lint`: a function that counts work takes `&Compute`; `Compute` is minted only at the runtime's two mint sites; no `Compute` is stored but in `View`; drawing reaches the token only through `View`'s accessors (`docs/COMPUTE.md` §8); no `Clone`, `PartialEq` or `Debug` derive and no `Display` impl on a type that holds a secret (`docs/SECRET-LEAKS.md` §6).
 - `tools/crosscheck/judges.py harness`: the cross-check harness's own tests, when every outside program the cross-check needs is present.
 - `lint-fuzz-parsers.py`: each fuzz crate's README table lists exactly its `[[bin]]` targets; fails while a fuzz folder has no crate.
 

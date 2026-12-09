@@ -40,6 +40,9 @@ mod convert_set;
 mod core_wallet;
 mod create_card;
 mod create_codex32;
+// Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
+#[cfg(test)]
+mod create_dice_working;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -75,6 +78,9 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+// Marked again so the layer lint reads it as test-only: it presses the Devices sheet.
+#[cfg(test)]
+mod making_hide;
 mod messages_ways;
 mod motion_cost;
 mod multisig_setup;
@@ -97,6 +103,7 @@ mod scan_askers;
 mod seed_compare;
 mod signer_check;
 mod silent;
+mod stick_secrets;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
@@ -2360,6 +2367,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
+        hiding: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

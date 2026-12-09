@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** `costs-lint`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the counts of what `costs-lint`, `lint-secrets` and `lint-strings` still find, held in `tools/costs-lint.json`, `tools/lint-secrets.json` and `tools/strings-unused.counts`, falling to none as the code is changed. The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -515,7 +515,8 @@ Rules G1 and G2 are held by review; `CONTRIBUTING.md` states them for anyone sen
 `lint-secrets` (on every application, kit and runtime crate, section 01 K-2), `lint-strings`,
 `lint-tokens`, `lint-docs` (§4.6), `lint-leak-reveals` (section 07 TS19; it also refuses a
 reveal's or a `SecretText`'s text reaching `Memo::get`, section 04 V14, and a reveal's text
-turned into a `Text`, section 04 K12), `lint-touch-targets`
+turned into a `Text`, section 04 K12, and a function of faraday-keys that takes a `Reveal` and
+never reads it, `docs/KEYS.md` §4), `lint-touch-targets`
 (over the tours, section 07 §5.2), `lint-tree`, `lint-fuzz-parsers`,
 `lint-builds`, `costs-lint` (section 01 R2, V2), `lint-standards`, `docs/crypto/verified.py`,
 `docs/crypto/check.py`, `docs/crypto/gen.py`, `lint-upstream`, the cross-check's `facts.py` and

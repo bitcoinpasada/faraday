@@ -13,13 +13,11 @@ pub(crate) struct Passed {
     pub(crate) words: bool,
 }
 
-/// What the flow's reveal opens: the words made (Key and Words) or the words so far (Entries).
+/// What the flow's reveal opens: the words made (Key and Words).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     /// The words made.
     Words,
-    /// Words so far, under the pad.
-    SoFar,
 }
 
 /// The flow's own state: the making, and the cards around it.
@@ -49,7 +47,7 @@ pub struct KeyGen {
     /// The session refused the key; the card says why.
     #[lock(public)]
     pub(crate) failed: Option<Why>,
-    /// The words' reveal, and Words so far's: each on screen only once the device check answered
+    /// The words' reveal: on screen only once the device check answered
     /// its own ask.
     #[lock(shown)]
     pub(crate) reveal: Reveal<Shows>,
@@ -143,15 +141,21 @@ impl KeyGen {
         self.making.locked()
     }
 
-    /// Whether the words are on screen: made, and the device check answered this flow's own ask.
+    /// Whether the words are on screen: made, and either made from entries on the screen or the
+    /// device check answered this flow's own ask.
     pub fn words_shown(&self) -> bool {
-        self.making.made() && self.reveal.is_open(Shows::Words)
+        self.making.made() && (!self.making.words_behind_eye() || self.reveal.is_open(Shows::Words))
     }
 
-    /// The word at `place`, lent to the drawing only while the words show.
-    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+    /// The word at `place`, lent to the drawing only while the words show and no stick is in.
+    pub(crate) fn word(
+        &self,
+        place: usize,
+        view: &faraday_kernel::View<'_>,
+    ) -> Option<&'static str> {
+        let free = view.facts.no_stick()?;
         if self.words_shown() {
-            self.making.word(place)
+            self.making.word(place, free)
         } else {
             None
         }

@@ -79,7 +79,10 @@ boundary is.
   a vault record's reveal give them nothing. `words_of` serves the
   words and SeedQR reasons and a vault entry's, a file's or a stick's
   words or SeedQR; `totp` serves a vault entry's TOTP; `gpg_paperkey`
-  serves `GpgPaperkey`; any other reason gets `None`.
+  serves `GpgPaperkey`; any other reason gets `None`. Every function
+  that takes a reason checks it, or hands it to one that does, and
+  refuses one that does not fit (`None`, `Paper::Failed`,
+  `Convert::NotGiven`).
 - **Transient input** stays where it arrives, under lint-secrets' rules,
   until it is handed in:
   - typed words at Done;
@@ -439,6 +442,9 @@ How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. Wh
   reads only the nearest `clippy.toml`, so faraday-kef's own file repeats
   the entries but its own; faraday-keys, -vault, -pgp and -sb, which make
   the material, hold none (`tools/clippy.py` fails when the files drift).
+- **Each reveal checks its reason.** `tools/lint-leak-reveals.py` reads
+  every file of faraday-keys with a function that takes a `Reveal`, and
+  fails on one that names it `_…` or never reads it.
 - **`Keys::master_for_tests`**, behind the `master-for-tests` feature,
   stays for tests. `tools/lint-keys-tests.sh` fails when a binary
   Faraday ships turns that feature, or the testkit, on.

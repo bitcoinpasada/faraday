@@ -42,15 +42,16 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
-    let _ = settle(state, making(Making::Way(Way::Coins.index())), cx);
+    // This device's generator: the one way whose words stay behind Show words.
+    let _ = settle(state, making(Making::Way(Way::Device.index())), cx);
     let _ = settle(
         state,
         keys(faraday_keys_area::Msg::KeyGen(FlowMsg::Forward)),
         cx,
     );
-    for _ in 0..128 {
-        let _ = settle(state, making(Making::Flip(false)), cx);
-    }
+    let _ = settle(state, making(Making::Draw), cx);
+    let drawn = faraday_key_making::Msg::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![9; 32])));
+    let _ = settle(state, own(Own::Making(drawn)), cx);
     let _ = settle(
         state,
         keys(faraday_keys_area::Msg::KeyGen(FlowMsg::Forward)),

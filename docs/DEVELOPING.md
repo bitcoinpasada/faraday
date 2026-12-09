@@ -141,9 +141,12 @@ guide, standards and builds lints, the crypto manifest's checks of next's
 code (`docs/crypto/verified.py`, `check.py` and `gen.py`). A STANDARDS row whose code is
 still on main is checked by the tests its actions name on main, which
 `check.py` finds at main's frozen commit (MG10); `lint-release` refuses any
-such row. `lint-carried` holds the checks of next's tree that fail until what
-they read is ported or the code is changed, such as `lint-secrets` (its rule on heap
-text where a secret type is named fails over many files) and the fuzz crates (each fuzz folder has only its
+such row. `lint-secrets`, `lint-strings` and `costs-lint` run in `lint`; what next's tree still
+breaks is held at a count, which only falls: heap text where a secret type is named for each crate
+(`tools/lint-secrets.json`), the compute tokens two adapters mint for each crate
+(`tools/costs-lint.json`) and the strings no code reads for each strings file
+(`tools/strings-unused.counts`). `lint-carried` holds the checks of next's tree that fail until what
+they read is ported or the code is changed, such as the fuzz crates (each fuzz folder has only its
 corpus yet).
 
 ## Fuzzing

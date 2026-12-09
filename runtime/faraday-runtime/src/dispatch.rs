@@ -380,6 +380,14 @@ impl<R: Root> Runtime<R> {
                 self.frame.want();
                 self.notify(Pending::Hide);
             }
+            Top::Hiding(on) => {
+                // The screens that read `Facts::hiding` draw again at the change, so what a
+                // hide took off comes back with no press once it ends.
+                if self.facts.facts.hiding != on {
+                    self.facts.facts.hiding = on;
+                    self.frame.want();
+                }
+            }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
                 if self.phase == Phase::Running {
@@ -707,7 +715,7 @@ impl<R: Root> Runtime<R> {
 }
 
 /// One top state's turn: a message through `route`, or a notice (with `hide` after a `Hide`, and
-/// `stick_arrived` before the notice of a stick's arrival).
+/// `stick_arrived` and `hide` before the notice of a stick's arrival).
 fn step<F: Feature>(
     state: &mut F::State,
     msg: Option<F::Msg>,
@@ -720,9 +728,12 @@ fn step<F: Feature>(
     }
     if let Some(notice) = notice {
         // The one place a stick's arrival reaches every passphrase field of the top state, before
-        // its feature hears of it: no owner sends it (`AtLock::stick_arrived`).
+        // its feature hears of it: no owner sends it (`AtLock::stick_arrived`). Every secret on
+        // show comes off the screen with it, as at the idle warning's Hide: nothing secret is
+        // shown while a stick is in (SECURITY-MODEL, "A stick plugged in while a vault is open").
         if arrived {
             state.stick_arrived();
+            state.hide();
         }
         let effects = F::notice(state, notice, cx);
         if matches!(notice, Notice::Hide) {

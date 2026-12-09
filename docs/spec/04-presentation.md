@@ -994,7 +994,10 @@ takes owned text, so a secret cannot be made plain or owned. Turned down: a fram
   its text marked secret, wiped like the rest, and the screens check reads both (§11.1). Held by
   the private variants (`plain` takes only a `Text` or a `&'static str`, so a borrowed secret
   cannot be made plain) and by `lint-leak-reveals`, which refuses a reveal's text turned into a
-  `Text` (a check listed in 08 §8.1).
+  `Text` (a check listed in 08 §8.1). A secret that is no one text (the characters of the codex32
+  share boxes and worksheet, the modules of a QR copied by hand) is drawn inside `Ui::marking`,
+  which sets the same flag and marks the same ink; the organism holds it (a test of each), so a
+  frame that shows it is never kept.
 - `hide` stays immediate (03 A29): a step changed or left hides at once, and the next frame is
   drawn without the secret.
 
@@ -1370,7 +1373,7 @@ is built and finds none on a screen the walk does not reach.
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` rule CAM refuses a `Route::Drop` of a `Camera(` out, with no `quiet:` way out | yes |
-| Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`) | yes |
+| Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`; rule GATE counts a feature crate's own `stick_in()` and `may_load_keys()` calls, which the shared pieces make a copy of, a ratchet in `tools/lint-layers-gate.json`) | yes |
 
 #### 12.6.1 A step's way on
 

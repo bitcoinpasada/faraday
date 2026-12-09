@@ -186,6 +186,11 @@ lock and broadcast, which would give every feature a way to skip its parents.
 pub enum Top {
     /// Every secret on show off the screen now: the idle warning (§2.3).
     Hide,
+    /// A hide of real risk begins or ends: the device check holds a device that can capture the
+    /// screen (a sheet over the page is not one), or the idle warning's mask stands until the
+    /// person returns. The device composite sends it when the answer changes; the runtime keeps
+    /// it as `Facts::hiding`, draws again at the change and clears it at a lock.
+    Hiding(bool),
     /// What an owner holds came, went or changed; broadcast as `Notice::Shared`.
     Shared(shared::Changed),
     /// Begin a lock of the scope (§7.2).
@@ -387,6 +392,9 @@ children (A21).
   leaving, a problem and the boot medium are not arrivals.
 - `Notice::Shared(changed)` follows each `Top::Shared` from an owner. The owner that changed
   broadcasts it, by its `Out`.
+- `Top::Hiding(on)` sets `Facts::hiding`: what a screen draws from entries on the screen (a key's
+  making) reads it, draws none of it while it is set and draws it again with no press when it
+  falls (`docs/DESIGN.md` §4.3). It is not a notice: nothing is wiped.
 - `Notice::Hide` follows `Top::Hide` and the start of a lock. After each top state's `notice`, the
   runtime calls its `AtLock::hide` (section 03 §2.4).
 - `Notice::LockStopped` follows a `Close` answered as stopped (§7.2 step 3), to every top state.

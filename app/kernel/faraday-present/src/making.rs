@@ -3,7 +3,6 @@
 //! key's making through these, so neither builds a pad of its own.
 
 use faraday_kernel::View;
-use faraday_kernel::reveal::Reveal;
 use faraday_key_making::Source;
 use faraday_key_making::{CARD_COUNTS, Note, Press, State, WAYS, Way, WordWork, Working};
 use faraday_organisms::content::{Block, Content, Organism};
@@ -12,8 +11,8 @@ use faraday_organisms::dice_work::{
 };
 use faraday_organisms::word_list::WordListModel;
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldModel, KeyFn, Offered, OptionRow, RevealForm, RevealModel,
-    SegmentedRowModel, Segments, Shown, Style,
+    ButtonModel, ChoiceModel, FieldModel, KeyFn, Offered, OptionRow, SegmentedRowModel, Segments,
+    Shown, Style,
 };
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -151,33 +150,29 @@ pub fn ways<'s, A>(
 }
 
 /// Where the making's pad stands and what its host lends it.
-pub struct PadAt<'r, K, A> {
-    /// The reveal part and its key whose eye opens the working (Words so far and the strip);
-    /// a host with no reveal to lend draws neither.
-    pub so_far: Option<(&'r Reveal<K>, K)>,
-    /// The strip of the word being made stands above the pad (New key's own step).
-    pub strip: bool,
+pub struct PadAt<A> {
     /// The display is the Pi's panel: dice and flips start on Buttons there, on Typed elsewhere.
     pub small: bool,
     /// The route of the keys typed into the rolls' or flips' box (04 §12.6.7).
     pub keys: KeyFn<A>,
+    /// A hide of real risk stands (`Facts::hiding`): the entries, the strip and Words so far are
+    /// not drawn. Set by `on` from the view, so no host can leave it out.
+    pub hidden: bool,
+    /// No stick is in (`Facts::no_stick`). With one in the pad takes nothing and shows nothing of
+    /// the key: the making lends no working, so neither the strip nor Words so far is drawn. Set
+    /// by `on` from the view, so no host can leave it out.
+    pub free: Option<faraday_kernel::NoStick>,
 }
 
-impl<'r, K, A> PadAt<'r, K, A> {
-    /// The pad as `view`'s display has it, with the working behind `so_far` and the typed box's
-    /// keys sent as `keys` says.
+impl<A> PadAt<A> {
+    /// The pad as `view`'s display has it, with the typed box's keys sent as `keys` says.
     #[must_use]
-    pub fn on(
-        view: &View<'_>,
-        so_far: Option<(&'r Reveal<K>, K)>,
-        strip: bool,
-        keys: KeyFn<A>,
-    ) -> Self {
+    pub fn on(view: &View<'_>, keys: KeyFn<A>) -> Self {
         PadAt {
-            so_far,
-            strip,
             small: crate::help::small_panel(view),
             keys,
+            hidden: view.facts.hiding,
+            free: view.facts.no_stick(),
         }
     }
 }
@@ -195,8 +190,14 @@ fn place(n: usize) -> Shown<'static> {
     Shown::plain(PLACES.get(n).copied().unwrap_or(""))
 }
 
-/// The count of entries: "25 of 70 rolls", the entry just made and the bar.
-fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
+/// The count of entries: "25 of 70 rolls", the entry just made and the bar. The entry just made
+/// is the key's own: drawn only with `shown`, the proof that no stick is in where no hide of real
+/// risk stands.
+fn count<'s, A>(
+    making: &'s State,
+    s: &'static Strings,
+    shown: Option<faraday_kernel::NoStick>,
+) -> Block<'s, A> {
     let (have, need) = making.progress();
     let unit = match making.pad_way() {
         Way::DiceFlips | Way::Coins => s.keygen_flips_inline,
@@ -231,6 +232,7 @@ fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
             (_, face) => Text::of(face),
         }),
     }
+    .filter(|_| shown.is_some())
     .map(|e| Shown::made(Text::fill(s.keygen_last, &[&e])));
     let done = if need == 0 {
         0.0
@@ -244,24 +246,14 @@ fn count<'s, A>(making: &'s State, s: &'static Strings) -> Block<'s, A> {
     }))
 }
 
-/// A word's cells, as their faces and bits, or empty where `open` is false.
-fn cells<'s>(w: &WordWork<'s>, open: bool) -> Vec<DiceCell<'s>> {
+/// A word's cells, as their faces and bits: the rolls are on the screen, so they hide nothing.
+fn cells<'s>(w: &WordWork<'s>) -> Vec<DiceCell<'s>> {
     w.cells
         .iter()
-        .map(|c| {
-            if open {
-                DiceCell {
-                    face: Shown::secret(c.face),
-                    bits: Shown::secret(c.bits),
-                    dropped: Shown::secret(c.dropped),
-                }
-            } else {
-                DiceCell {
-                    face: Shown::plain(""),
-                    bits: Shown::plain(""),
-                    dropped: Shown::plain(""),
-                }
-            }
+        .map(|c| DiceCell {
+            face: Shown::secret(c.face),
+            bits: Shown::secret(c.bits),
+            dropped: Shown::secret(c.dropped),
         })
         .collect()
 }
@@ -287,7 +279,6 @@ fn word<'s, A>(
 fn strip<'s, A>(
     working: &Working<'s>,
     s: &'static Strings,
-    open: bool,
     offered: &dyn Fn(Press) -> Offered<A>,
 ) -> Option<Block<'s, A>> {
     let w = working.words.iter().find(|w| w.place == working.at)?;
@@ -295,14 +286,7 @@ fn strip<'s, A>(
     for (k, c) in w.cells.iter().enumerate() {
         for b in 0..c.bits.len() {
             let bit = c.bits.get(b..=b).unwrap_or("");
-            bits.push(DiceBit::Given(
-                if open {
-                    Shown::secret(bit)
-                } else {
-                    Shown::plain("")
-                },
-                k,
-            ));
+            bits.push(DiceBit::Given(Shown::secret(bit), k));
         }
     }
     if let Some((n, sum)) = w.checksum {
@@ -313,8 +297,8 @@ fn strip<'s, A>(
         const SUMS: [&str; 2] = ["0", "1"];
         for b in (0..n).rev() {
             let shown = match sum {
-                Some(v) if open => Shown::secret(SUMS[usize::from((v >> b) & 1)]),
-                _ => Shown::plain("\u{00b7}"),
+                Some(v) => Shown::secret(SUMS[usize::from((v >> b) & 1)]),
+                None => Shown::plain("\u{00b7}"),
             };
             bits.push(DiceBit::Checksum(shown));
         }
@@ -322,7 +306,7 @@ fn strip<'s, A>(
     while bits.len() < 11 {
         bits.push(DiceBit::Empty);
     }
-    let whole = w.index.is_some() && open;
+    let whole = w.index.is_some();
     const FACES: [&str; 7] = ["", "1", "2", "3", "4", "5", "6"];
     Some(Block::Part(Organism::DiceStrip(DiceStripModel {
         head: Shown::plain(s.keygen_word_being_made),
@@ -330,15 +314,11 @@ fn strip<'s, A>(
             s.keygen_word_n,
             &[&Text::num(w.place as u64 + 1)],
         )),
-        cells: cells(w, open),
+        cells: cells(w),
         per: w.per,
         struck: working.rerolled.map(|f| {
             (
-                if open {
-                    Shown::secret(FACES[usize::from(f.min(6))])
-                } else {
-                    Shown::plain("")
-                },
+                Shown::secret(FACES[usize::from(f.min(6))]),
                 Shown::plain(s.keygen_rolled_again),
             )
         }),
@@ -349,16 +329,11 @@ fn strip<'s, A>(
                 &[&Text::num(u64::from(w.index.unwrap_or(0)))],
             ))
         }),
-        word: if open {
-            word(
-                w,
-                |i| Text::fill(s.keygen_word_of_list, &[&Text::num(u64::from(i) + 1)]),
-                offered,
-            )
-        } else {
-            None
-        },
-        masked: !open,
+        word: word(
+            w,
+            |i| Text::fill(s.keygen_word_of_list, &[&Text::num(u64::from(i) + 1)]),
+            offered,
+        ),
         guide: taken(offered(Press::Guide)).map(|p| (p, Shown::plain(s.tip_guide))),
     })))
 }
@@ -400,8 +375,8 @@ fn rows<'s, A>(
                 (Shown::plain(s.keygen_checksum), bits)
             });
             DiceRow {
-                place: place(w.place + 1),
-                cells: cells(w, true),
+                place: place(w.place),
+                cells: cells(w),
                 per: w.per,
                 checksum,
                 word: word(
@@ -426,17 +401,21 @@ fn rows<'s, A>(
 }
 
 /// The entry pad of the way chosen: the count of entries with the entry just made and its bar,
-/// for Dice words, Dice flips and Coins the strip of the word being made (where the host asks for
-/// it), for dice and flips Typed or Buttons (the box, or the pad's keys), the pad's keys (a die's
+/// for Dice words, Dice flips and Coins the strip of the word being made (once an entry is in),
+/// for dice and flips Typed or Buttons (the box, or the pad's keys), the pad's keys (a die's
 /// six faces, a coin's two sides, a card's ranks and suits, the sixteen hex digits, or this
-/// device's generator), Words so far (each word's working, behind the host's reveal), the
-/// making's note and Undo and Clear. `offered` gates each press as the screen's own gate does.
-pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
+/// device's generator), Words so far (each word's working), the making's note and Undo and
+/// Clear. The entries are on the screen, so the working hides nothing behind an eye. `offered` gates each press as the screen's own gate does.
+pub fn pad_with<'s, A: 'static>(
     making: &'s State,
     s: &'static Strings,
     offered: &dyn Fn(Press) -> Offered<A>,
-    at: PadAt<'_, K, A>,
+    at: PadAt<A>,
 ) -> Vec<Block<'s, A>> {
+    // With a stick in every press of the pad is drawn dimmed and takes nothing; the making's own
+    // `update` refuses them too.
+    let refused = |_: Press| Offered::No;
+    let offered: &dyn Fn(Press) -> Offered<A> = if at.free.is_none() { &refused } else { offered };
     let (have, need) = making.progress();
     let mut blocks = Vec::new();
     if let Some((place, of)) = making.mix_place() {
@@ -451,19 +430,16 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     }
     let way = making.pad_way();
     if way != Way::Device && way != Way::Mix {
-        blocks.push(count(making, s));
+        blocks.push(count(making, s, at.free.filter(|_| !at.hidden)));
     }
-    // The working shows only where the host lends a reveal, and only once an entry is in.
+    // The working shows once an entry is in, and neither with a stick in (the making lends none)
+    // nor while a hide stands.
     let working = at
-        .so_far
-        .zip(making.working())
-        .filter(|_| !making.entered().is_empty());
-    let open = working
-        .as_ref()
-        .is_some_and(|((part, k), _)| part.is_open(*k));
-    if at.strip
-        && let Some((_, w)) = working.as_ref()
-        && let Some(b) = strip(w, s, open, offered)
+        .free
+        .and_then(|free| making.working(free))
+        .filter(|_| !making.entered().is_empty() && !at.hidden);
+    if let Some(w) = working.as_ref()
+        && let Some(b) = strip(w, s, offered)
     {
         blocks.push(b);
     }
@@ -518,8 +494,12 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
             keys: at.keys,
             edit: None,
             label: Some(Shown::plain(caption)),
-            text: Shown::secret(making.entered()),
-            focused: true,
+            text: Shown::secret(if at.free.is_some() && !at.hidden {
+                making.entered()
+            } else {
+                ""
+            }),
+            focused: at.free.is_some(),
             error: None,
             offered: offered(Press::Typing(true)),
         }));
@@ -594,7 +574,7 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     }
     // Words so far: under the pad, or on the Pi's panel behind its button, which opens them as
     // a page of their own (`words_page`).
-    if let Some((_, w)) = working.as_ref() {
+    if let Some(w) = working.as_ref() {
         if at.small {
             let made = w.words.iter().filter(|w| w.index.is_some()).count();
             blocks.push(Block::Buttons(vec![ButtonModel {
@@ -605,7 +585,7 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
                 ..button("", Style::Tonal, Press::WordsPage(true))
             }]));
         } else {
-            blocks.extend(so_far(w, s, open, offered));
+            blocks.push(rows(w, s, offered));
         }
     }
     if let Some(note) = making.note() {
@@ -618,35 +598,24 @@ pub fn pad_with<'s, K: Copy + Eq, A: 'static>(
     blocks
 }
 
-/// Words so far are the key's own: each word's working, masked behind the reveal part's eye,
-/// which the device check opens and every step change, sheet and lock closes.
-fn so_far<'s, A>(
-    w: &Working<'s>,
-    s: &'static Strings,
-    open: bool,
-    offered: &dyn Fn(Press) -> Offered<A>,
+/// The words of a key made from entries on the screen, with no eye: each word's place over the
+/// word, drawn as the secret it is. A word `None` is not lent and draws empty. While a hide of
+/// real risk stands (`Facts::hiding`) none are drawn, and they come back with it gone.
+#[must_use]
+pub fn words_made<'s, A>(
+    view: &View<'_>,
+    rows: Vec<(Shown<'s>, Option<&'s str>)>,
 ) -> Vec<Block<'s, A>> {
-    let form = RevealForm::Masked {
-        offered: offered(Press::Show),
-        show: Shown::plain(s.keygen_show_words),
-        hide: Shown::plain(s.keygen_hide_words),
-    };
-    if open {
-        vec![
-            rows(w, s, offered),
-            Block::Reveal(RevealModel::new(Vec::new(), true, true, form)),
-        ]
-    } else {
-        let shut = w
-            .words
-            .iter()
-            .map(|w| (place(w.place + 1), Shown::plain("")))
-            .collect();
-        vec![
-            Block::Heading(Shown::plain(s.keygen_words_so_far)),
-            Block::Reveal(RevealModel::new(shut, false, true, form)),
-        ]
+    if view.facts.hiding {
+        return Vec::new();
     }
+    rows.into_iter()
+        .map(|(label, word)| Block::Fact {
+            label,
+            value: word.map_or(Shown::plain(""), Shown::secret),
+            mono: true,
+        })
+        .collect()
 }
 
 /// A sheet the making holds open over its step: its head, what it holds and the press that
@@ -662,19 +631,24 @@ pub struct MakingSheet<'s, A> {
     pub opening: u32,
 }
 
-/// The sheet over the pad, where one is open: the BIP-39 list at a word of the key while Words
-/// so far shows it (`so` open), else on the Pi's panel (`small`) Words so far as a page of its
-/// own, which the card holds under the pad on a larger display. Closing the list leaves the page.
+/// The sheet over the pad, where one is open: the BIP-39 list at a word of the key, else on the
+/// Pi's panel Words so far as a page of its own, which the card holds under the pad on a larger
+/// display. Closing the list leaves what was under it as it was. None with a stick in (`view`'s
+/// `Facts::no_stick`: the making lends nothing of the key then) and while a hide of real risk
+/// stands (`Facts::hiding`): the list shows a word of the key.
 #[must_use]
-pub fn sheet<'s, K: Copy + Eq, A: 'static>(
+pub fn sheet<'s, A: 'static>(
     making: &'s State,
     s: &'static Strings,
     offered: &dyn Fn(Press) -> Offered<A>,
-    so: (&Reveal<K>, K),
-    small: bool,
+    view: &View<'_>,
 ) -> Option<MakingSheet<'s, A>> {
-    let open = so.0.is_open(so.1);
-    if let Some(body) = word_list(making, open) {
+    let free = view.facts.no_stick()?;
+    if view.facts.hiding {
+        return None;
+    }
+    let small = crate::help::small_panel(view);
+    if let Some(body) = word_list(making, free) {
         return Some(MakingSheet {
             head: s.wordlist_bip_39_english,
             body,
@@ -685,21 +659,20 @@ pub fn sheet<'s, K: Copy + Eq, A: 'static>(
     if !small || !making.words_page() || making.entered().is_empty() {
         return None;
     }
-    let w = making.working()?;
+    let w = making.working(free)?;
     Some(MakingSheet {
         head: s.keygen_words_so_far,
-        body: Content(so_far(&w, s, open, offered)),
+        body: Content(vec![rows(&w, s, offered)]),
         close: Press::WordsPage(false),
         opening: making.page_opened(),
     })
 }
 
 /// The BIP-39 list open at the word of the key the person pressed, as a sheet's body: every word
-/// with its place and bits, that word marked and brought into view. None while no word is open or
-/// the working that showed it is shut.
+/// with its place and bits, that word marked and brought into view. None while no word is open.
 #[must_use]
-pub fn word_list<'s, A>(making: &State, open: bool) -> Option<Content<'s, A>> {
-    let i = making.listed().filter(|_| open)?;
+pub fn word_list<'s, A>(making: &State, free: faraday_kernel::NoStick) -> Option<Content<'s, A>> {
+    let i = making.listed(free)?;
     let word = faraday_bip::bip39::Language::English.word(i);
     Some(Content(vec![Block::Part(Organism::WordList(
         WordListModel {
