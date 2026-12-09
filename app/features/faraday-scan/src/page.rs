@@ -101,6 +101,8 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
         Some(c) => blocks.extend(card(c)),
         None => {
             let mut m = ViewfinderModel::new(Shown::plain(&s.state));
+            m.picture = s.picture;
+            m.seen = s.seen;
             m.parts = s.parts;
             blocks.push(Block::Part(Organism::Viewfinder(m)));
         }
