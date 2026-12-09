@@ -651,9 +651,12 @@ and matched. A write made on the stick visit page does not count
   **Restore** takes its seed into memory. Neither writes to a vault.
   `Item::Vault(v)` is done when the open vault set up for plan vault `v`
   holds what the plan puts in it, and its **Save into {vault}** puts
-  there each seed, its passphrase where the plan puts it, and the wallet
-  description where the plan puts it; `BNewVault` stays for a plan
-  changed part way. A seed to be saved that has a codex32 set or a BIP-85
+  there each seed, its passphrase where the plan puts it, the wallet
+  description where the plan puts it, and a copy of the plan, in one
+  press (the vault owner's `BackupSave`); a refusal names the vault.
+  The vault saved into is the current open vault: no plan vault is set
+  up outside a wallet's flow, so none is chosen per item. `BNewVault`
+  stays for a plan changed part way. A seed to be saved that has a codex32 set or a BIP-85
   origin first opens the Keep sheet (`docs/VAULT.md` §7), no step of its
   own: Save carries on with the press, Cancel saves nothing.
 - **The sticks** of the plan, from its map, one per spot that is a

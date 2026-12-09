@@ -33,6 +33,15 @@ pub enum Own {
     /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
     /// on Keys; the flow's page opens.
     FromKey(Fingerprint),
+    /// Add a passphrase to this key (Back up's passphrase line, `docs/BACKUP-FLOW.md` §10.3): a
+    /// single key's wallet with the key in its slot, opened on Keys with the passphrase's two
+    /// fields open; the flow's page opens.
+    AddPassphrase(Fingerprint),
+    /// A key or a press on the slot's passphrase fields. Withheld: it carries typed characters.
+    #[withheld]
+    SlotPass(faraday_pass_field::Msg),
+    /// The session's answer to the slot's key with the passphrase: the key it made, or why not.
+    SlotPassed(Result<Fingerprint, faraday_keys::Refusal>),
     /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
     /// facts.
     Codex32Made(SharesMade),
@@ -163,6 +172,12 @@ pub enum Press {
     Making(faraday_key_making::Press),
     /// A press on the passphrase pair of the key made on the card.
     Pass(faraday_pass_field::Press),
+    /// A press on the slot's passphrase fields.
+    SlotPass(faraday_pass_field::Press),
+    /// A key typed while the slot's passphrase fields are open.
+    SlotPassKey(faraday_port::event::Typed),
+    /// The slot's key with the passphrase typed: it takes the slot.
+    SlotPassAdd,
     /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
     /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
     PassKey(faraday_port::event::Typed),
@@ -197,6 +212,10 @@ impl core::convert::From<Press> for Own {
                 faraday_pass_field::Msg::Key(t.key, t.by.into()),
             )),
             Press::EntryKey(t) => Own::Key(t.key),
+            Press::SlotPass(p) => Own::SlotPass(faraday_pass_field::Msg::Press(p)),
+            Press::SlotPassKey(t) => {
+                Own::SlotPass(faraday_pass_field::Msg::Key(t.key, t.by.into()))
+            }
             other => Own::Press(other),
         }
     }

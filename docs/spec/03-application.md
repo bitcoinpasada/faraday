@@ -780,7 +780,16 @@ composite is the one place the hand-over is written, and its test is one routing
   fact "Print {n} from Faraday Starter: Blank templates" a kind (the words by word count and copy,
   codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
   place holds, as the map names it.
-- **Open:** the vault item's **Save into** (the places while a vault is open), the sheets and
+- **Built:** the vault item's **Save into {vault}** (`faraday-backup` `vault.rs`, the vault owner's
+  `BackupSave`, `faraday-vaults` `backup_save.rs`): each seed the plan puts in the vault, its
+  passphrase where the plan keeps it there, the wallet's description and a copy of the plan, written
+  in one press into the current open vault (no plan vault is set up outside a wallet's flow, so none
+  is chosen per item); a refusal is a toast that names the vault, and the item is done once the vault
+  holds what the plan now asks. The passphrase line of a single key with no passphrase and its
+  **Add a passphrase**, which opens Create on the Keys card with the key in its slot and the
+  passphrase's two fields open (`faraday-create` `slot_pass.rs`).
+- **Open:** Write to sticks (the places while a vault is open: the vault's sticks, their rows and
+  foot), and with it `Release` and the round after the lock; the sheets and
   the public files (their writers are not wired to the checklist), so Show the descriptor is
   reached only by a plan with no wallet sheet or public file before it; the Backups record's
   RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up
@@ -1357,6 +1366,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short: the MiB the copy, or the seal where that needs more, takes, by `faraday_kernel::vaults::short_need_mib`; the caller asks `faraday_port::ask::Memory` and words both figures through `faraday_present::memory_short`); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
+| `BackupSave` | Back up's **Save into** (`BackupSave`, boxed): the open vault, each session key the plan puts there with the fingerprint it was offered at and whether its passphrase goes with it, the wallet where the plan puts its description there, and the plan where the vault keeps a copy | `Result<(), BackupRefused>`: the vault's name and why (`BackupRefusal`: `Put(PutRefusal)` or `Plan(PlanRefusal)`); a plan kept for the other key order refuses before anything is written; each key the vault does not hold, then the wallet, then the plan, and a refused put stops there with what was written before it kept; the vault is counted changed where anything was written. **Built.** `faraday-vaults` `backup_save.rs`. |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
 | `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
 | `OnStick` | a vault file's SHA-256 (`sha: [u8; 32]`) and the label of the stick the stick visit wrote it to or read it from (`label: Text`) | `()`: kept until power-off, the newest label for each SHA-256 (`vaults.on_stick`, 05 §7.4) |

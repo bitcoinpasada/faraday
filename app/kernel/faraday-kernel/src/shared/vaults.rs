@@ -349,6 +349,42 @@ pub struct PlanSave {
     pub left_out: Vec<VaultId>,
 }
 
+/// Back up's **Save into {vault}** (`docs/BACKUP-FLOW.md` §10.2): what the plan puts in one of
+/// its vaults, saved into the open vault given in one press. Each seed's key record (with its
+/// passphrase where the plan keeps it there) and the wallet's record go in where the vault does not
+/// hold them yet, then the plan where the vault keeps a copy of it. A plan kept for the other key
+/// order refuses before anything is written; a put refused stops the save there.
+pub struct BackupSave {
+    /// The open vault saved into.
+    pub vault: VaultId,
+    /// Each session key the plan puts in the vault, the fingerprint it was offered at, and whether
+    /// its passphrase goes in with it.
+    pub keys: Vec<(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool)>,
+    /// The wallet, where the plan puts its description in the vault.
+    pub wallet: Option<crate::handle::WalletId>,
+    /// The plan, where the vault keeps a copy of it: saved into this vault besides those that
+    /// keep it already.
+    pub plan: Option<PlanSave>,
+}
+
+/// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.
+#[derive(Public, PartialEq, Eq)]
+pub struct BackupRefused {
+    /// The vault's label, else the file it was opened from.
+    pub vault: Text,
+    /// What refused.
+    pub why: BackupRefusal,
+}
+
+/// What stopped a [`BackupSave`]: a record's put, or the plan's save.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum BackupRefusal {
+    /// A seed's or the wallet's record was refused.
+    Put(PutRefusal),
+    /// The plan was refused.
+    Plan(PlanRefusal),
+}
+
 /// A change of the chart to a wallet's notes.
 pub struct PlanNotes {
     /// The policy of the wallet.
@@ -476,6 +512,8 @@ pub enum Change {
     KeepTicks(Box<KeepTicks>),
     /// Notes the stick a vault file's bytes are on.
     OnStick(OnStick),
+    /// Boxed: a plan is large.
+    BackupSave(Box<BackupSave>),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -627,6 +665,8 @@ pub enum Done {
     KeepTicks(Result<(), TicksRefusal>),
     /// The stick was noted.
     OnStick(()),
+    /// Back up's Save into was written or stopped.
+    BackupSave(Result<(), BackupRefused>),
 }
 
 /// What the vault owner reports changed.
@@ -653,6 +693,14 @@ change!(Vaults, NoteAmounts => (), ());
 change!(Vaults, OnStick => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
 change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
+change!(
+    Vaults,
+    BackupSave => Result<(), BackupRefused>,
+    Err(BackupRefused {
+        vault: Text::new(),
+        why: BackupRefusal::Put(PutRefusal::NoVault),
+    })
+);
 
 /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
 /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against

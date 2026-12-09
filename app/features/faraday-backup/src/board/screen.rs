@@ -470,6 +470,15 @@ pub fn model<'s>(
         }),
         checks: checks(v),
         warnings,
+        // A single key with no passphrase: the line and its action, which open Create on the
+        // key's slot (`docs/BACKUP-FLOW.md` §10.3).
+        advice: v.check.passphrase_apart.then(|| {
+            Box::new((
+                Shown::plain(EN.plan_passphrase_apart),
+                Shown::plain(EN.plan_add_passphrase),
+                FlowPress::Own(Press::AddPassphrase),
+            ))
+        }),
         let_go: state
             .held
             .map(|_| (Shown::plain(EN.board_menu_cancel), act(BoardPress::LetGo))),
