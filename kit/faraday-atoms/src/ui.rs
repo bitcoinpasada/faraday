@@ -531,12 +531,16 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.window().class()
     }
 
-    /// Whether the layout is the wide one: a large window that is not low, where the sidebar
-    /// stands and a pane stands beside a card (the same reading as the screen template's
-    /// sidebar). Every other window has one column.
+    /// Whether the layout is the wide one: a large window that is not low, where a pane stands
+    /// beside a card. Every other window has one column.
     pub fn wide_layout(&self) -> bool {
         let window = self.window();
         window.class() >= faraday_tokens::dims::WindowClass::Large && !window.low()
+    }
+
+    /// Whether the session pane stands at its extra-large width (F350 point 3).
+    pub fn session_pane_xl(&self) -> bool {
+        self.class() == faraday_tokens::dims::WindowClass::ExtraLarge
     }
 
     /// Whether the window is the small panel: compact and short, where the navigation is a menu.

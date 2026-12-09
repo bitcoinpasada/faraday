@@ -4,7 +4,7 @@ use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
-use faraday_present::{Present, SessionPress, offer};
+use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
@@ -70,15 +70,11 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
             Panes {
                 left: Left::Session(Mode::Page),
                 tile: Tile::Fill,
-                // Under This session's card where it fits, until a page has stood side by
-                // side since Home (the frame's `stand_apart`).
-                stacks: true,
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,
             },
         )
-        .with_search(None)
-        .with_on_placed((SCROLL, |l| Press::Session(SessionPress::Placed(l)))),
+        .with_search(None),
     }
 }
 

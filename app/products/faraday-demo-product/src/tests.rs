@@ -732,7 +732,7 @@ impl Run {
                 break;
             }
             self.input(faraday_port::event::Input::Wheel {
-                at: faraday_port::values::Point { x: 600, y: 320 },
+                at: faraday_port::values::Point { x: 1000, y: 320 },
                 dx: 0,
                 dy: 40,
             });

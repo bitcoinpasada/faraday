@@ -185,7 +185,6 @@ fn panes() -> Panes {
     Panes {
         left: Left::Session(Mode::Vaults),
         tile: Tile::Card,
-        stacks: false,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
     }

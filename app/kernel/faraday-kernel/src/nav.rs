@@ -14,9 +14,6 @@ pub struct Nav<P: Copy + Eq + Public> {
     /// first begun from, as a page still behind does (a flow in progress resumed after Home).
     kept: Vec<P>,
     home: P,
-    /// A page stood side by side since Home was shown: every page after it stands so too
-    /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
-    apart: bool,
 }
 
 impl<P: Copy + Eq + Public> Nav<P> {
@@ -29,27 +26,12 @@ impl<P: Copy + Eq + Public> Nav<P> {
             begun: Vec::new(),
             kept: Vec::new(),
             home,
-            apart: false,
         }
     }
 
-    /// Home is shown: what held the pages side by side ends.
+    /// `p` is shown.
     fn came_to(&mut self, p: P) {
         self.shown = p;
-        if p == self.home {
-            self.apart = false;
-        }
-    }
-
-    /// The page shown stood side by side: every page after it stands so until Home is shown.
-    pub fn stood_beside(&mut self) {
-        self.apart = true;
-    }
-
-    /// Whether a page has stood side by side since Home was last shown: a page that would stack
-    /// stands beside the pane instead.
-    pub fn apart(&self) -> bool {
-        self.apart
     }
 
     /// The page left, for `Notice::Left`; none when `p` is already shown. What Forward would
@@ -279,28 +261,6 @@ impl<P: Copy + Eq + Public> Frame<P> {
 #[cfg(test)]
 mod tests {
     use super::Nav;
-
-    /// Invariant: Once a page has stood side by side the navigation holds every page after it so, whether it is opened, gone back to or reopened by Forward, until Home is shown again by any of the three.
-    /// Regression: The hold ends on the next page opened, or lasts past Home, or Back or Forward to Home leaves it in place.
-    /// Owner: app
-    #[test]
-    fn side_by_side_holds_until_home() {
-        let mut nav = Nav::new(0u8);
-        nav.open(1);
-        nav.stood_beside();
-        nav.open(2);
-        assert!(nav.apart());
-        nav.back();
-        assert!(nav.apart());
-        nav.back();
-        assert!(!nav.apart(), "Back to Home");
-        nav.forward();
-        nav.stood_beside();
-        nav.forward();
-        assert!(nav.apart());
-        nav.open(0);
-        assert!(!nav.apart(), "Home opened");
-    }
 
     /// Invariant: A flow that ends lands on the page it was first begun from, though it was opened again from another page while it was still behind (a search, Files, a wallet's card), and neither the flow nor what was opened between them is still on the way back; a flow begun afresh after it ended lands on its new page, and with nothing kept the end is Back.
     /// Regression: The end goes back one page and lands on the page it was resumed from (Sign begun from Home's search, opened again from Tools, lands on Tools), or the first page is kept after the flow ended.

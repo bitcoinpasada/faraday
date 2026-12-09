@@ -22,8 +22,6 @@ pub enum Msg {
     Open(Page),
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
-    /// A page stood side by side: the navigation holds every page after it so until Home.
-    StoodBeside,
     /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
     /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
     Camera(bool),

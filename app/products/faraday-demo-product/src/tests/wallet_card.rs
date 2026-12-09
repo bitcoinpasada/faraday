@@ -46,7 +46,7 @@ impl Run {
 fn to_the_foot(run: &mut Run) {
     for _ in 0..12 {
         run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 600, y: 320 },
+            at: faraday_port::values::Point { x: 1000, y: 320 },
             dx: 0,
             dy: 40,
         });
@@ -81,7 +81,7 @@ fn act_of(p: &Press) -> Option<(faraday_kernel::WalletId, faraday_wallets::Act)>
 /// Owner: app
 #[test]
 fn a_sample_wallets_card_removes_it_in_the_demo() {
-    let mut run = Run::start();
+    let mut run = Run::start_at(1366, 768, 160);
     run.touch(&strip(faraday_strip::Press::Menu(
         faraday_strip::Menu::Samples,
     )));

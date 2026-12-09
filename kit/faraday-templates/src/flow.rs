@@ -1043,7 +1043,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     // pane at the card's right; a Wide flow's card stands at the navigation's edge.
     // Beside Guide's pane the pair stands as the pane container places it: Your choices stays
     // and the card ends left of Guide's room.
-    let guide = ui.guide_stands() && panes::holds_guide(cw);
+    let guide = ui.guide_stands() && panes::holds_guide(cw, ui.session_pane_xl());
     let pair = if full || !wants_pane || !ui.wide_layout() {
         None
     } else if is_wide {

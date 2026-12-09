@@ -125,6 +125,11 @@ impl Window {
         }
     }
 
+    /// Whether the sidebar stands: `WINDOW_SIDEBAR` wide or more and not low. A lookup.
+    pub fn has_sidebar(self) -> bool {
+        self.width >= WINDOW_SIDEBAR && !self.low()
+    }
+
     /// Whether it is short: under `WINDOW_SHORT` tall (the Pi panel),
     /// too short for a navigation bar. A lookup.
     pub fn short(self) -> bool {
@@ -908,6 +913,10 @@ pub const WINDOW_LARGE: f32 = 1200.0;
 /// A window this wide or wider is extra-large.
 pub const WINDOW_EXTRA_LARGE: f32 = 1600.0;
 
+/// A window this wide or wider has the sidebar (F350 point 3): the pair of panes with the sidebar
+/// needs 1272 dp; between `WINDOW_LARGE` and this the navigation is the rail.
+pub const WINDOW_SIDEBAR: f32 = 1280.0;
+
 /// A window less tall than this is short (the Pi panel).
 pub const WINDOW_SHORT: f32 = 480.0;
 
@@ -1247,24 +1256,18 @@ pub const MENU_TAG_H: f32 = 18.0;
 pub const MENU_TAG_PAD: f32 = 14.0;
 /// The gap between a row's tags.
 pub const MENU_TAG_GAP: f32 = 6.0;
-/// The widest a menu page is: three tiles at `CATALOG_TILE_MIN` and the two
-/// gaps between them (`docs/MENU-PAGE.md` §2).
-pub const MENU_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
-/// The widest the tile of Tools or Check is in the Fill the window look (F341,
-/// not yet drawn), the pane at the left of the set: the room a 1920 dp window
-/// leaves beside the navigation (1680 dp) less the page margins, the pane and
-/// the gap. A wider window keeps this width and centres the pair, so the
-/// groups do not spread further than the eye follows (`docs/WORKSPACE.md` §4).
-pub const MENU_TILE_WIDE_MAX: f32 = 1680.0 - 2.0 * MARGIN_WIDE - LIST_PANE - SPACER;
-/// The widest the tile of Tools or Check is beside This session's pane in the
-/// Centred and Full height looks (F341): the pane at a flow pair's place in the
-/// room a 1920 dp window leaves beside the navigation (1680 dp, the pair of a
-/// `LIST_PANE`, a `SPACER` and a `COLUMN_MAX` card centred in it), the tile from
-/// the pane's gap to the right page margin: 984 dp, two columns of sections. A
-/// wider window keeps this width (`docs/MENU-PAGE.md`, the tile).
-pub const MENU_TILE_MAX: f32 = 1680.0 / 2.0 - MARGIN_WIDE + (COLUMN_MAX - LIST_PANE - SPACER) / 2.0;
-/// A menu page's area: `MENU_PAGE_W` between two `PAGE_INSET`s.
-pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
+/// The most a tile of a menu page's grid is wide (F350 point 6): the tiles of a grid share the
+/// width of the pane's column equally up to this, so one tile in a menu pane of 568 dp is not
+/// stretched across a wide window.
+pub const CATALOG_TILE_MAX: f32 = 560.0;
+/// The widest a page of plain content is (a worksheet, a table, a page of text blocks) where no
+/// pair stands: three tiles at `CATALOG_TILE_MIN` and the two gaps between them. A menu page has
+/// no such cap (F350 point 4): its content stands in its menu pane.
+pub const PLAIN_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
+/// The session pane's width, below the extra-large class (F350 point 3): the same on every page.
+pub const SESSION_PANE: f32 = 400.0;
+/// The session pane's width from the extra-large class (`WINDOW_EXTRA_LARGE`, 1600 dp).
+pub const SESSION_PANE_XL: f32 = 480.0;
 /// The narrowest a derivation path's field is drawn on a wide window
 /// (`docs/LAYOUT.md` §8): room for `m/86h/1h/0h/1/2147483647` and the
 /// caret at the body size; a longer path widens it, up to the column.

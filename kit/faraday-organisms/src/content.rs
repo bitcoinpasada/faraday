@@ -263,6 +263,17 @@ fn empty_state<A: Pressed>(
     line + GAP + draw_items(&m.ways, &[], false, ui, (x, y + line + GAP, w))
 }
 
+/// A list's empty state standing alone in a pane: centred vertically in the band `(x, y, w, h)`,
+/// in its column `x`, `w` (DESIGN §4.14).
+pub fn draw_empty_centred<A: Pressed>(
+    m: &EmptyModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+) {
+    let need = ui.measured(|ui| empty_state(m, ui, (0.0, 0.0, w)));
+    empty_state(m, ui, (x, y + ((h - need) / 2.0).max(0.0), w));
+}
+
 /// Draws one block from (x, y), `w` wide. Returns the height it took.
 fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     let (x, y, w) = at;

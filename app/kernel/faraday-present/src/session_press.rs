@@ -5,7 +5,7 @@
 use faraday_kernel::{
     FileId, KeyId, Line, Public, Refused, SelfTest, Show, Tool, View, WalletId, Worded,
 };
-use faraday_organisms::{Laid, Placement, Pressed};
+use faraday_organisms::Pressed;
 use faraday_port::values::Typed;
 use faraday_text::Text;
 
@@ -39,10 +39,6 @@ pub enum SessionPress {
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
-    /// Where the menu page stood beside the pane (the pane container's `Laid::Placed`): the
-    /// frame's navigation keeps a page that stood side by side, and every page after it stands
-    /// so until Home is shown (`docs/HUB-LAYOUT.md` §3).
-    Placed(Laid),
 }
 
 impl SessionPress {
@@ -65,12 +61,6 @@ impl SessionPress {
             }
             _ => None,
         }
-    }
-
-    /// Whether it is a menu page's report that it stood side by side.
-    #[must_use]
-    pub fn stood_beside(&self) -> bool {
-        matches!(self, SessionPress::Placed(Laid::Placed(Placement::Beside)))
     }
 }
 

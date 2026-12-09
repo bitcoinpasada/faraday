@@ -145,7 +145,6 @@ impl Present for PrintTemplates {
             Panes {
                 left: Left::Session(Mode::Page),
                 tile: Tile::Fill,
-                stacks: false,
                 narrow: Narrow::OneColumn,
                 tile_scroll: SCROLL,
             },
