@@ -23,7 +23,7 @@ use crate::text::{self, Font, TextAlign, TextMetrics};
 
 #[path = "blend.rs"]
 mod blend;
-pub use blend::{BlendBand, Kept};
+pub use blend::{BlendBand, Kept, RowBand};
 mod list;
 pub use list::Band;
 use list::{List, Mode};
@@ -100,6 +100,12 @@ pub struct Canvas {
     mode: Mode,
     /// The calls recorded and not yet painted.
     list: List,
+    /// How many bands of rows the list is painted in, and what paints them
+    /// ([`Canvas::set_bands`]).
+    bands: (usize, fn(&mut [Band<'_>]), fn(&mut [RowBand<'_>])),
+    /// The most bands the list was painted in, or a pass over the pixels ran
+    /// in, since the canvas began again.
+    painted_in: usize,
 }
 
 /// What one frame drew, in drawing order; kept only while the record is on (04 §9, V21).
@@ -199,6 +205,7 @@ impl Canvas {
         self.kept = None;
         self.damage = None;
         self.mode = Mode::Direct;
+        self.painted_in = 0;
         if !self.list.is_empty() {
             // Dropped whole: its text may be a seed's words, and `Text` wipes as it drops.
             self.list = List::default();
@@ -236,6 +243,8 @@ impl Canvas {
             counter: |_| {},
             mode: Mode::Direct,
             list: List::default(),
+            bands: (1, |_| {}, |_| {}),
+            painted_in: 0,
         }
     }
 
@@ -886,11 +895,8 @@ impl Canvas {
     /// Costs a copy of the rectangle's pixels. The pixels inside `rect`,
     /// cut at the canvas's edges, a row at a time into `into`, reusing its
     /// room: for [`Canvas::fade_region`] to fade from.
-    pub fn copy_region(&self, rect: Rect, into: &mut Vec<u8>) {
-        debug_assert!(
-            self.list.is_empty(),
-            "calls recorded and not painted ([`Canvas::replay`])"
-        );
+    pub fn copy_region(&mut self, rect: Rect, into: &mut Vec<u8>) {
+        self.sync();
         into.clear();
         let r = rect.intersect(&self.bounds());
         if r.is_empty() {

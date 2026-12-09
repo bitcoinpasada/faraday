@@ -1,7 +1,7 @@
 # Cheaper drawing: what is left
 
 **Kind:** Spec
-**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and the bands are not yet painted on threads. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** all but four changes: the shadow worked out from kept columns and rows (§5), the bands shared out by what they paint (§6), the glyph cache searched once and the glyph blit a row at a time (§7) are built and counted by instructions; every other figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made, and a recorded frame painted in bands on threads measured slower than painting it as it is drawn (§6), so the runtime runs only its blends in bands. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 `docs/SPEED.md` holds what keeps costly work out of drawing and
 `docs/FRAMES.md` how a frame reaches the panel at its refresh rate. This
@@ -166,11 +166,30 @@ is not proposed.
   gives the same bytes. Counted on `draw-cards-banded-1366x768` with each
   band painted alone: the largest of four bands fell from 88.1 to 77.6
   million instructions, an eighth; the four together cost 2 per cent more
-  (more shapes cross an edge and go through a band's scratch). What it
-  gives on threads is timed when the bands are painted on them.
-- **Threads are started for each run of calls between barriers and for
-  each step of a fade** (`faraday/faraday-core/src/fade/bands.rs`,
-  `std::thread::scope`). Threads kept from frame to frame, given the same
+  (more shapes cross an edge and go through a band's scratch).
+- **A frame recorded and painted in four bands on threads is slower than
+  painted as it is drawn**, so the runtime does not record it. Timed in
+  Faraday Demo (release, the build machine, twelve threads; Settings
+  opened and left six times, a tick each 16 ms, the time of the runtime's
+  draw per tick): the drawing and its paint took 2.6 ms whole and 3.1 ms
+  banded at 1366x768, 4.4 and 6.5 at 1920x1080, 15 and 27 at 3840x2160 at
+  1.5. The four bands' own times added up to 6.1 ms at 1366x768, 2.3 times
+  the whole drawing on one thread; callgrind puts most of it in tiny-skia's
+  path fill: a band paints every path that crosses into it whole, into a
+  scratch the canvas's size, and every path in a band but the first goes
+  through that scratch. Painting a path wholly inside a band straight into
+  its rows, moved up by the band's top, changes pixels (the band tests
+  fail), so that is not a way. What is left: a path rasterized once for
+  all the bands it crosses.
+- **A kept frame shown over the new one and a pane's glide run in bands of
+  rows** (`Canvas::show_kept`, `Canvas::blend_shifted`; the kit's
+  `Canvas::over_rows`, the runtime's `bands.rs`): at most four, each at
+  least 256 Ki pixels. Built. The same timing per tick of a change of page:
+  4.6 ms on one thread and 4.2 in bands at 1366x768, 9.3 and 7.7 at
+  1920x1080, 32.7 and 30.5 at 3840x2160 at 1.5 (8 bands: 29.5). The blends
+  of a fade's step (`fade_region`, `fade_to_background`) are not banded yet.
+- **Threads are started for each pass** (`runtime/faraday-runtime/src/bands.rs`,
+  `std::thread::scope`, as main's `faraday/faraday-core/src/fade/bands.rs`). Threads kept from frame to frame, given the same
   rows, save their starting: 0.1 to 0.3 ms a whole frame on the Pi, a
   guess. `docs/FRAMES.md` §7 measured what a round of threads costs when it
   tried the frost in bands.

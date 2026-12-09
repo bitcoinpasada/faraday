@@ -34,7 +34,8 @@ paints. Section 05 owns the runtime's loop; this is the part presentation depend
 4. `Ui::finish` gives the frame's output (§7): hits, anchors, the page and sheets drawn, scrolled
    regions, laid facts, whether a secret was drawn, and whether motion wants another frame.
 5. The model is dropped when `frame` returns. Any reveal guard it borrowed ends here (01 §8.2).
-6. The canvas replays its call list in bands and wipes the list's text (§9).
+6. The canvas holds the frame painted, its blends run in bands of rows (05 §2.5 step 4), and the
+   drawn text is wiped (§9).
 7. The runtime compares the frame's laid facts with the last ones sent; each one that changed
    becomes a message, routed before the next event, and one more frame is drawn (§7.3).
 
