@@ -8,11 +8,7 @@ use faraday_crypto::work::Compute;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{hex, num, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{err, hex, num, text};
 
 /// Handles `bip85.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {

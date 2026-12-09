@@ -628,9 +628,11 @@ holds for all of them.
   header (faraday-files' `head`; faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
   `attachments`) fails under `FARADAY_JUDGES_REQUIRED` when its tool (python3, pykeepass,
   `keepassxc-cli`, `mkfs.fat`) is missing, and is in `just crosscheck`'s judged run; the GnuPG,
-  paperkey, OpenSSL and sbverify tests fail without their tool in plain `just`. **Open:** the
-  oracle's requests are read by hand, a string table and a copy of `fn err` per area, with no
-  schema.
+  paperkey, OpenSSL and sbverify tests fail without their tool in plain `just`. Every
+  request and answer of the oracle is held to `tools/crosscheck/schema.json`, read by the Rust
+  command (`schema.rs`) and by the Python side (`schema.py`); one that does not fit stops the
+  run with a named error, and the areas share one `err`. Held by the harness's
+  (`test_harness.py`) and the Rust command's own tests.
 
 ## 9. Running the suite
 
@@ -661,7 +663,7 @@ holds for all of them.
 | TS24 | one conformance test per shared rule, over every holder | the registry the test reads; review |
 | TS25 | one driver, one builder, one product runner | review; no ratchet yet |
 | TS26 | no private state, no self-oracle, no geometry, token, wording or library | review; the header |
-| TS27 | a cross-check with a missing tool fails; the oracle has a schema | `FARADAY_JUDGES_REQUIRED`; review |
+| TS27 | a cross-check with a missing tool fails; the oracle has a schema | `FARADAY_JUDGES_REQUIRED`; `schema.json`, the harness's and the Rust command's tests |
 | TS23 | the settings tour reaches Settings through the ⋮ menu on the bar's window | TS16's test |
 | §5.2 | press targets at Material's floor | `lint-touch-targets`; `structure.ratchet-raised` |
 | TS17 | the screens check's events | the tour root; the derive |
