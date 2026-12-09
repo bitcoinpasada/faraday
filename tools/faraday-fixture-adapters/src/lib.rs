@@ -25,8 +25,8 @@ use faraday_port::event::{
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
-    Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk, Unrenamed, Wiped,
-    Written, Zeroing,
+    BootMedium, Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
+    Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
 use faraday_port::values::{Display, Medium, Orientation, Point};
@@ -575,6 +575,9 @@ impl Fixtures {
                     self.listed();
                     return self.events.pop_front();
                 }
+                Scripted::BootMedium(medium) => {
+                    return Some(Event::Sticks(SticksFact::BootMedium(medium)));
+                }
                 Scripted::Wait(ms) => {
                     self.pass(ms);
                     return Some(Event::Time(self.time()));
@@ -927,6 +930,9 @@ pub enum Scripted {
     /// A stick the disk process cannot list (one with no file system it reads) plugged in or
     /// pulled out: the kernel shows storage attached, and nothing more is listed.
     Unreadable(bool),
+    /// The medium Faraday started from, as the device's adapter reads its record: known, two
+    /// sticks of this build, or none found.
+    BootMedium(BootMedium),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
     /// The USB devices attached now, told while the device check watches.
