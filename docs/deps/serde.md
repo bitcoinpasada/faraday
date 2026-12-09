@@ -10,7 +10,7 @@ other way to use that parser. Faraday uses only the `de` traits
 (`Deserialize`, `Deserializer`, `Visitor`, `MapAccess`, `SeqAccess`) and
 derives nothing.
 
-**Cost.** Version 1.0.229 with `default-features = false` and `alloc`
+**Cost.** Version 1.0.230 with `default-features = false` and `alloc`
 (`faraday-bip` is `no_std`). Its lock entry lists `serde_core` and
 `serde_derive`; `serde_json` already needed the first.
 
