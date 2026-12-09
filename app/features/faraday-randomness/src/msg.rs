@@ -33,11 +33,37 @@ pub enum Msg {
     },
     /// The camera's answer to being turned on.
     Camera(Result<Started, Failure>),
+    /// A stream ended without being asked to (`CameraFact::Ended`): the holder's own turns its
+    /// camera off; another's is dropped.
+    Ended {
+        /// The stream that ended.
+        stream: AskId,
+    },
+    /// Another holder took the camera: the camera is off, with no order (the new holder's
+    /// stream runs).
+    Taken,
     /// The session took a batch.
     Added,
     /// The session's answer to the roller's draw of 32 bytes.
     #[withheld]
     Drew(Result<Bytes, NoRandomness>),
+}
+
+impl Msg {
+    /// What a camera fact of the stream the holder holds is to the page: a frame's luma, or the
+    /// stream's end. A code or a pass is the scan's, and the list the facts'; each is dropped.
+    #[must_use]
+    pub fn camera(fact: faraday_port::event::CameraFact) -> Option<Msg> {
+        use faraday_port::event::CameraFact as F;
+        match fact {
+            F::Frame { stream, frame } => Some(Msg::Frame {
+                stream,
+                luma: frame.luma,
+            }),
+            F::Ended { stream, why: _ } => Some(Msg::Ended { stream }),
+            F::Listed(_) | F::Code { .. } | F::Seen { .. } => None,
+        }
+    }
 }
 
 impl From<Press> for Msg {

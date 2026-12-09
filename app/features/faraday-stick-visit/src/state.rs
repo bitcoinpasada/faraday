@@ -199,6 +199,8 @@ pub struct Sending {
     pub sha: Sha256,
     /// The size of the bytes sent.
     pub size: u64,
+    /// The bytes are a vault file's: once written, the vault owner is told the stick holds them.
+    pub vault: bool,
 }
 
 /// One row of the Already on the stick sheet: a file whose name is taken, and the name Keep both

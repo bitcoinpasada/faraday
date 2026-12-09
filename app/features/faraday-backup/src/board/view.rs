@@ -459,12 +459,19 @@ pub fn build(i: &Input<'_>) -> BoardView {
         let k = kind(z);
         let mut on = k.map_or_else(Vec::new, |k| held_forms(held, k, t));
         // A SeedQR drawn in part is the answers' alone, not the map's: its toggle reads on, and
-        // turns it off by destroying it.
-        if let (Zone::Paper(p), Thing::Seed(s)) = (z, t)
-            && faraday_plan::is_part(a, At::Place(p), What::seed_qr(s))
-            && !on.contains(&What::seed_qr(s))
+        // turns it off by destroying it. The chip's line says it is drawn in part.
+        let part = match (z, t) {
+            (Zone::Paper(p), Thing::Seed(s))
+                if faraday_plan::is_part(a, At::Place(p), What::seed_qr(s)) =>
+            {
+                Some(What::seed_qr(s))
+            }
+            _ => None,
+        };
+        if let Some(qr) = part
+            && !on.contains(&qr)
         {
-            on.push(What::seed_qr(s));
+            on.push(qr);
         }
         let labels: Vec<Option<Text>> = all
             .iter()
@@ -487,6 +494,7 @@ pub fn build(i: &Input<'_>) -> BoardView {
                 What::WalletFile(f) if text_here && *f != form::TEXT => {
                     Some(Text::of(EN.board_text_file))
                 }
+                w if part == Some(*w) => Some(Text::of(EN.board_seedqr_drawn_in_part)),
                 _ => l.clone(),
             })
             .collect();
@@ -506,9 +514,13 @@ pub fn build(i: &Input<'_>) -> BoardView {
         };
         // The toggles show the chosen form, and the software's chips have no mark: what was
         // written is said under the chip's name. A chip whose marks read as text has said it.
-        let written = at_of(&m, z)
-            .filter(|_| custom && t == Thing::Whole && (toggles || marks.is_empty()))
-            .map_or_else(Text::new, |at| written_as(a, at));
+        let written = match part {
+            // The toggles say SeedQR alone: the line under them says it is drawn in part.
+            Some(_) if toggles => Text::of(EN.board_seedqr_drawn_in_part),
+            _ => at_of(&m, z)
+                .filter(|_| custom && t == Thing::Whole && (toggles || marks.is_empty()))
+                .map_or_else(Text::new, |at| written_as(a, at)),
+        };
         ChipView {
             chip: Chip::Placed(z, t),
             name: name_of(t),

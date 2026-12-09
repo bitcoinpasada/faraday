@@ -731,8 +731,7 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
-        S::Camera(_)
-        | S::Closed
+        S::Closed
         | S::Skipped
         | S::Typed { .. }
         | S::Xor(_)
@@ -809,6 +808,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
+        B::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

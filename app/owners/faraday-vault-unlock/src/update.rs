@@ -428,7 +428,10 @@ fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out>
         .or_else(|| state.held.parts.take())
         .unwrap_or_else(|| UnlockParts::from(faraday_vault::kdbx::Components::none()));
     state.tried = parts.has_key_file();
+    // The file's SHA-256 is public and goes with the open (`Opened::sha`): the rest is dropped.
+    let sha = state.held.sha;
     state.held.clear();
+    state.held.sha = sha;
     let job = open_job(file, phrase, free, &cx.view.mode).keyed(parts);
     state.free_mib = free.or(state.free_mib);
     state.stage = Stage::Job;

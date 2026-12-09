@@ -1,7 +1,8 @@
 //! What the device does with the scan's binary code, its Cancel and its read card's Sweep way:
-//! each reaches the Sweep sheet. The scan sheet is not drawn yet (nothing holds the camera), so
-//! the camera's stream and codes and the scan's own presses are sent as its messages; the Sweep
-//! sheet's own presses are pressed where its sheet draws them.
+//! each reaches the Sweep sheet. The camera's answer naming the stream and the scan's own presses
+//! are sent as the scan's messages, and the camera's codes as the facts the root gives the
+//! composite, the camera's holder's; the Sweep sheet's own presses are pressed where its sheet
+//! draws them.
 
 use faraday_app_test::TestView;
 use faraday_forms::Form;
@@ -32,12 +33,9 @@ fn press_drawn(state: &mut State, press: Sweep, cx: &Ctx<'_>) -> Vec<Out> {
 fn camera_reads(state: &mut State, n: u32, code: Vec<u8>, cx: &Ctx<'_>) -> Vec<Out> {
     let stream = AskId { generation: 1, n };
     let _ = settle(state, Msg::Scan(faraday_scan::Msg::Streaming(stream)), cx);
-    let code = Bytes::new(code);
-    settle(
-        state,
-        Msg::Scan(faraday_scan::Msg::Code { stream, code }),
-        cx,
-    )
+    let bytes = Bytes::new(code);
+    let fact = faraday_port::event::CameraFact::Code { stream, bytes };
+    settle(state, Msg::CameraFact(fact), cx)
 }
 
 /// A PSBT, as its binary bytes, of one input and one output.

@@ -158,6 +158,21 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
+            Msg::RandomnessCamera(on) => {
+                state.camera = on;
+                Effects::none().out(Out::Camera(on))
+            }
+            Msg::CameraFact(fact) if state.camera => match faraday_randomness::Msg::camera(fact) {
+                Some(m) => Self::update(state, Msg::Randomness(m), cx),
+                None => Effects::none(),
+            },
+            Msg::CameraFact(_) => Effects::none(),
+            // The area no longer holds the camera; Add randomness hears its camera is off.
+            Msg::CameraTaken if state.camera => {
+                state.camera = false;
+                Self::update(state, Msg::Randomness(faraday_randomness::Msg::Taken), cx)
+            }
+            Msg::CameraTaken => Effects::none(),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
                     let words = faraday_forms::Form::Words.code();
@@ -362,6 +377,9 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::ScannedCode(_)
             | Msg::TypeWords
+            | Msg::RandomnessCamera(_)
+            | Msg::CameraFact(_)
+            | Msg::CameraTaken
             | Msg::OpenAddKey(_)
             | Msg::ForSlot(..)
             | Msg::LoadFor { .. }
@@ -524,13 +542,14 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What randomness asks of the composite: the camera goes up, and leaving ends the page. The
+/// What randomness asks of the composite: the camera is recorded and goes up, and leaving ends
+/// the page. The
 /// dice entry's words are Create a vault's, which this composite does not hold: nothing here
 /// opens the entry, so there are none to route.
 fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     use faraday_randomness::Out as R;
     match out {
-        R::Camera(on) => Route::Up(Out::Camera(on)),
+        R::Camera(on) => Route::To(Msg::RandomnessCamera(on)),
         R::Left => Route::Up(Out::Leave(faraday_kernel::Ending::Left)),
         // quiet: no press: the randomness feature's report of what it used.
         R::Used { .. } => Route::Drop,

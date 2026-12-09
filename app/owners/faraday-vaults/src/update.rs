@@ -32,7 +32,7 @@ impl Feature for Vaults {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = step(state, msg, cx);
         let fx = fx.and(settle(state, cx));
-        state.open.refresh_unsealed();
+        state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
         fx
     }
@@ -40,7 +40,7 @@ impl Feature for Vaults {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = noticed(state, notice, cx);
         let fx = fx.and(settle(state, cx));
-        state.open.refresh_unsealed();
+        state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
         fx
     }
@@ -57,6 +57,9 @@ impl Feature for Vaults {
         if !state.summaries.all().is_empty() {
             into.put(crate::summaries::SUMMARIES, &state.summaries);
         }
+        // The sticks vault files are on go across too, as `main` kept its receipt and
+        // `vault-from` until power-off (`docs/VAULT.md` §6).
+        state.on_stick.carry(into);
     }
 }
 
@@ -747,6 +750,12 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             Effects::none()
                 .done(id, Done::Vaults(vaults::Done::NoteNonces(())))
                 .and(history::told(state, before))
+        }
+        // A vault file's bytes on a stick, written or read by the stick visit: answered `()` in
+        // every case, and read into each open vault's standing at the end of this update.
+        AnyChange::Vaults(Change::OnStick(on)) => {
+            state.on_stick.note(&on);
+            Effects::none().done(id, Done::Vaults(vaults::Done::OnStick(())))
         }
         // A signed transaction's amounts noted (03 §7.7), answered `()` in every case.
         AnyChange::Vaults(Change::NoteAmounts(note)) => {

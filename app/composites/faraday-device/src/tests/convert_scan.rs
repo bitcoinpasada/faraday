@@ -1,7 +1,6 @@
 //! Convert's Check my copy on a CompactSeedQR: the code the camera reads, which is no text, goes
 //! from the device through the keys area to Convert, the area that asked, and to no other. The
-//! scan sheet is not drawn yet (nothing holds the camera), so the code is sent as the device's
-//! own message for it.
+//! code is sent as the device's own message for what the scan read.
 
 use faraday_app_test::TestView;
 use faraday_convert::{Press as C, Target};

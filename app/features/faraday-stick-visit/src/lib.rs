@@ -13,6 +13,7 @@ mod folders;
 mod model;
 mod msg;
 mod names;
+mod on_stick;
 mod pills;
 mod present;
 mod receipt;

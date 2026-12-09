@@ -7116,6 +7116,7 @@ functions = [
   "adapters/faraday-desktop-adapter/src/lib.rs::FolderSticks::hash",
   "adapters/faraday-storage/src/disk.rs::DiskSticks::hash",
   "app/composites/faraday-files-area/src/update.rs::read",
+  "app/features/faraday-stick-visit/src/copy.rs::read",
   "app/features/faraday-stick-visit/src/write.rs::took",
   "app/owners/faraday-gpg/src/update.rs::listed",
   "core/faraday-files/src/lib.rs::finish_vault_writes",

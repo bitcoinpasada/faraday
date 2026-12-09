@@ -8,6 +8,7 @@
 
 pub mod aids;
 pub mod confirm;
+pub mod descriptor_row;
 pub mod file_sheet;
 pub mod flow;
 pub mod help;
@@ -17,6 +18,7 @@ pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
 pub mod pick;
+pub mod refused;
 pub mod reveal;
 pub mod screen;
 pub mod session_press;
@@ -50,6 +52,7 @@ where
 {
     flow::onward_button(inner, view, show)
 }
+pub use descriptor_row::descriptor_row;
 /// The step's pick as the fill builds it, for a test to draw. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]
 pub fn pick_of<'s, F: ShowFlow>(

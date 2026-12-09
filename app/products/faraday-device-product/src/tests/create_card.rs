@@ -91,11 +91,11 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
         run.rest();
         understood(&mut run);
         run.rest();
-        // The page is turned back to its top, where the words stand.
-        run.wheel_until(&|_| false, -40);
-        run.rest();
-        let mut text = drawn(&run);
         if w >= 1280 {
+            // The page is turned back to its top, where the words stand.
+            run.wheel_until(&|_| false, -40);
+            run.rest();
+            let mut text = drawn(&run);
             // The words that stand below the fold are read once the page is turned to Hide.
             run.scroll_to(&create_press(C::Making(M::Show)));
             run.rest();
@@ -106,7 +106,9 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
                 assert!(text.contains(&row), "{row} in {text}");
             }
         } else {
-            assert!(text.contains("abandon"), "the words show: {text}");
+            // The small panel brings the page to the words' foot, Hide and the rest below them.
+            let text = drawn(&run);
+            assert!(text.contains("12 about"), "the words show: {text}");
         }
     }
 }

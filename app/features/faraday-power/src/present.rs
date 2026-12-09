@@ -61,11 +61,13 @@ fn for_the(medium: Medium, s: &Strings) -> &'static str {
     }
 }
 
-/// Which sheet reads what is wiped: the Power sheet, the Lock sheet or the idle warning.
+/// Which sheet reads what is wiped: the Power sheet, the plain Lock sheet, a mode change's Lock
+/// sheet or the idle warning.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Leaving {
     Power,
     LockAsk,
+    Move,
     Idle,
 }
 
@@ -74,11 +76,11 @@ enum Leaving {
 /// wallet (the one read the Lock card shares, `faraday_present::lock_read`); what is nowhere else
 /// first. There is no line for Make a new wallet under way: nothing the session holds says which
 /// feature held a key (open: a read of whether Make a new wallet holds one). The Kept list is
-/// `kept_vaults`.
+/// `kept`: a plain Lock carries the files for the stick, so it lists them there.
 fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     let mut lines = Vec::new();
     let n = view.session.outbox().len();
-    if n > 0 {
+    if n > 0 && leaving != Leaving::LockAsk {
         let noun = if n == 1 {
             s.vaults_file
         } else {
@@ -105,7 +107,7 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     for name in view.vaults.unsealed() {
         let listed = match leaving {
             Leaving::Power => true,
-            Leaving::LockAsk => {
+            Leaving::LockAsk | Leaving::Move => {
                 let at = named.iter().position(|n| **n == *name);
                 if let Some(at) = at {
                     named.remove(at);
@@ -140,6 +142,22 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
                     nowhere: true,
                 });
             }
+        }
+    }
+    // What a lock that changes the mode drops and a plain one carries: a backup under way
+    // (`Facts::lost_by_move`; 03 §7.4), unless the sheet's own loss lines name it.
+    if leaving == Leaving::Move {
+        let asked: Vec<_> = view.facts.holds.asks_first.iter().collect();
+        for loss in view
+            .facts
+            .lost_by_move
+            .iter()
+            .filter(|l| !asked.contains(l))
+        {
+            lines.push(Wiped {
+                line: Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)])),
+                nowhere: true,
+            });
         }
     }
     lines.extend(keys_and_wallets(view, s));
@@ -196,27 +214,84 @@ fn chain_loses(
     false
 }
 
-/// The Power sheet's Kept list: each open vault with no changes a seal would write and a copy
-/// outside the Outbox, which a power off leaves as it is (`main`'s `kept_wiped_now`). A vault
-/// with changes, or kept in the Outbox alone, is on the wiped list. Open: each line reads
-/// "Already written, nothing to seal" where `docs/VAULT.md` §6 gives a power-off the vault's
-/// currency line; no stick receipt's currency is worked out on `next` (05 §1.1).
-fn kept_vaults(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
-    let changed = view.vaults.unsealed();
-    let outbox = outbox_only(view);
+/// Where open vault `i` stands (`vaults::Read::standings`), or, from a reader that keeps none,
+/// changed where `unsealed` names it.
+fn standing(view: &View<'_>, i: usize, name: &Text) -> faraday_kernel::vaults::Standing {
     view.vaults
-        .open_names()
-        .iter()
-        .filter(|name| !changed.contains(name) && !outbox.contains(name))
-        .map(|name| Wiped {
-            line: Text::of(&format!(
-                "{} \u{b7} {}",
-                name.as_str(),
-                s.vaults_lock_nothing_to_seal
-            )),
-            nowhere: false,
+        .standings()
+        .get(i)
+        .cloned()
+        .unwrap_or_else(|| faraday_kernel::vaults::Standing {
+            changed: view.vaults.unsealed().contains(name),
+            ..Default::default()
         })
-        .collect()
+}
+
+/// What a sheet keeps (`main`'s `kept_wiped_now`): each open vault no power-off or lock loses,
+/// in `docs/VAULT.md` §6's words, and on a plain Lock the files for the stick, which it carries.
+/// A power-off keeps each vault with no changes and a copy outside the Outbox, by its currency:
+/// "On {label} · current" where a stick is known to hold the bytes it was opened from, else
+/// "Unchanged"; one with changes, or kept in the Outbox alone, is on the wiped list. A Lock says
+/// what it does to each: seals one with changes ("Sealed with all its items before the lock"),
+/// closes a read-only one as it is, and has nothing to seal in one without changes ("Already
+/// sealed, no changes since" where its file waits in the Outbox and no stick holds it, else
+/// "Already written"); one whose changes it would lose is under Wiped (`wiped`, `loss_blocks`). A
+/// mode change keeps nothing but the mode.
+fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
+    if !matches!(leaving, Leaving::Power | Leaving::LockAsk) {
+        return Vec::new();
+    }
+    let outbox = outbox_only(view);
+    let waits = seal_waits(view);
+    let lost = |name: &Text| {
+        waits
+            || view
+                .vaults
+                .lock_blocks()
+                .iter()
+                .any(|b| b.name == *name && (b.loses() || b.moved.is_some()))
+    };
+    let mut lines = Vec::new();
+    for (i, name) in view.vaults.open_names().iter().enumerate() {
+        let at = standing(view, i, name);
+        let said = if leaving == Leaving::Power {
+            if at.changed || (outbox.contains(&name) && at.on_stick.is_none()) {
+                continue;
+            }
+            at.on_stick.map_or_else(
+                || Text::of(s.vaults_unchanged),
+                |label| Text::of(&fill(s.vaults_on_current, &[label.as_str()])),
+            )
+        } else if at.read_only {
+            Text::of(s.vaults_lock_read_only)
+        } else if at.changed {
+            if lost(name) {
+                continue;
+            }
+            Text::of(s.vaults_lock_seals)
+        } else if outbox.contains(&name) && at.on_stick.is_none() {
+            Text::of(s.vaults_lock_sealed_already)
+        } else {
+            Text::of(s.vaults_lock_nothing_to_seal)
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {}", name.as_str(), said.as_str())),
+            nowhere: false,
+        });
+    }
+    let n = view.session.outbox().len();
+    if leaving == Leaving::LockAsk && n > 0 {
+        let noun = if n == 1 {
+            s.vaults_file
+        } else {
+            s.vaults_files
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{n} {noun} {}", for_the(view.facts.medium, s))),
+            nowhere: false,
+        });
+    }
+    lines
 }
 
 fn from_the(medium: Medium, s: &Strings) -> &'static str {
@@ -419,7 +494,7 @@ impl Present for Power {
                     items.push(on(leave, Style::Filled, Press::PowerOff));
                 }
                 // Each open vault no power off loses stays as it is: kept.
-                let kept = kept_vaults(s, view);
+                let kept = kept(s, view, Leaving::Power);
                 if !kept.is_empty() {
                     blocks.push(Block::Heading(Shown::plain(s.kept_sections_kept)));
                     blocks.extend(kept.into_iter().map(wiped_block));
@@ -546,9 +621,19 @@ impl Present for Power {
         };
         let mut body = Vec::new();
         body.extend(headline.map(Block::Headline));
-        // Every lock the sheet asks about says what it wipes.
+        // Every lock the sheet asks about says what it keeps and what it wipes.
         if which == Which::LockAsk {
-            let lines = wiped(s, view, Leaving::LockAsk);
+            let leaving = if state.mode_change().is_some() {
+                Leaving::Move
+            } else {
+                Leaving::LockAsk
+            };
+            let kept = kept(s, view, leaving);
+            if !kept.is_empty() {
+                body.push(Block::Heading(Shown::plain(s.kept_sections_kept)));
+                body.extend(kept.into_iter().map(wiped_block));
+            }
+            let lines = wiped(s, view, leaving);
             if !lines.is_empty() {
                 body.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
                 body.extend(lines.into_iter().map(wiped_block));
@@ -1409,13 +1494,93 @@ mod tests {
             .iter()
             .take_while(|l| !l.starts_with("heading:"))
             .collect();
-        assert_eq!(kept.len(), 1, "{body:?}");
-        assert!(kept[0].contains("Home"), "{body:?}");
+        assert_eq!(kept, ["fact:Home \u{b7} Unchanged"], "{body:?}");
         assert!(body.contains(&"lost:Work \u{b7} Changes not sealed".to_owned()));
         assert!(
             body.contains(&"lost:New.kdbx \u{b7} nowhere else".to_owned()),
             "{body:?}"
         );
+    }
+
+    /// The lines under the sheet's Kept heading.
+    fn kept_lines(body: &[String]) -> Vec<String> {
+        body.iter()
+            .skip_while(|l| *l != "heading:Kept")
+            .skip(1)
+            .take_while(|l| !l.starts_with("heading:"))
+            .cloned()
+            .collect()
+    }
+
+    /// Invariant: The Power sheet keeps an open vault the stick holds as "On {label} · current", and the plain Lock sheet says what the lock does to each open vault: seals one with changes, closes a read-only one as it is, has nothing more to seal in one sealed in the Outbox and nothing to seal in one written; the files for the stick are kept by a plain Lock and wiped by a mode change, which keeps no vault.
+    /// Regression: Every vault read "Already written, nothing to seal" on both sheets, whatever it was, and a plain Lock listed the files it carries as wiped.
+    /// Owner: app
+    #[test]
+    fn both_sheets_say_what_each_open_vault_keeps() {
+        use faraday_kernel::vaults::Standing;
+        let on = |label: &str| Standing {
+            on_stick: Some(Text::of(label)),
+            ..Default::default()
+        };
+        let view = TestView::device()
+            .with_key(test_seeds()[0])
+            .with_outbox_vault("New.kdbx")
+            .with_open_vaults(&["Home", "Ro", "Work"])
+            .with_open_vault_from_outbox("New.kdbx")
+            .with_unsealed_vaults(&["Work"])
+            .with_vault_standings(vec![
+                on("STICK"),
+                Standing {
+                    read_only: true,
+                    ..Default::default()
+                },
+                Standing {
+                    changed: true,
+                    ..Default::default()
+                },
+                Standing::default(),
+            ]);
+        let (power, _) = read_state(&view, &State::new(Some(Which::Power)));
+        assert_eq!(
+            kept_lines(&power),
+            [
+                "fact:Home \u{b7} On STICK \u{b7} current",
+                "fact:Ro \u{b7} Unchanged"
+            ],
+            "{power:?}"
+        );
+        let (lock, _) = read(&view, None);
+        assert_eq!(
+            kept_lines(&lock),
+            [
+                "fact:Home \u{b7} Already written, nothing to seal",
+                "fact:Ro \u{b7} Read only, closed as it is, nothing to seal",
+                "fact:Work \u{b7} Sealed with all its items before the lock",
+                "fact:New.kdbx \u{b7} Already sealed, no changes since, nothing more to seal",
+                "fact:1 file for the stick",
+            ],
+            "{lock:?}"
+        );
+        let (moving, _) = read(&view, Some(2));
+        assert!(kept_lines(&moving).is_empty(), "{moving:?}");
+        assert!(
+            moving.contains(&"lost:1 file for the stick".to_owned()),
+            "{moving:?}"
+        );
+    }
+
+    /// Invariant: A mode change's Lock sheet names a backup under way, which the move drops, in the error tone; the plain Lock sheet, whose lock carries it, does not.
+    /// Regression: The mode change's sheet said nothing of a backup under way, and the move dropped it unannounced.
+    /// Owner: app
+    #[test]
+    fn a_mode_change_names_the_backup_it_drops() {
+        let loss = faraday_kernel::Loss::new("backup.key", |s| s.flow_loss_backup_key);
+        let view = TestView::device().with_lost_by_move(faraday_kernel::Losses::one(loss));
+        let line = "lost:Lock loses a key made and not yet written".to_owned();
+        let (moving, _) = read(&view, Some(2));
+        assert!(moving.contains(&line), "{moving:?}");
+        let (plain, _) = read(&view, None);
+        assert!(!plain.contains(&line), "{plain:?}");
     }
 
     /// Invariant: With a vault open, the Lock sheet a key kept nowhere asks for names that key as nowhere else.

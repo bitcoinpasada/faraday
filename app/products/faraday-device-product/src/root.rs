@@ -216,13 +216,21 @@ impl Root for Device {
         }
     }
 
-    /// The device check's facts go to the device check (06 §6.1). The camera, host and system
+    /// The device check's facts go to the device check (06 §6.1). A camera fact goes down the
+    /// holder's path the frame records (06 §6.2), to the device composite while it holds the
+    /// camera; with no holder it is dropped, and a frame wipes as it drops. The host and system
     /// facts have no feature in this app yet. A held device's press is placed here (F202).
     fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         use faraday_port::event::DevicesFact as F;
         let fact = match fact {
             Stream::Devices(fact) => fact,
-            Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => return None,
+            Stream::Camera(fact) => {
+                return tops
+                    .app()
+                    .filter(|app| app.frame().camera().is_some())
+                    .map(|_| Addr::App(Msg::Device(faraday_device::Msg::CameraFact(fact))));
+            }
+            Stream::Host(_) | Stream::System(_) => return None,
         };
         let devices = |msg| Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(msg))));
         match fact {
