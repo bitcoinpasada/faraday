@@ -279,8 +279,20 @@ impl StepFlow for BackupFlow {
         }
     }
 
-    fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let fx = FlowFx::<BackupFlow>::none();
+        // Back up's Lock and write: the wallet's flow takes its checklist and the lock follows at
+        // once, as the flow's own Lock card asks it (no Lock sheet: the checklist was the lists).
+        if let Own::Wallet(handed) = m {
+            if self.live.writing.is_some() {
+                return fx;
+            }
+            return if self.take_wallet(*handed, cx.compute) {
+                fx.out(Out::LockAndWrite)
+            } else {
+                fx.note(Said::PastLock)
+            };
+        }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
             if self.live.writing.is_none() {
@@ -325,6 +337,7 @@ impl StepFlow for BackupFlow {
             | Own::LaterCancel
             | Own::UseAnother
             | Own::Begin(_)
+            | Own::Wallet(_)
             | Own::Deleted { .. }
             | Own::Emptied { .. } => Gated::Other,
             Own::AddPlace
@@ -384,7 +397,9 @@ impl StepFlow for BackupFlow {
                 Ok(Dropped::default())
             }
             // Taken above.
-            Own::Begin(_) | Own::Deleted { .. } | Own::Emptied { .. } => Ok(Dropped::default()),
+            Own::Begin(_) | Own::Wallet(_) | Own::Deleted { .. } | Own::Emptied { .. } => {
+                Ok(Dropped::default())
+            }
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())
