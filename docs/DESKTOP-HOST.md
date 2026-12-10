@@ -81,7 +81,7 @@ the app's text does (4.5:1, 7:1 at High contrast).
 The strip holds two kinds of control. Those always there come first:
 
 1. **The stick pills**: the boot stick first, then every stick with its
-   state ("Stick 2 · out"); a press puts it in or pulls it. Where they
+   state ("Stick 2 · out"); a press puts it in or pulls it, whatever the app has up (a sheet, the scanner with its camera on, a read card), since the strip is the host's and the app's sheets do not cover it: a scanner that asked for the stick out ("Remove the stick") stays on as it was once the pill pulls it (`docs/SCANNING.md` §1). Where they
    do not all fit beside the rest, the boot stick and as many as fit,
    then **Sticks · N** opening a menu of every stick that exists, in or
    out, so a pulled one can be put back. A stick the app asks for (the
