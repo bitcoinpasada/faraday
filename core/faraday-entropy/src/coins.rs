@@ -1,7 +1,7 @@
 //! Coins: each flip is one bit, packed most significant bit first.
 
 use crate::{COIN_LONG_RUN, Error, MAX_FLIPS, RawEntropy, Strength, Warnings};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// Counts and runs of a flip sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,7 @@ pub struct CoinStats {
 }
 
 /// Accumulates coin flips: heads is a 1 bit, tails a 0 bit.
+#[derive(Wipe)]
 pub struct CoinFlips {
     flips: [u8; MAX_FLIPS],
     len: u16,
@@ -27,21 +28,6 @@ impl Default for CoinFlips {
         Self::new()
     }
 }
-
-impl Zeroize for CoinFlips {
-    fn zeroize(&mut self) {
-        self.flips.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for CoinFlips {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for CoinFlips {}
 
 impl CoinFlips {
     /// No flips yet.

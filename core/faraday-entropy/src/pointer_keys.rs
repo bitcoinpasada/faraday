@@ -14,7 +14,7 @@
 //! in order). The running count goes on across batches, so two batches
 //! of the same moves at the same times are never the same.
 
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// Events a batch holds before it is committed.
 pub const POINTER_KEYS_BATCH: usize = 64;
@@ -26,6 +26,7 @@ pub const POINTER_KEYS_RECORD: usize = 17;
 const DOMAIN: &[u8; 20] = b"faraday pointer keys";
 
 /// Pointer moves and keys not yet committed, with the running count.
+#[derive(Wipe)]
 pub struct PointerKeys {
     /// The domain, then the records of the batch.
     buf: [u8; DOMAIN.len() + POINTER_KEYS_BATCH * POINTER_KEYS_RECORD],
@@ -44,24 +45,6 @@ impl Default for PointerKeys {
         Self::new()
     }
 }
-
-impl Zeroize for PointerKeys {
-    fn zeroize(&mut self) {
-        self.buf.zeroize();
-        self.len.zeroize();
-        self.count.zeroize();
-        self.moves.zeroize();
-        self.keys.zeroize();
-    }
-}
-
-impl Drop for PointerKeys {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for PointerKeys {}
 
 impl PointerKeys {
     /// Nothing taken yet.

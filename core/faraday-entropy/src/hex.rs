@@ -1,9 +1,10 @@
 //! Hex: digits typed as they are.
 
 use crate::{Error, MAX_HEX, RawEntropy, Strength};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// Accumulates hex digits typed by the user.
+#[derive(Wipe)]
 pub struct RawHex {
     digits: [u8; MAX_HEX],
     len: u8,
@@ -14,21 +15,6 @@ impl Default for RawHex {
         Self::new()
     }
 }
-
-impl Zeroize for RawHex {
-    fn zeroize(&mut self) {
-        self.digits.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for RawHex {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for RawHex {}
 
 impl RawHex {
     /// No digits yet.

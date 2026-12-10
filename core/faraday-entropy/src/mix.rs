@@ -1,7 +1,7 @@
 //! Mixing: several sources combined by their commitments.
 
 use crate::{Error, RawEntropy, Strength};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// Most sources a mix combines.
 pub const MAX_MIX: usize = 5;
@@ -17,6 +17,7 @@ pub const MIN_MIX: usize = 2;
 /// commitments down before the words appear is what makes the mix
 /// checkable by hand: the same commitments in the same order always
 /// give the same key, so nothing can have been changed afterwards.
+#[derive(Wipe)]
 pub struct Mixed {
     parts: [[u8; 32]; MAX_MIX],
     len: u8,
@@ -27,23 +28,6 @@ impl Default for Mixed {
         Self::new()
     }
 }
-
-impl Zeroize for Mixed {
-    fn zeroize(&mut self) {
-        for p in &mut self.parts {
-            p.zeroize();
-        }
-        self.len.zeroize();
-    }
-}
-
-impl Drop for Mixed {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for Mixed {}
 
 impl Mixed {
     /// No sources yet.

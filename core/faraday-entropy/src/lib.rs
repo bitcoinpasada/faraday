@@ -67,7 +67,7 @@
     )
 )]
 
-use faraday_crypto::{Zeroize, ZeroizeOnDrop};
+use faraday_crypto::{Wipe, Zeroize};
 
 /// Most dice rolls an accumulator holds.
 pub const MAX_ROLLS: usize = 200;
@@ -208,6 +208,7 @@ pub enum Error {
 
 /// 16, 20, 24, 28 or 32 bytes of entropy, erased on drop. Feed it to
 /// `faraday_bip::bip39::Mnemonic::from_entropy`.
+#[derive(Wipe)]
 pub struct RawEntropy {
     bytes: [u8; 32],
     len: u8,
@@ -239,21 +240,6 @@ impl AsRef<[u8]> for RawEntropy {
         self.as_bytes()
     }
 }
-
-impl Zeroize for RawEntropy {
-    fn zeroize(&mut self) {
-        self.bytes.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for RawEntropy {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for RawEntropy {}
 
 /// What the sanity checks found. Every flag is a caution to show the
 /// user; only `too_few` should stop them.

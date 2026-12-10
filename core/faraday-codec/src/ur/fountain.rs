@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use super::Fault;
 use super::xoshiro::Xoshiro256;
-use faraday_crypto::crc32;
+use faraday_crypto::{Wipe, crc32};
 
 /// Bytes of a message or of a part of one: wiped when dropped.
 pub type Wiped = zeroize::Zeroizing<Vec<u8>>;
@@ -78,6 +78,7 @@ impl Part {
 }
 
 /// Emits the parts of one message, endlessly.
+#[derive(Wipe)]
 pub struct Encoder {
     fragments: Vec<Vec<u8>>,
     fragment_count: usize,
@@ -133,23 +134,6 @@ impl Encoder {
         }
     }
 }
-
-/// The fragments hold the message: wiped when the encoder is dropped.
-impl core::fmt::Debug for Encoder {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("Encoder(..)")
-    }
-}
-
-impl Drop for Encoder {
-    fn drop(&mut self) {
-        for f in &mut self.fragments {
-            zeroize::Zeroize::zeroize(f);
-        }
-    }
-}
-
-impl zeroize::ZeroizeOnDrop for Encoder {}
 
 /// How many distinct parts a decoder keeps per fragment of the message.
 const MAX_PARTS_PER_FRAGMENT: usize = 4;
