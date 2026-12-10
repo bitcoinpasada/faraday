@@ -412,13 +412,18 @@ impl<F: StepFlow> Flow<F> {
         at.checked_sub(1).and_then(|i| steps.get(i).copied())
     }
 
+    /// A new pane: the template starts its scroll at the top (the one place the count is stepped).
+    fn new_pane(&mut self) {
+        self.pane = self.pane.wrapping_add(1);
+    }
+
     /// The person ended the flow by a cancel or a Back that leaves, with or without a page behind
     /// it: what the flow owes is asked, then its secrets go (A13: the person's own discard).
     fn ended(&mut self) -> FlowFx<F> {
         let owed = self.inner.owes().into_effects();
         self.inner.discard();
         self.inner.hide();
-        self.pane = self.pane.wrapping_add(1);
+        self.new_pane();
         self.done.clear();
         owed
     }
@@ -554,7 +559,7 @@ impl<F: StepFlow> Feature for F {
                     Some(step) => {
                         go(&mut state.inner, step);
                         state.again = Some(before);
-                        state.pane = state.pane.wrapping_add(1);
+                        state.new_pane();
                         Effects::none()
                     }
                     None => state.ended().out(Ending::Left.into()),
@@ -562,7 +567,7 @@ impl<F: StepFlow> Feature for F {
                 Navigation::Own => match state.inner.back() {
                     Back::Stepped => {
                         state.again = Some(before);
-                        state.pane = state.pane.wrapping_add(1);
+                        state.new_pane();
                         Effects::none()
                     }
                     Back::Leave => state.ended().out(Ending::Left.into()),
@@ -605,7 +610,7 @@ impl<F: StepFlow> Feature for F {
             FlowMsg::Own(own) => {
                 state.again = None;
                 if F::begins(&own) {
-                    state.pane = state.pane.wrapping_add(1);
+                    state.new_pane();
                     state.done.clear();
                     from_first = true;
                 }
@@ -645,7 +650,7 @@ impl<F: StepFlow> Feature for F {
                     go(&mut state.inner, first);
                 }
                 if state.inner.at() != before {
-                    state.pane = state.pane.wrapping_add(1);
+                    state.new_pane();
                 }
                 state.inner.hide();
             }
