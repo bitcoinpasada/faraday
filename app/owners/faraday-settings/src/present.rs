@@ -125,7 +125,6 @@ fn settings_page<'s>(
         Panes {
             left: Left::Session(Mode::Page),
             tile: Tile::Fill,
-            stacks: false,
             narrow: Narrow::OneColumn,
             tile_scroll: crate::TILE_SCROLL,
         },

@@ -1,0 +1,16 @@
+[package]
+name = "faraday-crypto-derive"
+version = "0.0.0"
+description = "The derive of Faraday's secret types: wipe on drop, a Debug that prints the name, a declared duplicate"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true
+
+[package.metadata.faraday]
+layer = "domain"

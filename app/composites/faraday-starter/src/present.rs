@@ -125,7 +125,6 @@ fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
         Panes {
             left: Left::Session(Mode::Page),
             tile: Tile::Fill,
-            stacks: false,
             narrow: Narrow::OneColumn,
             tile_scroll: TOOLS,
         },

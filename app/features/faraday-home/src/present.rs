@@ -57,8 +57,6 @@ impl Present for Home {
             Panes {
                 left: Left::Session(Mode::Home),
                 tile: Tile::Fill,
-                // The stacked arm is not built.
-                stacks: false,
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,
             },

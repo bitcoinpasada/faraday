@@ -24,15 +24,15 @@ use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
-    BODY_L, BODY_M, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER, DISABLED_CONTENT, GAP, GRID,
-    HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V,
-    MARGIN_COMPACT, MARGIN_WIDE, MENU_CARD_COLUMNS, MENU_GAP, MENU_PAGE_W, MENU_ROW_DIVIDERS,
+    BODY_L, BODY_M, CATALOG_TILE_MAX, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER,
+    DISABLED_CONTENT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1,
+    LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MENU_ROW_DIVIDERS,
     MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
-    SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
+    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
 };
 use faraday_tokens::palette::Role;
 
-use crate::panes::{OnPlaced, Panes, Parts, tile_surface};
+use crate::panes::{Panes, Parts};
 use crate::screen::{BarSearch, page_room};
 
 /// What a tile's icon does for the layout.
@@ -191,8 +191,6 @@ pub struct MenuPageModel<'s, A: Pressed> {
     searching: Option<Option<nav::WaysModel<'s, A>>>,
     /// The open row's details, which stand in the tile's place beside or under This session.
     details: Option<RowDetailsModel<'s, A>>,
-    /// Where the page stood, reported as `Laid::Placed`.
-    on_placed: Option<OnPlaced<A>>,
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
     own: Option<OwnPane<'s, A>>,
     /// What the pair's tile lists in place of the sections, with its foot.
@@ -227,7 +225,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             results: None,
             searching: None,
             details: None,
-            on_placed: None,
             own: None,
             tile: None,
             card_list: None,
@@ -288,19 +285,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     pub fn with_details(mut self, details: RowDetailsModel<'s, A>) -> Self {
         self.details = Some(details);
         self
-    }
-
-    /// Reports where the page stood, as `Laid::Placed`.
-    pub fn with_on_placed(mut self, on_placed: OnPlaced<A>) -> Self {
-        self.on_placed = Some(on_placed);
-        self
-    }
-
-    /// The frame's navigation holds the page side by side: a page stood so since Home was shown,
-    /// so the tile stands beside the pane even where it would fit under This session's card
-    /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
-    pub fn stand_apart(&mut self) {
-        self.panes.stacks = false;
     }
 
     /// The frame fills the session pane into the page it draws: what the session owner built, in
@@ -508,12 +492,13 @@ pub fn home_pinned(above: f32, window: f32) -> bool {
     above + SEARCH_BAR_H + HOME_RESULTS_ROWS * TILE_H <= window
 }
 
-/// Where a page starts and how wide it is in an area `cw` wide from `x0`.
+/// Where a page of plain content starts and how wide it is in an area `cw` wide from `x0`: the
+/// area less its margins on a compact window, else at most `PLAIN_PAGE_W` centred in it.
 pub fn page_span(compact: bool, x0: f32, cw: f32) -> (f32, f32) {
     if compact {
         (x0 + MARGIN_COMPACT, cw - 2.0 * MARGIN_COMPACT)
     } else {
-        let w = (cw - 2.0 * PAGE_INSET).min(MENU_PAGE_W);
+        let w = (cw - 2.0 * PAGE_INSET).min(PLAIN_PAGE_W);
         (x0 + (cw - w) / 2.0, w)
     }
 }
@@ -777,10 +762,22 @@ fn column_starts(heights: &[f32], columns: usize) -> Vec<usize> {
     best.map_or_else(Vec::new, |(_, cuts)| cuts)
 }
 
-/// The run of sections of tiles from `at`, `width` wide, as flat section cards: two or three to
-/// a row where the width holds two `CATALOG_TILE_MIN`, one under it and where the page holds one
-/// column; each as tall as its own list, divided into columns where their heights come out
-/// closest. Returns the height of the tallest column.
+/// One tile's width in a grid of `columns` in `width`: the equal share, and at most
+/// `CATALOG_TILE_MAX` where `capped`.
+fn tile_share(width: f32, columns: usize, capped: bool) -> f32 {
+    let share = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
+    if capped {
+        share.min(CATALOG_TILE_MAX)
+    } else {
+        share
+    }
+}
+
+/// The run of sections of tiles from `at`, `width` wide, as flat section cards: as many to a row as
+/// the width holds `CATALOG_TILE_MIN`, one under it and where the page holds one column; the cards
+/// share the width equally up to `CATALOG_TILE_MAX` and stand centred in it (F350 point 6); each
+/// as tall as its own list, divided into columns where their heights come out closest. Returns
+/// the height of the tallest column.
 fn section_cards<A: Pressed>(
     m: &MenuPageModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -793,9 +790,10 @@ fn section_cards<A: Pressed>(
     let columns = if m.fixed_columns.is_some() {
         1
     } else {
-        fit.clamp(1, MENU_CARD_COLUMNS).min(run.len())
+        fit.max(1).min(run.len())
     };
-    let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
+    let col_w = tile_share(width, columns, m.fixed_columns.is_none());
+    let x = x + (width - (columns as f32 * col_w + (columns as f32 - 1.0) * MENU_GAP)) / 2.0;
     let cols = m.fixed_columns.unwrap_or(1).max(1);
     let heights: Vec<f32> = run
         .iter()
@@ -854,7 +852,8 @@ fn draw_cards<A: Pressed>(
     (columns, id): (usize, Anchor),
     found: Option<(usize, u32)>,
 ) -> f32 {
-    let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
+    let col_w = tile_share(width, columns, true);
+    let x = x + (width - (columns as f32 * col_w + (columns as f32 - 1.0) * MENU_GAP)) / 2.0;
     let inner = col_w - 2.0 * LIST_PAD;
     let key = cards_key(ui, width, columns, cards.len());
     let heights: Vec<f32> = match ui.kept_heights(id, key) {
@@ -1045,6 +1044,22 @@ pub fn draw_beside<A: Pressed>(
 ) {
     let (cw, h) = page_room(ui);
     let compact = ui.compact;
+    // Where the pair stands the panes are the window's height and fixed, the content scrolling
+    // inside the menu pane (F350 point 1): the page has no scroll of its own.
+    if !compact
+        && panes
+            .place_by(cw, ui.session_pane_xl(), ui.guide_stands())
+            .is_some()
+    {
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
+        let parts = Parts {
+            scroll: Some(panes.tile_scroll),
+            session,
+            ..Parts::none()
+        };
+        crate::panes::draw_with(panes, ui, (0.0, cw), PANE_TOP_BAR, parts, tile);
+        return;
+    }
     let (x, width) = page_span(compact, 0.0, cw);
     let clip = ui.rect(0.0, 0.0, cw, h);
     let open = ui.region_open(Region::new(scroll, clip).moves());
@@ -1052,14 +1067,7 @@ pub fn draw_beside<A: Pressed>(
         let above = crate::panes::supporting_above(panes, session, ui, (x, 0.0, width));
         above + content::draw(body, ui, (x, above, width))
     } else {
-        let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
-            let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                content::draw(body, ui, (x + PAD, y + PAD, tw - 2.0 * PAD)) + 2.0 * PAD
-            };
-            let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
-            tile_surface(ui, (tx, ty, tw, th));
-            inner(ui, tx, ty)
-        };
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),
             session,
@@ -1106,8 +1114,12 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     // A page's own pane and its tile stand under their tabs where the page has one column: on a
     // compact window, and where the room does not hold the pair (DESIGN §5, Files).
     let own = m.own.as_ref().filter(|_| m.results.is_none());
-    let stacked = own.filter(|_| compact || m.panes.place(cw).is_none());
+    let xl = ui.session_pane_xl();
+    let stacked = own.filter(|_| compact || m.panes.place(cw, xl).is_none());
     let panes = (!compact && stacked.is_none()).then_some(panes);
+    // Where the pair stands its panes are the window's height and fixed, the content scrolling
+    // inside the menu pane (F350 point 1): the page has no scroll of its own.
+    let paired = panes.is_some_and(|p| p.place_by(cw, xl, ui.guide_stands()).is_some());
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
     // The pair's tile lists its own sections and foot where the page gives them, a search's
     // results aside.
@@ -1162,7 +1174,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         top = y;
     }
     let clip = ui.rect(0.0, top, cw, (h - top).max(0.0));
-    let open = ui.region_open(Region::new(scroll, clip).moves());
+    let open = (!paired).then(|| ui.region_open(Region::new(scroll, clip).moves()));
     if let (false, Some(row)) = (pinned, row) {
         y += place_box(ui, y);
         y += search_row(row, ui, (x, y, width));
@@ -1172,36 +1184,31 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     y += lead(ui, y);
     y += match panes {
         Some(panes) => {
-            // With a foot the container draws the surface round both, and the foot pads below.
-            let under = if foot.is_some() { PAD } else { 2.0 * PAD };
+            // The container raises the surfaces and insets the content; the page's sections
+            // stand where it says.
             let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
-                let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                    sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD) + under
-                };
-                // Two equal columns are raised by the container, to the page's foot.
-                if foot.is_none() && panes.tile != crate::panes::Tile::Equal {
-                    let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
-                    tile_surface(ui, (tx, ty, tw, th));
-                }
-                inner(ui, tx, ty)
+                sections(m, tile_all, ui, (tx, ty), tw)
             };
+            // The foot's gap above its sections is its own.
             let foot_of = |ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32)| {
                 foot.map_or(0.0, |f| {
                     let one = core::slice::from_ref(f);
-                    sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD) + 2.0 * PAD
+                    PAD + sections(m, one, ui, (fx, fy + PAD), fw)
                 })
             };
-            // The page's own pane at the pair's left, raised and padded as the tile is.
+            // The page's own pane at the session pane's place.
             let mut own_pane = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
-                own.map_or(0.0, |o| {
-                    sections(m, &o.sections, ui, (ox + PAD, oy + PAD), ow - 2.0 * PAD) + 2.0 * PAD
-                })
+                own.map_or(0.0, |o| sections(m, &o.sections, ui, (ox, oy), ow))
             };
             let parts = Parts {
                 own: Some(&mut own_pane),
                 own_scroll: own.map(|o| o.scroll),
                 details: m.details.as_ref(),
-                on_placed: m.on_placed,
+                empty: m
+                    .results
+                    .is_none()
+                    .then(|| tile_all.first().and_then(|s| sole_empty(tile_all, s)))
+                    .flatten(),
                 scroll: Some(panes.tile_scroll),
                 session: m.session.as_ref(),
                 foot: foot.map(|_| &foot_of as crate::panes::FootPane<'_, A>),
@@ -1218,8 +1225,29 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             None => sections(m, all, ui, (x, y), width),
         },
     };
-    let content = y - top + MARGIN_WIDE;
-    ui.region_close(open, content - (h - top));
+    if let Some(open) = open {
+        let content = y - top + MARGIN_WIDE;
+        ui.region_close(open, content - (h - top));
+    }
+}
+
+/// The empty state a page's menu pane holds alone: its one section is a block that is only an
+/// empty state, which the pane draws centred (F350 point 6).
+fn sole_empty<'a, 's, A>(
+    all: &'a [Section<'s, A>],
+    first: &'a Section<'s, A>,
+) -> Option<&'a content::EmptyModel<'s, A>> {
+    let [_] = all else {
+        return None;
+    };
+    match &first.body {
+        Body::Block(Content(blocks)) => match blocks.as_slice() {
+            [Block::Empty(e)] => Some(e),
+            [Block::List { rows, empty }] if rows.is_empty() => Some(empty),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -1257,7 +1285,6 @@ mod tests {
         Panes {
             left: Left::Own,
             tile: Tile::Card,
-            stacks: false,
             narrow: Narrow::OneColumn,
             tile_scroll: Anchor {
                 scope: "menu",
@@ -1381,7 +1408,7 @@ mod tests {
         let mut c = if compact {
             canvas(160)
         } else {
-            faraday_atoms::ui::testing::canvas_sized(160, (1000, 640))
+            faraday_atoms::ui::testing::canvas_sized(160, (1366, 768))
         };
         let f = frame_for();
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -1405,7 +1432,7 @@ mod tests {
         let mut c = if compact {
             canvas(160)
         } else {
-            faraday_atoms::ui::testing::canvas_sized(160, (1000, 640))
+            faraday_atoms::ui::testing::canvas_sized(160, (1366, 768))
         };
         let f = frame_for();
         frame(&mut c, &at_rest(None), |ui| {
@@ -1542,7 +1569,7 @@ mod tests {
         m: &MenuPageModel<'_, P>,
         motion: &mut faraday_atoms::MotionStore,
     ) -> Vec<(u8, i32)> {
-        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (1600, 640));
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (1600, 1000));
         let f = frame_for();
         let out = faraday_atoms::ui::testing::frame_in(&mut c, &at_rest(None), (motion, 0), |ui| {
             draw_screen(
