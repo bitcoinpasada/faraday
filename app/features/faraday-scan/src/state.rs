@@ -1,6 +1,6 @@
 use faraday_kernel::{AtLock, Holds, ScanFor, View, Waiting};
 use faraday_port::AskId;
-use faraday_port::camera::{CameraFrame, Failure, QrSeen};
+use faraday_port::camera::{CameraFrame, CameraId, CameraInfo, Failure, QrSeen};
 
 /// How many preview frames the outline of a code the scanner saw stays drawn after it was seen
 /// (`docs/QR.md` §8 item 4).
@@ -33,6 +33,16 @@ pub struct State {
     pub(crate) seen: Option<QrSeen>,
     /// The preview frames that came since `seen`.
     pub(crate) seen_age: u8,
+    /// When the scanner first saw a code it could not read at a size it could, and has seen one
+    /// without a break since: after `POOR_PICTURE_MS` the line says how to hold it (`docs/QR.md`
+    /// §8 item 8).
+    pub(crate) poor_since: Option<u64>,
+    /// The line about holding the code has been asked for by a tick already.
+    pub(crate) hinted: bool,
+    /// The camera the person chose, kept until the next lock; `None`: the adapter's first.
+    pub(crate) chosen: Option<CameraId>,
+    /// The viewfinder is enlarged over the page (`docs/SESSION-PANE.md`, the scan in the pane).
+    pub(crate) enlarged: bool,
     /// The Qr sheet's view, while one is on show.
     pub(crate) qr: Option<crate::QrView>,
     /// The clipboard's answer, while Paste waits for one.
@@ -52,6 +62,10 @@ impl State {
             frame: None,
             seen: None,
             seen_age: 0,
+            poor_since: None,
+            hinted: false,
+            chosen: None,
+            enlarged: false,
             qr: None,
             pasting: Waiting::default(),
         }
@@ -115,6 +129,7 @@ impl State {
         self.starting = false;
         self.failed = None;
         self.silent = false;
+        self.enlarged = false;
         self.drop_picture();
         self.pasting.forget();
     }
@@ -124,6 +139,8 @@ impl State {
         self.frame = None;
         self.seen = None;
         self.seen_age = 0;
+        self.poor_since = None;
+        self.hinted = false;
     }
 
     /// A frame of the scan's stream came: it replaces the last, which wipes as it drops, and the
@@ -133,14 +150,51 @@ impl State {
         self.silent = false;
         self.seen_age = self.seen_age.saturating_add(1);
         if self.seen_age > OUTLINE_FRAMES {
+            // Out of view for more than ten preview frames: the wait for the hint starts again.
             self.seen = None;
+            self.poor_since = None;
+            self.hinted = false;
         }
     }
 
-    /// A scan pass of the stream saw a code: its outline is drawn from the next frame on.
-    pub(crate) fn take_seen(&mut self, seen: QrSeen) {
+    /// A scan pass of the stream saw a code: its outline is drawn from the next frame on. A read,
+    /// or a whole-frame pass that found it too fine, starts the wait for the hint again; a whole
+    /// pass that found it large enough and unread starts it where it has not started. A reduced
+    /// copy cannot say how fine the code is and leaves the wait as it is.
+    pub(crate) fn take_seen(&mut self, seen: QrSeen, now_ms: u64) {
+        let fine_enough = (seen.module_px * 10.0) as u16 >= faraday_scan_part::TOO_FINE_TENTHS;
+        if seen.read || (seen.whole && !fine_enough) {
+            self.poor_since = None;
+            self.hinted = false;
+        } else if seen.whole && self.poor_since.is_none() {
+            self.poor_since = Some(now_ms);
+        }
         self.seen = Some(seen);
         self.seen_age = 0;
+    }
+
+    /// Whether the scanner has seen a code at a readable size and not read it for
+    /// `POOR_PICTURE_MS`: the line says how to hold it.
+    pub(crate) fn poor(&self, now_ms: u64) -> bool {
+        self.poor_since
+            .is_some_and(|since| now_ms.saturating_sub(since) >= crate::POOR_PICTURE_MS)
+    }
+
+    /// Whether the hint is due and no draw asked for it yet: the one time a tick changes what the
+    /// sheet shows, where no frame comes to draw it.
+    pub(crate) fn hint_due(&mut self, now_ms: u64) -> bool {
+        let due = self.open() && self.camera_on() && !self.hinted && self.poor(now_ms);
+        self.hinted |= due;
+        due
+    }
+
+    /// The camera the scan reads from among `cameras`: the one the person chose, if it is still
+    /// listed, else the first.
+    pub(crate) fn camera_at(&self, cameras: &[CameraInfo]) -> usize {
+        self.chosen
+            .as_ref()
+            .and_then(|id| cameras.iter().position(|c| &c.id == id))
+            .unwrap_or(0)
     }
 
     /// Whether the camera was asked, gave no failure and no frame yet, and has now been silent
@@ -176,6 +230,7 @@ impl AtLock for State {
 
     fn at_lock(&mut self) {
         self.qr = None;
+        self.chosen = None;
         self.end();
     }
 }

@@ -479,7 +479,8 @@ show it in the pane in the same way. What was read is the pane's card (for an
 address: Check this address, Scan another, Close); Escape or Close puts the
 pane back. The session pane's content fades to the viewfinder, at once with
 Motion Off (§6). A popout button on the viewfinder's corner enlarges it over the
-page, centred, with a button that puts it back (§6). The viewfinder is as
+page, centred, with a button that puts it back (§6; the scan sheet's viewfinder has the button and
+Put back built, `docs/QR.md` §8 item 4). The viewfinder is as
 tall as the session pane's content needs and never moves the menu pane.
 
 **In a flow** the pane (Your choices, the pick inside it) and the step card are

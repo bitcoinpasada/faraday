@@ -167,6 +167,8 @@ pub enum Icon {
     /// A shield with a tick: the Check place (Material Symbols
     /// `verified_user`, filled).
     Verified,
+    /// Arrows pointing outward: the scan sheet's viewfinder enlarged.
+    Enlarge,
 }
 
 impl Icon {
@@ -174,7 +176,7 @@ impl Icon {
     /// draws.
     pub const SEARCH: Icon = Icon::Verify;
     /// Every icon, for the gallery and for the completeness test.
-    pub const ALL: [Icon; 70] = [
+    pub const ALL: [Icon; 71] = [
         Icon::Scan,
         Icon::Keys,
         Icon::Sign,
@@ -245,6 +247,7 @@ impl Icon {
         Icon::Pin,
         Icon::Pinned,
         Icon::Verified,
+        Icon::Enlarge,
     ];
 
     /// Whether the glyph is drawn turned over (top row last): the down
@@ -325,6 +328,7 @@ impl Icon {
             Icon::Pin => '\u{e931}',
             Icon::Pinned => '\u{e932}',
             Icon::Verified => '\u{e933}',
+            Icon::Enlarge => '\u{f065}',
         }
     }
 
@@ -401,6 +405,7 @@ impl Icon {
             Icon::Pin => "Pin",
             Icon::Pinned => "Pinned",
             Icon::Verified => "Verified",
+            Icon::Enlarge => "Enlarge",
         }
     }
 }
