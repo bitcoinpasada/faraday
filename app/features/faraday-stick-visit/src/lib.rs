@@ -94,6 +94,12 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "stick_visit.StickName",
         n: 7,
     },
+    sheets::HOLD_OVERWRITE,
+    // A scroll for each sheet, numbered from 5 up by the sheet's own number (`sheets::scroll`).
+    Anchor {
+        scope: "stick_visit.Scroll",
+        n: 5,
+    },
 ];
 
 /// The sheet on show, with its anchor: none when none is. The Files page draws it through the

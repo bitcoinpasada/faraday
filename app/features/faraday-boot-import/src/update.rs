@@ -118,11 +118,10 @@ impl Feature for BootImport {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
-            // The list and the offered vault stay; what was typed for it does not, and the codes
-            // that waited for Load or Leave are given up, as `main` gives them up when the
+            // The list, the offered vault and what was typed for it stay until a lock (A13); the
+            // codes that waited for Load or Leave are given up, as `main` gives them up when the
             // sheet is not the one shown: no words, the picture left as a file.
             Notice::Left => {
-                clear_pass(state, cx);
                 if state.asks.is_empty() {
                     Effects::none()
                 } else {
@@ -130,7 +129,11 @@ impl Feature for BootImport {
                     finish(state, cx)
                 }
             }
-            Notice::Hide | Notice::Shared(_) | Notice::LockStopped => Effects::none(),
+            Notice::Hide => {
+                faraday_kernel::AtLock::hide(&mut state.pass);
+                Effects::none()
+            }
+            Notice::Shared(_) | Notice::LockStopped => Effects::none(),
             Notice::Facts(FactsChanged::Sticks) => sticks(state, cx),
             // The self-test's outcome comes with no notice of its own: the names kept for the
             // pull go out with the first fact after keys may load, the clock's tick at the latest.

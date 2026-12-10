@@ -269,7 +269,7 @@ fn a_file_that_left_files_is_refused() {
     assert!(state.inner().gone);
 }
 
-/// Invariant: An answer that belongs to an earlier ask is dropped: bytes that come after the flow was left start no read, and a read that ends after it is dropped.
+/// Invariant: An answer that belongs to an earlier ask is dropped: bytes that come after the flow was left start no read, and a read that ends after it is dropped, the flow kept where it was.
 /// Regression: A late answer opened a Result in a flow that had been left.
 /// Owner: app
 #[test]
@@ -289,10 +289,11 @@ fn a_late_answer_is_dropped() {
     let mut fx = send(&mut state, &cx, msg);
     let job = fx.jobs.pop().expect("a read job");
     let (_, done) = work(job);
+    let at = state.inner().at();
     let _ = <CoreImport as Feature>::notice(&mut state, &Notice::Left, &cx);
     let _ = send(&mut state, &cx, done);
     assert!(state.inner().wallet().is_none());
-    assert_eq!(state.inner().at(), Step::File);
+    assert_eq!(state.inner().at(), at);
 }
 
 /// Invariant: While a file is read, the controls the File card draws (another file, Read and the passphrase field's box) are refused as busy, and the eye still passes.

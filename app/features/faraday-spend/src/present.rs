@@ -20,13 +20,13 @@ use crate::{Answer, NonceIs, NotAged, Own, Press, Refusal, Said, Spend, Step, Tx
 type P = FlowPress<Step, Press>;
 
 /// The hold on Review that holds the holdable dangers.
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "spend hold",
     n: 0,
 };
 
 /// The hold on the register sheet.
-const REGISTER_HOLD: Anchor = Anchor {
+pub(crate) const REGISTER_HOLD: Anchor = Anchor {
     scope: "spend register hold",
     n: 0,
 };

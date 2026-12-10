@@ -398,16 +398,19 @@ impl StepFlow for CheckFlow {
         }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
+    /// A page left keeps the check as it is; a read still out is let go, so its answer is
+    /// dropped.
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
+        if matches!(n, Notice::Left) {
+            self.let_go();
+        }
         FlowFx::<CheckFlow>::none()
     }
 
-    /// The page is left: the flow holds no typed field (the name and outcome are public, the text
-    /// checked is the Files area's); a read still out is let go, so its answer is dropped.
-    fn left(&mut self) {
-        self.reading = None;
-        self.ticket = self.ticket.wrapping_add(1);
-        self.paste.forget();
+    /// The person ended the flow: it holds no typed field (the name and outcome are public, the
+    /// text checked is the Files area's); a read still out is let go.
+    fn discard(&mut self) {
+        self.let_go();
     }
 
     fn refuses(&self, m: &CheckOwn, view: &View<'_>) -> Option<CheckRefusal> {
@@ -434,6 +437,13 @@ impl StepFlow for CheckFlow {
 }
 
 impl CheckFlow {
+    /// A read still out is let go, so its answer is dropped.
+    fn let_go(&mut self) {
+        self.reading = None;
+        self.ticket = self.ticket.wrapping_add(1);
+        self.paste.forget();
+    }
+
     /// A message came in under a name: checked, and its result on show.
     fn bring(&mut self, cx: &Ctx<'_>, name: Source, text: &Text) -> FlowFx<CheckFlow> {
         self.outcome = Some(match check_message(cx, text) {

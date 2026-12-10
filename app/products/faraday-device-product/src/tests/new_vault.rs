@@ -1,6 +1,7 @@
 //! Make a new vault, a step flow the container draws: made by drawn presses alone on the small
 //! panel and on a wide window, refused in `main`'s order (by the press and by Enter), walked back
-//! a step at a time, and left by Cancel, the sidebar or Home with nothing kept.
+//! a step at a time, left by Cancel with nothing kept, and by the sidebar or Home kept until a
+//! lock.
 
 #![cfg(test)]
 
@@ -274,11 +275,18 @@ fn back_after_customise_stays_in_the_flow_and_keeps_the_passphrase() {
 }
 
 /// Leaves the vault pages by the drawn page press `is` picks while Make a new vault is up with a
-/// passphrase typed, opens Vaults again, and checks the list is shown with a blank form behind
-/// New vault.
+/// passphrase typed and shown behind its eye, and opens Vaults again: the page away draws none of
+/// it, the flow comes back on its passphrase step with the passphrase kept and masked, and its
+/// eye opened again draws it.
 fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
+    const TYPED: &str = "correct horse";
     let mut run = Run::at_new_vault(width, height, dpi);
-    run.type_into(Which::First, "correct horse");
+    run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
+    run.type_into(Which::First, TYPED);
+    assert!(
+        run.shows(TYPED),
+        "the passphrase typed is drawn behind its open eye"
+    );
     let hit = run
         .runtime
         .hits()
@@ -294,6 +302,10 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
         let a = faraday_vaults::ANCHORS[0];
         (a.scope, a.n)
     });
+    assert!(
+        !run.texts().iter().any(|t| t.contains(TYPED)),
+        "the page away draws none of it"
+    );
     let nav = Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     )));
@@ -305,19 +317,32 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
         ))));
     }
     run.rest();
-    assert!(run.draws_where(|p| *p == list(ListPress::Create)));
-    assert!(!run.shows(EN.vault_create_a_vault), "{:?}", run.texts());
-    // New vault opens a blank form.
-    run.touch(&list(ListPress::Create));
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t == EN.vault_name_and_passphrases),
+        "the flow is resumed on its passphrase step: {:?}",
+        run.texts()
+    );
+    assert!(
+        !run.texts().iter().any(|t| t.contains(TYPED)),
+        "the passphrase is masked on return: {:?}",
+        run.texts()
+    );
+    run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.rest();
-    assert!(run.shows(EN.vault_no_passphrase), "{:?}", run.texts());
+    assert!(
+        run.shows(TYPED),
+        "the passphrase is kept: {:?}",
+        run.texts()
+    );
 }
 
-/// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, ends the flow: Vaults opened again shows the list, and New vault a blank form.
-/// Regression: a page change while the flow was up left it standing with the typed passphrase held, back on screen when Vaults was opened again.
+/// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, keeps the flow off the screen: Vaults opened again resumes it on its passphrase step, the passphrase masked until its eye is opened.
+/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye.
 /// Owner: app
 #[test]
-fn the_sidebar_leaves_the_flow_with_nothing_kept() {
+fn the_sidebar_keeps_the_flow_for_vaults_opened_again() {
     left_by(1366, 768, 96, |p| {
         matches!(
             p,
@@ -328,11 +353,11 @@ fn the_sidebar_leaves_the_flow_with_nothing_kept() {
     });
 }
 
-/// Invariant: leaving Make a new vault for Home, a passphrase typed, ends the flow on the wide window and on the small panel: Vaults opened again shows the list, and New vault a blank form.
-/// Regression: a page change while the flow was up left it standing with the typed passphrase held, back on screen when Vaults was opened again.
+/// Invariant: leaving Make a new vault for Home, a passphrase typed, keeps the flow off the screen on the wide window and on the small panel: Vaults opened again resumes it, the passphrase masked until its eye is opened.
+/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye.
 /// Owner: app
 #[test]
-fn home_leaves_the_flow_with_nothing_kept() {
+fn home_keeps_the_flow_for_vaults_opened_again() {
     let home = |p: &Press| {
         matches!(
             p,

@@ -326,14 +326,12 @@ fn the_private_key_shows_only_once_the_device_check_clears_it() {
         // Shown, then Left: masked when the page is opened again.
         let gate = show_asked(&mut flow, cx);
         answer(&mut flow, gate, cx);
-        StepFlow::left(&mut flow);
-        AtLock::hide(&mut flow);
+        let _ = faraday_app_test::left(&mut flow, cx);
         let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
         // Asked, then Left, then the late answer: masked.
         let gate = show_asked(&mut flow, cx);
-        StepFlow::left(&mut flow);
-        AtLock::hide(&mut flow);
+        let _ = faraday_app_test::left(&mut flow, cx);
         let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
         answer(&mut flow, gate, cx);
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
@@ -528,11 +526,11 @@ fn a_loaded_key_in_another_language_gives_no_core_lightning_node() {
     );
 }
 
-/// Invariant: Leaving the page or cancelling drops the node key, Core Lightning's typed words and the passphrase, and takes the private key off the screen; coming back asks the device check again before any private key is drawn.
-/// Regression: A Left or a Cancel kept the node, the words and the passphrase, and the next visit drew the private key at once.
+/// Invariant: Cancelling drops the node key, Core Lightning's typed words and the passphrase; leaving the page keeps the words and the passphrase for the page shown again, until a lock; either takes the private key off the screen, and coming back asks the device check again before any private key is drawn.
+/// Regression: A Cancel or a lock kept the node, the words and the passphrase; a leave dropped them, so the person coming back found the words gone; or the next visit drew the private key at once.
 /// Owner: app
 #[test]
-fn leaving_or_cancelling_drops_the_node_and_the_words() {
+fn cancelling_drops_the_node_and_the_words_and_leaving_keeps_them_until_a_lock() {
     with_key(TestView::device(), |cx, _| {
         for cancel in [false, true] {
             let mut state = State {
@@ -569,16 +567,32 @@ fn leaving_or_cancelling_drops_the_node_and_the_words() {
                 let _ = route::<LightningFlow>(&mut state.lightning, FlowMsg::Cancel, cx);
             } else {
                 let _ = <crate::Lightning as Feature>::notice(&mut state, &Notice::Left, cx);
+                AtLock::hide(&mut state);
+                let flow = state.lightning.inner();
+                assert!(
+                    !flow.words().is_empty(),
+                    "the words are kept across a leave"
+                );
+                assert!(
+                    !flow.pass().is_empty(),
+                    "the passphrase is kept across a leave"
+                );
+                assert!(!flow.shown());
+                assert!(state.holds().typed);
+                AtLock::at_lock(&mut state);
             }
             let flow = state.lightning.inner();
             assert!(flow.words().is_empty());
             assert!(flow.pass().is_empty());
             assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
-            // Coming back by the tile opens the sources, with no node and nothing shown.
+            // Coming back by the tile finds no node and nothing shown; after a Cancel, on the
+            // sources.
             let _ =
                 <crate::Lightning as Feature>::update(&mut state, Msg::Show(Page::Lightning), cx);
             let flow = state.lightning.inner();
-            assert_eq!(flow.at(), LightningStep::Source);
+            if cancel {
+                assert_eq!(flow.at(), LightningStep::Source);
+            }
             assert!(flow.node().is_none());
             assert!(!flow.shown());
         }
@@ -600,17 +614,20 @@ fn a_failed_read_clears_the_node_line() {
     });
 }
 
-/// Invariant: Leaving the page drops the invoice's text and what was read of it, and the page opens on the empty field.
-/// Regression: A decoded invoice was still on the page after it was left and opened again.
+/// Invariant: Leaving the invoice page keeps what was read for the page shown again; Cancel drops the invoice's text and what was read of it, and the page opens on the empty field.
+/// Regression: A decoded invoice was gone when the person came back to the page, or was still on the page after Cancel.
 /// Owner: app
 #[test]
-fn leaving_the_invoice_page_starts_it_afresh() {
+fn leaving_the_invoice_page_keeps_it_and_cancel_starts_it_afresh() {
     let coffee = published("cup of coffee");
     with_cx(|cx| {
         let mut flow = InvoiceFlow::new();
         brought(&mut flow, &coffee, cx);
         assert_eq!(flow.at(), InvoiceStep::Result);
         let _ = faraday_app_test::left(&mut flow, cx);
+        assert_eq!(flow.at(), InvoiceStep::Result);
+        assert!(flow.read().is_some());
+        let _ = faraday_app_test::discarded(&mut flow);
         assert_eq!(flow.at(), InvoiceStep::Input);
         assert!(flow.read().is_none());
         assert!(flow.field().is_empty());

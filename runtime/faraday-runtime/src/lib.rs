@@ -12,6 +12,7 @@ mod changed;
 mod dispatch;
 mod facts;
 mod frame;
+mod host;
 mod lock;
 mod log;
 mod memo;
@@ -22,7 +23,7 @@ pub mod runtime;
 pub mod seen;
 
 pub use log::LogLine;
-pub use root::{Addr, Nothing, OwnerState, Root, Stream, Tops};
+pub use root::{Addr, HostFrame, Nothing, OwnerState, Root, Stream, Tops};
 pub use runtime::{Phase, Runtime, Workers};
 pub use seen::{CanvasSeen, KeptImage, Mark, Seen};
 

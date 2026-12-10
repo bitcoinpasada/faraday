@@ -217,12 +217,6 @@ impl Sweep {
     pub fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
     }
-
-    /// The sweep is left: the sheet is gone, so the key is erased. The scan sheet stands over the
-    /// Sweep sheet, so the sheet closes only after its scan ended (or a lock ends both).
-    pub(crate) fn tidy(&mut self) {
-        self.sheet = None;
-    }
 }
 
 impl AtLock for Sweep {

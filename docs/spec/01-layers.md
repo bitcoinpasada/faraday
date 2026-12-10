@@ -500,7 +500,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   or to what one of those reads returns. Its ceiling is the true count, lowered as flows move onto the fill. No rule is added: the types hold the pick's model and rows (built by the fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Ten are a "missing component" and one a "not template-owned", read in the app
+  that change. All but (c) are a "missing component" and (c) is a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
@@ -537,7 +537,10 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   fingerprint (`row_of`) and the list only through `blocks`; (k) in an app crate outside the guide's own
   (`faraday-guide-sheet`, `faraday-starter-guide`), a `Block::Para`: a working screen's line is a
   label, a value or an action (DESIGN §2.1), what explains is in the guide, a warning is a
-  `Block::Caution`; the ceilings are today's counts and only fall. A `match`
+  `Block::Caution`; (n) in an app crate, a `ButtonModel { .. }` or `RowModel { .. }` struct literal
+  (under any name the crate gives the type), counted together per crate: a button is
+  `ButtonModel::new` (`faraday_present::button` where the one gate offers it) and a row is
+  `RowModel::info`, `pick` or `opens`; the ceilings are today's counts and only fall. A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models

@@ -73,6 +73,17 @@ pub(crate) fn screen<'s>(
         view,
         show,
     ) {
+        // Where a preview of another size is shown the host draws the bar beside the frame.
+        let strip = if view
+            .facts
+            .display
+            .preview
+            .is_some_and(|p| p.chosen.is_some())
+        {
+            strip.apart()
+        } else {
+            strip
+        };
         over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
     }
     // The menu pages have the one search; Set the time, the vaults and the flows have none.

@@ -496,9 +496,9 @@ impl StepFlow for SpendBackup {
         FlowFx::<SpendBackup>::none()
     }
 
-    /// The page is left: the flow holds no secret, only public values (the seed words and any
-    /// passphrase are the session's).
-    fn left(&mut self) {}
+    /// The person ended the flow: it holds no secret, only public values (the seed words and
+    /// any passphrase are the session's).
+    fn discard(&mut self) {}
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {

@@ -43,7 +43,10 @@ pub const JOBS: &[JobKind] = &[update::MAKE];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// The anchors this feature names.
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "public_files.Sheet",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "public_files.Sheet",
+        n: 0,
+    },
+    present::SCROLL,
+];

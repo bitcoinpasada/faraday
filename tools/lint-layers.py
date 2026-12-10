@@ -1320,12 +1320,13 @@ K9_RULES = {
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
+    "n": "own-button-or-row: a `ButtonModel { .. }` or `RowModel { .. }` struct literal in an app crate: a button is `ButtonModel::new` (with `faraday_present::button` where the one gate offers it) and a row is `RowModel::info`, `pick` or `opens`, so a new screen cannot get a button's offer or a row's kind wrong",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
+K9_KIND = {"n": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1742,6 +1743,25 @@ def _k9_m(c, sfs):
     return out
 
 
+K9_BUTTON_ROW = ("ButtonModel", "RowModel")
+
+
+def _k9_n(c, sfs):
+    """Rule n: a `ButtonModel` or `RowModel` struct literal (under any name the crate gives the type)."""
+    out = []
+    names = _k9_local_names(sfs, K9_BUTTON_ROW)
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind != "id" or t.text not in names or i + 1 >= len(toks) or toks[i + 1].text != "{":
+                continue
+            before = toks[i - 1].text if i > 0 else ""
+            if before in ("struct", "impl", "for", "enum", "type", "use"):
+                continue
+            out.append(("n", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1772,6 +1792,7 @@ def _k9_hits(c, sfs):
         out += _k9_f(c, sfs)
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
+        out += _k9_n(c, sfs)
         if c.name != K9_PRESENT_CRATE:
             out += _k9_m(c, sfs)
         if c.role in K9_REVEAL_ROLES:
@@ -2038,6 +2059,155 @@ def check_gate(crates, root, r):
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
 
 
+# ANCH (04 §2, V17, V19; 09 §4.2): every anchor a screen draws is declared once, and no two crates
+# share one. An `Anchor` is a scope and a number; a kept scroll, a fade and a laid fact key on it, so two
+# crates that draw the same anchor share one's kept state, and an anchor the crate's `ANCHORS` does not
+# list is one no one can see numbered twice. A crate's `ANCHORS` holds each anchor it draws, as a literal
+# or as a `const` of the crate; an anchor whose number is worked out (a scroll per round, a key per
+# device) is declared by one entry of its scope. Refused: an anchor drawn and not declared, one declared
+# twice (in one crate or two), and one scope used by two crates. Nothing is held by a ratchet: a miss is
+# refused outright.
+
+
+# The roles whose anchors are declared in an `ANCHORS`; the kit's and the kernel's own scopes are only owned.
+ANCH_ROLES = ("feature", "composite", "product")
+
+
+def _anchor_literals(toks):
+    """Each `Anchor { scope: .., n: .. }` literal of `toks` as (line, scope or None, n or None, index
+    just past it); `n` is None when it is worked out, and `scope` is None when it is not a string."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.text != "Anchor" or t.kind != "id" or i + 3 >= len(toks) or toks[i + 1].text != "{":
+            continue
+        if toks[i + 2].text != "scope" or toks[i + 3].text != ":":
+            continue
+        close = lex._match_close(toks, i + 1)
+        body = toks[i + 4 : close]
+        scope = body[0].text if len(body) > 1 and body[0].kind == "str" and body[1].text == "," else None
+        n = None
+        field = body[2:] if scope is not None else []
+        if len(field) >= 3 and field[0].text == "n" and field[1].text == ":":
+            value = [x for x in field[2:] if x.text != ","] if field[-1].text == "," else field[2:]
+            if len(value) == 1 and value[0].kind == "num":
+                digits = value[0].text.replace("_", "")
+                n = int(digits) if digits.isdigit() else None
+        out.append((t.line, scope, n, close + 1))
+    return out
+
+
+def _anchors_list(toks):
+    """The elements of `pub const ANCHORS: &[Anchor] = &[..];` as token lists, or None."""
+    for i, t in enumerate(toks):
+        if t.text == "ANCHORS" and i > 0 and toks[i - 1].text == "const":
+            j = i
+            while j < len(toks) and toks[j].text != "=":
+                j += 1
+            k = j + 1
+            while k < len(toks) and toks[k].text != "[":
+                k += 1
+            close = lex._match_close(toks, k)
+            elems, cur, depth = [], [], 0
+            for x in toks[k + 1 : close]:
+                if x.kind == "p" and x.text in "([{":
+                    depth += 1
+                elif x.kind == "p" and x.text in ")]}":
+                    depth -= 1
+                if x.text == "," and depth == 0:
+                    elems.append(cur)
+                    cur = []
+                else:
+                    cur.append(x)
+            if cur:
+                elems.append(cur)
+            return elems
+    return None
+
+
+def check_anchors(crates, root, r):
+    owner = {}  # scope -> {crate name: first place}
+    declared = {}  # (scope, n) -> [(crate name, where)]
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer not in ("app", "kit", "runtime", "adapter"):
+            continue
+        skip = test_only_files(c)
+        files = [f for f in source_files(c) if f not in skip]
+        consts, lits, lists = {}, [], []  # a const's name -> [(scope, n, stem)], every literal, each list's elements
+        for f in files:
+            sf = SourceFile(c, f)
+            toks = sf.toks
+            found = _anchor_literals(toks)
+            for line, scope, n, end in found:
+                where = f"{sf.where}:{line}"
+                lits.append((where, scope, n))
+                if scope:
+                    owner.setdefault(scope, {}).setdefault(c.name, where)
+                if scope is None and c.role in ANCH_ROLES:
+                    r.add("ANCH", where, "an anchor whose scope is not a string literal: it is declared by its scope, written out")
+            for i, t in enumerate(toks):
+                if t.text == "const" and i + 3 < len(toks) and toks[i + 1].kind == "id" and toks[i + 2].text == ":" and toks[i + 3].text == "Anchor":
+                    got = [x for x in found if x[3] > i and x[0] >= t.line]
+                    if got and got[0][1]:
+                        consts.setdefault(toks[i + 1].text, []).append((got[0][1], got[0][2], f.stem, f.parent.name, f))
+            elems = _anchors_list(toks)
+            if elems is not None:
+                lists.append((sf.where, toks, elems, f))
+        if not lists:
+            for where, scope, n in lits:
+                if scope and c.role in ANCH_ROLES:
+                    r.add("ANCH", where, f"an anchor drawn and not declared: {c.name} has no `pub const ANCHORS`")
+            continue
+        mine = []  # (scope, n or None, where)
+        for where, toks, elems, lf in lists:
+            for el in elems:
+                el = [x for x in el if x.kind != "doc"]
+                if not el:
+                    continue
+                lit = _anchor_literals(el)
+                if lit:
+                    mine.append((lit[0][1], lit[0][2], f"{where}"))
+                    continue
+                ids = [x.text for x in el if x.kind == "id"]
+                name = ids[-1] if ids else ""
+                cand = consts.get(name, [])
+                if len(ids) > 1:
+                    cand = [x for x in cand if ids[-2] in (x[2], x[3])]
+                else:
+                    cand = [x for x in cand if x[4] == lf] or cand  # a bare name: this file's, else one `use`d
+                if not cand:
+                    r.add("ANCH", where, f"an entry of ANCHORS that is neither an `Anchor` literal nor a `const` of {c.name} (`{' '.join(x.text for x in el)}`)")
+                for scope, n, _, _, _ in cand:
+                    mine.append((scope, n, where))
+        have = {}
+        for scope, n, where in mine:
+            if scope is None or n is None:
+                continue
+            if (scope, n) in have:
+                r.add("ANCH", where, f"anchor ({scope}, {n}) declared twice in {c.name}'s ANCHORS")
+            have[(scope, n)] = where
+            declared.setdefault((scope, n), []).append((c.name, where))
+            owner.setdefault(scope, {}).setdefault(c.name, where)
+        scopes = {s for s, _ in have}
+        if c.role not in ANCH_ROLES:
+            continue
+        for where, scope, n in lits:
+            if scope is None or scope in ("",):
+                continue
+            if n is None:
+                if scope not in scopes:
+                    r.add("ANCH", where, f"anchor scope {scope} drawn with a number worked out and not declared: {c.name}'s ANCHORS holds no entry of that scope")
+            elif (scope, n) not in have:
+                r.add("ANCH", where, f"anchor ({scope}, {n}) drawn and not declared in {c.name}'s ANCHORS")
+    for (scope, n), who in sorted(declared.items()):
+        crates_of = sorted({w[0] for w in who})
+        if len(crates_of) > 1:
+            r.add("ANCH", who[1][1], f"anchor ({scope}, {n}) declared by {' and '.join(crates_of)}: two crates share one kept scroll and fade")
+    for scope, who in sorted(owner.items()):
+        if len(who) > 1:
+            first = sorted(who.items())[1]
+            r.add("ANCH", first[1], f"anchor scope {scope} is used by {' and '.join(sorted(who))}: one scope belongs to one crate")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -2049,6 +2219,7 @@ def run(meta, root):
     check_sources(crates, root, r)
     check_k8(crates, root, r)
     check_v30(crates, root, r)
+    check_anchors(crates, root, r)
     check_aids(crates, root, r)
     check_v28(crates, root, r)
     check_cam(crates, root, r)

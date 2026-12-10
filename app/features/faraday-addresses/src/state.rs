@@ -31,9 +31,4 @@ impl State {
     pub(crate) fn explore_mut(&mut self) -> &mut Explore {
         &mut self.explore
     }
-
-    /// Explore is left: what it typed and asked for is gone. Whether its search was under way.
-    pub(crate) fn left(&mut self) -> bool {
-        self.explore.left()
-    }
 }

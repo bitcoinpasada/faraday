@@ -481,22 +481,20 @@ impl StepFlow for KeyGen {
         }
     }
 
+    /// A page left keeps the words and entries until a lock (A13); the words' ask is dropped, so
+    /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
+    /// answer is never taken for a later ask's.
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+            Notice::Left => self.reveal.forget(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
     }
 
-    /// The screen is left: what only it needed goes, the words and entries too, unless the
-    /// session's answer to the key is still awaited.
-    /// The words' ask is dropped either way, so an answer after Left opens nothing; the reveal's
-    /// count of asks goes on, so a late answer is never taken for a later ask's.
-    fn left(&mut self) {
+    /// The person ended the flow: the words and entries go, unless the session's answer to the
+    /// key is still awaited. The words' ask is dropped either way.
+    fn discard(&mut self) {
         self.reveal.forget();
         if !self.adding {
             let reveal = self.reveal.take_forgotten();

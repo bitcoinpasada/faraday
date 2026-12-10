@@ -290,28 +290,6 @@ fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
     assert!(!decode_field(&view, &state));
 }
 
-/// Invariant: A page of the signing area left drops what Decode held: the device composite's notice reaches the area.
-/// Regression: The device composite's notice skipped the signing area, so a transaction typed on Decode stayed held after its page was left.
-/// Owner: app
-#[test]
-fn leaving_a_signing_page_drops_what_decode_held() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let _ = settle(
-        &mut state,
-        decode_press(faraday_decode::DecodePress::TypeIt),
-        &cx,
-    );
-    assert!(decode_field(&view, &state));
-    let _ = seen(Device::notice(
-        &mut state,
-        &faraday_kernel::Notice::Left,
-        &cx,
-    ));
-    assert!(!decode_field(&view, &state));
-}
-
 /// Invariant: Decode's scan goes through the device composite to the scan feature and what it read comes back to the signing area once, its transaction taken apart; an answer nobody asked for is dropped.
 /// Regression: The device composite recorded no asker for the signing area, so a scanned transaction was dropped or went to another area.
 /// Owner: app

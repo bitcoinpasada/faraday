@@ -17,12 +17,12 @@ use crate::rename;
 use crate::update::{held, loses, offered};
 use crate::{FilesPress, Press, State};
 
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "files.FileSheet",
     n: 4,
 };
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "files.FileSheet",
     n: 3,
 };

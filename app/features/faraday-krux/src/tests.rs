@@ -911,22 +911,28 @@ fn a_cancelled_or_older_open_answers_nothing() {
     assert!(k.read().is_some_and(|r| r.stage() == Stage::Note));
 }
 
-/// Invariant: An open's answer that comes after the read was left, after a stick arrived or after a lock finds nothing to land on and the next read is not touched by it.
-/// Regression: A late answer opens a note on a read the person began after leaving.
+/// Invariant: An open's answer that comes after a stick arrived or after a lock finds nothing to land on and the next read is not touched by it; one that comes after the page was left lands on the read kept for the page shown again.
+/// Regression: A late answer opens a note on a read the person began after a stick or a lock; or a page left stopped the open, so the person coming back found nothing opened.
 /// Owner: app
 #[test]
-fn an_open_answered_after_a_leave_a_stick_or_a_lock_is_dropped() {
+fn an_open_answered_after_a_stick_or_a_lock_is_dropped_and_after_a_leave_lands() {
     let v = view();
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let fx = seen(faraday_app_test::left(&mut k, &v.ctx()));
+    assert!(fx.changes.is_empty(), "a leave sends no stop");
+    let _ = give(&mut k, &v, answer(opened(b"buy milk")));
+    assert!(
+        k.read().is_some_and(|r| !r.working() && r.shown.is_some()),
+        "the open's answer lands on the read kept"
+    );
+    assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
     let stuck = view().with_stick_attached();
-    for how in 0..3 {
+    for how in 0..2 {
         let mut k = on_a_read(&v);
         let (_, answer) = opening(&mut k, &v);
         match how {
             0 => {
-                let fx = seen(faraday_app_test::left(&mut k, &v.ctx()));
-                assert!(matches!(fx.changes.len(), 1), "Left stops the open out");
-            }
-            1 => {
                 let _ = StepFlow::notice(
                     &mut k,
                     &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
@@ -1195,8 +1201,8 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
     assert!(k.made.is_none() && k.at != Step::Code);
 }
 
-/// Invariant: While the bytes are drawn or the seal runs the flow is running: Back and the steps are refused, the passphrase, the text and the options do not change, the card offers only Cancel, and Left sends the seal's stop; the passphrase is checked again when the draw answers.
-/// Regression: A seal answers a Code step for text or options changed after Make was pressed, or a passphrase typed once is sealed, or Cancel and Left leave the seal running in the session.
+/// Invariant: While the bytes are drawn or the seal runs the flow is running: Back and the steps are refused, the passphrase, the text and the options do not change, the card offers only Cancel; a page left keeps the seal running and its code is on the Code step when the page is shown again; the passphrase is checked again when the draw answers.
+/// Regression: A seal answers a Code step for text or options changed after Make was pressed, or a passphrase typed once is sealed, or a page left stopped the seal so the person coming back found nothing made.
 /// Owner: app
 #[test]
 fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
@@ -1227,17 +1233,17 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     assert_eq!(k.make_pass.secret().as_str(), "one");
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
     assert_eq!(k.at, Step::Code);
-    // Left while a seal runs sends the stop.
+    // Left while a seal runs: no stop is sent, and the seal's answer lands for the page shown
+    // again (A13: what the flow was given is kept until a lock).
     let mut k = on_make(&v);
     let (_, answer) = asked(forward(&mut k, &v));
-    let _ = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
-    let (stop, _) = asked(seen(faraday_app_test::left(&mut k, &v.ctx())));
-    assert!(matches!(
-        stop,
-        Change::StopKef(faraday_kernel::session::StopKef(
-            faraday_kernel::session::KefJob::Seal
-        ))
-    ));
+    let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
+    let (_, sealed) = asked(fx);
+    let left = seen(faraday_app_test::left(&mut k, &v.ctx()));
+    assert!(left.changes.is_empty(), "a leave sends no stop");
+    let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
+    assert_eq!(k.at, Step::Code);
+    assert_eq!(k.make_pass.secret().as_str(), "one");
     // The passphrase changed before the draw answered is not sealed.
     let mut k = on_make(&v);
     let (_, answer) = asked(forward(&mut k, &v));
@@ -1647,30 +1653,18 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
         // The lock closes the read itself; that it drops the ask is the kernel's reveal test.
         assert!(contents(&k, &v).is_none());
-        // Asked, page left, a late answer: shut.
+        // Asked, page left, a late answer: the note is kept and stays shut.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);
-        StepFlow::left(&mut k);
+        let _ = faraday_app_test::left(&mut k, &v.ctx());
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
-        assert!(contents(&k, &v).is_none());
-        // Shown, then Left: the same code read again starts masked.
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+        // Shown, then Left: the note kept is masked on return.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
         assert_eq!(contents(&k, &v).as_deref(), Some(clear));
-        StepFlow::left(&mut k);
-        AtLock::hide(&mut k);
-        let first = press(&mut k, &v, Press::File(0));
-        let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
-        let (_, answer) = opening(&mut k, &v);
-        let _ = give(
-            &mut k,
-            &v,
-            answer(Done::OpenKef(Ok(KefOpened {
-                plaintext: Bytes::new(plain.to_vec()),
-                retried: false,
-            }))),
-        );
+        let _ = faraday_app_test::left(&mut k, &v.ctx());
         assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
     }
 }
@@ -2026,8 +2020,8 @@ fn typed_rounds_and_a_typed_label_are_what_the_code_is_made_with() {
     assert!(seal.count.abs_diff(20_000) <= 20_000 / 10);
 }
 
-/// Invariant: The Rounds field shows the count Make seals with: it opens showing 100000, and after the tool is left with another count typed and opened again it shows 100000 again and Make seals that count; the rounds, public, never count as typed text held.
-/// Regression: Leaving and coming back emptied the field while the code was still sealed with 100,000 rounds, or the rounds were held as typed text so a stick arriving after boot raised the Lock sheet in place of its visit.
+/// Invariant: The Rounds field shows the count Make seals with: it opens showing 100000, and after the tool is left with another count typed and opened again it shows that count, kept, and Make seals that count; the rounds, public, never count as typed text held.
+/// Regression: Leaving and coming back emptied the field while the code was still sealed with another count, or the rounds were held as typed text so a stick arriving after boot raised the Lock sheet in place of its visit.
 /// Owner: app
 #[test]
 fn the_rounds_field_shows_the_count_make_seals_after_leaving_and_coming_back() {
@@ -2060,13 +2054,11 @@ fn the_rounds_field_shows_the_count_make_seals_after_leaving_and_coming_back() {
             faraday_text_field::Msg::Fill(SecretText::of("20000")),
         ),
     );
-    let _ = StepFlow::notice(&mut k, &Notice::Left, &v.ctx());
-    StepFlow::left(&mut k);
-    assert!(!k.holds().typed);
-    to_make(&mut k);
+    let _ = faraday_app_test::left(&mut k, &v.ctx());
+    assert_eq!(k.at, Step::Make, "the tool is resumed where it was left");
     assert_eq!(
         field_text(&k, &v, strings.kef_opt_rounds).as_deref(),
-        Some("100000")
+        Some("20000")
     );
     let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(
@@ -2079,7 +2071,7 @@ fn the_rounds_field_shows_the_count_make_seals_after_leaving_and_coming_back() {
         panic!("a seal")
     };
     // A random id: the count is the field's as it is.
-    assert_eq!(seal.count, 100_000);
+    assert_eq!(seal.count, 20_000);
 }
 
 /// Invariant: Check my code takes the keys at once: after the Label field had them on Make, the Code card's passphrase field is the one typing goes to as soon as Check my code is pressed.

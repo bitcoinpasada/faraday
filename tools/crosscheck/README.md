@@ -40,6 +40,23 @@ any interface there but loopback, and refuses when a vendored reference
 does not match `references.sha256`, or when an unlisted `.py` file sits
 in a reference folder.
 
+## The schema
+
+`schema.json` is the one description of the Rust command's requests and answers (07 TS27). Each
+op, `area.name`, has a `request`, the fields it takes, and an `answer`, the shape of its `ok`
+value (`null` where the corpus has not seen it answer). A spec is a scalar kind (`text`, `hex`,
+`int`, `float`, `bool`, `null`, `any`, joined with `|` for more than one), a one-item list (the
+spec of every item), a list of two or more specs (any one of them), or an object of fields, a field named with a trailing `?` being optional;
+an object takes no field it does not list. `src/schema.rs` and `schema.py` read the file and apply
+the same rules: the Python side checks a request before it sends it and an answer after it reads
+it (`Rust.call`), the Rust command checks both again, so a request or an answer that drifts
+stops the area at once as a harness error naming the side (`request` or `answer`), the kind
+(`bad_envelope`, `unknown_op`, `missing_field`, `unexpected_field`, `wrong_type`), the op and
+the field. An answer sabotaged on purpose for the self-test keeps its envelope checked and its
+value not. A new op or field is a line of `schema.json` in the same change as the handler and the
+area; the Rust command's tests check every op of the file is one the command dispatches. The
+areas share one `err` (`src/json.rs`) for a library's refusal.
+
 ## Bitcoin Core
 
 An area that states `CORE = True` (`addr` so far) asks Bitcoin Core

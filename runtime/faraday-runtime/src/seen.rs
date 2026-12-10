@@ -69,6 +69,9 @@ impl<R: Root> Runtime<R> {
     /// The press targets the last frame drew, in drawing order: what the tour root's touch-target
     /// walk reads (07 §5.2). Read-only, like `seen`.
     pub fn hits(&self) -> &[Hit<R::Press>] {
+        if let Some(seen) = self.frame.seen_hits.as_deref() {
+            return seen;
+        }
         self.frame.last().map_or(&[], |out| out.hits.as_slice())
     }
 

@@ -452,8 +452,8 @@ fn records_drawn(run: &mut Run) -> usize {
     records.len()
 }
 
-/// Invariant: The words Convert wrote for paper are not live in any block once the page is left, beyond the copy the session keeps of the key, nor after a lock.
-/// Regression: The words made were kept in the page's state or a string drawn from it after the page was left for Home.
+/// Invariant: The words Convert wrote for paper are not drawn once the page is left for Home, and are not live in any block after a lock.
+/// Regression: The words made were drawn on the page shown after leaving, or kept in the page's state or a string drawn from it after a lock.
 /// Owner: app
 #[test]
 fn convert_paper_words() {
@@ -462,10 +462,8 @@ fn convert_paper_words() {
     let mut run = Run::tall();
     harness::add_key(&mut run, WORDS);
     harness::open_tool(&mut run, faraday_kernel::Tool::Convert);
-    // The words target writes the key's own words: the session keeps the key's words, so its
-    // copies are counted before the page makes any.
+    // The words target writes the key's own words, which the session keeps until the lock.
     harness::watch(&[WORDS.as_bytes()]);
-    let kept = harness::copies();
     run.ink(true);
     let own = |f: fn(&C) -> bool| {
         harness::keys(
@@ -502,13 +500,21 @@ fn convert_paper_words() {
     let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
     harness::watch(&forms);
     drop(forms);
-    drop(shown);
     run.ink(false);
     run.touch_where(own(|c| matches!(c, C::Show)));
     run.rest();
-    // The made value stays held on the page for its eye, until the page is left: not asserted here.
+    // The made value stays held for the flow resumed until a lock (A13); Home draws none of it.
+    run.ink(true);
     harness::home(&mut run);
-    harness::no_more_than("the paper words after the page was left for Home", kept);
+    run.rest();
+    let away = lines(&run);
+    assert!(
+        !shown.iter().any(|l| away.contains(l)),
+        "the paper words are drawn after the page was left for Home"
+    );
+    drop(away);
+    drop(shown);
+    run.ink(false);
     harness::lock(&mut run);
     harness::nothing_live("the paper words after a lock");
 }
@@ -862,14 +868,39 @@ fn krux_opened_seed_and_note() {
     open_krux(&mut run, 1);
     run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
     run.rest();
-    // Back off the tool drops the carried note as a lock does.
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
-    harness::nothing_live("a Krux code's note used as a passphrase, after Back off the tool");
-    harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
-    open_krux(&mut run, 1);
-    run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
-    run.rest();
     harness::lock(&mut run);
     harness::nothing_live("a Krux code's note used as a passphrase, after a lock");
+}
+
+/// Invariant: Words and a passphrase typed on Add a key and left for Home are not drawn there, are kept while the page is away (A13), and are not live in any block after a lock.
+/// Regression: A lock left what a page held when it was left, or the page shown after leaving drew it.
+/// Owner: app
+#[test]
+fn add_a_key_typed_and_left_is_gone_after_a_lock() {
+    const TYPED: &str = "Left4711Kept";
+    let mut run = Run::tall();
+    harness::open_tool(&mut run, faraday_kernel::Tool::AddKey);
+    harness::watch(&[TYPED.as_bytes()]);
+    run.typed(WORDS);
+    run.touch_where(harness::device(D::Keys(faraday_keys_area::Press::AddKey(
+        faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
+            faraday_pass_field::Which::First,
+        )),
+    ))));
+    run.typed(TYPED);
+    run.rest();
+    run.ink(true);
+    harness::home(&mut run);
+    run.rest();
+    assert!(
+        !run.shows(TYPED) && !run.shows("void come effort"),
+        "the page shown after leaving draws what was typed"
+    );
+    run.ink(false);
+    assert!(
+        harness::copies() > 0,
+        "the passphrase is kept while the page is away"
+    );
+    harness::lock(&mut run);
+    harness::nothing_live("a passphrase typed on Add a key and left, after a lock");
 }
