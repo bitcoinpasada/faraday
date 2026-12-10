@@ -677,8 +677,11 @@ where printed sheets are made.
   `impl Drop` whose body zeroizes (counts only fall), by costs-lint's secret-types check, which
   takes a type that derives `Wipe` as a secret type (in `lint-carried`, not yet in the check), and by
   K-3. **Open:** the hand-written holders
-  outside faraday-crypto are not moved onto the derive (their counts are the ratchet's ceilings);
-  faraday-crypto's `Pinned` keeps its own `Drop`, which also unlocks and frees its pages.
+  outside faraday-crypto, faraday-bip, faraday-codec and faraday-entropy are not moved onto the
+  derive (their counts are the ratchet's ceilings); faraday-crypto's `Pinned` keeps its own `Drop`,
+  which also unlocks and frees its pages, and faraday-bip's three holders of a libsecp256k1 key
+  (the silent payments `Receiver`, MuSig2's `SecretScalar`, `DerivedKey`) keep a `Drop` that erases
+  it with `non_secure_erase`, the one wipe that key type has.
 
 ### 8.2 How it crosses
 

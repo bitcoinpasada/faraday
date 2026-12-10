@@ -47,7 +47,7 @@ use bitcoin::NetworkKind;
 use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::{All, Secp256k1};
 use faraday_crypto::work::{Compute, Work};
-use faraday_crypto::{Pinned, Plain, Secret, SeedBytes, Zeroize, hmac_sha512};
+use faraday_crypto::{Pinned, Plain, Secret, SeedBytes, Wipe, Zeroize, hmac_sha512};
 
 pub use bitcoin::bip32::{ChildNumber, DerivationPath, Xpub};
 pub use bitcoin::secp256k1::SecretKey;
@@ -272,6 +272,7 @@ pub const XPRIV_ASCII_MAX: usize = 112;
 /// An extended private key in its base58check text form, in a fixed
 /// buffer that zeroizes on drop. Explore shows it behind its eye; BIP-85
 /// writes its children's.
+#[derive(Wipe)]
 pub struct XprivAscii {
     buf: [u8; XPRIV_ASCII_MAX],
     len: u8,
@@ -309,14 +310,6 @@ impl core::fmt::Write for XprivAscii {
     }
 }
 
-impl Drop for XprivAscii {
-    fn drop(&mut self) {
-        use faraday_crypto::Zeroize;
-        self.buf.zeroize();
-        self.len = 0;
-    }
-}
-
 /// Longest WIF: a compressed key is 38 bytes with its checksum, which
 /// base58check writes in 52 characters.
 pub const WIF_ASCII_MAX: usize = 53;
@@ -325,6 +318,7 @@ pub const WIF_ASCII_MAX: usize = 53;
 /// zeroizes on drop. BIP-85's application 2' derives one
 /// ([`crate::bip85::child_wif`]), and Explore shows an address's behind
 /// its eye.
+#[derive(Wipe)]
 pub struct WifAscii {
     buf: [u8; WIF_ASCII_MAX],
     len: u8,
@@ -362,13 +356,6 @@ impl fmt::Write for WifAscii {
         self.buf[n..n + bytes.len()].copy_from_slice(bytes);
         self.len += bytes.len() as u8;
         Ok(())
-    }
-}
-
-impl Drop for WifAscii {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
     }
 }
 

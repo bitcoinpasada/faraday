@@ -36,8 +36,8 @@ use bitcoin::bip32::DerivationPath;
 use bitcoin::hashes::{Hash, hash160};
 use bitcoin::secp256k1::{All, Parity, PublicKey, Scalar, Secp256k1, SecretKey, XOnlyPublicKey};
 use bitcoin::{Amount, Transaction};
-use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
+use faraday_crypto::{Wipe, Zeroize};
 
 use crate::keys::{Fingerprint, MasterKey, Network};
 use crate::musig::{SecretScalar, at_least_order_public, tagged_hash};
@@ -99,6 +99,7 @@ pub const ADDRESS_CHARS: usize = 117;
 /// The addresses are public and the key expressions are not, and both
 /// are written by the same code, so all of it is held to the stricter
 /// rule.
+#[derive(Wipe)]
 pub struct StackText<const N: usize> {
     buf: [u8; N],
     len: u16,
@@ -139,13 +140,6 @@ impl<const N: usize> fmt::Write for StackText<N> {
         self.buf[n..n + bytes.len()].copy_from_slice(bytes);
         self.len += bytes.len() as u16;
         Ok(())
-    }
-}
-
-impl<const N: usize> Drop for StackText<N> {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
     }
 }
 

@@ -27,7 +27,7 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
-use faraday_crypto::{Zeroize, blake2b};
+use faraday_crypto::{Wipe, Zeroize, blake2b};
 
 /// AEZ's block, which is AES's.
 const BLOCK: usize = 16;
@@ -104,6 +104,7 @@ pub fn extract(key: &[u8]) -> [u8; EXTRACTED] {
 }
 
 /// The key schedule and the doubled subkeys one AEZ key gives.
+#[derive(Wipe)]
 struct State {
     /// `1I`, `2I`.
     i: [[u8; BLOCK]; 2],
@@ -116,21 +117,6 @@ struct State {
     /// The ten `AES10` applies: `I`, `J`, `L` three times over, then
     /// `I`.
     key10: [[u8; BLOCK]; 10],
-}
-
-impl Drop for State {
-    fn drop(&mut self) {
-        for b in self
-            .i
-            .iter_mut()
-            .chain(self.j.iter_mut())
-            .chain(self.l.iter_mut())
-            .chain(self.key4.iter_mut())
-            .chain(self.key10.iter_mut())
-        {
-            b.zeroize();
-        }
-    }
 }
 
 impl State {

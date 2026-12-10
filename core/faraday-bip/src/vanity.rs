@@ -50,6 +50,7 @@
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
 use bitcoin::secp256k1::{All, PublicKey, Secp256k1, SecretKey};
 use bitcoin::{Address, CompressedPublicKey, XOnlyPublicKey};
+use faraday_crypto::Wipe;
 use faraday_crypto::work::Compute;
 
 use crate::bip39::Mnemonic;
@@ -109,6 +110,7 @@ impl From<ScriptType> for Kind {
 
 /// A counter written in [`ALPHABET`], in a fixed buffer that zeroizes on
 /// drop. It is part of a passphrase, so it is as secret as the key.
+#[derive(Wipe)]
 pub struct Counter {
     buf: [u8; MAX_COUNTER_CHARS],
     len: u8,
@@ -131,14 +133,6 @@ impl Counter {
     /// The bytes, which are what a passphrase is built from.
     pub fn as_bytes(&self) -> &[u8] {
         &self.buf[..usize::from(self.len)]
-    }
-}
-
-impl Drop for Counter {
-    fn drop(&mut self) {
-        use faraday_crypto::Zeroize;
-        self.buf.zeroize();
-        self.len = 0;
     }
 }
 

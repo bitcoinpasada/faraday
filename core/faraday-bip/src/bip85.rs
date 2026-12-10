@@ -26,8 +26,8 @@
 //! `core/faraday-bip/tests/all/bip85.rs`.
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
-use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
+use faraday_crypto::{Wipe, Zeroize};
 
 use crate::bip39::{Language, Mnemonic};
 use crate::keys::{DerivationPath, MasterKey, SecretKey, WifAscii, XprivAscii};
@@ -107,13 +107,8 @@ fn language_code(language: Language) -> u32 {
 }
 
 /// The 64 bytes BIP-85 derives at one path, zeroized on drop.
+#[derive(Wipe)]
 struct Bytes([u8; HMAC_BYTES]);
-
-impl Drop for Bytes {
-    fn drop(&mut self) {
-        self.0.zeroize();
-    }
-}
 
 /// Costs a key derivation (through `MasterKey::derive`).
 /// `HMAC-SHA512("bip-entropy-from-k", k)` over the private key at
@@ -284,6 +279,7 @@ pub fn child_password_base85(
 }
 
 /// Raw entropy from application 128169', zeroized on drop.
+#[derive(Wipe)]
 pub struct HexBytes {
     buf: [u8; HMAC_BYTES],
     len: u8,
@@ -296,14 +292,8 @@ impl HexBytes {
     }
 }
 
-impl Drop for HexBytes {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
-    }
-}
-
 /// A password from application 707764' or 707785', zeroized on drop.
+#[derive(Wipe)]
 pub struct Password {
     buf: [u8; PASSWORD_MAX],
     len: u8,
@@ -313,12 +303,5 @@ impl Password {
     /// The password.
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(&self.buf[..usize::from(self.len)]).expect("both alphabets are ascii")
-    }
-}
-
-impl Drop for Password {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
     }
 }

@@ -35,7 +35,7 @@ use bitcoin::secp256k1::{
     Parity, PublicKey, Scalar, Secp256k1, SecretKey, Signing, Verification, XOnlyPublicKey,
 };
 use bitcoin::{NetworkKind, ScriptBuf};
-use faraday_crypto::sha256;
+use faraday_crypto::{Wipe, sha256};
 use zeroize::Zeroizing;
 
 use crate::keys::Network;
@@ -1056,6 +1056,7 @@ pub struct Tweak {
 ///
 /// Not `Clone`, wiped on drop, and consumed by value by [`sign`], so one
 /// nonce cannot sign twice.
+#[derive(Wipe)]
 pub struct SecNonce {
     k1: [u8; 32],
     k2: [u8; 32],
@@ -1085,29 +1086,6 @@ impl SecNonce {
         out
     }
 }
-
-impl core::fmt::Debug for SecNonce {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("SecNonce(..)")
-    }
-}
-
-impl faraday_crypto::Zeroize for SecNonce {
-    fn zeroize(&mut self) {
-        self.k1.zeroize();
-        self.k2.zeroize();
-        self.pk.zeroize();
-    }
-}
-
-impl Drop for SecNonce {
-    fn drop(&mut self) {
-        use faraday_crypto::Zeroize;
-        self.zeroize();
-    }
-}
-
-impl faraday_crypto::ZeroizeOnDrop for SecNonce {}
 
 /// BIP-327's `NonceAgg`.
 pub fn nonce_agg(pubnonces: &[PubNonce]) -> Result<AggNonce, Error> {
