@@ -340,9 +340,18 @@ internal error rather than carrying on.
   power-off. Devices held back as new are asked about again.
 
   Seed-word files and other secret files copied in from a stick are
-  removed from RAM at the same time. Files, From the stick and For the
-  stick, which hold only public or encrypted files, are kept for the
-  fresh process, with the receipt of the last stick visit's write.
+  removed from RAM at the same time. Files and From the stick, which
+  hold only public or encrypted files, are kept for the fresh process,
+  with the receipt of the last stick visit's write, and so is For the
+  stick: every file there came in as what its put said, a public file
+  of a named kind that a parse of the whole file reads as that kind
+  (never a header alone: a picture's codes are decoded, an EFI image's
+  signature checked over all its bytes, Secure Boot's lists and
+  certificates read whole, and a wallet's sheet made into its PDF by
+  the session from text it found clean), or a plain secret the person
+  held the button to save (F129). A file Faraday cannot tell is
+  refused there without the hold, and only the session is handed the
+  files a lock carries.
   Nothing can be paged out first: there is no swap, no hibernation and
   no core dumps. How a copy that step 1 leaves behind is found by test
   is `docs/SECRET-LEAKS.md`.

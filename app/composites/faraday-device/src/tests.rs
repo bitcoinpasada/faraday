@@ -226,7 +226,8 @@ fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
             )],
         },
         false,
-    );
+    )
+    .0;
     let (_, fx) = Device::start(&mut bad, &cx);
     assert_eq!(seen(fx).notes.len(), 1);
     let (_, fx) = Device::start(&mut Carried::empty(), &cx);
@@ -942,10 +943,19 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         secret_presses(&state, &cx).contains(&crate::Press::Secrets(faraday_secrets::Press::Hold))
     );
 
-    let mut fx = seen(Device::update(
+    // The hold's press with no hold held to its end (a press sent by anything but the hold) puts
+    // nothing.
+    let fx = seen(Device::update(
         &mut state,
         secrets_press(faraday_secrets::Press::Hold),
         &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    let hold = faraday_app_test::hold_done();
+    let mut fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Hold),
+        &view.ctx_holding(&hold),
     ));
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
@@ -953,7 +963,7 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         panic!("a write to the Outbox");
     };
     assert_eq!(&*put.name, "seed.txt");
-    assert!(!put.secret.is_none());
+    assert!(matches!(put.admit, faraday_kernel::session::Admit::Held(_)));
     // Until the Outbox answers, the secret stays on the sheet.
     assert!(state.secrets().out().is_some());
     let (msg, _) = reply(faraday_kernel::Done::Session(
@@ -1135,7 +1145,7 @@ fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
     let mut fx = seen(Device::update(
         &mut state,
         secrets_press(faraday_secrets::Press::Hold),
-        &cx,
+        &view.ctx_holding(&faraday_app_test::hold_done()),
     ));
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let (msg, _) = reply(faraday_kernel::Done::Session(
@@ -1464,7 +1474,8 @@ fn a_backup_under_way_is_what_the_device_would_lose_by_a_move() {
             )],
         },
         false,
-    );
+    )
+    .0;
     let named = |state: &State| {
         AtLock::lost_by_move(state)
             .iter()

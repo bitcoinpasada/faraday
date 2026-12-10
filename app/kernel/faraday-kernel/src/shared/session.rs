@@ -13,7 +13,7 @@ use faraday_strings::Strings;
 use faraday_text::{Text, secret::SecretText};
 
 use super::change;
-use crate::cx::Edits;
+use crate::cx::{Edits, HoldDone};
 use crate::handle::{FileId, KeyId, WalletId};
 use crate::message::Public;
 
@@ -1328,26 +1328,24 @@ pub struct AddOwn {
     pub commitment: EntropyBytes,
 }
 
-/// What a completed hold consents to: the SHA-256 of each file the person held to save as it is
-/// (F129, "Hold to save without encryption"). Only a hold's press makes one (`Consent::held`); a
-/// file that reads as a secret is put in the Outbox only when a consent holds its digest, and the
-/// mark that keeps it across a lock follows the digest, never the name. Holds only digests.
-#[derive(Public, Default, PartialEq, Eq)]
+/// What a completed hold consents to: the SHA-256 of a file the person held to save as it is
+/// (F129, "Hold to save without encryption"). Made only from a [`HoldDone`], which the runtime gives
+/// a feature only while it handles the press of a hold held to its end (`Ctx::hold`): no code path
+/// has one without that press. A file that is not a public file ([`PublicFile`]) enters the
+/// Outbox only with a consent that holds its digest, and the mark that keeps it across a lock
+/// follows the digest, never the name. Holds only digests; neither cloned nor kept in a reply.
+#[derive(Debug, PartialEq, Eq)]
 pub struct Consent {
     digests: Vec<[u8; 32]>,
 }
 
 impl Consent {
-    /// No hold: a public file's.
-    #[must_use]
-    pub fn none() -> Consent {
-        Consent::default()
-    }
-
-    /// Costs a SHA-256 of each file. The person completed the hold for exactly these files.
-    pub fn held(c: &Compute, files: &[&[u8]]) -> Consent {
+    /// Costs a SHA-256 of the file. The person completed `hold` for these very bytes: one hold
+    /// consents to each file of the act it completes, one consent a file.
+    pub fn held(c: &Compute, hold: &HoldDone, file: &[u8]) -> Consent {
+        let _ = hold;
         Consent {
-            digests: files.iter().map(|b| sha256_whole(c, b)).collect(),
+            digests: vec![sha256_whole(c, file)],
         }
     }
 
@@ -1356,52 +1354,116 @@ impl Consent {
     pub fn covers(&self, digest: &[u8; 32]) -> bool {
         self.digests.contains(digest)
     }
+}
 
-    /// Whether no hold was completed.
-    #[must_use]
-    pub fn is_none(&self) -> bool {
-        self.digests.is_empty()
+/// A public file put in the Outbox, said by what it is (05 R21a): it crosses a lock with no hold.
+/// The session admits it only when its bytes are what it says (a PSBT reads as a PSBT, a sealed
+/// file as a sealed one) and never read as a secret; text or a file Faraday does not read is no
+/// public file, so a file of a format the session cannot tell is refused without a hold.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum PublicFile {
+    /// A PSBT, signed or not.
+    Psbt,
+    /// A finished transaction, as hex.
+    Transaction,
+    /// A signed message: the message, its address and its signature.
+    SignedMessage,
+    /// A wallet's public files: its descriptor, its record, its wallet file for another app, its
+    /// share: a file the reader reads as a wallet or a share and nothing else.
+    Wallet,
+    /// The text of a wallet's printed sheet (`faraday-sheet 1`: its backup sheet or a share's);
+    /// the session checks the text for a secret and puts the sheet's PDF it makes from it, so a
+    /// PDF goes out only as one made from text found clean.
+    Sheet,
+    /// A PGP public key or a detached signature, armored.
+    Gpg,
+    /// Secure Boot's enrolment files: a certificate, signature lists of certificates, or a
+    /// signed update of them, each read whole.
+    Enrolment,
+    /// An EFI image, signed over all its bytes by a certificate it carries.
+    EfiImage,
+    /// A file sealed by a passphrase: a vault, a KeePass database, a Krux code's `.kef` file.
+    Sealed,
+    /// The picture of a public code (a descriptor's, a node id's, a silent payments address's or
+    /// an encrypted code's), as PNG: every code read from it is a public one.
+    Picture,
+}
+
+/// What lets a file into the Outbox (05 R21a): the person's hold for these very bytes, or what
+/// the file is when it is public. There is no third way: a put says one or is not made.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Admit {
+    /// The person held the button for this file (F129); it is kept marked as a secret and crosses
+    /// every lock until it is written.
+    Held(Consent),
+    /// A public file of this kind.
+    Public(PublicFile),
+}
+
+/// The session owner's hold on the files a lock carries (05 §7.3, R21). The runtime calls these on
+/// the root's session owner alone, in place of `Feature::start` and `Feature::carry`; no other
+/// part is ever given the [`CarriedFiles`]. The defaults carry no file.
+pub trait FilesOwner: crate::feature::Feature {
+    /// `start`, with the files the last build carried.
+    fn start_with_files(
+        carried: &mut crate::lock::Carried,
+        files: crate::lock::CarriedFiles,
+        cx: &crate::cx::Ctx<'_>,
+    ) -> (Self::State, crate::effects::Effects<Self::Msg, Self::Out>) {
+        drop(files);
+        Self::start(carried, cx)
+    }
+
+    /// `carry`, with the files this build leaves the next.
+    fn carry_with_files(
+        state: &mut Self::State,
+        into: &mut crate::lock::Carried,
+        files: &mut crate::lock::CarriedFiles,
+    ) {
+        let _ = files;
+        Self::carry(state, into);
     }
 }
 
-/// A file put in the Outbox. `secret` is the person's hold ([`Consent`]): only a file whose digest
-/// it holds may read as a secret, and it is kept in `FileView::secret`. A file that reads as a
-/// secret without it is refused.
+/// A file put in the Outbox. `admit` is the person's hold ([`Consent`]) or what the public file is
+/// ([`PublicFile`]); a put whose bytes are neither is refused (`Refusal::SecretNotHeld`). A held
+/// one is kept in `FileView::secret`.
 pub struct PutOutbox {
     /// The name of the file.
     pub name: Text,
     /// The bytes of the file.
     pub bytes: Bytes,
-    /// Whether the file may hold a secret.
-    pub secret: Consent,
+    /// What lets it in.
+    pub admit: Admit,
 }
 
 /// A file put in the Outbox beside one of its name and never over it: the owner picks the first
 /// free name (`name`, `stem-2.ext`, `stem-3.ext`, letters of either case alike) in the same
 /// change that puts the file. The same file already waiting under `name` is left as it is. For
-/// the file's own earlier pass, which should be replaced, `PutOutbox` is the call. `secret` is
+/// the file's own earlier pass, which should be replaced, `PutOutbox` is the call. `admit` is
 /// as in [`PutOutbox`].
 pub struct PutOutboxBeside {
     /// The name of the file.
     pub name: Text,
     /// The bytes of the file.
     pub bytes: Bytes,
-    /// Whether the file may hold a secret.
-    pub secret: Consent,
+    /// What lets it in.
+    pub admit: Admit,
 }
 
 /// A pair of files that share a stem (a code's picture and its `.kef` file, a PSBT and its signed
 /// copy) put in the Outbox beside any other and never over it, under one suffix: the first of
 /// none, `-2`, `-3`, ... at which each name is free in the Outbox and in Files, or held by a file of
 /// the same bytes (`main`'s `put_outbox_pair_beside_files`). Both files are put or neither is.
-/// `secret` is as in [`PutOutbox`], for both.
+/// The picture is a public code's ([`PublicFile::Picture`]); `admit` is the file's, as in
+/// [`PutOutbox`].
 pub struct PutOutboxPairBeside {
     /// The picture file, if one is placed.
     pub png: Option<(Text, Bytes)>,
     /// The file and its name.
     pub file: (Text, Bytes),
-    /// Whether the files may hold a secret.
-    pub secret: Consent,
+    /// What lets the file in.
+    pub admit: Admit,
 }
 
 /// Where a pair put beside placed its files.

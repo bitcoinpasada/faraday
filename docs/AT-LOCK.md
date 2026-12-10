@@ -111,7 +111,9 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
    asked for stops the lock where it stands: nothing is carried, wiped or kept.
 4. **Wait** for the seals and every job of the scope to return.
 5. **Carry.** `Feature::carry` puts what the next scope needs into `Carried`, by name (05 §7.3,
-   §7.4).
+   §7.4): `Public` entries only. The Inbox's and Outbox's files are `CarriedFiles`, which the
+   runtime hands to the session owner alone (`FilesOwner`, R21); the Outbox holds only files let
+   in held or as a public file of a named kind (R21a).
 6. **Wipe.** `AtLock::at_lock` on every top state; in a debug build the runtime asserts every
    `holds()` is now all false (rule A12, `runtime/faraday-runtime/src/lock.rs`).
 7. **Drop.** The replies waiting, the memo, the log, the frame's output and the scope's states are

@@ -155,7 +155,7 @@ fn load_the_wallet_of_another_network_moves_and_reopens_restore() {
     let kept = again(run.fixtures.kept().expect("the lock kept the carry"));
     let view = faraday_app_test::TestView::device();
     let mode = Device.mode(
-        &mut Carried::from_carry(again(&kept), false),
+        &mut Carried::from_carry(again(&kept), false).0,
         view.ctx().view.facts,
     );
     assert_eq!(mode.network, Network::Testnet, "the move kept Testnet");

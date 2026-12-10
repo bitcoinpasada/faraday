@@ -17,8 +17,8 @@ use crate::runtime::Built;
 pub trait Root: Sized + 'static {
     /// The settings owner.
     type Settings: shared::Owner<Out = Top, State: Borrow<faraday_kernel::shared::Settings>>;
-    /// The session owner.
-    type Session: shared::Owner<Out = Top, State: session::Read>;
+    /// The session owner: the one part handed the files a lock carries (05 R21).
+    type Session: shared::Owner<Out = Top, State: session::Read> + session::FilesOwner;
     /// The vault owner.
     type Vaults: shared::Owner<Out = Top, State: vaults::Read>;
     /// The frame and the product's composite (06 §4).
