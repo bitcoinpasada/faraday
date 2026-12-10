@@ -68,6 +68,7 @@ mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
 mod held;
+mod home_actions;
 mod home_scan;
 mod idle_warning;
 mod inbox_loader;
@@ -4869,11 +4870,11 @@ fn home_press(press: faraday_home::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Home(press)))
 }
 
-/// Invariant: On the wide Home the page pane holds no control of its own: every press Home draws, its first actions that are wired, stands in the top bar, and nothing else of Home (no lead, wallet card or first-run tile) is drawn below it.
-/// Regression: The wide Home's page pane goes on drawing the lead, the wallet cards or the three first actions the bar already carries.
+/// Invariant: On the wide Home every control of Home's own stands in the menu pane, below the top bar, which holds the search alone; nothing else of Home (no lead, wallet card or first-run tile) is drawn there.
+/// Regression: The wide Home's first actions stay in the top bar beside the search, or its menu pane goes on drawing the lead, the wallet cards or the first-run tiles the session pane already lists.
 /// Owner: app
 #[test]
-fn the_wide_home_page_pane_holds_no_control() {
+fn the_wide_homes_menu_pane_holds_the_first_actions_and_the_bar_none() {
     let run = Run::start_at(1280, 800, 96);
     assert_eq!(run.page().0, "home.Home");
     let home: Vec<_> = run
@@ -4888,18 +4889,35 @@ fn the_wide_home_page_pane_holds_no_control() {
             )
         })
         .collect();
-    // The pills are drawn (Make a new wallet and Restore are wired) ...
-    for press in [faraday_home::Press::Make, faraday_home::Press::Restore] {
+    // The pills are drawn (Make a new wallet, Restore and Tips are wired) ...
+    for press in [
+        faraday_home::Press::Make,
+        faraday_home::Press::Restore,
+        faraday_home::Press::Tips,
+    ] {
         assert!(home.iter().any(|h| h.press == home_press(press.clone())));
     }
-    // ... and every Home control stands in the bar.
+    // ... and only they, below the bar the search stands in.
+    let bar = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| {
+            h.press
+                == Press::App(AppPress::Device(faraday_device::Press::Find(
+                    faraday_present::SearchPress::Focus,
+                )))
+        })
+        .map(|h| h.rect.y + h.rect.h)
+        .expect("the search is drawn in the bar");
     assert!(
-        home.iter().all(|h| h.rect.y < 100),
-        "a Home control below the bar"
+        home.iter().all(|h| h.rect.y >= bar),
+        "a Home control in the top bar"
     );
+    assert!(home.len() <= 4, "more than the four first actions");
 }
 
-/// Invariant: Home's first-action pills in the bar draw their words only: no icon glyph is drawn inside any of them.
+/// Invariant: Home's first-action pills draw their words only: no icon glyph is drawn inside any of them.
 /// Regression: A first action drew a leading icon, so the three pills read as buttons of another family than the bar's own words.
 /// Owner: app
 #[test]

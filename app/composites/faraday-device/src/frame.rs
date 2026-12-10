@@ -156,6 +156,10 @@ pub fn nothing_loaded(view: &View<'_>) -> bool {
         && view.vaults.current().is_none()
 }
 
+/// The guide key of the Tips page, which Home's fourth first action opens (`docs/guide/tips.md`).
+/// It is no page's place: a press names it.
+pub const TIPS_KEY: &str = "tips";
+
 /// The guide key of Home: First start while nothing is loaded and no flow is under way, else
 /// Home's own page. The one place both Home's own Guide row and the products' key functions read.
 #[must_use]

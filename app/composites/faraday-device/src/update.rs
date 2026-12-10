@@ -82,7 +82,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
-            Msg::GuideHome | Msg::GuideAt(_) => None,
+            Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideTips => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -135,6 +135,14 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let place = home_place(&cx.view);
             route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
                 .lift(Msg::Guide, guide_out)
+        }
+        // Tips stands on Home: the guide follows Home's page from there, Tips shown as a page of
+        // the guide that Back leaves for the page it was pressed on.
+        Msg::GuideTips => {
+            let home = crate::frame::guide_resolve(crate::frame::home_key(&cx.view));
+            let place = crate::frame::guide_place(&cx.view, home, true);
+            let open = faraday_guide_sheet::Msg::OpenAt(place, crate::frame::TIPS_KEY);
+            route::<GuideSheet>(&mut state.guide, open, cx).lift(Msg::Guide, guide_out)
         }
         Msg::GuideAt(key) => {
             let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
@@ -619,6 +627,8 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
         H::SpendBackup => Route::Drop,
         H::Guide => Route::To(Msg::GuideHome),
+        // Tips: the guide at its Tips page, where the guide opens for any place.
+        H::Tips => Route::To(Msg::GuideTips),
         // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
         // opened by the Back up flow, which is not built here.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),

@@ -108,6 +108,16 @@ fn close(state: &mut State) -> Fx {
     }
 }
 
+fn at(state: &mut State, place: &Place, key: &'static str) -> Fx {
+    if state.open() {
+        state.place(place);
+        state.show_word(key);
+        goto(state)
+    } else {
+        open(state, place, Some(key))
+    }
+}
+
 fn word(state: &mut State, place: &Place, i: u32) -> Fx {
     let Some(w) = glossary().get(i as usize) else {
         return Effects::none();
@@ -135,6 +145,7 @@ impl Feature for GuideSheet {
         match msg {
             Msg::Open(place) => open(state, &place, None),
             Msg::OpenWord(place, i) => word(state, &place, i),
+            Msg::OpenAt(place, key) => at(state, &place, key),
             Msg::Follow(place) if state.open() => placed(state, &place),
             Msg::Follow(_) => Effects::none(),
             Msg::Press(Press::TabGuide) => {

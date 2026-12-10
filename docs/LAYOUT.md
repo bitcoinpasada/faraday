@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), the guide's Tips page (`docs/guide/tips.md`), and on the Pi panel Home's menu as one column of rows, its floating Scan and its text at the type scale's own sizes (§4, §1; next draws a grid of small tiles, labels broken inside words, and no Scan). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), and on the Pi panel Home's menu as one column of rows, its floating Scan and its text at the type scale's own sizes (§4, §1; next draws a grid of small tiles, labels broken inside words, and no Scan). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.

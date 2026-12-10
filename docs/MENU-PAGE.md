@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, Home's menu pane holding the first actions (F350 point 10) and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -90,6 +90,12 @@ counts.
   04 §8.1). The session pane's glide is the pane container's, not the page's.
   The model's fields are private: a page is built by `MenuPageModel::new`, which takes its `Panes` (a page without them does not compile: a `compile_fail`
   doctest), and its `with_*` calls.
+- **Its first actions** (`with_first_actions`, a `nav::FirstActionsModel`: Home's New wallet, Restore, Spend
+  and Tips, F350 point 10): the template stands them as a row of text pills at the top of the menu pane's
+  content, wrapping to another row where the column is narrow, only where the pair stands and while no
+  search's results or open row's details hold the pane; where it does not, the page's search carries the
+  three (the bar's, or the page's row on a compact window). The page declares the pills; no page draws or
+  places a row of its own.
 - **A line** (`with_line`: the page declares the words, none or
   one): the template stands it, a caution in the warning tone, at the top of the menu
   pane where the pair stands (the content it is about), the session pane keeping its

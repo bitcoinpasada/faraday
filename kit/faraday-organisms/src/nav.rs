@@ -1031,6 +1031,74 @@ pub fn draw_group<A: Pressed>(
     x
 }
 
+/// Home's first actions as the menu pane's own row of text pills (F350 point 10): New wallet,
+/// Restore, Spend and Tips, tonal and text only, as the bar's were, wrapping to another row where
+/// the column is too narrow for them. The menu page template places the row; a page declares the
+/// pills.
+pub struct FirstActionsModel<'s, A> {
+    /// The pills, in order.
+    pub pills: Vec<ButtonModel<'s, A>>,
+    /// Whether they are raised.
+    pub raise: Option<Raise>,
+}
+
+/// The pills of `m` on rows in a column `w` wide: each row's pills by index.
+fn first_rows<A: Pressed>(
+    m: &FirstActionsModel<'_, A>,
+    ui: &Ui<'_, A>,
+    w: f32,
+) -> Vec<Vec<(usize, f32)>> {
+    let mut rows: Vec<Vec<(usize, f32)>> = Vec::new();
+    let mut used = 0.0;
+    for (k, pill) in m.pills.iter().enumerate() {
+        let pw = ui.button_width(pill.label.as_str(), Look::Tonal);
+        match rows.last_mut() {
+            Some(row) if used + MENU_GAP + pw <= w => {
+                used += MENU_GAP + pw;
+                row.push((k, pw));
+            }
+            _ => {
+                used = pw;
+                rows.push(vec![(k, pw)]);
+            }
+        }
+    }
+    rows
+}
+
+/// How tall the row of first actions is in a column `w` wide, the gap under it counted; none
+/// where there are no pills.
+pub fn first_actions_height<A: Pressed>(
+    m: &FirstActionsModel<'_, A>,
+    ui: &Ui<'_, A>,
+    w: f32,
+) -> f32 {
+    let rows = first_rows(m, ui, w).len();
+    if rows == 0 {
+        return 0.0;
+    }
+    rows as f32 * SEARCH_BAR_H + (rows - 1) as f32 * MENU_GAP + MENU_GAP
+}
+
+/// Draws the first actions from (x, y) in a column `w` wide, left to right and wrapping. Returns
+/// the height they take, the gap under them counted.
+pub fn draw_first_actions<A: Pressed>(
+    m: &FirstActionsModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    for (r, row) in first_rows(m, ui, w).into_iter().enumerate() {
+        let ry = y + r as f32 * (SEARCH_BAR_H + MENU_GAP);
+        let mut rx = x;
+        for (k, pw) in row {
+            raise(m.raise, ui, (rx, ry, pw, SEARCH_BAR_H));
+            button::draw(&m.pills[k], ui, (rx, ry, Some(pw), SEARCH_BAR_H));
+            rx += pw + MENU_GAP;
+        }
+    }
+    first_actions_height(m, ui, w)
+}
+
 /// A close button in a `TOUCH` square at (x, y): Material's standard icon button, `ICON_BUTTON`
 /// across in the middle of its target, its state layer on hover and press, the mark at
 /// `ICON_GLYPH` in on-surface-variant, and `tip` its plain tooltip. The mark is the

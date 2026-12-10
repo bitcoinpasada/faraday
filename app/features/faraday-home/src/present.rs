@@ -2,7 +2,7 @@ use faraday_kernel::session::{FileKind, WaitingItem};
 use faraday_kernel::{Show, View, wired};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::lead::LeadModel;
-use faraday_organisms::nav::{Raise, WaysModel};
+use faraday_organisms::nav::{FirstActionsModel, Raise, WaysModel};
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
@@ -46,8 +46,8 @@ impl Present for Home {
             sections.push(places(state, view, show, true));
             (lead_model(state, view, jobs(view, s)), sections)
         } else {
-            // The wide Home's page pane is blank: its first actions are the bar's and its jobs
-            // and wallets are the session pane's.
+            // The wide Home's menu pane holds the first actions alone, which the template stands
+            // there: its jobs and wallets are the session pane's.
             (None, Vec::new())
         };
         let page = MenuPageModel::new(
@@ -64,13 +64,15 @@ impl Present for Home {
         .with_lead(lead);
         // The Pi's Home draws no search row (`docs/HOME.md` §1): its head, the box, the lead, the
         // places and the foot. The phone's row has its first actions under it; the others'
-        // search is in the bar, with the three first actions beside it.
+        // search is in the bar, with the three first actions beside it where one column holds
+        // them, and the four are the menu pane's where the pair stands.
         let page = if small {
             page.with_fixed_columns(2)
         } else if phone {
             page.with_search(None)
         } else {
-            page.with_search(Some(ways(state, view, s)))
+            page.with_first_actions(first_row(state, view, s))
+                .with_search(Some(ways(state, view, s)))
         };
         Model { page }
     }
@@ -113,6 +115,31 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
             icon: None,
         },
         pills_ok: true,
+        raise: Some(Raise::Level),
+    }
+}
+
+/// Home's four first actions, which the menu page template stands as a row of pills at the top of
+/// the menu pane where the pair stands (F350 point 10): New wallet, Restore, Spend from a backup
+/// and Tips, tonal and text only. A way whose page is not wired is not drawn.
+fn first_row<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FirstActionsModel<'s, Press> {
+    let button = |label: &'static str, press: Press| ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Tonal,
+        offered: gate(state, view, press),
+        chosen: false,
+        icon: None,
+    };
+    FirstActionsModel {
+        pills: [
+            Some(button(s.home_ways_new_short, Press::Make)),
+            Some(button(s.home_ways_restore_short, Press::Restore)),
+            wired::SPEND_BACKUP.then(|| button(s.home_ways_spend_short, Press::SpendBackup)),
+            Some(button(s.home_ways_tips, Press::Tips)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         raise: Some(Raise::Level),
     }
 }

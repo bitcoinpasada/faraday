@@ -24,6 +24,8 @@ pub enum Msg {
     /// A page's own Guide button (New key's strip's info button): opens the guide at this
     /// section key in the window as it stands, or puts it away where it stands beside the page.
     GuideAt(&'static str),
+    /// Home's Tips: opens the guide at its Tips page, the page on show staying Home's.
+    GuideTips,
     /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
     /// A message for the wallets area.

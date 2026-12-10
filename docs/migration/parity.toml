@@ -237,3 +237,13 @@ held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapte
 [[fix]]
 commit = "f211af7f6"
 held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's cbor.rs (a map whose key comes twice, in any form, is Malformed) and faraday-qr's registry (an hdkey so made is refused as not in its shape), both crates the stamp covers, and no release passes with that code changed since its last cross-check; core/faraday-qr/tests/formats.rs refuses an hdkey that gives its key twice"
+
+# The search and Home's pills moved when the guide opened.
+[[fix]]
+commit = "043eb09c0"
+held = "gone: on the wide layout the first actions are the menu pane's own pills, which the pane container places and moves with the pane's edge (F350 point 10), and the bar holds the search alone; nothing is placed from the bar's room"
+
+# On the narrow rail at 1024 wide the network pill's arrow pushed Home's three pills out of view.
+[[fix]]
+commit = "c3be7fa06"
+held = "gone: the pair's windows draw no pills in the bar (the first actions are the menu pane's, F350 point 10), and the one-column rail windows keep the Start button, whose bar room the mode pill's arrow (the sidebar's only) does not reach"
