@@ -591,12 +591,20 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     // The plain press asks nothing and starts nothing.
     let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
-    // The hold starts the make.
+    // The hold's press sent by anything but a hold held to its end starts nothing.
     let fx = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
+    assert!(fx.asks.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // The hold held to its end starts the make.
+    let hold = faraday_app_test::hold_done();
+    let fx = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &view.ctx_holding(&hold),
+    ));
     assert_eq!(fx.asks.len(), 1);
     // Choosing another key afterwards gives the hold up: it is not carried to a later make.
     let _ = seen(up(&mut state, Msg::Press(Press::KeyNone), &cx));
-    assert!(!state.held_go);
+    assert!(state.held_go.is_none());
 
     // Enter on the last passphrase box is the container's Continue, so the same gate: no hold,
     // no draw, no stretch, no ask.
@@ -611,10 +619,14 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
     // A refused hold (no key file drawn) leaves no hold behind.
-    state.held_go = true;
+    let hold = faraday_app_test::hold_done();
     state.create.form.as_mut().unwrap().key = crate::form::KeyChoice::None;
-    let _ = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
-    assert!(!state.held_go);
+    let _ = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &view.ctx_holding(&hold),
+    ));
+    assert!(state.held_go.is_none());
 
     // A make with a drawn key file that began with no hold (an old state): no vault, no key file put.
     let mut state = making_abc(&view);
@@ -664,6 +676,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let mut making = state.making.clone().unwrap();
     making.key = true;
     making.held = true;
+    state.held_make = faraday_app_test::hold_done().take();
     making.id = [3; 16];
     making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
     making.cost.passes = 1;
@@ -687,9 +700,10 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
         panic!("the first change is not a put in the Outbox");
     };
     assert!(
-        put.secret
-            .covers(&faraday_crypto::sha256(put.bytes.expose()))
-            && put.name.as_str().ends_with(".keyx")
+        matches!(
+            &put.admit,
+            session::Admit::Held(c) if c.covers(&faraday_crypto::sha256(put.bytes.expose()))
+        ) && put.name.as_str().ends_with(".keyx")
     );
     // The vault waits: nothing but the key file went.
     assert!(state.waiting.file.is_some());
@@ -706,7 +720,11 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the second change is not a put in the Outbox");
     };
-    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed)
+            && put.name.as_str().ends_with(".kdbx")
+    );
 
     // The vault is kept: it is made.
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
@@ -997,7 +1015,11 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the change is not a put in the Outbox");
     };
-    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed)
+            && put.name.as_str().ends_with(".kdbx")
+    );
     // The vault is written under the key: its passphrase alone is refused, with the key it opens.
     let file = put.bytes.expose().to_vec();
     let open = |key: Option<&[u8]>| {

@@ -93,6 +93,7 @@ mod new_vault;
 mod no_randomness;
 mod nonce_page;
 mod one_text;
+mod outbox_crossing;
 mod plain_fields;
 mod public_codes;
 mod public_files;
@@ -697,7 +698,7 @@ fn a_mode_change_lock_starts_the_next_process_in_that_mode() {
     };
     let view = faraday_app_test::TestView::device();
     let facts = &view.ctx().view.facts;
-    let mode = Device.mode(&mut Carried::from_carry(carry, false), facts);
+    let mode = Device.mode(&mut Carried::from_carry(carry, false).0, facts);
     assert_eq!(mode.network, faraday_bip::keys::Network::Testnet);
     assert!(Device.mode(&mut Carried::empty(), facts) == MODES[0]);
 }

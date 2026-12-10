@@ -1,6 +1,6 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::Never;
-use faraday_kernel::session::{Consent, PutOutbox};
+use faraday_kernel::session::{Admit, PublicFile as OutboxFile, PutOutbox};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, JobKind, Notice, View, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -72,7 +72,7 @@ impl Feature for PublicFiles {
                         PutOutbox {
                             name: name.clone(),
                             bytes: Bytes::new(bytes),
-                            secret: Consent::none(),
+                            admit: Admit::Public(OutboxFile::Wallet),
                         },
                         name,
                         |name, done| Msg::Put(name, done.is_ok()),

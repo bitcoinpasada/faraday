@@ -7909,7 +7909,8 @@ functions = [
   "app/owners/faraday-session/src/files.rs::Files::carried",
   "app/owners/faraday-session/src/files.rs::Files::carry",
   "app/owners/faraday-session/src/files.rs::Files::mark_written",
-  "app/owners/faraday-session/src/files.rs::judged",
+  "app/owners/faraday-session/src/files.rs::admitted",
+  "app/owners/faraday-session/src/files.rs::as_said",
 ]
 code = ["app/owners/faraday-vault-contents/src/stick.rs::write", "app/parts/faraday-secrets/src/update.rs::unprotected_now"]
 [action.on_main]

@@ -3,7 +3,9 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Consent, Draw, FileKind, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::session::{
+    Admit, Consent, Draw, FileKind, PublicFile, PutOutbox, RemoveFile, TakeFile,
+};
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, FlowFx, FlowMsg, Job, Notice, Public, Route, View,
     route,
@@ -137,7 +139,7 @@ pub(crate) fn notice(state: &mut NewVault, notice: &Notice<'_>) {
         // (A13); the key file's read asked for is let go, so Create is pressed again.
         Notice::Left => {
             state.reading = None;
-            state.held_go = false;
+            state.held_go = None;
         }
         Notice::Hide | Notice::Shared(_) | Notice::Facts(_) => {}
     }
@@ -147,7 +149,8 @@ pub(crate) fn notice(state: &mut NewVault, notice: &Notice<'_>) {
 /// the make then finds no form and is dropped.
 pub(crate) fn discard(state: &mut NewVault) {
     state.reading = None;
-    state.held_go = false;
+    state.held_go = None;
+    state.held_make = None;
     state.then = None;
     state.create.drop_form();
     state.pending.clear();
@@ -260,17 +263,18 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 .as_ref()
                 .is_some_and(|f| matches!(f.key, KeyChoice::Make))
             {
-                state.held_go = true;
+                // Only the press of a hold held to its end lends one.
+                state.held_go = cx.hold();
                 return go(state);
             }
-            state.held_go = false;
+            state.held_go = None;
         }
     }
     Effects::none()
 }
 
 fn set_key(state: &mut NewVault, key: KeyChoice) {
-    state.held_go = false;
+    state.held_go = None;
     if let Some(form) = state.create.form.as_mut() {
         form.key = key;
         form.error = None;
@@ -412,7 +416,7 @@ pub(crate) fn go(state: &mut NewVault) -> FlowFx<NewVault> {
     };
     // One gate for the press, the hold and Enter on the last box: a drawn key file is made only
     // after its completed hold.
-    if state.busy() || (matches!(form.key, KeyChoice::Make) && !state.held_go) {
+    if state.busy() || (matches!(form.key, KeyChoice::Make) && state.held_go.is_none()) {
         return Effects::none();
     }
     Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Checked(free)))
@@ -520,7 +524,9 @@ pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) 
         return None;
     };
     let key = matches!(form.key, KeyChoice::Make);
-    let held = key && core::mem::take(&mut state.held_go);
+    state.held_make = if key { state.held_go.take() } else { None };
+    state.held_go = None;
+    let held = state.held_make.is_some();
     let file = match &form.key {
         KeyChoice::File(file, _) => Some(*file),
         KeyChoice::None | KeyChoice::Make => None,
@@ -649,6 +655,8 @@ fn made(
     let Some(making) = state.making.take() else {
         return Effects::none();
     };
+    // The hold the make took, for the key file drawn for it (F129).
+    let hold = state.held_make.take();
     let Some(form) = state.create.form.as_mut() else {
         return Effects::none();
     };
@@ -659,7 +667,7 @@ fn made(
     }
     // A key file Create made is kept with the vault or not at all: its KeePass document must
     // reach the Outbox, else no vault is kept.
-    let document = if making.key && !making.held {
+    let document = if making.key && (!making.held || hold.is_none()) {
         // No completed hold: no key file leaves and no vault is kept.
         form.error = Some(Problem::KeyNotKept);
         return Effects::none();
@@ -715,13 +723,17 @@ fn made(
                             .chain(cx.view.session.inbox())
                             .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
                     });
-                    // A key file is a secret let out, held for first (F129): `making.held`.
-                    let secret = Consent::held(cx.compute, &[doc.expose().as_slice()]);
+                    // A key file is a secret let out, held for first (F129): the make's hold.
+                    // Checked above: a key file drawn for the vault came with the make's hold.
+                    let Some(held) = hold else {
+                        return Effects::none();
+                    };
+                    let consent = Consent::held(cx.compute, &held, doc.expose().as_slice());
                     Effects::none().change(
                         PutOutbox {
                             name: keyx,
                             bytes: doc,
-                            secret,
+                            admit: Admit::Held(consent),
                         },
                         Stage::KeyFile,
                         put_answer,
@@ -741,7 +753,7 @@ fn put_vault(state: &mut NewVault) -> FlowFx<NewVault> {
         PutOutbox {
             name,
             bytes: file,
-            secret: Consent::none(),
+            admit: Admit::Public(PublicFile::Sealed),
         },
         Stage::Vault,
         put_answer,

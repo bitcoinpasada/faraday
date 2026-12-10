@@ -57,12 +57,76 @@ pub enum Started {
     Moved,
 }
 
-/// What `update` reads: the view, and the token for costly work.
+/// What `update` reads: the view, the token for costly work, and the person's hold where the
+/// message handled is the press of a hold held to its end.
 pub struct Ctx<'a> {
     /// What the screens read.
     pub view: View<'a>,
     /// `faraday-crypto`'s; minted by the runtime (R2).
     pub compute: &'a Compute,
+    /// The completed hold whose press is being handled, once (`Ctx::hold`); none for every other
+    /// message.
+    pub hold: HoldLent<'a>,
+}
+
+impl Ctx<'_> {
+    /// The hold held to its end whose press is being handled, once: the first ask takes it, and
+    /// any other message has none. What makes a [`session::Consent`].
+    #[must_use]
+    pub fn hold(&self) -> Option<HoldDone> {
+        self.hold.0.and_then(Cell::take)
+    }
+}
+
+/// A hold held to its end: the person's press (`Ctx::hold`). The runtime makes one for the
+/// dispatch of the press that a completed hold sends, and nothing else does: it is not `Clone`,
+/// `Public` or `Default`, and its maker is the runtime's alone (`clippy.toml`). It makes the
+/// [`session::Consent`] of each file of the act the hold completes, and goes when that act is
+/// done; a feature whose act waits on an answer keeps it in its state until then, and a lock
+/// drops it with the state.
+#[derive(Debug, PartialEq, Eq)]
+pub struct HoldDone(());
+
+impl HoldDone {
+    /// The runtime's: the press a hold held to its end sent is being handled.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn mint() -> HoldDone {
+        HoldDone(())
+    }
+}
+
+/// A hold kept for an act that waits on an answer holds nothing a lock loses; the lock drops it
+/// with the state that keeps it.
+impl crate::lock::AtLock for HoldDone {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {}
+}
+
+/// Where a dispatch lends its completed hold, if it has one (`Ctx::hold`).
+#[derive(Clone, Copy, Default)]
+pub struct HoldLent<'a>(Option<&'a Cell<Option<HoldDone>>>);
+
+impl<'a> HoldLent<'a> {
+    /// No hold: every message but a completed hold's press.
+    #[must_use]
+    pub fn none() -> Self {
+        HoldLent(None)
+    }
+
+    /// The hold in `cell`, taken at most once.
+    #[must_use]
+    pub fn lent(cell: &'a Cell<Option<HoldDone>>) -> Self {
+        HoldLent(Some(cell))
+    }
 }
 
 /// What the screens read of the machine and its adapters.

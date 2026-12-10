@@ -1589,7 +1589,7 @@ impl<R: Root> Runtime<R> {
             self.queue.push(Item::Msg(R::press(press)));
         }
         if let Some(press) = held {
-            self.pressed(press);
+            self.pressed_held(press);
         }
         let before = self.queue.dispatched;
         self.drain();
@@ -2111,13 +2111,24 @@ impl<R: Root> Runtime<R> {
     /// is recorded as `Mark::Hides` for the event (04 §11.1, 05 §9). A refusal kept from the press
     /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
-        if faraday_atoms::Pressed::hides(&press) {
+        self.note_press(&press);
+        self.queue.push(Item::Msg(R::press(press)));
+    }
+
+    /// The press of a hold held to its end, sent as any press is, and handled with the person's
+    /// completed hold lent (`Ctx::hold`, 05 R21a).
+    fn pressed_held(&mut self, press: R::Press) {
+        self.note_press(&press);
+        self.queue.push(Item::Held(R::press(press)));
+    }
+
+    fn note_press(&mut self, press: &R::Press) {
+        if faraday_atoms::Pressed::hides(press) {
             self.marks.push(Mark::Hides);
         }
         if self.notes.clear_refused() {
             self.frame.want();
         }
-        self.queue.push(Item::Msg(R::press(press)));
     }
 
     /// A touch: the press goes down on the hit under it, and is sent when the contact lifts on

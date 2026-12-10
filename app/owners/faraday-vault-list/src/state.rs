@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Flow, Holds, Public};
+use faraday_kernel::{AtLock, FileId, Flow, HoldDone, Holds, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -29,10 +29,14 @@ pub struct NewVault {
     /// The vault being made: its typed name, and whether a key file is drawn for it.
     #[lock(public)]
     pub(crate) making: Option<Making>,
-    /// The hold of Create with a drawn key file was completed and its make has not begun: the
-    /// make takes it, and nothing else does.
-    #[lock(public)]
-    pub(crate) held_go: bool,
+    /// The hold of Create with a drawn key file was completed (`Ctx::hold`) and its make has not
+    /// begun: the make takes it, and nothing else does.
+    #[lock(session)]
+    pub(crate) held_go: Option<HoldDone>,
+    /// The hold the make under way took: the key file's one Outbox put takes it. Gone at a
+    /// discard, at the put and with the state at a lock.
+    #[lock(session)]
+    pub(crate) held_make: Option<HoldDone>,
     /// The press of Create waits for the chosen key file's bytes: the ticket of its ask, so that
     /// an answer of an earlier press is dropped (A25).
     #[lock(public)]
@@ -57,7 +61,8 @@ impl NewVault {
             pending: Pending::default(),
             free_mib: None,
             making: None,
-            held_go: false,
+            held_go: None,
+            held_make: None,
             reading: None,
             ticket: 0,
             failed: None,

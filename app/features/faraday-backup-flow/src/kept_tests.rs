@@ -449,6 +449,7 @@ fn carry_of(body: &str) -> Carried {
         },
         false,
     )
+    .0
 }
 
 const KEPT_NAME: &str = "backup_flow.kept";
@@ -597,7 +598,8 @@ fn a_hold_line_that_is_not_text_costs_only_itself() {
             kept: vec![(t("backup_flow.holds"), Bytes::new(body))],
         },
         false,
-    );
+    )
+    .0;
     let holds: Holds = carried.take(HOLDS).expect("the entry reads");
     let ids: Vec<&str> = holds.0.iter().map(|h| h.id.as_str()).collect();
     assert!(ids.contains(&"aa") && ids.contains(&"cc"), "{ids:?}");
@@ -802,7 +804,8 @@ fn a_backup_under_way_is_what_a_move_would_lose() {
             )],
         },
         false,
-    );
+    )
+    .0;
     assert!(named(kept(made())));
     assert!(named(kept(beside)));
     assert!(named(hold_only));

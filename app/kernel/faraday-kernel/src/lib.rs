@@ -32,9 +32,9 @@ pub mod __private {
 }
 
 pub use cx::{
-    Clock, ClockLent, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode,
-    Modes, NoStick, NoteUp, PracticeSamples, Running, SAMPLE_AEZEED, SampleText, SelfTest, Show,
-    SignerSamples, Slot, Started, Sticks, SystemFacts, View,
+    Clock, ClockLent, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, HoldDone,
+    HoldLent, Memo, Mode, Modes, NoStick, NoteUp, PracticeSamples, Running, SAMPLE_AEZEED,
+    SampleText, SelfTest, Show, SignerSamples, Slot, Started, Sticks, SystemFacts, View,
 };
 pub use effects::{
     AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,
@@ -49,8 +49,8 @@ pub use handle::{
     CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
 };
 pub use lock::{
-    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,
-    Wiped,
+    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED,
+    Moved, Underway, Wiped,
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};

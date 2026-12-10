@@ -14,7 +14,7 @@ use faraday_bip::policy::{Template, Wrapper};
 use faraday_codec::{png, seedqr};
 use faraday_crypto::Zeroizing;
 use faraday_forms::{Form, Medium, Writing};
-use faraday_kernel::session::{Consent, PutOutbox};
+use faraday_kernel::session::{Admit, Consent, PublicFile, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::VaultId;
@@ -356,8 +356,19 @@ pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// The hold was held, or no secret is ticked: the ticked files go to the Outbox, a key's words and
-/// SeedQR picture made now from the record. The popup closes.
+/// SeedQR picture made now from the record. The popup closes. A secret goes only with the person's
+/// completed hold (`Ctx::hold`): a press that lends none writes nothing and leaves the popup asking.
 pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let held = cx.hold();
+    if held.is_none()
+        && state
+            .stick
+            .save
+            .as_ref()
+            .is_some_and(|s| s.lines.iter().any(|l| l.ticked && l.what.secret()))
+    {
+        return Effects::none();
+    }
     let Some(save) = state.stick.save.take() else {
         return Effects::none();
     };
@@ -394,22 +405,18 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 .collect(),
         };
         for (name, bytes) in files {
-            // The hold that was just completed, for these very bytes; a public file has none.
-            let secret = if line.what.secret() {
-                Consent::held(cx.compute, &[bytes.expose().as_slice()])
-            } else {
-                Consent::none()
+            // The hold that was just completed, for these very bytes; a public file (a wallet's
+            // descriptor or its file for another app) has none.
+            let admit = match &held {
+                Some(held) if line.what.secret() => {
+                    Admit::Held(Consent::held(cx.compute, held, bytes.expose().as_slice()))
+                }
+                _ => Admit::Public(PublicFile::Wallet),
             };
             names.push(name.clone());
-            fx = fx.change(
-                PutOutbox {
-                    name,
-                    bytes,
-                    secret,
-                },
-                false,
-                |_, done| Msg::StickPut(done),
-            );
+            fx = fx.change(PutOutbox { name, bytes, admit }, false, |_, done| {
+                Msg::StickPut(done)
+            });
         }
     }
     if stale {

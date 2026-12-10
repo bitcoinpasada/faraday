@@ -5,10 +5,12 @@
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    Arrival, Arrived, Consent, FileKind, FileView, Found, HeldDigest, HeldHash, VaultFiles,
-    WalletView,
+    Admit, Arrival, Arrived, FileKind, FileView, Found, HeldDigest, HeldHash, PublicFile,
+    VaultFiles, WalletView,
 };
-use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
+use faraday_kernel::{
+    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, FileId, Holds, Public,
+};
 use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
@@ -115,23 +117,55 @@ impl CarryValue for SecretOut {
     }
 }
 
-/// Costs a classification. Whether a file put in the Outbox is marked as a secret the person held
-/// for these very bytes (`consent` holds their digest), or `Err` when it reads as a secret and
-/// no hold covers it (`main`'s `put_item` dropped one).
-fn judged(
+/// PNG's signature: a code's picture.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Whether bytes are the public file they are said to be. A PSBT, a transaction, a signed message
+/// and a sealed file are read as what they are; an EFI image and a picture by their format. A
+/// wallet's files for other apps come in more formats than the reader names: one is any file
+/// the reader names (a wallet, a sheet, a share, a PDF), or a picture, never text it cannot tell.
+/// An armored PGP block is a public key the reader names or a signature by its armor; Secure
+/// Boot's certificates and lists are binary, never text.
+fn as_said(what: PublicFile, bytes: &[u8], kind: FileKind) -> bool {
+    match what {
+        PublicFile::Psbt => kind == FileKind::Psbt,
+        PublicFile::Transaction => kind == FileKind::Transaction,
+        PublicFile::SignedMessage => kind == FileKind::Message,
+        PublicFile::Sealed => exposure(kind) == Exposure::Sealed,
+        PublicFile::EfiImage => bytes.starts_with(b"MZ"),
+        PublicFile::Picture => bytes.starts_with(PNG),
+        PublicFile::Wallet => {
+            bytes.starts_with(PNG) || !matches!(kind, FileKind::Text | FileKind::Other)
+        }
+        PublicFile::Gpg => {
+            kind == FileKind::Gpg || bytes.starts_with(b"-----BEGIN PGP SIGNATURE-----")
+        }
+        PublicFile::Enrolment => kind == FileKind::Other,
+    }
+}
+
+/// Costs a classification. Whether a file put in the Outbox goes in, and whether marked as held
+/// (05 R21a): a held file only when the person's hold covers these very bytes, and it is marked; a
+/// public file only when its bytes are what it is said to be and do not read as a secret. There
+/// is no other way in: a file of a format the session cannot tell needs the hold
+/// (`Refusal::SecretNotHeld`).
+fn admitted(
     c: &Compute,
     name: &str,
     bytes: &Bytes,
     kind: FileKind,
-    consent: &Consent,
+    admit: &Admit,
 ) -> Result<bool, Refusal> {
-    if consent.covers(&sha256(bytes.expose())) {
-        return Ok(true);
+    match admit {
+        Admit::Held(consent) if consent.covers(&sha256(bytes.expose())) => Ok(true),
+        Admit::Public(what)
+            if as_said(*what, bytes.expose(), kind)
+                && !reads_as_secret(c, name, bytes.expose(), kind) =>
+        {
+            Ok(false)
+        }
+        Admit::Held(_) | Admit::Public(_) => Err(Refusal::SecretNotHeld),
     }
-    if reads_as_secret(c, name, bytes.expose(), kind) {
-        return Err(Refusal::SecretNotHeld);
-    }
-    Ok(false)
 }
 
 /// The files the session holds, and the count of handles it has minted.
@@ -258,10 +292,11 @@ impl Files {
     }
 
     /// Takes the files the last build carried, each read again once: the Inbox's only of kinds
-    /// that cannot hold a secret, every one of the Outbox.
-    pub(crate) fn carried(c: &Compute, from: &mut Carried) -> Files {
+    /// that cannot hold a secret, every one of the Outbox that was held or does not read as a
+    /// secret. The held marks are an entry of `from`.
+    pub(crate) fn carried(c: &Compute, from: &mut Carried, files_in: &mut CarriedFiles) -> Files {
         let mut files = Files::default();
-        for (name, bytes) in from.take_files(FileBox::Inbox) {
+        for (name, bytes) in files_in.take_files(FileBox::Inbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
@@ -275,7 +310,7 @@ impl Files {
         }
         files.read_together(c);
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
-        for (name, bytes) in from.take_files(FileBox::Outbox) {
+        for (name, bytes) in files_in.take_files(FileBox::Outbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
             // A file the person held for these bytes keeps its mark; one that reads as a secret
             // without a hold has no consent and is dropped here (`bytes` wipes as it drops).
@@ -357,17 +392,17 @@ impl Files {
 
     /// Costs a classification. A file waiting to go to a stick. One of the same name, in letters
     /// of either case, is replaced by it (`main`'s `put_item`); the same file again is not
-    /// listed twice. A file that reads as a secret and is not held by the person (`secret`,
-    /// F129) is refused, as `main`'s `put_item` dropped one. A held one is kept marked.
+    /// listed twice. A file goes in only as `admit` lets it ([`admitted`]): a held one is kept
+    /// marked, and anything else is refused.
     pub(crate) fn put_outbox(
         &mut self,
         c: &Compute,
         name: &Text,
         bytes: Bytes,
-        consent: &Consent,
+        admit: &Admit,
     ) -> Result<Put, Refusal> {
         let kind = classify(c, name.as_str(), bytes.expose());
-        let secret = judged(c, name.as_str(), &bytes, kind, consent)?;
+        let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
         let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
             let same = self.outbox.bytes[at].expose() == bytes.expose();
@@ -396,16 +431,16 @@ impl Files {
     /// of its name and never over it (`main`'s `put_outbox_beside`): the name is the first free
     /// one of `name`, `stem-2.ext`, `stem-3.ext`, found and taken in this one change, so no other
     /// put lands between. A file of that name holding the same bytes (and the same hold) is left
-    /// as it is and answered. A secret read is refused as in [`Files::put_outbox`].
+    /// as it is and answered. It goes in only as in [`Files::put_outbox`].
     pub(crate) fn put_outbox_beside(
         &mut self,
         c: &Compute,
         name: &Text,
         bytes: Bytes,
-        consent: &Consent,
+        admit: &Admit,
     ) -> Result<Placed, Refusal> {
         let kind = classify(c, name.as_str(), bytes.expose());
-        let secret = judged(c, name.as_str(), &bytes, kind, consent)?;
+        let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
         // `main` compared the name as it is written, not in letters of either case.
         if let Some(at) = self
             .outbox
@@ -439,21 +474,24 @@ impl Files {
     /// `-2`, `-3`, ...) at which each name is free in the Outbox and in the Inbox, in letters of
     /// either case, or held by a file of the same bytes, is used for both, so the pair keeps one
     /// stem. A file of the same bytes already waiting in the Outbox under the name is left as it
-    /// is. A secret read is refused as in [`Files::put_outbox`], and then nothing is put.
+    /// is. The picture goes in as a public code's ([`PublicFile::Picture`]) and the file as
+    /// `admit` lets it, as in [`Files::put_outbox`]; where either is refused nothing is put.
     pub(crate) fn put_outbox_pair_beside(
         &mut self,
         c: &Compute,
         png: Option<(Text, Bytes)>,
         file: (Text, Bytes),
-        consent: &Consent,
+        admit: &Admit,
     ) -> Result<(Option<Placed>, Placed), Refusal> {
+        let picture = Admit::Public(PublicFile::Picture);
+        let admits: Vec<&Admit> = png.iter().map(|_| &picture).chain([admit]).collect();
         let files: Vec<(Text, Bytes)> = png.into_iter().chain([file]).collect();
         let has_png = files.len() == 2;
         // Each file's own mark, in the order of `files`.
         let mut marks = Vec::new();
-        for (name, bytes) in &files {
+        for ((name, bytes), admit) in files.iter().zip(admits) {
             let kind = classify(c, name.as_str(), bytes.expose());
-            marks.push(judged(c, name.as_str(), bytes, kind, consent)?);
+            marks.push(admitted(c, name.as_str(), bytes, kind, admit)?);
         }
         // A name is free when no file of the Outbox holds it, or the one that does is the same
         // file (the same bytes and the same hold), and when no Inbox file of other bytes holds it.
@@ -605,12 +643,13 @@ impl Files {
 
     /// What one build leaves the next: each file of the Outbox, and each of the Inbox of a kind
     /// that cannot hold a secret, its bytes moved. The Inbox's other files are dropped, wiped
-    /// (`main`'s `dropped_at_lock`).
-    pub(crate) fn carry(&mut self, into: &mut Carried) {
+    /// (`main`'s `dropped_at_lock`). The Outbox holds only files the person held for or public
+    /// files said by kind (R21a), so a secret crosses only where the person held the button for it.
+    pub(crate) fn carry(&mut self, into: &mut Carried, files: &mut CarriedFiles) {
         let inbox = core::mem::take(&mut self.inbox);
         for (view, bytes) in inbox.views.into_iter().zip(inbox.bytes) {
             if !may_be_secret(view.kind) && !view.secret {
-                into.put_file(FileBox::Inbox, view.name, bytes);
+                files.put_file(FileBox::Inbox, view.name, bytes);
             }
         }
         let outbox = core::mem::take(&mut self.outbox);
@@ -619,7 +658,7 @@ impl Files {
             if view.secret {
                 marks.0.push(sha256(bytes.expose()));
             }
-            into.put_file(FileBox::Outbox, view.name, bytes);
+            files.put_file(FileBox::Outbox, view.name, bytes);
         }
         if !marks.0.is_empty() {
             into.put(SECRET_OUT, &marks);

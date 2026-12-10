@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, Consent, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
+    AddKey, AddRefusal, AddWallet, Admit, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
     WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
@@ -1236,7 +1236,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         PutOutbox {
             name: Text::of("sweep-signed.psbt"),
             bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
-            secret: Consent::none(),
+            admit: Admit::Public(faraday_kernel::session::PublicFile::Psbt),
         },
         false,
         |_, done| Msg::Put(done.is_ok()),
@@ -1246,7 +1246,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             PutOutbox {
                 name: Text::of("sweep-final.txn"),
                 bytes: faraday_port::bytes::Bytes::new(h.as_bytes().to_vec()),
-                secret: Consent::none(),
+                admit: Admit::Public(faraday_kernel::session::PublicFile::Transaction),
             },
             false,
             |_, done| Msg::Put(done.is_ok()),

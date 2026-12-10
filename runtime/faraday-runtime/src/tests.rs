@@ -522,16 +522,26 @@ impl<P: Place> Feature for Probe<P> {
         (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
-    fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
+    fn carry(_state: &mut ProbeState<P>, into: &mut Carried) {
         log(format!("{}:carry", P::NAME));
         if P::NAME == "app" {
             if into.idle() {
                 log("app:carry idle".to_string());
             }
             into.put(TOKEN, &Token(7));
-            if state.only_copy {
-                into.mark_only_copy();
-            }
+        }
+    }
+}
+
+impl<P: Place> faraday_kernel::session::FilesOwner for Probe<P> {
+    fn carry_with_files(
+        state: &mut ProbeState<P>,
+        into: &mut Carried,
+        files: &mut faraday_kernel::CarriedFiles,
+    ) {
+        Self::carry(state, into);
+        if state.only_copy {
+            files.mark_only_copy();
         }
     }
 }
@@ -1710,7 +1720,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(matches!(exit_of(&effects), Some(port::Exit::Lock)));
 
     let mut held = device_that_ends_its_process();
-    send(&mut held, Addr::App(Msg::Hold1));
+    send(&mut held, Addr::Session(Msg::Hold1));
     take_log();
     let effects = fails(&mut held);
     assert!(matches!(exit_of(&effects), Some(port::Exit::Reset(1))));
@@ -1719,7 +1729,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(take_log().contains(&"app:carried 7".to_string()));
 
     let mut lost = device_that_ends_its_process();
-    send(&mut lost, Addr::App(Msg::Hold1));
+    send(&mut lost, Addr::Session(Msg::Hold1));
     let effects = send(
         &mut lost,
         Addr::App(Msg::Lock(Lock {

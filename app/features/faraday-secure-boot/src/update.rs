@@ -1,4 +1,4 @@
-use faraday_kernel::session::{self, Consent, Draw, FileKind, PutOutbox, TakeFile};
+use faraday_kernel::session::{self, Admit, Draw, FileKind, PublicFile, PutOutbox, TakeFile};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults};
 use faraday_keys::Refusal as KeysRefusal;
@@ -414,6 +414,11 @@ fn put_all(state: &mut State, files: Vec<(Text, Vec<u8>)>, what: Put) -> Fx {
     if asked == 0 {
         return Effects::none();
     }
+    // Public files: the enrolment's certificates and lists, or the image signed.
+    let kind = match what {
+        Put::Enrolment => PublicFile::Enrolment,
+        Put::Signed(_) => PublicFile::EfiImage,
+    };
     let ticket = state.begin(Stage::Putting {
         asked,
         answered: 0,
@@ -426,7 +431,7 @@ fn put_all(state: &mut State, files: Vec<(Text, Vec<u8>)>, what: Put) -> Fx {
             PutOutbox {
                 name,
                 bytes: Bytes::new(bytes),
-                secret: Consent::none(),
+                admit: Admit::Public(kind),
             },
             ticket,
             Msg::Put,

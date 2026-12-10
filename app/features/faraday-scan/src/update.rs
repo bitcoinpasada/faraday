@@ -1,4 +1,4 @@
-use faraday_kernel::session::{Consent, PutOutbox};
+use faraday_kernel::session::{Admit, PublicFile, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, View};
 use faraday_port::Order;
@@ -111,7 +111,7 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
                 PutOutbox {
                     name: name.clone(),
                     bytes,
-                    secret: Consent::none(),
+                    admit: Admit::Public(PublicFile::Picture),
                 },
                 name,
                 |name, done| Msg::Written(name, done.is_ok()),

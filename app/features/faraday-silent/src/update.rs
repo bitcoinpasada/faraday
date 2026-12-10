@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
-    AddRefusal, AddWallet, Consent, PutOutbox, TakeFile, WaitingItem, WalletSource,
+    AddRefusal, AddWallet, Admit, PublicFile, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, LabelsRefusal, Put, PutRefusal, RaiseLabels, Unraised};
@@ -519,7 +519,7 @@ impl Silent {
                     PutOutbox {
                         name: name.clone(),
                         bytes: Bytes::new(w.to_text().into_bytes()),
-                        secret: Consent::none(),
+                        admit: Admit::Public(PublicFile::Wallet),
                     },
                     name,
                     |name, done| FlowMsg::Own(Own::Written(name, done.is_ok())),

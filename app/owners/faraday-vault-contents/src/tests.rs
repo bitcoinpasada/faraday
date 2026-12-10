@@ -2770,16 +2770,26 @@ fn puts(
             (
                 put.name.as_str().to_owned(),
                 put.bytes.expose().to_vec(),
-                put.secret
-                    .covers(&faraday_crypto::sha256(put.bytes.expose())),
+                matches!(
+                    &put.admit,
+                    faraday_kernel::session::Admit::Held(c)
+                        if c.covers(&faraday_crypto::sha256(put.bytes.expose()))
+                ),
                 reply,
             )
         })
         .collect()
 }
 
+/// `msg` handled; a hold's press (Save's, Make a key file's) is handled as the runtime sends it
+/// once the hold is held to its end, with the hold lent.
 fn sent(h: &Held, state: &mut State, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
-    let cx = h.view.ctx();
+    let hold = faraday_app_test::hold_done();
+    let cx = if matches!(msg, Msg::Press(Press::SaveHold | Press::KeyHold)) {
+        h.view.ctx_holding(&hold)
+    } else {
+        h.view.ctx()
+    };
     seen(VaultContents::update(state, msg, &cx))
 }
 
