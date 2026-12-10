@@ -177,7 +177,32 @@ pub(crate) fn taken(t: &Taken, show: &Show<'_>) -> Line {
         Taken::Words(t) => Line::Filled(t.clone()),
         Taken::Stick => stick(faraday_port::values::Medium::Stick, show),
         Taken::NotAllowed => Line::Fixed(s.practice_refused),
+        Taken::SelfTest => Line::Fixed(s.vault_load_after_selftest),
         Taken::Other => Line::Fixed(s.seeds_not_taken),
+    }
+}
+
+/// What a key the sheet added says: the note Add a key gives for a key it adds.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub(crate) enum Said {
+    /// The key of this fingerprint is in the session.
+    Added(faraday_bip::keys::Fingerprint),
+}
+
+impl Worded for Said {
+    fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
+        match self {
+            Said::Added(fp) => Some(*fp),
+        }
+    }
+
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::Added(fp) => Line::Filled(Text::fill(
+                show.strings().entry_add_key_added,
+                &[&Text::formatted(format_args!("{fp}"))],
+            )),
+        }
     }
 }
 

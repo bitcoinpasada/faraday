@@ -13,14 +13,14 @@ use crate::{AppPress, Press};
 const RESTORE: (&str, u32) = ("restore.Restore", 0);
 
 /// A press of Restore's own controls.
-fn restore(p: faraday_restore::Press) -> Press {
+pub(super) fn restore(p: faraday_restore::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Restore(FlowPress::Own(p)),
     )))
 }
 
 /// Type the words over the open slot.
-fn words_way() -> Press {
+pub(super) fn words_way() -> Press {
     restore(faraday_restore::Press::Ways(faraday_ways_in::Press::Form(
         faraday_forms::Form::Words.code(),
     )))
@@ -48,7 +48,7 @@ fn open_restore(run: &mut Run) {
 
 /// Restore opened on a panel of `size`, a single key of native SegWit chosen and I have the
 /// seed pressed: on Keys, its one slot open.
-fn at_the_slot(size: (u16, u16, u16)) -> Run {
+pub(super) fn at_the_slot(size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     run.watch_text();
     open_restore(&mut run);
@@ -60,7 +60,7 @@ fn at_the_slot(size: (u16, u16, u16)) -> Run {
 }
 
 /// `words` typed on Add a key and its Add pressed.
-fn add_words(run: &mut Run, words: &str) {
+pub(super) fn add_words(run: &mut Run, words: &str) {
     for c in words.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
@@ -70,7 +70,7 @@ fn add_words(run: &mut Run, words: &str) {
 }
 
 /// The container's Continue, on whatever card it stands.
-fn onward(run: &mut Run) {
+pub(super) fn onward(run: &mut Run) {
     run.touch_where(|p| p.kind() == "faraday-present.Forward");
     run.rest();
 }

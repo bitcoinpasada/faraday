@@ -1,18 +1,61 @@
 //! Home's Scan on the device, by drawn presses and the fixture's camera: a QR code held before
 //! the camera is drawn into its frame and read by the scanner's own pass, as the camera adapter
-//! reads it, and what it is goes where `docs/SCANNING.md` §4.2 sends it.
+//! reads it, and what it is goes where `docs/SCANNING.md` §4.2 sends it. A seed read loads into
+//! the session pane's Keys rows (§6), read from the rows themselves: each row's details name its
+//! key.
 
+use faraday_port::event::{Input, Key};
 use faraday_strings::{EN, fill};
 
+use super::backup_copy_scan::hex;
 use super::restore_load_wallet::{DESCRIPTION, on_the_descriptions_slots};
-use super::{AppPress, Press, Run};
+use super::{AppPress, Press, Run, session_press};
 
-/// The first published BIP-39 test seed, "abandon" eleven times and "about", as a SeedQR: each
-/// word's index on the list as four digits.
-const SEEDQR: &str = "000000000000000000000000000000000000000000000003";
+/// A seed no one has published ("leader kingdom ... crucial", the tests' ORDINARY) as a SeedQR:
+/// each word's index on the list as four digits; and as a CompactSeedQR: its 128 bits of
+/// entropy. Both worked out from the BIP-39 word list outside Faraday.
+const SEEDQR: &str = "101209810791018202801228107708041164059800370419";
+const COMPACT_16: &str = "7e8f558b8b62313321ab24918958129a";
 
-/// The key that seed makes with no passphrase.
-const SEED_KEY: &str = "73c5da0a";
+/// A 24-word seed no one has published, as a CompactSeedQR: 256 bits of entropy chosen for the
+/// test ("dentist wear blur ... planet review").
+const COMPACT_32: &str = "3a9f0c61d7e24b85c0f1a6d39e7b28504c6fe1d28a93b7055de41c8f26b0a97d";
+
+/// The passphrase the tests add.
+const PASSPHRASE: &str = "correct horse";
+
+/// The owner's windows: a laptop's and a full-HD monitor's.
+const WIDE: [(u16, u16, u16); 2] = [(1280, 800, 96), (1920, 1080, 96)];
+
+/// A seed's code as the camera reads it, the seed sheet's title for it, and its key's master
+/// fingerprints without and with the passphrase.
+type Seed = (Vec<u8>, &'static str, [u8; 4], [u8; 4]);
+
+/// Each code as the camera reads it, the seed sheet's title for it, and the master fingerprints
+/// of its seed with no passphrase and with [`PASSPHRASE`], worked out outside Faraday (BIP-39's
+/// PBKDF2 and BIP-32's master key in Python's standard library, with its own secp256k1).
+fn seeds() -> [Seed; 3] {
+    [
+        (
+            SEEDQR.as_bytes().to_vec(),
+            EN.seed_read_seedqr_read,
+            [0xbf, 0x45, 0x9b, 0x98],
+            [0x21, 0x9a, 0xe2, 0xe6],
+        ),
+        (
+            hex(COMPACT_16),
+            EN.seed_read_compact_read,
+            [0xbf, 0x45, 0x9b, 0x98],
+            [0x21, 0x9a, 0xe2, 0xe6],
+        ),
+        (
+            hex(COMPACT_32),
+            EN.seed_read_compact_read,
+            [0x03, 0xd7, 0xf4, 0x81],
+            [0x1d, 0x78, 0xd2, 0xaf],
+        ),
+    ]
+}
 
 /// The press of the sidebar's and the rail's Scan.
 fn open_scan() -> Press {
@@ -33,35 +76,173 @@ fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> 
 
 /// The device on a wide window with a camera, Home's Scan pressed and the camera on.
 fn scanning() -> Run {
-    let mut run = Run::start_cameras(1920, 1080, 160, &["Camera"]);
+    scanning_at((1920, 1080, 160))
+}
+
+/// The device on a display of `size` with a camera, Home's Scan pressed and the camera on.
+fn scanning_at(size: (u16, u16, u16)) -> Run {
+    let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
     run.watch_text();
     run.touch(&open_scan());
     assert!(run.fixtures.camera_running(), "the camera's stream runs");
     run
 }
 
-/// Invariant: A SeedQR of a published test seed held before the camera on Home's Scan opens the seed sheet titled for a SeedQR, and Use without a passphrase loads its key: the session pane names it.
-/// Regression: Home's Scan read the SeedQR, closed, and nothing came into the session: the scan's answer had no area to go to and was dropped, the seed sheet's choice was dropped too, and the sheet named no form read (main 19ee1e6bb).
+/// `code` held before the camera on Home's Scan on a display of `size`: the seed sheet titled
+/// `title` is up.
+fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
+    let mut run = scanning_at(size);
+    run.fixtures.camera_sees_qr(code);
+    run.rest();
+    assert!(
+        !run.fixtures.camera_running(),
+        "{size:?}: {title}: the read ended the scan: {:?}",
+        run.texts()
+    );
+    assert!(
+        run.texts().join(" ").contains(title),
+        "{size:?}: the seed sheet is up titled {title}: {:?}",
+        run.texts()
+    );
+    run
+}
+
+/// Home's page, as the runtime names the page it stands on.
+fn home_page() -> (&'static str, u32) {
+    let a = faraday_device::anchor(faraday_device::Page::Home);
+    (a.scope, a.n)
+}
+
+/// The fingerprints of the keys the session pane's Keys rows hold on the wide layout: each row
+/// pressed opens the key's details beside the pane, whose offers name the key by its
+/// fingerprint, and pressed again closes them.
+pub(super) fn pane_keys(run: &mut Run) -> Vec<[u8; 4]> {
+    use faraday_present::SessionPress as S;
+    let mut rows: Vec<Press> = Vec::new();
+    for h in run.runtime.hits() {
+        if matches!(session_press(&h.press), Some(S::Key(_))) && !rows.contains(&h.press) {
+            rows.push(h.press.clone());
+        }
+    }
+    let mut keys = Vec::new();
+    for row in rows {
+        run.touch(&row);
+        run.rest();
+        keys.extend(
+            run.runtime
+                .hits()
+                .iter()
+                .find_map(|h| match session_press(&h.press) {
+                    Some(S::Use(_, fp)) => Some(*fp),
+                    _ => None,
+                }),
+        );
+        run.touch(&row);
+        run.rest();
+    }
+    keys
+}
+
+/// Invariant: A SeedQR, and a CompactSeedQR of 16 and of 32 bytes, held before the camera on Home's Scan at the owner's window sizes open the seed sheet titled for the form read, and Use without a passphrase loads the seed's key: the sheet goes, Home stays, and the session pane's Keys rows hold that key.
+/// Regression: The test of a seed scanned on Home's Scan found the key's fingerprint drawn anywhere on the screen, which the Published words caution over the page also draws, so it never saw whether the key reached the pane's rows; a CompactSeedQR whose bytes are no UTF-8 was read as lossy text, named "Nothing Faraday reads", the camera staying on; and the sheet named no form read (main 19ee1e6bb).
 /// Owner: app
 #[test]
-fn a_seedqr_read_on_homes_scan_loads_its_key() {
-    let mut run = scanning();
+fn a_seed_read_on_homes_scan_loads_its_key_into_the_pane() {
+    for size in WIDE {
+        for (code, title, plain, _) in seeds() {
+            let mut run = seed_sheet_up(size, &code, title);
+            run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+            run.rest();
+            assert!(
+                !run.draws_where(seed_sheet(|_| true)),
+                "{size:?}: {title}: the sheet is gone"
+            );
+            assert_eq!(run.page(), home_page(), "{size:?}: {title}: Home stays");
+            assert_eq!(pane_keys(&mut run), vec![plain], "{size:?}: {title}");
+        }
+    }
+}
+
+/// Invariant: A SeedQR, and a CompactSeedQR of 16 and of 32 bytes, read on Home's Scan and loaded by Add a passphrase, the passphrase typed in both fields and Use with it, put the key the seed makes with that passphrase into the session pane's Keys rows, and not the key it makes without one.
+/// Regression: Only Use without a passphrase was driven from Home's Scan, so a seed loaded with a passphrase was never seen to reach the pane.
+/// Owner: app
+#[test]
+fn a_seed_read_on_homes_scan_loads_with_a_passphrase_into_the_pane() {
+    use faraday_pass_field::{Press as F, Which};
+    for (code, title, _, with) in seeds() {
+        let mut run = seed_sheet_up(WIDE[0], &code, title);
+        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass));
+        run.rest();
+        for which in [Which::First, Which::Again] {
+            run.touch_where(seed_sheet(move |s| {
+                matches!(s, faraday_seeds::Press::Pass(F::Box(w) | F::At(w, _)) if *w == which)
+            }));
+            for c in PASSPHRASE.chars() {
+                run.input(Input::Key(Key::Char(c)));
+            }
+            run.rest();
+        }
+        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass));
+        run.rest();
+        assert!(
+            !run.draws_where(seed_sheet(|_| true)),
+            "{title}: the sheet is gone: {:?}",
+            run.texts()
+        );
+        assert_eq!(pane_keys(&mut run), vec![with], "{title}");
+    }
+}
+
+/// Invariant: A seed read on Home's Scan, a stick put in while its sheet is up and Use pressed, is refused on the seed sheet, which stays open saying keys load only with no stick attached, and no key comes into the session pane. (Home's Scan does not open the camera with a stick in, and the self-test gate is behind the failed self-test's own page, so a stick put in at the sheet is the gate a person can meet there.)
+/// Regression: The sheet closed at Use and handed the words to Add a key, whose refusal was a line on its own page, not on screen from Home: the key never reached the session and nothing said why (`docs/SCANNING.md` §6).
+/// Owner: app
+#[test]
+fn a_seed_read_on_homes_scan_with_a_stick_put_in_is_refused_on_the_sheet() {
+    let kit = super::Kit::with_an_empty_stick();
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let (w, h, dpi) = WIDE[0];
+    let mut fixtures = faraday_fixture_adapters::Fixtures::device(&kit.0);
+    fixtures.display_of(w, h, dpi);
+    fixtures.camera(&["Camera"]);
+    let mut run = Run::start_with(fixtures, w, h);
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(
+            stick.clone(),
+            false,
+        )]);
+    run.settle();
+    run.watch_text();
+    run.touch(&open_scan());
+    assert!(run.fixtures.camera_running(), "the camera's stream runs");
     run.fixtures.camera_sees_qr(SEEDQR.as_bytes());
     run.rest();
-    assert!(!run.fixtures.camera_running(), "the read ended the scan");
     assert!(
         run.texts().iter().any(|t| t == EN.seed_read_seedqr_read),
         "the seed sheet is up: {:?}",
         run.texts()
     );
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(stick, true)]);
+    run.settle();
+    run.rest();
     run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
     run.rest();
-    assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");
     assert!(
-        run.texts().iter().any(|t| t.contains(SEED_KEY)),
-        "the key is in the session: {:?}",
+        run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel)),
+        "the sheet stays: {:?}",
         run.texts()
     );
+    let says = EN
+        .stick_keys_keys_load
+        .split("{}")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        run.texts().iter().any(|t| t.starts_with(says)),
+        "the sheet says why: {:?}",
+        run.texts()
+    );
+    assert_eq!(pane_keys(&mut run), Vec::<[u8; 4]>::new(), "no key loaded");
 }
 
 /// Invariant: A wallet's description held before the camera on Home's Scan opens Restore on it, standing on its Seeds card with a slot for each of the description's three keys.

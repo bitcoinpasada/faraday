@@ -48,7 +48,7 @@ pub enum Added {
 }
 
 /// What the session answered to the key a loaded key's words and a typed passphrase make, added
-/// beside the loaded one.
+/// beside the loaded one, or to the key Home's Scan read, added for Use.
 #[derive(Public, PartialEq)]
 pub enum Passphrased {
     /// The key is held: its fingerprint.
@@ -115,7 +115,8 @@ pub enum Msg {
         done: Added,
     },
     /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
-    /// loaded (the sheet's ticket, the loaded key it was made of).
+    /// loaded (the sheet's ticket, the loaded key it was made of); and to the key Home's Scan
+    /// read, added from the sheet for Use (`plain` its key without a passphrase).
     Passphrased {
         /// The sheet's ticket.
         ticket: u32,
@@ -251,6 +252,9 @@ pub enum Press {
     AddPass,
     /// A press on the passphrase's box or eye.
     Pass(pass::Press),
+    /// A key typed in a passphrase field, from the route the runtime sends keys through (04
+    /// §12.6.7): the fields are secret, so with a stick in the runtime sends none.
+    PassKey(faraday_port::event::Typed),
     /// Load the seed with the passphrase typed twice.
     WithPass,
     /// It is a Seed XOR part.
