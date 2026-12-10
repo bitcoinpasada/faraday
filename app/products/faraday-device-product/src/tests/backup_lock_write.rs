@@ -39,7 +39,9 @@ fn at_write_to_sticks() -> Run {
         Some([7; 32]),
     ));
     run.watch_text();
-    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(Ready::PaperAndVault))));
+    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
+        Ready::PaperAndVault,
+    ))));
     run.scroll_to(&plan);
     run.touch(&plan);
     run.rest();

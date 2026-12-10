@@ -36,7 +36,7 @@ pub struct Handed {
 
 impl core::fmt::Debug for Handed {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Handed")
+        f.debug_struct(stringify!(Handed))
             .field("name", &self.name)
             .field("marks", &self.marks)
             .finish_non_exhaustive()
@@ -119,7 +119,18 @@ impl Marked {
 
     /// The marks a kept line's fields hold; `None` for fields that do not read.
     pub(crate) fn read(f: &[&str]) -> Option<Marked> {
-        let [presses, typed, scanned, phrased, kef, parts, strings, skipped, vaults] = *f else {
+        let [
+            presses,
+            typed,
+            scanned,
+            phrased,
+            kef,
+            parts,
+            strings,
+            skipped,
+            vaults,
+        ] = *f
+        else {
             return None;
         };
         let p = presses.as_bytes();
@@ -246,7 +257,7 @@ impl BackupFlow {
     /// progress, else a new one in place of one done) takes the checklist, its plan drawn from
     /// the answers and every vault of the plan holding what Save into put there, and stands
     /// shown on its Lock step, for the lock that follows at once. A backup of the wallet past
-    /// its lock keeps its plan: nothing is taken, and `false` says so (§15.8).
+    /// its lock keeps its plan: nothing is taken, and `false` says so (BACKUP-FLOW §15.8).
     pub(crate) fn take_wallet(&mut self, h: Handed, c: &Compute) -> bool {
         let checksum = h.checksum.clone();
         let all = core::iter::once(&*self).chain(self.beside.iter());

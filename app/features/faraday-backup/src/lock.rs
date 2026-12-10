@@ -51,7 +51,7 @@ pub struct Handover {
 
 impl core::fmt::Debug for Handover {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Handover")
+        f.debug_struct(stringify!(Handover))
             .field("name", &self.name)
             .finish_non_exhaustive()
     }
@@ -73,7 +73,8 @@ impl BackUp {
         }
         let wallet = self
             .wallet()
-            .and_then(|id| cx.view.session.wallet(id)).ok_or(Refusal::NoWallet)?;
+            .and_then(|id| cx.view.session.wallet(id))
+            .ok_or(Refusal::NoWallet)?;
         let seeds: Vec<Fingerprint> = (0..self.shape().seeds.len())
             .filter_map(|i| self.fingerprint_of(i))
             .collect();
