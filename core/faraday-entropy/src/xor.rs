@@ -1,7 +1,7 @@
 //! Seed XOR: Coldcard's split of a seed into parts whose bitwise XOR is the seed.
 
 use crate::{Error, RawEntropy, Strength};
-use faraday_crypto::{Wipe, Zeroize};
+use faraday_crypto::Wipe;
 
 /// Most parts a Seed XOR split or combine takes.
 pub const MAX_XOR_PARTS: usize = 4;

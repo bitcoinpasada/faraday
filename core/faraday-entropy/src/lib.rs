@@ -67,7 +67,7 @@
     )
 )]
 
-use faraday_crypto::{Wipe, Zeroize};
+use faraday_crypto::Wipe;
 
 /// Most dice rolls an accumulator holds.
 pub const MAX_ROLLS: usize = 200;

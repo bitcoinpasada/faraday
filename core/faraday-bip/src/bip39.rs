@@ -82,13 +82,6 @@ pub enum Language {
     Portuguese,
 }
 
-impl Zeroize for Language {
-    /// Not a secret: set to English so a mnemonic, which holds one, wipes every field.
-    fn zeroize(&mut self) {
-        *self = Language::English;
-    }
-}
-
 impl Language {
     /// Every supported language, English first.
     pub const ALL: [Language; 10] = [
@@ -737,13 +730,26 @@ impl Zeroize for Entropy {
 ///
 /// Stored inline on the stack, zeroized on drop, never printed or cloned.
 /// Word `i` is `words[i]`; only the first `word_count()` entries are used.
-#[derive(Wipe)]
-#[wipe(no_debug)]
 pub struct Mnemonic {
     lang: Language,
     len: u8,
     words: [u16; MAX_WORDS],
 }
+
+impl Zeroize for Mnemonic {
+    fn zeroize(&mut self) {
+        self.words.zeroize();
+        self.len.zeroize();
+    }
+}
+
+impl Drop for Mnemonic {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Mnemonic {}
 
 impl Mnemonic {
     /// Builds the mnemonic for `entropy` (16, 20, 24, 28 or 32 bytes).

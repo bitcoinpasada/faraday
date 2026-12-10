@@ -21,9 +21,8 @@
 use alloc::vec::Vec;
 use core::fmt;
 
-use faraday_crypto::Wipe;
 use faraday_crypto::work::{Compute, Work};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// Largest side of a QR code in modules (version 40).
 pub const MAX_SIZE: usize = 177;
@@ -43,13 +42,6 @@ pub enum Ecc {
     Quartile,
     /// About 30 %.
     High,
-}
-
-impl Zeroize for Ecc {
-    /// Not a secret: set to the lowest level so the matrix that holds it wipes every field.
-    fn zeroize(&mut self) {
-        *self = Ecc::Low;
-    }
 }
 
 impl Ecc {
@@ -107,9 +99,7 @@ impl core::error::Error for Error {}
 
 /// The modules of a QR code: `size × size`, dark = `true`, stored as a
 /// fixed bitset so that no allocation holds a secret. Zeroized on drop.
-/// Deliberately neither `Debug` nor `Clone` (`wipe(no_debug)`): share it through `Rc`.
-#[derive(Wipe)]
-#[wipe(no_debug)]
+/// Deliberately neither `Debug` nor `Clone`: share it through `Rc`.
 pub struct QrMatrix {
     size: u8,
     version: u8,
@@ -186,6 +176,24 @@ impl QrMatrix {
         (side, side, px)
     }
 }
+
+impl Zeroize for QrMatrix {
+    fn zeroize(&mut self) {
+        self.bits.zeroize();
+        self.size = 0;
+        self.version = 0;
+    }
+}
+
+impl Drop for QrMatrix {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+/// The drop above zeroizes, so a `QrMatrix` meets the bound that
+/// generic code holding a secret asks for.
+impl ZeroizeOnDrop for QrMatrix {}
 
 /// Costs a QR encoding (the codewords, the error correction and eight
 /// masks scored): encodes `payload` at level `ecc` in the smallest
@@ -971,7 +979,7 @@ mod tests {
     fn a_seedqr_matrix_is_wiped() {
         // A SeedQR's modules are the seed, so the matrix is wiped when
         // it is dropped, and no module stays dark after a wipe.
-        fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        fn wiped_on_drop<T: ZeroizeOnDrop>() {}
         wiped_on_drop::<QrMatrix>();
         let c = Compute::unchecked();
         let digits = [b'7'; 48];

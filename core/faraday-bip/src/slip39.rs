@@ -35,9 +35,7 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
 use faraday_crypto::work::Compute;
-use faraday_crypto::{
-    Secret, SeedBytes, Wipe, Zeroize, ZeroizeOnDrop, hmac_sha256, pbkdf2_hmac_sha256,
-};
+use faraday_crypto::{Secret, SeedBytes, Wipe, Zeroize, hmac_sha256, pbkdf2_hmac_sha256};
 
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;

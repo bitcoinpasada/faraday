@@ -1,7 +1,7 @@
 //! Camera noise: the digests of a run of camera frames.
 
 use crate::{Error, RawEntropy, Strength, Warnings};
-use faraday_crypto::{Wipe, Zeroize, sha256};
+use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
 
 /// Most frames an accumulator holds.
 pub const MAX_FRAMES: usize = 8;
@@ -39,16 +39,6 @@ pub struct FrameStats {
     pub mean: f32,
     /// Variance of the luma.
     pub variance: f32,
-}
-
-impl Zeroize for FrameStats {
-    /// The last frame's statistics go with the digests they were read beside.
-    fn zeroize(&mut self) {
-        self.pixels.zeroize();
-        self.distinct.zeroize();
-        self.mean.zeroize();
-        self.variance.zeroize();
-    }
 }
 
 impl FrameStats {
@@ -96,7 +86,6 @@ impl FrameStats {
 ///
 /// This source trusts the camera and the shell that delivers its
 /// frames, which dice do not.
-#[derive(Wipe)]
 pub struct CameraNoise {
     digests: [[u8; 32]; MAX_FRAMES],
     len: u8,
@@ -108,6 +97,24 @@ impl Default for CameraNoise {
         Self::new()
     }
 }
+
+impl Zeroize for CameraNoise {
+    fn zeroize(&mut self) {
+        for d in &mut self.digests {
+            d.zeroize();
+        }
+        self.len.zeroize();
+        self.last = None;
+    }
+}
+
+impl Drop for CameraNoise {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for CameraNoise {}
 
 impl CameraNoise {
     /// No frames yet.

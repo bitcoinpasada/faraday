@@ -679,7 +679,10 @@ where printed sheets are made.
   K-3. **Open:** the hand-written holders
   outside faraday-crypto, faraday-bip, faraday-codec and faraday-entropy are not moved onto the
   derive (their counts are the ratchet's ceilings); faraday-crypto's `Pinned` keeps its own `Drop`,
-  which also unlocks and frees its pages, and faraday-bip's three holders of a libsecp256k1 key
+  which also unlocks and frees its pages; three holders of a public value besides the secret keep
+  their hand wipe, since a `Zeroize` on the public type would make it a secret type to costs-lint
+  (faraday-bip's `Mnemonic` and its `Language`, faraday-codec's `QrMatrix` and its `Ecc`,
+  faraday-entropy's `CameraNoise` and its `FrameStats`); and faraday-bip's three holders of a libsecp256k1 key
   (the silent payments `Receiver`, MuSig2's `SecretScalar`, `DerivedKey`) keep a `Drop` that erases
   it with `non_secure_erase`, the one wipe that key type has.
 
