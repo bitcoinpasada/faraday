@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, key_identity};
 use faraday_port::event::Key;

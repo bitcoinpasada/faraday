@@ -3,8 +3,8 @@ use faraday_kernel::shared::session::ReadFile;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal, Put, PutRefusal};
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, ScanFor, Ticket,
-    View, vaults,
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, ScanFor, Ticket, View,
+    vaults,
 };
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{IntoRecord, VaultId, gpg_facts, gpg_field};

@@ -141,7 +141,8 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // A press after the codes were hidden brings them back, and does what it was for.
+    // A press after the codes were hidden does what it was for; the codes come back only once
+    // Show the codes is answered again (the hide closed the reveal part).
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
         refresh(state, cx);
