@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), and the guide's Tips page (`docs/guide/tips.md`). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), the guide's Tips page (`docs/guide/tips.md`), and on the Pi panel Home's menu as one column of rows, its floating Scan and its text at the type scale's own sizes (§4, §1; next draws a grid of small tiles, labels broken inside words, and no Scan). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -32,7 +32,9 @@ panel): §3 says what each changes.
 
 A press is taken on at least 48 × 48 dp (`TOUCH`); on the compact and
 short layout, the Pi panel, the floor is 44 × 44 dp
-(`TOUCH_COMPACT_SHORT`, `tokens::touch`, F188).
+(`TOUCH_COMPACT_SHORT`, `tokens::touch`, F188). Text on the Pi panel takes the type scale's roles at their own
+sizes in dp, as on every window and as main's Pi did (owner, 2026-12-10): no role is drawn smaller there, and a
+label set smaller to fit the panel is a bug.
 A button or chip drawn smaller than that (a 40 dp button, a 32 dp
 chip) keeps its container and takes its press on the floor square round
 it (`Ui::reach_for`); a column of them is spaced a touch target apart so
@@ -219,8 +221,10 @@ takes the area less `MARGIN_COMPACT` at each side.
   name, `CATALOG_TILE_MIN` (360 dp) wide in the menu pane and at least that on the one-column layouts, as every menu page's
   tiles are (`docs/MENU-PAGE.md` §4). The grid takes as many columns as
   fit, at least one, centred in the menu pane; a row with fewer tiles than columns leaves the rest
-  empty. The Pi's panel menu keeps its places two to a row, the icon over
-  the name: the one page that holds its columns whatever the minimum. The tiles keep their order, the fourth Check's, always, and none
+  empty. The Pi's panel menu is one column, as main draws it (owner, 2026-12-10): a full-width row for
+  each place, its icon in its tonal container at the start, the name in Title M with its one line under it, the
+  chevron at the end, each row at least 56 dp tall (Material's list item with a leading icon); never a grid, and
+  no name breaks inside a word. The tiles keep their order, the fourth Check's, always, and none
   for Vaults (`docs/FLOWS.md`, Home; F255).
 - **Scan** stands under Settings in the navigation on these windows (§3, §15); the floating button at the bottom right is the Pi's menu's and the phone-size window's.
 

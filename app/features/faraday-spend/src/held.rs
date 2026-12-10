@@ -144,13 +144,8 @@ impl<'a> Held<'a> {
                 {
                     return Some(Pays::Wallet(w.name.as_str().to_string()));
                 }
-                let label = self.keys.key_label(*key).map(str::trim).unwrap_or("");
-                let fp = key.to_string();
-                let key = if label.is_empty() || label.eq_ignore_ascii_case(&fp) {
-                    fp
-                } else {
-                    format!("{fp} \u{b7} {label}")
-                };
+                let label = self.keys.key_label(*key).unwrap_or("");
+                let key = faraday_keys::key_line(*key, label).as_str().to_owned();
                 let purpose = path.as_ref().first().map(|n| u32::from(*n));
                 Some(Pays::Account { key, purpose })
             }

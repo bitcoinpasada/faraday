@@ -392,7 +392,7 @@ pub fn frame_model<'s, R: Pressed>(
         tip: None,
         // The keyboards held back, a stick in the way (no list of what was plugged in at start is
         // told here).
-        notices: faraday_device::notices(app.device(), view, show, sheet_up)
+        notices: faraday_device::notices(app.device(), device_page(page), view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),
@@ -504,5 +504,13 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
             }
         }
+    }
+}
+
+/// The device page `page` is, if it is one: the frame's stick notice reads its declaration.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(p) => Some(p),
+        _ => None,
     }
 }

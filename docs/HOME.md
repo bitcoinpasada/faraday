@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). `guide_key` (`core/faraday-guide`) needs a place for the Tips page, which the build adds. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). `guide_key` (`core/faraday-guide`) needs a place for the Tips page, which the build adds. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock (bar a boot stick holding a file
 to bring in: its import's list opens Files at the first look, F328), and
@@ -103,9 +103,9 @@ what is loaded gives way to the next, on the one-column Homes. On the
 wide layout and the rail's windows the lead stands in the card (§3), and the
 card's row that only repeats its job (the flow it carries on; the wallet
 whose PSBT or spend it is) is not drawn while it stands. A job that cannot be
-done here yet (a locked vault with the stick still in) shows its button
-disabled and its second line, "Pull the stick to unlock", in the warning
-tone.
+done here yet (a locked vault with the stick still in) keeps its button
+live, and its press opens the Pull sheet, "Pull the stick to unlock" (F357
+point 2).
 
 **On the wide layout and the rail's windows** the lead is the first row of
 the card's Waiting group (§3): the job's icon, its line and the line under it,

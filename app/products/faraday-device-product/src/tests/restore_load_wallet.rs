@@ -21,7 +21,7 @@ use super::{NoWake, Run, files_press, go_to, has};
 use crate::{AppPress, Device, Press};
 
 /// A 2 of 3 native SegWit multisig's description, as `faraday-restore`'s tests read it.
-const DESCRIPTION: &str = "wsh(sortedmulti(2,[bf459b98/48h/0h/1h/2h]xpub6FQezqvpgNUXX9wRvk37K6g5dwYsmZPxFg5uYGtpz35WdL86WkZCjnm8kmZLAe1vLBPdKMFChtToM8dMJyN6wMJHCBYHbwTnTuL547nv6Me/<0;1>/*,[c0344c97/48h/0h/1h/2h]xpub6E9RC8Vah1XEE7R9rLQMDaVpa2sLeSTKHbbyo1W9Tgy6GMKCJhkkDDX5VQ6ZUyidihv6Ky63PCXxpYbnMidLxfnyCLaFKunMXZrD3hz9Vbu/<0;1>/*,[3596be95/48h/0h/1h/2h]xpub6DoQGQA3oRyQNKXDFQ8PEKta8oQaAb2sx9Pt7m5nQHt5ceT1eFJbX9fRwcgLZqWCih4Yu81pgRnFvc8vmhhZgGZWmt86qGFKQTjYYqk7zUw/<0;1>/*))";
+pub(super) const DESCRIPTION: &str = "wsh(sortedmulti(2,[bf459b98/48h/0h/1h/2h]xpub6FQezqvpgNUXX9wRvk37K6g5dwYsmZPxFg5uYGtpz35WdL86WkZCjnm8kmZLAe1vLBPdKMFChtToM8dMJyN6wMJHCBYHbwTnTuL547nv6Me/<0;1>/*,[c0344c97/48h/0h/1h/2h]xpub6E9RC8Vah1XEE7R9rLQMDaVpa2sLeSTKHbbyo1W9Tgy6GMKCJhkkDDX5VQ6ZUyidihv6Ky63PCXxpYbnMidLxfnyCLaFKunMXZrD3hz9Vbu/<0;1>/*,[3596be95/48h/0h/1h/2h]xpub6DoQGQA3oRyQNKXDFQ8PEKta8oQaAb2sx9Pt7m5nQHt5ceT1eFJbX9fRwcgLZqWCih4Yu81pgRnFvc8vmhhZgGZWmt86qGFKQTjYYqk7zUw/<0;1>/*))";
 
 /// ORDINARY's Testnet account key at m/84'/1'/0', as `faraday-restore`'s tests read it: a whole
 /// description of a single key on Testnet.
@@ -87,7 +87,7 @@ fn restore(p: faraday_restore::Press) -> Press {
 
 /// Restore stands on its Seeds card with a slot for each of the description's three keys: Not
 /// here, drawn only under a description's empty slot, fills them one by one and is drawn no more.
-fn on_the_descriptions_slots(run: &mut Run) {
+pub(super) fn on_the_descriptions_slots(run: &mut Run) {
     for _ in 0..5 {
         run.rest();
     }

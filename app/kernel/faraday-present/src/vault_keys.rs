@@ -116,10 +116,9 @@ pub fn blocks<'s, A>(
             }
             Offered::No => continue,
         };
-        let name = if row.label.as_str().is_empty() {
-            Shown::plain(s.vaults_seed)
-        } else {
-            Shown::made(row.label)
+        let name = match faraday_keys::own_name(row.fingerprint, row.label.as_str()) {
+            Some(name) => Shown::made(Text::of(name)),
+            None => Shown::plain(s.vaults_seed),
         };
         list.push(OptionRow {
             name,

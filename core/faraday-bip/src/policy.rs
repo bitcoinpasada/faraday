@@ -56,6 +56,7 @@ use faraday_text::{Text, text};
 
 use crate::descriptor::descriptor_checksum;
 use crate::keys::{Fingerprint, Network, ScriptType};
+use crate::origin::KeyOrigin;
 use crate::silent_wallet::SilentWallet;
 use crate::spend::SpendPath;
 
@@ -302,8 +303,9 @@ pub enum MiniscriptKind {
 }
 
 /// Where a key came from: the master it descends from and the path down
-/// to the xpub, as the descriptor writes them between brackets, with
-/// every hardened step written `h` however it was read.
+/// to the xpub, read as a [`KeyOrigin`], and its text as the descriptor
+/// writes it, brackets and all, with every hardened step written `h`
+/// however it was read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Origin {
     text: Text,
@@ -373,7 +375,7 @@ impl PolicyKey {
     /// no origin, which BIP-380 allows.
     pub fn key_text(&self) -> Text {
         match &self.origin {
-            Some(o) => text!("[{}]{}", &*o.text, self.xpub),
+            Some(o) => text!("{}{}", &*o.text, self.xpub),
             None => text!("{}", self.xpub),
         }
     }
@@ -1493,14 +1495,11 @@ fn wallet_key(key: &DescriptorPublicKey) -> Result<PolicyKey, Error> {
         return Err(Error::Derivation);
     }
     let origin = multi.origin.as_ref().map(|(fingerprint, path)| {
-        let mut text = Text::of(&faraday_crypto::hex::encode_string(fingerprint.as_bytes()));
-        for step in path {
-            text.push_str(&text!("/{step:#}"));
-        }
+        let read = KeyOrigin::new(Fingerprint::from(*fingerprint), path.clone());
         Origin {
-            text,
-            fingerprint: Fingerprint(fingerprint.to_bytes()),
-            path: path.clone(),
+            text: text!("{read}"),
+            fingerprint: read.fingerprint,
+            path: read.path,
         }
     });
     Ok(PolicyKey {
@@ -1906,7 +1905,8 @@ fn lenient_script(text: &str) -> Option<(Descriptor<DescriptorPublicKey>, Option
             .enumerate()
             .map(|(n, k)| {
                 let bare = k.rsplit_once(']').map_or(*k, |(_, rest)| rest);
-                text!("[{:08x}]{bare}", TAG_BASE | n as u32)
+                let tag = Fingerprint((TAG_BASE | n as u32).to_be_bytes());
+                text!("{}{bare}", KeyOrigin::new(tag, DerivationPath::master()))
             })
             .collect();
         let tagged: Vec<&str> = tagged.iter().map(Text::as_str).collect();
@@ -1957,10 +1957,7 @@ fn check(template: &Template, keys: &[PolicyKey]) -> Result<(), Error> {
         if key.xpub.network != keys[0].xpub.network {
             return Err(Error::MixedNetwork);
         }
-        if key
-            .path()
-            .is_some_and(|p| p.len() > crate::keys::MAX_PATH_STEPS)
-        {
+        if key.path().is_some_and(|p| !crate::origin::derivable(p)) {
             return Err(Error::Key);
         }
         // BIP-388 writes every key of a policy with its origin. Only a
@@ -2046,29 +2043,17 @@ fn parse_key(text: &str) -> Result<PolicyKey, Error> {
         });
     };
     let (origin, xpub) = rest.split_once(']').ok_or(Error::Key)?;
-    let fingerprint = origin.get(..8).ok_or(Error::Key)?;
-    let path = &origin[8..];
-    if fingerprint.len() != 8 || !fingerprint.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Error::Key);
-    }
-    let bytes: [u8; 4] = faraday_crypto::hex::decode_exact(fingerprint).ok_or(Error::Key)?;
-    let path = if path.is_empty() {
-        DerivationPath::master()
-    } else {
-        // BIP-380 writes the path after the fingerprint with no `m/`
-        // head, and writes no path as no slash.
-        let steps = path.strip_prefix('/').ok_or(Error::Key)?;
-        if steps.is_empty() || steps.starts_with(['m', 'M']) {
-            return Err(Error::Key);
-        }
-        DerivationPath::from_str(steps).map_err(|_| Error::Key)?
-    };
+    // BIP-380 writes the path after the fingerprint with no `m/` head,
+    // and writes no path as no slash.
+    let read = KeyOrigin::parse_inner(origin).map_err(|_| Error::Key)?;
     Ok(PolicyKey {
         origin: Some(Origin {
-            // Read with `'` or `h`, kept and written `h`.
-            text: replaced(origin, "'", "h", usize::MAX),
-            fingerprint: Fingerprint(bytes),
-            path,
+            // Read with `'` or `h`, kept and written `h`; the fingerprint
+            // in the case it was read in, which the wallet's id is made
+            // from.
+            text: text!("[{}]", &*replaced(origin, "'", "h", usize::MAX)),
+            fingerprint: read.fingerprint,
+            path: read.path,
         }),
         xpub: crate::xkey::decode_xpub(xpub).map_err(|_| Error::Key)?,
     })

@@ -5,9 +5,9 @@
 use faraday_app_test::TestView;
 use faraday_bip::bitcoin::{Amount, ScriptBuf, Transaction, TxOut};
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::shared::AnyChange;
-use faraday_kernel::shared::session::Change;
-use faraday_kernel::{FileId, StepFlow};
+use faraday_kernel::shared::session::{Change, Done};
+use faraday_kernel::shared::{AnyChange, Done as Reply};
+use faraday_kernel::{FileId, FlowMsg, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_testkit::{kits, musig_unsigned, unsigned};
 
@@ -99,14 +99,24 @@ fn no_aggregate_is_written_for_a_round_missing_a_partial() {
     assert_eq!(o.work.spend.psbt, before);
 }
 
-fn takes(fx: faraday_kernel::FlowFx<Spend>) -> (Vec<(u32, FileId)>, usize) {
+/// The reads asked of the Outbox, each answered at once with `file`'s bytes (the answer the
+/// session would send, as the spend's own message), and the number of puts.
+fn takes(fx: faraday_kernel::FlowFx<Spend>, file: &[u8]) -> (Vec<(FileId, Own)>, usize) {
     let seen = faraday_app_test::seen(fx);
     let mut reads = Vec::new();
     let mut puts = 0;
     for change in seen.changes {
-        let (any, _) = faraday_app_test::changed(change);
+        let (any, reply) = faraday_app_test::changed(change);
         match any {
-            AnyChange::Session(Change::TakeFile(t)) => reads.push((reads.len() as u32, t.0)),
+            AnyChange::Session(Change::TakeFile(t)) => {
+                let (msg, _) = reply(Reply::Session(Done::TakeFile(Ok(Bytes::new(
+                    file.to_vec(),
+                )))));
+                let FlowMsg::Own(own) = msg else {
+                    panic!("the read's answer is the flow's own message")
+                };
+                reads.push((t.0, own));
+            }
             AnyChange::Session(Change::PutOutbox(_)) => puts += 1,
             _ => {}
         }
@@ -130,20 +140,19 @@ fn the_part_files_answer_is_dropped_when_the_waiting_file_changed() {
         &cx,
     );
     // More signatures are needed, a file waits under the part name: it is read.
-    let (reads, puts) = takes(s.part_out(&cx));
+    let (mut reads, puts) = takes(s.part_out(&cx), b"not a psbt");
     assert_eq!((reads.len(), puts), (1, 0));
-    let ticket = s.ticket;
-    let waiting = || Bytes::new(b"not a psbt".to_vec());
+    let (_, answer) = reads.remove(0);
     // The file was replaced meanwhile (another handle under the same name): read again, no put.
     let later = TestView::device()
         .with_outbox_named("other.psbt")
         .with_outbox_named("pay-part.psbt");
-    let (reads, puts) = takes(s.waiting_answered(ticket, Ok(waiting()), &later.ctx()));
+    let (mut reads, puts) = takes(s.own(answer, &later.ctx()), b"not a psbt");
     assert_eq!((reads.len(), puts), (1, 0));
+    let (_, answer) = reads.remove(0);
     // The file read again is the one that waits: it is a file of another transaction, and the
     // part goes beside it.
-    let ticket = s.ticket;
-    let (reads, puts) = takes(s.waiting_answered(ticket, Ok(waiting()), &later.ctx()));
+    let (reads, puts) = takes(s.own(answer, &later.ctx()), b"not a psbt");
     assert_eq!((reads.len(), puts), (0, 1));
 }
 

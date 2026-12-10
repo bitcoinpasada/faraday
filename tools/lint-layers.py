@@ -1987,6 +1987,53 @@ def check_k9(crates, root, r):
 
 # ---------------------------------------------------------------------------------------------
 
+# D5 (01 §2.4): a key's fingerprint, origin and derivation path are written by their one owner,
+# `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`), and never beside it. A string literal
+# in a crate's library code that writes a path by hand (it starts `m/` and holds a `{`, as
+# `format!("m/{}'/…")` or a wording template does) or a value as eight hex digits (`{:08x}`, the
+# way a fingerprint is written by hand) is a hit outside the owner's file. Each crate's count is a
+# ratchet in `tools/lint-layers-d5.json`, as K9's are: above its ceiling fails, below it fails until
+# the ceiling is lowered in the same change. Tools are not counted.
+D5_FILE = "tools/lint-layers-d5.json"
+D5_OWNER = "core/faraday-bip/src/origin.rs"
+D5_WHY = "a path written `m/{…}` or a value written `{:08x}` by hand: a fingerprint, a key origin and a derivation path are written by `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`)"
+
+
+def _d5_hit(text):
+    return (text.startswith("m/") and "{" in text) or bool(re.search(r"\{[A-Za-z0-9_.]*:0?8[xX]\}", text))
+
+
+def check_d5(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer == "tool":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if sf.where == D5_OWNER:
+                continue
+            for t in sf.toks:
+                if t.kind == "str" and _d5_hit(t.text):
+                    hits.setdefault(c.name, []).append(f"{sf.where}:{t.line}")
+    try:
+        ceiling = json.loads((Path(root) / D5_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for name in sorted(set(hits) | set(ceiling)):
+        wheres, cap = hits.get(name, []), ceiling.get(name, 0)
+        n = len(wheres)
+        if n > cap:
+            for where in wheres:
+                r.add("D5", where, f"{D5_WHY} ({name}: {n} hits, the ceiling in {D5_FILE} is {cap}; counts only fall)")
+        elif n < cap:
+            r.add("D5", D5_FILE, f"{name}: {n} hits, below the ceiling {cap}: lower it in {D5_FILE} in this change")
+
+
+# ---------------------------------------------------------------------------------------------
+
 
 # V28 (04 §12.6.4): no out a press makes is dropped. A `Route::Drop` in an app crate's routing is a
 # hit unless its arm carries a `// quiet: <reason>` comment (a stale press of a control not drawn,
@@ -2177,6 +2224,81 @@ def check_gate(crates, root, r):
                 r.add("GATE", where, f"a stick gate of the crate's own: the shared pieces hold it ({name}: {len(got)} hits, the ceiling in {GATE_FILE} is {cap}; counts only fall)")
         elif len(got) < cap:
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
+
+
+# WAIT (03 §8.1, A25): a late answer is dropped by the kernel's `Waiting` and `WaitingSet`, which keep the
+# count, refuse an answer of before a reset (`carry`) and end at a lock; a feature that counts its own
+# gives up all three, and a count forgotten at a rebuilt state lets a late answer land on the wrong
+# screen. What counts, in the library code of every crate under `app/` (the file `handle.rs` of the
+# kernel, where `Waiting` counts, excepted; tests are left out):
+#   a) a call `.wrapping_add(1)`: the way a hand ticket, round or ask number is stepped (a counter that is
+#      no ticket, such as a pane or an edit count, is counted too: it falls when it moves onto a kernel
+#      type or is named in the ceilings' reason);
+#   b) a field of a struct or an enum variant named `ticket` or ending `_ticket` whose type is `u32`,
+#      `u64` or an `Option` of one: the number an answer carries back (the kernel's `Ticket` is not one);
+#   c) a field of type `Option<AskId>`: the ask a feature waits on kept by hand beside, or instead of,
+#      `Waiting`.
+# A function's parameter, a `let` and a struct literal are not fields. Each crate has a ceiling in
+# `tools/lint-layers-waits.json`; a crate over its ceiling is refused at each hit, and counts only fall as
+# the features move onto `Waiting` and `WaitingSet`.
+WAIT_FILE = "tools/lint-layers-waits.json"
+WAIT_OWNER = ("faraday-kernel", "src/handle.rs")
+_WAIT_NUMBERS = ("u32", "u64")
+
+
+def _wait_hits(toks):
+    """The lines of the hand tickets in `toks`: (a), (b) and (c) above."""
+    found = []
+    encl = _enclosing(toks)
+    for i, t in enumerate(toks):
+        if _seq(toks, i, (".", "wrapping_add", "(", "1", ")")):
+            found.append(t.line)
+            continue
+        if t.kind != "id" or i + 2 >= len(toks) or toks[i + 1].text != ":" or encl[i] < 0 or toks[encl[i]].text != "{":
+            continue
+        if i > 0 and toks[i - 1].text in ("let", "mut", "|", "&"):
+            continue
+        ty = []
+        for tok in toks[i + 2 : i + 8]:
+            ty.append(tok.text)
+            if tok.text in (",", "}"):
+                break
+        else:
+            continue
+        ty = ty[:-1]
+        counted = (t.text == "ticket" or t.text.endswith("_ticket")) and (
+            ty in (["u32"], ["u64"], ["Option", "<", "u32", ">"], ["Option", "<", "u64", ">"])
+        )
+        if counted or ty == ["Option", "<", "AskId", ">"]:
+            found.append(t.line)
+    return found
+
+
+def check_waits(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/"):
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if (c.name, "src/" + sf.where.split("/src/", 1)[-1]) == WAIT_OWNER:
+                continue
+            for line in _wait_hits(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / WAIT_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("WAIT", where, f"a ticket or ask number kept by hand: use `Waiting` or `WaitingSet` ({name}: {len(got)} hits, the ceiling in {WAIT_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"WAIT {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WAIT_FILE}")
 
 
 # WIPE (`docs/KEYS.md` §4): a secret type wipes through faraday-crypto's derive, `#[derive(Wipe)]`,
@@ -2608,6 +2730,8 @@ def run(meta, root):
     check_public(crates, root, r)
     check_allow(crates, root, r)
     check_k9(crates, root, r)
+    check_d5(crates, root, r)
+    check_waits(crates, root, r)
     check_wipe(crates, root, r)
     run.notes = r.notes
     return crates, r.items

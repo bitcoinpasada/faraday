@@ -2,7 +2,6 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
-use faraday_kernel::reveal::Reveal as RevealPart;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
@@ -254,14 +253,15 @@ impl Bip85 {
                 let key = self.key;
                 let ticket = self.ticket.wrapping_add(1);
                 // The ask out is dropped and the count of asks goes on: a late answer opens nothing.
-                self.reveal.forget();
-                let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
-                *self = Bip85::new();
-                self.key = key;
-                self.ticket = ticket;
-                self.reveal = reveal;
-                self.done[0] = key.is_some();
-                self.at = if key.is_some() { Step::App } else { Step::Key };
+                let reveal = self.reveal.take_forgotten();
+                *self = Bip85 {
+                    key,
+                    ticket,
+                    reveal,
+                    done: [key.is_some(), false, false, false],
+                    at: if key.is_some() { Step::App } else { Step::Key },
+                    ..Bip85::new()
+                };
             }
             Press::Save => return self.save(cx),
             Press::Record(record) => match self.asking.take() {

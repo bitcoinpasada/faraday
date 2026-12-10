@@ -305,6 +305,7 @@ impl StepFlow for Spend {
         self.open = None;
         self.drop_signing();
         self.outs.clear();
+        self.waits.forget_all();
         Ending::Cancelled
     }
 }
@@ -383,7 +384,7 @@ impl Spend {
                         .session
                         .outbox()
                         .iter()
-                        .find(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()))
+                        .find(|f| faraday_fat::same_name(f.name.as_str(), name.as_str()))
                     {
                         Some(f) => FlowFx::<Spend>::none().out(Out::Decode(f.id)),
                         None => FlowFx::<Spend>::none(),
@@ -666,6 +667,7 @@ impl Spend {
         self.drop_signing();
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();
+        self.waits.forget_all();
         self.refresh(cx);
     }
 

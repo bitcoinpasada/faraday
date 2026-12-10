@@ -230,10 +230,9 @@ pub fn wallet_name(w: &WalletView, s: &Strings) -> Text {
 /// passphrase mark and the wallet that uses it ("No wallet uses it" otherwise).
 #[must_use]
 pub fn key_line(k: &faraday_keys::KeyInfo, wallets: &[WalletView], s: &Strings) -> Text {
-    let fp = faraday_organisms::fp_text(k.fingerprint.0);
     let mut line = Text::new();
-    if !k.label.is_empty() && !k.label.eq_ignore_ascii_case(&fp) {
-        line.push_str(&k.label);
+    if let Some(name) = k.own_name() {
+        line.push_str(name);
         line.push_str(" \u{b7} ");
     }
     if k.has_passphrase {

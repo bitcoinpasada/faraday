@@ -2657,6 +2657,21 @@ fn import_and_load_loads_the_key_it_brought_when_the_stick_is_pulled() {
     assert_eq!(said(&pulled, &fx), ["Stick removed"]);
 }
 
+/// The stick "a" holding `seed.txt` has come in; with `already` the Inbox held `Seed.txt`
+/// already, the same file under another case of the name. The visit as it stands, and the view.
+fn seed_stick_arrived(already: bool) -> (State, TestView) {
+    let mut arrival =
+        TestView::device().with_sticks(vec![a_stick("a", false, &[("seed.txt", 20)])]);
+    if already {
+        arrival = arrival
+            .with_inbox_file("Seed.txt", FileKind::Words)
+            .with_secret_file("Seed.txt");
+    }
+    let mut state = start(&TestView::device());
+    sticks_changed(&mut state, &arrival);
+    (state, arrival)
+}
+
 /// A stick "a" holding `seed.txt`, a words file the session holds as a secret once it is in, came
 /// in; with `already` the Inbox held `Seed.txt` already, the same bytes under another case of the
 /// name, and the Inbox answers the put `Already` with that file. Import and load is pressed,
@@ -2670,12 +2685,7 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
     use faraday_stick_visit::Press as P;
     let stick = || vec![a_stick("a", false, &[("seed.txt", 20)])];
     let kept = if already { "Seed.txt" } else { "seed.txt" };
-    let mut arrival = TestView::device().with_sticks(stick());
-    if already {
-        arrival = arrival
-            .with_inbox_file(kept, FileKind::Words)
-            .with_secret_file(kept);
-    }
+    let (mut state, arrival) = seed_stick_arrived(already);
     let held = TestView::device()
         .with_sticks(stick())
         .with_inbox_file(kept, FileKind::Words)
@@ -2686,18 +2696,21 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
         .with_secret_file(kept);
     let id = inbox(&held)[0];
     assert_eq!(inbox(&pulled), [id]);
-    let mut state = start(&TestView::device());
-    sticks_changed(&mut state, &arrival);
     if own {
-        assert!(
+        // The visit ticks a new file by itself (the person clears it first); a case twin of a
+        // held file it leaves unticked.
+        assert_eq!(
             visit_presses(&state, &arrival).contains(&P::InAll),
-            "In all is drawn"
+            !already,
+            "In all is drawn for a ticked file"
         );
-        let _ = send(
-            &mut state,
-            &arrival,
-            Msg::Press(Press::StickVisit(P::InAll)),
-        );
+        if !already {
+            let _ = send(
+                &mut state,
+                &arrival,
+                Msg::Press(Press::StickVisit(P::InAll)),
+            );
+        }
         assert!(
             visit_presses(&state, &arrival).contains(&P::In(0)),
             "the file's tick is drawn"
@@ -2737,23 +2750,30 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
     (state, pulled, fx)
 }
 
-/// Invariant: Import and load on the visit's own default tick loads no secret at the pull, a new file or one the Inbox already held under another case of the name, and says "Stick removed"; on the person's own tick the same file's key loads.
-/// Regression: A file the Inbox answered as held already went onto the list loaded at the pull whoever ticked it, so a seed file loaded its key on the visit's default tick.
+/// Invariant: Import and load on the visit's own default tick loads no secret at the pull, a new file, and says "Stick removed"; a file the Inbox holds already under another case of the name (FAT's one name) is not ticked by the visit at all; on the person's own tick the same file's key loads, either way.
+/// Regression: A file the Inbox answered as held already went onto the list loaded at the pull whoever ticked it, so a seed file loaded its key on the visit's default tick; the visit compared the names by their letters' case, so the case twin of a held file was ticked to come in again.
 /// Owner: app
 #[test]
 fn import_and_load_loads_a_secret_only_on_the_persons_own_tick() {
+    use faraday_stick_visit::Press as P;
+    let (twin, arrival) = seed_stick_arrived(true);
+    let drawn = visit_presses(&twin, &arrival);
+    assert!(
+        drawn.contains(&P::In(0)) && !drawn.contains(&P::CopyLoad),
+        "the case twin of a held file is listed and not ticked"
+    );
+    let (_, pulled, fx) = secret_loaded_or_not(false, false);
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert_eq!(said(&pulled, &fx), ["Stick removed"]);
+    let asked: Vec<AnyChange> = fx.changes.into_iter().map(|c| changed(c).0).collect();
+    assert!(
+        !asked.iter().any(|c| matches!(
+            c,
+            AnyChange::Session(session::Change::ReadFile(_) | session::Change::AddKey(_))
+        )),
+        "nothing is read or loaded"
+    );
     for already in [false, true] {
-        let (_, pulled, fx) = secret_loaded_or_not(already, false);
-        assert!(fx.outs.iter().any(|o| matches!(o, Out::Pulled)));
-        assert_eq!(said(&pulled, &fx), ["Stick removed"], "already {already}");
-        let asked: Vec<AnyChange> = fx.changes.into_iter().map(|c| changed(c).0).collect();
-        assert!(
-            !asked.iter().any(|c| matches!(
-                c,
-                AnyChange::Session(session::Change::ReadFile(_) | session::Change::AddKey(_))
-            )),
-            "already {already}: nothing is read or loaded"
-        );
         let (mut state, pulled, fx) = secret_loaded_or_not(already, true);
         loads_one_key(&mut state, &pulled, fx);
     }

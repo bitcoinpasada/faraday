@@ -82,6 +82,8 @@ pub use words::{Grid, word_grid};
 #[cfg(test)]
 mod gate_tests;
 #[cfg(test)]
+mod key_name_tests;
+#[cfg(test)]
 mod nonce_card_tests;
 #[cfg(test)]
 mod tests;

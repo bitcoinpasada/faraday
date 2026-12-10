@@ -1285,13 +1285,12 @@ impl StepFlow for Convert {
             | Own::ScannedCode(_)
             | Own::Forgot => None,
             // A typed key with a stick in goes nowhere: the words, share and passphrase fields
-            // are secret fields and refuse it themselves.
+            // are secret fields and refuse it themselves, and the root sends the page (a
+            // `Private` one) no key for the check, under the frame's one notice.
             Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
-            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
+            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) | Own::Typed(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
             Own::HoldShare(_) => None,
-            Own::Typed(key) => (typing(*key) && self.check.is_some() && view.facts.stick_in())
-                .then_some(Refusal::Stick),
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
             Own::Press(p) => match p {
@@ -1445,12 +1444,4 @@ impl Convert {
             && self.set.is_none()
             && self.target == Some(Target::Codex32)
     }
-}
-
-/// Whether `key` types into a box: refused with a stick in.
-fn typing(key: Key) -> bool {
-    matches!(
-        key,
-        Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
-    )
 }
