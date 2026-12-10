@@ -49,7 +49,12 @@ fn a_size_ordered_is_told_back_beside_the_windows_own() {
     );
     shell.order(Order::PreviewSize(Some((359, 479))));
     let display = told(&mut shell).expect("a display follows the order");
-    assert_eq!(display.preview, Some(Preview { chosen: Some((359, 479)) }));
+    assert_eq!(
+        display.preview,
+        Some(Preview {
+            chosen: Some((359, 479))
+        })
+    );
     assert_eq!(
         (display.width, display.height),
         (first.width, first.height),

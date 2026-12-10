@@ -3,9 +3,9 @@
 //! focus and by a file dragged over the window.
 
 use faraday_port::Adapters;
-use faraday_present::Pressed as _;
 use faraday_port::event::{Event, HostFact, Input, TouchPhase};
 use faraday_port::values::Point;
+use faraday_present::Pressed as _;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -252,7 +252,10 @@ fn a_size_chosen_draws_the_app_at_that_size_above_the_strip() {
     );
     choose_size(&mut run, None);
     let back = spread(&app_hits(&run));
-    assert_eq!(back, whole, "This window gives the app the whole space back");
+    assert_eq!(
+        back, whole,
+        "This window gives the app the whole space back"
+    );
 }
 
 /// What the screen's controls are, by kind, in drawing order: changes with the page.
@@ -274,7 +277,11 @@ fn a_press_in_the_previewed_frame_reaches_the_app_and_one_outside_does_nothing()
         touch_at(&mut run, at, TouchPhase::Up);
     }
     wait(&mut run, 300);
-    assert_eq!(kinds(&run), home, "the space round the frame presses nothing");
+    assert_eq!(
+        kinds(&run),
+        home,
+        "the space round the frame presses nothing"
+    );
     // A press begun on the app's control and let go in the space round the frame.
     let place = run
         .runtime
@@ -299,7 +306,11 @@ fn a_press_in_the_previewed_frame_reaches_the_app_and_one_outside_does_nothing()
     // A press on the control as drawn in the window goes to it.
     run.touch(&place.0);
     wait(&mut run, 400);
-    assert_ne!(kinds(&run), home, "the press inside the frame reached the app");
+    assert_ne!(
+        kinds(&run),
+        home,
+        "the press inside the frame reached the app"
+    );
 }
 
 /// Invariant: Resizing the window moves the previewed frame to the window's middle and the app keeps its size; a lock that starts the app again keeps the size chosen.
@@ -371,5 +382,9 @@ fn a_size_too_big_for_the_window_is_scaled_down_and_still_pressed() {
         .expect("Home has a place to go to");
     run.touch(&place);
     wait(&mut run, 400);
-    assert_ne!(kinds(&run), home, "a press on the scaled frame reached the app");
+    assert_ne!(
+        kinds(&run),
+        home,
+        "a press on the scaled frame reached the app"
+    );
 }

@@ -1825,7 +1825,11 @@ impl<R: Root> Runtime<R> {
         // of its event and no job's progress is shown.
         let only_motion = send && self.queue.dispatched == 0 && self.running.is_empty();
         // A fade's step nothing else asked for blends the frames kept and draws nothing.
-        let previewed = self.facts.window.preview.is_some_and(|p| p.chosen.is_some());
+        let previewed = self
+            .facts
+            .window
+            .preview
+            .is_some_and(|p| p.chosen.is_some());
         if only_motion
             && keeping
             && self.frame.fade_only
