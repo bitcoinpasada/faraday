@@ -49,7 +49,8 @@ pub trait Feature {
 /// What every feature is told.
 pub enum Notice<'a> {
     /// None of this feature's pages is shown any more: a press elsewhere, Back, Home, a sheet's
-    /// Cancel. Drop what only a screen needed.
+    /// Cancel. Take what was shown off the screen and drop an ask or a job only the screen
+    /// needed; what was typed or made is kept until a lock (A13).
     Left,
     /// Take secrets off the screen now (`AtLock::hide` is called after).
     Hide,
@@ -195,7 +196,8 @@ pub enum Top {
     /// `Notice::Left`, as a feature whose page was left is by the navigation (A13).
     SettingsLeft,
     /// The app's navigation left the vault owner's pages: the runtime gives the vault owner
-    /// `Notice::Left` (A13), so what its screens held goes.
+    /// `Notice::Left`, then `Notice::Hide` (A13), so what its screens showed is hidden and what
+    /// it holds stays until a lock.
     VaultsLeft,
     /// End the process, or close the Starter's scope.
     End(End),

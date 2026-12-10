@@ -40,8 +40,8 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
-    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
-    /// a Krux note carried to the next seed sheet.
+    /// The Krux tool was left: the keys area is told, and the wallets area, whose seed sheet a
+    /// Krux code opens over the tool, hides it; a note carried on is kept until a lock (A13).
     KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
@@ -165,6 +165,12 @@ impl Msg {
     #[must_use]
     pub fn sheet_back() -> Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
+    }
+
+    /// Back from New key's worksheet on its first card: the worksheet is discarded (A13).
+    #[must_use]
+    pub fn sheet_discard() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::sheet_discard())
     }
 
     /// The codex32 sample New key's worksheet asked for (`SampleAsk::Codex32`), answered.

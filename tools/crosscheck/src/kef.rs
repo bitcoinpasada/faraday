@@ -8,11 +8,7 @@ use faraday_kef::{Sealing, open, open_with_key, seal, seal_with_key, suggest_ver
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{b32, bytes, hex, num, opt_bytes, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{b32, bytes, err, hex, num, opt_bytes, text};
 
 fn count(req: &Value) -> Result<u32, String> {
     u32::try_from(num(req, "count")).map_err(err)

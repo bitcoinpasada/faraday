@@ -8,7 +8,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Icon, Offered, Paint, Role, RowModel, Shown, Style,
 };
 use faraday_port::Text;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, button, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -34,21 +34,22 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
 
 /// A labelled fact on one of Home's cards.
 fn fact<'s>(label: &'static str, value: Text) -> Block<'s, Press> {
-    Block::Fact {
-        label: Shown::plain(label),
-        value: Shown::made(value),
-        mono: false,
-    }
+    Block::fact(Shown::plain(label), Shown::made(value))
 }
 
-fn button<'s>(label: Shown<'s>, style: Style, offered: Offered<Press>) -> ButtonModel<'s, Press> {
-    ButtonModel {
-        label,
+/// A button sending `press`, offered as the one gate decides.
+fn press_button<'s>(
+    label: &'static str,
+    style: Style,
+    press: Press,
+    (state, view): (&State, &View<'_>),
+) -> ButtonModel<'s, Press> {
+    button::<Press, StarterHome>(
+        Shown::plain(label),
         style,
-        offered,
-        chosen: false,
-        icon: None,
-    }
+        (state, &Msg::Press(press.clone()), press),
+        view,
+    )
 }
 
 fn paint(tone: Tone) -> Paint {
@@ -97,10 +98,11 @@ fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
     let mut blocks = Vec::new();
     let Some(f) = state.facts(view) else {
         blocks.push(Block::Heading(Shown::plain(EN.starter_computer_unknown)));
-        blocks.push(Block::Buttons(vec![button(
-            Shown::plain(EN.starter_item_make),
+        blocks.push(Block::Buttons(vec![press_button(
+            EN.starter_item_make,
             Style::Filled,
-            gate(state, view, Press::Card),
+            Press::Card,
+            (state, view),
         )]));
         return Section {
             label: Some(Shown::plain(EN.starter_computer)),
@@ -123,14 +125,9 @@ fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
     blocks.push(Block::Rows(
         f.checks()
             .into_iter()
-            .map(|check| RowModel {
-                headline: Shown::plain(check.label),
-                supporting: Shown::plain(""),
-                trailing: Some((Shown::made(check.value), paint(check.tone))),
-                offered: Offered::No,
-                chosen: false,
-                whole: false,
-                chevron: false,
+            .map(|check| {
+                RowModel::info(Shown::plain(check.label), Shown::plain(""))
+                    .trailing(Shown::made(check.value), paint(check.tone))
             })
             .collect(),
     ));
@@ -161,15 +158,16 @@ fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
         Card::Firmware => EN.starter_restart,
         Card::Stick => EN.starter_restart_stick,
     };
-    let mut buttons = vec![button(
-        Shown::plain(label),
+    let mut buttons = vec![press_button(
+        label,
         Style::Filled,
-        gate(state, view, Press::Card),
+        Press::Card,
+        (state, view),
     )];
     // Another encryption product not yet confirmed closes the restart: Restart into the BIOS
     // shows beside the confirmation, taking no press until it is given (§3.1).
     if card == Card::Rescue {
-        buttons.push(button(
+        buttons.push(ButtonModel::new(
             Shown::plain(EN.starter_restart),
             Style::Outlined,
             Offered::No,
@@ -195,17 +193,16 @@ fn checklist<'s>(state: &State, view: &View<'s>, f: &Facts<'_>) -> Section<'s, P
                 Listed::Start => (EN.starter_item_start, Item::Start),
                 Listed::SecureBootOn => (EN.starter_item_secure_boot, Item::SecureBootOn),
             };
-            RowModel {
-                headline: Shown::plain(headline),
-                supporting: Shown::made(row.state),
-                trailing: row
-                    .done
+            RowModel::opens(
+                Shown::plain(headline),
+                Shown::made(row.state),
+                gate(state, view, Press::Item(item)),
+            )
+            .trailing_if(
+                row.done
                     .then(|| (Shown::plain(EN.starter_item_done), Role::Ok.paint())),
-                offered: gate(state, view, Press::Item(item)),
-                chosen: next == Some(row.item),
-                whole: false,
-                chevron: true,
-            }
+            )
+            .chosen(next == Some(row.item))
         })
         .collect();
     Section {
@@ -221,10 +218,11 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
     let mut cards = vec![Content(vec![
         Block::Heading(Shown::plain(EN.starter_card_desktop)),
         fact(EN.starter_version, Text::of(&build::label())),
-        Block::Buttons(vec![button(
-            Shown::plain(EN.starter_row_desktop),
+        Block::Buttons(vec![press_button(
+            EN.starter_row_desktop,
             Style::Outlined,
-            gate(state, view, Press::Demo),
+            Press::Demo,
+            (state, view),
         )]),
     ])];
     if let Some(installed) = &system.installed {
@@ -234,10 +232,11 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
                 Block::Heading(Shown::plain(EN.starter_row_update)),
                 fact(EN.starter_installed_version, installed.version.clone()),
                 fact(EN.starter_version, Text::of(&build::label())),
-                Block::Buttons(vec![button(
-                    Shown::plain(EN.starter_bar_update),
+                Block::Buttons(vec![press_button(
+                    EN.starter_bar_update,
                     Style::Outlined,
-                    gate(state, view, Press::Update),
+                    Press::Update,
+                    (state, view),
                 )]),
             ]));
         }
@@ -245,10 +244,11 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
     if system.boot_entry == Some(true) {
         cards.push(Content(vec![
             Block::Heading(Shown::plain(EN.starter_card_entry)),
-            Block::Buttons(vec![button(
-                Shown::plain(EN.starter_remove_entry),
+            Block::Buttons(vec![press_button(
+                EN.starter_remove_entry,
                 Style::Outlined,
-                gate(state, view, Press::RemoveEntry),
+                Press::RemoveEntry,
+                (state, view),
             )]),
         ]));
     }

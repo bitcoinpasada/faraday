@@ -724,8 +724,8 @@ impl StepFlow for OtsCheck {
         FlowFx::<OtsCheck>::none()
     }
 
-    /// The tool ends once it is not on show.
-    fn left(&mut self) {
+    /// The person ended the check: the tool starts afresh.
+    fn discard(&mut self) {
         self.reset();
     }
 

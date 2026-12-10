@@ -186,6 +186,26 @@ pub enum Block<'s, A> {
     Info(Box<Block<'s, A>>, InfoTip<'s, A>),
 }
 
+impl<'s, A> Block<'s, A> {
+    /// A labelled fact, its value in the proportional face.
+    pub fn fact(label: Shown<'s>, value: Shown<'s>) -> Self {
+        Block::Fact {
+            label,
+            value,
+            mono: false,
+        }
+    }
+
+    /// A labelled fact whose value is set in the mono face (a path, an address, a key).
+    pub fn fact_mono(label: Shown<'s>, value: Shown<'s>) -> Self {
+        Block::Fact {
+            label,
+            value,
+            mono: true,
+        }
+    }
+}
+
 /// The bespoke organisms a `Block::Part` holds, one variant per model: every organism a step's
 /// card draws, since a card is content alone (09 §3.3).
 pub enum Organism<'s, A> {

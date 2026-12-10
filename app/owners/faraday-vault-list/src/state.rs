@@ -99,7 +99,7 @@ pub(crate) struct Making {
 }
 
 /// The passphrase of the vault being made, copied at the press and moved into the job when the
-/// randomness arrives; a lock, a page left or any failure wipes it.
+/// randomness arrives; a lock, a Cancel or any failure wipes it.
 #[derive(Default)]
 pub(crate) struct Pending {
     pub(crate) phrase: Option<SecretText>,

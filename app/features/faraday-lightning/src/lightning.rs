@@ -780,6 +780,8 @@ impl StepFlow for LightningFlow {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
             Notice::Hide => self.hide_private(),
+            // A page left drops the reveal's ask out.
+            Notice::Left => self.reveal.forget(),
             // A stick arriving: no keys load, and the words, the file and the node go. The
             // passphrase field empties through `AtLock::stick_arrived`, told once by the runtime.
             Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
@@ -797,13 +799,13 @@ impl StepFlow for LightningFlow {
                     LightningStep::Source
                 };
             }
-            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<LightningFlow>::none()
     }
 
-    /// Leaving drops the node, the words and the passphrase (A13).
-    fn left(&mut self) {
+    /// The person ended the flow: the node, the words and the passphrase go.
+    fn discard(&mut self) {
         self.reset();
     }
 

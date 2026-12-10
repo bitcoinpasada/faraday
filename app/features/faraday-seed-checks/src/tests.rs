@@ -420,48 +420,6 @@ fn eleven_levels_are_too_deep_and_ten_are_not() {
     ));
 }
 
-/// Invariant: Leaving the page drops the words typed on the grid, the passphrase and the key the check holds, and the flow with them.
-/// Regression: A page left by Back or a tab change keeps the seed of a check in the feature for the next person to find.
-/// Owner: app
-#[test]
-fn leaving_the_page_drops_words_passphrase_and_key() {
-    let v = TestView::device().with_selftest_passed();
-    let mut s = opened(&v);
-    press(
-        &mut s,
-        Press::Ways(faraday_ways_in::Press::Form(
-            faraday_forms::Form::Words.code(),
-        )),
-        &v,
-    );
-    send(
-        &mut s,
-        Msg::Own(Own::Key(
-            Field::Words,
-            Typed {
-                key: Key::Char('a'),
-                by: KeyBy::Hardware,
-            },
-        )),
-        &v,
-    );
-    assert!(s.holds().typed);
-    let _ = seen(<SeedChecks as Feature>::notice(
-        &mut s,
-        &Notice::Left,
-        &v.ctx(),
-    ));
-    assert!(s.flow().is_none() && !s.holds().typed);
-    let mut s = resulted(&v, Account::NativeSegwit);
-    assert!(s.holds().kept);
-    let _ = seen(<SeedChecks as Feature>::notice(
-        &mut s,
-        &Notice::Left,
-        &v.ctx(),
-    ));
-    assert!(s.flow().is_none() && !s.holds().kept);
-}
-
 /// Invariant: Cancel ends the flow at once and leaves nothing: the words typed, the passphrase and the key the check holds are gone and the page is left as cancelled.
 /// Regression: Cancel leaves the flow without clearing it, so the key of a check stays for the next person at the device.
 /// Owner: app

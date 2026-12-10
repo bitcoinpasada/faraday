@@ -586,6 +586,14 @@ the error tone (`Style::Danger`) and the network pill has the arrow on the layou
 Write row, the phone's Home rows and a few accent texts are still to change
 (`docs/WORKSPACE.md` §19).
 
+A button and a row are made by the kit's constructors, the one way a screen makes them:
+`ButtonModel::new` (with `faraday_present::button` where the one gate offers the press) and
+`RowModel::info` (states a fact: no press), `pick` (a press) and `opens` (a press and the
+chevron), each taking the `Offered` the gate answered, so a screen cannot draw a press the gate
+refused or a row of the wrong kind; `Block::fact` states a labelled fact. The features not yet
+moved still write literals, which `lint-layers` K9 rule n counts per crate and lets only fall
+(`docs/spec/01-layers.md` §6.4).
+
 | Kind | Rendering | Behaviour |
 |---|---|---|
 | Button | `Ui::button` in a `Style`, Material's buttons, round at their ends: `Primary`, filled in the accent, the one action a step leads with; `Tonal`, filled in `SELECTED`, a second action that matters beside the filled one (Back up's **Show the seed** beside **Check my copy**, a vault's **Add another passphrase** beside **Create vault**, Spend's **Scan the QR codes you have** beside an open vault's **Load … wallets with keys**, **Sign** on a PSBT in Files, whether or not a key is loaded); `Secondary`, outlined in `OUTLINE`; `Ghost`, a text button, its label in the accent; `Selected`, a chosen option, ticked (§4.2). Each kind not available now keeps its shape (§4.11). Hover, press and the keyboard on it lay the label's colour over it at the state layers' opacities, and the keyboard's place is ringed (`Ui::state_layer`, `Ui::focus_ring`). A press is taken on at least `TOUCH` square, the target centred on the button and sharing any gap with a neighbour's (`faraday_ui::Reach`). A text button standing alone under body text or a field, or first in a row at the content's edge, has its label on that edge and its container (state layer, touch target) reaching out past it by `BUTTON_PAD` (less where the edge is nearer), as Material's text button does (`Ui::text_button`); in a row of buttons the others keep the row's own spacing, and a text button first on a card's row has its label at the card's text. A row of them shares the width where every label fits its share and stands one under another, full width, where not; a label wider than that full width is broken at word breaks onto centred lines and its button grows to hold them (`faraday_ui::sheet::buttons`). A button whose words change (the boot import's Import) keeps the height its longest words need, whichever are drawn (`sheet::buttons_by`). A button may carry an icon before its label, as Material's buttons with an icon do (`Ui::button_icon`, `ICON_GLYPH_BUTTON` and `ICON_GAP`): Check an address's **Scan** and **Paste**. The on-screen keyboard's keys are buttons with `RADIUS_SMALL` corners (`Ui::button_in`). | A press acts. |

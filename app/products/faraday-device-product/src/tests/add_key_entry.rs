@@ -1,5 +1,5 @@
-//! Add a key opened from Tools, as a person types on it: words typed there are gone once the
-//! page is left.
+//! Add a key opened from Tools, as a person types on it: words typed there are kept, off the
+//! screen, while the page is left, until a lock.
 
 use faraday_port::event::{Input, Key};
 
@@ -28,15 +28,16 @@ fn typed_on_add_key(words: &str) -> Run {
     run
 }
 
-/// Invariant: Words typed on Add a key are not drawn again when the person leaves for Home and comes back.
-/// Regression: The device told the keys area a page was left only as the area's `Left`, which Add a key no longer hears for its own page, so the typed words stayed held and drawn until a lock.
+/// Invariant: Words typed on Add a key are not drawn while the person is away on Home, and are there again when they come back (kept until a lock).
+/// Regression: Leaving Add a key emptied the words typed there, so the person coming back typed them again; or the page away drew them.
 /// Owner: app
 #[test]
-fn leaving_add_a_key_empties_the_words_typed_there() {
+fn leaving_add_a_key_keeps_the_words_typed_there() {
     let mut run = typed_on_add_key("leader kingdom");
-    let (before, after) = drawn_after_leaving_and_back(&mut run, "kingdom");
+    let (before, away, after) = drawn_after_leaving_and_back(&mut run, "kingdom");
     assert!(before, "the words typed are drawn on the page");
-    assert!(!after, "the words are gone when the page is shown again");
+    assert!(!away, "the page away draws none of them");
+    assert!(after, "the words are there when the page is shown again");
 }
 
 /// Whether a control of Add a key whose press `is` is drawn on the page.

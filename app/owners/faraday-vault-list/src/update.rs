@@ -128,15 +128,24 @@ pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault
 /// randomness or runs (`main`'s `job_locked`): the answers given back after the stop find no
 /// make. The page left is the runner's `left`.
 pub(crate) fn notice(state: &mut NewVault, notice: &Notice<'_>) {
-    if matches!(notice, Notice::LockStopped) {
-        state.making = None;
-        state.pending.clear();
+    match notice {
+        Notice::LockStopped => {
+            state.making = None;
+            state.pending.clear();
+        }
+        // A page left keeps the form, its passphrase fields and a make in flight until a lock
+        // (A13); the key file's read asked for is let go, so Create is pressed again.
+        Notice::Left => {
+            state.reading = None;
+            state.held_go = false;
+        }
+        Notice::Hide | Notice::Shared(_) | Notice::Facts(_) => {}
     }
 }
 
-/// No page of the flow is shown: the form is given up, a make in flight or not (`leave_create`);
+/// The person ended the flow: the form is given up, a make in flight or not (`leave_create`);
 /// the make then finds no form and is dropped.
-pub(crate) fn left(state: &mut NewVault) {
+pub(crate) fn discard(state: &mut NewVault) {
     state.reading = None;
     state.held_go = false;
     state.then = None;
@@ -152,7 +161,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
     match press {
         // The chip goes back to the item's page: the flow is left, and the item's wait ends.
         CreatePress::Then => {
-            left(state);
+            discard(state);
             return Effects::none().out(Out::Left);
         }
         CreatePress::Card(c) => {

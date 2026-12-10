@@ -130,6 +130,7 @@ class Rust:
 
     def __init__(self, exe, area, sabotage=None):
         self.area = area
+        self.sab = sabotage
         self.next_id = 0
         self.calls = 0
         env = dict(os.environ)
@@ -141,7 +142,12 @@ class Rust:
         )
 
     def call(self, op, **args):
-        """Faraday's answer: ("ok", value) or ("err", reason)."""
+        """Faraday's answer: ("ok", value) or ("err", reason). The request and the answer
+        are held to `schema.json` (`schema.py`): one that does not fit raises a
+        `SchemaError`, named, before anything is compared."""
+        import schema  # schema.py's errors are HarnessErrors, so it imports this module
+
+        schema.check_request(op, args)
         self.next_id += 1
         self.calls += 1
         req = dict(args, id=self.next_id, op=op)
@@ -150,8 +156,13 @@ class Rust:
         line = self.proc.stdout.readline()
         if not line:
             raise HarnessError(f"{op}: the Rust command exited")
-        out = json.loads(line)
-        if out.get("id") != self.next_id:
+        try:
+            out = json.loads(line)
+        except ValueError:
+            raise schema.SchemaError("answer", "bad_envelope", op, "$",
+                                     f"is not JSON: {line.strip()[:80]}") from None
+        schema.check_answer(op, out, value=op != self.sab)  # a sabotaged answer is wrong on purpose
+        if out["id"] != self.next_id:
             raise HarnessError(f"{op}: answer out of step: {line.strip()}")
         if "fatal" in out:
             raise HarnessError(f"{op}: {out['fatal']} for {json.dumps(args)}")

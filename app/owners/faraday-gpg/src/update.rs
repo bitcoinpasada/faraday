@@ -119,19 +119,21 @@ impl Feature for Gpg {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // The page is no longer shown: no paperkey, no key shown, no lines typed. The trip
-            // to Set the time that **Sign with {key}** asked keeps the key shown and its sheet
-            // (F63); any other leaving, and the next one, ends them.
+            // The page is no longer shown: no key shown (the runtime's Hide that follows takes
+            // the paperkey off); the lines typed for a restore are kept until a lock (A13). The trip to Set the time that **Sign with
+            // {key}** asked keeps the key shown and its sheet (F63); any other leaving, and the
+            // next one, ends them.
             Notice::Left => {
                 let away = std::mem::take(&mut state.away);
-                *state.paperkey = None;
                 state.begins.forget();
-                state.waiting = None;
                 state.term = None;
                 state.revoking = None;
-                end_restore(state);
                 close_sheet(state);
                 state.kept = None;
+                // A save of the restored key asked and not answered is given up with the page:
+                // its answer is dropped, and the lines stay for the next press.
+                state.keeps.forget();
+                state.keeping = None;
                 if !(away && set_aside(state)) {
                     end_sign(state);
                     state.shown = None;

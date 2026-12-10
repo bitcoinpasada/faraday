@@ -292,7 +292,7 @@ Read this table, then only the decision you need.
 | [F278](decisions/F278.md) | The sidebar no longer holds a session strip | 2026-11-16 | Active | design |
 | [F279](decisions/F279.md) | Ready plans on the backup board: paper only, paper and a vault, two vaults | 2026-11-16 | Active | backup |
 | [F280](decisions/F280.md) | Unlocking a vault from the Vaults list lands in the vault | 2026-11-17 | Active | vault |
-| [F281](decisions/F281.md) | Timing and memory side channels on the offline device are outside the security model: not looked for, not recorded, not fixed | 2026-11-17 | Active | crypto |
+| [F281](decisions/F281.md) | Timing and memory side channels on the offline device are outside the security model: not looked for, not recorded, not fixed | 2026-11-17 | Amended by F347 | crypto |
 | [F282](decisions/F282.md) | A wallet's key is made on Make a new wallet's Keys card, from dice by default | 2026-11-17 | Active | wallets |
 | [F283](decisions/F283.md) | Which of the plan's vaults keep a copy of the backup plan is the person's choice | 2026-11-17 | Active | backup |
 | [F284](decisions/F284.md) | A hand-started run's tests may be split over several runners | 2026-11-17 | Active | repository |
@@ -355,5 +355,6 @@ Read this table, then only the decision you need.
 | [F344](decisions/F344.md) | The vault features are separate crates under one vault composite; every decrypted vault byte stays in faraday-keys | 2026-12-07 | Active | repository |
 | [F345](decisions/F345.md) | The structure is held by the layers: no field count, no list of files with an impl Faraday, no code map | 2026-12-07 | Active | repository |
 | [F346](decisions/F346.md) | The new-vault flow's container buttons are held under the touch floor until the flow container's own fix | 2026-12-08 | Active | design |
+| [F347](decisions/F347.md) | A secret is kept until a lock: a screen left takes it off the screen and keeps it | 2026-12-09 | Active | keys |
 | [F350](decisions/F350.md) | Two full-height panes, fixed in place, content centred and still: the three looks go, and between pages the screen only fades | 2026-12-09 | Active | design |
 | [F351](decisions/F351.md) | A flow keeps one Your choices from its first step to its end and asks one thing at a time: a pick stands inside Your choices, and a flow inside a flow is more steps of the same flow | 2026-12-09 | Active | design |

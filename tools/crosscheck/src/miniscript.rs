@@ -19,11 +19,7 @@ use faraday_crypto::work::Compute;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, flag, hex, num, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, flag, hex, num, text};
 
 /// BIP-341's `H` as a compressed key, the internal key a bare tapscript
 /// miniscript is put under to be read as a `tr()` leaf.

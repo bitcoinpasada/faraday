@@ -19,7 +19,7 @@ Opened from Tools, it opens on the transaction when exactly one waits in Files, 
 
 **Type it** opens a field for a transaction or a PSBT typed or pasted as hex or base64. **Next** reads it as a file of the same bytes is read, and refuses what such a file is refused. The source line says **Typed text**.
 
-The text is not put in Files. **Another** on the result shows the field with the text again; **Back** leaves the page and drops it, as a lock does.
+The text is not put in Files. **Another** on the result shows the field with the text again; **Back** leaves the page and keeps it for your return; a lock drops it.
 
 ## Summary
 
