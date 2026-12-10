@@ -79,6 +79,8 @@ pub use vault_words::{unlock_why, vault_error, vault_stopped};
 pub use words::{Grid, word_grid};
 
 #[cfg(test)]
+mod key_name_tests;
+#[cfg(test)]
 mod nonce_card_tests;
 #[cfg(test)]
 mod tests;

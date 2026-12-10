@@ -27,6 +27,8 @@ use faraday_strings::EN;
 use faraday_text::{Text, text};
 
 pub use faraday_codec::MAX_READ;
+pub use faraday_fat::same_name;
+pub use proto::Kind;
 
 /// The most files of one stick examined as vaults: a stick holding more
 /// has the rest listed as files and not looked into.
@@ -57,18 +59,82 @@ pub const MAX_PIXELS: usize = 4096 * 4096;
 /// under it or hold their code dark on light.
 pub const TWO_PASS_PIXELS: usize = 1 << 23;
 
+/// Why a place or a file operation failed: the kind a storage adapter acts on, and the words that
+/// say it. The kind is the variant the failure was made as, at its source (a `faraday-fat` error,
+/// the operating system's error kind, a size over a limit); no one reads it back from the words,
+/// which may be reworded. A refusal that is only words (a name that is not one, a copy that does
+/// not read back) is [`Kind::Gone`], as the disk process reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failed {
+    kind: Kind,
+    words: Text,
+}
+
+impl Failed {
+    /// A failure of this kind, said in these words.
+    #[must_use]
+    pub fn new(kind: Kind, words: Text) -> Failed {
+        Failed { kind, words }
+    }
+
+    /// The kind it was made as.
+    #[must_use]
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// The words that say it.
+    #[must_use]
+    pub fn words(&self) -> &Text {
+        &self.words
+    }
+
+    /// The words alone.
+    #[must_use]
+    pub fn into_words(self) -> Text {
+        self.words
+    }
+}
+
+impl From<faraday_fat::Error> for Failed {
+    fn from(e: faraday_fat::Error) -> Failed {
+        use faraday_fat::Error;
+        let kind = match e {
+            Error::Full | Error::DirFull => Kind::NoRoom,
+            Error::TooLarge => Kind::TooLarge,
+            Error::Fat12 | Error::NotFat(_) => Kind::NotFat,
+            Error::Io | Error::NotFound | Error::Exists | Error::Corrupt(_) | Error::Name(_) => {
+                Kind::Gone
+            }
+        };
+        Failed::new(kind, fat_text(e))
+    }
+}
+
+impl From<Text> for Failed {
+    fn from(words: Text) -> Failed {
+        Failed::new(Kind::Gone, words)
+    }
+}
+
+impl From<Failed> for Text {
+    fn from(f: Failed) -> Text {
+        f.words
+    }
+}
+
 /// A file's name and its first bytes, or why they were not read.
-pub type Head = (Text, Result<Vec<u8>, Text>);
+pub type Head = (Text, Result<Vec<u8>, Failed>);
 
 /// A stick's top level.
 pub trait Place {
     /// Every file, hidden ones included, with its size.
-    fn files(&mut self) -> Result<Vec<(Text, u64)>, Text>;
+    fn files(&mut self) -> Result<Vec<(Text, u64)>, Failed>;
     /// A file's bytes; refused over `max`.
-    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Text>;
+    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Failed>;
     /// A file's bytes as the medium holds them, not a cache in front of
     /// it: the read that checks a write took.
-    fn read_checked(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Text> {
+    fn read_checked(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Failed> {
         self.read(name, max)
     }
     /// A file's length and its `len` bytes from `from` (fewer where it
@@ -80,7 +146,7 @@ pub trait Place {
         from: u64,
         len: usize,
         max: u64,
-    ) -> Result<(u64, Vec<u8>), Text> {
+    ) -> Result<(u64, Vec<u8>), Failed> {
         let b = zeroize::Zeroizing::new(self.read(name, max)?);
         let total = b.len() as u64;
         let start = usize::try_from(from).unwrap_or(usize::MAX).min(b.len());
@@ -90,7 +156,7 @@ pub trait Place {
     /// A file's first `n` bytes (fewer where it is shorter); refused
     /// over `max` in all. Where a place cannot read a part, it reads the
     /// whole.
-    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, Text> {
+    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, Failed> {
         let b = zeroize::Zeroizing::new(self.read(name, max)?);
         Ok(b.get(..n).unwrap_or(&b).to_vec())
     }
@@ -109,32 +175,32 @@ pub trait Place {
     }
     /// A new file, on the medium when this returns. Refused when the name
     /// is taken.
-    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Text>;
+    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Failed>;
     /// Removes a file.
-    fn remove(&mut self, name: &str) -> Result<(), Text>;
+    fn remove(&mut self, name: &str) -> Result<(), Failed>;
     /// Whether a file's chain of clusters ends where its size says. A
     /// place with no chains says yes.
-    fn chain_ends(&mut self, _name: &str) -> Result<bool, Text> {
+    fn chain_ends(&mut self, _name: &str) -> Result<bool, Failed> {
         Ok(true)
     }
     /// Removes a file whose clusters may be torn, freeing none that
     /// another file could hold. Where a place has none, it is
     /// [`Place::remove`].
-    fn discard(&mut self, name: &str) -> Result<(), Text> {
+    fn discard(&mut self, name: &str) -> Result<(), Failed> {
         self.remove(name)
     }
     /// Overwrites a file with zeros, reads them back, and removes it; or,
     /// where its clusters are in use ([`Wiped::NameOnly`]), removes only
     /// its name.
-    fn wipe(&mut self, name: &str) -> Result<Wiped, Text>;
+    fn wipe(&mut self, name: &str) -> Result<Wiped, Failed>;
     /// Renames a file; refused when the new name is taken.
-    fn rename(&mut self, from: &str, to: &str) -> Result<(), Text>;
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), Failed>;
     /// The data space no file holds, and all of it, in bytes.
-    fn space(&mut self) -> Result<(u64, u64), Text>;
+    fn space(&mut self) -> Result<(u64, u64), Failed>;
     /// One step of zeros over the free space from cluster `from`.
-    fn zero_free(&mut self, from: u32) -> Result<Zeroed, Text>;
+    fn zero_free(&mut self, from: u32) -> Result<Zeroed, Failed>;
     /// Every file gone and the volume empty, its layout and label kept.
-    fn make_empty(&mut self) -> Result<(), Text>;
+    fn make_empty(&mut self) -> Result<(), Failed>;
 }
 
 pub use faraday_fat::{Wiped, Zeroed};
@@ -198,30 +264,30 @@ pub fn fat_text(e: faraday_fat::Error) -> Text {
 pub struct Fat<D: faraday_fat::Disk>(pub faraday_fat::Volume<D>);
 
 impl<D: faraday_fat::Disk> Place for Fat<D> {
-    fn files(&mut self) -> Result<Vec<(Text, u64)>, Text> {
+    fn files(&mut self) -> Result<Vec<(Text, u64)>, Failed> {
         Ok(self
             .0
             .list()
-            .map_err(fat_text)?
+            .map_err(Failed::from)?
             .into_iter()
             .filter(|e| !e.dir)
             .map(|e| (e.name, u64::from(e.size)))
             .collect())
     }
 
-    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Text> {
+    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Failed> {
         let max = u32::try_from(max).unwrap_or(u32::MAX);
-        self.0.read(name, max).map_err(fat_text)
+        self.0.read(name, max).map_err(Failed::from)
     }
 
-    fn read_checked(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Text> {
+    fn read_checked(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Failed> {
         let max = u32::try_from(max).unwrap_or(u32::MAX);
-        self.0.read_checked(name, max).map_err(fat_text)
+        self.0.read_checked(name, max).map_err(Failed::from)
     }
 
-    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, Text> {
+    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, Failed> {
         let max = u32::try_from(max).unwrap_or(u32::MAX);
-        self.0.head(name, n, max).map_err(fat_text)
+        self.0.head(name, n, max).map_err(Failed::from)
     }
 
     fn heads(&mut self, pick: &mut dyn FnMut(&str, u64) -> bool, n: usize, max: u64) -> Vec<Head> {
@@ -232,7 +298,7 @@ impl<D: faraday_fat::Disk> Place for Fat<D> {
         {
             Ok(v) => v
                 .into_iter()
-                .map(|(name, b)| (name, b.map_err(fat_text)))
+                .map(|(name, b)| (name, b.map_err(Failed::from)))
                 .collect(),
             Err(_) => Vec::new(),
         }
@@ -244,67 +310,67 @@ impl<D: faraday_fat::Disk> Place for Fat<D> {
         from: u64,
         len: usize,
         max: u64,
-    ) -> Result<(u64, Vec<u8>), Text> {
+    ) -> Result<(u64, Vec<u8>), Failed> {
         let max = u32::try_from(max).unwrap_or(u32::MAX);
         self.0
             .read_part(name, from, len, max)
             .map(|(total, b)| (u64::from(total), b))
-            .map_err(fat_text)
+            .map_err(Failed::from)
     }
 
-    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Text> {
+    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Failed> {
         self.0
             .create(name, bytes)
             .and_then(|()| self.0.flush())
-            .map_err(fat_text)
+            .map_err(Failed::from)
     }
 
-    fn remove(&mut self, name: &str) -> Result<(), Text> {
+    fn remove(&mut self, name: &str) -> Result<(), Failed> {
         self.0
             .delete(name)
             .and_then(|()| self.0.flush())
-            .map_err(fat_text)
+            .map_err(Failed::from)
     }
 
-    fn chain_ends(&mut self, name: &str) -> Result<bool, Text> {
-        self.0.chain_exact(name).map_err(fat_text)
+    fn chain_ends(&mut self, name: &str) -> Result<bool, Failed> {
+        self.0.chain_exact(name).map_err(Failed::from)
     }
 
-    fn discard(&mut self, name: &str) -> Result<(), Text> {
+    fn discard(&mut self, name: &str) -> Result<(), Failed> {
         self.0
             .discard(name)
             .and_then(|()| self.0.flush())
-            .map_err(fat_text)
+            .map_err(Failed::from)
     }
 
-    fn wipe(&mut self, name: &str) -> Result<Wiped, Text> {
-        self.0.wipe(name).map_err(fat_text)
+    fn wipe(&mut self, name: &str) -> Result<Wiped, Failed> {
+        self.0.wipe(name).map_err(Failed::from)
     }
 
-    fn space(&mut self) -> Result<(u64, u64), Text> {
-        self.0.space().map_err(fat_text)
+    fn space(&mut self) -> Result<(u64, u64), Failed> {
+        self.0.space().map_err(Failed::from)
     }
 
-    fn zero_free(&mut self, from: u32) -> Result<Zeroed, Text> {
-        self.0.zero_free(from, ZERO_STEP).map_err(fat_text)
+    fn zero_free(&mut self, from: u32) -> Result<Zeroed, Failed> {
+        self.0.zero_free(from, ZERO_STEP).map_err(Failed::from)
     }
 
-    fn make_empty(&mut self) -> Result<(), Text> {
-        self.0.make_empty().map_err(fat_text)
+    fn make_empty(&mut self) -> Result<(), Failed> {
+        self.0.make_empty().map_err(Failed::from)
     }
 
-    fn rename(&mut self, from: &str, to: &str) -> Result<(), Text> {
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), Failed> {
         self.0
             .rename(from, to)
             .and_then(|()| self.0.flush())
-            .map_err(fat_text)
+            .map_err(Failed::from)
     }
 }
 
 /// Deletes a file the person chose from a stick, zeros over it first
 /// ([`Place::wipe`]), or only its name where its clusters are in use. Only a name the app could have written: no hidden
 /// file, nothing outside the top folder.
-pub fn wipe(place: &mut dyn Place, name: &str) -> Result<Wiped, Text> {
+pub fn wipe(place: &mut dyn Place, name: &str) -> Result<Wiped, Failed> {
     place.wipe(checked(name)?)
 }
 
@@ -331,7 +397,7 @@ const WINDOWS_OWN: [&str; 5] = [
 /// `.DS_Store` and `._` AppleDouble files, a Linux desktop's
 /// `.Trash-1000`, Faraday's own part files) and Windows' own names.
 pub fn foreign(name: &str) -> bool {
-    name.starts_with('.') || WINDOWS_OWN.iter().any(|w| w.eq_ignore_ascii_case(name))
+    name.starts_with('.') || WINDOWS_OWN.iter().any(|w| same_name(w, name))
 }
 
 /// Whether Windows takes `name` for a device (`CON`, `NUL`, `COM1`,
@@ -345,7 +411,7 @@ pub(crate) fn device_name(name: &str) -> bool {
     };
     ["CON", "PRN", "AUX", "NUL"]
         .iter()
-        .any(|d| d.eq_ignore_ascii_case(stem))
+        .any(|d| same_name(d, stem))
         || numbered("COM")
         || numbered("LPT")
 }
@@ -423,15 +489,15 @@ pub fn listing(place: &mut dyn Place) -> Vec<(Text, u64)> {
     files
 }
 
-fn has(place: &mut dyn Place, name: &str) -> Result<bool, Text> {
+fn has(place: &mut dyn Place, name: &str) -> Result<bool, Failed> {
     Ok(place
         .files()?
         .iter()
-        .any(|(n, _)| n.eq_ignore_ascii_case(name)))
+        .any(|(n, _)| same_name(n, name)))
 }
 
 /// Reads one file the app asked for.
-pub fn read(place: &mut dyn Place, name: &str) -> Result<Vec<u8>, Text> {
+pub fn read(place: &mut dyn Place, name: &str) -> Result<Vec<u8>, Failed> {
     if is_kdbx_name(name) {
         finish_vault_writes(place);
     }
@@ -441,7 +507,7 @@ pub fn read(place: &mut dyn Place, name: &str) -> Result<Vec<u8>, Text> {
 /// Reads one file whole, whatever a frame holds: a file that begins as
 /// KDBX 4 up to [`MAX_VAULT_READ`], any other to [`MAX_READ`]. For a place
 /// that does not send the file through a frame.
-pub fn read_whole(place: &mut dyn Place, name: &str) -> Result<Vec<u8>, Text> {
+pub fn read_whole(place: &mut dyn Place, name: &str) -> Result<Vec<u8>, Failed> {
     if is_kdbx_name(name) {
         finish_vault_writes(place);
     }
@@ -469,7 +535,7 @@ pub fn read_part(
     name: &str,
     from: u64,
     len: usize,
-) -> Result<(u64, Vec<u8>), Text> {
+) -> Result<(u64, Vec<u8>), Failed> {
     if is_kdbx_name(name) && from == 0 {
         finish_vault_writes(place);
     }
@@ -486,15 +552,11 @@ fn is_kdbx_name(name: &str) -> bool {
         .is_some_and(|tail| tail.eq_ignore_ascii_case(b".kdbx"))
 }
 
-/// A file's name in ASCII lower case, for comparing names ignoring case.
-fn lower(name: &str) -> Text {
-    name.chars().map(|c| c.to_ascii_lowercase()).collect()
-}
-
 /// The first of `name`, `stem-2.ext`, `stem-3.ext`… not on the stick.
-fn free_name(place: &mut dyn Place, name: &str) -> Result<Text, Text> {
-    let taken: Vec<Text> = place.files()?.into_iter().map(|(n, _)| lower(&n)).collect();
-    if !taken.contains(&lower(name)) {
+fn free_name(place: &mut dyn Place, name: &str) -> Result<Text, Failed> {
+    let taken: Vec<Text> = place.files()?.into_iter().map(|(n, _)| n).collect();
+    let is_taken = |n: &str| taken.iter().any(|t| same_name(t, n));
+    if !is_taken(name) {
         return Ok(Text::of(name));
     }
     let (stem, ext) = match name.rfind('.') {
@@ -503,8 +565,8 @@ fn free_name(place: &mut dyn Place, name: &str) -> Result<Text, Text> {
     };
     (2..100)
         .map(|n| text!("{stem}-{n}{ext}"))
-        .find(|c| !taken.contains(&lower(c)))
-        .ok_or_else(|| Text::of(EN.files_no_free_name))
+        .find(|c| !is_taken(c))
+        .ok_or_else(|| Failed::from(Text::of(EN.files_no_free_name)))
 }
 
 /// Whether `held` is `other` with `-2` to `-99` before its extension,
@@ -515,7 +577,7 @@ fn free_name(place: &mut dyn Place, name: &str) -> Result<Text, Text> {
 fn is_free_form(held: &str, other: &str) -> bool {
     if !is_kdbx_name(other) {
         let kept = text!("{other}.kdbx");
-        return held.eq_ignore_ascii_case(&kept) || free_form_of(held, &kept);
+        return same_name(held, &kept) || free_form_of(held, &kept);
     }
     free_form_of(held, other)
 }
@@ -525,12 +587,12 @@ fn free_form_of(held: &str, other: &str) -> bool {
         Some(i) if i > 0 => (&other[..i], &other[i..]),
         _ => (other, ""),
     };
-    (2..100).any(|n| held.eq_ignore_ascii_case(&text!("{stem}-{n}{ext}")))
+    (2..100).any(|n| same_name(held, &text!("{stem}-{n}{ext}")))
 }
 
 /// Writes `bytes` under the hidden name `temp`, reads them back and
 /// compares. The temp file is gone again on any failure.
-fn put_checked(place: &mut dyn Place, temp: &str, bytes: &[u8]) -> Result<(), Text> {
+fn put_checked(place: &mut dyn Place, temp: &str, bytes: &[u8]) -> Result<(), Failed> {
     if has(place, temp)? {
         // A whole vault left under a temp name is a copy that may be the
         // newer one: it is never written over.
@@ -540,7 +602,7 @@ fn put_checked(place: &mut dyn Place, temp: &str, bytes: &[u8]) -> Result<(), Te
             && whole_vault(&old)
             && old.as_slice() != bytes
         {
-            return Err(Text::fill(EN.files_newer_waiting, &[temp]));
+            return Err(Text::fill(EN.files_newer_waiting, &[temp]).into());
         }
         place.remove(temp)?;
     }
@@ -550,20 +612,20 @@ fn put_checked(place: &mut dyn Place, temp: &str, bytes: &[u8]) -> Result<(), Te
         .map(zeroize::Zeroizing::new);
     if back.as_deref().map(Vec::as_slice) != Ok(bytes) {
         let _ = place.remove(temp);
-        return Err(Text::of(EN.files_read_back));
+        return Err(Text::of(EN.files_read_back).into());
     }
     Ok(())
 }
 
 /// Writes a file as a new file, reads it back, compares, and renames it
 /// into place. Returns the name it was written under.
-pub fn write(place: &mut dyn Place, name: &str, bytes: &[u8]) -> Result<Text, Text> {
+pub fn write(place: &mut dyn Place, name: &str, bytes: &[u8]) -> Result<Text, Failed> {
     let name = free_name(place, checked_for_write(name)?)?;
     let temp = text!(".faraday-{}.part", &*name);
     put_checked(place, &temp, bytes)?;
     if has(place, &name)? {
         let _ = place.remove(&temp);
-        return Err(Text::fill(EN.files_appeared, &[&name]));
+        return Err(Text::fill(EN.files_appeared, &[&name]).into());
     }
     if let Err(e) = place.rename(&temp, &name) {
         let _ = place.remove(&temp);
@@ -578,13 +640,13 @@ pub fn write(place: &mut dyn Place, name: &str, bytes: &[u8]) -> Result<Text, Te
 /// its name, as [`write_vault`] does. A read-back that differs leaves the
 /// old file as it was. With no file of that name, the same as [`write`].
 /// Returns the name it was written under.
-pub fn write_replacing(place: &mut dyn Place, name: &str, bytes: &[u8]) -> Result<Text, Text> {
+pub fn write_replacing(place: &mut dyn Place, name: &str, bytes: &[u8]) -> Result<Text, Failed> {
     let name = checked_for_write(name)?;
     let Some(old) = place
         .files()?
         .into_iter()
         .map(|(n, _)| n)
-        .find(|n| n.eq_ignore_ascii_case(name))
+        .find(|n| same_name(n, name))
     else {
         return write(place, name, bytes);
     };
@@ -643,7 +705,7 @@ const MAX_PART_WORK: usize = 8;
 /// Costs a read and a SHA-256 pass over each file that begins as a vault
 /// does on the stick. The names of the files on the stick whose SHA-256 is among
 /// `copies`, the SHA-256 of whole files (`docs/VAULT.md` §6).
-fn copies_on(c: &Compute, place: &mut dyn Place, copies: &[[u8; 32]]) -> Result<Vec<Text>, Text> {
+fn copies_on(c: &Compute, place: &mut dyn Place, copies: &[[u8; 32]]) -> Result<Vec<Text>, Failed> {
     let mut found: Vec<Text> = Vec::new();
     if copies.is_empty() {
         return Ok(found);
@@ -667,7 +729,7 @@ fn copies_on(c: &Compute, place: &mut dyn Place, copies: &[[u8; 32]]) -> Result<
         .map(|(n, _)| n)
         .collect();
     if vaults.len() > MAX_VAULT_LEN_FILES {
-        return Err(Text::of(EN.files_too_many_vault_len));
+        return Err(Text::of(EN.files_too_many_vault_len).into());
     }
     for n in vaults {
         let Some(len) = files.iter().find(|(f, _)| *f == n).map(|f| f.1) else {
@@ -694,9 +756,9 @@ pub fn write_vault(
     name: &str,
     bytes: &[u8],
     copies: &[[u8; 32]],
-) -> Result<Text, Text> {
+) -> Result<Text, Failed> {
     write_vault_over(c, place, name, bytes, copies, true, false, OnTaken::Beside)
-        .map_err(WriteRefused::text)
+        .map_err(WriteRefused::failed)
 }
 
 /// What a vault's write does when a file has its name and nothing proves
@@ -722,8 +784,8 @@ pub enum WriteRefused {
         /// Its SHA-256; none when it is over [`MAX_READ`] or cannot be read.
         sha: Option<[u8; 32]>,
     },
-    /// Anything else, as the words that say why.
-    Failed(Text),
+    /// Anything else, as the failure.
+    Failed(Failed),
 }
 
 impl WriteRefused {
@@ -731,6 +793,16 @@ impl WriteRefused {
     pub fn text(self) -> Text {
         match self {
             WriteRefused::NameTaken { on_stick, .. } => Text::fill(EN.files_appeared, &[&on_stick]),
+            WriteRefused::Failed(why) => why.into_words(),
+        }
+    }
+
+    /// The failure, where nothing asks: a name taken is [`Kind::Gone`] in its words.
+    pub fn failed(self) -> Failed {
+        match self {
+            WriteRefused::NameTaken { on_stick, .. } => {
+                Failed::from(Text::fill(EN.files_appeared, &[&on_stick]))
+            }
             WriteRefused::Failed(why) => why,
         }
     }
@@ -738,6 +810,12 @@ impl WriteRefused {
 
 impl From<Text> for WriteRefused {
     fn from(why: Text) -> Self {
+        WriteRefused::Failed(why.into())
+    }
+}
+
+impl From<Failed> for WriteRefused {
+    fn from(why: Failed) -> Self {
         WriteRefused::Failed(why)
     }
 }
@@ -809,7 +887,7 @@ pub fn write_vault_over(
             // write is done, nothing is written over, and the vault
             // only takes a new name the person asked for.
             if !is_free_form(&holder, &other) {
-                if renamed && !holder.eq_ignore_ascii_case(name) {
+                if renamed && !same_name(&holder, name) {
                     let asked = checked_for_write(name)?;
                     let to = free_name(place, asked)?;
                     place.rename(&holder, &to)?;
@@ -853,13 +931,13 @@ fn keeper(
     same: &[Text],
     name: &str,
     renamed: bool,
-) -> Result<Option<Text>, Text> {
+) -> Result<Option<Text>, Failed> {
     let mut pick = None;
     if renamed {
         let asked = checked_for_write(name)?;
         pick = same
             .iter()
-            .find(|n| n.eq_ignore_ascii_case(asked))
+            .find(|n| same_name(n, asked))
             .or_else(|| same.iter().find(|n| free_form_of(n, asked)));
     }
     let pick = pick.or_else(|| {
@@ -892,7 +970,7 @@ fn one_copy(
     }
     if renamed {
         let asked = checked_for_write(name)?;
-        if !(kept.eq_ignore_ascii_case(asked) || free_form_of(&kept, asked)) {
+        if !(same_name(&kept, asked) || free_form_of(&kept, asked)) {
             let to = free_name(place, asked)?;
             place.rename(&kept, &to)?;
             return Ok(to);
@@ -916,7 +994,7 @@ fn write_vault_new(
     let taken = place
         .files()?
         .into_iter()
-        .find(|(n, _)| !n.starts_with('.') && n.eq_ignore_ascii_case(asked));
+        .find(|(n, _)| !n.starts_with('.') && same_name(n, asked));
     let Some((old, len)) = taken else {
         return Ok(write(place, name, bytes)?);
     };
@@ -955,7 +1033,7 @@ fn replace_file(
     name: &str,
     bytes: &[u8],
     renamed: bool,
-) -> Result<Text, Text> {
+) -> Result<Text, Failed> {
     // The new name is checked before anything is written or removed.
     let new_name = if renamed {
         Some(checked_for_write(name)?)
@@ -986,7 +1064,7 @@ pub enum Unrenamed {
     /// the copies of one vault the session knows (`docs/VAULT.md` §6).
     SameVault,
     /// The stick refused, or a name is not one the app may use.
-    Failed(Text),
+    Failed(Failed),
 }
 
 /// Costs a read and a SHA-256 pass over both files where both are vaults
@@ -1002,18 +1080,17 @@ pub fn rename(
     to: &str,
     vaults: &[Vec<[u8; 32]>],
 ) -> Result<(), Unrenamed> {
-    let from = checked(from).map_err(Unrenamed::Failed)?;
-    let to = checked_for_write(to).map_err(Unrenamed::Failed)?;
+    let from = checked(from).map_err(|w| Unrenamed::Failed(w.into()))?;
+    let to = checked_for_write(to).map_err(|w| Unrenamed::Failed(w.into()))?;
     let files = place.files().map_err(Unrenamed::Failed)?;
     let Some(&(_, len)) = files.iter().find(|(n, _)| n == from) else {
-        return Err(Unrenamed::Failed(Text::fill(
-            EN.files_not_on_stick,
-            &[from],
-        )));
+        return Err(Unrenamed::Failed(
+            Text::fill(EN.files_not_on_stick, &[from]).into(),
+        ));
     };
     if let Some((other, olen)) = files
         .iter()
-        .find(|(n, _)| n != from && n.eq_ignore_ascii_case(to))
+        .find(|(n, _)| n != from && same_name(n, to))
     {
         let both = len == *olen
             && vault_file::is_vault_len(len)
@@ -1148,7 +1225,7 @@ pub fn finish_vault_writes(place: &mut dyn Place) {
             let _ = place.remove(n);
             continue;
         }
-        if let Some((original, olen)) = files.iter().find(|(o, _)| o.eq_ignore_ascii_case(name)) {
+        if let Some((original, olen)) = files.iter().find(|(o, _)| same_name(o, name)) {
             // The part goes only where the original reads as a whole
             // vault with its chain ending where its size says; a torn
             // delete or rename can leave the part as the only good copy.
@@ -1213,7 +1290,7 @@ pub fn finish_vault_writes(place: &mut dyn Place) {
         } else {
             text!("{name}.kdbx")
         };
-        let taken = files.iter().any(|(o, _)| o.eq_ignore_ascii_case(&target));
+        let taken = files.iter().any(|(o, _)| same_name(o, &target));
         // A vault found with a `.kdbx` name had that name on the stick,
         // so the stick's own rule for a name decides, never the app's for
         // a new one: a device name such as con.kdbx is the person's
@@ -1247,7 +1324,7 @@ pub fn finish_vault_writes(place: &mut dyn Place) {
             if !taken {
                 let _ = place.rename(n, &target);
             } else if let Some((t, tlen)) =
-                files.iter().find(|(o, _)| o.eq_ignore_ascii_case(&target))
+                files.iter().find(|(o, _)| same_name(o, &target))
             {
                 // The target held by a file of exactly the part's bytes is
                 // a torn rename's other name: the part goes alone.
@@ -1271,14 +1348,14 @@ pub const SETTINGS_FILE: &str = "faraday-settings.txt";
 /// beside it, read back and compared, then the old file goes and the new
 /// one takes its name. A stick pulled between the two keeps no settings
 /// file, and the next visit writes one.
-pub fn write_settings(place: &mut dyn Place, bytes: &[u8]) -> Result<Text, Text> {
+pub fn write_settings(place: &mut dyn Place, bytes: &[u8]) -> Result<Text, Failed> {
     let temp = text!(".faraday-{SETTINGS_FILE}.part");
     put_checked(place, &temp, bytes)?;
     let old: Vec<Text> = place
         .files()?
         .into_iter()
         .map(|(n, _)| n)
-        .filter(|n| n.eq_ignore_ascii_case(SETTINGS_FILE))
+        .filter(|n| same_name(n, SETTINGS_FILE))
         .collect();
     for n in old {
         if let Err(e) = place.remove(&n) {
@@ -1300,9 +1377,9 @@ pub fn write_any(
     name: &str,
     bytes: &[u8],
     replace: bool,
-) -> Result<Text, Text> {
+) -> Result<Text, Failed> {
     write_file(c, place, name, bytes, &[], replace, false, OnTaken::Beside)
-        .map_err(WriteRefused::text)
+        .map_err(WriteRefused::failed)
 }
 
 /// Costs what [`write_vault_over`] costs for a vault. [`write_any`] for
@@ -1328,7 +1405,7 @@ pub fn write_file(
 ) -> Result<Text, WriteRefused> {
     if vault_file::is_vault_file(bytes) {
         write_vault_over(c, place, name, bytes, copies, replace, renamed, on_taken)
-    } else if name.eq_ignore_ascii_case(SETTINGS_FILE) && bytes.starts_with(b"faraday-settings ") {
+    } else if same_name(name, SETTINGS_FILE) && bytes.starts_with(b"faraday-settings ") {
         Ok(write_settings(place, bytes)?)
     } else if replace {
         Ok(write_replacing(place, name, bytes)?)
@@ -1347,7 +1424,7 @@ pub type Picture = (
 
 /// Costs a read of the file and [`qr_in_png`]: a PNG on a stick, read,
 /// its bytes and its QR codes ([`Picture`]).
-pub fn read_qr_png(c: &Compute, place: &mut dyn Place, name: &str) -> Result<Picture, Text> {
+pub fn read_qr_png(c: &Compute, place: &mut dyn Place, name: &str) -> Result<Picture, Failed> {
     let bytes = zeroize::Zeroizing::new(read(place, name)?);
     // Moved, not copied, to whoever holds the picture.
     let codes = qr_in_png(c, &bytes).unwrap_or_default();

@@ -41,7 +41,7 @@ impl SameFiles {
     /// `name` of `size` bytes is the same on `stick`; one of that name before it is replaced.
     pub fn put(&mut self, stick: &StickId, name: &str, size: u64, out_row: bool) {
         self.marks
-            .retain(|m| !(m.stick == *stick && m.name.eq_ignore_ascii_case(name)));
+            .retain(|m| !(m.stick == *stick && faraday_fat::same_name(&m.name, name)));
         self.marks.push(Mark {
             stick: stick.clone(),
             name: Text::of(name),
@@ -55,7 +55,7 @@ impl SameFiles {
     pub fn find(&self, stick: &StickId, name: &str) -> Option<&Mark> {
         self.marks
             .iter()
-            .find(|m| m.stick == *stick && m.name.eq_ignore_ascii_case(name))
+            .find(|m| m.stick == *stick && faraday_fat::same_name(&m.name, name))
     }
 
     /// Forgets the sticks no longer listed.
@@ -67,7 +67,7 @@ impl SameFiles {
     /// Notes that the hash of this stick file is asked; whether it was not asked already.
     pub fn ask(&mut self, stick: &StickId, name: &str, size: u64) -> bool {
         let known =
-            |a: &Asked| a.stick == *stick && a.name.eq_ignore_ascii_case(name) && a.size == size;
+            |a: &Asked| a.stick == *stick && faraday_fat::same_name(&a.name, name) && a.size == size;
         if self.asked.iter().any(known) {
             return false;
         }
@@ -84,7 +84,7 @@ impl SameFiles {
     pub fn asked_size(&self, stick: &StickId, name: &str) -> Option<u64> {
         self.asked
             .iter()
-            .find(|a| a.stick == *stick && a.name.eq_ignore_ascii_case(name))
+            .find(|a| a.stick == *stick && faraday_fat::same_name(&a.name, name))
             .map(|a| a.size)
     }
 
@@ -97,6 +97,6 @@ impl SameFiles {
     /// A hash that failed to read is asked again.
     pub fn unask(&mut self, stick: &StickId, name: &str) {
         self.asked
-            .retain(|a| !(a.stick == *stick && a.name.eq_ignore_ascii_case(name)));
+            .retain(|a| !(a.stick == *stick && faraday_fat::same_name(&a.name, name)));
     }
 }

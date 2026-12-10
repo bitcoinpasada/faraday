@@ -107,6 +107,21 @@ pub struct KeyInfo {
 }
 
 impl KeyInfo {
+    /// The name the person gave the key, where it has one ([`crate::own_name`]).
+    #[must_use]
+    pub fn own_name(&self) -> Option<&str> {
+        crate::own_name(self.fingerprint, self.label.as_str())
+    }
+
+    /// What the key is called where one name stands for it: its own name, else its fingerprint.
+    #[must_use]
+    pub fn display_name(&self) -> Text {
+        match self.own_name() {
+            Some(name) => Text::of(name),
+            None => crate::fp_text(self.fingerprint),
+        }
+    }
+
     /// Whether the key has words to show, copy and write down.
     pub fn has_words(&self) -> bool {
         self.word_count.is_some()

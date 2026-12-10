@@ -1455,6 +1455,30 @@ fn a_file_in_a_backup_is_not_ticked_to_go_out() {
     assert!(state.out.is_empty());
 }
 
+/// Invariant: A file held in a backup under way is the same file whatever its letters' case, as FAT names are: held as `KEPT.GPG`, the Outbox's `kept.gpg` is not ticked to go out, and a stick's `Notes.TXT` is not ticked to come in while the Inbox holds `notes.txt`.
+/// Regression: The held names and the Inbox were compared letter for letter, so a case twin of a held file was ticked and Write sent a file the backup keeps, or a copy in made a second file the stick already has under the Inbox's name.
+/// Owner: app
+#[test]
+fn a_case_twin_of_a_held_or_kept_file_is_the_same_file_for_the_ticks() {
+    let out = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("kept.gpg")
+        .with_outbox_named("free.psbt")
+        .with_held_files(&["KEPT.GPG"]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &out);
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    state.out.clear();
+    let _ = run(&mut state, &out, Msg::Press(Press::OutAll));
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    let inn = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("Notes.TXT", 5), ("other.txt", 5)])])
+        .with_inbox_file("notes.txt", session::FileKind::Other);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &inn);
+    assert_eq!(state.inn, vec![Text::of("other.txt")]);
+}
+
 /// Invariant: With several vault files waiting, the one vault ticked for this stick is chosen among all of them, and where it is held in a backup no vault is ticked (as `main` chose); the held vault is never ticked.
 /// Regression: The default ticks chose among the free vaults only, ticking another vault where `main` ticked none, or ticked a held vault.
 /// Owner: app

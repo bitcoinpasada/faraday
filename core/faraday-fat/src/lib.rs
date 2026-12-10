@@ -1832,8 +1832,11 @@ fn checksum(short: &[u8; 11]) -> u8 {
     })
 }
 
-/// FAT names compare without regard to ASCII case.
-fn same_name(a: &str, b: &str) -> bool {
+/// Whether two file names are the same file on a FAT volume: they compare without regard to
+/// ASCII case. The one comparison of names in Faraday, for a name on a stick, in the Inbox or the
+/// Outbox, or held for a backup; nothing compares them with `==`.
+#[must_use]
+pub fn same_name(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 

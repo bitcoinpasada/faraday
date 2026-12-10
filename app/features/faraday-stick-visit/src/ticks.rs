@@ -25,7 +25,7 @@ pub enum Unread {
 /// Why the file listed as `name`, of `size` bytes, is not read in; `None` when it is.
 #[must_use]
 pub fn unread_why(stick: &StickInfo, name: &str, size: u64) -> Option<Unread> {
-    let vault = stick.vaults.iter().any(|v| v.as_str() == name);
+    let vault = stick.vaults.iter().any(|v| faraday_fat::same_name(v, name));
     let limit = if vault {
         faraday_codec::vault_file::MAX_FILE_LEN
     } else {
@@ -56,7 +56,7 @@ pub(crate) fn default_in(cx: &Ctx<'_>, stick: &StickInfo) -> Vec<Text> {
             !is_settings(n)
                 && unread_why(stick, n, *size).is_none()
                 && !seed_by_name(n)
-                && !held.iter().any(|f| f.name == *n)
+                && !held.iter().any(|f| faraday_fat::same_name(&f.name, n))
         })
         .map(|(n, _)| n.clone())
         .collect()
@@ -85,7 +85,7 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
             state
                 .receipt
                 .as_ref()
-                .is_some_and(|r| r.files.iter().any(|f| f.failed.is_none() && f.name == *n))
+                .is_some_and(|r| r.files.iter().any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, n)))
         };
         let one = vaults
             .iter()
@@ -117,7 +117,7 @@ pub(crate) fn held_on_stick(
     view.session
         .inbox()
         .iter()
-        .filter(|f| stick.files.iter().any(|(n, _)| *n == f.name))
+        .filter(|f| stick.files.iter().any(|(n, _)| faraday_fat::same_name(n, &f.name)))
         .map(|f| f.name.clone())
         .collect()
 }

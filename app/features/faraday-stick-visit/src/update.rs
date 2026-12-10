@@ -143,7 +143,9 @@ impl Feature for StickVisit {
             Notice::Shared(_) => {
                 // A file that went from the Outbox is no longer chosen.
                 let outbox = cx.view.session.outbox();
-                state.out.retain(|n| outbox.iter().any(|f| f.name == *n));
+                state
+                    .out
+                    .retain(|n| outbox.iter().any(|f| faraday_fat::same_name(&f.name, n)));
                 Effects::none()
             }
             Notice::Facts(changed) => match changed {

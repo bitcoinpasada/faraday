@@ -66,6 +66,7 @@ mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
 mod held;
+mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.

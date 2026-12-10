@@ -34,8 +34,8 @@ use std::path::{Path, PathBuf};
 use faraday_boot::layout;
 use faraday_boot::medium::Record;
 use faraday_fat::{Disk, Volume};
-use faraday_files::proto::{Kind, Make, Problem, Request, Response, Stick};
-use faraday_files::{Fat, Place};
+use faraday_files::proto::{Make, Problem, Request, Response, Stick};
+use faraday_files::{Failed, Fat, Place};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
@@ -200,15 +200,15 @@ enum Unreadable {
     /// The boot partition, which is never touched.
     Boot,
     /// Not a FAT volume Faraday reads.
-    NotFat(Text),
+    NotFat(Failed),
     /// The node could not be read.
-    Other(Text),
+    Other(Failed),
 }
 
 impl Unreadable {
-    fn text(&self) -> Text {
+    fn failed(&self) -> Failed {
         match self {
-            Unreadable::Boot => Text::of(EN.disk_boot),
+            Unreadable::Boot => Failed::from(Text::of(EN.disk_boot)),
             Unreadable::NotFat(e) | Unreadable::Other(e) => e.clone(),
         }
     }
@@ -499,15 +499,15 @@ impl Disks {
         if f.partname.as_deref().is_some_and(layout::is_boot_name) {
             return Err(Unreadable::Boot);
         }
-        let mut node = Node::open(&f.node).map_err(|e| Unreadable::Other(text!("{e}")))?;
+        let mut node = Node::open(&f.node).map_err(|e| Unreadable::Other(Failed::from(text!("{e}"))))?;
         let mut sector = [0u8; 512];
         node.read_at(0, &mut sector)
-            .map_err(|e| Unreadable::Other(faraday_files::fat_text(e)))?;
+            .map_err(|e| Unreadable::Other(Failed::from(e)))?;
         if faraday_fat::boot_sector_label(&sector).is_some_and(|l| layout::is_boot_label(&l)) {
             return Err(Unreadable::Boot);
         }
         let mut v =
-            Volume::open(node).map_err(|e| Unreadable::NotFat(faraday_files::fat_text(e)))?;
+            Volume::open(node).map_err(|e| Unreadable::NotFat(Failed::from(e)))?;
         // The label a person sees, which Windows writes in the root
         // directory alone.
         if v.volume_label()
@@ -630,7 +630,7 @@ impl Disks {
                             text!("FAT, label {:?}", label.as_deref())
                         }
                         // not wording: the console's line, as above
-                        Err(e) => text!("not listed: {}", &*e.text()),
+                        Err(e) => text!("not listed: {}", &**e.failed().words()),
                     }
                 };
                 text!(
@@ -663,16 +663,16 @@ impl Disks {
         found.iter().filter_map(|f| self.stick(c, f)).collect()
     }
 
-    fn place(&mut self, id: &str) -> Result<Fat<Node>, Text> {
+    fn place(&mut self, id: &str) -> Result<Fat<Node>, Failed> {
         let f = self
             .found()
             .into_iter()
             .find(|f| f.id == id)
-            .ok_or_else(|| Text::of(EN.disk_gone))?;
+            .ok_or_else(|| Failed::from(Text::of(EN.disk_gone)))?;
         if !f.open {
-            return Err(Text::of(faraday_files::proto::NOT_OPEN));
+            return Err(Text::of(faraday_files::proto::NOT_OPEN).into());
         }
-        Ok(Fat(Self::volume(&f).map_err(|e| e.text())?))
+        Ok(Fat(Self::volume(&f).map_err(|e| e.failed())?))
     }
 
     /// Costs a wipe of what was held, up to the longest vault file (about
@@ -689,7 +689,7 @@ impl Disks {
         at: u64,
         total: u64,
         piece: &[u8],
-    ) -> Result<u64, Text> {
+    ) -> Result<u64, Failed> {
         // A first piece starts the file again: what an earlier, cut-off
         // seal of the name left is wiped.
         let earlier = self.take_held(&stick, &name);
@@ -722,7 +722,7 @@ impl Disks {
                     .is_err())
         {
             zeroize::Zeroize::zeroize(&mut held.bytes);
-            return Err(Text::of(EN.fat_io));
+            return Err(Text::of(EN.fat_io).into());
         }
         held.bytes.extend_from_slice(piece);
         self.held.push(held);
@@ -785,7 +785,7 @@ impl Disks {
                         if !fits {
                             zeroize::Zeroize::zeroize(&mut h.bytes);
                             zeroize::Zeroize::zeroize(&mut last);
-                            return failed(Text::of(EN.fat_io));
+                            return failed(Text::of(EN.fat_io).into());
                         }
                         h.bytes.extend_from_slice(&last);
                         zeroize::Zeroize::zeroize(&mut last);
@@ -794,7 +794,7 @@ impl Disks {
                     None if last.len() as u64 == total => last,
                     None => {
                         zeroize::Zeroize::zeroize(&mut last);
-                        return failed(Text::of(EN.fat_io));
+                        return failed(Text::of(EN.fat_io).into());
                     }
                 };
                 let written =
@@ -898,47 +898,12 @@ impl Disks {
     }
 }
 
-/// A failure as the protocol carries it: the words, and the kind the app's storage adapter acts on.
-/// The kind is read from the words the refusal was made of (`faraday_files::fat_text` and this
-/// crate's own); a refusal that is none of the named kinds is the stick or file gone.
-pub fn failed(why: Text) -> Response {
+/// A failure as the protocol carries it: the words, and the kind the app's storage adapter acts
+/// on, which the failure was made as (`faraday_files::Failed`), never read from its words.
+pub fn failed(why: Failed) -> Response {
     Response::Failed {
-        kind: kind_of(&why),
-        why,
-    }
-}
-
-/// The kind of a refusal, from its words.
-fn kind_of(why: &str) -> Kind {
-    let too_large: &[&str] = &[EN.fat_too_large];
-    let no_room: &[&str] = &[EN.fat_full, EN.fat_dir_full];
-    let read_only: &[&str] = &[EN.files_read_only];
-    let not_fat: &[&str] = &[
-        EN.fat_12,
-        EN.fat_boot_signature,
-        EN.fat_boot_sector_size,
-        EN.fat_boot_cluster_size,
-        EN.fat_boot_no_fat,
-        EN.fat_boot_empty_fat,
-        EN.fat_boot_fats_larger,
-        EN.fat_boot_too_many_clusters,
-        EN.fat_boot_fat32_root,
-        EN.fat_boot_fat16_clusters,
-        EN.fat_boot_fat16_no_root,
-        EN.fat_boot_volume_larger,
-        EN.fat_boot_fat_small,
-        EN.fat_boot_root_outside,
-    ];
-    if too_large.contains(&why) {
-        Kind::TooLarge
-    } else if no_room.contains(&why) {
-        Kind::NoRoom
-    } else if read_only.contains(&why) {
-        Kind::ReadOnly
-    } else if not_fat.contains(&why) {
-        Kind::NotFat
-    } else {
-        Kind::Gone
+        kind: why.kind(),
+        why: why.into_words(),
     }
 }
 
@@ -947,12 +912,12 @@ fn kind_of(why: &str) -> Kind {
 /// (`docs/STICK-IDENTITY.md` §6). A name FAT cannot hold is refused, and
 /// so is a boot partition's (`EFI`, `bootfs`, `FARADAYBOOT`): a volume
 /// so named is never handed out again.
-fn name_volume(place: &mut Fat<Node>, label: &str) -> Result<(), Text> {
-    let bytes = faraday_fat::label_bytes(label).map_err(faraday_files::fat_text)?;
+fn name_volume(place: &mut Fat<Node>, label: &str) -> Result<(), Failed> {
+    let bytes = faraday_fat::label_bytes(label).map_err(Failed::from)?;
     if bytes.is_some_and(|b| layout::is_boot_label(&b)) {
-        return Err(Text::of(EN.stick_name_boot));
+        return Err(Text::of(EN.stick_name_boot).into());
     }
-    place.0.set_label(bytes).map_err(faraday_files::fat_text)
+    place.0.set_label(bytes).map_err(Failed::from)
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ use faraday_bip::keys::Network;
 use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
 use faraday_kernel::settings::TextSize;
 use faraday_kernel::{
-    Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
+    Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
 };
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
@@ -155,10 +155,8 @@ impl Root for Demo {
         };
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else.
-        if warning_takes(app.frame().sheets().first(), input) {
-            return Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
-                faraday_power::Msg::Press(faraday_power::Press::Away),
-            ))));
+        if let Some(msg) = faraday_device::frame::warning_keys(app.frame().sheets(), input) {
+            return Some(Addr::App(Msg::Device(msg)));
         }
         // Typing on Set the time goes to its fields, and Back to Settings: while no sheet is up.
         let set_time = no_sheet
@@ -454,13 +452,6 @@ impl Root for Demo {
 /// A press of the strip's own controls other than More, which a sheet up shields.
 fn strip_own(press: &Press) -> bool {
     matches!(press, Press::App(p) if p.strip_own())
-}
-
-/// Whether the idle warning on top of the frame's stack takes this input: every key, and Back
-/// and Forward. The sheet is the top layer, so no press behind it is met.
-fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
-    top == Some(&FrameSheet::IdleWarn)
-        && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
 }
 
 /// Whether a key typed on this page of the device app goes to its feature rather than the focus

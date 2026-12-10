@@ -85,7 +85,7 @@ pub(crate) fn free_name(taken: &[FileView], name: &str) -> String {
     let is_taken = |n: &str| {
         taken
             .iter()
-            .any(|t| t.name.as_str().eq_ignore_ascii_case(n))
+            .any(|t| faraday_fat::same_name(t.name.as_str(), n))
     };
     if !is_taken(name) {
         return name.to_string();
@@ -105,7 +105,7 @@ pub(crate) fn free_name(taken: &[FileView], name: &str) -> String {
 fn named<'a>(outbox: &'a [FileView], name: &str) -> Option<&'a FileView> {
     outbox
         .iter()
-        .find(|f| f.name.as_str().eq_ignore_ascii_case(name))
+        .find(|f| faraday_fat::same_name(f.name.as_str(), name))
 }
 
 impl Work {
