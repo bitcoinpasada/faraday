@@ -60,6 +60,7 @@ mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
 mod files_foot;
+mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_restore;
