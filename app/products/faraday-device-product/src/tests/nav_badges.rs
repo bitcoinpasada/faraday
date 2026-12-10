@@ -18,10 +18,10 @@ use faraday_templates::screen::{Nav, nav_of};
 use faraday_vault_contents::Press as Contents;
 
 use super::{
-    AppPress, Kit, ORDINARY, Page, Press, Run, contents, create_flow, create_press,
-    files_press, files_press_visit, go_to, has, in_make_a_wallet, key_typed_on, open_the_vault,
-    receive_address, spend_press, vanity_finds_on_passphrase, vanity_press, vanity_searched,
-    vanity_searched_on, with_the_vault, with_typed_at,
+    AppPress, Kit, ORDINARY, Page, Press, Run, contents, create_flow, create_press, files_press,
+    files_press_visit, go_to, has, in_make_a_wallet, key_typed_on, open_the_vault, receive_address,
+    spend_press, vanity_finds_on_passphrase, vanity_press, vanity_searched, vanity_searched_on,
+    with_the_vault, with_typed_at,
 };
 
 /// A phone-size window: the navigation bar at its foot (the small panel's 480 by 640 has the Pi's
@@ -363,7 +363,11 @@ fn visited_then_locked(kit: &Kit) -> Run {
     // The key's page is left for Files: the look at Files in which Later put the list away is
     // not the visit, this one is.
     let mut run = key_typed_on(run, ORDINARY);
-    go_to(&mut run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
     run.rest();
     super::lock_truth::press_lock(&mut run);
     let sealing = |p: &Press| {
@@ -456,7 +460,11 @@ fn a_spend_under_way_is_a_number_on_wallets_until_it_is_finished() {
         "a wallet and a file in the Inbox need nothing yet: {:?}",
         counts(&run, &wallets())
     );
-    go_to(&mut run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
     run.rest();
     run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
     run.touch_where(files_press(|f| {

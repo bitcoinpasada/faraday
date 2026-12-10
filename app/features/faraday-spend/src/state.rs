@@ -77,13 +77,12 @@ impl Spend {
     /// and none once it is complete: a spend with every signature needs nothing more.
     #[must_use]
     pub fn under_way(&self) -> Option<faraday_kernel::session::SpendUnder> {
-        self.open
-            .as_ref()
-            .filter(|o| !o.work.complete)
-            .map(|o| faraday_kernel::session::SpendUnder {
+        self.open.as_ref().filter(|o| !o.work.complete).map(|o| {
+            faraday_kernel::session::SpendUnder {
                 wallet: o.work.spend.wallet_id,
                 signed: o.work.signers.len(),
                 of: o.work.needed,
-            })
+            }
+        })
     }
 }
