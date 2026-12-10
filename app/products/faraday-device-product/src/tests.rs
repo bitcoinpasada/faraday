@@ -116,6 +116,7 @@ mod viewfinder;
 #[cfg(test)]
 mod spend_finish;
 mod spend_review;
+mod step_flow_runner;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
 mod stick_name;
