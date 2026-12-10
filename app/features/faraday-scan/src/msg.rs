@@ -157,4 +157,10 @@ pub enum Press {
     /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
     /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
     Sample(bool),
+    /// The camera listed `n`th is the scan's camera, where more than one is listed.
+    Camera(usize),
+    /// The viewfinder takes the window (the button in its corner).
+    Enlarge,
+    /// The enlarged viewfinder goes back to its place.
+    PutBack,
 }

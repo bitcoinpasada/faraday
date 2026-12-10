@@ -64,7 +64,7 @@ pub enum Own {
     /// The Outbox took, or refused, a file: the ticket it was put under.
     Put {
         /// The ticket the file was put under.
-        ticket: u32,
+        ticket: Ticket,
         /// Whether the Outbox took the file.
         ok: bool,
     },
@@ -72,7 +72,7 @@ pub enum Own {
     #[withheld]
     Waiting {
         /// The ticket the read was asked under.
-        ticket: u32,
+        ticket: Ticket,
         /// The file's bytes, or why it could not be read.
         got: Result<Bytes, KeyRefusal>,
     },

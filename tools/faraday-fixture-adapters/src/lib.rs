@@ -87,6 +87,8 @@ pub struct Fixtures {
     cameras: Vec<Text>,
     /// The camera stream running, by the ask that started it, until `Order::CameraOff` or its end.
     stream: Option<faraday_port::AskId>,
+    /// The camera that stream reads, by name: the one `camera::On` named, else the first listed.
+    reading: Option<Text>,
     /// Why every `camera::On` is answered with a failure, though cameras are listed; `None`: it
     /// starts.
     refusal: Option<camera::Failure>,
@@ -171,6 +173,7 @@ impl Fixtures {
             clipboard: None,
             unreadable: false,
             cameras: Vec::new(),
+            reading: None,
             stream: None,
             refusal: None,
             panel: Vec::new(),
@@ -266,8 +269,15 @@ impl Fixtures {
         }
     }
 
-    /// One scan pass of the running stream saw a code, read or not; nothing while no stream runs.
+    /// One scan pass of the running stream saw a code, read or not, at eight pixels a module over
+    /// the whole frame; nothing while no stream runs.
     pub fn camera_seen(&mut self, read: bool) {
+        self.camera_seen_at(read, 8.0, true);
+    }
+
+    /// [`Fixtures::camera_seen`] with the module's side in frame pixels, and whether the pass
+    /// looked at the whole frame.
+    pub fn camera_seen_at(&mut self, read: bool, module_px: f32, whole: bool) {
         if let Some(stream) = self.stream {
             self.events.push_back(Event::Camera(CameraFact::Seen {
                 stream,
@@ -275,9 +285,9 @@ impl Fixtures {
                     width: 640,
                     height: 480,
                     corners: [(200, 120), (440, 120), (440, 360), (200, 360)],
-                    module_px: 8.0,
+                    module_px,
                     read,
-                    whole: true,
+                    whole,
                 },
             }));
         }
@@ -291,6 +301,21 @@ impl Fixtures {
         }
     }
 
+    /// The running stream's camera sends a frame, as [`Fixtures::camera_frame`] does, only where
+    /// the stream reads the camera named `name`: one camera of several sees what it sees.
+    pub fn camera_frame_of(&mut self, name: &str, width: u16, height: u16, luma: &[u8]) {
+        if self.reading.as_ref().is_some_and(|r| r.as_str() == name) {
+            self.camera_frame(width, height, luma);
+        }
+    }
+
+    /// The camera the running stream reads, by name; none while no stream runs.
+    #[must_use]
+    pub fn camera_reading(&self) -> Option<&str> {
+        self.stream
+            .and_then(|_| self.reading.as_ref().map(Text::as_str))
+    }
+
     /// Whether a camera stream runs: started and not turned off or ended.
     #[must_use]
     pub fn camera_running(&self) -> bool {
@@ -299,7 +324,7 @@ impl Fixtures {
 
     /// The camera's answer to `camera::On` asked as `id`: with cameras, the list first and the
     /// stream started; without, `Unavailable`.
-    fn camera_on(&mut self, id: faraday_port::AskId) -> Answer {
+    fn camera_on(&mut self, id: faraday_port::AskId, wanted: Option<camera::CameraId>) -> Answer {
         if self.cameras.is_empty() {
             return Answer::Camera(Err(camera::Failure::Unavailable));
         }
@@ -308,6 +333,13 @@ impl Fixtures {
         if let Some(why) = self.refusal {
             return Answer::Camera(Err(why));
         }
+        // The camera named, which must be one listed; none named, the first.
+        let reading = match wanted {
+            Some(camera::CameraId(name)) if self.cameras.contains(&name) => name,
+            Some(_) => return Answer::Camera(Err(camera::Failure::NotFound)),
+            None => self.cameras[0].clone(),
+        };
+        self.reading = Some(reading);
         self.stream = Some(id);
         Answer::Camera(Ok(camera::Started { stream: id }))
     }
@@ -868,8 +900,8 @@ impl Adapters for Fixtures {
     /// `poll`; an order is recorded and acted on where it changes what the fixtures report.
     fn carry(&mut self, effect: Effect) {
         match effect {
-            Effect::Ask(id, Ask::Camera(_)) => {
-                let answer = self.camera_on(id);
+            Effect::Ask(id, Ask::Camera(on)) => {
+                let answer = self.camera_on(id, on.camera);
                 self.events.push_back(Event::Answer(id, answer));
             }
             Effect::Ask(id, ask) => {

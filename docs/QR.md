@@ -502,7 +502,16 @@ Scanner is the design they meet. The scanner has no torch.
    (`OnWarning`, `OnOk`), so one of the two reads over any picture
    (`found_outline`). The state line and the parts bar are drawn inside the
    picture, at its bottom, on a translucent dark band
-   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. Nothing
+   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. The bottom brackets
+   stand on the band's top edge, over neither it nor its text. In the sheet a button in the picture's top right corner
+   (`Icon::Enlarge`) takes the picture over the window as Material's
+   full-screen dialog, the picture as tall as the room under the title and as
+   wide as the camera's 4:3 allows (a narrower room fills and crops its sides),
+   with only Put back beside it; Escape and Back put it back, a second Escape
+   ends the scan, and a read or a lock ends it. Where more than one camera is
+   listed the sheet lists them under the picture as Material's single-choice
+   list items, the one read chosen; a press turns the running camera off and
+   asks for the other, and the choice is kept until the next lock. Nothing
    is above the picture but the title. The state line shows "Starting the
    camera" before the first frame, then "Hold the QR in front of the
    camera", then the last thing said. Material's linear progress
@@ -571,4 +580,5 @@ Scanner is the design they meet. The scanner has no torch.
    reading, never out of view for more than ten preview frames, gets the
    line "Hold it square-on, in focus, with its white margin in the
    frame". A read, a pass too fine, or the QR out of view starts the wait
-   again. The scanner reports all of this.
+   again. The scanner reports all of this; only a pass over the whole frame
+   says how fine the code is, so a reduced copy leaves the wait as it is.
