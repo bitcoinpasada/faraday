@@ -622,7 +622,12 @@ fn settings_in_the_demos_one_column_stands_without_the_session_rows() {
         run.runtime
             .hits()
             .iter()
-            .filter(|h| matches!(h.press.kind(), "faraday-present.Key" | "faraday-present.Wallet"))
+            .filter(|h| {
+                matches!(
+                    h.press.kind(),
+                    "faraday-present.Key" | "faraday-present.Wallet"
+                )
+            })
             .count()
     };
     assert!(rows(&run) > 0, "the samples' rows are drawn beside Home");
@@ -657,7 +662,10 @@ fn settings_in_the_demos_one_column_stands_without_the_session_rows() {
         run.settle();
         turns += 1;
     }
-    assert!(run.on_screen(&remove), "Remove every key is not within {turns} turns");
+    assert!(
+        run.on_screen(&remove),
+        "Remove every key is not within {turns} turns"
+    );
     assert_eq!(rows(&run), 0, "a row of the session stands on Settings");
 }
 
