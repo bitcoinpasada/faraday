@@ -54,9 +54,6 @@ pub enum Msg {
     /// A press on a row of the session pane, or on an offer of an open row's details, from any
     /// menu page: the frame's, as the search is.
     Session(SessionPress),
-    /// Tools or Check stood side by side (the pane container's report): it goes up to the
-    /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
-    StoodBeside,
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
@@ -239,23 +236,10 @@ fn session_of(press: &Press) -> Option<SessionPress> {
     .then(|| p.clone())
 }
 
-/// Whether the press is a menu page's report that it stood side by side: the frame's, as the
-/// search is; the pages answer none.
-fn stood_beside(press: &Press) -> bool {
-    match press {
-        Press::Tools(faraday_tools_area::Press::Session(s))
-        | Press::Checks(faraday_checks_area::Press::Session(s)) => s.stood_beside(),
-        _ => false,
-    }
-}
-
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         if let Some(p) = search_of(&press) {
             return Msg::Find(p);
-        }
-        if stood_beside(&press) {
-            return Msg::StoodBeside;
         }
         if let Some(p) = session_of(&press) {
             return Msg::Session(p);
@@ -301,8 +285,6 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
-    /// A page stood side by side: the navigation holds every page after it so until Home.
-    StoodBeside,
     /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
     /// or closes them where they stand open.
     Row(faraday_kernel::KeyId),

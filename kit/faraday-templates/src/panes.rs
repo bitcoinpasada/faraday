@@ -1,46 +1,37 @@
 //! The pane container (09 §3.3, `docs/HUB-LAYOUT.md`): where a page's panes stand and how long
 //! a change of page takes. A page declares its panes and the container places them; the page
-//! places none itself. It owns where the pair stands (the session pane at the left of a tile, a
-//! detail beside a list, two equal columns, the pane at the right of a card), the tile stacked
-//! under This session's card, the level ends of a pair, the dividers, Guide's pane at the right
-//! edge and the rule of a change of page.
-//!
-//! The pane container reports where the page stood, as `Laid::Placed`, when the page's
-//! [`Parts`] ask for it.
+//! places none itself. F350's one shape: on the desktop sizes two full-height panes, the session
+//! pane at the left and the page's menu pane at the right, stand in the same two places on every
+//! page, their surfaces fixed and their content scrolling inside; the menu pane's content stands
+//! in one centred column (reading content) or a wider centred grid. It also owns the level ends of
+//! a flow's pair, the dividers, Guide's pane at the right edge and the rule of a change of page.
 
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Laid, Placement, Pressed, Ui};
+use faraday_atoms::{Anchor, Pressed, Ui};
+use faraday_organisms::content::{self, EmptyModel};
 use faraday_organisms::row_details::{self, RowDetailsModel};
 pub use faraday_organisms::session_pane::Mode;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, MENU_TILE_MAX, PAD, PAGE_INSET, READING_MENU_W, READING_VISIT_W, SHAPE_L, SHAPE_M,
-    SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
+    MARGIN_WIDE, PAD, SESSION_PANE, SESSION_PANE_XL, SHAPE_L, SHAPE_M, SPACER, SUPPORT_PANE,
+    SUPPORT_PANE_TOP, TOUCH,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
 use faraday_tokens::palette::Role;
 
-use crate::menu_page::{grid, page_span};
 use crate::screen::page_room;
 
-/// The width rule of what stands at a pair's right.
+/// The width rule of what stands in the menu pane (F350 point 6).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tile {
-    /// A step card: up to `COLUMN_MAX`.
+    /// Reading content (lists, rows, fields, text, a flow's step): one column up to
+    /// `COLUMN_MAX`, centred in the menu pane.
     Card,
-    /// The room right of the session pane at a flow pair's place, where it holds two columns or
-    /// more, up to `MENU_TILE_MAX`; a card's place where it holds one. Beside Guide's pane it
-    /// ends a `SPACER` left of that pane.
+    /// Wide content (Settings' tiles, Tools' and Check's grid of tiles): centred on the same line,
+    /// the pane less a `MARGIN_WIDE` at each side, its grid by the tile rule.
     Fill,
-    /// A detail beside a list pane: the pane at the room's left margin, the detail from its gap
-    /// to the right margin; `None` where the room does not hold both, then the detail stands
-    /// alone ([`detail_alone`]).
-    Detail,
-    /// Two columns as wide as each other, `VISIT_GAP` apart, in the width Files reads at between
-    /// two `PAGE_INSET`s, centred in the room; `None` under the pair's least.
-    Equal,
 }
 
 /// What stands at a pair's left.
@@ -70,8 +61,6 @@ pub struct Panes {
     pub left: Left,
     /// The tile and its width rule.
     pub tile: Tile,
-    /// Whether the tile stands under This session's card where the window has the height.
-    pub stacks: bool,
     /// What the panes do on the narrow layout.
     pub narrow: Narrow,
     /// Where the tile's scroll stands where the tile is taller than the pair's height: a page that
@@ -84,8 +73,6 @@ pub struct Panes {
 pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
 pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
-/// Where the page stood: the laid fact's anchor and the message it becomes.
-pub type OnPlaced<A> = (Anchor, fn(Laid) -> A);
 
 /// What a page gives the container besides its [`Panes`]: all of it optional, none by default
 /// ([`Parts::none`]).
@@ -95,11 +82,10 @@ pub struct Parts<'a, 's, A: Pressed> {
     pub own: Option<OwnPane<'a, A>>,
     /// The scroll of the own pane where its content is taller than the pair's height.
     pub own_scroll: Option<Anchor>,
-    /// The open row's details, which stand in the tile's place: under the card where they fit,
-    /// else beside it.
+    /// The open row's details, which stand in the menu pane's place.
     pub details: Option<&'a RowDetailsModel<'s, A>>,
-    /// Where the page stood, reported as `Laid::Placed`.
-    pub on_placed: Option<OnPlaced<A>>,
+    /// The menu pane's content is one empty state, drawn centred in the pane (DESIGN §4.14).
+    pub empty: Option<&'a EmptyModel<'s, A>>,
     /// The scroll of the tile in a pair, which scrolls within the window's height.
     pub scroll: Option<Anchor>,
     /// The session pane the frame filled in, which a pair's `Left::Session` draws; none where
@@ -119,7 +105,7 @@ impl<A: Pressed> Parts<'_, '_, A> {
             own: None,
             own_scroll: None,
             details: None,
-            on_placed: None,
+            empty: None,
             scroll: None,
             session: None,
             foot: None,
@@ -155,10 +141,17 @@ pub fn guide_room() -> f32 {
     SUPPORT_PANE + SPACER + MARGIN_WIDE
 }
 
-/// Whether a `room` beside the navigation holds a flow's pair at its narrowest and Guide's pane
-/// beside it.
-pub fn holds_guide(room: f32) -> bool {
-    room >= MARGIN_WIDE + FLOW_CARD_MIN + SPACER + CHOICES_PANE_MIN + guide_room()
+/// The session pane's width: `SESSION_PANE`, `SESSION_PANE_XL` from the extra-large class
+/// (F350 point 3).
+pub fn session_w(xl: bool) -> f32 {
+    if xl { SESSION_PANE_XL } else { SESSION_PANE }
+}
+
+/// Whether a `room` beside the navigation holds the session pane and a menu pane of at least
+/// `FLOW_CARD_MIN` with Guide's pane beside it (F350 point 8): with the sidebar and the 480 dp
+/// session pane, a window of 1776 dp.
+pub fn holds_guide(room: f32, xl: bool) -> bool {
+    room >= MARGIN_WIDE + session_w(xl) + SPACER + FLOW_CARD_MIN + guide_room()
 }
 
 /// Where a supporting pane stands: for the page area at `x0`, `cw` wide, in a window `h` tall,
@@ -193,21 +186,6 @@ pub fn pane_beside_work(area_w: f32) -> f32 {
 /// The widest side panel a page's column can have beside it.
 pub fn side_panel_widest() -> f32 {
     side_panel_w(f32::INFINITY)
-}
-
-/// Where a detail stands alone in a `room`, the list pane given way: from margin to margin, as
-/// (left edge, width).
-pub fn detail_alone(room: f32) -> (f32, f32) {
-    (MARGIN_WIDE, (room - 2.0 * MARGIN_WIDE).max(0.0))
-}
-
-/// The area Home has in a room `room` wide: how far from the room's left edge and how wide.
-pub fn home_area(room: f32) -> (f32, f32) {
-    if room > READING_MENU_W {
-        ((room - READING_MENU_W) / 2.0, READING_MENU_W)
-    } else {
-        (0.0, room)
-    }
 }
 
 /// Where a pair ends, level: the longer of its two sides, at most `most`.
@@ -272,68 +250,40 @@ fn pair_in(room: f32, guide: bool) -> Option<Place> {
     })
 }
 
-/// The pair whose tile fills the room in two columns or more: the pane at a flow pair's place
-/// ([`pair`]), so it does not move when a tool opens, one gap, then the tile to the right page
-/// margin and no wider than `MENU_TILE_MAX`. With `guide` the pane stays where it is and the tile
-/// ends a `SPACER` left of Guide's pane, in one column where that leaves it `FLOW_CARD_MIN`;
-/// narrower, the pair stands at a flow's place beside Guide's pane ([`pair_by`]). `None` where
-/// the room holds one column, which takes a card's place.
-pub fn fill(room: f32, guide: bool) -> Option<Place> {
-    let at = pair(room)?;
-    let card_x = at.pane_x + at.pane_w + at.gap;
+/// The two panes where they always stand (F350 points 1 and 3): the session pane `MARGIN_WIDE`
+/// from the room's left edge, `session_w(xl)` wide, a `SPACER` right of it the menu pane, which
+/// takes the rest to `MARGIN_WIDE` from the room's right edge, or from Guide's room with `guide`.
+/// `None` where the menu pane would be narrower than `FLOW_CARD_MIN`: the page is one column.
+pub fn fixed(room: f32, xl: bool, guide: bool) -> Option<Place> {
+    let pane_w = session_w(xl);
+    let card_x = MARGIN_WIDE + pane_w + SPACER;
     let end = if guide {
         room - guide_room()
     } else {
         room - MARGIN_WIDE
     };
-    let tile = (end - card_x).min(MENU_TILE_MAX);
-    let columns = grid(tile - 2.0 * PAD, usize::MAX).columns();
-    let beside = Place {
+    let card_w = end - card_x;
+    (card_w >= FLOW_CARD_MIN).then_some(Place {
         card_x,
-        card_w: tile,
-        ..at
-    };
-    match (columns, guide) {
-        (2.., _) => Some(beside),
-        (_, true) if tile >= FLOW_CARD_MIN => Some(beside),
-        (_, true) => pair_by(room, true),
-        (_, false) => None,
-    }
-}
-
-/// `p` as it stands beside Guide's pane in a `room`: where it is when it leaves the pane's room
-/// at its right, else moved left as far as that needs; `None` where it does not fit at its
-/// width.
-pub fn left_of_guide(p: Place, room: f32) -> Option<Place> {
-    let over = (p.card_x + p.card_w - (room - guide_room())).max(0.0);
-    (p.pane_x - over >= MARGIN_WIDE).then_some(Place {
-        pane_x: p.pane_x - over,
-        card_x: p.card_x - over,
-        ..p
+        card_w,
+        pane_x: MARGIN_WIDE,
+        pane_w,
+        gap: SPACER,
     })
 }
 
-/// The pair of two equal columns (Files): the room up to `READING_VISIT_W`, centred, a
-/// `PAGE_INSET` inside it at each side, the two columns a `VISIT_GAP` apart. `None` under the
-/// pair's least.
-pub fn equal(room: f32, guide: bool) -> Option<Place> {
-    if room < 2.0 * MARGIN_WIDE + FLOW_CARD_MIN + SPACER + CHOICES_PANE_MIN {
-        return None;
-    }
-    // With Guide's pane the columns stand left of its room, narrowing and moving only as far as
-    // it needs.
-    let limit = if guide { room - guide_room() } else { room };
-    let edge = if guide { limit + PAGE_INSET } else { limit };
-    let reading = edge.min(READING_VISIT_W);
-    let col = (reading - 2.0 * PAGE_INSET - VISIT_GAP) / 2.0;
-    let pane_x = ((room - reading) / 2.0).min(edge - reading) + PAGE_INSET;
-    Some(Place {
-        card_x: pane_x + col + VISIT_GAP,
-        card_w: col,
-        pane_x,
-        pane_w: col,
-        gap: VISIT_GAP,
-    })
+/// Where reading content stands in a menu pane `menu_w` wide: its offset from the pane's left
+/// edge and its width, one column of at most `COLUMN_MAX`, centred; where the pane is narrower than
+/// the column and its margins, the pane less `MARGIN_WIDE` at each side.
+pub fn column(menu_w: f32) -> (f32, f32) {
+    let w = (menu_w - 2.0 * MARGIN_WIDE).clamp(0.0, COLUMN_MAX);
+    ((menu_w - w) / 2.0, w)
+}
+
+/// Where wide content stands in a menu pane `menu_w` wide, on the same centre line: the pane less
+/// `MARGIN_WIDE` at each side.
+pub fn wide(menu_w: f32) -> (f32, f32) {
+    (MARGIN_WIDE, (menu_w - 2.0 * MARGIN_WIDE).max(0.0))
 }
 
 /// A list pane and its detail: the pane `LIST_PANE` wide at the left margin, one gap, the detail
@@ -400,56 +350,28 @@ pub fn at_edge(room: f32, guide: bool) -> Place {
 }
 
 impl Panes {
-    /// Where the panes stand side by side in a `room` wide; `None` where the page has one
-    /// column there.
-    pub fn place(&self, room: f32) -> Option<Place> {
-        self.place_by(room, false)
+    /// Where the panes stand side by side in a `room` wide, the session pane at `xl` width or
+    /// not; `None` where the page has one column there.
+    pub fn place(&self, room: f32, xl: bool) -> Option<Place> {
+        self.place_by(room, xl, false)
     }
 
-    /// [`Panes::place`] with `guide` when Guide's pane stands at the room's right edge.
-    pub fn place_by(&self, room: f32, guide: bool) -> Option<Place> {
-        let guide = guide && holds_guide(room);
-        match self.tile {
-            Tile::Detail => return list_detail(room),
-            Tile::Equal => return equal(room, guide),
-            Tile::Fill => {
-                if let Some(p) = fill(room, guide) {
-                    return Some(p);
-                }
-            }
-            Tile::Card => {}
-        }
-        pair_by(room, guide).or_else(|| match self.narrow {
+    /// [`Panes::place`] with `guide` when Guide's pane stands at the room's right edge: the menu
+    /// pane's right edge moves left, the session pane stands still.
+    pub fn place_by(&self, room: f32, xl: bool, guide: bool) -> Option<Place> {
+        let guide = guide && holds_guide(room, xl);
+        fixed(room, xl, guide).or_else(|| match self.narrow {
             Narrow::PaneAtRight => Some(pane_at_right(room, guide)),
             Narrow::OneColumn => None,
         })
     }
 
-    /// The pair's place in an area `cw` wide that stands `ox` into the `room` beside the
-    /// navigation, from the area's left edge. Beside Guide's pane an area narrower than the room
-    /// (Home's) keeps the place it has without the guide and moves left only as far as the pane
-    /// needs; where it cannot, the pair is placed beside the pane in the whole room.
-    pub fn place_in_area(&self, room: f32, (ox, cw): (f32, f32), guide: bool) -> Option<Place> {
-        if !guide || cw >= room {
-            return self.place_by(cw, guide);
+    /// Where the content of the menu pane `menu_w` wide stands: its offset and width.
+    pub fn content(&self, menu_w: f32) -> (f32, f32) {
+        match self.tile {
+            Tile::Card => column(menu_w),
+            Tile::Fill => wide(menu_w),
         }
-        let into = |p: Place, by: f32| Place {
-            card_x: p.card_x + by,
-            pane_x: p.pane_x + by,
-            ..p
-        };
-        self.place_by(cw, false)
-            .and_then(|p| left_of_guide(into(p, ox), room))
-            .or_else(|| self.place_by(room, true))
-            .map(|p| into(p, -ox))
-    }
-
-    /// The tile's top, stacked under This session's card `card_h` tall from `top`, where the
-    /// page stacks and the tile `tile_h` tall ends a page margin above the foot of a window `h`
-    /// tall.
-    pub fn stack(&self, top: f32, card_h: f32, tile_h: f32, h: f32) -> Option<f32> {
-        let under = top + card_h + SPACER;
-        (self.stacks && under + tile_h + MARGIN_WIDE <= h).then_some(under)
     }
 }
 
@@ -523,22 +445,55 @@ pub fn divider<A: Pressed>(ui: &mut Ui<'_, A>, (at, top, end): (f32, f32, f32)) 
 
 // ---- drawing the panes ----
 
-/// Draws the panes in the `room` wide from `x0`, from `y`: the session pane and the tile side by
-/// side where the room holds the pair, else the pane above the tile in one column (the menu
-/// page's width, centred). `tile` draws the tile in the place it is given, `(x, y, w)`, and
-/// returns its height. Returns the height of both.
-pub fn draw<A: Pressed>(
-    m: &Panes,
+/// What scrolls inside a pane: `content` is drawn from the top of the view `(x, y, w, h)`, which
+/// stands a padding inside the pane's top and foot so the pane's rounded corners and its surface
+/// never move; it returns the height it took. The region is on the pane's own ground, so its
+/// edges fade into the pane and not into the page (F350 point 6).
+fn scroll_in<A: Pressed>(
     ui: &mut Ui<'_, A>,
-    (x0, room): (f32, f32),
-    y: f32,
-    tile: impl Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
-) -> f32 {
-    draw_with(m, ui, (x0, room), y, Parts::none(), tile)
+    id: Anchor,
+    (x, y, w, h): (f32, f32, f32, f32),
+    content: impl FnOnce(&mut Ui<'_, A>) -> f32,
+) {
+    let clip = ui.rect(x, y, w, h);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(
+        Region::new(id, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
+    let used = content(ui);
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (used - h).max(0.0));
 }
 
-/// [`draw`] with what the page gives besides its panes: its own left pane, the open row's
-/// details, Guide's pane, the report of where the page stood and the tile's scroll.
+/// The one raised card of a page's one column (a room too narrow for the pair): the surface
+/// round the tile and its foot, the content a padding inside it. Returns its height.
+fn card_of<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    tile: &impl Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
+    foot: Option<FootPane<'_, A>>,
+) -> f32 {
+    let inner = |ui: &mut Ui<'_, A>, (x, y): (f32, f32)| {
+        let list = tile(ui, (x + PAD, y + PAD, w - 2.0 * PAD));
+        match foot {
+            Some(foot) => list + foot(ui, (x + PAD, y + PAD + list, w - 2.0 * PAD)),
+            None => list,
+        }
+    };
+    let need = ui.measured(|ui| inner(ui, (0.0, 0.0))) + 2.0 * PAD;
+    tile_surface(ui, (x, y, w, need));
+    inner(ui, (x, y));
+    need
+}
+
+/// Draws the panes in the `room` wide from `x0`. Where the room holds the pair (F350 point 1) the
+/// session pane and the menu pane stand in their two fixed places, full height from
+/// `SUPPORT_PANE_TOP` to `MARGIN_WIDE` above the window's foot, their surfaces still and their
+/// content scrolling inside; the tile draws in the place it is given, `(x, y, w)`, where the
+/// pane's content column stands, and returns its height. Else the session pane stands above the
+/// tile in one column from `y`. Returns the height the panes take.
 pub fn draw_with<A: Pressed>(
     m: &Panes,
     ui: &mut Ui<'_, A>,
@@ -548,160 +503,78 @@ pub fn draw_with<A: Pressed>(
     tile: impl Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
 ) -> f32 {
     let (_, h) = page_room(ui);
+    let xl = ui.session_pane_xl();
+    let guide = ui.guide_stands() && holds_guide(room, xl);
     let foot = parts.foot;
-    let tile_of = &tile;
-    // The tile and its foot under it, the surface round both, where the foot stands at the
-    // list's foot; `tile` alone where the page gives none.
-    let tile = |ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)| match foot {
-        Some(foot) => {
-            let need = ui.measured(|ui| {
-                let list = tile_of(ui, (0.0, 0.0, w));
-                list + foot(ui, (0.0, list, w))
-            });
-            tile_surface(ui, (x, y, w, need));
-            let list = tile_of(ui, (x, y, w));
-            list + foot(ui, (x, y + list, w))
-        }
-        None => tile_of(ui, (x, y, w)),
+    let Some(p) = m.place_by(room, xl, guide) else {
+        let (ox, w) = m.content(room);
+        let above = one_column_above(m, parts.session, ui, (x0 + ox, y, w));
+        return above + card_of(ui, (x0 + ox, y + above, w), &tile, foot);
     };
-    // Guide's pane is the screen template's: it stands where `guide_place` says, and the pair
-    // is placed left of its room.
-    let guide = ui.guide_stands() && holds_guide(room);
-    let report = |ui: &mut Ui<'_, A>, parts: &Parts<'_, '_, A>, placement: Placement| {
-        if let Some((id, to)) = parts.on_placed {
-            ui.laid(id, Laid::Placed(placement), to);
-        }
-    };
-    // The area the page has beside Guide's pane: Home's span within the room the pane leaves.
-    let beside = if guide { room - guide_room() } else { room };
-    let (hx, hw) = {
-        let (ox, area) = home_area(beside);
-        page_span(false, ox, area)
-    };
-    let details_h = |ui: &mut Ui<'_, A>, d: &RowDetailsModel<'_, A>, w: f32| {
-        row_details::content_h(d, ui, w - 2.0 * PAD) + 2.0 * PAD
-    };
-    // Stacked: the tile under This session's card where it all fits.
-    if let (Left::Session(_), Some(left)) = (&m.left, parts.session)
-        && m.stacks
-    {
-        let card_h = session_pane::height(left, ui, hw);
-        let tile_h = match parts.details {
-            Some(d) => details_h(ui, d, hw),
-            None => ui.measured(|ui| tile(ui, (0.0, 0.0, hw))),
-        };
-        if let Some(under) = m.stack(y, card_h, tile_h, h) {
-            report(ui, &parts, Placement::Stacked);
-            let first = session_pane::draw_stacked(left, ui, (x0 + hx, y, hw), h - y - MARGIN_WIDE);
-            let under = if left.has_scan() {
-                y + first + SPACER
-            } else {
-                under
-            };
-            return match parts.details {
-                // Details scroll in their own card, under a card that stands still.
-                Some(d) => {
-                    let rest = (h - MARGIN_WIDE - under).max(tile_h);
-                    under - y + row_details::draw(d, ui, (x0 + hx, under, hw, rest))
-                }
-                None => under - y + tile(ui, (x0 + hx, under, hw)),
-            };
-        }
-    }
-    // The session pane stands at a flow pair's place, Guide's pane or not.
-    let placed = m.place_by(room, guide);
-    let Some(p) = placed else {
-        report(ui, &parts, Placement::OneColumn);
-        return one_column(m, parts.session, ui, (x0, room), y, &tile);
-    };
-    report(ui, &parts, Placement::Beside);
-    // The tile glides as the pane comes or goes beside it; the session pane's own box glides
-    // below.
+    // The menu pane glides as Guide's pane comes or goes beside it; the session pane stands.
     let p = glided_card(ui, p);
-    let tx = x0 + p.card_x;
-    let avail = (h - y - MARGIN_WIDE).max(0.0);
-    // A row's details stand in the tile's place, both panes the window's height.
-    if let Some(d) = parts.details {
-        match &m.left {
-            Left::Session(_) => {
-                if let Some(left) = parts.session {
-                    let at = (x0 + p.pane_x, y, p.pane_w, avail);
-                    ui.session_pane_at(at, false);
-                    session_pane::draw_page(left, ui, at);
-                }
-            }
-            Left::Own => {
-                own_pane(ui, &mut parts, (x0 + p.pane_x, y, p.pane_w, avail));
-            }
-        }
-        row_details::draw(d, ui, (tx, y, p.card_w, avail));
-        return avail;
-    }
-    let tile_need = ui.measured(|ui| tile(ui, (0.0, 0.0, p.card_w)));
-    let both = match &m.left {
+    let top = SUPPORT_PANE_TOP;
+    let pane_h = (h - top - MARGIN_WIDE).max(TOUCH);
+    let left = (x0 + p.pane_x, top, p.pane_w, pane_h);
+    match &m.left {
         Left::Session(_) => {
-            let pane_need = parts
-                .session
-                .map_or(0.0, |left| session_pane::page_content_h(left, ui, p.pane_w));
-            let both = level(pane_need, tile_need, avail);
-            let at = (x0 + p.pane_x, y, p.pane_w, both);
-            let at = glided(ui, at);
-            if let Some(left) = parts.session {
-                ui.session_pane_at(at, false);
-                session_pane::draw_page(left, ui, at);
+            if let Some(session) = parts.session {
+                ui.session_pane_at(left, false);
+                session_pane::draw_page(session, ui, left);
             }
-            both
         }
-        Left::Own => {
-            // Two equal columns stand level from under the bar to a page margin above the
-            // foot (F290); a pair of another width ends where its taller side does.
-            let both = if m.tile == Tile::Equal {
-                avail
+        Left::Own => own_pane(ui, &mut parts, left),
+    }
+    let menu = (x0 + p.card_x, top, p.card_w, pane_h);
+    if let Some(d) = parts.details {
+        row_details::draw(d, ui, menu);
+        return pane_h;
+    }
+    tile_surface(ui, menu);
+    let (dx, cw) = m.content(p.card_w);
+    let (cx, from) = (menu.0 + dx, top + PAD);
+    // A sole empty state is centred; with a foot (the page's ways in) the list stands at the top
+    // line with its foot under it, as it does with rows, so the ways are never lost.
+    if let (Some(empty), None) = (parts.empty, foot) {
+        content::draw_empty_centred(empty, ui, (cx, top, cw, pane_h));
+        return pane_h;
+    }
+    let view = pane_h - 2.0 * PAD;
+    let id = parts.scroll.unwrap_or(m.tile_scroll);
+    let tile = &tile;
+    match foot {
+        None => {
+            // Measured first, so a tile that divides its cards by the heights it draws them at
+            // does so on the frame its content changes.
+            let need = ui.measured(|ui| tile(ui, (0.0, 0.0, cw)));
+            scroll_in(ui, id, (menu.0, from, p.card_w, view), |ui| {
+                tile(ui, (cx, from, cw));
+                need
+            });
+        }
+        Some(foot) => {
+            let list = ui.measured(|ui| tile(ui, (0.0, 0.0, cw)));
+            let foot_h = ui.measured(|ui| foot(ui, (0.0, 0.0, cw)));
+            if list + foot_h <= view {
+                // The foot stands right under what the tile lists.
+                tile(ui, (cx, from, cw));
+                foot(ui, (cx, from + list, cw));
             } else {
-                let own_h = parts
-                    .own
-                    .as_deref_mut()
-                    .map_or(0.0, |own| ui.measured(|ui| own(ui, (0.0, 0.0, p.pane_w))));
-                own_h.max(tile_need)
-            };
-            own_pane(ui, &mut parts, (x0 + p.pane_x, y, p.pane_w, both));
-            if m.tile == Tile::Equal {
-                tile_surface(ui, (tx, y, p.card_w, both));
+                // The tile scrolls above its foot, which stands still at the pane's foot.
+                let end = top + pane_h - foot_h;
+                scroll_in(ui, id, (menu.0, from, p.card_w, end - from), |ui| {
+                    tile(ui, (cx, from, cw))
+                });
+                ui.fill(menu.0, end, p.card_w, 1.0, 0.0, Role::OutlineVariant);
+                foot(ui, (cx, end, cw));
             }
-            both
-        }
-    };
-    match (parts.scroll, foot) {
-        // The tile scrolls under its foot, which stands still at the tile's foot.
-        (Some(id), Some(foot)) if tile_need > both => {
-            let foot_h = ui.measured(|ui| foot(ui, (0.0, 0.0, p.card_w)));
-            let room = (both - foot_h).max(0.0);
-            tile_surface(ui, (tx, y, p.card_w, both));
-            let clip = ui.rect(tx, y, p.card_w, room);
-            ui.region(Region::new(id, clip), |ui| {
-                let list = ui.measured(|ui| tile_of(ui, (0.0, 0.0, p.card_w)));
-                tile_of(ui, (tx, y, p.card_w));
-                list - room
-            });
-            ui.fill(tx, y + room, p.card_w, 1.0, 0.0, Role::OutlineVariant);
-            foot(ui, (tx, y + room, p.card_w));
-        }
-        (Some(id), _) if tile_need > both => {
-            let clip = ui.rect(tx, y, p.card_w, both);
-            ui.region(Region::new(id, clip), |ui| {
-                tile(ui, (tx, y, p.card_w));
-                tile_need - both
-            });
-        }
-        _ => {
-            tile(ui, (tx, y, p.card_w));
         }
     }
-    both
+    pane_h
 }
 
-/// The page's own pane `(x, y, w, h)`: raised as the tile is, its content scrolling within it by
-/// the anchor the page gives where it is taller.
+/// The page's own pane `(x, y, w, h)` at the session pane's place: raised as the menu pane is,
+/// its content a padding inside and scrolling within it by the anchor the page gives.
 fn own_pane<A: Pressed>(
     ui: &mut Ui<'_, A>,
     parts: &mut Parts<'_, '_, A>,
@@ -712,17 +585,13 @@ fn own_pane<A: Pressed>(
     let Some(own) = parts.own.as_deref_mut() else {
         return;
     };
-    let need = ui.measured(|ui| own(ui, (0.0, 0.0, w)));
+    let (cx, cw, from) = (x + PAD, w - 2.0 * PAD, y + PAD);
     match scroll {
-        Some(id) if need > h => {
-            let clip = ui.rect(x, y, w, h);
-            ui.region(Region::new(id, clip), |ui| {
-                own(ui, (x, y, w));
-                need - h
-            });
-        }
-        _ => {
-            own(ui, (x, y, w));
+        Some(id) => scroll_in(ui, id, (x, from, w, h - 2.0 * PAD), |ui| {
+            own(ui, (cx, from, cw))
+        }),
+        None => {
+            own(ui, (cx, from, cw));
         }
     }
 }
@@ -762,50 +631,27 @@ pub fn glided_pair<A: Pressed>(ui: &mut Ui<'_, A>, p: Place) -> Place {
     }
 }
 
-/// The box `at` of the session pane, where the pane stands on its way from its last place when
-/// the pair moves (a change of window or of page layout): the container keys the glide itself,
-/// under the page's own id ([`Ui::glide_rect`], a step's time).
-fn glided<A: Pressed>(ui: &mut Ui<'_, A>, at: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
-    let id = Anchor {
-        scope: "panes",
-        n: 1,
-    };
-    let to = ui.rect(at.0, at.1, at.2, at.3);
-    let r = ui.glide_rect(id, to, STEP_MS);
-    let f = ui.f;
-    // `Ui::rect` puts the page's offset on the box and the drawing puts it on again.
-    (
-        r.x as f32 / f - ui.ox,
-        (r.y - ui.oy_px) as f32 / f - ui.oy,
-        r.w as f32 / f,
-        r.h as f32 / f,
-    )
-}
-
-/// The pane above the tile in the menu page's one column, centred.
-fn one_column<A: Pressed>(
+/// What stands above the tile in the page's one column: the session pane, whole (Home), nothing
+/// (the pages whose pane is a pane of the pair: Tools, Check, Settings, Wallets, Vaults), or the
+/// keys a page acts on (Explore). Returns the height it takes, the gap under it counted.
+fn one_column_above<A: Pressed>(
     m: &Panes,
     session: Option<&SessionPaneModel<'_, A>>,
     ui: &mut Ui<'_, A>,
-    (x0, room): (f32, f32),
-    y: f32,
-    tile: &impl Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
+    at: (f32, f32, f32),
 ) -> f32 {
-    let (ox, w) = if room > READING_MENU_W {
-        ((room - READING_MENU_W) / 2.0, READING_MENU_W)
-    } else {
-        (0.0, room)
-    };
-    let above = match &m.left {
-        Left::Session(Mode::Keys) => supporting_above(m, session, ui, (x0 + ox, y, w)),
-        Left::Session(_) => {
-            session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w)))
-        }
+    match &m.left {
+        Left::Session(Mode::Keys) => supporting_above(m, session, ui, at),
+        // The session pane of every page but Home is a pane of the pair (F350 point 2): on one
+        // column the page is its own content alone, as on a compact window, and never under
+        // the whole session, which would push a list or a card out of reach (Settings' cards,
+        // the vault list's rows).
+        Left::Session(Mode::Page | Mode::Wallets | Mode::Vaults) => 0.0,
+        Left::Session(_) => session.map_or(0.0, |left| session_pane::draw(left, ui, at)),
         // A page's own pane stands under its tab on one column: the menu page template draws
         // that column itself and never comes here with one.
         Left::Own => 0.0,
-    };
-    above + tile(ui, (x0 + ox, y + above, w))
+    }
 }
 
 /// The session pane in a supporting role (the keys a page acts on) over the page's one column, in
@@ -835,8 +681,8 @@ pub const STEP_MS: u64 = MOTION_MEDIUM2;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, frame_in};
-    use faraday_atoms::{MotionStore, Shown};
+    use faraday_atoms::Shown;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
 
     const ROOMS: [f32; 6] = [872.0, 1366.0, 1600.0, 1920.0, 2560.0, 3840.0];
 
@@ -848,11 +694,10 @@ mod tests {
         )
     }
 
-    fn panes(tile: Tile, stacks: bool, narrow: Narrow) -> Panes {
+    fn panes(tile: Tile, narrow: Narrow) -> Panes {
         Panes {
             left: Left::Session(Mode::Page),
             tile,
-            stacks,
             narrow,
             tile_scroll: Anchor {
                 scope: "panes.test",
@@ -900,14 +745,14 @@ mod tests {
     #[test]
     fn the_pair_beside_guide_ends_before_its_room() {
         for room in ROOMS {
-            if !holds_guide(room) {
+            if !holds_guide(room, false) {
                 continue;
             }
             let p = pair_by(room, true).unwrap();
             assert!(p.card_x + p.card_w <= room - guide_room() + 0.01, "{room}");
             assert!(p.pane_x >= 0.0);
         }
-        assert!(!holds_guide(900.0));
+        assert!(!holds_guide(900.0, false));
     }
 
     /// Invariant: In a wide room the pair is centred and holds the same widest sizes however wide the room; in a narrow one the card keeps its least before the pane narrows.
@@ -928,63 +773,7 @@ mod tests {
         assert!(narrow.pane_w >= wide.pane_w * 0.5);
     }
 
-    /// Invariant: A menu page's session pane stands where a flow's pane does in every room that holds the pair (beside Guide's pane too, unless the tile would be narrower than a flow's card there, when the pair stands as a flow's); its tile starts a gap right of it and ends at the right page margin or a spacer left of Guide's pane, never wider than `MENU_TILE_MAX`, the width the room of a 1920 dp window gives it, in two columns.
-    /// Regression: The session pane placed by the tile's rule, so it moved when a tool opened, or the tile spread past the right margin or under Guide's pane.
-    /// Owner: kit
-    #[test]
-    fn a_menu_pages_session_pane_stands_at_a_flow_pairs_place() {
-        let menu = panes(Tile::Fill, false, Narrow::OneColumn);
-        // The room of a 1920 dp window beside the navigation; the right page margin.
-        let widest = fill(1680.0, false).unwrap();
-        let margin = |room: f32| detail_alone(room).0;
-        for room in ROOMS.into_iter().chain([1680.0, 1200.0]) {
-            let Some(flow) = pair(room) else { continue };
-            for guide in [false, true] {
-                if guide && !holds_guide(room) {
-                    continue;
-                }
-                let p = menu.place_by(room, guide).unwrap();
-                if guide && p.pane_x != flow.pane_x {
-                    assert_eq!(Some(p), pair_by(room, true), "{room}");
-                    continue;
-                }
-                assert_eq!((p.pane_x, p.pane_w), (flow.pane_x, flow.pane_w), "{room}");
-                assert!(
-                    (p.card_x - (p.pane_x + p.pane_w + flow.gap)).abs() < 0.01,
-                    "{room}"
-                );
-                let end = if guide {
-                    room - guide_room()
-                } else {
-                    room - margin(room)
-                };
-                assert!(p.card_x + p.card_w <= end + 0.01, "{room}");
-                assert!(p.card_w <= widest.card_w + 0.01, "{room}");
-            }
-        }
-        assert!((widest.card_x + widest.card_w - (1680.0 - margin(1680.0))).abs() < 0.01);
-        assert_eq!(grid(widest.card_w, usize::MAX).columns(), 2);
-        assert_eq!(fill(3840.0, false).unwrap().card_w, widest.card_w);
-    }
-
-    /// Invariant: Equal columns are as wide as each other, the gap between them is the visit gap, and they are centred in the room.
-    /// Regression: Files' two columns of different widths, or off-centre.
-    /// Owner: kit
-    #[test]
-    fn equal_columns_are_as_wide_as_each_other_and_centred() {
-        for room in [872.0, 1366.0, 1920.0, 3840.0] {
-            let p = equal(room, false).unwrap();
-            assert_eq!(p.pane_w, p.card_w);
-            assert_eq!(p.card_x, p.pane_x + p.pane_w + p.gap);
-            assert!(
-                ((room - (p.card_x + p.card_w)) - p.pane_x).abs() < 0.01,
-                "{room}"
-            );
-        }
-        assert!(equal(800.0, false).is_none());
-    }
-
-    /// Invariant: A list and its detail take the room from margin to margin with the list at the left; a room too small for both has none and the detail stands alone from margin to margin.
+    /// Invariant: A list and its detail take the room from margin to margin with the list at the left; a room too small for both has none.
     /// Regression: A detail drawn over its list pane.
     /// Owner: kit
     #[test]
@@ -994,8 +783,6 @@ mod tests {
         assert!(p.pane_x + p.pane_w + p.gap <= p.card_x + 0.01);
         assert!((room - (p.card_x + p.card_w) - p.pane_x).abs() < 0.01);
         assert!(list_detail(600.0).is_none());
-        let (x, w) = detail_alone(600.0);
-        assert!((600.0 - (x + w) - x).abs() < 0.01);
     }
 
     /// Invariant: A room too narrow for the pair gives the card its column with the pane at its right, inside the room, where the page asks for it; a page that asks for one column gets none.
@@ -1004,88 +791,24 @@ mod tests {
     #[test]
     fn a_narrow_room_puts_the_pane_at_the_right_of_the_card_when_asked() {
         let room = 800.0;
-        let at_right = panes(Tile::Card, false, Narrow::PaneAtRight);
-        let p = at_right.place(room).unwrap();
+        let at_right = panes(Tile::Card, Narrow::PaneAtRight);
+        let p = at_right.place(room, false).unwrap();
         assert!(p.card_x + p.card_w + p.gap <= p.pane_x + 0.01);
         assert!(p.pane_x + p.pane_w <= room);
         assert!(
-            panes(Tile::Card, false, Narrow::OneColumn)
-                .place(room)
+            panes(Tile::Card, Narrow::OneColumn)
+                .place(room, false)
                 .is_none()
         );
     }
 
-    /// Invariant: The tile stacks under the card only where the page asks for it and the window holds the card, the tile and a margin; the pair's two sides end level at the longer, never past the room.
-    /// Regression: A tile stacked off the window's foot, or a pair whose two cards end at different heights.
+    /// Invariant: A pair's two sides end level at the longer of them, never past the room.
+    /// Regression: A pair whose two cards end at different heights, or a card ending off the window's foot.
     /// Owner: kit
     #[test]
-    fn the_stack_needs_the_height_and_the_pair_ends_level() {
-        let stacking = panes(Tile::Fill, true, Narrow::OneColumn);
-        assert!(stacking.stack(8.0, 100.0, 200.0, 800.0).is_some());
-        assert!(stacking.stack(8.0, 100.0, 700.0, 800.0).is_none());
-        assert!(
-            panes(Tile::Fill, false, Narrow::OneColumn)
-                .stack(8.0, 100.0, 200.0, 800.0)
-                .is_none()
-        );
+    fn the_pair_ends_level() {
         assert_eq!(level(300.0, 500.0, 900.0), 500.0);
         assert_eq!(level(300.0, 500.0, 400.0), 400.0);
-    }
-
-    /// Invariant: The container reports where the page stood, beside in a room that holds the pair and one column in a room too narrow, and the tile is drawn.
-    /// Regression: The frame told the wrong layout so the sidebar acts on it, or a tile never drawn.
-    /// Owner: kit
-    #[test]
-    fn the_container_reports_where_the_page_stood() {
-        fn said(l: Laid) -> P {
-            P(match l {
-                Laid::Placed(Placement::Beside) => 1,
-                Laid::Placed(Placement::OneColumn) => 2,
-                Laid::Placed(Placement::Stacked) => 3,
-                _ => 0,
-            })
-        }
-        let mut c = canvas(160);
-        for (room, told) in [(1920.0_f32, 1), (700.0, 2)] {
-            let mut h = 0.0;
-            let out = frame(&mut c, &at_rest(None), |ui| {
-                let m = panes(Tile::Card, false, Narrow::OneColumn);
-                let mut parts = Parts::none();
-                parts.on_placed = Some((
-                    Anchor {
-                        scope: "panes",
-                        n: 0,
-                    },
-                    said,
-                ));
-                h = draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
-            });
-            assert!(h >= 120.0, "{room}");
-            let laid: Vec<u8> = out.laid.iter().map(|(_, _, p)| p.0).collect();
-            assert_eq!(laid, vec![told], "{room}");
-        }
-    }
-
-    /// Invariant: A pair that moves glides its session pane from its old place, under the container's own anchor.
-    /// Regression: The pane jumping when the window changes size, or never reaching its place.
-    /// Owner: kit
-    #[test]
-    fn the_session_pane_glides_to_a_moved_pair() {
-        let mut c = canvas(160);
-        let mut store = MotionStore::new();
-        let mut hits = Vec::new();
-        for (now, room) in [(0, 1366.0_f32), (10, 1920.0), (5000, 1920.0)] {
-            let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
-                let m = panes(Tile::Card, false, Narrow::OneColumn);
-                let pane = session();
-                let mut parts = Parts::none();
-                parts.session = Some(&pane);
-                draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
-            });
-            hits.push(format!("{:?}", out.pace));
-        }
-        assert_eq!(hits[0], hits[2]);
-        assert_ne!(hits[1], hits[2]);
     }
 
     /// Invariant: A tile's foot stands right under what the tile lists where the tile fits, and where the tile scrolls it stays at the tile's foot, under the scrolled list, so its presses are always in reach.
@@ -1100,7 +823,7 @@ mod tests {
         for list in [100.0_f32, 2000.0] {
             let mut c = canvas(160);
             let out = frame(&mut c, &at_rest(None), |ui| {
-                let m = panes(Tile::Card, false, Narrow::OneColumn);
+                let m = panes(Tile::Card, Narrow::OneColumn);
                 let pane = session();
                 let foot = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
                     ui.press_box(x, y, w, 40.0, P(2));

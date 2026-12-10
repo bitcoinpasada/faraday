@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the one place of the pane on every page, its full height and its two widths (F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600), Home's declaration of the pair with a tile of first actions, and Settings' and Explore's panes are not built; Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -220,7 +220,9 @@ Put back takes a press. It grows from its place and goes back in one movement, a
 Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main`'s frozen commit).
 
 **Open:** nothing fills `scan` and nothing sends `Laid::Room` for the pane; the sidebar's Scan
-always stands in the sheet. The enlarged viewfinder is not built.
+always stands in the sheet. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8
+item 4): the pane's own popout, which grows from the pane's place, is not, and no motion that grows a
+frame to the centre exists yet.
 
 ### Where it stands, for the change of page
 

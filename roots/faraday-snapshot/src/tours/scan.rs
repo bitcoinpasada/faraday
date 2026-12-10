@@ -1,5 +1,6 @@
 //! The `scan` tour: the scan sheet's viewfinder over a fixture picture, from the sheet opening
-//! on the camera to a code read in it.
+//! on the camera to a code read in it, with two cameras to choose between, the line about holding
+//! a code square-on and the viewfinder enlarged.
 
 use faraday_fixture_adapters::Scripted;
 use faraday_port::Text;
@@ -32,7 +33,10 @@ fn picture() -> Vec<u8> {
 }
 
 pub fn run(t: &mut Tour) -> Result<(), String> {
-    t.input(&[Scripted::Cameras(vec![Text::of("Camera")])]);
+    t.input(&[Scripted::Cameras(vec![
+        Text::of("Front camera"),
+        Text::of("Back camera"),
+    ])]);
     t.step("home")?;
     open(t)?;
     t.step("starting")?;
@@ -44,6 +48,23 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
     t.step("picture")?;
     t.input(&[Scripted::CameraSeen(false)]);
     t.step("found")?;
+    // The code stays in view unread: after four seconds the line says how to hold it.
+    for _ in 0..5 {
+        t.input(&[
+            Scripted::CameraSeen(false),
+            Scripted::CameraFrame {
+                width: FRAME.0,
+                height: FRAME.1,
+                luma: picture(),
+            },
+            Scripted::Wait(1000),
+        ]);
+    }
+    t.step("hint")?;
+    // The corner button takes the picture over the window; Put back returns it.
+    t.press("faraday-scan.Enlarge")?;
+    t.step("enlarged")?;
+    t.press("faraday-scan.PutBack")?;
     t.input(&[Scripted::CameraSeen(true)]);
     t.step("read")
 }

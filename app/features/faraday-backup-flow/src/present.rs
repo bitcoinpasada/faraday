@@ -36,6 +36,7 @@ impl Worded for Said {
         match self {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
+            Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
         }
     }
 }
