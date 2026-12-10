@@ -1,5 +1,4 @@
 use faraday_crypto::work::{Compute, Work};
-use faraday_kernel::Gate;
 use faraday_kernel::Never;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, View, vaults};
@@ -31,7 +30,7 @@ impl Feature for Totp {
                 Effects::none()
             }
             Msg::Show(each) => shown(state, each),
-            Msg::Cleared(gate) => cleared(state, gate, cx),
+            Msg::Revealed(answer) => cleared(state, answer, cx),
             Msg::Closed(id) => {
                 state.place.each.retain(|e| e.0 != id);
                 if state.place.each.is_empty() {
@@ -49,10 +48,11 @@ impl Feature for Totp {
             // The screen is no longer shown: no code is kept.
             Notice::Left => leave(state),
             // Every code comes off the screen at once; the next press brings them back.
-            // The device check answers again before any is made: a device may be held now.
+            // The device check answers again before any is made: a device may be held now. An
+            // ask out stays, since the Devices sheet that asks hides the page under it.
             Notice::Hide => {
                 state.held.hide_codes();
-                state.place.cleared = false;
+                state.reveal.hide();
             }
             // A vault's records changed or it closed: the codes are made again.
             Notice::Shared(Changed::Vaults(
@@ -84,8 +84,7 @@ fn leave(state: &mut State) {
     state.place.up = false;
     state.place.forget_query();
     state.place.typing = false;
-    state.place.cleared = false;
-    state.place.waiting = None;
+    state.reveal.forget();
 }
 
 /// The screen is shown over these vaults: it asks the device check first (a capture or remote
@@ -96,29 +95,37 @@ fn shown(state: &mut State, each: Vec<(VaultId, Text)>) -> Effects<Msg, Out> {
     state.place.up = !state.place.each.is_empty();
     state.place.forget_query();
     state.place.typing = false;
-    state.place.cleared = false;
-    state.place.waiting = None;
+    state.reveal.forget();
     if !state.place.up {
         return Effects::none();
     }
     ask(state)
 }
 
-/// The device check is asked for the codes, and none is made before it answers.
+/// The device check is asked for the codes, and none is made before it answers. Asked only
+/// while the codes are not on show, so the reveal's press always asks; a new ask replaces one
+/// nobody answered.
 fn ask(state: &mut State) -> Effects<Msg, Out> {
-    state.place.gates += 1;
-    let gate = Gate::app(state.place.gates);
-    state.place.waiting = Some(gate);
-    Effects::none().out(Out::Reveal(gate))
+    match state.reveal.press(()) {
+        Some(gate) => Effects::none().out(Out::Reveal(gate)),
+        None => Effects::none(),
+    }
 }
 
 /// The device check cleared the Show: the codes are worked out once. With no clock checked this
 /// power-on the person is sent to Set the time first (`main`'s `open_codes`).
-fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if state.place.waiting.take_if(|w| *w == gate).is_none() || !state.place.up {
+fn cleared(
+    state: &mut State,
+    answer: faraday_kernel::reveal::Answer,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.reveal.answer(answer).is_none() {
         return Effects::none();
     }
-    state.place.cleared = true;
+    if !state.place.up {
+        state.reveal.forget();
+        return Effects::none();
+    }
     refresh(state, cx);
     if cx.view.clock.checked().is_none() {
         return Effects::none().out(Out::SetTime);
@@ -134,7 +141,8 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // A press after the codes were hidden brings them back, and does what it was for.
+    // A press after the codes were hidden does what it was for; the codes come back only once
+    // Show the codes is answered again (the hide closed the reveal part).
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
         refresh(state, cx);
@@ -143,7 +151,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // gate replaces the old, so a Cancel at the Devices sheet never leaves a dead one. No code is
     // made before the answer.
     if press == Press::Show {
-        return if state.place.up && !state.place.cleared {
+        return if state.place.up && !state.cleared() {
             ask(state)
         } else {
             Effects::none()
@@ -207,7 +215,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) {
 /// rows' codes up to date: each period of each entry is worked out once, the seconds left
 /// follow the clock, and a row made for a clock that was not known is made again once it is.
 fn refresh(state: &mut State, cx: &Ctx<'_>) -> bool {
-    if !state.place.up || !state.place.cleared {
+    if !state.place.up || !state.cleared() {
         state.held.clear();
         return false;
     }
