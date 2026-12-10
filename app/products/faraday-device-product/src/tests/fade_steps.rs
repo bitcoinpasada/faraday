@@ -119,7 +119,7 @@ fn a_change_of_page_on_a_wide_window_steps_without_drawing_and_shows_what_drawin
 /// Owner: app
 #[test]
 fn a_change_of_theme_steps_without_drawing_and_shows_what_drawing_shows() {
-    let mut runs = runs_at(1024, 600, 170);
+    let mut runs = runs_at(1366, 768, 160);
     both(&mut runs, &|run| run.touch(&settings_row()), "Settings");
     let card = Press::Settings(faraday_settings::Press::OpenCard(Part::Appearance));
     both(

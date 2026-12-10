@@ -279,6 +279,9 @@ pub enum Out {
     AddPassphrase(faraday_bip::keys::Fingerprint),
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
+    /// asks the lock (boxed: the shape and the answers are large).
+    LockAndWrite(Box<crate::Handover>),
 }
 
 impl core::convert::From<Ending> for Out {

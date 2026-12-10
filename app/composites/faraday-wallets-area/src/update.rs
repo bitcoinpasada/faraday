@@ -824,6 +824,36 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         )),
         // quiet: Create is not built, so its way in is not offered.
         B::AddPassphrase(_) => Route::Drop,
+        // Write to sticks' Lock and write: the wallet's backup flow takes the checklist and asks
+        // the lock (`docs/BACKUP-FLOW.md` §10.2).
+        B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
+        ))),
+    }
+}
+
+/// Back up's checklist as the backup flow takes it: the same values, the marks gathered.
+fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
+    faraday_backup_flow::Handed {
+        shape: h.shape,
+        answers: h.answers,
+        checksum: h.checksum,
+        id: h.id,
+        name: h.name,
+        held: h.held,
+        marks: faraday_backup_flow::Marked {
+            printed: h.printed,
+            shown: h.shown,
+            envelopes: h.envelopes,
+            typed: h.typed,
+            scanned: h.scanned,
+            phrased: h.phrased,
+            kef: h.kef,
+            parts: h.parts,
+            strings: h.strings,
+            skipped: h.skipped,
+            vaults: h.vaults,
+        },
     }
 }
 
