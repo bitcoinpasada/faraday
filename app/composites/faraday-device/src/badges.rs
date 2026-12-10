@@ -94,8 +94,12 @@ impl State {
     /// forgotten, so one put in again waits for its visit.
     pub(crate) fn follow_sticks(&mut self, files_shown: bool, view: &View<'_>) {
         let listed = &view.facts.sticks.listed;
-        self.sticks_seen
-            .retain(|id| listed.iter().any(|s| s.id == *id));
+        // A process starts before its sticks are listed: until the first listing the ids carried
+        // across a lock are kept, not taken for sticks pulled.
+        if self.sticks_looked || !listed.is_empty() {
+            self.sticks_seen
+                .retain(|id| listed.iter().any(|s| s.id == *id));
+        }
         if !self.sticks_looked && !listed.is_empty() {
             self.sticks_looked = true;
             for boot in listed.iter().filter(|s| s.boot) {

@@ -7,15 +7,21 @@
 
 #![cfg(test)]
 
+use std::path::Path;
+
 use faraday_create::NewKind;
+use faraday_files_area::{FilesPress, Offer};
+use faraday_fixture_adapters::Fixtures;
+use faraday_port::storage::Carry;
 use faraday_present::{FlowPress, Pressed as _};
 use faraday_templates::screen::{Nav, nav_of};
 use faraday_vault_contents::Press as Contents;
 
 use super::{
     AppPress, Kit, ORDINARY, Page, Press, Run, contents, create_flow, create_press,
-    files_press_visit, has, in_make_a_wallet, open_the_vault, vanity_finds_on_passphrase,
-    vanity_press, with_the_vault, with_typed_at,
+    files_press, files_press_visit, go_to, has, in_make_a_wallet, key_typed_on, open_the_vault,
+    receive_address, spend_press, vanity_finds_on_passphrase, vanity_press, vanity_searched,
+    vanity_searched_on, with_the_vault, with_typed_at,
 };
 
 /// A phone-size window: the navigation bar at its foot (the small panel's 480 by 640 has the Pi's
@@ -308,5 +314,187 @@ fn a_vault_being_made_is_a_number_on_the_vaults_tab_until_it_is_cancelled() {
     assert!(
         counts(&run, &vaults()).is_empty(),
         "Cancel ended the form: its number is gone"
+    );
+}
+
+/// A second stick in the kit's folder, holding one file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+fn add_a_stick(kit: &Kit, stick: &str, file: &str) {
+    let folder = kit.0.join(stick);
+    std::fs::create_dir_all(&folder).expect("the second stick");
+    std::fs::write(folder.join(file), b"more").expect("the file");
+}
+
+/// The process after a lock, on the same kit: it starts from what the lock kept.
+fn after_a_lock(kit: &Kit, size: (u16, u16, u16), locked: &Run) -> Run {
+    let kept = locked.fixtures.kept().expect("the lock kept the carry");
+    let again = |files: &faraday_port::storage::Files| -> faraday_port::storage::Files {
+        files
+            .iter()
+            .map(|(name, bytes)| {
+                (
+                    name.clone(),
+                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
+                )
+            })
+            .collect()
+    };
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(size.0, size.1, size.2);
+    fixtures.carrying(Carry {
+        inbox: again(&kept.inbox),
+        outbox: again(&kept.outbox),
+        kept: again(&kept.kept),
+    });
+    let mut run = Run::start_with(fixtures, size.0, size.1);
+    run.watch_text();
+    run
+}
+
+/// Visits the kit's stick on the small panel, holds a key and presses the menu's Lock.
+fn visited_then_locked(kit: &Kit) -> Run {
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.watch_text();
+    run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
+    run.rest();
+    // The key's page is left for Files: the look at Files in which Later put the list away is
+    // not the visit, this one is.
+    let mut run = key_typed_on(run, ORDINARY);
+    go_to(&mut run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    run.rest();
+    super::lock_truth::press_lock(&mut run);
+    let sealing = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::Lock | faraday_power::Press::LockWithoutSealing
+            )))
+        )
+    };
+    if run.draws_where(sealing) {
+        run.touch_where(sealing);
+    }
+    assert!(run.fixtures.kept().is_some(), "the lock went ahead");
+    run
+}
+
+/// Invariant: A stick visited before a lock wears no dot on Files in the next process while it stays in, and a different stick put in across the lock does wear it.
+/// Regression: The dot stood for every stick again after each lock, so one already visited was announced as new.
+/// Owner: app
+#[test]
+fn a_stick_visited_before_a_lock_wears_no_dot_after_it_and_another_does() {
+    let same = kit("seen-lock", "boot", &[("notes.txt", b"words")]);
+    let locked = visited_then_locked(&same);
+    let mut run = after_a_lock(&same, BAR, &locked);
+    if run.draws_where(|p| p.kind() == "faraday-boot-import.Later") {
+        run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
+        run.rest();
+    }
+    run.rest();
+    assert!(
+        !dotted(&run, &files()),
+        "the stick seen before the lock is not new"
+    );
+    // Another stick beside it, which was not there before the lock.
+    let other = kit("seen-other", "boot", &[("notes.txt", b"words")]);
+    add_a_stick(&other, "other", "more.txt");
+    let mut run = after_a_lock(&other, BAR, &locked);
+    if run.draws_where(|p| p.kind() == "faraday-boot-import.Later") {
+        run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
+        run.rest();
+    }
+    assert!(
+        dotted(&run, &files()),
+        "a stick not seen before the lock wears the dot"
+    );
+}
+
+/// A run at the phone's bar with a single-key wallet in the session and a PSBT spending from it in
+/// the Inbox as `spend.psbt` (the wallet is the vanity search's find, as the small panel's twin
+/// of this builds it).
+fn with_a_wallet_and_a_psbt_at(size: (u16, u16, u16)) -> Run {
+    let mut first = vanity_searched('q');
+    first.watch_text();
+    first.touch(&vanity_press(faraday_vanity::Press::Use));
+    first.rest();
+    let address = receive_address(&mut first);
+    let psbt = faraday_testkit::unsigned_for_address(ORDINARY, &address)
+        .expect("the spend is made")
+        .expect("an account of the key makes the address");
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(size.0, size.1, size.2);
+    fixtures.carrying(Carry {
+        inbox: vec![(
+            faraday_text::Text::of("spend.psbt"),
+            faraday_port::bytes::Bytes::new(psbt),
+        )],
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    let run = Run::start_with(fixtures, size.0, size.1);
+    let mut run = vanity_searched_on(key_typed_on(run, ORDINARY), 'q');
+    run.watch_text();
+    run.touch(&vanity_press(faraday_vanity::Press::Use));
+    run.rest();
+    run
+}
+
+/// Invariant: A spend opened from a PSBT file in Files puts a 1 on Wallets while it is under way, and signing it to its Finish takes the 1 away.
+/// Regression: Wallets counted a PSBT waiting or a key held for its backup and never a spend begun, so one left for another page showed nowhere.
+/// Owner: app
+#[test]
+fn a_spend_under_way_is_a_number_on_wallets_until_it_is_finished() {
+    use faraday_present::FlowPress as F;
+    let mut run = with_a_wallet_and_a_psbt_at(BAR);
+    run.touch(&home());
+    run.rest();
+    assert!(
+        counts(&run, &wallets()).is_empty(),
+        "a wallet and a file in the Inbox need nothing yet: {:?}",
+        counts(&run, &wallets())
+    );
+    go_to(&mut run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    run.rest();
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
+    run.touch_where(files_press(|f| {
+        matches!(f, FilesPress::Offer(Offer::Sign(_)))
+    }));
+    run.rest();
+    run.touch(&home());
+    run.rest();
+    assert_eq!(
+        counts(&run, &wallets()),
+        vec!["1".to_string()],
+        "the spend begun is the wallet's need"
+    );
+    // The spend goes on from Home's Sign, through its steps, to its Finish.
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Home(
+                faraday_home::Press::Sign(_)
+            )))
+        )
+    });
+    run.rest();
+    let sign = spend_press(|s| matches!(s, F::Own(faraday_spend::Press::SignHere)));
+    let forward = spend_press(|s| matches!(s, F::Forward(_)));
+    for _ in 0..30 {
+        if run.draws_where(&sign) {
+            break;
+        }
+        run.bring_where(&forward);
+        run.rest();
+    }
+    run.bring_where(&sign);
+    run.rest();
+    run.touch(&home());
+    run.rest();
+    assert!(
+        counts(&run, &wallets()).is_empty(),
+        "the spend is signed to its Finish: it needs nothing more"
     );
 }
