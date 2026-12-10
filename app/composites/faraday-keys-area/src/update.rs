@@ -564,6 +564,8 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
         K::Codex32 => Route::To(Msg::OpenCodex32),
         // The strip's info button: the guide is the device's.
         K::Guide(key) => Route::Up(Out::Guide(key)),
+        // The result card's Make a wallet with this key: Make a new wallet opens on it.
+        K::MakeWallet(fp) => Route::Up(Out::MakeWallet(fp)),
     }
 }
 
