@@ -70,6 +70,7 @@ mod guide_key;
 mod held;
 mod home_actions;
 mod home_scan;
+mod home_session;
 mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;

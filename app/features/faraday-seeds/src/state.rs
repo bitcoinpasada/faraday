@@ -42,6 +42,8 @@ pub enum Taken {
     Stick,
     /// Practice takes only its own keys.
     NotAllowed,
+    /// The self-test has not passed yet.
+    SelfTest,
     /// Any other refusal.
     Other,
 }
