@@ -16,3 +16,11 @@ impl State {
         self.messages.sign_begun()
     }
 }
+
+impl State {
+    /// The spend under way, as the session's needs count it (`wallets_needing`).
+    #[must_use]
+    pub fn spending(&self) -> Option<faraday_kernel::session::SpendUnder> {
+        self.spend.inner().under_way()
+    }
+}

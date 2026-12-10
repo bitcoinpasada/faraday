@@ -312,19 +312,16 @@ impl BackupFlow {
                 };
                 // A checked figure's press opens a sheet this card does not draw.
                 let live = self.step == Step::Sticks && (self.needs_bind(k) || self.is_later(k));
-                RowModel {
-                    headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
-                    supporting: Shown::made(supporting),
-                    trailing: None,
-                    offered: if live {
+                RowModel::pick(
+                    Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    Shown::made(supporting),
+                    if live {
                         Offered::Yes(own(Press::Want(k)))
                     } else {
                         Offered::No
                     },
-                    chosen: self.live.want == Some(k),
-                    whole: false,
-                    chevron: false,
-                }
+                )
+                .chosen(self.live.want == Some(k))
             })
             .collect();
         let mut blocks = vec![Block::Rows(rows)];
@@ -451,17 +448,16 @@ impl BackupFlow {
         let rows = self
             .slots
             .iter()
-            .map(|slot| RowModel {
-                headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
-                supporting: match &slot.written {
-                    Some(w) => Shown::made(Text::fill(s.backup_flow_written_place, &[&w.label])),
-                    None => Shown::plain(s.backup_flow_figure_waiting),
-                },
-                trailing: None,
-                offered: Offered::No,
-                chosen: false,
-                whole: false,
-                chevron: false,
+            .map(|slot| {
+                RowModel::info(
+                    Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    match &slot.written {
+                        Some(w) => {
+                            Shown::made(Text::fill(s.backup_flow_written_place, &[&w.label]))
+                        }
+                        None => Shown::plain(s.backup_flow_figure_waiting),
+                    },
+                )
             })
             .collect();
         vec![Block::Rows(rows)]
@@ -477,18 +473,13 @@ impl BackupFlow {
             .filter_map(|slot| {
                 let w = slot.written.as_ref()?;
                 let files: Vec<&str> = w.files.iter().map(|(n, _)| n.as_str()).collect();
-                Some(RowModel {
-                    headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
-                    supporting: Shown::made(Text::fill(
+                Some(RowModel::info(
+                    Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    Shown::made(Text::fill(
                         s.backup_flow_slot_row,
                         &[&w.label, &files.join(", ")],
                     )),
-                    trailing: None,
-                    offered: Offered::No,
-                    chosen: false,
-                    whole: false,
-                    chevron: false,
-                })
+                ))
             })
             .collect();
         vec![

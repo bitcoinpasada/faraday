@@ -5,8 +5,8 @@ use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
-    BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, STATUS_CHIP_H,
-    STATUS_CHIP_PAD, TITLE_M,
+    BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, REFUSED_BAND_PAD,
+    STATUS_CHIP_H, STATUS_CHIP_PAD, TITLE_M,
 };
 use faraday_tokens::palette::Role;
 
@@ -213,6 +213,12 @@ pub fn draw_progress_line<A: Pressed>(
 /// The height of a refused press's line at `w` wide, drawn nowhere.
 pub fn refused_height<A: Pressed>(line: &Shown<'_>, ui: &Ui<'_, A>, w: f32) -> f32 {
     ui.wrap_height_as(BODY_S, line.as_str(), w)
+}
+
+/// The height of the band a refused press's line stands on at a page area's foot, `w` wide: the
+/// line and `REFUSED_BAND_PAD` above and below it. The one place the band's height is made.
+pub fn refused_band_height<A: Pressed>(line: &Shown<'_>, ui: &Ui<'_, A>, w: f32) -> f32 {
+    refused_height(line, ui, w) + 2.0 * REFUSED_BAND_PAD
 }
 
 /// Draws a refused press's reason from (x, y), `w` wide, wrapped, in the error colour: the line

@@ -515,6 +515,12 @@ macro_rules! words_vault {
     /// Button in `save_panel`, and beside each key or wallet in no vault
     /// on `lock_ask_sheet`.
     vault_save: "Save",
+    /// Button of `save_out`, beside a secret a flow makes. `{}`: the open vault's name.
+    vault_save_into: "Save into {}",
+    /// Button of `save_out`: the secret goes to a file, past the Secret out sheet.
+    vault_out_unprotected: "Out unprotected…",
+    /// Line of `put_words`, and of a flow's refusal, where no vault is open.
+    vault_none_open: "No vault is open",
     /// Line in `save_panel`.
     vault_every_wallet: "Every wallet in this session is in the vault",
     /// Text in `idle_warn_sheet`, in place of Sealed while the system has

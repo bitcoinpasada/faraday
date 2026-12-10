@@ -547,8 +547,8 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
     });
 }
 
-/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
-/// Regression: Next went on with no key, or Save was offered with no vault open, or its label read "Save into {}" with the placeholder unfilled.
+/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; with no vault open the way to one stands in Save's place, live, and Save is not drawn; with one open Save is live and names the vault.
+/// Regression: Next went on with no key, or Save was drawn refused beside the way with no vault open, or its label read "Save into {}" with the placeholder unfilled.
 /// Owner: app
 #[test]
 fn the_key_is_needed_and_save_names_the_open_vault() {
@@ -560,7 +560,8 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
         assert!(matches!(flow.onward(&cx.view), Onward::Hidden));
         assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
         to_value(&mut flow, fp, 0, 12, cx);
-        assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));
+        assert_eq!(drawn(&flow, cx, EN.vaults_make_a_vault), Some(Drawn::Live));
+        assert_eq!(drawn(&flow, cx, "Save into Vault"), None);
     });
     let tv = with_vault();
     with_cx(&s, &tv, |cx| {

@@ -71,4 +71,18 @@ impl Spend {
     pub fn open(&self) -> Option<&Open> {
         self.open.as_ref()
     }
+
+    /// The spend under way as the session's needs count it: its wallet where one is loaded and
+    /// the signatures it has of those it needs (Collect's count). None with no transaction read,
+    /// and none once it is complete: a spend with every signature needs nothing more.
+    #[must_use]
+    pub fn under_way(&self) -> Option<faraday_kernel::session::SpendUnder> {
+        self.open.as_ref().filter(|o| !o.work.complete).map(|o| {
+            faraday_kernel::session::SpendUnder {
+                wallet: o.work.spend.wallet_id,
+                signed: o.work.signers.len(),
+                of: o.work.needed,
+            }
+        })
+    }
 }

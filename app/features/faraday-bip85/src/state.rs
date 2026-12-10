@@ -1,8 +1,7 @@
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::{AtLock, Flow, Holds, Public, View};
+use faraday_kernel::{AtLock, Flow, Holds, Public};
 use faraday_keys::Held;
 use faraday_port::Text;
-use faraday_vault::records::{field, kind};
 
 use crate::Step;
 
@@ -169,21 +168,4 @@ impl Bip85 {
             Child::Shown(_) | Child::Hidden => None,
         }
     }
-}
-
-/// The name the open vault shows: its label, else the file it was opened from (as `main`'s Save
-/// into named it); its label alone where the vault read has no name. What Save's button and its
-/// refusals name.
-pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
-    let id = view.vaults.current()?;
-    if let Some(name) = view.vaults.name_of(id).filter(|n| !n.is_empty()) {
-        return Some(name.clone());
-    }
-    view.vaults
-        .open()
-        .records(id)
-        .of(kind::SLOT_LABEL)
-        .find_map(|(_, r)| r.public_text(field::LABEL))
-        .filter(|l| !l.is_empty())
-        .map(Text::of)
 }

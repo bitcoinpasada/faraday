@@ -42,8 +42,6 @@ macro_rules! words_silent {
     silent_whoever_has: "Whoever has it sees every payment to this address; it cannot spend them",
     /// Title of the secret sheet for a silent payments wallet's `sp()` descriptor.
     silent_a_silent_payments_descriptor: "A silent payments sp() descriptor, with its scan key",
-    /// Button on the scan key card: the scan key goes out through the Secret out sheet.
-    silent_scan_key_out: "Scan key out",
     /// Button on the scan key card: the `sp()` descriptor goes out through the Secret out sheet.
     silent_descriptor_out: "sp() descriptor out",
     /// Toast in `silent_descriptor_out`. `{}`: the record's fingerprint.
@@ -122,10 +120,6 @@ macro_rules! words_silent {
     silent_another: "Another",
     /// Chip in `card`.
     silent_secret_shows: "Secret · shows every payment, cannot spend",
-    /// Text in `card`. `{}`: `v.name`.
-    silent_save_into: "Save into {}",
-    /// Text in `card`.
-    silent_out_unprotected: "Out unprotected…",
     /// Text in `checked_text`. `{}`: `n`, `if n == 1 { EN.silent_output } else {…`.
     silent_pays_this_wallet: "Pays this wallet: {} {}",
     /// Text in `checked_text`.

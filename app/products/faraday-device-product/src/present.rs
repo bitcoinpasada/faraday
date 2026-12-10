@@ -148,9 +148,9 @@ pub(crate) fn screen<'s>(
         frame: frame_model(
             app,
             find.as_ref(),
-            owned,
-            owner_title,
+            (owned, owner_title),
             !over.is_empty(),
+            vaults.map_or(0, faraday_vaults::flows_in_progress),
             view,
             show,
         ),
@@ -380,12 +380,13 @@ fn scan_press(view: &View<'_>) -> Option<Press> {
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
-    owned: Option<BackLink<'s, Press>>,
-    owner_title: Option<Shown<'s>>,
+    owner: (Option<BackLink<'s, Press>>, Option<Shown<'s>>),
     sheet_up: bool,
+    vault_flows: usize,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
+    let (owned, owner_title) = owner;
     let s = show.strings();
     let shown = app.frame().nav().shown();
     let here = under(shown);
@@ -396,7 +397,7 @@ pub(crate) fn frame_model<'s>(
     let small = nav == Nav::Menu;
     // What waits on each destination, filled by the device composite for both products. The
     // flows in progress are the expanded rail's second badge alone.
-    let badges = app.device().badges(view);
+    let badges = app.device().badges(view, vault_flows);
     let wide = nav == Nav::Sidebar;
     // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
@@ -641,7 +642,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, None, None, false, view, show);
+            let model = frame_model(&app, None, (None, None), false, 0, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,
