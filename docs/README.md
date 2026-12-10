@@ -106,6 +106,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 
 **Reference**
 
+- `docs/CROSSCHECK.md`: A second implementation of each cryptographic step.
 - `docs/HARDWARE.md`: Hardware: boards, platforms and screens.
 - `docs/IMPACT.md`: Impact: what a change brings with it.
 - `docs/KERNEL-PATCHES.md`: The kernel patches the images carry.
@@ -122,7 +123,6 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 - `docs/CODEX32.md`: Codex32: making, checking and repairing shares. Built on `main`.
 - `docs/COMPARE.md`: Comparing two transactions, and the fee bump. Built on `main` (F233, F270).
 - `docs/COMPUTE.md`: Compute: costly work takes a token. Open: the desktop adapter (its sticks listing) and the disk process (its pictures thread and serving loop) mint tokens of their own that no rule of this document licenses; `costs-lint` (which lists the runtime's two mint sites, `Runtime::new` and the pool's lane threads) holds them at a count for each crate in `tools/costs-lint.json`, which only falls.
-- `docs/CROSSCHECK.md`: A second implementation of each cryptographic step. Open: the area oracles' requests and answers are a string table and a copy of `fn err` per area, not a schema (07 TS27).
 - `docs/CRYPTO-LEARN.md`: How Faraday does it: one manifest for every cryptographic action. Open: the manifest names `next`'s paths, and the code not ported yet in each action's `[action.on_main]` table, checked at the tag (schema 6, MG10, `docs/spec/10-migration.md` §8); the prose that still describes `main`'s `faraday-core` (§4's counts, §9.1's test, §12) resolves at `main`'s frozen commit (DOC5); its sections about an app screen wait for that feature.
 - `docs/DEMO.md`: Practice, and Faraday Demo for developers. Open: main's text, not yet checked against next's features: Faraday Demo is built on next by `just faraday-linux-bin`, its Windows recipe `just faraday-windows-bin` has not been run yet, it has no dev build yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/DESIGN.md`: Design system. Open: the one Your choices and the one question a step of F351 (a pick, a take-away or a scan standing in Your choices; a card that stacks several questions; `docs/FLOW-CONTAINER.md` §8.1); the Guide's Cryptography tab and its row of the components (`docs/CRYPTO-LEARN.md` §8), not built; one sign for each kind of press (F332: §4.8's facts, §4.13's kinds, §4.16's boxes), not built; the one pane shape (F350: two full-height panes in fixed places, no layout setting, the guide beside the menu pane or as a side sheet, the fades) and Home's menu pane with its four first actions, not built.

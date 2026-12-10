@@ -611,14 +611,17 @@ impl StepFlow for Bip85 {
                 self.only_key(cx);
             }
             // The page left: a question waiting goes unanswered, so it is not up on the way back.
-            Notice::Left => self.asking = None,
+            Notice::Left => {
+                self.asking = None;
+                self.reveal.forget();
+            }
             Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
     }
 
-    /// Leaving the screen takes the value and every ask in flight away.
-    fn left(&mut self) {
+    /// The person ended the flow: the value and every ask in flight go.
+    fn discard(&mut self) {
         self.changed();
     }
 

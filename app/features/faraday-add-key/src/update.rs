@@ -68,22 +68,8 @@ impl Feature for Feat {
 
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // What was typed into a screen is dropped however the screen was left (A13).
-            // Left, a Restore or Make a new wallet slot's begin or Check a signer's seed step
-            // goes: Add a key opened next is its own, and a key added there fills no slot and
-            // answers no signer.
-            Notice::Left => {
-                let begun = if matches!(
-                    state.begun.back,
-                    Back::Restore | Back::Create | Back::SignerCheck
-                ) {
-                    Begin::add_a_key()
-                } else {
-                    state.begun.clone()
-                };
-                state.reset(begun);
-            }
-            // The eye of the passphrase closes; what was typed stays.
+            // The eye of the passphrase closes; what was typed stays (a page left is hidden by
+            // its area, and keeps it until a lock, A13).
             Notice::Hide => {
                 use faraday_kernel::AtLock;
                 state.hide();
@@ -96,6 +82,7 @@ impl Feature for Feat {
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             )
+            | Notice::Left
             | Notice::Shared(_)
             | Notice::LockStopped => {}
         }

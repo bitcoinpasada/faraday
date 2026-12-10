@@ -1320,12 +1320,13 @@ K9_RULES = {
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
+    "n": "own-button-or-row: a `ButtonModel { .. }` or `RowModel { .. }` struct literal in an app crate: a button is `ButtonModel::new` (with `faraday_present::button` where the one gate offers it) and a row is `RowModel::info`, `pick` or `opens`, so a new screen cannot get a button's offer or a row's kind wrong",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
+K9_KIND = {"n": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1742,6 +1743,25 @@ def _k9_m(c, sfs):
     return out
 
 
+K9_BUTTON_ROW = ("ButtonModel", "RowModel")
+
+
+def _k9_n(c, sfs):
+    """Rule n: a `ButtonModel` or `RowModel` struct literal (under any name the crate gives the type)."""
+    out = []
+    names = _k9_local_names(sfs, K9_BUTTON_ROW)
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind != "id" or t.text not in names or i + 1 >= len(toks) or toks[i + 1].text != "{":
+                continue
+            before = toks[i - 1].text if i > 0 else ""
+            if before in ("struct", "impl", "for", "enum", "type", "use"):
+                continue
+            out.append(("n", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1772,6 +1792,7 @@ def _k9_hits(c, sfs):
         out += _k9_f(c, sfs)
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
+        out += _k9_n(c, sfs)
         if c.name != K9_PRESENT_CRATE:
             out += _k9_m(c, sfs)
         if c.role in K9_REVEAL_ROLES:

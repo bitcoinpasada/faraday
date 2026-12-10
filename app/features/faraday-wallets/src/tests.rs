@@ -1369,23 +1369,6 @@ fn a_wallet_with_no_stated_quorum_needs_every_seed() {
     });
 }
 
-/// Invariant: Leaving the page closes the chart's open field and wipes the passphrase typed into it.
-/// Regression: The passphrase typed to be checked stayed in the app's state after the person left the page, until a lock.
-/// Owner: app
-#[test]
-fn leaving_the_page_wipes_the_chart_passphrase() {
-    let (held, mut state, id, fp) = pass_check();
-    open_pass(&held, &mut state, id, fp);
-    keys(&held, &mut state, "faraday");
-    assert!(state.holds().typed);
-    let view = TestView::demo();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
-    assert!(!state.holds().typed);
-    assert!(state.chart().is_none());
-}
-
 /// Invariant: A press but a chart's own or a tick closes the open chart field and wipes what was typed in it, so the keys that follow are the rename's.
 /// Regression: An open chart field kept taking keys after the person pressed Rename, so the new name went into a hidden field.
 /// Owner: app
@@ -1495,7 +1478,7 @@ fn escape_while_the_check_waits_drops_its_answer() {
     assert!(answered(&held, &mut state, answer).outs.is_empty());
 }
 
-/// Invariant: An answer of the passphrase check that comes after the person left the page or the device locked is dropped: nothing is marked, and nothing typed is held.
+/// Invariant: An answer of the passphrase check that comes after the person left the page or the device locked is dropped: nothing is marked, and nothing typed is held (the check took the passphrase out of the field).
 /// Regression: A late answer marked a line Checked for a chart that was gone after a leave or a lock.
 /// Owner: app
 #[test]

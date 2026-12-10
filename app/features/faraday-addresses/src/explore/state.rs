@@ -149,19 +149,16 @@ impl Explore {
         }
     }
 
-    /// The page left: everything held is gone and every ask forgotten. Whether a search was under
-    /// way.
-    pub(crate) fn left(&mut self) -> bool {
-        let under_way = self.find_ask.live();
+    /// The page left: every ask out is forgotten and a search under way ends; what was typed and
+    /// found is kept until a lock (A13). Whether a search was under way.
+    pub(crate) fn left_page(&mut self) -> bool {
         self.paste_ask.forget();
-        self.find_ask.forget();
         self.make_ask.forget();
-        *self = Explore {
-            paste_ask: self.paste_ask.clone(),
-            find_ask: self.find_ask.clone(),
-            make_ask: self.make_ask.clone(),
-            ..Explore::new()
-        };
+        let under_way = self.find_ask.live();
+        if under_way {
+            self.find_ask.forget();
+            self.search = None;
+        }
         under_way
     }
 

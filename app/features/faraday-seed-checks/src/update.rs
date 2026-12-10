@@ -211,8 +211,8 @@ impl StepFlow for Flow {
         FlowFx::<Flow>::none()
     }
 
-    /// The page is gone: the words, the passphrase and the key go.
-    fn left(&mut self) {
+    /// The person ended the check: the words, the passphrase and the key go.
+    fn discard(&mut self) {
         self.end();
     }
 

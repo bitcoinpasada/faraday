@@ -663,7 +663,10 @@ impl StepFlow for Vanity {
                     return Fx::none().shown();
                 }
             }
+            // A page left stops the search and keeps the field, the prefix and a key found until
+            // a lock (A13); the ask out is dropped, so a late answer opens nothing.
             Notice::Left => {
+                self.reveal.forget();
                 return self.stop();
             }
             Notice::Hide
@@ -680,9 +683,9 @@ impl StepFlow for Vanity {
         Fx::none()
     }
 
-    /// The page is left (after `notice` stopped the search): the field, the prefix and the found
-    /// key go, the waiting stays.
-    fn left(&mut self) {
+    /// The person ended the flow: the field, the prefix and the found key go, the waiting
+    /// stays.
+    fn discard(&mut self) {
         let waiting = std::mem::take(&mut self.waiting);
         let reveal = self.fresh_reveal();
         *self = Vanity::new();

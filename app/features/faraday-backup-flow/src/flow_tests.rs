@@ -118,18 +118,18 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
     }
 }
 
-/// Invariant: A page left empties the codex32 string offered to be typed in place, in the flow and in the flows beside it, and leaves a write under way and the files it needs held.
-/// Regression: The wish outlived the page, or leaving it dropped the plain files a write under way still needs.
+/// Invariant: The flow ended by the person empties the codex32 string offered to be typed in place, in the flow and in the flows beside it, and leaves a write under way and the files it needs held.
+/// Regression: The wish outlived the flow's ending, or the ending dropped the plain files a write under way still needs.
 /// Owner: app
 #[test]
-fn a_page_left_empties_the_wish_and_keeps_a_write_under_way() {
+fn a_flow_ended_empties_the_wish_and_keeps_a_write_under_way() {
     let mut f = places(2);
     f.live.wish = Some(Bytes::new(b"ms10".to_vec()));
     f.live.writing = Some(writing(vec![(t("x.txt"), Bytes::new(vec![9]))]));
     let mut beside = places(2);
     beside.live.wish = Some(Bytes::new(b"ms10".to_vec()));
     f.beside.push(beside);
-    StepFlow::left(&mut f);
+    StepFlow::discard(&mut f);
     assert!(f.live.wish.is_none() && f.beside[0].live.wish.is_none());
     assert!(
         f.live.writing.is_some(),
