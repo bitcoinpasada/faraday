@@ -29,6 +29,7 @@ mod explore_keys;
 mod frame_rows;
 mod host;
 mod hover;
+mod idle_warning;
 mod invoice_paste;
 mod medium_words;
 mod messages_samples;
