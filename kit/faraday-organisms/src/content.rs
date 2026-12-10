@@ -23,7 +23,7 @@ use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
 use faraday_tokens::dims::{
     BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD, PROGRESS_H,
-    ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
+    ROW_CHEVRON_ROOM, TOUCH,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
@@ -225,7 +225,8 @@ pub enum Organism<'s, A> {
     WaysIn(WaysInModel<'s, A>),
     /// A grid of QR codes.
     QrGrid(QrGridModel<'s, A>),
-    /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
+    /// The camera's picture, the full width and `VIEWFINDER_RATIO` of it tall, or enlarged to the
+    /// room under a full-screen dialog's title.
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
     Target(TargetModel<'s, A>),
@@ -411,8 +412,7 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
         Organism::Viewfinder(m) => {
-            let (x, y, w) = at;
-            let h = w * VIEWFINDER_RATIO;
+            let (x, y, w, h) = crate::viewfinder::boxed(m, ui, at);
             crate::viewfinder::draw(m, ui, (x, y, w, h));
             h
         }

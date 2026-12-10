@@ -1562,7 +1562,7 @@ functions = [
   "core/faraday-crypto/src/pinned.rs::Pinned::new",
   "core/faraday-crypto/src/pinned.rs::Pinned::new_with",
   "core/faraday-crypto/src/pinned.rs::Pinned::drop",
-  "core/faraday-crypto/src/secret.rs::Secret::drop",
+  "core/faraday-crypto-derive/src/lib.rs::wipe",
 ]
 code = [
   "core/faraday-bip/src/keys.rs::MasterKey::reblind",

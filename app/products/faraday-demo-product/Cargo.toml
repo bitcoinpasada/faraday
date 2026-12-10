@@ -31,6 +31,7 @@ faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-restore = { path = "../../features/faraday-restore" }
+faraday-scan = { path = "../../features/faraday-scan" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-wallets = { path = "../../features/faraday-wallets" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
