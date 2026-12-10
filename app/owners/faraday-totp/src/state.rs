@@ -146,20 +146,7 @@ impl Place {
     }
 }
 
-impl AtLock for Place {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Place::default();
-    }
-}
+faraday_kernel::reset_at_lock!(Place => Place::default());
 
 /// What the feature holds.
 #[derive(AtLock)]

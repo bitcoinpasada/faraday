@@ -1,7 +1,8 @@
 use faraday_crypto::work::Compute;
+use faraday_kernel::Never;
 use faraday_kernel::session::Draw;
 use faraday_kernel::vaults::{self, Closed};
-use faraday_kernel::{Carried, ChangeId, Ctx, Done, Effects, Feature, Job, Notice, Public, View};
+use faraday_kernel::{Carried, ChangeId, Ctx, Done, Effects, Feature, Job, View};
 use faraday_keys::vault::{OpenVaults, VaultId};
 
 use crate::msg::Done as Sealed;
@@ -10,15 +11,11 @@ use crate::run::{self, Next, SealWork};
 use crate::state::Target;
 use crate::{Msg, Out, SEAL, State, VaultSeal};
 
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
-
 impl Feature for VaultSeal {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     /// What the lock before this build did is taken from the carry, once.
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
@@ -33,11 +30,7 @@ impl Feature for VaultSeal {
         Effects::none()
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
-    }
-
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 
