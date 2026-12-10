@@ -676,8 +676,8 @@ and are not built.
 As §6 holds what is typed, on the other side: no new reveal. The view is
 made in the press, never in drawing. `QrView`'s `Drop` wipes its source
 and frames; it drops at Done, on leaving and at a lock (`lock_now`). The
-press hides nothing of the eye by itself; a sheet over the page does, as
-for every shown secret (F123).
+QR sheet coming up hides every other secret on show, the eye's paperkey
+text included, as every QR does (F349).
 
 ### 12.4 A code too fine
 

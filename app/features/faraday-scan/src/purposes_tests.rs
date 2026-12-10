@@ -45,7 +45,7 @@ fn up(outs: &[Out]) -> Option<Vec<u8>> {
     outs.iter().find_map(|o| match o {
         Out::Read(t) => Some(t.as_str().as_bytes().to_vec()),
         Out::Code(_, b) => Some(b.expose().to_vec()),
-        Out::Camera(_) | Out::Way(_) | Out::TypeWords | Out::Closed => None,
+        Out::Camera(_) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => None,
     })
 }
 

@@ -208,11 +208,12 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 }
 
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
-/// is put away (`main`'s `shown_here`, `area.rs:1258-1271`), under Devices and New input too: a
-/// page's press that waits under the Devices sheet is kept by the page's own hide.
+/// is put away: Lock and its ask, Power, Restart, Uninstall, Devices, New input and the idle
+/// warning. The menu and the guide leave a secret shown as it is: neither is a risk to it, and the
+/// person comes back to it as they left it (F349).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Top> {
     match sheet {
-        None => Effects::none(),
+        None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }
@@ -992,8 +993,8 @@ mod tests {
         assert!(state.frame().sheets().is_empty());
     }
 
-    /// Invariant: Every sheet that comes over the page (Lock, Power, the menu, Devices, New input) tells every feature to take its secrets off the screen; putting the sheet away tells nothing.
-    /// Regression: A password shown inside a vault stayed held when a sheet came over the page, and under New input or Devices stayed drawn, where `main` dropped it.
+    /// Invariant: Every sheet that comes over the page and is a risk or a new screen (Lock and its ask, Power, Devices, New input) tells every feature to take its secrets off the screen; the menu, the guide and putting a sheet away tell nothing.
+    /// Regression: A password shown inside a vault stayed held when a sheet came over the page, and under New input or Devices stayed drawn, where `main` dropped it; or the guide or the menu closed a secret the person had shown.
     /// Owner: app
     #[test]
     fn every_sheet_over_the_page_hides_secrets() {
@@ -1008,11 +1009,13 @@ mod tests {
         for sheet in [
             FrameSheet::LockAsk,
             FrameSheet::Power,
-            FrameSheet::Guide,
             FrameSheet::Devices,
             FrameSheet::NewInput,
         ] {
             assert!(hides(&mut state, Some(sheet)), "{sheet:?}");
+        }
+        for sheet in [FrameSheet::Guide, FrameSheet::Menu] {
+            assert!(!hides(&mut state, Some(sheet)), "{sheet:?}");
         }
         assert!(!hides(&mut state, None));
     }
