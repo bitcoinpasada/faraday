@@ -16,15 +16,12 @@ FARADAY_STRINGS="core/faraday-strings/src/en"
 
 status=0
 
-# Faraday's screen code: faraday-core (every module but the test kit:
-# the screens, and the modules whose toasts, errors and labels they
-# show), the two crates split from it that hold no wording
-# (faraday-guide, faraday-intake), the Starter's faraday-starter,
-# Faraday's drawing in faraday-ui, and the two
-# shells' main files, which title their windows. The shells' other files
-# and the stick's shell are platform code: system calls, the writer's
-# pipe, command lines and stderr; the one label each puts on screen is in
-# the strings file too.
+# Faraday's screen code, as FARADAY_SCREENS lists it: every crate of app/, kit/ and adapters/ (but
+# tests and the derive crates), the domain crates of core/ whose errors and labels a screen
+# shows (faraday-guide, faraday-intake, faraday-vault, faraday-fat, faraday-sb, faraday-qr,
+# faraday-files, faraday-bip, faraday-psbt), and the files of the demo's and the Starter's roots.
+# The stick's root and the rest of core/ are platform code or hold no wording: system calls, the
+# writer's pipe, command lines and stderr.
 #
 # A literal fails when, with its `{…}` holes taken out, it still has a
 # letter and is none of the kinds below. Test modules (from the first

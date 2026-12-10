@@ -211,8 +211,8 @@ impl StepFlow for Flow {
         FlowFx::<Flow>::none()
     }
 
-    /// The page is gone: the words, the passphrase and the key go.
-    fn left(&mut self) {
+    /// The person ended the check: the words, the passphrase and the key go.
+    fn discard(&mut self) {
         self.end();
     }
 
@@ -259,7 +259,10 @@ impl StepFlow for Flow {
 
 /// The check's store: the mode's network, and in Practice only the published samples.
 fn fresh_keys(view: &View<'_>) -> Keys {
-    let mut keys = Keys::on(view.mode.network);
+    let mut keys = Keys::on(
+        view.mode.network,
+        matches!(view.facts.selftest, SelfTest::Passed),
+    );
     if view.mode.practice {
         match view.mode.samples {
             None => keys.set_demo(&[], &[], &[]),
@@ -427,6 +430,8 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
         SecretText::new()
     };
     f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if f.words.is_empty() {
         f.keys.check_reread(cx.compute, passphrase.as_str())
     } else {
@@ -473,6 +478,8 @@ fn scanned(
         return FlowFx::<Flow>::none();
     }
     f.keys.set_stick_attached(stick_noun(&cx.view));
+    f.keys
+        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
     let got = if is_codex32(words.as_str()) {
         f.keys.check_read_codex32(cx.compute, words.as_str())
     } else {

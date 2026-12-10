@@ -491,18 +491,16 @@ fn a_lock_leaves_no_secret() {
     assert!(!s.holds().any());
 }
 
-/// Invariant: Taking the secrets off the screen masks the sheets and puts the code away without losing what was entered; leaving the flow drops all of it.
-/// Regression: Hide leaves the strings readable, or Leave keeps a half-entered set.
+/// Invariant: Taking the secrets off the screen masks the sheets and puts the code away without losing what was entered.
+/// Regression: Hide leaves the strings readable, or loses a half-entered set.
 /// Owner: app
 #[test]
-fn hide_masks_and_leaving_drops() {
+fn hide_masks_and_keeps_what_was_entered() {
     let view = TestView::device();
     let mut s = made_flow();
     assert!(!s.make().masked());
     let _ = CodexShares::notice(&mut s, &faraday_kernel::Notice::Hide, &view.ctx());
     assert!(s.make().masked() && s.make().strings().is_some());
-    let _ = CodexShares::notice(&mut s, &faraday_kernel::Notice::Left, &view.ctx());
-    assert!(s.make().work().is_none() && !s.holds().any());
 }
 
 /// A string of vector 2 with the boxes at `at` (from 1) typed as `?`.

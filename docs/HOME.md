@@ -1,9 +1,10 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). `guide_key` (`core/faraday-guide`) needs a place for the Tips page, which the build adds. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
-Home is the first page after the self-test and after every lock, and
+Home is the first page after the self-test and after every lock (bar a boot stick holding a file
+to bring in: its import's list opens Files at the first look, F328), and
 the page a person comes back to between jobs. It answers what is loaded,
 what is the next thing to do and, on the wide layout and the rail's
 windows, which keys and wallets are in it. The ways to start stand
@@ -11,13 +12,17 @@ whether or not anything is loaded.
 
 Home is drawn by layout, not by one model:
 
-- **The wide layout** (1280 by 800 and up, the expanded rail):
-  The sidebar carries the places and the top app bar the search and the
-  three first actions, so the page pane is blank: no lead, no wallet cards and
-  no first-run tiles (owner's call after testing the stick). What is going
-  on, the wallets and the keys are the session pane's (`docs/SESSION-PANE.md`);
-  a typed search's results stand in the tile beside it (the one search,
-  `docs/MENU-PAGE.md` §3 and §4).
+- **The wide layout** (the pair stands: the window holds the session pane and a menu pane of at
+  least 560 dp, 1112 dp with the rail and 1280 dp with the sidebar, which starts there, `docs/LAYOUT.md` §2; F350):
+  two full-height panes stand in the places every menu page has them. At the left is the
+  session pane, `SESSION_PANE` (400 dp) wide and from 1600 dp `SESSION_PANE_XL` (480 dp): what is
+  going on, the wallets and the keys (`docs/SESSION-PANE.md`), the lead its first item. At the
+  right is the menu pane, which holds the four first actions: **New wallet**, **Restore**,
+  **Spend** and **Tips**; no lead, no wallet cards and no first-run tiles (owner's call after
+  testing the stick). The sidebar carries the places and the top app bar the search alone. A typed search's results and an open
+  row's details stand in the menu pane (the one search, `docs/MENU-PAGE.md` §3 and §4).
+  Where this document says "the rail's windows" it means the windows with the rail under 1112 dp,
+  which are one column, as the phone-size window is; from 1112 dp Home is the wide layout.
 - **The Pi's menu** (the Pi's 480 by 640 panel, no navigation component)
   and **the one-column windows with navigation** (the rail's and the
   phone-size window's bar): `compact/mod.rs`. On the Pi's menu and the
@@ -38,10 +43,10 @@ actions.
 **The wide layout:**
 
 1. **The search bar** (§5), in the top app bar, the one search every menu
-   page has; a search typed puts its results in the tile.
-2. **The three first actions** (§5), always, beside it in the top bar.
-3. The page pane holds nothing. **What is going on, wallets and keys** (§3), with the lead as
-   its first item (§2, F315), is the session pane beside it: one tinted box of list rows: flows in progress and files waiting, the wallets that need something and the keys no wallet uses, then Backups while something is not backed up, and All keys.
+   page has; a search typed puts its results in the menu pane.
+2. **What is going on, wallets and keys** (§3), with the lead as
+   its first item (§2, F315), is the session pane at the left: one tinted box of list rows: flows in progress and files waiting, the wallets that need something and the keys no wallet uses, then Backups while something is not backed up, and All keys.
+3. **The four first actions** (§5), always, in the menu pane at its right, whether or not anything is loaded: New wallet, Restore, Spend and Tips (which opens the guide at its Tips page, `docs/guide/tips.md`; neither Practice nor Scan is among them).
 4. **Scan**, the extended FAB at the sidebar's foot, its left edge on the shield's (F312), not on
    the page.
 
@@ -145,12 +150,11 @@ count of the vaults open; and on the expanded rail the flows in progress under W
 and Create a vault is never counted under Vaults: its `begun()` is always false.
 
 One card, drawn by the session pane (`docs/SESSION-PANE.md`), 24 dp under the
-search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout where every menu page's content starts, just under the top bar, as wide as the menu pages
-(`MENU_PAGE_W`) at most and centred (the whole page where that is narrower).
-Its surface is neutral (surface-container-low) and raised at the Scan button's
+search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout the session pane itself: at the left, from just under the top bar to `MARGIN_WIDE` above the window's foot, `SESSION_PANE` wide (F350), where it stands on every page.
+Its surface is neutral (surface-container-low) and at the same level as the session pane on every page, level 1 (F331), where on the one-column layouts it is raised at the Scan button's
 elevation (level 3), where Material's elevated card is level 1 (F315); orange
 stands only on what needs something. One heading stands inside the card at its
-top left, "This session" (Title Large, SemiBold; `home_box_heading`); three
+top left, "This session" (Title Large, SemiBold; `home_box_heading` on the one-column layouts; on the wide layout Title Medium at the top line every page's pane has, F350); three
 groups stand under small headings (Title Small), in this order, a group with
 no rows not drawn (F323):
 
@@ -173,12 +177,11 @@ no rows not drawn (F323):
   Resume), and while files wait to be written, a row with their count,
   opening Files.
 
-The groups stand in as many columns as fit of at least 336 dp
+On the one-column layouts the groups stand in as many columns as fit of at least 336 dp
 (`SESSION_COL_MIN`), 24 dp apart, each group whole and the next into the
-shortest column. Nothing loaded: the card stands at its place with what is real
+shortest column; on the wide layout the pane is one column (400 or 480 dp). Nothing loaded: the card stands at its place with what is real
 of Waiting, and with none of it holds "Nothing loaded"; it has no Make or
-Restore row. The card is as tall as its groups; the page does not scroll, on
-the sidebar windows and on the rail's windows: the search bar stays, and where
+Restore row. On the wide layout the card is the pane's full height and its groups scroll within it, from one top line (its own offset, `Slot::HomeBox`), and no row is dropped; on the rail's windows the card is as tall as its groups; the page does not scroll: the search bar stays, and where
 the card would run past a margin (`MARGIN_WIDE`) above the window's foot it
 scrolls within itself, all columns as one (its own offset, `Slot::HomeBox`), and
 no row is dropped. Where the fixed part leaves the box under two rows
@@ -189,9 +192,7 @@ box is the last thing on the page.
 Home has no Sign button: the card on Wallets and the lead carry what signs
 next. Home has no Receive button either: Faraday is an offline signer, and
 the wallet's card on Wallets keeps its "First receive address" line. The
-sidebar lists neither wallets nor keys. The page does not scroll, on the sidebar windows and on the rail's windows: the search bar and the first actions
-stay, and the card grows with its rows down to a margin (`MARGIN_WIDE`) above
-the window's foot, then scrolls within itself, both columns as one (its own offset, `Slot::HomeBox`),
+sidebar lists neither wallets nor keys. The page does not scroll, on the wide layout or on the rail's windows: the search bar stays, and the card scrolls within itself (its own offset, `Slot::HomeBox`),
 as a list pane does (owner, 2026-11-21). Where the fixed part leaves the
 box under two rows (`HOME_BOX_MIN_ROWS`) the page scrolls as a whole instead,
 the box with it. The rail's windows draw no place tiles (§6.2): the rail
@@ -230,14 +231,7 @@ layout has no box: §3's box of list rows is it.
 
 ## 5. The first actions and the search bar
 
-The three first actions stand on the wide layout and the rail's windows
-always, whether or not anything is loaded, in the top app bar with the
-search (F314, F323 point 4), as text-only tonal pills (no icon): **New
-wallet**, **Restore** and **Spend from backup**, after the search field,
-which shrinks to what the page's name, the pills and the bar's actions leave.
-Group and field are centred over the page's centre line where the bar has
-room, else packed from the name's end; there is no second row (`screens/bar_search.rs`). The
-bar never scrolls. On the rail's windows the row of F314 stays as it was. On the phone-size window the three stand only while nothing is
+On the wide layout the first actions stand in Home's menu pane (F350 point 10) as a row of the same text pills the top bar had, at the top of the menu pane's centred column, wrapping to a second row where the column is too narrow for the four, always, whether or not anything is loaded: **New wallet**, **Restore**, **Spend** and a fourth, **Tips**, which opens the guide at its Tips page (`docs/guide/tips.md`; an explanation belongs to the guide). They stood in the top bar as pills (F314, F323 point 4); the bar keeps the search alone, which fills what the page's name and the bar's actions leave (`screens/bar_search.rs`), and never scrolls. On the rail's windows (one column) the three stand in the page's row as before, as one **Start** button where the field leaves them no room, a down chevron after its label, which opens a menu of them under it; the row of F314 stays as it was there. On the phone-size window the three stand only while nothing is
 loaded, under the search bar, as three like buttons with their full heading
 and no small line, always stacked: **Make a new wallet**, **Restore an
 existing wallet** and **Spend from a backup**. The Pi's menu has none.
@@ -248,16 +242,13 @@ the tools whose names match, then Settings' cards that match, then the glossary 
 (`docs/MENU-PAGE.md` §4).
 
 The search bar shows the search icon and the word "Search", on every
-layout but the Pi's menu. It stands in the top app bar, 48 dp tall, on every window with a rail from 600 dp wide, with the three first actions as pills beside it from about 1020 dp and as one **Start** button (a down chevron after its label) that opens a menu of the three under it, a popup at every window size, below that (on a rail window of the compact class the field and the button stand in the page's row), and stays where it is while the page under it scrolls. On the phone-size
+layout but the Pi's menu. It stands in the top app bar, 48 dp tall, on every window with a rail from 600 dp wide, alone on the wide layout (the first actions are the menu pane's, §5), and on the one-column rail windows with the **Start** button beside it (a down chevron after its label) that opens a menu of the three under it, a popup at every window size (on a rail window of the compact class the field and the button stand in the page's row), and stays where it is while the page under it scrolls. On the phone-size
 window it is directly under the box of what is loaded and, where the
 window leaves room for about three rows of results (`home_pinned`), stays
 too; else the whole page scrolls as one. On every layout with the bar,
 while something is typed its results take the page: the lead, the first
 actions, the wallets, the keys, Backups and the places are not drawn until
-the search is cleared. On a window with the search in the top bar the card
-of what is loaded (This session) stays and the results stand in a tile
-under it, or, where the window is too short for that, in a tile at its right
-with the card at the left (`docs/MENU-PAGE.md` §4). The results are the matching tools, then every
+the search is cleared. On the wide layout the session pane stays and the results stand in the menu pane at its right (`docs/MENU-PAGE.md` §4). The results are the matching tools, then every
 Settings card with a word typed on it (its title, labels, options' names
 and values' words, taken from the strings the card draws), each shown as
 the whole card, drawn and pressable as on Settings, so a change made in it
@@ -345,52 +336,48 @@ beside Power off.
 +-------------+----------------------------------------------------------+
 | FARADAY     | Home                                      (Testnet)  ?   |
 | OFFLINE     |                                                          |
-| Home        | ( search  Search         ) (New wallet)(Restore)(Spend.) |
-| Check       |                                                          |
-| Wallets     |                                                          |
-| Files       |                                                          |
-| Vaults      |                                                          |
-| Tools       |                                                          |
-|             |                                                          |
-| Settings    |                                                          |
-|             |                                                [ Scan ]  |
-| [Power off] |                                                          |
+| Home        | ( search  Search                        )                |
+| Check       | +----------------------+  +----------------------------+ |
+| Wallets     | | Nothing loaded       |  |   [ New wallet          ]  | |
+| Files       | |                      |  |   [ Restore             ]  | |
+| Vaults      | |                      |  |   [ Spend               ]  | |
+| Tools       | |                      |  |   [ Tips                ]  | |
+|             | |                      |  |                            | |
+| Settings    | |                      |  |                            | |
+|             | |                      |  |                            | |
+|             | |                      |  |                            | |
+| [Power off] | +----------------------+  +----------------------------+ |
 +-------------+----------------------------------------------------------+
 ```
 
-The page pane is blank here. A job waiting (an import, say) stands as a row of the session pane beside it, not on the page. Typing in the
-search bar leaves the bar where it is and puts the results in the tile beside the session pane, which stays.
+The menu pane holds the four first actions. A job waiting (an import, say) stands as a row of the session pane beside it, not on the page. Typing in the
+search bar leaves the bar where it is and puts the results in the menu pane, the session pane staying.
 
 ### 7.3 The wide layout, 1280 by 800, keys and wallets loaded
 
-The rows in the diagram below are the session pane's content: the page pane
-itself is blank (§1).
+The rows in the diagram below are the session pane's content, at the left; the menu pane holds the four first actions (§1).
 
 ```
 +-------------+----------------------------------------------------------+
 | FARADAY     | Home                                      (Testnet)  ?   |
 | OFFLINE     |                                                          |
-| Home        | ( search  Search         ) (New wallet)(Restore)(Spend.) |
-| Check       | +------------------------------------------------------+ |
-| Wallets   1 | | [s] inheritance.psbt                     [ Sign ]    | |
-| Files    77 | |     From Files                                       | |
-| Vaults    1 | +------------------------------------------------------+ |
-|             | +------------------------------------------------+     |
-|             | | [w] Spending                                 > |     |
-|             | |     Signatures 1 of 2                          |     |
-|             | | [!] Savings                                  > |     |
-| [Lock]      | |     A PSBT to sign                             |     |
-| [Power off] | | [s] Backups                                  > |     |
-|             | |     1 not backed up                            |     |
-|             | | [k] All keys                           3     > |     |
-|             | | [k] c3a1f20e               Make a wallet     > |     |
-|             | |     savings · No wallet uses it                |     |
-|             | +------------------------------------------------+     |
-|             |                                                          |
+| Home        | ( search  Search                        )                |
+| Check       | +----------------------+  +----------------------------+ |
+| Wallets   1 | | [s] inheritance.psbt |  |   [ New wallet          ]  | |
+| Files    77 | |     [ Sign ]         |  |   [ Restore             ]  | |
+| Vaults    1 | | [w] Spending       > |  |   [ Spend               ]  | |
+|             | |     Signatures 1 of 2|  |   [ Tips                ]  | |
+|             | | [!] Savings        > |  |                            | |
+|             | |     A PSBT to sign   |  |                            | |
+|             | | [s] Backups        > |  |                            | |
+|             | |     1 not backed up  |  |                            | |
+| [Lock]      | | [k] c3a1f20e       > |  |                            | |
+| [Power off] | |     No wallet uses it|  |                            | |
+|             | +----------------------+  +----------------------------+ |
 +-------------+----------------------------------------------------------+
 ```
 
-Many rows scroll within the box, not the page. On the rail's windows the same box of list rows stands under the
+Many rows scroll within the session pane, not the page. On the rail's windows the same box of list rows stands under the
 top row at full width, in place of the box of what is loaded, and
 scrolls within itself by the same rules; no place tiles follow it.
 
@@ -460,10 +447,10 @@ the bar), and the canonical Feed layout (the wide Home's grid).
 
 ## 11. Tests
 
-What a person would notice: with nothing loaded the three first actions
-stand in the top bar and the page pane is blank; on the Pi's panel a job
-waiting leads; with a wallet loaded the three first actions still stand and each opens
-its flow; a wallet with a PSBT to sign, a spend under way or a backup waiting is a
+What a person would notice: with nothing loaded the four first actions
+stand in the menu pane beside the session pane and the top bar has the search alone; on the Pi's panel a job
+waiting leads; with a wallet loaded the first actions still stand and each opens
+its flow (Tips opens the guide at its Tips page); a wallet with a PSBT to sign, a spend under way or a backup waiting is a
 row that opens its card, with no Sign, and one with nothing to do has no
 row; Wallets carries a badge with how many need something, and the box has no All wallets row; Backups is a row only while one is not backed up; All keys opens Explore; a vault open is
 no chip; a key no wallet uses is a row offering a wallet from it, with no

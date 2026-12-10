@@ -116,7 +116,8 @@ public values work; only the actions in the table are disabled.
   (§5.4); **Load samples**,
   the pill beside the Practice pill, which loads ticked sample wallets and
   sample keys in every form, with the wallets' own keys (F81, `docs/MODES.md`
-  §3); **Use a sample**, in the host strip (§14) on
+  §3); the sheet opens with none ticked each time, a press on a row ticks it
+  and a second press unticks it, and Load ticked is dimmed until one is; **Use a sample**, in the host strip (§14) on
   every step that takes a key (Add a key, New key's typed key, the Spend
   tab's words, a cosigner's account key) and of the scanner, which puts
   the next public sample in as if typed or scanned (§6 of

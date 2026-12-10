@@ -28,8 +28,8 @@ fn press(state: &mut State, view: &TestView, p: Press) -> faraday_app_test::Seen
     seen(route::<Strip>(state, Msg::Press(p), &view.ctx()))
 }
 
-/// Invariant: A press on a menu's control opens the menu, a second press on the same control closes it, and the Samples sheet lists the wallets and keys with every wallet not yet loaded ticked.
-/// Regression: Pressing Samples again leaves its sheet open, or opens it with no rows to tick.
+/// Invariant: A press on a menu's control opens the menu, a second press on the same control closes it, and the Samples sheet lists the wallets and keys with none ticked.
+/// Regression: Pressing Samples again leaves its sheet open, or opens it with no rows to tick, or with rows already ticked.
 /// Owner: app
 #[test]
 fn a_menu_opens_and_its_control_closes_it() {
@@ -37,7 +37,8 @@ fn a_menu_opens_and_its_control_closes_it() {
     let mut state = State::new();
     let _ = press(&mut state, &view, Press::Menu(Menu::Samples));
     assert_eq!(state.menu(), Some(Menu::Samples));
-    assert!(state.any_ticked());
+    assert!(!state.any_ticked());
+    assert!(!state.wallets().is_empty() && !state.keys().is_empty());
     let _ = press(&mut state, &view, Press::Menu(Menu::Samples));
     assert_eq!(state.menu(), None);
     let _ = press(&mut state, &view, Press::Menu(Menu::Size));
@@ -79,6 +80,7 @@ fn load_ticked_sends_the_wallets_and_their_keys_to_the_session() {
     let view = practice();
     let mut state = State::new();
     let _ = press(&mut state, &view, Press::Menu(Menu::Samples));
+    let _ = press(&mut state, &view, Press::All);
     let started = press(&mut state, &view, Press::Load);
     assert_eq!(state.menu(), None);
     let mut jobs = started.jobs;
@@ -134,7 +136,6 @@ fn load_is_refused_with_a_stick_in_nothing_ticked_or_a_load_running() {
     let view = practice();
     let mut state = State::new();
     let _ = press(&mut state, &view, Press::Menu(Menu::Samples));
-    let _ = press(&mut state, &view, Press::All);
     assert!(!state.any_ticked());
     let refuse = |view: &TestView, state: &State| {
         Strip::refuses(state, &Msg::Press(Press::Load), &view.ctx().view)

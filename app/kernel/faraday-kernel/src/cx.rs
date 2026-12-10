@@ -104,6 +104,11 @@ pub struct Facts {
     /// (`FrameOut::step`), so every flow sets it by being drawn, and nothing else does. Set after
     /// each frame and cleared at a lock; the idle power-off waits while it is set (05 §1.1).
     pub flow_shown: bool,
+    /// A hide of real risk stands (`Top::Hiding`): the device check holds a device that can
+    /// capture the screen, or the idle warning has put the secrets away and the person has not
+    /// returned. What a key's entries make is not drawn while it is set, and is drawn again with
+    /// no press once it falls. A sheet over the page does not set it. Cleared at a lock.
+    pub hiding: bool,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }
@@ -132,15 +137,17 @@ impl Facts {
     /// secret to a screen: none while one is (SECURITY-MODEL, "A stick plugged in while a vault
     /// is open").
     #[must_use]
-    pub fn no_stick(&self) -> Option<NoStick> {
-        (!self.stick_in()).then_some(NoStick(()))
+    pub fn no_stick(&self) -> Option<NoStick<'_>> {
+        (!self.stick_in()).then_some(NoStick(core::marker::PhantomData))
     }
 }
 
 /// No stick is in now: minted only by [`Facts::no_stick`], so a screen that draws a secret behind
-/// it cannot draw it with a stick in.
+/// it cannot draw it with a stick in. Its lifetime is the borrow of the facts it was minted from
+/// (`Facts::no_stick`'s `&self`), so it lives no longer than the one view (one frame, one message):
+/// no state can keep it for after a stick arrives. It holds no `Facts` itself, which hold secrets.
 #[derive(Clone, Copy)]
-pub struct NoStick(());
+pub struct NoStick<'v>(core::marker::PhantomData<&'v ()>);
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {

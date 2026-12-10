@@ -42,15 +42,16 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
-    let _ = settle(state, making(Making::Way(Way::Coins.index())), cx);
+    // This device's generator: the one way whose words stay behind Show words.
+    let _ = settle(state, making(Making::Way(Way::Device.index())), cx);
     let _ = settle(
         state,
         keys(faraday_keys_area::Msg::KeyGen(FlowMsg::Forward)),
         cx,
     );
-    for _ in 0..128 {
-        let _ = settle(state, making(Making::Flip(false)), cx);
-    }
+    let _ = settle(state, making(Making::Draw), cx);
+    let drawn = faraday_key_making::Msg::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![9; 32])));
+    let _ = settle(state, own(Own::Making(drawn)), cx);
     let _ = settle(
         state,
         keys(faraday_keys_area::Msg::KeyGen(FlowMsg::Forward)),
@@ -286,28 +287,6 @@ fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
     );
     assert!(decode_field(&view, &state));
     state.at_lock();
-    assert!(!decode_field(&view, &state));
-}
-
-/// Invariant: A page of the signing area left drops what Decode held: the device composite's notice reaches the area.
-/// Regression: The device composite's notice skipped the signing area, so a transaction typed on Decode stayed held after its page was left.
-/// Owner: app
-#[test]
-fn leaving_a_signing_page_drops_what_decode_held() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let _ = settle(
-        &mut state,
-        decode_press(faraday_decode::DecodePress::TypeIt),
-        &cx,
-    );
-    assert!(decode_field(&view, &state));
-    let _ = seen(Device::notice(
-        &mut state,
-        &faraday_kernel::Notice::Left,
-        &cx,
-    ));
     assert!(!decode_field(&view, &state));
 }
 

@@ -414,11 +414,11 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
     assert!(!h.typed && !h.session && !h.kept);
 }
 
-/// Invariant: Text that is no transaction gives a note and no result; leaving the pages drops the field and the result.
-/// Regression: A refused text opened an empty result, or the field outlived the page.
+/// Invariant: Text that is no transaction gives a note and no result; leaving the pages keeps the field until a lock.
+/// Regression: A refused text opened an empty result, or the field was gone on return or outlived a lock.
 /// Owner: app
 #[test]
-fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
+fn a_refused_text_gives_a_note_and_leaving_keeps_the_field() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&cx);
@@ -428,6 +428,8 @@ fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
     assert_eq!(said.notes.len(), 1);
     assert!(state.flow().shown().is_none());
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
+    assert!(typed(&state).is_some());
+    faraday_kernel::AtLock::at_lock(&mut state);
     assert!(typed(&state).is_none());
 }
 
@@ -765,8 +767,8 @@ fn back_steps_to_the_transaction_and_done_ends_the_flow() {
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
 }
 
-/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and the typed text goes.
-/// Regression: Leaving the page dropped the result, so a person who looked away had to choose the transaction again, or the typed text outlived the page.
+/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and so is the typed text.
+/// Regression: Leaving the page dropped the result or the typed text, so a person who looked away had to choose the transaction again.
 /// Owner: app
 #[test]
 fn a_transaction_on_show_stays_when_decode_is_left() {
@@ -778,7 +780,7 @@ fn a_transaction_on_show_stays_when_decode_is_left() {
     let _ = run(&mut state, &cx, FlowMsg::Forward);
     assert!(typed(&state).is_some() && state.flow().begun());
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
-    assert!(typed(&state).is_none());
+    assert!(typed(&state).is_some());
     assert!(state.flow().shown().is_some() && state.flow().begun());
     assert_eq!(state.flow().at(), DecodeStep::Result);
 }

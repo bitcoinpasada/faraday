@@ -84,7 +84,8 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
         B::Listed => Route::To(Msg::ImportListed),
-        B::Scan(_) | B::Reveal(_) | B::Later | B::Ended => Route::Drop,
+        B::Later => Route::Up(Out::Home),
+        B::Scan(_) | B::Reveal(_) | B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -109,6 +110,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
         V::Lock => Route::Up(Out::Lock),
         V::Resume => Route::Up(Out::Resume),
+        V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
 }
 
@@ -282,9 +284,16 @@ impl Feature for Files {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
+            // The list of the boot stick's files comes up on Files, On the stick (F328): Files is
+            // shown for it, from the first look and from the stick's return, in a clean process
+            // alone (a lock first is the visit's).
             Msg::ImportListed => {
                 state.stick_tab = true;
-                Effects::none()
+                if cx.view.facts.clean {
+                    Effects::none().out(Out::Show)
+                } else {
+                    Effects::none()
+                }
             }
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
@@ -316,7 +325,11 @@ impl Feature for Files {
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
             Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
             Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
@@ -531,7 +544,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             let (stem, ext) = names::split(file.name.as_str());
-            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::any(), stem);
+            let stem = faraday_text_field::Plain::filled(faraday_text_field::Rules::public(), stem);
             let ext = Text::of(ext);
             menus.close();
             menus.rename = Some(Renaming {

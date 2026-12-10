@@ -122,6 +122,8 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
 
 The model is never `Clone` (rule L1), so the drop at step 7 is the only copy there was.
 
+Two flows resume by themselves after a lock (F351): Make a new wallet and Restore ask first about an existing vault, a stick's vault opens only with nothing loaded, and "Lock and start again" is the way to it, so step 5 carries the flow's kind alone under `create.vault_wait` (`docs/spec/05-runtime.md` §7.4); no key, no draft and no answer is carried, step 6 wipes the rest, and Faraday resumes the flow once the vault is unlocked. The backup flow keeps its plan across locks by its own carry (§7.4).
+
 ## 6. What holds the rule
 
 - **The compiler and the derive** hold that every field of every state says what a lock does:
@@ -132,6 +134,7 @@ The model is never `Clone` (rule L1), so the drop at step 7 is the only copy the
   state's `at_lock` against its `holds`. Its own tests hold the order of the steps (R19), that a
   typed secret then `at_lock` stays not clean (R14), and that the buffer is cleared (R20).
 - **The update tests** of each feature that holds a secret hold that nothing is held after
-  `at_lock` (A12) and that a screen left drops what it held (A13).
+  `at_lock` (A12) and that a screen left takes its secrets off the screen and keeps them until a
+  lock (A13).
 - **The leak flows** (`docs/SECRET-LEAKS.md` §4) hold that no copy outside the marked fields stays
   live after a lock: a model a memo kept, a part's buffer.

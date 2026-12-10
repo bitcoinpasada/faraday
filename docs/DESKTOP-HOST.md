@@ -253,8 +253,8 @@ More: the aids with no room (and Samples, narrowest). Rolls per click:
 strip's top, in the host's look (§2): the title, "In Practice, the sample passphrase is
 faraday", where a stick is in the line that it must be pulled, Select
 all (Unselect all while any is ticked), the sample wallets and keys as
-48 dp rows with a tick box, a loaded one ticked and dimmed, taking no
-press, and what each is at the row's end; Not now and Load ticked (the
+48 dp rows with a tick box, none ticked when the sheet opens, a loaded
+one ticked and dimmed, taking no press, and what each is at the row's end; Not now and Load ticked (the
 filled press, dimmed until one is ticked) pinned at its foot, the lists
 scrolling between under the wheel and a finger where the room above
 the strip is short. A tick and Select all keep it open; Not now, Load ticked, Back

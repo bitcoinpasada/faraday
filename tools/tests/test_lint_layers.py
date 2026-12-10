@@ -587,6 +587,37 @@ class Camera(Base):
         self.assertEqual(self.found("STICK", alone, role="feature")[0], [])
 
 
+class Gate(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="composite"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.GATE_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "GATE"], ll.run.notes
+
+    def test_a_new_stick_gate_outside_the_features_is_refused(self):
+        """Invariant: A crate anywhere under `app/` (a composite, a part, the present crate, a feature) that calls `.stick_in()`, `.may_load_keys()` or `.no_stick()` counts against its ceiling: with none it is refused, at it passes, below it passes and says to lower it; a call in a test module does not count.
+        Regression: The gate's lint read only `app/features/`, so a composite or a part could ask the stick for itself, or mint the proof that none is in, and nothing counted it.
+        Owner: tool"""
+        for role in ("composite", "part", "present", "feature"):
+            for call in ("stick_in", "may_load_keys", "no_stick"):
+                src = {"src/update.rs": f"fn f(v: V) -> bool {{ v.facts.{call}().is_some() }}\n"}
+                self.assertTrue(self.found(src, role=role)[0], (role, call))
+        two = {"src/update.rs": "fn f(v: V) -> bool { v.facts.stick_in() || v.facts.no_stick().is_none() }\n"}
+        self.assertEqual(len(self.found(two)[0]), 2)
+        self.assertEqual(self.found(two, {"crates": {"f": 2}})[0], [])
+        items, notes = self.found(two, {"crates": {"f": 3}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("GATE f" in n and "lower it" in n for n in notes))
+        tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    fn f(v: V) -> bool { v.facts.stick_in() }\n}\n"}
+        self.assertEqual(self.found(tested)[0], [])
+
+
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
     # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and
@@ -663,6 +694,12 @@ class K9(Base):
         "f btc fn": ("f", "src/present.rs", "pub(crate) fn btc(sat: u64) -> Text { t }\n"),
         "f to_btc": ("f", "src/present.rs", "fn f(a: Amount) { let _ = a.to_btc(); }\n"),
         "f eight places": ("f", "src/present.rs", "fn f(s: u64) { let _ = format!(\"{}.{:08}\", s / 1, s % 1); }\n"),
+        "n button": ("n", "src/present.rs", "fn f() { let _ = ButtonModel { label, style, offered, chosen: false, icon: None }; }\n"),
+        "n row": ("n", "src/present.rs", "fn f() { let _ = RowModel { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
+        "n path": ("n", "src/present.rs", "fn f() { let _ = faraday_organisms::RowModel { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
+        "n spread": ("n", "src/present.rs", "fn f() { let _ = RowModel { chevron: true, ..other() }; }\n"),
+        "n use rename": ("n", "src/present.rs", "use faraday_organisms::ButtonModel as Btn;\nfn f() { let _ = Btn { label, style, offered, chosen: false, icon: None }; }\n"),
+        "n type alias": ("n", "src/present.rs", "type Item<'s> = RowModel<'s, Press>;\nfn f() { let _ = Item { headline, supporting, trailing: None, offered, chosen: false, whole: false, chevron: false }; }\n"),
         "m literal": ("m", "src/present.rs", "fn f() { let _ = FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
         "m path": ("m", "src/present.rs", "fn f() { let _ = faraday_organisms::FieldModel { keys, edit, label, text, focused, error, offered }; }\n"),
         "m in a block": ("m", "src/present.rs", "fn f() { b.push(Block::Field(FieldModel { keys, edit, label, text, focused, error, offered })); }\n"),
@@ -686,6 +723,8 @@ class K9(Base):
         "d neutral": ("src/present.rs", "fn f() { let status = text(Role::OnSurface); }\n"),
         "d accent press": ("src/present.rs", "fn f() { let ink = Role::Primary; let go = button(ink); }\n"),
         "e tag": ("src/present.rs", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
+        "n constructors": ("src/present.rs", "fn f() { let _ = (ButtonModel::new(l, Style::Filled, o).chosen(true), RowModel::info(h, s), RowModel::pick(h, s, o), RowModel::opens(h, s, o)); }\n"),
+        "n type position": ("src/present.rs", "fn f<'s>(b: ButtonModel<'s, Press>) -> RowModel<'s, Press> { g(b) }\n"),
         "m helper call": ("src/present.rs", "fn f() { let _ = faraday_present::text_field_model(&r, label, focused, offered, to, keys); }\n"),
         "m return type": ("src/present.rs", "fn f<'s>() -> FieldModel<'s, Press> { g() }\n"),
     }  # fmt: skip
@@ -771,6 +810,20 @@ class K9(Base):
         self.assertEqual(self.k9(src, {"e": {"f": 1}})[0], [])
         self.assertTrue(self.k9(src, {"e": {"g": 1}})[0])
         items, _ = self.k9(src, {"e": {"f": 2}})
+        self.assertTrue(any("lower it" in i[2] for i in items))
+
+    def test_a_new_hand_built_button_or_row_is_over_the_ceiling(self):
+        """Invariant: A crate's hand-written `ButtonModel` and `RowModel` literals are counted together against its ceiling: one more than the ceiling is refused, naming the rule, and a crate not in the file has a ceiling of none.
+        Regression: A page writes one more button or row by hand beside the constructors, and the count only rises.
+        Owner: tool"""
+        one = {"src/present.rs": self.BAD["n button"][2]}
+        two = {"src/present.rs": self.BAD["n button"][2] + self.BAD["n row"][2]}
+        self.assertEqual(self.k9(one, {"n": {"f": 1}})[0], [])
+        items, _ = self.k9(two, {"n": {"f": 1}})
+        self.assertTrue(items and all("rule n," in i[2] and "counts only fall" in i[2] for i in items), items)
+        self.assertTrue(self.k9(one, {"n": {}})[0])
+        self.assertTrue(self.k9(one, {"n": {"f": 1}}, name="g")[0])
+        items, _ = self.k9({"src/present.rs": "fn f() {}\n"}, {"n": {"f": 1}})
         self.assertTrue(any("lower it" in i[2] for i in items))
 
 

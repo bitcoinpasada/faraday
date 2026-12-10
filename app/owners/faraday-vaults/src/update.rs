@@ -100,20 +100,27 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Press(press) => Vaults::update(state, press.into(), cx),
             Msg::Key(key) => {
-                let to = if state.unlock.picked().is_some() {
-                    Msg::Unlock(faraday_vault_unlock::Msg::Key(key))
+                // Each page says whether the key may be secret (a passphrase, a vault's entry, a
+                // restored key): with a stick in, such a page gets no key from the root, the one
+                // place a vault page's key with no field route of its own is refused
+                // (SECURITY-MODEL, "A stick plugged in while a vault is open").
+                let (to, secret) = if state.unlock.picked().is_some() {
+                    (Msg::Unlock(faraday_vault_unlock::Msg::Key(key)), true)
                 } else if state.list.inner().creating() {
                     // Make a new vault stands over the page it was begun from.
-                    Msg::List(faraday_vault_list::Msg::Key(key))
+                    (Msg::List(faraday_vault_list::Msg::Key(key)), true)
                 } else if state.gpg.is_restoring() {
-                    Msg::Gpg(faraday_gpg::Msg::Key(key))
+                    (Msg::Gpg(faraday_gpg::Msg::Key(key)), true)
                 } else if state.totp.is_up() {
-                    Msg::Totp(faraday_totp::Msg::Key(key))
+                    (Msg::Totp(faraday_totp::Msg::Key(key)), true)
                 } else if state.contents.is_up() {
-                    Msg::Contents(faraday_vault_contents::Msg::Key(key))
+                    (Msg::Contents(faraday_vault_contents::Msg::Key(key)), true)
                 } else {
-                    Msg::List(faraday_vault_list::Msg::Key(key))
+                    (Msg::List(faraday_vault_list::Msg::Key(key)), false)
                 };
+                if secret && cx.view.facts.stick_in() {
+                    return Effects::none();
+                }
                 Vaults::update(state, to, cx)
             }
             Msg::Asked(who, inner) => match state.gates.ask(who, inner) {
@@ -380,14 +387,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let reading = reading(cx, &reader);
         // **Sign with {key}** gone to Set the time and back (F63): the contents keep their place
-        // under the key's page, with what they show taken off the screen.
-        let contents_notice = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
-            &Notice::Hide
+        // under the key's page, and the runtime's Hide after the leave takes what they show off
+        // the screen.
+        let contents = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
+            Effects::none()
         } else {
-            notice
+            VaultContents::notice(&mut state.contents, notice, &reading)
+                .lift(Msg::Contents, contents_out)
         };
-        let contents = VaultContents::notice(&mut state.contents, contents_notice, &reading)
-            .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
         setting
@@ -738,6 +745,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::Put(answer)))
                 .and(put_told(state, written.ok(), cx))
         }
+        // Back up's Save into: the plan's seeds, wallet and plan into one open vault.
+        AnyChange::Vaults(Change::BackupSave(save)) => {
+            let (answer, told) = crate::backup_save::save(state, *save, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
+                .and(told)
+        }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
@@ -1006,7 +1020,7 @@ fn plan_change(
 /// The plan saved into the vault that keeps it (`keepers`), else the current one, and into the
 /// flow's other vaults; the vaults the answers leave out lose theirs. `main`'s `plan_save_vaults`
 /// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted.
-fn save_plan(
+pub(crate) fn save_plan(
     state: &mut State,
     save: &vaults::PlanSave,
     ids: &[faraday_keys::vault::VaultId],
@@ -1442,7 +1456,8 @@ fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
-/// The key's page is put away, with what it held.
+/// The key's page is put away, with what it held, and its paperkey off the screen (a leave and
+/// its hide, as the runtime gives at a leave of the vault pages).
 fn put_key_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let reader = Reader {
         open: &state.open,
@@ -1451,7 +1466,9 @@ fn put_key_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         amounts: &state.amounts,
     };
     let reading = reading(cx, &reader);
-    Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out)
+    Gpg::notice(&mut state.gpg, &Notice::Left, &reading)
+        .and(Gpg::notice(&mut state.gpg, &Notice::Hide, &reading))
+        .lift(Msg::Gpg, gpg_out)
 }
 
 /// A key of an open vault whose page was opened on the contents is shown on the GPG page (`main`

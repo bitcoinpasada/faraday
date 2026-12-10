@@ -345,6 +345,14 @@ pub fn guide_open(view: &View<'_>, key: &'static str, place_free: bool) -> crate
     ))
 }
 
+/// The press behind the sidebar's and the rail's Scan: the scan sheet on anything the camera
+/// reads, offered while the adapter lists a camera and not otherwise (none found, or
+/// `--no-camera`).
+#[must_use]
+pub fn scan_open(view: &View<'_>) -> Option<crate::Press> {
+    (!view.facts.cameras.is_empty()).then_some(crate::Press::OpenScan)
+}
+
 /// The ? on the top app bar: opens the guide at `key`, or puts it away where it stands beside
 /// the page. The press names the window as it stands now, so the guide opens as the pane, the
 /// strip or the sheet that fits it; `place_free` is false on a page that keeps the supporting

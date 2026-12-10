@@ -53,7 +53,7 @@ fn quorum() -> Slip39Facts {
 }
 
 fn with_key(c: &Compute) -> Keys {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(c, &[7u8; 16], "Savings").expect("a key");
     keys
 }
@@ -156,7 +156,7 @@ fn the_vault_record_keeps_the_sets_and_they_load_back_with_the_key() {
         faraday_vault::records::kind::KEY,
         field::KEY_SLIP39
     ));
-    let mut again = Keys::on(Network::Mainnet);
+    let mut again = Keys::on(Network::Mainnet, true);
     let loaded = store.load_from_vault(
         &c,
         &mut again,

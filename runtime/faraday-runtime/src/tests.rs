@@ -1835,8 +1835,8 @@ fn draw_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// Two controls on the page, one a hiding press.
 fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
 }
 
 /// A control on the page, and from the fifth second a sheet over it that takes it out of reach.
@@ -1847,7 +1847,7 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 
@@ -1858,8 +1858,8 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     if view.clock.now_ms >= 5_000 {
         ui.clear_hits();
         ui.layer += 1;
-        ui.hit(10.0, 300.0, 100.0, 48.0, Press(true));
-        ui.hit(10.0, 348.0, 100.0, 48.0, Press(false));
+        ui.press_box(10.0, 300.0, 100.0, 48.0, Press(true));
+        ui.press_box(10.0, 348.0, 100.0, 48.0, Press(false));
         ui.menu_close(faraday_atoms::Close::Press(Press(false)));
     }
 }
@@ -1867,7 +1867,7 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A button, then a hold under it.
 fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_hold(view, ui);
-    ui.hit(10.0, 400.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 400.0, 100.0, 60.0, Press(true));
 }
 
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
@@ -2446,7 +2446,7 @@ fn draw_sheet_without_a_control(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.region(
         faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
         |ui| {
-            ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+            ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
             600.0_f32
         },
     );
@@ -2629,7 +2629,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
@@ -2718,7 +2718,7 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
 /// A routed field drawn focused, of one line or of several (`lines`).
 fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::new(|_| Press(true));
+    let keys = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, |_| Press(true));
     ui.press_box(10.0, 10.0, 150.0, 40.0, Press(false));
     ui.fields.push(faraday_atoms::field::FieldAt {
         action: Press(false),
@@ -2741,7 +2741,7 @@ fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
 fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::root();
+    let keys = faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private);
     let m = faraday_atoms::field::FieldModel {
         keys: if placed {
             keys.placed(|_| Press(false))
@@ -2798,7 +2798,7 @@ fn noted(place: faraday_atoms::Place) -> Press {
 fn draw_noted_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let m = faraday_atoms::field::FieldModel {
-        keys: faraday_atoms::KeyFn::root().placed(noted),
+        keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private).placed(noted),
         label: None,
         text: faraday_atoms::Shown::plain("abcde"),
         focused: true,
@@ -3516,7 +3516,7 @@ fn draw_rows(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             for i in 0..40_u8 {
                 let y = 8.0 + f32::from(i) * 41.0;
                 ui.shadow(12.0, y, 150.0, 28.0, 8.0, 2 + i % 3);
-                ui.hit(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
+                ui.press_box(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
             }
             1700.0_f32
         },
@@ -3769,7 +3769,7 @@ fn a_move_past_the_cascade_bound_still_gives_its_mode_before_the_lock() {
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
 }
 
-/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and no other part.
+/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and then `Notice::Hide`, and no other part.
 /// Regression: The runtime's step from the product's note that the vault pages were left to the vault owner's notice was held by no test, so a shown secret could stay in the vault owner's state while Home was up.
 /// Owner: runtime
 #[test]
@@ -3778,8 +3778,14 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     take_log();
     send(&mut runtime, Addr::App(Msg::LeaveVaults));
     let log = take_log();
-    assert!(log.contains(&"vaults:notice Left".to_string()));
+    let at = |what: &str| log.iter().position(|line| line == what);
+    assert!(at("vaults:notice Left").is_some());
+    assert!(
+        at("vaults:notice Hide") > at("vaults:notice Left"),
+        "the vault part hides after it is told it was left: {log:?}"
+    );
     assert!(!log.contains(&"settings:notice Left".to_string()));
+    assert!(!log.contains(&"settings:notice Hide".to_string()));
 }
 
 /// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.
@@ -4108,7 +4114,7 @@ fn draw_closing_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
         ui.close(close.lifted(Press));
     }
 }
@@ -4239,14 +4245,14 @@ fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         return;
     }
     ui.set_page(OTHER);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
     if now < 13_000 {
         ui.clear_hits();
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 

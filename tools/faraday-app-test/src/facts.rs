@@ -62,6 +62,7 @@ fn facts(medium: Medium, display: Display, abilities: Abilities) -> Facts {
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
+        hiding: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

@@ -8,11 +8,7 @@ use faraday_crypto::{Secret, SeedBytes};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, flag, hex, num, text, texts};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, flag, hex, num, text, texts};
 
 fn words(share: &Share) -> String {
     share

@@ -1320,12 +1320,13 @@ K9_RULES = {
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
+    "n": "own-button-or-row: a `ButtonModel { .. }` or `RowModel { .. }` struct literal in an app crate: a button is `ButtonModel::new` (with `faraday_present::button` where the one gate offers it) and a row is `RowModel::info`, `pick` or `opens`, so a new screen cannot get a button's offer or a row's kind wrong",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
+K9_KIND = {"n": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1742,6 +1743,25 @@ def _k9_m(c, sfs):
     return out
 
 
+K9_BUTTON_ROW = ("ButtonModel", "RowModel")
+
+
+def _k9_n(c, sfs):
+    """Rule n: a `ButtonModel` or `RowModel` struct literal (under any name the crate gives the type)."""
+    out = []
+    names = _k9_local_names(sfs, K9_BUTTON_ROW)
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind != "id" or t.text not in names or i + 1 >= len(toks) or toks[i + 1].text != "{":
+                continue
+            before = toks[i - 1].text if i > 0 else ""
+            if before in ("struct", "impl", "for", "enum", "type", "use"):
+                continue
+            out.append(("n", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1772,6 +1792,7 @@ def _k9_hits(c, sfs):
         out += _k9_f(c, sfs)
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
+        out += _k9_n(c, sfs)
         if c.name != K9_PRESENT_CRATE:
             out += _k9_m(c, sfs)
         if c.role in K9_REVEAL_ROLES:
@@ -1996,25 +2017,27 @@ def check_stick(crates, root, r):
 # GATE (SECURITY-MODEL, "A stick plugged in while a vault is open"): with a stick in nothing
 # secret is typed, entered, made, loaded or shown, and the shared pieces hold it (the passphrase
 # field, the secret text field and the word grid, the key-making part, the reveal's device check,
-# the runtime's hide at a stick's arrival, the device's Pull sheet, the key boundary). A feature crate that asks `stick_in()` or `may_load_keys()` itself keeps a
-# gate of its own: today's are held by a ratchet per crate in `tools/lint-layers-gate.json`, and
-# counts only fall as they move onto the shared pieces.
+# the runtime's hide at a stick's arrival and its input route, the device's Pull sheet, the key
+# boundary). Every crate under `app/` that asks `stick_in()`, `may_load_keys()` or `no_stick()`
+# itself is counted, the shared pieces' own calls included (each piece and each feature has its
+# ceiling in `tools/lint-layers-gate.json`), so a new gate anywhere in the app is refused until it
+# is named there; counts only fall as gates move onto the shared pieces.
 GATE_FILE = "tools/lint-layers-gate.json"
 
 
 def _gate_calls(toks):
-    """The lines of the calls `.stick_in()` and `.may_load_keys()`."""
+    """The lines of the calls `.stick_in()`, `.may_load_keys()` and `.no_stick()`."""
     return [
         toks[j].line
         for j in range(len(toks))
-        if _seq(toks, j, (".", "stick_in", "(")) or _seq(toks, j, (".", "may_load_keys", "("))
+        if any(_seq(toks, j, (".", name, "(")) for name in ("stick_in", "may_load_keys", "no_stick"))
     ]
 
 
 def check_gate(crates, root, r):
     hits = {}
     for c in sorted(crates.values(), key=lambda x: x.name):
-        if not c.rel.startswith("app/features/"):
+        if not c.rel.startswith("app/"):
             continue
         skip = test_only_files(c)
         for f in source_files(c):
@@ -2031,7 +2054,7 @@ def check_gate(crates, root, r):
         got, cap = hits.get(name, []), caps.get(name, 0)
         if len(got) > cap:
             for where in got:
-                r.add("GATE", where, f"a stick gate of the feature's own: the shared pieces hold it ({name}: {len(got)} hits, the ceiling in {GATE_FILE} is {cap}; counts only fall)")
+                r.add("GATE", where, f"a stick gate of the crate's own: the shared pieces hold it ({name}: {len(got)} hits, the ceiling in {GATE_FILE} is {cap}; counts only fall)")
         elif len(got) < cap:
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
 

@@ -431,6 +431,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
                 lines: f.band.is_some(),
             })
             .collect();
+        let mut secret_typed: Vec<A> = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.secret())
+            .map(|f| f.action.clone())
+            .collect();
+        if let (Some(action), Some(keys)) = (&self.focus_action, &self.focus_keys)
+            && keys.secret()
+            && !secret_typed.contains(action)
+        {
+            secret_typed.push(action.clone());
+        }
         let placing = self
             .fields
             .iter()
@@ -477,6 +489,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: self.laid,
             typed,
             keyed,
+            secret_typed,
             placing,
             drawn_focus,
             focus_at,
@@ -812,12 +825,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Draws what `f` draws of a text shown: a secret on show sets the frame's `secret` flag and
     /// marks the ink it leaves (04 §11).
     pub fn showing<T>(&mut self, text: &crate::Shown<'_>, f: impl FnOnce(&mut Self) -> T) -> T {
-        if text.is_secret() {
+        self.marking(text.is_secret(), f)
+    }
+
+    /// Draws what `f` draws as a secret's where `secret` is set: the frame is marked and the ink
+    /// is, as [`Ui::showing`] does for a text shown. For an organism whose secret is not one
+    /// text (the characters of a share's boxes and worksheet, the modules of a code), which
+    /// holds the mark itself (04 §11, V19).
+    pub fn marking<T>(&mut self, secret: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        if secret {
             self.secret = true;
             self.c.mark_secret(true);
         }
         let drawn = f(self);
-        if text.is_secret() {
+        if secret {
             self.c.mark_secret(false);
         }
         drawn

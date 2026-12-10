@@ -222,8 +222,8 @@ impl StepFlow for NewVault {
         Effects::none()
     }
 
-    fn left(&mut self) {
-        crate::update::left(self);
+    fn discard(&mut self) {
+        crate::update::discard(self);
     }
 
     /// A press on the card while a vault is made says so (A9); the answers the flow waits for

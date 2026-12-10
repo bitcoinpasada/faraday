@@ -32,7 +32,8 @@ boundary is.
   - TOTP secrets;
   - a WIF private key being swept (`Keys::sweep_read`,
     `core/faraday-keys/src/sweep.rs`, F171): one at most, never kept,
-    erased at the sweep's Done, a lock or leaving its sheet; it leaves
+    erased at the sweep's Done, its sheet's Back or a lock (a page left
+    keeps it, A13); it leaves
     only as signatures (`Keys::sweep_sign`), and has no reveal;
   - the whole open vault: every decrypted record, passwords and notes
     included (owner, 2026-10-21: every decrypted vault byte is
@@ -52,6 +53,28 @@ boundary is.
   shell lists change and where the kernel's view of attached storage
   changes, which also sees a stick the listing does not show;
   `docs/SECURITY-MODEL.md`).
+- **The self-test binds every way a key comes in** (owner, 2026-12-09). While the self-test has
+  failed, no key joins the session and no secret comes in by any path: adding a key, the sweep of a
+  WIF key, an aezeed read, a SLIP-39 set and every other way a key or a secret is taken in refuse
+  alike, before anything is derived. The check is one function the ways in share, not a copy
+  in each (`Keys::gate`), which a load, a sweep, an aezeed read as a node or held for Convert, and a
+  SLIP-39 share held, a share made or a set rotated pass first. It fails closed: a store is made
+  only with the self-test's answer (`Keys::on`), so one nobody told takes no key. **Open:** the five
+  reveal functions that take a reason and ignore it are to refuse a reason that is not theirs, and
+  `lint-leak-reveals` does not yet read `operations.rs`.
+- **One stick gate, at the input route** (owner, 2026-12-09). Whether a stick is attached is
+  decided once, where input enters the app, and every field is declared public or secret with no
+  default: a secret field takes nothing while a stick is attached or listed (`Facts::stick_in`),
+  and a public one is the only kind a feature may declare without saying so. A feature does not
+  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself. **Open:**
+  features still ask for themselves (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`, `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only falls), and
+  the declaration is not yet a field every input has.
+- **A secret the session needs again is kept until a lock** (owner, 2026-12-09). A vault's
+  passphrase is kept in the open vault, in a wiping type and never read back by a screen, for as
+  long as the vault is open, so that the vault is sealed again with it; it is wiped when the vault
+  is dropped and at a lock, which drops every open vault. The same holds of any secret a held
+  thing needs for its next step: it lives with that thing in `faraday-keys`, never in a screen's
+  state, and ends with it. A feature does not keep its own copy for the same purpose.
 - **Leaving.** Key material leaves only through `reveal(id, Reveal::…)`.
   It returns a guard that borrows the store and wipes its copy on drop,
   but for `VaultLent`, below, which makes no copy.
@@ -79,7 +102,10 @@ boundary is.
   a vault record's reveal give them nothing. `words_of` serves the
   words and SeedQR reasons and a vault entry's, a file's or a stick's
   words or SeedQR; `totp` serves a vault entry's TOTP; `gpg_paperkey`
-  serves `GpgPaperkey`; any other reason gets `None`.
+  serves `GpgPaperkey`; any other reason gets `None`. Every function
+  that takes a reason checks it, or hands it to one that does, and
+  refuses one that does not fit (`None`, `Paper::Failed`,
+  `Convert::NotGiven`).
 - **Transient input** stays where it arrives, under lint-secrets' rules,
   until it is handed in:
   - typed words at Done;
@@ -108,9 +134,8 @@ boundary is.
   control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
   the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
   no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear for it (the Krux code item also drops its jobs and starts its fields afresh). A field whose screen or
-  sheet is left is emptied after that event, however it was left (a
-  field of a flow in progress, Make a new wallet's slot and New key's Key
-  card, keeps what is typed until the flow is finished, let go or locked),
+  sheet is left keeps what was typed, masked, until a lock, however it was left
+  (F347); a field of a flow the person cancels or discards is emptied then,
   and a lock drops it with its area. What a field takes is its `Kind`,
   one enum with no wildcard arm (a vault's, a KeePass export's, a Bitcoin
   Core wallet's and a vault entry's secret fields among them). A passphrase leaves its field in one of two ways:
@@ -439,6 +464,11 @@ How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. Wh
   reads only the nearest `clippy.toml`, so faraday-kef's own file repeats
   the entries but its own; faraday-keys, -vault, -pgp and -sb, which make
   the material, hold none (`tools/clippy.py` fails when the files drift).
+- **Each reveal checks its reason.** `tools/lint-leak-reveals.py` reads
+  every file of faraday-keys with a function that takes a `Reveal`, and
+  fails on one that names it `_…` or never reads it (`operations.rs` among them; the lint fails
+  if it finds no reveal there). It also refuses a reveal's text turned into a `Text` or passed to
+  `Memo::get` (`docs/SECRET-LEAKS.md` §4).
 - **`Keys::master_for_tests`**, behind the `master-for-tests` feature,
   stays for tests. `tools/lint-keys-tests.sh` fails when a binary
   Faraday ships turns that feature, or the testkit, on.

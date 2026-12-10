@@ -209,7 +209,11 @@ impl Feature for Wallets {
             },
             Msg::Show(page) => shown(state, page, cx),
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 
@@ -530,6 +534,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Create, create_out)
         }),
+        // Explore's eyes open only on their own ask.
+        Asker::Explore => when(built::EXPLORE, || {
+            route::<faraday_addresses::Addresses>(
+                &mut state.addresses,
+                faraday_addresses::Msg::Revealed(faraday_kernel::reveal::Answer::cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Addresses, addresses_out)
+        }),
         Asker::Wallets
         | Asker::Restore
         | Asker::Seeds
@@ -597,7 +610,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow
-        | Asker::SpendBackup => Effects::none(),
+        | Asker::SpendBackup
+        | Asker::Explore => Effects::none(),
     }
 }
 
@@ -683,6 +697,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
         // it for the slot, and carries its key back as `Own::Codex32Made`.
         C::Codex32 => Route::Up(Out::Codex32),
+        // The strip's info button: the guide is the device's.
+        C::Guide(key) => Route::Up(Out::Guide(key)),
     }
 }
 
@@ -771,6 +787,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
+        A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
     }
 }
 /// What Silent payments asks of the composite.
@@ -800,6 +817,12 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // The passphrase line's Add a passphrase: Create opens on the key's slot.
+        B::AddPassphrase(fp) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::AddPassphrase(fp)),
+        )),
+        // quiet: Create is not built, so its way in is not offered.
+        B::AddPassphrase(_) => Route::Drop,
     }
 }
 

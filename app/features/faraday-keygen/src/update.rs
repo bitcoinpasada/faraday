@@ -108,12 +108,14 @@ impl KeyGen {
         }
     }
 
-    /// What the reveal opens on this step: the words made, on Key and Words; the words so far,
-    /// on Entries.
+    /// What the reveal opens on this step: the words made, on Key and Words, where they stand
+    /// behind the eye (`words_behind_eye`: the generator's). The working on Entries has no eye,
+    /// and nor have the words of a key made from entries on the screen: its rolls are drawn.
     fn revealable(&self) -> Option<Shows> {
         match self.at {
-            Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
-            Step::Enter if self.making.has_working() => Some(Shows::SoFar),
+            Step::Key | Step::Words if self.making.made() && self.making.words_behind_eye() => {
+                Some(Shows::Words)
+            }
             _ => None,
         }
     }
@@ -138,12 +140,10 @@ impl KeyGen {
                 | Making::WordsPage(_)
                 | Making::Guide
                 | Making::Draw => self.at == Step::Enter,
-                // A word of the key opens in the list only while Words so far shows it.
-                Making::List(Some(_)) => {
-                    self.at == Step::Enter && self.reveal.is_open(Shows::SoFar)
-                }
+                // A word of the key opens in the list at once: the working has no eye.
+                Making::List(Some(_)) => self.at == Step::Enter,
                 Making::List(None) => true,
-                Making::Show => matches!(self.at, Step::Enter | Step::Key | Step::Words),
+                Making::Show => matches!(self.at, Step::Key | Step::Words),
                 Making::Pick(_)
                 | Making::Answer
                 | Making::Retry
@@ -158,7 +158,7 @@ impl KeyGen {
         if !takes {
             return FlowFx::<KeyGen>::none();
         }
-        // The words, or on Entries the words so far, show only once the device check has
+        // The words show only once the device check has
         // answered this press's own ask; Show while they show hides them. The making's own Show
         // is never pressed here: the reveal part alone says whether the words show.
         if let M::Press(Making::Show) = &msg {
@@ -199,7 +199,7 @@ impl KeyGen {
             self.passed.length = true;
             self.at = Step::Source;
         }
-        if seeding && self.making.quiz().is_none() {
+        if seeding && self.making.quiz_stands().is_none() {
             // No randomness for the order: no quiz begins, on whichever step the failure
             // arrives (Back may have left Quiz); Next on Words asks again.
             self.passed.words = false;
@@ -324,10 +324,10 @@ impl StepFlow for KeyGen {
             },
             // Done stands once the quiz is skipped or passed; before it the same button answers
             // the word asked, and Ask again stands where the answer was wrong.
-            Step::Quiz => match making.quiz() {
-                Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
-                Some(q) if q.state() == QuizState::Wrong => Onward::Hidden,
-                Some(q) if q.picked().is_some() => Onward::Ready,
+            Step::Quiz => match making.quiz_stands() {
+                Some((state, _)) if making.skipped() || state == QuizState::Passed => Onward::Ready,
+                Some((QuizState::Wrong, _)) => Onward::Hidden,
+                Some((_, true)) => Onward::Ready,
                 Some(_) => Onward::Refused(Refusal::QuizOpen),
                 None => Onward::Hidden,
             },
@@ -383,7 +383,7 @@ impl StepFlow for KeyGen {
                 self.passed.words = true;
                 self.at = Step::Quiz;
                 // The quiz begins once, with the order the session's randomness gives.
-                if self.making.quiz().is_some() {
+                if self.making.quiz_stands().is_some() {
                     return Ok(FlowFx::<KeyGen>::none());
                 }
                 Ok(faraday_key_making::quiz_seed()
@@ -392,7 +392,7 @@ impl StepFlow for KeyGen {
             Step::Quiz => {
                 if !self.making.backed_up() {
                     // Not yet done: Continue answers the word asked.
-                    let picked = self.making.quiz().is_some_and(|q| q.picked().is_some());
+                    let picked = self.making.quiz_stands().is_some_and(|(_, picked)| picked);
                     if !picked {
                         return Err(Refusal::QuizOpen);
                     }
@@ -469,8 +469,8 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
-            // The words open only on Key and Words, made, and the words so far only on Entries:
-            // an answer on another step, or to the other's ask, opens nothing.
+            // The words open only on Key and Words, made:
+            // an answer on another step opens nothing.
             Own::Reveal(a) => {
                 if let Some(opened) = self.reveal.answer(a)
                     && self.revealable() != Some(opened)
@@ -482,22 +482,20 @@ impl StepFlow for KeyGen {
         }
     }
 
+    /// A page left keeps the words and entries until a lock (A13); the words' ask is dropped, so
+    /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
+    /// answer is never taken for a later ask's.
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+            Notice::Left => self.reveal.forget(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
     }
 
-    /// The screen is left: what only it needed goes, the words and entries too, unless the
-    /// session's answer to the key is still awaited.
-    /// The words' ask is dropped either way, so an answer after Left opens nothing; the reveal's
-    /// count of asks goes on, so a late answer is never taken for a later ask's.
-    fn left(&mut self) {
+    /// The person ended the flow: the words and entries go, unless the session's answer to the
+    /// key is still awaited. The words' ask is dropped either way.
+    fn discard(&mut self) {
         self.reveal.forget();
         if !self.adding {
             let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));

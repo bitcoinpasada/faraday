@@ -284,6 +284,12 @@ impl Adapters for Window {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs()),
             };
+            // The cameras there are, right after the Start, so that Scan is offered before any
+            // scan opened the camera. Not on Windows, where Media Foundation's list is not
+            // ported yet and asking it would end the run at its start.
+            if !self.no_camera && cfg!(not(target_os = "windows")) {
+                self.shell.queue.push_back(Lens::listed());
+            }
             return Some(Event::Start(start::start(
                 self.display(),
                 time,

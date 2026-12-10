@@ -1,6 +1,6 @@
 use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, View};
 use faraday_port::Order;
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
@@ -21,7 +21,7 @@ enum Input {
 /// The scan asks the camera to come on, its stream named afresh by the answer; a stream it ran or
 /// asked for before (`running`) is turned off first. `Out::Camera(true)` keeps the scan the
 /// holder its parent records.
-fn ask_camera(state: &mut State, running: bool) -> Effects<Msg, Out> {
+fn ask_camera(state: &mut State, running: bool, now_ms: u64) -> Effects<Msg, Out> {
     let fx = if running {
         Effects::none().order(Order::CameraOff)
     } else {
@@ -29,7 +29,10 @@ fn ask_camera(state: &mut State, running: bool) -> Effects<Msg, Out> {
     };
     state.stream = None;
     state.starting = true;
-    state.no_camera = false;
+    state.failed = None;
+    state.silent = false;
+    state.asked_ms = now_ms;
+    state.drop_picture();
     fx.ask(camera::On { camera: None }, 0u8, |_, answer| match answer {
         Ok(started) => Msg::Streaming(started.stream),
         Err(why) => Msg::Unstarted(why),
@@ -46,6 +49,7 @@ fn camera_off(state: &mut State) -> Effects<Msg, Out> {
     }
     state.stream = None;
     state.starting = false;
+    state.drop_picture();
     Effects::none()
         .order(Order::CameraOff)
         .out(Out::Camera(false))
@@ -53,13 +57,15 @@ fn camera_off(state: &mut State) -> Effects<Msg, Out> {
 
 /// The scan's camera went off by itself (it did not start, its stream ended, another holder took
 /// it): no order, the parent told, and the sheet goes on with Paste and Cancel.
-fn camera_gone(state: &mut State) -> Effects<Msg, Out> {
+fn camera_gone(state: &mut State, why: camera::Failure) -> Effects<Msg, Out> {
     if !state.open() || !state.camera_on() {
         return Effects::none();
     }
     state.stream = None;
     state.starting = false;
-    state.no_camera = true;
+    state.failed = Some(why);
+    state.silent = false;
+    state.drop_picture();
     Effects::none().out(Out::Camera(false))
 }
 
@@ -185,7 +191,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Scan again: the card is gone, the camera comes on, its stream is named afresh.
         let running = state.camera_on();
         let _ = faraday_scan_part::update(&mut state.part, faraday_scan_part::Msg::Begin, cx);
-        return ask_camera(state, running);
+        return ask_camera(state, running, cx.view.clock.now_ms);
     }
     Effects::none()
 }
@@ -228,7 +234,7 @@ impl Feature for Scan {
                 let running = state.camera_on();
                 state.end();
                 state.ask = Some(ask);
-                ask_camera(state, running)
+                ask_camera(state, running, cx.view.clock.now_ms)
             }
             Msg::Read(text) => {
                 let off = camera_off(state);
@@ -250,14 +256,21 @@ impl Feature for Scan {
                     Effects::none().order(Order::CameraOff)
                 }
             }
-            // Which failure is not said yet: the one line says there is no camera.
-            Msg::Unstarted(_) => camera_gone(state),
-            Msg::Ended { stream, why: _ } => {
+            Msg::Unstarted(why) => camera_gone(state, why),
+            Msg::Ended { stream, why } => {
                 if state.stream == Some(stream) {
-                    camera_gone(state)
+                    camera_gone(state, why)
                 } else {
                     Effects::none()
                 }
+            }
+            // The newest frame is the picture; one of another stream, or after the scan ended or
+            // a card took the picture's place, wipes as it drops.
+            Msg::Frame { stream, frame } => {
+                if state.open() && state.stream == Some(stream) {
+                    state.take_frame(frame);
+                }
+                Effects::none()
             }
             Msg::Code { stream, code } => {
                 let Some(ask) = state.ask.filter(|_| state.stream == Some(stream)) else {
@@ -265,19 +278,17 @@ impl Feature for Scan {
                 };
                 code_read(state, ask, Input::Code(code), cx)
             }
-            Msg::Pass {
-                stream,
-                read,
-                whole,
-                module_tenths,
-            } => {
+            Msg::Pass { stream, seen } => {
                 if state.open() && state.stream == Some(stream) {
                     let pass = faraday_scan_part::Msg::Pass {
-                        read,
-                        whole,
-                        module_tenths,
+                        read: seen.read,
+                        whole: seen.whole,
+                        // `as` saturates: a module wider than the field holds is the widest it
+                        // says.
+                        module_tenths: (seen.module_px * 10.0) as u16,
                     };
                     let _ = faraday_scan_part::update(&mut state.part, pass, cx);
+                    state.take_seen(seen);
                 }
                 Effects::none()
             }
@@ -322,10 +333,17 @@ impl Feature for Scan {
     /// A lock that stopped: the runtime turned the stream off as the lock began (R17), so a scan
     /// whose stream ran asks the camera again; one still starting has its answer held and given
     /// back by the runtime.
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             Notice::LockStopped if state.open() && state.stream.is_some() => {
-                ask_camera(state, false)
+                ask_camera(state, false, cx.view.clock.now_ms)
+            }
+            // The camera was asked and has sent no frame for `NO_PICTURE_MS`: the picture's line
+            // says so. A new wall second shows nothing else, so this is the one that asks to be
+            // drawn.
+            Notice::Facts(FactsChanged::Time) if state.goes_silent(cx.view.clock.now_ms) => {
+                state.silent = true;
+                Effects::none().shown()
             }
             _ => Effects::none(),
         }

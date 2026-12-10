@@ -1128,30 +1128,18 @@ impl StepFlow for Krux {
                 self.reveal.forget();
                 self.made = None;
             }
-            Notice::Left => {
-                let out = self.read.as_ref().is_some_and(Read::working);
-                let sealing = self.seal.live();
-                if self.compare.live() {
-                    return FlowFx::<Krux>::none()
-                        .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
-                }
-                if out {
-                    return FlowFx::<Krux>::none()
-                        .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
-                }
-                if sealing {
-                    return FlowFx::<Krux>::none()
-                        .change(StopKef(KefJob::Seal), (), |(), ()| FlowMsg::Own(Own::Ended));
-                }
-            }
             Notice::Hide => self.reveal.hide(),
+            // A page left keeps the read, what was typed and what runs, until a lock (A13): an
+            // open or a seal under way ends and is found on the way back. The ask out is
+            // dropped, so a late answer opens nothing.
+            Notice::Left => self.reveal.forget(),
             Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<Krux>::none()
     }
 
-    /// The page is left (after `notice` stopped what ran): every typed secret and the read go.
-    fn left(&mut self) {
+    /// The person ended the flow: every typed secret and the read go.
+    fn discard(&mut self) {
         self.reset();
     }
 

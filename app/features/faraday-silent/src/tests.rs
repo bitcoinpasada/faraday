@@ -25,7 +25,7 @@ use crate::{Own, Press, Refusal, Silent, Step};
 
 fn keys_of(n: usize) -> Keys {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     for s in test_seeds().into_iter().take(n) {
         assert!(keys.add_words(c, s.words, s.name, None).is_ok());
     }
@@ -192,7 +192,7 @@ fn seed_view() -> TestView {
 
 /// The record the first test seed states, on the device's network.
 fn record_on_device() -> SilentWallet {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let seed = test_seeds().into_iter().next().expect("a seed");
     assert!(
         keys.add_words(test_compute(), seed.words, seed.name, None)
@@ -644,7 +644,7 @@ fn a_key_page_steps_past_the_labels_its_session_wallet_handed_out() {
 #[test]
 fn check_a_payment_finds_a_label_the_session_wallet_handed_out() {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let seed = test_seeds().into_iter().next().expect("a seed");
     assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     let address = keys

@@ -19,11 +19,7 @@ use faraday_psbt::{Aux, Context, KeyRef, Nonce, Psbt, finalize, inspect, sign};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, bytes_list, hex, text, texts};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, bytes_list, err, hex, text, texts};
 
 /// Handles `sign.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {

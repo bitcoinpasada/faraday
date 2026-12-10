@@ -410,19 +410,18 @@ fn a_typed_message_is_what_is_signed_and_a_lock_empties_it() {
     });
 }
 
-/// Invariant: A page left empties the message typed, its marked copy and the signature made, keeps the wallet, the index and the format chosen, and a signing still out is answered to nothing.
-/// Regression: Left kept the typed message and the signature, or started the flow over and lost the wallet and format (A13: a flow begun keeps its answers).
+/// Invariant: A page left keeps the message typed, the wallet, the index and the format chosen for the page shown again, until a lock; a signing still out is answered to nothing.
+/// Regression: Left emptied the typed message or started the flow over and lost the wallet and format (A13: a flow left keeps what it was given until a lock), or a signing's late answer landed on the page shown again.
 /// Owner: app
 #[test]
-fn a_page_left_empties_the_message_and_keeps_the_answers() {
+fn a_page_left_keeps_the_message_and_the_answers_until_a_lock() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
         let mut flow = ready(cx, SPENDING, "bacon");
         let _ = flow.own(SignOwn::Format(Format::Bip137), cx);
         let mut asked = seen(flow.own(SignOwn::Sign, cx));
         let _ = faraday_app_test::left(&mut flow, cx);
-        assert!(flow.message().is_empty());
-        assert!(flow.shown().is_empty());
+        assert!(!flow.message().is_empty());
         assert!(flow.signature().is_none());
         assert_eq!(flow.format(), Format::Bip137);
         assert!(!flow.address().as_str().is_empty());
@@ -434,6 +433,8 @@ fn a_page_left_empties_the_message_and_keeps_the_answers() {
             signed_as(SPENDING_0, Standard::Bip322),
         );
         assert!(flow.signature().is_none());
+        AtLock::at_lock(&mut flow);
+        assert!(flow.message().is_empty());
     });
 }
 

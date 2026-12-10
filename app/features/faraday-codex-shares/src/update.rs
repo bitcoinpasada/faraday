@@ -83,8 +83,18 @@ impl Feature for CodexShares {
                 }
             }
             Msg::Press(press @ (Press::Roll | Press::StopRoll | Press::Reach(_))) => {
-                state.make_mut().five_press(&press, cx.view.clock.now_ms);
-                ask_five(state)
+                if let Some(m) = worksheet(state, cx) {
+                    m.five_press(&press, cx.view.clock.now_ms);
+                }
+                ask_five(state, cx)
+            }
+            Msg::Press(Press::Eye) => match cx.view.facts.no_stick().and_then(|f| state.eye(f)) {
+                Some(gate) => Effects::none().out(Out::Reveal(gate)),
+                None => Effects::none(),
+            },
+            Msg::Revealed(answer) => {
+                state.revealed(answer);
+                Effects::none()
             }
             // Done on the loaded key's Made card ends the flow: what it held is dropped.
             Msg::Press(Press::Next)
@@ -103,19 +113,18 @@ impl Feature for CodexShares {
                 Effects::none().out(Out::Cancelled)
             }
             Msg::Press(press) => act(state, &press, cx),
-            Msg::Key(key) => {
+            Msg::Key(key) | Msg::Typed(Press::Key(key)) => {
                 let hand = state.make().by_hand();
-                state.make_mut().key(cx.compute, key);
+                if let Some(m) = worksheet(state, cx) {
+                    m.key(cx.compute, key);
+                }
                 handed(state, hand)
             }
             Msg::Typed(Press::Face(face)) => {
-                state.make_mut().face(cx.compute, face);
+                if let Some(m) = worksheet(state, cx) {
+                    m.face(cx.compute, face);
+                }
                 Effects::none()
-            }
-            Msg::Typed(Press::Key(key)) => {
-                let hand = state.make().by_hand();
-                state.make_mut().key(cx.compute, key);
-                handed(state, hand)
             }
             // A press that is not secret never arrives typed.
             Msg::Typed(_) => Effects::none(),
@@ -135,7 +144,9 @@ impl Feature for CodexShares {
             // The sample asked for by Use a sample: kept, and put in where the entry still
             // offers it, as the press would have.
             Msg::Sample(set) => {
-                state.make_mut().put_demo(set);
+                if let Some(m) = worksheet(state, cx) {
+                    m.put_demo(set);
+                }
                 if state.make().sample_offered_open() {
                     act(state, &Press::Sample, cx)
                 } else {
@@ -144,21 +155,26 @@ impl Feature for CodexShares {
             }
             // An answer that comes after the flow has locked or begun its work is dropped.
             Msg::Drawn(bytes) => {
-                if let Ok(bytes) = bytes {
-                    state.make_mut().suggest(bytes.expose());
+                if let Ok(bytes) = bytes
+                    && let Some(m) = worksheet(state, cx)
+                {
+                    m.suggest(bytes.expose());
                 }
                 Effects::none()
             }
             // An answer the roller no longer wants is dropped; with none to give it stops.
             Msg::Drew(answer) => {
                 let now = cx.view.clock.now_ms;
-                state.make_mut().five_answered(
-                    cx.compute,
-                    now,
-                    reduced(cx),
-                    answer.as_ref().ok().map(|b| &b.expose()[..]),
-                );
-                ask_five(state)
+                let reduced = reduced(cx);
+                if let Some(m) = worksheet(state, cx) {
+                    m.five_answered(
+                        cx.compute,
+                        now,
+                        reduced,
+                        answer.as_ref().ok().map(|b| &b.expose()[..]),
+                    );
+                }
+                ask_five(state, cx)
             }
             Msg::Held => Effects::none(),
             Msg::Loaded(answer) => {
@@ -166,7 +182,7 @@ impl Feature for CodexShares {
                     Ok(key) => {
                         if state.make().ready_to_lock() {
                             let made_here = state.make().given_kind().is_none();
-                            state.make_mut().set_locked();
+                            state.lock_made();
                             // A set made here is held until its backup is done (`main`'s
                             // made-here mark); one typed in or corrected is not.
                             if let (Some(key), true) = (key, made_here) {
@@ -184,7 +200,7 @@ impl Feature for CodexShares {
                             }
                         }
                     }
-                    Err(refusal) => state.make_mut().refused(refusal),
+                    Err(refusal) => state.refused(refusal),
                 }
                 Effects::none()
             }
@@ -193,15 +209,15 @@ impl Feature for CodexShares {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
-            // What was entered is dropped however the flow was left (A13).
-            Notice::Left => state.reset(),
             // The sheets are masked and the code put away; what was entered stays.
             Notice::Hide => state.hide(),
             // The dice tumble and land as time goes on.
             Notice::Facts(FactsChanged::Time) => {
                 let now = cx.view.clock.now_ms;
-                let landed = state.make_mut().five_tick(cx.compute, now, reduced(cx));
-                let fx = ask_five(state);
+                let reduced = reduced(cx);
+                let landed =
+                    worksheet(state, cx).is_some_and(|m| m.five_tick(cx.compute, now, reduced));
+                let fx = ask_five(state, cx);
                 return if landed { fx.shown() } else { fx };
             }
             Notice::Facts(
@@ -211,6 +227,7 @@ impl Feature for CodexShares {
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             )
+            | Notice::Left
             | Notice::Shared(_)
             | Notice::LockStopped => {}
         }
@@ -260,6 +277,7 @@ impl Feature for CodexShares {
             | Msg::Drawn(_)
             | Msg::Drew(_)
             | Msg::Loaded(_)
+            | Msg::Revealed(_)
             | Msg::Held => None,
         }
     }
@@ -282,8 +300,18 @@ fn lock_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
 /// A press the flow takes itself.
 fn act(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Fx {
     let hand = state.make().by_hand();
-    state.make_mut().act(cx.compute, press);
+    if let Some(m) = worksheet(state, cx) {
+        m.act(cx.compute, press);
+    }
     handed(state, hand)
+}
+
+/// The worksheet to change, with the proof that no stick is in: none with one, so no roll, typed
+/// character, draw or press changes it (SECURITY-MODEL, "A stick plugged in while a vault is
+/// open").
+fn worksheet<'a>(state: &'a mut State, cx: &Ctx<'_>) -> Option<&'a mut Make> {
+    let free = cx.view.facts.no_stick()?;
+    Some(state.make_mut(free))
 }
 
 /// The Entropy card's Continue on shares made by hand hands over to Add a key, once.
@@ -296,11 +324,14 @@ fn handed(state: &State, was: bool) -> Fx {
 }
 
 /// The roller's draw of 32 bytes, asked once while it waits for one.
-fn ask_five(state: &mut State) -> Fx {
+fn ask_five(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if !state.make().five_wants_draw() {
         return Effects::none();
     }
-    state.make_mut().five_asked();
+    let Some(m) = worksheet(state, cx) else {
+        return Effects::none();
+    };
+    m.five_asked();
     Effects::none().change(
         Draw {
             what: "codex32 dice roller",

@@ -37,19 +37,24 @@ impl Feature for Addresses {
             }
             Msg::Found(ticket, step) => explore::update::found(state, cx, ticket, step),
             Msg::Made(ticket, done) => explore::update::made(state, cx, ticket, done),
+            Msg::Revealed(answer) => explore::update::revealed(state, cx, answer),
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
         match notice {
-            Notice::Left if state.left() => Effects::none().stop(explore::find::FIND),
+            // A page left drops Explore's asks and ends a search under way.
+            Notice::Left => {
+                if state.explore_mut().left_page() {
+                    return Effects::none().stop(explore::find::FIND);
+                }
+                Effects::none()
+            }
             Notice::Hide => {
                 state.explore_mut().shown_mut().clear();
                 Effects::none()
             }
-            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
-                Effects::none()
-            }
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => Effects::none(),
         }
     }
 

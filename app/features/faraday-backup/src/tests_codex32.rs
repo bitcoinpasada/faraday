@@ -52,7 +52,7 @@ fn held(key_seed: [u8; 16]) -> Held {
 /// The key of `key_seed` with the set `facts`, and its wallet.
 fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
     let c = test_compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &key_seed, "Vector").expect("a key");
     assert!(keys.set_codex32(0, Some(facts)));
     let path = "m/84'/0'/0'";
@@ -323,11 +323,11 @@ fn a_lock_wipes_the_strings_the_item_holds() {
     assert!(flow.codex().item(0).is_none());
 }
 
-/// Invariant: A page left wipes every string the item holds, made or typed back.
-/// Regression: The item's strings stayed in memory after the page was left, because only the lock reached them.
+/// Invariant: A page left keeps every string the item holds, made or typed back, until a lock, which wipes them; the flow ended by the person wipes them too.
+/// Regression: The item's strings were gone when the person came back to the backup, or stayed in memory after a lock or a cancel.
 /// Owner: app
 #[test]
-fn a_page_left_wipes_the_strings_the_item_holds() {
+fn a_page_left_keeps_the_strings_the_item_holds_until_a_lock() {
     let view = TestView::device();
     let held = held(SEED);
     let cx = on(&view, &held);
@@ -345,8 +345,12 @@ fn a_page_left_wipes_the_strings_the_item_holds() {
     assert!(flow.holds().typed);
     let _ = seen(flow.own(Own::StringList, &cx));
     let _ = faraday_app_test::left(&mut flow, &cx);
-    assert!(!flow.holds().typed);
-    assert!(flow.codex().item(0).is_none());
+    assert!(flow.holds().typed, "kept while the page is left");
+    assert!(flow.codex().item(0).is_some());
+    let mut ended = flow;
+    let _ = faraday_app_test::discarded(&mut ended);
+    assert!(!ended.holds().typed);
+    assert!(ended.codex().item(0).is_none());
 }
 
 fn set_of(flow: &BackUp) -> &SetStep {

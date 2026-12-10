@@ -91,6 +91,7 @@ impl Kept {
                 held_files: HeldFiles::none(),
                 lost_by_move: faraday_kernel::Losses::NONE,
                 flow_shown: false,
+                hiding: false,
                 system: SystemFacts {
                     computer: None,
                     disks: Vec::new(),

@@ -32,6 +32,8 @@ pub enum Problem {
     TestKey,
     /// A stick is attached; whether the medium is a card.
     Stick(bool),
+    /// The self-test has not passed.
+    SelfTest,
     /// A code on the sweep's scanner that is no PSBT.
     NotPsbt,
     /// A private key scanned on a scanner that does not sweep.
@@ -130,7 +132,8 @@ impl Sheet {
         Sheet {
             typed: SecretText::new(),
             typing: true,
-            keys: Keys::on(network),
+            // Told the self-test's answer before each read (`read_key`); until then it admits no key.
+            keys: Keys::on(network, false),
             scanning: false,
             problem: None,
             review: None,
@@ -213,12 +216,6 @@ impl Sweep {
     #[must_use]
     pub fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
-    }
-
-    /// The sweep is left: the sheet is gone, so the key is erased. The scan sheet stands over the
-    /// Sweep sheet, so the sheet closes only after its scan ended (or a lock ends both).
-    pub(crate) fn tidy(&mut self) {
-        self.sheet = None;
     }
 }
 

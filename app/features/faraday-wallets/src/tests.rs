@@ -539,7 +539,7 @@ impl session::Read for Held {
 /// is the one the words make with that passphrase.
 fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
     let c = test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seed = test_seeds()[0];
     let fp = keys
         .add_words_with(c, seed.words, "faraday", seed.name, None)
@@ -1206,7 +1206,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
 /// A session holding the test seed 0 with no passphrase, its backup done, and the savings wallet.
 fn savings_held() -> (Held, State, WalletId) {
     let c = test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seed = test_seeds()[0];
     assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     let id = WalletId::minted(1);
@@ -1369,23 +1369,6 @@ fn a_wallet_with_no_stated_quorum_needs_every_seed() {
     });
 }
 
-/// Invariant: Leaving the page closes the chart's open field and wipes the passphrase typed into it.
-/// Regression: The passphrase typed to be checked stayed in the app's state after the person left the page, until a lock.
-/// Owner: app
-#[test]
-fn leaving_the_page_wipes_the_chart_passphrase() {
-    let (held, mut state, id, fp) = pass_check();
-    open_pass(&held, &mut state, id, fp);
-    keys(&held, &mut state, "faraday");
-    assert!(state.holds().typed);
-    let view = TestView::demo();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
-    assert!(!state.holds().typed);
-    assert!(state.chart().is_none());
-}
-
 /// Invariant: A press but a chart's own or a tick closes the open chart field and wipes what was typed in it, so the keys that follow are the rename's.
 /// Regression: An open chart field kept taking keys after the person pressed Rename, so the new name went into a hidden field.
 /// Owner: app
@@ -1495,7 +1478,7 @@ fn escape_while_the_check_waits_drops_its_answer() {
     assert!(answered(&held, &mut state, answer).outs.is_empty());
 }
 
-/// Invariant: An answer of the passphrase check that comes after the person left the page or the device locked is dropped: nothing is marked, and nothing typed is held.
+/// Invariant: An answer of the passphrase check that comes after the person left the page or the device locked is dropped: nothing is marked, and nothing typed is held (the check took the passphrase out of the field).
 /// Regression: A late answer marked a line Checked for a chart that was gone after a leave or a lock.
 /// Owner: app
 #[test]
@@ -1840,7 +1823,7 @@ const ELECTRUM_WALLETS: [ElectrumCase; 4] = [
 
 /// A session holding the one key `add` loads, on mainnet.
 fn held_one(add: impl FnOnce(&mut faraday_keys::Keys) -> Fingerprint) -> (Held, Fingerprint) {
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     let fp = add(&mut keys);
     let held = Held {
         keys,

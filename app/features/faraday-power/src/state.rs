@@ -131,6 +131,14 @@ impl State {
         self.since = Some(now_ms);
     }
 
+    /// The idle warning has put every secret away and the person has not returned: the hide
+    /// stands (`Top::Hiding`). It falls at the first tick after input, or at once when the
+    /// warning's own press puts it away.
+    #[must_use]
+    pub fn hiding(&self) -> bool {
+        self.masked
+    }
+
     pub(crate) fn masked(&self) -> bool {
         self.masked
     }

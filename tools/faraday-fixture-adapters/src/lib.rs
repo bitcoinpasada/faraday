@@ -25,8 +25,8 @@ use faraday_port::event::{
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
-    Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk, Unrenamed, Wiped,
-    Written, Zeroing,
+    BootMedium, Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
+    Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
 use faraday_port::values::{Display, Medium, Orientation, Point};
@@ -85,6 +85,9 @@ pub struct Fixtures {
     cameras: Vec<Text>,
     /// The camera stream running, by the ask that started it, until `Order::CameraOff` or its end.
     stream: Option<faraday_port::AskId>,
+    /// Why every `camera::On` is answered with a failure, though cameras are listed; `None`: it
+    /// starts.
+    refusal: Option<camera::Failure>,
     /// The panel: the picture as the frames handed to it left it ([`Fixtures::present`]).
     panel: Vec<u8>,
     /// The rows the last frame presented said it changed, top to bottom.
@@ -164,6 +167,7 @@ impl Fixtures {
             unreadable: false,
             cameras: Vec::new(),
             stream: None,
+            refusal: None,
             panel: Vec::new(),
             said: Vec::new(),
         }
@@ -187,11 +191,57 @@ impl Fixtures {
         self.clipboard = Some(text.to_owned());
     }
 
-    /// The fixture has these cameras, by name: it lists them before every answer to `camera::On`
-    /// (P29) and answers it `Started`, the stream running until `Order::CameraOff` or its end.
-    /// Without it every `camera::On` is answered `Unavailable`.
+    /// The fixture has these cameras, by name: it lists them right after the `Start` (and now,
+    /// if the `Start` went already, as an adapter does when its list changes) and before every
+    /// answer to `camera::On` (P29), and answers it `Started`, the stream running until
+    /// `Order::CameraOff` or its end. Without it every `camera::On` is answered `Unavailable`
+    /// and the `Start` says no camera.
     pub fn camera(&mut self, names: &[&str]) {
         self.cameras = names.iter().map(|n| Text::of(n)).collect();
+        if self.started {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
+    }
+
+    /// The cameras the fixture has, as the fact that lists them.
+    fn camera_list(&self) -> Event {
+        let listed = self
+            .cameras
+            .iter()
+            .map(|name| camera::CameraInfo {
+                id: camera::CameraId(name.clone()),
+                name: name.clone(),
+            })
+            .collect();
+        Event::Camera(CameraFact::Listed(listed))
+    }
+
+    /// Every `camera::On` is answered `why`, the cameras listed all the same (the camera is in
+    /// use, or was refused): no stream runs. `None` puts it right.
+    pub fn camera_refuses(&mut self, why: Option<camera::Failure>) {
+        self.refusal = why;
+    }
+
+    /// The running stream sends a frame of `width` by `height` grey levels, `luma` a byte a pixel
+    /// row by row; nothing while no stream runs.
+    pub fn camera_frame(&mut self, width: u16, height: u16, luma: &[u8]) {
+        self.camera_picture(width, height, luma, None);
+    }
+
+    /// [`Fixtures::camera_frame`] in colour: `chroma` is the NV12 plane of interleaved U and V.
+    pub fn camera_picture(&mut self, width: u16, height: u16, luma: &[u8], chroma: Option<&[u8]>) {
+        if let Some(stream) = self.stream {
+            self.events.push_back(Event::Camera(CameraFact::Frame {
+                stream,
+                frame: camera::CameraFrame {
+                    width,
+                    height,
+                    luma: faraday_port::bytes::Bytes::new(luma.to_vec()),
+                    chroma: chroma.map(|c| faraday_port::bytes::Bytes::new(c.to_vec())),
+                },
+            }));
+        }
     }
 
     /// The running stream's scanner reads a code of these bytes; nothing while no stream runs.
@@ -241,16 +291,11 @@ impl Fixtures {
         if self.cameras.is_empty() {
             return Answer::Camera(Err(camera::Failure::Unavailable));
         }
-        let listed = self
-            .cameras
-            .iter()
-            .map(|name| camera::CameraInfo {
-                id: camera::CameraId(name.clone()),
-                name: name.clone(),
-            })
-            .collect();
-        self.events
-            .push_back(Event::Camera(CameraFact::Listed(listed)));
+        let listed = self.camera_list();
+        self.events.push_back(listed);
+        if let Some(why) = self.refusal {
+            return Answer::Camera(Err(why));
+        }
         self.stream = Some(id);
         Answer::Camera(Ok(camera::Started { stream: id }))
     }
@@ -418,7 +463,7 @@ impl Fixtures {
             print: !device,
             host_files: !device,
             opens: !device,
-            camera: false,
+            camera: !self.cameras.is_empty(),
             names_sticks: device,
             holds_back_input: device,
             restart_computer: device,
@@ -427,6 +472,10 @@ impl Fixtures {
             lock_ends_process: device,
         };
         self.listed();
+        if !self.cameras.is_empty() {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
         Event::Start(Start {
             display: self.display(),
             medium: if device {
@@ -515,6 +564,9 @@ impl Fixtures {
                     self.listed();
                     return self.events.pop_front();
                 }
+                Scripted::BootMedium(medium) => {
+                    return Some(Event::Sticks(SticksFact::BootMedium(medium)));
+                }
                 Scripted::Wait(ms) => {
                     self.pass(ms);
                     return Some(Event::Time(self.time()));
@@ -537,6 +589,29 @@ impl Fixtures {
                 }
                 Scripted::BootUsb(names) => {
                     return Some(Event::Devices(DevicesFact::BootUsb(names)));
+                }
+                Scripted::Cameras(names) => {
+                    let names: Vec<&str> = names.iter().map(Text::as_str).collect();
+                    self.camera(&names);
+                    if let Some(listed) = self.events.pop_front() {
+                        return Some(listed);
+                    }
+                }
+                Scripted::CameraFrame {
+                    width,
+                    height,
+                    luma,
+                } => {
+                    self.camera_frame(width, height, &luma);
+                    if let Some(frame) = self.events.pop_front() {
+                        return Some(frame);
+                    }
+                }
+                Scripted::CameraSeen(read) => {
+                    self.camera_seen(read);
+                    if let Some(seen) = self.events.pop_front() {
+                        return Some(seen);
+                    }
                 }
             }
         }
@@ -844,6 +919,9 @@ pub enum Scripted {
     /// A stick the disk process cannot list (one with no file system it reads) plugged in or
     /// pulled out: the kernel shows storage attached, and nothing more is listed.
     Unreadable(bool),
+    /// The medium Faraday started from, as the device's adapter reads its record: known, two
+    /// sticks of this build, or none found.
+    BootMedium(BootMedium),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
     /// The USB devices attached now, told while the device check watches.
@@ -855,4 +933,17 @@ pub enum Scripted {
     /// The USB devices present when the start window closed, by name: told whether or not the
     /// device check watches, as the adapter tells it at every start.
     BootUsb(Vec<Text>),
+    /// The machine lists these cameras (by name), told as [`Fixtures::camera`] tells them.
+    Cameras(Vec<Text>),
+    /// The running stream sends a frame of grey levels; nothing while no stream runs.
+    CameraFrame {
+        /// The frame's width in pixels.
+        width: u16,
+        /// The frame's height in pixels.
+        height: u16,
+        /// One luma byte a pixel, row by row.
+        luma: Vec<u8>,
+    },
+    /// One scan pass of the running stream saw a code, read or not.
+    CameraSeen(bool),
 }

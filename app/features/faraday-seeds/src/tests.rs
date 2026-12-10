@@ -33,7 +33,7 @@ fn fp(n: u8) -> [u8; 4] {
 
 /// The key text of test seed `i` at `path` on `network`, as a cosigner's account key.
 fn account_key(words: &str, network: Network, path: &str) -> Text {
-    let mut keys = Keys::on(network);
+    let mut keys = Keys::on(network, true);
     let _ = keys.add_words(test_compute(), words, "k", None);
     let spec = Spec::Path(path.parse().unwrap_or_default());
     keys.key_text(test_compute(), 0, &spec)
@@ -520,6 +520,24 @@ fn the_typed_key_is_lost_on_a_refusal_and_the_other_network_is_refused() {
     assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
 }
 
+/// Invariant: Before the self-test has passed, a private key typed into the sweep is refused and none is held.
+/// Regression: The sweep sheet's key store was told of the stick alone, so a WIF was taken before the self-test passed.
+/// Owner: app
+#[test]
+fn the_sweep_takes_no_key_before_the_self_test_has_passed() {
+    let view = TestView::device();
+    let mut state = State::new();
+    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+    let sheet = state.sweep().sheet();
+    assert!(sheet.is_some_and(|s| !s.has_key()));
+    assert_eq!(
+        sheet.and_then(|s| s.problem()),
+        Some(&SweepProblem::SelfTest)
+    );
+    sweep_with(&mut state, &ready(), &wif(1, NetworkKind::Main));
+    assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
+}
+
 /// Invariant: The field takes the characters a WIF is written in and no others.
 /// Regression: A space or a symbol was typed into the private key's field.
 /// Owner: app
@@ -710,11 +728,11 @@ fn the_sweep_refuses_a_psbt_with_a_silent_payment_field() {
     assert!(!reviewed(PSBT_SILENT.as_bytes().to_vec()));
 }
 
-/// Invariant: Done and a lock erase the swept key and the sweep, and a page left erases them, with no message sent by hand.
-/// Regression: A swept private key stayed in the app's state after leaving the page, because a flag for a scanner the wallets area never opens kept it, and after Done or a lock.
+/// Invariant: Done and a lock erase the swept key and the sweep, with no message sent by hand; a page left keeps them for the page shown again, until a lock.
+/// Regression: A swept private key stayed in the app's state after Done or a lock, because a flag for a scanner the wallets area never opens kept it; or a page left lost the sweep under way.
 /// Owner: app
 #[test]
-fn done_a_lock_and_leaving_erase_the_swept_key() {
+fn done_and_a_lock_erase_the_swept_key_and_leaving_keeps_it() {
     let view = ready();
     let cx = view.ctx();
     let w = wif(1, NetworkKind::Main);
@@ -729,7 +747,9 @@ fn done_a_lock_and_leaving_erase_the_swept_key() {
     assert!(!state.holds().typed);
     sweep_with(&mut state, &view, &w);
     let _ = Seeds::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.sweep().sheet().is_none());
+    assert!(state.sweep().sheet().is_some() && state.holds().typed);
+    state.at_lock();
+    assert!(state.sweep().sheet().is_none() && !state.holds().typed);
 }
 
 /// Invariant: The Krux read's timed run is out only until its answer, which also a stopped run's always clears, a rate is kept only for a run that finished with a nonzero time, and both stay across a lock.
@@ -862,8 +882,8 @@ fn use_loaded_adding(
     fx
 }
 
-/// Invariant: Use loaded keeps its sheet busy from the press until the key is added, and takes only the answer for the passphrase last asked for and for the sheet that asked: a press during the add starts nothing, and a late answer of a sheet whose page was left closes no other sheet and takes no key.
-/// Regression: Use loaded with "x" and then "y" put the key of "x" in the slot, or a left sheet's late answer closed the next key's sheet and took its made key.
+/// Invariant: Use loaded keeps its sheet busy from the press until the key is added, and takes only the answer for the passphrase last asked for and for the sheet that asked: a press during the add starts nothing; a page left keeps the sheet and its add, whose answer takes the key; and a late answer of a sheet a lock closed closes no other sheet and takes no key.
+/// Regression: Use loaded with "x" and then "y" put the key of "x" in the slot, or a page left lost the add under way, or a locked sheet's late answer closed the next key's sheet and took its made key.
 /// Owner: app
 #[test]
 fn use_loaded_takes_only_the_answer_of_its_own_press() {
@@ -891,9 +911,26 @@ fn use_loaded_takes_only_the_answer_of_its_own_press() {
     let (with, late_x) = reply_passphrase(&mut x, made_x, None);
     assert_eq!(with.passphrase.as_str(), "x");
 
-    // The page is left and Use loaded asks again with "y": the late answer of "x" is dropped.
+    // The page is left and shown again: the sheet and its add are kept, and the answer of "x"
+    // takes its key.
     let _ = Seeds::notice(&mut state, &Notice::Left, &view.ctx());
+    assert!(state.read().sheet().is_some_and(|s| s.busy()));
+    let fx = seen(Seeds::update(&mut state, late_x, &view.ctx()));
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::Took(f) if *f == made_x))
+    );
+
+    // A lock closes the sheet with the add of "x" out, and Use loaded asks again with "y": the
+    // late answer of "x" is dropped.
+    let mut state = State::new();
+    state.shape_mut().ticked.push(plain.0);
+    let mut x = use_loaded_adding(&mut state, &view, plain, made_x, "x");
+    let (_, late_x) = reply_passphrase(&mut x, made_x, None);
+    state.at_lock();
     assert!(state.read().sheet().is_none());
+    state.shape_mut().ticked.push(plain.0);
     let mut y = use_loaded_adding(&mut state, &view, plain, made_y, "y");
     let fx = seen(Seeds::update(&mut state, late_x, &view.ctx()));
     assert!(fx.outs.is_empty(), "the late answer takes nothing");
@@ -994,7 +1031,7 @@ fn scanner_view() -> (
     let path = "m/48'/0'/0'/2'";
     let net = Network::Mainnet;
     let with_pass = {
-        let mut keys = Keys::on(net);
+        let mut keys = Keys::on(net, true);
         let _ = keys.add_words_with(test_compute(), seeds[0].words, "x", "k", None);
         let spec = Spec::Path(path.parse().unwrap_or_default());
         keys.key_text(test_compute(), 0, &spec)

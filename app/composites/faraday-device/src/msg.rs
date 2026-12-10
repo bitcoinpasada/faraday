@@ -40,8 +40,8 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
-    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
-    /// a Krux note carried to the next seed sheet.
+    /// The Krux tool was left: the keys area is told, and the wallets area, whose seed sheet a
+    /// Krux code opens over the tool, hides it; a note carried on is kept until a lock (A13).
     KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
@@ -64,6 +64,8 @@ pub enum Msg {
     NewKey,
     /// The Pull sheet stood when the last stick went: the press it held carries on.
     Resume,
+    /// The Pull sheet was cancelled: the press it held is dropped.
+    PullGivenUp,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -168,6 +170,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
     }
 
+    /// Back from New key's worksheet on its first card: the worksheet is discarded (A13).
+    #[must_use]
+    pub fn sheet_discard() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::sheet_discard())
+    }
+
     /// The codex32 sample New key's worksheet asked for (`SampleAsk::Codex32`), answered.
     #[must_use]
     pub fn codex32_sample(set: Vec<faraday_bip::codex32::Codex32>) -> Msg {
@@ -258,6 +266,7 @@ impl From<Press> for Msg {
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            Press::OpenScan => Msg::Scan(faraday_scan::Msg::Ask(faraday_kernel::ScanFor::Any)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
@@ -320,6 +329,9 @@ pub enum Press {
     Devices(faraday_devices::Press),
     /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
+    /// whatever page stands.
+    OpenScan,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the keys area.

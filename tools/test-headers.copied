@@ -118,7 +118,6 @@ core/faraday-handwriting/src/tests_order.rs
 core/faraday-handwriting/src/tests_page.rs
 core/faraday-handwriting/src/tests.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-keys/src/operations.rs
 core/faraday-keys/tests/codex32.rs
 core/faraday-keys/tests/core_wallet.rs
 core/faraday-keys/tests/gpg_entry.rs

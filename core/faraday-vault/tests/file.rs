@@ -8,6 +8,8 @@
     reason = "tests and examples mint their own work token and keys; library code does not"
 )]
 
+mod judges;
+
 use std::cell::Cell;
 use std::path::PathBuf;
 
@@ -566,7 +568,7 @@ fn measuring_runs_one_stretch_at_the_stated_cost() {
 }
 
 /// What pykeepass reads of `file` under `passphrase`: its output, or none
-/// where pykeepass is not installed (said, not silent).
+/// where pykeepass is not installed (said, and a failure when judges are required).
 fn pykeepass_reads(file: &[u8], passphrase: &str) -> Option<String> {
     let dir = std::env::temp_dir().join(format!("faraday-file-rekey-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -580,11 +582,11 @@ fn pykeepass_reads(file: &[u8], passphrase: &str) -> Option<String> {
         .arg(passphrase)
         .output();
     let _ = std::fs::remove_dir_all(&dir);
-    let out = out.ok()?;
+    let out = judges::started("python3", out)?;
     let err = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
     {
-        eprintln!("pykeepass is not installed: skipped");
+        judges::missing("pykeepass");
         return None;
     }
     assert!(out.status.success(), "pykeepass: {err}");

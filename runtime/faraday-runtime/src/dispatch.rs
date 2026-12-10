@@ -380,6 +380,14 @@ impl<R: Root> Runtime<R> {
                 self.frame.want();
                 self.notify(Pending::Hide);
             }
+            Top::Hiding(on) => {
+                // The screens that read `Facts::hiding` draw again at the change, so what a
+                // hide took off comes back with no press once it ends.
+                if self.facts.facts.hiding != on {
+                    self.facts.facts.hiding = on;
+                    self.frame.want();
+                }
+            }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
                 if self.phase == Phase::Running {
@@ -416,7 +424,12 @@ impl<R: Root> Runtime<R> {
             }
             Top::ModeMove(mode) => self.queue_move(from, mode),
             Top::SettingsLeft => self.queue.push(Item::Notice(Part::Settings, Pending::Left)),
-            Top::VaultsLeft => self.queue.push(Item::Notice(Part::Vaults, Pending::Left)),
+            // The vault pages left: the vault owner is told, then hides what its screens showed,
+            // as every area does at a leave (A13); what it holds stays until a lock.
+            Top::VaultsLeft => {
+                self.queue.push(Item::Notice(Part::Vaults, Pending::Left));
+                self.queue.push(Item::Notice(Part::Vaults, Pending::Hide));
+            }
             Top::SelfTest => self.run_selftest(),
             Top::Reveal(gate) => {
                 if let Some(addr) = self.root.reveal_asked(gate) {

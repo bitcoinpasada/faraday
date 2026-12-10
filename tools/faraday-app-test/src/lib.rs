@@ -307,7 +307,7 @@ impl TestView {
     fn on(network: Network, facts: Facts, mode: Mode) -> Self {
         TestView {
             session: Box::new(TestSession {
-                keys: Keys::on(network),
+                keys: Keys::on(network, true),
                 seeded: false,
                 answers: 0,
                 waiting: Vec::new(),
@@ -438,7 +438,7 @@ impl TestView {
         reason = "test support: a test seed the keys refuse is the test's own mistake"
     )]
     fn rebuild_session(&mut self) {
-        let mut keys = Keys::on(self.mode.network);
+        let mut keys = Keys::on(self.mode.network, true);
         for seed in &self.seeds {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
@@ -1236,12 +1236,19 @@ pub struct Seen<M, O> {
 }
 
 /// The page of a flow left, as the flow runner does it: the flow's `notice` of `Left`, then its
-/// `owes` and `left`.
+/// `hide`. The flow keeps what it was given until a lock (A13).
 pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_kernel::FlowFx<F> {
-    let fx = flow
-        .notice(&faraday_kernel::Notice::Left, cx)
-        .and(flow.owes().into_effects());
-    flow.left();
+    let fx = flow.notice(&faraday_kernel::Notice::Left, cx);
+    flow.hide();
+    fx
+}
+
+/// A flow the person ended (a Cancel, Back from its first step), as the flow runner does it:
+/// its `owes`, then `discard` and `hide`.
+pub fn discarded<F: faraday_kernel::StepFlow>(flow: &mut F) -> faraday_kernel::FlowFx<F> {
+    let fx = flow.owes().into_effects();
+    flow.discard();
+    flow.hide();
     fx
 }
 

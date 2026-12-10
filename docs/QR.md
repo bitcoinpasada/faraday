@@ -126,7 +126,7 @@ one, and the way over to the flow that takes it, which receives what
 was read: **Add this key** (the seed sheet), **Add this share** (its
 form), **Sweep a private key**, **Add to {vault}**, **Unlock {vault}**
 (the code carried through the unlock, the entry's form opened filled
-once the vault is open, wiped once Unlock is left) or **Make a vault**
+once the vault is open, wiped at a lock) or **Make a vault**
 (the code not kept), **Sign it**, **Add to the signatures**, **Decode
 it**, **Load the wallet**, **Restore the wallet**, **Check the
 signature**, **Save as a note**, **Keep in Files**. Tools' **Sign a
@@ -502,7 +502,7 @@ Scanner is the design they meet. The scanner has no torch.
    (`OnWarning`, `OnOk`), so one of the two reads over any picture
    (`found_outline`). The state line and the parts bar are drawn inside the
    picture, at its bottom, on a translucent dark band
-   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white. Nothing
+   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. Nothing
    is above the picture but the title. The state line shows "Starting the
    camera" before the first frame, then "Hold the QR in front of the
    camera", then the last thing said. Material's linear progress

@@ -1,7 +1,7 @@
 # This session as Faraday's hub: one pane of what is loaded, everywhere
 
 **Kind:** Spec
-**Open:** To build: the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the three looks of the panes (F341: Centred, Full height and Fill the window, the setting in §9 and the heights and places in §4 and §7); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** To build: the one Your choices of F351 (this text's pick that turns the pane into a picker and back, and its take-away that turns it into the take-away, become lists inside Your choices under the choices made; each step asks one thing); the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the one pane shape (F350: two full-height panes fixed in place, the stack, the three looks and Files' equal pair gone, the guide beside the menu pane or as a side sheet, the page changes' and the guide's times, §4, §6, §7, §9); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 "This session", Home's raised card, becomes the session pane, Faraday's hub: everything about
 what is loaded and going on lives in it, and it works with every part of
@@ -99,8 +99,8 @@ own.
   an import put off with Later, the last write), and with none of these the
   one line "Nothing loaded"; it has no Make or Restore row (owner,
   2026-11-23).
-- **A menu page's pane.** On Tools, Check and Wallets (§4 says where). One
-  list, 360 dp wide, each group's small heading then its rows, and Waiting the band at its
+- **A menu page's pane.** On every menu page, Tools, Check, Wallets, Files, Vaults, Settings and Explore among them (§4 says where). One
+  list, `SESSION_PANE` (400 dp) wide and `SESSION_PANE_XL` (480 dp) from 1600 dp of window, each group's small heading then its rows, and Waiting the band at its
   foot, the lead with its button (§1). Heading "This session" in Title M. A list
   too long for the pane scrolls within it, the heading and the band staying.
 
@@ -109,11 +109,11 @@ own.
   | Tools | Keys, Wallets, Files (whenever any is held), In progress; Waiting pinned at the foot | Backups, files to write, vaults open | the most tools take a key, and the picks have the same order (owner, 2026-11-24) |
   | Check | Files (transactions, and PSBTs that do not wait, first, then wallet and setup files, then the other kinds a Check tool takes), Keys (every key), Wallets, In progress; Waiting pinned at the foot | Backups, files to write, vaults open | most Check tools start from a file; Check an address and Convert an xpub take a watch-only key |
   | Wallets | Keys; Waiting pinned at the foot (a waiting PSBT with Sign, held wallet and setup files, flows in progress) | the wallets: the page's tile lists them | the pane holds what Wallets' actions use |
+  | Files (`Mode::Files`, F350) | In Faraday: F290's list, everything Faraday holds (the Inbox summary, a row per open vault, the settings, the Outbox groups, the Inbox rows, the last write's receipt, Write N files at its foot while a stick is in) | the stick's own files: the menu pane's On {stick} | the pane holds what Faraday holds; the menu pane holds the stick |
 
 - **Wallets' right tile** lists only the wallets, then, pinned at the tile's
-  foot and neutral, none tonal (owner, 2026-11-24), the rows that the pills do
-  not repeat: where the three pills stand, as they do wherever the pair does,
-  one row, Add a key. Where they do not stand, all four, in two columns, two
+  foot and neutral, none tonal (owner, 2026-11-24), the first actions, which stand in Home's menu pane alone (F350) and
+  so are not repeated by the top bar: all four, in two columns, two
   rows, in Home's order: Make a new wallet, Restore an existing wallet, Spend
   from a backup, Add a key.
   "Keys without a wallet" leaves the tile, since the keys are in the
@@ -204,6 +204,11 @@ the foot (Wallets' right tile, above), so no wallet row repeats it (owner,
 A signed message's file For the stick whose signing key waits for its backup stays in Files, says so on its row and is neither written nor shown as a QR until the key is backed up (`docs/WALLETS.md`).
 
 - **The pick (the picker; a flow's first step, and each later step that takes one).**
+  *Amended by F351 (2026-12-09): the pane is never replaced by the pick; the loaded items stand inside
+  Your choices, under the choices already made, at the step that asks for one, the pane scrolling
+  where the list is long, and the step area on the right asks the same question's other answers;
+  once picked, the list goes and the answer is a row. Read this section's "the pane turns into the
+  picker" and "folds to its row" so (`docs/FLOW-CONTAINER.md` §4).*
   The flow opens with the pane where its pair has it (§4) and the choice is
   made in the pane. Rows are selectable: a radio button where the flow
   takes one, a checkbox where it takes several. The groups are Keys,
@@ -278,10 +283,11 @@ A signed message's file For the stick whose signing key waits for its backup sta
 
 - **From showing to choosing.** Choosing a tool goes straight to the flow's
   one card (§4), the pick at the left and the step at the right, in one
-  transition at the Speed setting (§9), from a stacked page and from a page
-  beside its pane alike, with no side-by-side stage between:
-  (a) the heading changes from "This session" to the flow's question
-  ("Choose a key", "Choose the keys", "Choose a wallet");
+  transition at the Speed setting (§9), from a page beside its pane, with no
+  side-by-side stage between:
+  (a) the heading changes from "This session" to "Your choices" (F351); the flow's question
+  ("Choose a key", "Choose the keys", "Choose a wallet") is the step's, at its top line, and heads
+  the list of loaded items under the choices made;
   (b) the pick lists what the flow takes, made from the flow alone and not
   from what the page was showing: rows it does not take fade out, and rows
   it takes that the page's own mode hid (an open vault, a file to write, a
@@ -295,15 +301,15 @@ A signed message's file For the stick whose signing key waits for its backup sta
   pane has no outline of its own (owner, 2026-11-23, 2026-11-24);
   (e) the flow's own first step has nothing that competes with the pane: no
   other key control, only its Next (off until a pick) and its way back.
-- **Your choices (a flow under way).** Once the pick is made the other rows
-  fade out and the pane becomes the flow's Your choices, in place, at the
-  left (F319): never at the right and never in the middle of the screen.
-  The pick is its first row, a label and its value as every row of Your
-  choices is ("Key: Savings", "Keys: 3 keys"), and each answer adds a row
-  under it. A press on a row goes back to its step on F296's rules; the key
-  row brings the pick back, and the pick folds to its row again after. A
+- **Your choices (a flow under way).** From the flow's first step the pane is the flow's Your choices,
+  in place, at the left (F319, F351): never at the right and never in the middle of the screen, and
+  never replaced; the pick's rows stand in it under the choices made.
+  Each answer is a row, a label and its value as every row of Your
+  choices is ("Key: Savings", "Keys: 3 keys"), and the pick's list stands under the rows
+  made while its question is open and goes once it is answered, the answer a row like any other.
+  A press on a row goes back to its step on F296's rules, and the question's pick stands under the rows made again. A
   later step that needs another choice (a multisig's next slot, Check a
-  signer's second PSBT) opens the pick in the pane again. The heading
+  signer's second PSBT) lists the loaded items in Your choices again, under the rows made. The heading
   becomes "Your choices". A flow begun from Home's lead, the sidebar or a
   search result has the same pane at the left from its first step. The
   wallet chip at the flow card's head (FLOW-CONTAINER §2) goes: the wallet
@@ -319,11 +325,11 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
 ## 3. Its look per form
 
 - **Heights (F331; owner, 2026-11-24).** Everything raised on a menu page
-  rests at one level, level 1 (`ELEVATION_SHEET`): the search, the pills (the
-  **Start** button where it stands for them), This session, the sidebar and
+  rests at one level, level 1 (`ELEVATION_SHEET`): the search (and the
+  **Start** button where it stands), This session, the sidebar and
   the tiles, on Home as on every page. In a flow only the flow's card (the
   pick or Your choices and the step) has a height: level 3; the sidebar, the
-  search and the pills are flat, at none. They change in the movement in
+  search is flat, at none. They change in the movement in
   which the two panes become one card, and change back on leaving it (§6).
   Nothing that goes flat is dimmed. Menus, dialogs, sheets, the toast, the
   notice and the phone's Scan button keep their levels, a menu being drawn over
@@ -334,7 +340,7 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
   with one column and no pair, on a window with a rail, raises its one card to
   level 3. The backup board's places and the guide's pane are flat in a flow
   (owner, 2026-11-24).
-  Built: the search, the pills, This session, the menu pages' tiles beside
+  Built: the search, the pills (which F350 moves into Home's menu pane), This session, the menu pages' tiles beside
   the pane, a row's details and the sidebar at level 1, the sidebar with no
   line and flat in a flow, each with its outline at High contrast; a step
   flow's card (the pair, and a full-width step's one column on a window with
@@ -342,10 +348,9 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
   Settings' tile at level 1, and the Check an address, Explore and Lightning
   node key pairs as
   that card, which scrolls with its page.
-- **Home:** level 1, neutral surface-container-low, Title L.
+- **Home:** level 1, neutral surface-container-low, Title L on the one-column layouts and Title M on the wide layout, where it is every page's pane (F350).
 - **Off Home, beside a page's tile:** the same family (fill, corners, row
-  design), the heading Title M, the same level. The stacked page's card is
-  Home's own (§4).
+  design), the heading Title M, the same level.
 - **In a flow:** the pane and the step card are one card with an inset
   divider (§4, F324), at level 3, filled surface-container-low, a step off the
   page's surface in light and in dark and the fill the pane and the tile have
@@ -360,121 +365,106 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
 
 ## 4. Where the pane stands on each page
 
-The place is fixed by the page, the room and the look chosen in Settings ›
-Appearance (F341: Centred, the default, Full height or Fill the window; §9),
-which counts only from the Large class, 1200 dp; below it every window stands
-as Centred. There is no setting for the pane alone, and the place never
-depends on how much is loaded or on motion: with motion Off the pane stands
-where it would after the glide.
+The place is one place (F350), the same on every page: fixed by the room and
+by nothing the person chooses. There is no setting for it, and it never
+depends on how much is loaded or on motion: with motion Off the page changes
+at once and the pane has not moved. Below the pair's floor (rule 1) the window
+is one column.
 
 **The rules.**
 
-1. **On Home the pane is centred**, directly under the top bar. The search
-   and the three pills are in the top bar, so This session starts at the
-   same height on Home as on every other page. In Fill the window Home's
-   card takes the set's width (rule 2), its groups in as many columns as
-   fit (F341).
-2. **On every other page with a pane, the pane stands at the left and the
-   page's content in one wide tile at its right**, the content starting in
-   the tile's top-left corner. The pane is `LIST_PANE` (360 dp), the tile
-   takes the flow step card's width, up to `COLUMN_MAX`, the gap between is
-   `HUB_PANE_GAP` (24 dp, 3 × `GRID`), and the pair is centred in the room
-   beside the navigation, in Centred and Full height. In Fill the window
-   (F341) the pane keeps `LIST_PANE` at the left and the page's or flow's
-   pane takes the rest of the room, the set at most 1680 dp wide (the room
-   `MENU_TILE_WIDE_MAX` is worked out from) and centred in a wider room;
-   reading content keeps `COLUMN_MAX` and is centred in its pane, wide
-   content (worksheets, the backup board, Tools' grid of tiles) takes the
-   pane's width, and nothing is scaled to fill. The pane does not move
-   sideways between pages in any look.
-3. **A flow's pair and a flow-bound page's pair stand at the same place,
-   at the same widths**, except that Tools' and Check's tile is wider (owner,
-   2026-11-23, 2026-11-24): at 1920 wide their pane stands at the flow's place
-   and the tile takes the rest of the width at its right, its groups in two
-   columns or more, so that most of Tools shows without scrolling. The pane
-   therefore does not move when a tool opens: it turns into the pick in place
-   and the tile turns into the step card, in one movement (§6). A wider window
-   keeps the pair at its width at 1920 (`MENU_TILE_WIDE_MAX` becomes the tile's
-   width there) and the pane at the flow's place, so the pane does not move
-   there either and the pair stands right of the centre (owner, 2026-11-24).
-   Narrower than 1920 the same holds (owner, 2026-11-24): the pane stays at the
-   flow's place, the tile keeps two columns while both fit beside it and has
-   one where they do not. A room that holds one column (1366 × 768) keeps the
-   flow's place for both. Wallets
-   and the other pairs move nothing sideways, only heights change. This
-   rule is Centred's and Full height's; in Fill the window rule 2 places
-   Tools and Check as every other page (F341).
-4. **A pair always ends level**, in every look (F341): tops and bottoms line
-   up. In Centred both sides end at the height the taller side's content
-   needs, a menu page's pair too, and the pane is stretched to the window's
-   foot only where the content needs it; then it scrolls inside. In Full
-   height and Fill the window every pane (Home's card, a menu page's pair, a
-   flow's pair) runs from the top bar to `MARGIN_WIDE` above the window's
-   foot, and longer content scrolls inside its pane. In every look content
-   starts at a pane's top and the room below it stays empty; a list with
-   nothing in it ("Nothing loaded" among them, DESIGN §4.14) is centred in
-   its pane. Centring the pair in the window's height was turned down: the
-   card and Continue would move at every step.
-5. **Stacked first, on Tools and Check**, in Centred and Full height (in
-   Fill the window nothing stacks, F341). Where the window has the height,
-   the page's tile stands under the This session card, which stays exactly
-   where Home has it, at Home's width and with Home's rows (not the page's
-   own mode, §2), so opening the page does not change it. The tile is as
-   wide as the card, 24 dp (rule 2's gap, not `MENU_GAP`) under it, and ends at least a
-   page margin above the window's foot. Where it does not all fit, the pair
-   of rule 2. Nothing is cut back until a tool is chosen. Entering a flow
-   from a stacked page turns the layout into the flow's pair in one
-   transition (§2).
-   **Side by side holds until Home** (owner, 2026-11-23, 2026-11-24): once a
-   page or a flow has stood side by side, every page after it stands side by
-   side, whether it would fit stacked or not, until Home is shown again. A
-   flow always stands side by side, so leaving a tool opened from a stacked
-   page shows that page side by side, with every row of its mode (§16). A row's
-   details and search results follow the same rule.
-6. **Files, Wallets and Vaults never stack.**
-7. **Settings has no pane.** Where every one of its cards fits under Home's
-   card as it stands, Settings opens there, the card not moving; otherwise
-   Home changes to the Settings page. What fits decides, not the window's
-   named size. No pane moves to or from Settings.
+1. **Two full-height panes, in the same place on every page** (F350). Where
+   the window holds the pair (the menu pane keeps at least `FLOW_CARD_MIN`,
+   560 dp: from 1112 dp with the rail and from 1280 dp with the sidebar (which starts there; below it the rail),
+   `docs/LAYOUT.md` §2), the session pane stands at the left and the menu
+   pane, the page's own, at its right, both from the first line under the top
+   bar to `MARGIN_WIDE` above the window's foot, `MARGIN_WIDE` from each
+   edge of the room and `SPACER` (24 dp, `HUB_PANE_GAP`) between, with no cap on a wide window.
+   The session pane is `SESSION_PANE` (400 dp) wide and `SESSION_PANE_XL`
+   (480 dp) from 1600 dp of window; the menu pane takes the rest (568 dp
+   at 1280, 654 at 1366, 824 at 1536, 1128 at 1920, 1768 at 2560). This holds
+   on Home, Check, Wallets, Files, Vaults, Tools, Settings and Explore alike,
+   and a pane's height never follows its content. The pane does not move
+   sideways, up or down between pages, and nothing resizes when a flow opens:
+   what each holds fades.
+2. **What stands in the menu pane.** Reading content (lists, rows, fields,
+   text, a flow's step) is one column of at most `COLUMN_MAX` (720 dp),
+   centred horizontally in the menu pane (the pane less `MARGIN_WIDE` at each
+   side where it is narrower), the same place on every reading page. Content
+   starts at one top line and a longer page scrolls inside the pane, whose
+   edges and rounded corners stay still while it scrolls; only an empty state
+   (DESIGN §4.14), "Nothing loaded" among them, is centred vertically.
+   Wide content (Settings' tiles, Tools' and Check's grid, tables,
+   worksheets) is centred on the same centre line and is wider: its grid takes
+   as many columns of at least `CATALOG_TILE_MIN` as the column holds, the tiles sharing the width equally up to `CATALOG_TILE_MAX`. In the session
+   pane the content fills the pane's width with one padding and one top line;
+   what is loaded keeps its place and a page's own part (Files' In Faraday)
+   fades in in its own.
+3. **A flow's pair and a flow-bound page's pair stand at the same place, at the
+   same widths**: Tools' and Check's tile is the menu pane's wide content, and
+   the pane does not move when a tool opens: it turns into Your choices in place
+   and the tile into the step card, by a fade (§6). A flow's two panes are
+   one card (rule 5).
+4. **Home has the pair too.** The session pane holds Home's rows (§2); the menu pane
+   holds the first actions, **New wallet**, **Restore**, **Spend** and
+   **Tips**, which moved from the top bar (the search stays there, and so does
+   the **Start** button where the window is one column). Tips opens the guide at
+   its Tips page (`docs/guide/tips.md`). Neither Practice nor Scan is among
+   them.
+5. **A flow's two panes are one card with an inset divider** (F324, F350):
+   Your choices at exactly the session pane's place and width and the step
+   at exactly the menu pane's place; the divider stands where the gap between
+   the panes was, centred in it, with `FLOW_DIVIDER_CLEAR` (24 dp) clear on each
+   side, so the step's content starts at least 24 dp right of the line. The
+   step's column is the same 720 dp column, centred in the step's area, so
+   entering a flow puts the step where the menu's content was.
+6. **Files, Wallets and Vaults** have the pair: Files declares the session pane in its own mode (`Mode::Files`, §2), whose content is F290's "In Faraday" list,
+   drawn by the session pane container, and the menu pane holds "On {stick}"
+   (F290 amended); Wallets' and Vaults' left panes are the session pane in
+   their modes (§2).
+7. **Settings has the pair** (F350 point 2; the section before said it had no
+   pane): the session pane at the left and its cards in the menu pane, wide
+   content centred in it. Explore has it too, the session pane filtered to the
+   keys it acts on.
 
-**The top bar.** The page's name stands at the bar's left end. The search and the three pills (New wallet, Restore, Spend from
-backup; text only, with no icons) stand in the top bar on every menu page,
-never inside a tile, at one place and one size, at the resting level (§3),
-and never redraw on a menu change (owner, 2026-11-24). The search field shrinks to fit
-what else the bar shows; there is no second row for the pills. They are
-centred where Home has them; the network chip, ? and power stay in the window's corner.
-This replaces F314's row above the card. It stands there on every window
+**The top bar.** The page's name stands at the bar's left end. The search
+(and, on a window that is one column, the **Start** button) stands in the top bar on every
+menu page, never inside a pane, at one place and one size, at the resting level (§3),
+and never redraws on a menu change (owner, 2026-11-24). The three pills (New wallet, Restore, Spend from
+backup) are gone from the bar on the wide layout (F350): they are Home's menu pane's first actions (rule 4). The search field fills what else the
+bar shows leaves; there is no second row. The network chip, ? and power stay in the window's corner.
+This replaces F314's row above the card. The search stands in the bar on every window
 with a rail from 600 dp wide (`Nav::search_in_bar`); the bottom bar, the
 Pi's panel and a rail window of the compact class (400 x 500) keep the
-page's row. Where the room is short the field shrinks to `HOME_SEARCH_MIN`
-and then the three pills become one **Start** button beside it (its label ends in a down chevron), which opens
+page's row. On the windows that are one column (the rail under the pair's
+floor), the field shrinks to `HOME_SEARCH_MIN` and the three actions are one
+**Start** button beside it (its label ends in a down chevron), which opens
 a menu over the page, anchored under the button, with New wallet, Restore and Spend from backup
 (Material's menu: rows 48 tall, no title or icons, as wide as its rows need, inside the window, above the button where it does not fit below; a popup at every window size, not a sheet)
 (`bar_search::place`, the one rule of the bar and of the page's row: on the
 compact rail the row holds the field and the **Start** button). The menu
-closes by Escape, Back, a press outside it and a press on a row. About 1020
-dp and wider keep the three pills. The search's icon is a magnifying glass at
-every size. **The search and the pills stand still when the guide opens or
-closes, on every page**, also where the pane slides aside (owner,
-2026-11-23).
+closes by Escape, Back, a press outside it and a press on a row. The search's icon is a magnifying glass at
+every size. **The search stands still when the guide opens or
+closes, on every page** (owner, 2026-11-23).
 
 Built: one search and one text on every menu page with a bar (Home, Tools,
 Check, Wallets, Files, Vaults, Settings), at one place and size; a press on a
-sidebar page or a pill clears it, a result's press keeps it for the way back.
-Wallets' page leaves out the three rows the pills repeat only where the three
-pills stand.
+sidebar page or a first action clears it, a result's press keeps it for the way back.
+Wallets' page leaves out the three rows the first actions repeat only where the three
+stand (the menu pane or the Start menu).
 
-**The search and the pills in a flow** (F331; owner, 2026-11-24). They stay
-where they are, flat and not dimmed (§3), and work, where they fit beside the
-flow's heading: the bar shrinks as above first (the field, then **Start**),
-and only where that does not fit either are they left out. They are held off
-wherever the sidebar is held off. A press on a pill works as a press in the
-sidebar does, the flow kept in progress (§16). The pill of the flow on screen
+**The search and the first actions in a flow** (F331; owner, 2026-11-24). The search (and, on a one-column
+window, **Start**) stays
+where it is, flat and not dimmed (§3), and works, where it fits beside the
+flow's heading: the field shrinks first, then it is left out where that does not fit
+either. They are held off
+wherever the sidebar is held off. A press on a first action (in Home's menu pane or in the **Start** menu) works as a press in the
+sidebar does, the flow kept in progress (§16). The action of the flow on screen
 is off, in the **Start** menu too, so New wallet never starts a second one
 inside the first; on any other page New wallet, while a wallet is being made,
 goes back to that one (owner, 2026-11-24). A search typed there does not leave the flow: a page with
 the results alone takes the flow's card's place (no This session beside them),
-its tile, the search, the pills and the sidebar at level 1. Escape or the
+its tile, the search and the sidebar at level 1. Escape or the
 field's cross brings back the same step with what was typed in it; only a
 press on a result leaves the flow, kept in progress. A search over a step that
 shows a secret hides the secret at once (owner, 2026-11-24).
@@ -489,36 +479,33 @@ show it in the pane in the same way. What was read is the pane's card (for an
 address: Check this address, Scan another, Close); Escape or Close puts the
 pane back. The session pane's content fades to the viewfinder, at once with
 Motion Off (§6). A popout button on the viewfinder's corner enlarges it over the
-page, centred, with a button that puts it back (§6). Where the pane is a strip
-over a stacked page (Tools, Check), the strip grows to the viewfinder's height
-and the page moves down; the Scan box is as wide as the two columns below it
-and aligned with them, not the strip's full width (owner, 2026-11-24).
+page, centred, with a button that puts it back (§6). The viewfinder is as
+tall as the session pane's content needs and never moves the menu pane.
 
-**In a flow** the pane (the pick, then Your choices) and the step card are
-**one card with an inset divider** (F324): the divider stands at the middle
-of the gap and is inset at its top and bottom by the card's padding; the
-outer edges and everything inside stay exactly where two cards would have
-them. The one card has a height and a fill of its own and no outline, except at
-High contrast (§3). The pair stands where the look places it and ends as rule 4
-says (F341), as above.
+**In a flow** the pane (Your choices, the pick inside it) and the step card are
+**one card with an inset divider** (F324, F350): the divider stands at the middle
+of the gap and is inset at its top and bottom by the card's padding, with content 24 dp clear of it on each side; the
+outer edges and everything inside stay exactly where two panes would have
+them. The one card has a fill of its own and no outline, except at
+High contrast (§3). The pair stands where rule 1 places it and ends where the panes end.
 
 Every page, with its place:
 
 | Page | Place |
 |---|---|
-| Home | centred, every group (§2) |
-| Tools, Check | in Centred and Full height stacked under This session where it all fits; else, and always in Fill the window, the pair, the pane at the flow's place at 1920 and wider (rule 3), the tile taking the rest of the width at 1920 in more columns |
+| Home | the pair: Home's rows at the left, the four first actions in the menu pane |
+| Tools, Check | the pair: the session pane in the page's mode, the grid in the menu pane (wide content, centred) |
 | Wallets | the pair |
 | Vaults | the pair (built; marks and Save built; Load built on the contents list): this session's keys and wallets at the left, the vault files at the right, an open vault's contents on a page of their own |
-| Files | In Faraday at the left, the stick at the right |
-| Settings | no pane; under Home's card where it all fits, else its own page |
+| Files | the pair: In Faraday (the session pane) at the left, On {stick} in the menu pane |
+| Settings | the pair: the session pane at the left, its tonal cards in the menu pane (wide content, centred) |
+| Explore | the pair: the session pane filtered to the keys, its card in the menu pane |
 | A flow's pick, and a flow under way | the flow's pair, one card with an inset divider |
 | The backup board | one card with an inset divider: its list at the left as Your choices, Places at the right |
-| The phone-size window, the Pi | one column (§8) |
+| The phone-size window, the Pi, a window under the pair's floor | one column (§8) |
 
-The pairs are for the wide layout (the expanded rail: Large and over, not
-low; LAYOUT §2). In a flow the column narrows to `FLOW_CARD_MIN`, then the
-pane from `LIST_PANE` to `CHOICES_PANE_MIN` (FLOW-CONTAINER §4).
+The pairs are for the windows that hold them (LAYOUT §2). In a flow the column narrows with the menu pane, not below `FLOW_CARD_MIN`; the pane
+of Your choices does not narrow (FLOW-CONTAINER §4).
 
 ## 5. Check and Tools as tiles
 
@@ -529,7 +516,7 @@ tonal group with its title, its list rows and a 1 dp outline-variant line at its
 edge (Material's outlined card; owner, 2026-11-23), as on every tile of group
 cards, 16 dp apart, 16 dp from the
 tile's edge, and as many columns as `CATALOG_TILE_MIN` leaves room for
-(§4 rule 3). The tile is stacked under This session or beside it, and
+(§4 rule 3). The tile stands in the menu pane beside This session, and
 carries no search bar: Tools' search is in the top bar (§4). The
 phone-size window and the Pi's menu keep one column of the same groups.
 
@@ -542,7 +529,7 @@ machine steps down from one style to another while it runs, and no
 transition picks its own style. A device's default is set ahead of time
 from a measurement (§8); after that only the person changes it, in
 Settings. The layout never depends on motion (§4): Off puts every screen
-where the motion would have ended, at once.
+where the motion would have ended, at once. The rule behind it all is F350's: minimise motion, the panes' surfaces never move and a page change is a fade.
 
 What each style does (Material's Easing and duration and Transitions
 pages; all on Material's emphasized curve, `EASE_EMPHASIZED`, at the
@@ -550,20 +537,17 @@ Speed's duration unless the row says otherwise):
 
 | What changes | Smooth motion | Crossfade | Off |
 |---|---|---|---|
-| Home to a page with a pane, a page to another | the pane glides (below); the rest fades through | the whole frame blends from the old screen to the new (today's fade of two kept frames) | at once |
-| Home to Tools, Check or Settings where it stacks | the card does not move; the tile fades in under it | blends | at once |
-| Home to Settings, its own page | no pane moves; fades through | blends | at once |
-| Into a flow, from Tools' or Check's pair where the pane stands at the flow's place (at 1920 and wider, §4) | the pane does not move and turns into the pick; the tile turns into the step card, in one movement | blends | at once |
-| Into a flow, from another pair | the pane stays at its place and turns into the pick; the tile turns into the step card; heights change; the two become one card, the join animated, the heights changing with it (below) | blends | at once |
-| Into a flow, from Home or a stacked page | the pane glides into the flow's pair as it turns into the pick; then as from a pair | blends | at once |
-| The pick becoming Your choices | in place, the other rows fading out, the pick folding to its row | blends | at once |
-| The search and the pills, menu page to menu page | no change | no change | no change |
-| The heights, into a flow and out of it (§3) | in the movement in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar, the search and the pills go; back on leaving | blends | at once |
-| The search and the pills, into a flow and out of it | stay; the field shrinks, or they become **Start**, only where the flow's heading needs the room | blends | at once |
-| A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same movement | blends | at once |
-| A step inside a flow | fades through (FLOW-CONTAINER §3) | blends | at once |
-| A row's details, search results | fades through in the pane's place | blends | at once |
-| The guide opening and closing | slides in from the right edge; in the same movement the pair slides left where the guide needs the room, or the tile of Tools or Check draws in to its narrower form, This session staying; closing is the reverse, the pair going back to its place, in a flow too; the search stands still (owner, 2026-11-23); in Fill the window the page's pane narrows instead, the session pane staying (F341) | blends | at once |
+| A change of menu page (Home to a page, a page to another) | the panes stand still, what they hold fades through at the Speed's time (600 ms by default); the session pane keeps what both pages share | the whole frame blends from the old screen to the new | at once |
+| Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade at the Speed's time: the session pane becomes Your choices (at a step that asks for a loaded key the pick's rows stand in it under the choices made, F351), the menu pane the step card, the step where the menu's content stood | blends | at once |
+| The pick's list leaving Your choices once a key is picked (F351) | in place, the list fading out and the answer a row | blends | at once |
+| The search, menu page to menu page | no change | no change | no change |
+| The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar and the search go; back on leaving | blends | at once |
+| The search, into a flow and out of it | stays; the field shrinks only where the flow's heading needs the room | blends | at once |
+| A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same fade | blends | at once |
+| A step inside a flow | fades through at half the Speed's time (300 ms by default; FLOW-CONTAINER §3) | blends | at once |
+| A row's details, search results | fades through in the menu pane's place | blends | at once |
+| The guide opening and closing, beside the menu pane | slides in from just off the window's right edge at the Speed's time on the emphasized curve, and the menu pane's right edge moves with it, the `SPACER` between them constant, the menu pane's centred column moving half as far as the edge; the session pane and the search stand still; closing is the reverse (owner, 2026-12-09) | blends | at once |
+| The guide opening and closing, as the side sheet (the menu pane too narrow for it beside) | slides in from the window's right edge over the right of the menu pane at the Speed's time, and out the same way: the one sheet that slides | blends | at once |
 | The session pane's content becoming the viewfinder, and back (§4) | fades | blends | at once |
 | The viewfinder's popout | the frame grows from its own place to the centre in one movement, and goes back | blends | at once |
 | A row arriving in the pane (a PSBT found, a key loaded) | fades in while its space opens | blends | at once |
@@ -572,27 +556,24 @@ Speed's duration unless the row says otherwise):
 | A key added in a signing flow | its row arrives (as above), its tonal emphasis eases away, Sign's enabling fades in at the same moment | blends, then the emphasis eases away | at once, no emphasis |
 | Hover | the state layer fades in over 150 ms (`MOTION_SHORT3`) and out over 200 ms (`MOTION_SHORT4`), not scaled by Speed | as Smooth motion | at once |
 
-- **The glide.** The pane moves from its place on the old page to its place
-  on the new one, resizing as it goes (Material's container transform, a
-  shared element): its bounds and corner radius ease from one to the other,
-  its groups cross-fading inside it. Back to Home it moves back. Where the
-  page's pair and the flow's pair share a place it does not move at all
-  (§4 rule 3). Because the pair is centred, it moves less than to the
-  window's edge.
-- **Fade through** for the rest of the page: the old page goes out over
+- **Nothing glides between pages** (F350, replacing F318's glide of the session
+  pane): the panes' surfaces never move, and where the two panes of a page and of the
+  next stand in one place (§4 rule 1) only what they hold fades. What
+  moves is the guide's alone, in the two rows above.
+- **Fade through** for the page and for the step: the old content goes out over
   the first 35% of the eased progress, the new one comes in over the rest,
   as the step fade does today (MOTION.md §3.5).
 - **Sheets and dialogs on a computer** blend over 200 ms, whatever the
   Speed setting, the page staying visible under them; Off shows them at
-  once (owner, 2026-11-23). The guide's tab stays as it is until
-  decided; its pane slides in from the right edge and out again
-  (MOTION §3.5).
-- **One duration** for every page change and every step inside a flow
-  (owner, 2026-11-21): the Speed setting's, 600 ms by default, a
-  deliberate difference from Material's 450 ms fade through, approved by
-  the owner (F318), against
-  the 200 ms linear crossfade it replaced and the 300 ms step fade
-  (`hub_layout::STEP_MS`). A step no longer takes a shorter share of it.
+  once (owner, 2026-11-23). The guide's side sheet is the one sheet
+  that slides, from the window's right edge at the Speed's time (MOTION §3.5).
+- **Two times** (owner, 2026-12-09, replacing F318's one time for every page
+  change and every step): a change of menu page, a flow's entry and its
+  leaving, and the guide's slide and side sheet take the Speed setting's time (600 ms
+  by default, Relaxed; Quick and Medium scale it); a step inside a flow
+  takes half of it (300 ms by default, `hub_layout::STEP_MS`). The step's
+  time is the 300 ms F296 had; the page's is a deliberate difference from
+  Material's 450 ms fade through, approved by the owner (F318).
 - **"Here is your key."** A key added inside a signing flow (scanned, once
   the scanner's sheet has gone) arrives as its row in Your choices or the
   pane with the arriving row's motion; its tonal emphasis (the added
@@ -602,17 +583,15 @@ Speed's duration unless the row says otherwise):
   recommendation taken). The mock-up shows it.
 - **Hover** is the only motion of hover and press (owner, 2026-11-21): no
   press ripple, no card lift on hover, nothing that moves.
-- **Secrets.** A frame drawn while a secret is typed or shown keeps no
-  image to fade from (SECRET-LEAKS §5): such a change is at once (a search over
-  such a step too, §4), and a
-  flow step that shows or takes a secret fades drawn live, as now. At 600 ms
-  the step's fade out, after which its secret state is released, lasts
-  about twice today's 48 ms (about 96 ms against 48). The owner said yes
-  to the animation in principle (2026-11-21): the window is that short, and
-  reading the secret in it needs code or memory access on the device, both
-  outside the security model. The owner said yes to it being built
-  (2026-11-22); it is built and tested on its own and its results are shown
-  to the owner before it reaches main (F318 point 7).
+- **Secrets** (owner, 2026-12-09, F350 point 13). A secret drawn at a change is no
+  concern to a fade: it is dropped and wiped at the lock, not necessarily
+  before, and a frame kept to fade over it, or the secret staying on screen a
+  fade's length longer, is allowed. A change of page or step away from a card
+  that shows a secret fades like any other, from a kept copy of the last
+  frame in a wiping buffer (02 P13), emptied when the fade ends or is cut
+  short (another change, a lock, a hide, the page left). Spec 04 V19 and
+  SECRET-LEAKS §5 say it. F318's point 7 (such a change is at once) and
+  F337's 48 ms fade out go with it.
 - **Bottom sheets** (the Pi and small windows), at once today, slide up
   (owner, 2026-11-21): a sheet rises from the window's foot at the Speed
   under Smooth motion, blends under Crossfade, at once under Off, if the Pi
@@ -637,13 +616,10 @@ A page is one pane, or two side by side or one above the other, plus the
 guide as a third (owner, 2026-11-22). Each pane scrolls within itself; the
 window never scrolls as a whole.
 
-1. **A row's details are the page's second pane.** They follow the
-   stacked-first rule: where the window has the height they stand under
-   This session, in the second pane's place; where not, beside it at the
-   right, in the page's tile's place. There is no third card. Back, in the
-   top bar, returns the tile. On Home they stand under Home's card where
-   they fit, and beside This session where they do not. On Wallets, Files
-   and Vaults, which never stack, they stand beside. "What you can do"
+1. **A row's details are the page's second pane.** They stand beside This
+   session, in the menu pane's place (no stack: F350). There is no third card. Back, in the
+   top bar, returns the tile. On Home they stand in the menu pane in place of
+   the first actions. "What you can do"
    leads (§2), then the facts. A wallet's own actions are a "What you can
    do" group of rows in place of its buttons.
    Opening an item is not leaving the page (owner, 2026-11-24), from
@@ -677,8 +653,7 @@ window never scrolls as a whole.
    and not where they act at once (F332). A flow begun from the details
    returns to them when it is left by Back; a press on another tab clears
    them. On Home they stand in the second pane's place as a search's results
-   do (point 3): under the card where they fit (a wallet's page never stacks:
-   it stands beside), else beside it; a held file's row is a waiting PSBT's;
+   do (point 3): in the menu pane, beside This session; a held file's row is a waiting PSBT's;
    a typed search shows its results and the row stays open behind it. A file's
    offers carry the icon their action has elsewhere (Sign, Check an address,
    Back up, Make a new wallet, Restore a wallet, Open a vault); an action with
@@ -710,34 +685,27 @@ window never scrolls as a whole.
    it: the file's name, how the list of vaults names it and its state,
    where it is, and what is known of what it holds. Not built: details for
    the key and wallet rows of Vaults' pane.
-2. **The pane as a flow's pick and Your choices** (§2), beside the step, as
+2. **The pane as a flow's Your choices, a pick standing inside it** (§2, F351), beside the step, as
    one card (§4).
-3. **Search results sit in a pane**, stacked first by the same rule: under
-   This session's card where the window has the height, on Home and on any
-   stacked page; where it is too short, beside it at the right, This
-   session at the left. A search finds tools, then Settings' cards, then
+3. **Search results sit in the menu pane**, beside This session. A search finds tools, then Settings' cards, then
    the guide's glossary words (`faraday/faraday-core/src/tools/search.rs`). In
    a flow the results stand alone, in the flow's card's place (§4).
-4. **The guide is always the third pane; a sheet where there is no room.**
-   It is the window's full height in every look, from `SUPPORT_PANE_TOP`
-   to `MARGIN_WIDE` above the window's foot, whatever the pair's height,
-   and opening or closing it changes no pane's height (F341, settling this
-   item's earlier "the height of the other two panes" for LAYOUT §6); it is
-   flat in a flow (§3). In Fill the window it is the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5). In Centred and
-   Full height, at 1920 × 1080 and over three panes fit: the pair slides left to make room
-   and the guide stands at the right. Where the centred pair already leaves
-   the room at its right, the pair does not move. The guide stays open
-   across pages and flows, following to each page's or step's section;
-   there is no pin. It has no pop-up and no over-the-page form. Beside
-   Tools' or Check's wider tile at 1920 the tile shrinks to its narrower form
-   while the guide is open. When the guide closes the pair goes back to its
-   place, at the Speed, also in a flow (owner, 2026-11-23). This would
-   replace LAYOUT §6's and F310's forms.
+4. **The guide is the third pane where the menu pane keeps 560 dp beside it;
+   a side sheet where not** (F350). It is the window's full height, from
+   `SUPPORT_PANE_TOP` to `MARGIN_WIDE` above the window's foot, and opening or
+   closing it changes no pane's height; it is flat in a flow (§3). The menu
+   pane's right edge moves left by the guide's width and the gap, its
+   centred column with it, and the session pane stays: with the sidebar and
+   the 480 dp session pane the window is 1776 dp, the one number the rule gives.
+   Below it the ? opens the guide as a modal side sheet (a scrim; the scrim, Escape, the close button and the ? again close it) over the right of the menu
+   pane (§6). The guide stays open across pages and flows, following to each
+   page's or step's section; there is no pin. It has no pop-up and no strip
+   at the window's foot. This replaces LAYOUT §6's and F310's forms.
 5. **Signing** (§11's survey): the facts a person compares stay in Your
    choices; the change address and the signers join it there (no new pane).
    Sign a transaction's "This transaction" (`review_under`) stays under its
    rows, so it moves to the left with it.
-6. **Files** (In Faraday beside the stick): two panes, as wide as each other (`Tile::Equal`, `docs/HUB-LAYOUT.md`).
+6. **Files** (In Faraday beside the stick): In Faraday is the session pane at the left, at its width, and the stick the menu pane (§4 rule 6).
 
 **The backup board** is a step of the backup flow and has the flow pair's
 form: one card with an inset divider, its list of things to place at the
@@ -833,25 +801,23 @@ Every setting's choices show on screen with no press to see them: inline
 segmented buttons, switches and buttons, never a row that opens a sheet.
 Appearance keeps the theme colour chips (the ten themes, DESIGN §4's filter
 chip, THEMES §12) beside Light or dark, Contrast and the rest. Where
-Settings stands is §4 rule 7; it has no session pane.
+Settings stands is §4 rule 7; it has the session pane at the left like every page.
 
 **Mode** (owner, 2026-11-24) is inline in its card, a segmented button of the
 modes. Pressing another asks first in one sheet: "Change to Testnet?", with
 Not now and Lock and use Testnet, worded by the mode pressed.
 
-There is no setting for the session pane's place alone; how the panes stand
-is Appearance's Layout (below, F341).
+There is no setting for how the panes stand (F350 removed Appearance's Layout, F341's three looks): one shape stands for every person. A `layout=` key in the settings file is ignored.
 
 On Settings › Appearance (owner, 2026-11-21):
 
 - **Motion**: a segmented button, "Smooth motion", "Crossfade", "Off";
   Smooth motion by default on desktops, the Pi's from its measurement (§8).
-  The row's line says what the chosen one does, as a fact: "The pane moves
-  to its place; pages fade", "Screens blend into each other", "Screens
+  The row's line says what the chosen one does, as a fact: "Pages fade through; the guide slides in", "Screens blend into each other", "Screens
   change at once". **Off is today's Reduce motion** (MOTION.md §3.5,
   `stick/settings.rs`'s `reduce_motion`; owner, 2026-11-21: one setting,
   never two): it replaces that switch and stops everything it stops
-  (fades, the glide, a scroll's coast and stretch, the dice tumble, the
+  (fades, the guide's slide, a scroll's coast and stretch, the dice tumble, the
   theme fade, a toast's rise, the hover fade). The settings file's
   `motion=reduced` reads as `off` and `motion=full` as `smooth`.
 - **Speed**: a segmented button, "Quick" (250 ms, Material's medium 1),
@@ -866,26 +832,14 @@ gives a segmented button, and a person who wants another speed keeps the
 style. "Standard" goes as a name, since it is no longer the default;
 "Relaxed" keeps the name the owner gave 600 ms.
 
-- **Layout** (the three looks are the owner's, 2026-12-05, F341; the label
-  and the settings key are this document's): a segmented button, "Centred",
-  "Full height", "Fill the window"; Centred by default. Shown only on a
-  window of the Large class and over (1200 dp, LAYOUT §2); below it the row
-  is not there and the panes stand as in Centred. The Pi's panel and the
-  Starter's held frame keep their own rules; the Pi on an HDMI screen
-  follows it. What each look does is §4's rules 1 to 5 and §7 item 4. Kept as
-  `layout=centred|full|fill` in the settings file; a missing or unknown
-  value reads as `centred`.
-
 Strings for `faraday-strings` (added with the build): `settings_motion`
 "Motion", `settings_motion_smooth` "Smooth motion",
 `settings_motion_crossfade` "Crossfade", `settings_motion_off` "Off",
-`settings_motion_smooth_line` "The pane moves to its place; pages fade",
+`settings_motion_smooth_line` "Pages fade through; the guide slides in",
 `settings_motion_crossfade_line` "Screens blend into each other",
 `settings_motion_off_line` "Screens change at once"; `settings_speed`
 "Speed", `settings_speed_quick` "Quick", `settings_speed_medium` "Medium",
-`settings_speed_relaxed` "Relaxed"; `settings_layout` "Layout",
-`settings_layout_centred` "Centred", `settings_layout_full_height` "Full
-height", `settings_layout_fill` "Fill the window"; `hub_choose_key` "Choose a key",
+`settings_speed_relaxed` "Relaxed"; `hub_choose_key` "Choose a key",
 `hub_choose_keys` "Choose the keys", `hub_choose_wallet` "Choose a wallet",
 `hub_no_seed` "No seed held", `hub_in_slot` "In slot {n}". Your choices'
 rows take each flow's own step labels, as today.
@@ -897,7 +851,8 @@ Today a key step draws the loaded keys as a wrapped row of buttons of
 varying widths, `faraday_ui::parts::button_rows` with
 `crate::wallet::key_line` labels, the chosen one in the selected style (the
 "pill row"). Each place reads `app.session` directly; none shares a
-component with Home's pane.
+component with Home's pane. ("Picker" in this table is the pick's rows inside Your choices, under
+the choices made, where the flow's pair stands (F351); it never replaces Your choices.)
 
 | Place (file) | Shows | Picks | Becomes |
 |---|---|---|---|
@@ -914,7 +869,7 @@ component with Home's pane.
 | KEF tool (`kef_tool/screen.rs`) | keys, then wallets | one, full-width buttons | picker, single (wallet rows, key rows) |
 | Sign a message, wallet (`screens/message.rs`, `MWallet`) | wallets that can sign a message | one, button row | picker, single wallet | Sign another message; Check a signed message |
 | My seed makes my wallet, holders (`ways_in/mod.rs`, `Way::Holder`; `seed_check/screen.rs`) | loaded keys as ways in | one | picker, single |
-| Decode a transaction (`decode/screen.rs`, `decode/flow.rs`) | held transactions, Type it, Scan, Open Files; the shown one marked | one | built: where the container's pair stands the rows are the picker's, at the left of the card, and Result stands in the card; where it does not stand the pick is drawn in the card on the Transaction step. Type it opens a field on the Transaction step (on a small panel, among the page's ways in); Next reads the text through the classification and reading a file of the same bytes gets, so it takes a transaction or a PSBT, in hex or base64, and refuses what such a file is refused; the text is not put in Files, and it is dropped at a Lock and on leaving, as the invoice's is |
+| Decode a transaction (`decode/screen.rs`, `decode/flow.rs`) | held transactions, Type it, Scan, Open Files; the shown one marked | one | built: where the container's pair stands the rows are the picker's, at the left of the card, and Result stands in the card; where it does not stand the pick is drawn in the card on the Transaction step. Type it opens a field on the Transaction step (on a small panel, among the page's ways in); Next reads the text through the classification and reading a file of the same bytes gets, so it takes a transaction or a PSBT, in hex or base64, and refuses what such a file is refused; the text is not put in Files, and it is kept off the screen when the page is left and dropped at a Lock (A13), as the invoice's is |
 | Descriptor checksum, Convert an xpub, Miniscript compiler (`faraday/faraday-core/src/tools/screen.rs`, `faraday/faraday-core/src/tools/flow.rs`) | the held files the field takes, the one in the field marked, Type it, Scan | one | built: where the container's pair stands these are the picker's rows on the Input step and the field stands alone in the card; elsewhere the page or the card keeps the field's own buttons. In Convert an xpub's pick each key of a loaded watch-only key file (an account xpub file) has a row, which says the file's name and the key with its origin and puts its xpub in the field; its From Files button puts a key file's xpub in the field, and for a file of several keys shows those rows under the buttons; a key with a seed has no row, having an xpub for every account. Hashes and Encodings, only typed into, have no pick |
 | Check a signed message (`screens/check_message.rs`) | held signed-message files, Scan, Open Files; the shown one marked | one | built: where the container's pair stands the rows are the picker's, at the left of the card, and Result stands in the card; where it does not stand the pick is drawn in the card; a small panel is the page |
 | Nonce check (`screens/nonce_check.rs`, `decode/nonce_flow.rs`) | the file or scan it opened from, All inputs and a row per input (its number, its signatures, its verdict); with nothing to check yet, the ways in | none | built where the container's pair stands: the pane's rows choose which input's signatures the card shows (it opens on All inputs); every warning stays at the card's top whichever row is chosen, and the buttons and the ending stay at its foot for the whole transaction; the choice is dropped on leaving the check and at a Lock; a small panel keeps the page |
@@ -1000,7 +955,7 @@ the menu page container (`screens/menu_page.rs`), with its forms as modes;
 `screens/home.rs` and `compact/mod.rs` call it. The menu page container
 puts its section cards inside one tile on Tools and Check
 (`screens/catalog.rs`, `check/screen.rs`), and the pane container (§14)
-places the panes. The top bar takes the search and the text-only pills, on every menu page and, where they fit, in a flow (§4).
+places the panes. The top bar takes the search, on every menu page and, where it fits, in a flow (§4); the first actions are Home's menu pane's (§4 rule 4).
 The "What you can do" list is one module (§2), read by the pane's details
 and Files' row menu (`file_menu.rs`). Each key step of §10 swaps
 its pill row for the picker (`bip85`, `explore`, `convert`, `silent`,
@@ -1014,7 +969,7 @@ fed by the outbox and the visit's receipt (`stick/visit_taken.rs`,
 `receipt.rs`); the flows of §15's table end on it in place of their own
 Finish, Show as QR and Save buttons, and Files' to-write rows (`screens/
 visit.rs`) and the pane draw one row. Motion: `motion.rs`
-and `fade.rs` (the glide, the row and height motion, the hover fade,
+and `fade.rs` (the row and height motion, the hover fade,
 durations from the Speed setting, the stale comment on `Faraday::fades`),
 `stick/settings.rs` (Motion and Speed, Reduce motion's migration), Settings › Appearance, and `core/faraday-draw/src/tokens.rs`
 (`HUB_PANE_GAP`, 24 dp, and `MOTION_LONG4`, 600 ms, Material's long 4, which
@@ -1050,8 +1005,7 @@ it names FLOW-CONTAINER.md and MENU-PAGE.md); it is not changed before.
   `session.wallets` for a row.
 - **The pane container** (`screens/hub_layout/`, `docs/HUB-LAYOUT.md`; built for Tools, Check, search results, the flows, Explore, Files and Wallets' pair, with the guide as the third pane; the glide between pages is not wholly on it). Every
   page is made of panes (F322). A page or flow declares its panes into it,
-  and it owns where they stand (§4: centred, the pair, stacked), that a
-  pair ends level, the heights (§3), the guide as the third pane, the glide between pages (§6)
+  and it owns where they stand (§4: the two places, the same on every page), the heights (§3), the guide beside the menu pane or as the side sheet, the fades between pages (§6)
   and the use of the Motion and Speed settings for page changes. It
   replaces each menu page's own placing of the pane, the flow container's
   centring of the unit and its pane, and the screen fade's
@@ -1067,7 +1021,7 @@ tooltip, the only passing overlays.
 
 - **Chrome:** the rail or bar (destinations, badges, the Scan button in its
   one place), the top bar (back or close, title, the search or its icon,
-  the pills (on the menu pages, and in a flow where they fit), the network chip only off Mainnet and pressable, the phone's
+  the search's Start button (on the one-column menu pages, and in a flow where it fits), the network chip only off Mainnet and pressable, the phone's
   Your choices button, the keyboard button, ?, one power button that opens
   the sheet with Lock and Power off), the phone's navigation bar, the
   keyboard docked at the window's foot, the step card's one action bar, and
@@ -1114,7 +1068,7 @@ that eases away, as the key moment does, at the Speed setting (at once
 under Off). "Here is your key" (§2) is unchanged.
 
 **The flow's end: in the session pane** (owner, 2026-11-22, on the mock).
-At the last step the session pane at the left turns, with the glide (§6), from Your choices into the
+At the last step the take-away stands at the left inside Your choices, under the choices made (F351, the owner to confirm; this text had the session pane turn from Your choices into it, by a fade (§6)): the
   take-away plus next steps: what follows from the result only, never Tools,
   Files or Home, which the sidebar has. The step's card states what
   happened ("Signed: 2 of 3 signatures", the amounts, what is still
@@ -1168,10 +1122,9 @@ still makes the PNG.
 
 **What this changes.** F319 puts Your choices at the left in
 every flow and F296 makes the last step a card in the column: Your
-choices stays at the left in every step but the last, which the session pane
-takes over (the answers given are not lost: the pane's session form lists
-them as the session's rows, and Back returns the pane to Your choices); the
-last step is a card of the outcome in the column.
+choices stays at the left in every step to the last and nothing replaces it (F351): at the last
+step the take-away, where the flow has one, stands in it under the choices made, and the last
+step is a card of the outcome in the column.
 
 **Elevation and Material.** It stands in the flow's one card and has that
 card's height, level 3 (§3, F331), none of its own.
@@ -1302,7 +1255,7 @@ Owner, 2026-11-23 and 2026-11-24.
   a wallet's card, Files, a vault, a scan), and the tab's menu otherwise. A
   resumed flow goes to the page it was first begun from. §4 rule 5 says how that
   page then stands.
-- **The search and the pills** leave a flow only by a press on a pill or on a
+- **The search and the first actions** leave a flow only by a press on a first action or on a
   search result, as a press on a tab does: the flow stays in progress. New
   wallet, pressed while one is being made, goes back to it (§4). Typing a
   search does not leave it (§4). Leaving puts every height back (§3).

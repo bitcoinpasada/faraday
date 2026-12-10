@@ -12,7 +12,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use faraday_boot::medium::Record;
 use faraday_crypto::Zeroizing;
 use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
-use faraday_port::camera;
 use faraday_port::event::{Abilities, DevicesFact, Event, Input, Start, Time, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::order::{Exit, Order};
@@ -22,6 +21,7 @@ use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Failure, Frame, Waker};
 use faraday_storage::unsupported;
 
 use crate::bootreport;
+use crate::camera::Camera;
 use crate::cursor::{Cursor, Pointed};
 use crate::devices_watch::DevicesWatch;
 use crate::devnodes;
@@ -29,6 +29,7 @@ use crate::due::Due;
 use crate::evdev::{self, Direct};
 use crate::fb::Depth;
 use crate::files::Files;
+use crate::lens::Lens;
 use crate::machine;
 use crate::orient::{self, Turn};
 use crate::panel::{Panel, lock};
@@ -36,6 +37,7 @@ use crate::present::{Changed, Known, Moved, Presenter};
 use crate::radios;
 use crate::refresh;
 use crate::start_window;
+use crate::sticks_watch::SticksWatch;
 use crate::timings::Timings;
 use crate::touch;
 use crate::usb;
@@ -48,6 +50,9 @@ const READBACK_AFTER: Duration = Duration::from_millis(250);
 /// Wakes the ring holds. A pass takes every one of them, so the depth only has to cover the
 /// touches a controller can report between two passes.
 const WAKES: usize = 64;
+
+/// How often the machine's cameras are looked for again after the Start.
+const CAMERA_RELIST: Duration = Duration::from_secs(2);
 
 /// The exit statuses init reads (`faraday/image/common/rootfs-overlay/etc/inittab`): a lock
 /// starts a fresh process, a restart restarts the computer, anything else powers off.
@@ -73,7 +78,12 @@ pub struct Stick {
     touch_panel: evdev::TouchPanel,
     watch: Option<evdev::Watch>,
     window: start_window::Window,
+    /// The notice of what was plugged in at start, made when the window closed and told once the
+    /// stick Faraday started from is known.
+    notice: Option<start_window::Notice>,
     scanned: Instant,
+    /// When the cameras were last looked for.
+    relisted: Instant,
     trust_told: Option<(bool, bool)>,
     epoch: Instant,
     /// When the next tick is due, and the pacer thread that wakes the loop for it (`due.rs`).
@@ -108,11 +118,15 @@ pub struct Stick {
     drm_edid: Vec<u8>,
     /// The device check's watch (`Order::WatchDevices`).
     devices: DevicesWatch,
+    /// What `/sys` shows attached and the medium Faraday started from (`SticksFact`).
+    sticks: SticksWatch,
     /// Frames drawn, and how many end the run.
     drawn: u64,
     frame_limit: Option<u64>,
-    /// `--no-camera`: the camera is said to be unavailable.
+    /// `--no-camera`: the camera is not carried, and an ask for it is refused.
     no_camera: bool,
+    /// The camera and the scanner that reads its frames.
+    lens: Lens,
 }
 
 impl Stick {
@@ -263,6 +277,11 @@ impl Stick {
                 },
             );
         }
+        let lens = Lens::new(Camera::new(
+            o.camera.as_ref().map(|c| PathBuf::from(c.as_str())),
+            o.no_camera,
+            tx.clone(),
+        ));
         let (answer_tx, answers) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let now = Instant::now();
@@ -283,7 +302,9 @@ impl Stick {
             touch_panel,
             watch,
             window,
+            notice: None,
             scanned: now,
+            relisted: now,
             trust_told: None,
             epoch: now,
             due,
@@ -310,10 +331,12 @@ impl Stick {
             files: Files::new(PathBuf::from(o.files.as_str()), !off_device),
             boot_params,
             devices: DevicesWatch::new(off_device, &drm_edid),
+            sticks: SticksWatch::new(off_device),
             drm_edid,
             drawn: 0,
             frame_limit: o.frames,
             no_camera: o.no_camera,
+            lens,
         })
     }
 
@@ -448,7 +471,7 @@ impl Stick {
                 print: false,
                 host_files: false,
                 opens: false,
-                camera: false,
+                camera: !self.no_camera,
                 names_sticks: true,
                 holds_back_input: true,
                 restart_computer: true,
@@ -570,6 +593,22 @@ impl Stick {
         }
     }
 
+    /// Takes in what the camera and its scanner have for the app, as input is: it is drawn at the
+    /// grid's next step and the CPU clock is raised before the frame it causes is drawn.
+    fn take_camera(&mut self) {
+        // A camera found after the Start (the laptop's webcam can finish enumerating later) is
+        // told as a changed list; sysfs is read once in `CAMERA_RELIST`.
+        if !self.no_camera && self.relisted.elapsed() >= CAMERA_RELIST {
+            self.relisted = Instant::now();
+            self.lens.relist(&mut self.queue);
+        }
+        if self.lens.pump(&mut self.queue) {
+            let now = Instant::now();
+            self.boost.moving(now);
+            self.due.moving(now, self.step);
+        }
+    }
+
     fn input_ended(&mut self, id: u32) {
         // not shown: the stick shell's console, log and timing report; no screen shows it
         self.say("an input device ended");
@@ -617,7 +656,10 @@ impl Stick {
             }
         }
         self.close_window();
+        self.tell_boot_usb();
         self.look_at_devices();
+        self.queue
+            .extend(self.sticks.due().into_iter().map(Event::Sticks));
         let trust = self.trust();
         if self.trust_told != Some(trust) && self.watch.is_some() {
             self.trust_told = Some(trust);
@@ -659,7 +701,8 @@ impl Stick {
     }
 
     /// Closes the start window (F202) once the USB device list has been quiet, or at the cap: the
-    /// devices found are trusted, and the app is told which external USB devices were plugged in.
+    /// devices found are trusted, and the notice of the external USB devices plugged in is made,
+    /// told by [`Self::tell_boot_usb`].
     fn close_window(&mut self) {
         if !self.window.is_open() {
             return;
@@ -684,14 +727,25 @@ impl Stick {
         self.window.close();
         self.window.save(Path::new(machine::BOXES));
         let usb = usb::devices(Path::new(machine::USB_DEVICES));
-        let boot =
-            match Record::parse(&std::fs::read_to_string(machine::EXCHANGE).unwrap_or_default()) {
-                Record::Found { partition, .. } => {
-                    start_window::medium_port(Path::new(machine::SYS_BLOCK), &partition)
-                }
-                _ => None,
-            };
-        let names = start_window::names(Path::new(machine::USB_DEVICES), &usb, boot.as_deref());
+        self.notice = Some(start_window::Notice::new(usb, up));
+    }
+
+    /// Tells the app which external USB devices were plugged in at start, once the record of
+    /// the medium Faraday started from says which one to leave out (`start_window::Notice`).
+    fn tell_boot_usb(&mut self) {
+        let Some(notice) = self.notice.as_ref() else {
+            return;
+        };
+        let record = Record::parse(&std::fs::read_to_string(machine::EXCHANGE).unwrap_or_default());
+        let Some(names) = notice.names(
+            Path::new(machine::USB_DEVICES),
+            Path::new(machine::SYS_BLOCK),
+            &record,
+            self.epoch.elapsed(),
+        ) else {
+            return;
+        };
+        self.notice = None;
         if !names.is_empty() {
             let names = names.iter().map(|n| faraday_text::Text::of(n)).collect();
             self.queue
@@ -790,6 +844,7 @@ impl Stick {
     fn end(&mut self, status: u8) {
         self.write_timings(true);
         self.write_boot_report(true);
+        self.lens.off();
         let _ = self.presenter.settle(None);
         lock(&self.panel).blank();
         self.wipe_copies();
@@ -806,8 +861,8 @@ impl Stick {
 
     fn order(&mut self, order: Order) {
         match order {
-            Order::CameraOff
-            | Order::AimInput(_)
+            Order::CameraOff => self.lens.off(),
+            Order::AimInput(_)
             | Order::DecideInput { .. }
             | Order::ToggleStick(_)
             | Order::Vibrate { .. } => {}
@@ -838,9 +893,11 @@ impl Stick {
             Order::Exit(Exit::RestartComputer) => self.end(RESTART_COMPUTER_CODE),
             Order::Exit(Exit::Reset(_)) => {
                 // The scope dropped: no copy of the picture outlives it, and the display is sent
-                // again (§7.6).
+                // again (§7.6). The camera is off with it.
+                self.lens.off();
                 self.wipe_copies();
                 self.queue.push_back(Event::Display(self.display()));
+                self.sticks.again();
             }
         }
     }
@@ -982,14 +1039,7 @@ impl Adapters for Stick {
                     self.answer(id, Answer::Host(answer));
                 }
                 Ask::Settings(_) => self.answer(id, Answer::Settings(Err(Failure::Unsupported))),
-                Ask::Camera(_) => {
-                    let why = if self.no_camera {
-                        camera::Failure::Unavailable
-                    } else {
-                        camera::Failure::Unsupported
-                    };
-                    self.answer(id, Answer::Camera(Err(why)));
-                }
+                Ask::Camera(on) => self.lens.on(id, on.camera, &mut self.queue),
                 Ask::System(ask) => {
                     if let Some(answer) = system_unsupported(&ask) {
                         self.answer(id, Answer::System(answer));
@@ -1019,6 +1069,11 @@ impl Adapters for Stick {
         }
         if !self.sent_start {
             self.sent_start = true;
+            // The cameras there are, right after the Start, so that a screen can offer the camera
+            // as a source before any scan opened it.
+            if !self.no_camera {
+                self.lens.relist(&mut self.queue);
+            }
             return Some(Event::Start(self.start()));
         }
         if self.ended.is_some() {
@@ -1028,6 +1083,7 @@ impl Adapters for Stick {
             return Some(event);
         }
         self.take_wakes();
+        self.take_camera();
         self.watch_devices();
         self.tick_due();
         self.queue.pop_front()
@@ -1037,6 +1093,7 @@ impl Adapters for Stick {
 impl Drop for Stick {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.lens.off();
         self.wipe_copies();
     }
 }
@@ -1064,7 +1121,8 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     use faraday_port::ask::Request;
-    use faraday_port::event::Key;
+    use faraday_port::camera;
+    use faraday_port::event::{CameraFact, Key};
     use faraday_text::Text;
 
     use super::*;
@@ -1261,6 +1319,46 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
+    /// Invariant: The adapter tells the app, after the Start, that a stick is attached and which medium Faraday started from, a stick put in and pulled later, and both again after a reset of the scope.
+    /// Regression: The device's adapters never sent `Attached` or `BootMedium`, so typing beside a stick was not blocked and Files never said the stick Faraday started from was not known.
+    /// Owner: adapter
+    #[test]
+    fn the_sticks_attached_and_the_boot_medium_reach_the_app() {
+        use crate::sticks_watch::tests::{Said, Sys, said};
+        use faraday_port::storage::BootMedium;
+
+        let sys = Sys::new("stick");
+        sys.stick("1-1", "sda", "4");
+        sys.record("/dev/sda2 4\n");
+        let (mut stick, path) = open("sticks");
+        stick.sticks = sys.watch();
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        let told = |stick: &mut Stick, n: usize| {
+            let mut seen = Vec::new();
+            until(stick, |e| {
+                if let Event::Sticks(f) = e {
+                    seen.extend(said([f]));
+                }
+                (seen.len() >= n).then_some(())
+            });
+            seen
+        };
+        assert_eq!(
+            told(&mut stick, 2),
+            [Said::Attached(false), Said::Medium(BootMedium::Known)]
+        );
+        sys.stick("1-2", "sdb", "5");
+        assert_eq!(told(&mut stick, 1), [Said::Attached(true)]);
+        sys.pull("sdb");
+        assert_eq!(told(&mut stick, 1), [Said::Attached(false)]);
+        stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
+        assert_eq!(
+            told(&mut stick, 2),
+            [Said::Attached(false), Said::Medium(BootMedium::Known)]
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
     /// Invariant: the panic chord held for its time powers the machine off at once, with events still queued for the app.
     /// Regression: a chord that waits behind the app's queued events, so a busy app cannot be powered off.
     /// Owner: adapter
@@ -1344,6 +1442,193 @@ mod tests {
             <faraday_port::ask::Clipboard as Request>::take(answer),
             Ok(Err(Failure::Unsupported))
         ));
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// A token for the work the stand-in camera's QR code asks, counting nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a mint: the stick adapter's tests, which cannot reach faraday-core's testkit"
+    )]
+    fn compute() -> faraday_crypto::work::Compute {
+        faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
+            count: |_| {},
+            stop: || false,
+            progress: |_, _| {},
+        })
+    }
+
+    /// The luma of a camera frame that shows a QR code of `payload`, 1920 by 1080 as the stick asks
+    /// for, with the code in the middle on a grey wall.
+    fn wall_with_code(payload: &'static [u8]) -> (u16, u16, Vec<u8>) {
+        use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
+        let code = qr::encode(&compute(), Payload::Bytes(payload), Ecc::Low).expect("encodes");
+        let (cw, ch, code) = code.to_luma(8, QUIET_ZONE);
+        let (w, h) = (1920usize, 1080usize);
+        let mut wall = vec![128u8; w * h];
+        let (x0, y0) = ((w - cw) / 2, (h - ch) / 2);
+        for y in 0..ch {
+            wall[(y0 + y) * w + x0..(y0 + y) * w + x0 + cw]
+                .copy_from_slice(&code[y * cw..(y + 1) * cw]);
+        }
+        (1920, 1080, wall)
+    }
+
+    /// Invariant: with a camera that streams, a press of Scan's `camera::On` is answered Started after the list of cameras, the frames come as the stream's, a code on the wall is read and told, and `CameraOff` ends the facts.
+    /// Regression: the stick answered every `camera::On` Unsupported and sent no list, no frame and no code, so Scan was greyed out on the stick.
+    /// Owner: adapter
+    #[test]
+    fn a_streaming_camera_reaches_the_app_as_a_list_a_stream_a_frame_and_a_code() {
+        let (mut stick, path) = open("camera-streams");
+        let (w, h, luma) = wall_with_code(b"faraday scanner");
+        stick.lens = Lens::new(crate::camera::standin::streaming(
+            stick.tx.clone(),
+            move || faraday_camera::Frame::new(w, h, luma.clone(), None),
+        ));
+        // The start comes first, and the cameras there are straight after it.
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        assert!(matches!(
+            stick.poll(),
+            Some(Event::Camera(CameraFact::Listed(_)))
+        ));
+        let id = AskId {
+            generation: 0,
+            n: 11,
+        };
+        stick.carry(Effect::Ask(id, Ask::Camera(camera::On { camera: None })));
+        let (mut listed, mut started, mut frame, mut code) = (false, false, false, None);
+        until(&mut stick, |e| {
+            match e {
+                Event::Camera(CameraFact::Listed(_)) => {
+                    assert!(!started, "the list comes before the answer");
+                    listed = true;
+                }
+                Event::Answer(got, answer) if *got == id => {
+                    started = matches!(answer, Answer::Camera(Ok(s)) if s.stream == id);
+                    assert!(started, "the stream starts");
+                }
+                Event::Camera(CameraFact::Frame { stream, frame: f }) => {
+                    assert_eq!(*stream, id);
+                    // The preview is the reduced frame, not the captured one.
+                    assert!(
+                        f.width > 0
+                            && f.width < 1920
+                            && usize::from(f.width) * usize::from(f.height)
+                                == f.luma.expose().len()
+                    );
+                    frame = true;
+                }
+                Event::Camera(CameraFact::Code { stream, bytes }) => {
+                    assert_eq!(*stream, id);
+                    code = Some(bytes.expose().to_vec());
+                }
+                _ => {}
+            }
+            code.as_ref().map(|_| ())
+        });
+        assert!(listed && started && frame, "{listed} {started} {frame}");
+        assert_eq!(code.as_deref(), Some(b"faraday scanner".as_slice()));
+        stick.carry(Effect::Order(Order::CameraOff));
+        // What was on its way is dropped with the stream: nothing of the camera follows.
+        std::thread::sleep(Duration::from_millis(100));
+        while let Some(event) = stick.poll() {
+            assert!(
+                !matches!(
+                    event,
+                    Event::Camera(CameraFact::Frame { .. } | CameraFact::Code { .. })
+                ),
+                "a fact after the camera went off"
+            );
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: a stick whose camera will not open answers the start and then ends the stream with the reason, which the scan sheet shows as no camera.
+    /// Regression: a device that would not open was never reported, so the scan sheet waited for a picture that could not come.
+    /// Owner: adapter
+    #[test]
+    fn a_camera_that_will_not_open_ends_the_stream_with_its_reason() {
+        let (mut stick, path) = open("camera-absent");
+        stick.lens = Lens::new(crate::camera::standin::absent(
+            stick.tx.clone(),
+            Some(camera::Failure::NotFound),
+        ));
+        let id = AskId {
+            generation: 0,
+            n: 12,
+        };
+        stick.carry(Effect::Ask(id, Ask::Camera(camera::On { camera: None })));
+        let mut started = false;
+        let ended = until(&mut stick, |e| match e {
+            Event::Answer(got, Answer::Camera(Ok(_))) if *got == id => {
+                started = true;
+                None
+            }
+            Event::Camera(CameraFact::Ended { stream, why }) => Some((*stream, *why)),
+            _ => None,
+        });
+        assert!(started);
+        assert_eq!(ended, (id, camera::Failure::NotFound));
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: `--no-camera` says the Start carries no camera and sends no list, and an ask for the camera is refused as unavailable; without it the Start carries one.
+    /// Regression: the Start said no camera whatever the machine had, and the ask was answered Unsupported with every flag.
+    /// Owner: adapter
+    #[test]
+    fn no_camera_says_so_at_the_start_and_refuses_the_ask() {
+        let (mut stick, path) = open_with("camera-off", |o| o.no_camera = true);
+        let Some(Event::Start(start)) = stick.poll() else {
+            panic!("the first event is the Start");
+        };
+        assert!(!start.abilities.camera);
+        let id = AskId {
+            generation: 0,
+            n: 13,
+        };
+        stick.carry(Effect::Ask(id, Ask::Camera(camera::On { camera: None })));
+        let mut events = Vec::new();
+        until(&mut stick, |e| {
+            events.push(matches!(e, Event::Camera(CameraFact::Listed(_))));
+            matches!(
+                e,
+                Event::Answer(got, Answer::Camera(Err(camera::Failure::Unavailable))) if *got == id
+            )
+            .then_some(())
+        });
+        assert!(events.iter().all(|listed| !listed), "no list of cameras");
+        let _ = std::fs::remove_file(path);
+        let (mut stick, path) = open("camera-on");
+        let Some(Event::Start(start)) = stick.poll() else {
+            panic!("the first event is the Start");
+        };
+        assert!(start.abilities.camera);
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: a camera the machine finds after the Start is told to the app as a changed list, and an unchanged list is not told again.
+    /// Regression: the list was sent once after the Start, so a webcam that finished enumerating later left Scan greyed out for the whole run.
+    /// Owner: adapter
+    #[test]
+    fn a_camera_found_after_the_start_is_listed_when_the_list_changes() {
+        let (mut stick, path) = open("camera-late");
+        let listed = |stick: &mut Stick| {
+            let mut told = 0;
+            while let Some(e) = stick.poll() {
+                if matches!(e, Event::Camera(CameraFact::Listed(_))) {
+                    told += 1;
+                }
+            }
+            told
+        };
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        assert_eq!(listed(&mut stick), 1, "the list comes once after the Start");
+        stick.relisted = Instant::now() - CAMERA_RELIST;
+        assert_eq!(listed(&mut stick), 0, "an unchanged list is not told again");
+        // The app was last told of a camera the machine no longer has: the list changed.
+        stick.lens.known = Some(vec![("/dev/video9".to_owned(), "Late camera".to_owned())]);
+        stick.relisted = Instant::now() - CAMERA_RELIST;
+        assert_eq!(listed(&mut stick), 1, "a changed list is told");
         let _ = std::fs::remove_file(path);
     }
 

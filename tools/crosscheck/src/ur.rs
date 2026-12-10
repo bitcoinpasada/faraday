@@ -10,11 +10,7 @@ use faraday_qr::registry::{self, Read};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text, texts};
-
-fn err<E: core::fmt::Display>(e: E) -> String {
-    e.to_string()
-}
+use crate::json::{bytes, err, err_text, hex, num, text, texts};
 
 fn message(m: &Message) -> Value {
     match m {
@@ -65,21 +61,23 @@ pub fn handle(name: &str, req: &Value) -> Answer {
             } else {
                 Encoder::bytes(&data, len)
             }
-            .map_err(err)?;
+            .map_err(err_text)?;
             let parts: Vec<String> = (0..num(req, "count"))
                 .map(|_| String::from(&*enc.next_part()))
                 .collect();
             Ok(json!({"single": &*single, "fragments": enc.fragment_count(), "parts": parts}))
         }
         // A single-part UR of any type read.
-        "single" => Ok(message(&ur::decode_single(text(req, "text")).map_err(err)?)),
+        "single" => Ok(message(
+            &ur::decode_single(text(req, "text")).map_err(err_text)?,
+        )),
         // A UR of any type written from its CBOR.
         "write" => Ok(json!({"ur": &*ur::encode_single(text(req, "type"), &bytes(req, "cbor"))})),
         // Parts read one after another into one decoder.
         "decode" => {
             let mut d = Decoder::new();
             for p in texts(req, "parts") {
-                d.receive(p).map_err(err)?;
+                d.receive(p).map_err(err_text)?;
             }
             Ok(json!({
                 "complete": d.is_complete(),
@@ -94,8 +92,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         )),
         // A registry type read as the key lines or descriptor it holds.
         "registry" => {
-            let read = registry::read(text(req, "type"), &bytes(req, "cbor"))
-                .map_err(|e| format!("{e:?}"))?;
+            let read = registry::read(text(req, "type"), &bytes(req, "cbor")).map_err(err)?;
             Ok(match read {
                 None => Value::Null,
                 Some(Read::Psbt(b)) => json!({"psbt": hex(&b)}),

@@ -195,7 +195,7 @@ fn disabled<A: Pressed>(
         ink,
     );
     if let (Some(press), _) = taken(&m.press) {
-        ui.hit_drawn(x, y, w, h, press.clone());
+        ui.press_dimmed((x, y, w, h), press.clone());
     }
     h
 }
@@ -389,7 +389,7 @@ mod tests {
             eye_tip: Shown::plain("Show"),
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
             edit: faraday_atoms::field::FieldEdit::default(),
         }
     }

@@ -7,8 +7,7 @@ Faraday keeps its secrets in types that wipe on drop (`Secret`, `SecretText`, `Z
 `faraday-keys`' holders, `docs/KEYS.md`), and the lints keep heap text out of the files that hold
 them (§6). Neither says whether a copy was kept anyway: a model a memo kept, a part's buffer, a
 string made for the screen. The tests here find such a copy by looking for the secret itself, in
-memory still live after a screen is left or after a lock, and on the screen after a frame that
-should have forgotten it.
+memory still live after a lock, and on the screen after a frame that should have forgotten it.
 
 What wiping does and does not reach is in `docs/KEYS.md` ("What wiping does not reach") and
 `docs/SECURITY-MODEL.md` ("What locking wipes, and how"). Everything here is test-only: no shipped
@@ -20,9 +19,9 @@ amended by F336, and `docs/spec/07-tests.md` §5.3 and §6 hold the detail.
 A test secret is planted through the app's input and the flow is run. The test fails, and names
 the form, when:
 
-1. **A block still live after a screen is left, or after a lock, holds a form of the secret** (§3).
-   After the screen that needed it is done, and after a lock, no secret is kept (`docs/KEYS.md`;
-   F281 point 2), so what is found was kept by mistake. This is one of the Security scope's four
+1. **A block still live after a lock holds a form of the secret** (§3). After a lock no secret is
+   kept (`docs/KEYS.md`; F281 point 2 as F347 amends it), so what is found was kept by mistake. A
+   screen left keeps its secrets until the lock, so a block live after leaving is no finding. This is one of the Security scope's four
    ordinary bugs (`CLAUDE.md`, "Security scope").
 2. **A frame drawn after a lock, a hide or leaving a page or sheet shows one** in its text, or a
    frame kept for it holds one (§5).
@@ -81,7 +80,7 @@ are long and unusual, so no form matches by chance; a PIN is looked for only in 
 
 | What | Where |
 |---|---|
-| A flow's secret is not live after its screen is left, nor after a lock | the leak crate, `tools/faraday-leaks/tests/leaks/flows.rs` |
+| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/flows.rs` |
 | Every reveal has a flow that ends clean | the leak crate's `tests/leaks/reveals.rs` |
 | A Faraday secret type wipes on drop | the type's domain crate: `tests/leak.rs`, the allocator as a dev-dependency |
 | The stick adapter's frame copies wipe at exit (rule P13) | the stick adapter's `tests/leak.rs` |
@@ -101,15 +100,30 @@ and names the flows of `flows.rs` that reach it (rule TS19). `tools/lint-leak-re
 variant with no arm, an arm with no flow, and a flow name that is no running test; a reveal the app
 asks that has no flow yet is named in its `GAPS` with why, and the lint fails once it gets one, so
 the entry is removed. The lint holds the names, not the reach: a flow renamed fails it, a flow that
-stops calling its reveal does not.
+stops calling its reveal does not. It also reads every file of faraday-keys with a function that
+takes a `Reveal` (`operations.rs` and `session.rs` named: the lint fails if either holds none) and
+fails on one that names it `_…` or never reads it (`docs/KEYS.md` §4).
+
+It also reads the source of every application, kit, runtime, adapter and root crate, outside its
+tests, one function at a time, and fails on a reveal's text (what a faraday-keys function that takes
+a `Reveal` returns when it is given one, a `Revealed` or a `Held`, and a name made from it) turned
+into a `Text` (`Text::of`, `Text::fill`, `text!`, `format!`, `Shown::made`, `Shown::plain`,
+`.to_string()`), and on that text or a `SecretText` reaching `Memo::get`. Copying it into a
+`SecretText` and drawing it with `Shown::secret` are allowed. The lint follows names inside a
+function: a text carried through a field, a message or a closure's capture is not followed, nor a
+value whose call was mapped or counted on the way, so a flow of this file's list still finds what
+it does not. `--self-test` plants each case in a tree of its own and fails when a plant is let
+through or the clean copy is refused.
 
 **Every feature that holds a secret** has a flow: the leak crate's `flows` match over the device
 composite's features has no wildcard arm, so a new feature does not compile there until it has a
 flow or a line saying it holds no secret (rule TS18). This carries `main`'s match over its areas.
 
-The update tests of A12 (nothing held after `at_lock`) and A13 (a screen left drops what it held)
-stay beside the flows: they hold the state's marks, and a flow holds that no copy outside the marked
-fields stays live.
+The update tests of A12 (nothing held after `at_lock`) stay beside the flows: they hold the state's
+marks, and a flow holds that no copy outside the marked fields stays live. A13 (a screen left hides
+what it holds and keeps it until a lock) is held once by the device-product journeys that leave a
+page and come back and by the flows here (`add_a_key_typed_and_left_is_gone_after_a_lock`,
+`convert_paper_words`), not by a test in each feature.
 
 ## 5. The screens check
 
@@ -119,7 +133,7 @@ frame after **a lock**, **a hide** and **leaving a page or a sheet**, it reads:
 - the text the frame drew, against every text form of the planted test secrets;
 - every image the runtime keeps across frames (a sheet's frost, a fade's frame): a kept image holds
   pixels, not text, so a kept image whose frame showed a secret and that is still kept after the
-  event is a hit.
+  event is a hit, but the source of a fade still running (F350 point 13), which is emptied when the fade ends or is cut short by a lock or a hide.
 
 The events are the runtime's marks (a lock, a hide, `Mark::Hides` for a hiding press) and a change
 of the frame's page or sheets between two frames (rule TS17). A hiding press is one whose variant of
@@ -127,9 +141,9 @@ the page's press type carries `#[hides]`. A hit fails the tour run (rule TS16).
 
 What stays rightly shown is not a hit. A sheet opened over a page does not leave the page: its
 frosted copy and the fade into the sheet hold it rightly. Leaving a sheet may leave only what the
-page under it shows; leaving the page, from under a sheet too, leaves nothing. A fade does not start
-from a frame drawn while a secret was typed or shown (`docs/MOTION.md` §3.5), and a step change
-inside a flow on the container drops what the step showed (F337, `docs/FLOW-CONTAINER.md`).
+page under it shows; leaving the page, from under a sheet too, leaves nothing. A fade may start
+from a frame drawn while a secret was typed or shown (F350 point 13, `docs/MOTION.md` §3.5): the kept copy is the fade's source, in a wiping buffer, and it is no hit while the fade runs. A step change
+inside a flow on the container drops what the step showed (`docs/FLOW-CONTAINER.md`).
 
 It runs on every frame of those kinds, so a screen added later is covered without its author listing
 it.
@@ -204,6 +218,9 @@ Held by `just` and the tests:
 - a feature that holds a secret has a leak flow (rule TS18, the compiler);
 - a reason a secret leaves the store (`Reveal`, `Part`) has an arm naming its leak flow, a running
   test (`tools/lint-leak-reveals.py`, with the compiler's match in `tests/leaks/reveals.rs`);
+- a function of faraday-keys that takes a reason reads it (`tools/lint-leak-reveals.py`);
+- a reveal's text is no `Text` and no input of `Memo::get`, by name inside a function
+  (`tools/lint-leak-reveals.py`, with its `--self-test`);
 - a secret type follows §6, through the compiler, clippy, `costs-lint` and `lint-secrets`;
 - a manifest never lists `faraday-leak-scan` outside a `dev-dependencies` table (`lint-secrets`,
   rule 6);

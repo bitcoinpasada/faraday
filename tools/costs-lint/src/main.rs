@@ -11,7 +11,9 @@
 //!    and takes no `&Compute`;
 //! 2. either constructor of `Compute` in a shipped crate's sources outside its tests,
 //!    but at the two mint sites of the runtime (`MINTS`, section 09 5.2) and the
-//!    constructor's own definition; tests and tools may mint under their own lints;
+//!    constructor's own definition; tests and tools may mint under their own lints. The
+//!    mints that no rule licenses yet are held at a count for each crate in
+//!    `tools/costs-lint.json`, which only falls;
 //! 3. a field, `static` or `thread_local!` holding a `Compute` (not a
 //!    reference to one), but `View.fill`;
 //! 4. a `.compute()` call or a `Compute::` path in a function named
@@ -26,7 +28,7 @@
 //! Each finding is printed as `path:line: rule: what`; the exit status is
 //! 1 when there is any.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -65,6 +67,9 @@ fn main() -> ExitCode {
         out.add(&file, line, "rule 5", what);
     }
 
+    // Rule 2's held mints, a ceiling for each crate.
+    out.hold_mints(&root);
+
     if out.lines.is_empty() {
         println!("costs-lint: ok");
         ExitCode::SUCCESS
@@ -80,14 +85,66 @@ fn main() -> ExitCode {
     }
 }
 
+/// Where the mints that no rule licenses yet are held at a count for each crate: `{"<crate dir>": n}`.
+const MINT_CEILINGS: &str = "tools/costs-lint.json";
+
 #[derive(Default)]
 struct Findings {
     lines: BTreeSet<String>,
+    /// The mints outside the runtime's two sites, by the crate that holds them.
+    mints: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Findings {
     fn add(&mut self, file: &str, line: usize, rule: &str, what: String) {
         self.lines.insert(format!("{file}:{line}: {rule}: {what}"));
+    }
+
+    /// A mint outside the two sites: held under its crate's ceiling in `MINT_CEILINGS`, a finding
+    /// above it.
+    fn add_mint(&mut self, file: &str, line: usize, what: String) {
+        let krate = file.split("/src/").next().unwrap_or(file).to_string();
+        self.mints
+            .entry(krate)
+            .or_default()
+            .insert(format!("{file}:{line}: rule 2: {what}"));
+    }
+
+    /// Each crate with a mint holds at most its ceiling (none when it has no line), and a ceiling
+    /// above what the crate mints is lowered: a count only falls.
+    fn hold_mints(&mut self, root: &Path) {
+        let text = std::fs::read_to_string(root.join(MINT_CEILINGS)).unwrap_or_default();
+        let mut ceilings: BTreeMap<String, usize> = BTreeMap::new();
+        for entry in text
+            .trim()
+            .trim_start_matches('{')
+            .trim_end_matches('}')
+            .split(',')
+        {
+            let Some((k, v)) = entry.split_once(':') else {
+                continue;
+            };
+            let k = k.trim().trim_matches('"').to_string();
+            if let Ok(v) = v.trim().parse() {
+                ceilings.insert(k, v);
+            }
+        }
+        let names: BTreeSet<String> = ceilings.keys().chain(self.mints.keys()).cloned().collect();
+        for name in names {
+            let found = self.mints.get(&name).map_or(0, BTreeSet::len);
+            let held = ceilings.get(&name).copied().unwrap_or(0);
+            if found > held {
+                for l in &self.mints[&name] {
+                    self.lines.insert(format!(
+                        "{l} (the crate holds {found} mints over its {held} in {MINT_CEILINGS})"
+                    ));
+                }
+            } else if found < held {
+                self.lines.insert(format!(
+                    "{MINT_CEILINGS}: {name} mints {found}, under its {held}: lower its line"
+                ));
+            }
+        }
     }
 }
 
@@ -222,10 +279,9 @@ impl Source<'_> {
         if MINTS.iter().any(|(f, n)| *f == self.file && *n == name) {
             return;
         }
-        self.out.add(
+        self.out.add_mint(
             &self.file,
             line,
-            "rule 2",
             format!("`Compute::{what}` in shipped code outside the runtime's two mint sites: code passes its caller's token (section 01 R2)"),
         );
     }

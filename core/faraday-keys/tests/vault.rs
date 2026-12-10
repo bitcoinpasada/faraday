@@ -213,7 +213,7 @@ fn a_key_in_a_vault_loads_as_the_key_the_bips_publish() {
         "a wrong passphrase opens nothing"
     );
     let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
     let loaded = store.load_from_vault(&c, &mut keys, id, &all, &Default::default());
     assert_eq!(loaded.len(), 1);
@@ -389,7 +389,7 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
     );
 
     // No other reveal takes the lent reason.
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_mnemonic(&c, &m, "pp", "k", None).expect("loads");
     for part in [Part::Words, Part::Passphrase, Part::Revocation] {
         assert_eq!(&*keys.reveal(0, own(part)), "", "{part:?}");
@@ -729,7 +729,7 @@ fn a_key_record_copied_between_vaults_is_the_same_key_there() {
     assert_eq!(store.records(b).len(), AT, "only the label");
     store.copy_record(a, AT, b, &[], false).expect("copied");
     assert_eq!(store.records(b).len(), AT + 1);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let loaded = store.load_from_vault(
         &c,
         &mut keys,
@@ -1978,7 +1978,7 @@ fn a_vault_name_taken_out_is_gone_after_a_seal() {
 fn two_strings_of_one_index_do_not_stop_the_key_loading() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut owner = Keys::on(Network::Mainnet);
+    let mut owner = Keys::on(Network::Mainnet, true);
     owner.add_seed(&c, &seed, "").expect("a key");
     let fp = owner.info(0).expect("info").fingerprint.0;
     // The same four bytes after a share's own draw the same identifier:
@@ -2020,7 +2020,7 @@ fn two_strings_of_one_index_do_not_stop_the_key_loading() {
         3,
         "all kept"
     );
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert_eq!(
         store.gather_codex32(&c, &mut keys).len(),
         1,
@@ -2032,7 +2032,7 @@ fn two_strings_of_one_index_do_not_stop_the_key_loading() {
 fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut owner = Keys::on(Network::Mainnet);
+    let mut owner = Keys::on(Network::Mainnet, true);
     owner.add_seed(&c, &seed, "").expect("a key");
     let fp = owner.info(0).expect("info").fingerprint.0;
     // The same four bytes after a share's own draw the same identifier:
@@ -2064,7 +2064,7 @@ fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() 
     }
     let typed = [faraday_bip::codex32::Codex32::parse(&right[1]).expect("parses")];
     assert_eq!(store.codex32_count(&typed), 1, "one more index is here");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let got = store.codex32_with_typed(&c, &mut keys, &typed, "typed");
     assert_eq!(
         got.expect("enough are in").expect("the seed comes back"),
@@ -2324,7 +2324,7 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
     };
     let zoo = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
     let seed = [7u8; 32];
-    let mut probe = Keys::on(Network::Mainnet);
+    let mut probe = Keys::on(Network::Mainnet, true);
     let kept_fp = probe
         .add_words_with(&c, ABANDON, "kept", "", None)
         .expect("a key")
@@ -2367,12 +2367,12 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
 
     for (chosen, passphrase) in [(0usize, "kept"), (1, "second")] {
         let choice = places.iter().map(|&p| (p, chosen)).collect();
-        let mut by_job = Keys::on(Network::Mainnet);
+        let mut by_job = Keys::on(Network::Mainnet, true);
         let job = store.load_job(&c, Network::Mainnet, id, &all, &choice);
         assert!(!job.is_empty());
         let loaded = by_job.adopt_loaded(&c, job.run(&c));
 
-        let mut by_hand = Keys::on(Network::Mainnet);
+        let mut by_hand = Keys::on(Network::Mainnet, true);
         let want = [
             by_hand.add_words_with(&c, ABANDON, passphrase, "Plain", None),
             by_hand.add_words_with(&c, zoo, "extra", "Own", None),
@@ -2397,7 +2397,7 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
     }
 
     // The store's own load is the same as the job's.
-    let mut direct = Keys::on(Network::Mainnet);
+    let mut direct = Keys::on(Network::Mainnet, true);
     let fps = store.load_from_vault(&c, &mut direct, id, &all, &Default::default());
     assert_eq!(fps.len(), 3);
 }
@@ -2409,7 +2409,7 @@ fn a_load_with_a_stick_attached_adds_no_key() {
     let mut store = store();
     let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
     let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let job = store.load_job(&c, Network::Mainnet, id, &all, &Default::default());
     // The stick went on while the job ran.
     keys.set_stick_attached(Some("stick"));
@@ -2424,7 +2424,7 @@ fn a_load_worked_out_on_another_network_adds_no_key() {
     let mut store = store();
     let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
     let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let job = store.load_job(&c, Network::Mainnet, id, &all, &Default::default());
     assert!(keys.adopt_loaded(&c, job.run(&c)).is_empty());
     assert!(keys.is_empty());
@@ -2443,13 +2443,13 @@ fn every_loader_notes_a_key_a_vault_says_was_written_online() {
     let marked = store.insert(id, flagged).expect("kept");
     let unmarked = store.insert(id, plain).expect("kept");
     for (at, want) in [(marked, true), (unmarked, false)] {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let fp = store
             .load_key_record(&c, &mut keys, id, at)
             .expect("a key record")
             .expect("loads");
         assert_eq!(keys.made_online(fp), want, "load_key_record at {at}");
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let Some(vault::KeyLoad::Done(Ok(fp))) =
             store.load_key_with_passphrase(&c, &mut keys, (id, at), "", None)
         else {
@@ -2463,7 +2463,7 @@ fn every_loader_notes_a_key_a_vault_says_was_written_online() {
 fn a_set_of_shares_written_online_loads_its_key_marked() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut owner = Keys::on(Network::Mainnet);
+    let mut owner = Keys::on(Network::Mainnet, true);
     owner.add_seed(&c, &seed, "").expect("a key");
     let fp = owner.info(0).expect("info").fingerprint.0;
     let need = faraday_bip::codex32::symbols_for(16);
@@ -2484,7 +2484,7 @@ fn a_set_of_shares_written_online_loads_its_key_marked() {
             }
             store.insert(id, r).expect("kept");
         }
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         assert_eq!(store.gather_codex32(&c, &mut keys).len(), 1);
         assert_eq!(keys.made_online(faraday_bip::keys::Fingerprint(fp)), online);
     }
@@ -2494,7 +2494,7 @@ fn a_set_of_shares_written_online_loads_its_key_marked() {
 fn a_key_held_already_takes_the_mark_of_a_share_record_without_any_share_gathered() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(&c, &seed, "").expect("a key");
     for online in [false, true] {
         let mut store = store();
@@ -2520,7 +2520,7 @@ fn a_key_held_already_takes_the_mark_of_a_share_record_without_any_share_gathere
 fn a_child_of_a_key_written_online_is_written_online_too() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let parent = keys.add_seed(&c, &seed, "").expect("a key");
     let child = keys.add_seed(&c, &[9; 16], "").expect("a key");
     keys.note_child(parent, child);
@@ -2546,7 +2546,7 @@ fn a_key_held_from_a_seed_takes_the_mark_of_the_record_of_its_words() {
     let c = compute();
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("words");
     let seed = m.to_seed(&c, b"").expect("seed");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(&c, seed.expose(), "").expect("a key");
     assert!(!keys.made_online(fp));
     marked_abandon_store(&c).note_made_online_keys(&c, &mut keys);
@@ -2556,7 +2556,7 @@ fn a_key_held_from_a_seed_takes_the_mark_of_the_record_of_its_words() {
 #[test]
 fn the_same_words_under_any_passphrase_take_a_mark_and_a_later_key_with_its_fingerprint_does() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let plain = keys
         .add_words_with(&c, ABANDON, "", "", None)
         .expect("a key");
@@ -2569,7 +2569,7 @@ fn the_same_words_under_any_passphrase_take_a_mark_and_a_later_key_with_its_fing
         "the same words, another passphrase"
     );
     // A fingerprint no key held has is remembered for a key added later.
-    let mut later = Keys::on(Network::Mainnet);
+    let mut later = Keys::on(Network::Mainnet, true);
     later.note_made_online(plain);
     let fp = later
         .add_words_with(&c, ABANDON, "", "", None)
@@ -2594,7 +2594,7 @@ fn a_seed_a_vault_marked_and_no_key_held_is_marked_when_added_later() {
     );
     faraday_vault::records::mark_made_online(&mut r);
     store.insert(id, r).expect("kept");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     store.note_made_online_keys(&c, &mut keys);
     let fp = keys.add_seed(&c, &seed, "").expect("a key");
     assert!(keys.made_online(fp));
@@ -2604,7 +2604,7 @@ fn a_seed_a_vault_marked_and_no_key_held_is_marked_when_added_later() {
 fn words_added_after_the_unlock_take_the_mark_under_any_passphrase_and_a_clear_forgets_it() {
     let c = compute();
     let store = marked_abandon_store(&c);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     store.note_made_online_keys(&c, &mut keys);
     let other = keys
         .add_words_with(&c, ABANDON, "other", "", None)
@@ -2629,7 +2629,7 @@ fn words_added_after_the_unlock_take_the_mark_under_any_passphrase_and_a_clear_f
 #[test]
 fn a_child_a_vault_records_under_a_public_sample_is_refused_on_mainnet_as_the_sample_is() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let child = keys
         .add_words(
             &c,
@@ -2653,7 +2653,7 @@ fn a_child_a_vault_records_under_a_public_sample_is_refused_on_mainnet_as_the_sa
     assert!(keys.is_sample(child));
     assert_eq!(keys.published_pending(), Some(child));
     // Testnet does not refuse it.
-    let mut test = Keys::on(Network::Testnet);
+    let mut test = Keys::on(Network::Testnet, true);
     test.add_words(
         &c,
         "letter advice cage absurd amount doctor acoustic avoid letter advice cage above",
@@ -2724,10 +2724,10 @@ fn match_marks(
 fn a_child_of_marked_words_held_nowhere_shows_the_made_online_caution() {
     let c = compute();
     let store = marked_abandon_store(&c);
-    let parent = Keys::on(Network::Mainnet)
+    let parent = Keys::on(Network::Mainnet, true)
         .add_words_with(&c, ABANDON, "", "", None)
         .expect("a key");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let child = keys
         .add_words_with(
             &c,
@@ -2760,7 +2760,7 @@ fn a_seed_without_words_added_after_the_unlock_takes_the_mark_of_its_words() {
     let store = marked_abandon_store(&c);
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("words");
     let seed = m.to_seed(&c, b"").expect("seed");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     store.note_made_online_keys(&c, &mut keys);
     let fp = keys.add_seed(&c, seed.expose(), "").expect("a key");
     let added = keys.take_added();
@@ -2773,10 +2773,10 @@ fn a_seed_without_words_added_after_the_unlock_takes_the_mark_of_its_words() {
 fn the_marked_words_are_fingerprinted_once_and_a_child_loaded_after_is_marked() {
     let c = compute();
     let store = marked_abandon_store(&c);
-    let parent = Keys::on(Network::Mainnet)
+    let parent = Keys::on(Network::Mainnet, true)
         .add_words_with(&c, ABANDON, "", "", None)
         .expect("a key");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert!(store.made_online_job(&c, &keys).is_none(), "no key asks");
     let held = keys
         .add_words_with(
@@ -2844,7 +2844,7 @@ fn electrum_saved(
     extension: &str,
     kept: bool,
 ) -> (faraday_bip::keys::Fingerprint, OpenVaults, vault::VaultId) {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys
         .add_electrum(c, ELECTRUM_SEGWIT, extension, "Electrum")
         .expect("an Electrum seed");
@@ -2867,7 +2867,7 @@ fn an_electrum_key_in_a_vault_loads_with_its_words_extension_and_type() {
     for extension in ["", HORROR] {
         let (fp, store, id) = electrum_saved(&c, extension, true);
         let at = first(&store, id, kind::KEY);
-        let mut unlocked = Keys::on(Network::Mainnet);
+        let mut unlocked = Keys::on(Network::Mainnet, true);
         let loaded = store.load_from_vault(
             &c,
             &mut unlocked,
@@ -2876,7 +2876,7 @@ fn an_electrum_key_in_a_vault_loads_with_its_words_extension_and_type() {
             &Default::default(),
         );
         assert_eq!(loaded, [fp]);
-        let mut one = Keys::on(Network::Mainnet);
+        let mut one = Keys::on(Network::Mainnet, true);
         assert_eq!(store.load_key_record(&c, &mut one, id, at), Some(Ok(fp)));
         for keys in [&unlocked, &one] {
             assert_eq!(
@@ -2898,7 +2898,7 @@ fn an_electrum_extension_is_saved_only_when_kept() {
     let (fp, store, id) = electrum_saved(&c, HORROR, false);
     let (at, r) = store.records(id).of(kind::KEY).next().expect("the key");
     assert!(!r.has(field::KEY_EXTENSION) && !r.has(field::KEY_ELECTRUM));
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert_eq!(store.load_key_record(&c, &mut keys, id, at), Some(Ok(fp)));
     assert_eq!(keys.electrum_type(0), None);
     let (_, store, id) = electrum_saved(&c, "", false);

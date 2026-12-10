@@ -167,8 +167,11 @@ fn send_text<'s>(
     let read = state.text().read(0);
     let edit = read.window_edit();
     b.push(Block::Field(FieldModel {
-        keys: KeyFn::new(Press::Typing)
-            .placed(|p| Press::Field(faraday_text_field::Press::placed(p.to, p.double, p.drag))),
+        keys: KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Message),
+            Press::Typing,
+        )
+        .placed(|p| Press::Field(faraday_text_field::Press::placed(p.to, p.double, p.drag))),
         edit: Some(FieldEdit {
             first: read.first(),
             caret: edit.caret,

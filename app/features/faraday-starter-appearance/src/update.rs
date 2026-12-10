@@ -12,8 +12,11 @@ pub enum Refusal {}
 /// The line the Starter's settings file keeps for a text size (`docs/STARTER.md` §5.2).
 pub(crate) fn text_line(text: TextSize) -> &'static str {
     match text {
+        // not wording: file line
         TextSize::Standard => "text=standard",
+        // not wording: file line
         TextSize::Large => "text=large",
+        // not wording: file line
         TextSize::Larger => "text=larger",
     }
 }

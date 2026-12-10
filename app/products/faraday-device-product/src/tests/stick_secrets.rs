@@ -352,3 +352,275 @@ fn bip85_load_with_a_stick_in_waits_under_the_pull_sheet() {
         );
     }
 }
+
+/// The stick put in, and the Lock sheet it raises, if any, put away unanswered.
+fn plug_in_and_stay(run: &mut Run) {
+    plug(run, true);
+    let away = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    )));
+    run.touch_drawn(&|p| *p == away);
+    run.rest();
+}
+
+/// Presses the control whose press `is`, scrolled to either way, where it is drawn.
+fn press_if_drawn(run: &mut Run, is: impl Fn(&Press) -> bool) {
+    if drawn(run, &is) {
+        run.touch_drawn(&is);
+        run.rest();
+    }
+}
+
+/// What the page draws, less the notice a stick's coming or going stands for a while.
+fn page_texts(run: &Run) -> Vec<String> {
+    let mut texts = run.texts();
+    texts.retain(|t| !t.starts_with("Stick "));
+    texts
+}
+
+/// `text` typed on a keyboard, one key at a time.
+fn keyboard(run: &mut Run, text: &str) {
+    for c in text.chars() {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Char(c),
+        ));
+    }
+    run.rest();
+}
+
+/// A press on Add a key.
+fn add_key(is: impl Fn(&faraday_add_key::Press) -> bool) -> impl Fn(&Press) -> bool {
+    super::keys_press(move |k| matches!(k, KeysPress::AddKey(a) if is(a)))
+}
+
+/// Add a key opened from Tools.
+fn on_add_key(run: &mut Run) {
+    super::go_to(
+        run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+}
+
+/// Home, where the product has started elsewhere.
+fn at_home(run: &mut Run) {
+    let home = Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    )));
+    if super::has(run, &home) {
+        run.touch(&home);
+        run.rest();
+    }
+}
+
+/// Invariant: With a stick in, Add a key's word grid and its passphrase field take no key typed on a keyboard: letters, a backspace and a press on the passphrase box change nothing drawn; once it is pulled a letter goes in again, at a wide display and on the Pi's panel.
+/// Regression: Typed words and a passphrase went into Add a key with the stick in, a secret entered with removable storage attached.
+/// Owner: app
+#[test]
+fn add_a_keys_words_and_passphrase_take_no_typing_with_a_stick_in() {
+    let pass = add_key(|a| matches!(a, faraday_add_key::Press::Passphrase));
+    let first = add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First
+            ))
+        )
+    });
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let mut run = with_a_stick_at_hand(&kit, size);
+        on_add_key(&mut run);
+        let before = page_texts(&run);
+        keyboard(&mut run, "leader kin");
+        assert_ne!(page_texts(&run), before, "{size:?}: the grid takes letters");
+        plug_in_and_stay(&mut run);
+        let held = page_texts(&run);
+        keyboard(&mut run, "gdom");
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Backspace,
+        ));
+        run.rest();
+        assert_eq!(page_texts(&run), held, "{size:?}: the grid takes no key");
+        press_if_drawn(&mut run, &pass);
+        press_if_drawn(&mut run, &first);
+        let boxed = page_texts(&run);
+        keyboard(&mut run, "x");
+        assert_eq!(
+            page_texts(&run),
+            boxed,
+            "{size:?}: the passphrase takes no key"
+        );
+        plug(&mut run, false);
+        let out = page_texts(&run);
+        keyboard(&mut run, "g");
+        assert_ne!(
+            page_texts(&run),
+            out,
+            "{size:?}: a letter goes in once it is out"
+        );
+    }
+}
+
+/// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: its "n words" count stays; once the stick is pulled a typed word moves it, at a wide display and on the Pi's panel.
+/// Regression: SLIP-39 shares were typed in with the stick in.
+/// Owner: app
+#[test]
+fn the_slip39_line_takes_no_word_with_a_stick_in() {
+    let form = add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c))
+                if *c == faraday_forms::Form::Slip39.code()
+        )
+    });
+    let other = add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
+        )
+    });
+    let words = |n: &str| faraday_text::Text::fill(EN.entry_status_words, &[n]);
+    let shows = |run: &Run, n: &str| run.texts().iter().any(|t| *t == words(n).as_str());
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let mut run = with_a_stick_at_hand(&kit, size);
+        on_add_key(&mut run);
+        if !drawn(&mut run, &form) {
+            press_if_drawn(&mut run, &other);
+        }
+        assert!(drawn(&mut run, &form), "{size:?}: the SLIP-39 row");
+        press_if_drawn(&mut run, &form);
+        keyboard(&mut run, "academic acid ");
+        assert!(
+            shows(&run, "2"),
+            "{size:?}: two words in: {:?}",
+            run.texts()
+        );
+        plug_in_and_stay(&mut run);
+        keyboard(&mut run, "acne ");
+        assert!(
+            !shows(&run, "3"),
+            "{size:?}: no word is taken: {:?}",
+            run.texts()
+        );
+        plug(&mut run, false);
+        keyboard(&mut run, "acne ");
+        assert!(
+            shows(&run, "3"),
+            "{size:?}: a word goes in once it is out: {:?}",
+            run.texts()
+        );
+    }
+}
+
+/// Invariant: With a stick in, the codex32 cards' typed entry takes no character of a share's data: the cards stay and nothing drawn changes; once the stick is pulled a character goes in, at a wide display and on the Pi's panel.
+/// Regression: The codex32 cards took typed characters, and with them a share's data, with the stick in.
+/// Owner: app
+#[test]
+fn the_codex32_cards_take_no_character_with_a_stick_in() {
+    use super::create_codex32::{on_keys_from, on_the_way_from};
+    let cards = |run: &Run| {
+        run.draws_where(|p| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::CodexShares(_)
+                )))
+            )
+        })
+    };
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let mut run = with_a_stick_at_hand(&kit, size);
+        at_home(&mut run);
+        let mut run = on_the_way_from(on_keys_from(run), "name", 1);
+        let before = page_texts(&run);
+        keyboard(&mut run, "qp");
+        assert_ne!(
+            page_texts(&run),
+            before,
+            "{size:?}: the card takes characters"
+        );
+        plug_in_and_stay(&mut run);
+        assert!(cards(&run), "{size:?}: the cards stay: {:?}", run.texts());
+        let held = page_texts(&run);
+        keyboard(&mut run, "zr");
+        assert_eq!(
+            page_texts(&run),
+            held,
+            "{size:?}: the card takes no character"
+        );
+        plug(&mut run, false);
+        assert!(cards(&run), "{size:?}: the cards stay once it is out");
+        let out = page_texts(&run);
+        keyboard(&mut run, "z");
+        assert_ne!(
+            page_texts(&run),
+            out,
+            "{size:?}: a character goes in once it is out"
+        );
+    }
+}
+
+/// The eye pressed, and the device check's "Before a secret is shown" answered I understand where
+/// it asks.
+fn through_the_check(run: &mut Run, eye: &Press) {
+    run.touch_drawn(&|p| p == eye);
+    run.rest();
+    let understood = Press::App(AppPress::Device(faraday_device::Press::Devices(
+        faraday_devices::Press::Understood,
+    )));
+    if run.draws_where(|p| *p == understood) {
+        run.touch_drawn(&|p| *p == understood);
+        run.rest();
+    }
+}
+
+/// Invariant: With a stick in, Explore's Secret eye draws nothing of the key's words, the device check answered or not; before the stick and once it is pulled the same press, through the device check, draws the words' row, at a wide display and on the Pi's panel.
+/// Regression: Explore's eye showed a key's words with the stick in, by its own state and not the device check.
+/// Owner: app
+#[test]
+fn explores_eye_shows_no_words_with_a_stick_in() {
+    use faraday_addresses::{ExplorePress, Eye};
+    let eye = Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
+            ExplorePress::Eye(Eye::Secret),
+        )),
+    )));
+    let words = |run: &mut Run| all_texts(run).iter().any(|t| t == EN.explore_words);
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let run = with_a_stick_at_hand(&kit, size);
+        let mut run = super::key_typed_on(run, super::ORDINARY);
+        open_keys_page(&mut run, faraday_kernel::Tool::Explore);
+        assert!(!words(&mut run), "{size:?}: the words start hidden");
+        assert!(drawn(&mut run, |p| *p == eye), "{size:?}: the eye");
+        through_the_check(&mut run, &eye);
+        assert!(words(&mut run), "{size:?}: the eye shows the words");
+        assert!(drawn(&mut run, |p| *p == eye), "{size:?}: the eye");
+        through_the_check(&mut run, &eye);
+        assert!(!words(&mut run), "{size:?}: the eye hides them");
+        plug_in_and_stay(&mut run);
+        if drawn(&mut run, |p| *p == eye) {
+            through_the_check(&mut run, &eye);
+        }
+        assert!(
+            !words(&mut run),
+            "{size:?}: nothing shows with the stick in"
+        );
+        plug(&mut run, false);
+        assert!(drawn(&mut run, |p| *p == eye), "{size:?}: Explore stays");
+        through_the_check(&mut run, &eye);
+        assert!(
+            words(&mut run),
+            "{size:?}: the eye shows them once it is out"
+        );
+    }
+}

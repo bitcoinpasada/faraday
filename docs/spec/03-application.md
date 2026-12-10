@@ -192,7 +192,8 @@ know a typed secret is held.
 ```rust
 pub enum Notice<'a> {
     /// None of this feature's pages is shown any more: a press elsewhere,
-    /// Back, Home, a sheet's Cancel. Drop what only a screen needed.
+    /// Back, Home, a sheet's Cancel. Take what was shown off the screen; keep what was typed or
+    /// made until a lock (A13).
     Left,
     /// Take secrets off the screen now (`AtLock::hide` is called after).
     Hide,
@@ -206,15 +207,22 @@ pub enum Notice<'a> {
 pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 ```
 
-- **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
-  sends `Notice::Left` to the area whose page was left, which tells each of its features
-  (the device composite's `Msg::page_left` is the one rule for every area's page; only the
-  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing; the keys
-  area is told which page, and tells Add a key only when its own page, Entry, was left, since
-  Entry opened from another keys page was begun for it), and the feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
-  its answers (it is resumed later) but empties its passphrase fields and hides. Held by
-  `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
-  that leaves) and by an update test of each feature with a typed secret.
+- **Rule A13.** A screen left takes its secrets off the screen and keeps them in the session until
+  a lock (F347), however it was left: the root's navigation sends `Notice::Left` to the area whose
+  page was left, which tells each of its features (the device composite's `Msg::page_left` is the
+  one rule for every area's page; only the menu pages that hold nothing, Home, the Tools catalog
+  and the Check menu, send nothing; the keys area is told which page, and tells Add a key only when
+  its own page, Entry, was left, since Entry opened from another keys page was begun for it). The
+  area then sends `Notice::Hide`, the one place what the page showed comes off the screen (a
+  flow's runner also hides at `Left`); at `Left` a feature only drops what is no secret and waits
+  on the page: an ask out (a reveal's, so a late answer opens nothing), a read, a search with no
+  end. A flow left keeps
+  everything it was given, its passphrase fields included, and Resume finds it as it was. A secret
+  goes before a lock only when the person discards it: Cancel or Discard on a flow, Back from its
+  first step, Clear, Make again, Remove a key. Held by the runner (at `Notice::Left` it only hides;
+  it calls `StepFlow::discard`, which has no default, at a cancel and a Back that leaves), by the
+  device-product journeys that leave a page and come back (`new_vault.rs`, `add_key_entry.rs`:
+  nothing drawn while away, kept on return) and by the leak flows (nothing live after a lock).
 
 ## 3. Messages and handles
 
@@ -490,6 +498,7 @@ pub struct Facts {
     pub holds: Holds,                       // every top state's holds(), merged after each event (§2.3)
     pub held_files: HeldFiles,              // the files held for something under way (§2.3)
     pub flow_shown: bool,                   // the last frame drew a step flow (section 05, §1.1)
+    pub hiding: bool,                       // a hide of real risk stands: a capture device held, or the idle warning's mask (section 05, `Top::Hiding`)
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
@@ -784,7 +793,16 @@ composite is the one place the hand-over is written, and its test is one routing
   fact "Print {n} from Faraday Starter: Blank templates" a kind (the words by word count and copy,
   codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
   place holds, as the map names it.
-- **Open:** the vault item's **Save into** (the places while a vault is open), the sheets and
+- **Built:** the vault item's **Save into {vault}** (`faraday-backup` `vault.rs`, the vault owner's
+  `BackupSave`, `faraday-vaults` `backup_save.rs`): each seed the plan puts in the vault, its
+  passphrase where the plan keeps it there, the wallet's description and a copy of the plan, written
+  in one press into the current open vault (no plan vault is set up outside a wallet's flow, so none
+  is chosen per item); a refusal is a toast that names the vault, and the item is done once the vault
+  holds what the plan now asks. The passphrase line of a single key with no passphrase and its
+  **Add a passphrase**, which opens Create on the Keys card with the key in its slot and the
+  passphrase's two fields open (`faraday-create` `slot_pass.rs`).
+- **Open:** Write to sticks (the places while a vault is open: the vault's sticks, their rows and
+  foot), and with it `Release` and the round after the lock; the sheets and
   the public files (their writers are not wired to the checklist), so Show the descriptor is
   reached only by a plan with no wallet sheet or public file before it; the Backups record's
   RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up
@@ -1361,6 +1379,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short: the MiB the copy, or the seal where that needs more, takes, by `faraday_kernel::vaults::short_need_mib`; the caller asks `faraday_port::ask::Memory` and words both figures through `faraday_present::memory_short`); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
+| `BackupSave` | Back up's **Save into** (`BackupSave`, boxed): the open vault, each session key the plan puts there with the fingerprint it was offered at and whether its passphrase goes with it, the wallet where the plan puts its description there, and the plan where the vault keeps a copy | `Result<(), BackupRefused>`: the vault's name and why (`BackupRefusal`: `Put(PutRefusal)` or `Plan(PlanRefusal)`); a plan kept for the other key order refuses before anything is written; each key the vault does not hold, then the wallet, then the plan, and a refused put stops there with what was written before it kept; the vault is counted changed where anything was written. **Built.** `faraday-vaults` `backup_save.rs`. |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
 | `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
 | `OnStick` | a vault file's SHA-256 (`sha: [u8; 32]`) and the label of the stick the stick visit wrote it to or read it from (`label: Text`) | `()`: kept until power-off, the newest label for each SHA-256 (`vaults.on_stick`, 05 §7.4) |
@@ -1977,7 +1996,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    fn left(&mut self);                             // required: empty every typed secret (A13)
+    fn discard(&mut self);                          // required: the person ended it; empty every typed secret (A13)
     /// What the flow owes others at any ending, a cancel with no page behind it included: only
     /// changes of the `Forget` kind (A29).
     fn owes(&mut self) -> Owed<Self> { Owed::none() }
@@ -2067,6 +2086,13 @@ could forget.
   tests of the runner over a test flow.
 - **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
   The step's fade is the runtime's (04 V19).
+- **One question a step (F351).** A step asks one thing, so `steps` lists a flow's questions one a step
+  and `answer` gives each one's row; a flow run inside another is more steps of the same flow, a step
+  one of several of a kind (a slot's), its answers rows under the slot, and the step count counts the
+  main steps. A row's `open` and `back` ask first where the change would clear later work the person
+  did, as `cancel` does with `CancelOffer::Ask(Loss)`; where nothing is lost they go at once.
+  **Open:** none of it is built: a step is still a card of several questions in Make a new wallet,
+  Restore and the other flows `docs/FLOW-CONTAINER.md` §8.1 names, and `open` and `back` never ask.
 - A step that exists only after something is made holds what it made in its own variant (below),
   so leaving the step drops it and a step before it cannot reach it.
 - The flow container's layout facts are what `StepFlow` reads out: the steps and whether their
@@ -2259,7 +2285,7 @@ hold a secret (P14).
 |---|---|---|
 | A9, A10 | one gate, `refuses`, for update and drawing | `route`; `lint-layers`' module rule; update tests |
 | A11, A12 | every state field says what a lock does; nothing held after `at_lock` | the `AtLock` derive; the runtime's debug assertion; update tests |
-| A13 | a screen left drops what it held | `StepFlow::left` with no default; update tests |
+| A13 | a screen left hides its secrets and keeps them until a lock; the person's discard empties them | the runner; the areas' hide after `Left`; `StepFlow::discard` with no default; the device-product leave journeys and the leak flows |
 | A14 | only the derive makes a type `Public` | the derive; the compiler; `lint-secrets` |
 | A15 | an event settles before the next; no feature names the runtime's orders | the runtime; a runtime test; `lint-layers` (section 05, R6) |
 | A16 | replies hold a `Public` context and `fn`s | private fields; `clippy.toml` on `into_parts` |
@@ -2276,8 +2302,86 @@ hold a secret (P14).
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
+| A43 to A53 | the shared structures every feature takes from the kernel (§14) | review; the ratchet each rule's Open names where it has one |
 | A42 | the flow container draws Continue from the step's `onward`; no feature names `FlowPress::Forward` | `lint-layers` |
 | A40, A41 | the signed amounts are the vault owner's, compared and noted whatever the setting says, written (setting on only) at a sealing lock and at a vault's own Lock, never over a record the vault holds | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
+
+## 14. What every feature takes from the kernel
+
+These rules say how new code is written until each shared structure has every caller. Each names
+the one owner, what is not written beside it, and, in its **Open:** line, what is not built.
+
+- **Rule A43. A wait is the kernel's.** A late answer is counted only through `Waiting` and
+  `Ticket` (A25); a feature has no `wrapping_add(1)` ticket, no ask-id field, no "round" or
+  "pending" flag of its own. A set of live asks of one kind (an Outbox file's, one per slot) is a
+  keyed `Waiting`, and a wait a reset must keep (Another in BIP-85, a fresh Keygen) survives the
+  rebuild by `#[lock(keep)]` or by `Waiting`'s own equal. **Open:** the keyed set and the wait that
+  survives a reset are not in the kernel (`Waiting::at_lock` ends the wait today), and about
+  175 hand tickets in features and 150 tests count the wait by hand; no ratchet counts them.
+- **Rule A44. A lock's wipe is derived.** An `AtLock` is derived on a struct (A11); a state that
+  holds nothing says so with `plain_at_lock!`, and a `Holds` with nothing set is `Holds::NONE`,
+  never a literal or an empty hand-written body. A hand `AtLock` is written only for an enum or a
+  struct `HAND_WRITTEN_AT_LOCK` names. A fresh state that must keep a count across a lock says so
+  on the field. **Open:** 61 hand `impl AtLock` and 138 `Holds {` literals remain; `#[lock(keep)]`
+  is not built; A11's lint counts only unlisted structs, not enum or macro impls.
+- **Rule A45. A refusal is worded once, by the domain's table.** A refusal whose type is a domain's
+  (`faraday_keys::Refusal`, a PSBT reason, a vault put, a time-stamp's) is worded by one words
+  table for that domain beside `faraday_present::refused::refusal_words`, and a feature wraps the
+  domain's type (A30), never a mirror enum of its own variants, a local `match` that words them,
+  or the empty `enum Refusal {}` with a stub `Worded`. A feature with no refusal says so with
+  `Never`. **Open:** `Never` does not implement `Worded` or `Refused`, so 18 features carry an
+  empty enum; only keys' refusals have a table; the sealed `Public` makes a mirror (about 55) where
+  a domain type is not `Public` (A30, by design until the list is opened).
+- **Rule A46. English is the wording crate's.** No `update`, `state` or `msg` module forms text
+  (A30), and no crate reads `faraday_strings::EN` outside a `present` module or a `Show`. Plurals,
+  joins, units and limits are arguments to the one string, not pieces a feature joins; the word for
+  the medium ("stick", "card or stick") is a table on `Show`, chosen once from the product, never
+  a `card: bool` at a site. Text no screen shows (a log line, an adapter's error kept for the
+  console) carries `// not shown: <why>`, the mark `lint-strings` reads. **Open:** about 22 crates
+  read `EN` outside a `Show`; the medium table is not built.
+- **Rule A47. Every notice is answered by name.** A feature's `notice` names each arm it handles
+  and says what it does with the rest in one place; a `_ =>` that silently drops a notice is refused
+  in review, and a feature never lists a notice it ignores arm by arm for the sake of listing.
+  The default for `Feature::notice` (§2.1: none) stays the owner's open choice and is not made
+  here. **Open:** `_ =>` arms remain in the session and settings owners.
+- **Rule A48. A flow's steps are the runner's** (owner, 2026-12-09). The runner keeps which steps
+  are done: a step's done mark, the first step not done, Back and Open follow from them, and a flow
+  gives only each step's answer, so `back` and `open` become defaults a flow overrides when a
+  step is not reachable. A flow runs on the runner (§9) and has no hand-kept step order or done
+  flags, and codex-shares' worksheet and Add a key are flows. **Open:** `back` and `open` are
+  required methods today (the trait above), the ledger is not in the runner, and codex-shares and
+  Add a key do not use it.
+- **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's
+  name, the inbox's filters, "waits for its backup" and a key's block are read through one
+  accessor of the session's reader (`PickDecl`, `kind_line`, `key_block`), not worked out by each
+  reader; there is one rule for a key's display name, owned by the session reader. **Open:** five
+  key-naming rules disagree today, that one function is not built, and the lookups are written in each feature.
+- **Rule A50. Routing is derived and declared once.** A composite's fan-out over its children,
+  an out mapped to its own out, "open this area with an argument", a press that mirrors another
+  (`Press` and `Own`), who asked for an answer and a built flag beside `wired` are derived from the
+  child list or a registry, not written per child or per pair; an out or an answer is never
+  dropped without being named (`Route::Drop` names its reason). A feature's anchors, `JOBS` and
+  `CARRY` are declared once beside its state, every anchor drawn is declared, and no two features
+  share a scope (09). **Open:** no derive exists; about 330 sites are written by hand,
+  272 `Anchor {` literals are not checked against what is drawn (five misses are known), and the Demo
+  and the device keep their own `warning_takes`.
+- **Rule A51. A feature uses the shared ask structures.** Reading a file as text, asking for N
+  files with their counters, a camera stream's state, two or more flows hosted in one feature,
+  progress and stepped work, keyed sets and caches, a search box and its tick list, and the
+  settings' declaration are each one kernel or part structure (the nearest today: the Inbox
+  asks, the camera's holder in 06 §6.2, `Compute::progress`), and a feature does not rebuild one
+  as a flag, parallel options or a field list; a press is addressed by a typed id, never by its
+  position in a list. There is one search matcher. **Open:** none of these is a shared part yet
+  (the three search owners use three matchers), and `Offered` has no methods for what features
+  lift by hand.
+- **Rule A52. The vault owners write through one gate.** A vault's write gate, its check, its
+  caches and its after-write steps are the vault owner's, written once and used by the owners
+  of the contents, the seal and the list; a feature calls it and does not repeat a refusal or a
+  cache. **Open:** they repeat today.
+- **Rule A53. A rule is held by a type or a lint, or it is not held.** A rule held by a comment, a
+  name, a marker (`// not shown`), a call order or a name chosen to pass a lint is not held; the
+  rule is a type, a derive or a ratchet that only falls, or it is written as "review only" in
+  the table that lists it. **Open:** about 240 sites hold a rule by comment, name or marker.
 
 ## Changes asked of earlier sections
 

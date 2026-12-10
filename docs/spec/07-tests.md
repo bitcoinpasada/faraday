@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
+**Open:** §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -410,8 +410,8 @@ is done or after a lock, and a Faraday secret type that does not wipe (its point
 freed memory in general (F336).**
 - No flow scans freed blocks, and no freed copy is listed: `tools/leak-entries.toml` is not
   carried, and no leak test has an entry or any other way through.
-- After a screen that held a typed, scanned or shown secret is left, no live block holds that
-  secret's forms (F281 point 2).
+- After a screen that held a typed, scanned or shown secret is left, no frame drawn shows that
+  secret; it may stay live until the lock, which a screen left does not end (F347).
 - After a lock no live block of the process holds a form of a planted secret.
 - Each of Faraday's own secret types wipes what it holds when it drops: its domain crate's test of
   that type finds no form in the blocks freed by that one drop. This reads freed memory, but only
@@ -487,8 +487,9 @@ idle or ended.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a
   lock"); the flows of one feature differ by the way in.
 
-The update tests of A12 (nothing held after `at_lock`) and A13 (a screen left drops what it held)
-are kept beside the flows. They hold the state's marks; a flow holds that no copy outside the
+The update tests of A12 (nothing held after `at_lock`) are kept beside the flows; A13 (a screen
+left hides what it held and keeps it until a lock) is held once, by the device-product journeys
+that leave a page and come back and by the leak flows, not by a test in each feature. They hold the state's marks; a flow holds that no copy outside the
 marked fields stays live (a model a memo kept, a part's buffer). Two invariants, two tests.
 
 ## 7. Cross-checks, fuzz targets and costs
@@ -559,7 +560,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 |---|---|---|---|
 | A9, A10 | a refused press gives one `Fx::Refused` and no other effect | `app` | refusal of each feature (with A32's, below) |
 | A12 | after `at_lock`, `holds()` is all false | `app` | feature that holds a secret |
-| A13 | `Notice::Left` drops every typed secret and shown value | `app` | feature with a typed secret |
+| A13 | after a page is left no secret is drawn and what was typed is there on return; after a lock none is | `app` | the device-product leave journeys and the leak flows |
 | A22 | a change given to an owner is answered once, also when refused | `app` | refusal of each owner's change (`faraday_keys::Refusal` and the owner's own variants, one test each) |
 | A25 | a stale answer changes nothing and its payload is dropped | `app` | feature that starts a job or waits on an ask |
 | A26 | while waiting, only Back, Cancel and the eye are taken | `app` | feature that waits |
@@ -569,7 +570,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 | A15 | an event and the messages it causes settle before the next event | `runtime` | one |
 | A23, P9 | a stale or wrong answer is dropped or reaches the feature as its fault | `runtime` | case |
 | A28 | a lock waits for a running job's answer and drops it | `runtime` | one, with a job that blocks until stopped |
-| V19 | a step fade's kept source from a card that shows a secret is empty when the fade out ends, at a lock, at a hide and when the page is left; a fade towards such a card keeps no copy of it | `runtime` | way the copy ends, and the fade towards |
+| V19 | a fade's kept source from a card or page that shows a secret is empty when the fade ends, at a lock, at a hide and when the page is left; a fade towards such a card keeps no copy of it | `runtime` | way the copy ends, and the fade towards |
 | §3.3 of 03 | a handle whose thing is gone reads `None`, and an id is never reused in a model | `app` | the session owner |
 | P11, A34 | a write that fails part-way leaves no file and zeroes what it wrote | `adapter` | way it fails (TS9) |
 | P12 | a file over the limit is refused before the ask | `app` | feature that reads |
@@ -589,6 +590,50 @@ product's tests press drawn hits, and the walk of every flow at both sizes is no
 
 A refusal is one invariant; a press refused for two reasons is two tests. A32's test of a press is
 also that press's A10 test: one test, not two.
+
+### 8.1 One test per shared rule
+
+**Decision (owner, 2026-12-09): a rule many features share is tested once, over every feature
+that holds it, and a feature's own test exists only for what its own code adds.** Reason: the
+table above names one test per feature for the lock's wipe (A12), a stale answer (A25), a gate's
+refusal (A10, A32) and the lock's holds, and about three hundred tests said the same thing; a new
+feature copied one more. Turned down: a test per feature for a rule the kernel or a derive already
+holds for all of them.
+
+- **Rule TS24.** A rule the kernel, a derive, a template or a shared owner holds for every feature
+  (A11 and A12's wipe, A13's left, A25's stale answer, a gate's refusal, a press's `Offered`) has
+  one conformance test, in the layer that holds the rule, run over every registered holder of the
+  rule (a list the test reads from the registry, so a new feature joins it without an edit). A
+  feature's update test of that rule is written only for hand-written code the rule does not reach
+  (an enum's hand `AtLock`, a flow's own `left`), and its Regression line says which.
+  **Open:** the conformance tests are not written; the per-feature tests of the table above
+  still stand, and a new feature's author writes its own until they are.
+- **Rule TS25.** A test drives the product through the one driver in `faraday-app-test`: it
+  presses a drawn hit (`touch`), sends a key (`input`), runs to rest, types a string and reads the
+  page a person sees, and it builds an open store, a sealed vault, a stick and a session from the
+  test support's builders. It does not write its own `press`, `drive`, `settle`, type-a-string loop,
+  `session::Read` or `vaults::Read` fake, or product `Run`. **Open:** the shared driver, the
+  public store builder and the one product runner are not built (`Run` exists three times, in
+  the device and Demo product tests and the leak crate); about forty test files write their own
+  `fn press`.
+- **Rule TS26.** A test never reads private state, never uses the code under test as its own
+  oracle, and never states a geometry, a token, a wording, a library's behaviour or `main`'s
+  (TS4, TS7, TS11 to TS14). Composite and product tests do not re-test a child's rule (TS2). Held
+  by review and the header; no lint reads the body of a test. **Open:** about four hundred
+  tests of the survey's count state one of these, and are to be removed or changed when the
+  area is next worked.
+- **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
+  one rule (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
+  the cross-check's run. A request and an answer of the oracle have a schema, not a string table
+  and a copy of `fn err` per area. **Built:** every outside-reader test of a vault or a
+  header (faraday-files' `head`; faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
+  `attachments`) fails under `FARADAY_JUDGES_REQUIRED` when its tool (python3, pykeepass,
+  `keepassxc-cli`, `mkfs.fat`) is missing, and is in `just crosscheck`'s judged run; the GnuPG,
+  paperkey, OpenSSL and sbverify tests fail without their tool in plain `just`. Every
+  request and answer of the oracle is held to `tools/crosscheck/schema.json`, read by the Rust
+  command (`schema.rs`) and by the Python side (`schema.py`); one that does not fit stops the
+  run with a named error, and the areas share one `err`. Held by the harness's
+  (`test_harness.py`) and the Rust command's own tests.
 
 ## 9. Running the suite
 
@@ -616,6 +661,10 @@ also that press's A10 test: one test, not two.
 | TS11 | no token in a test | `lint-test-headers` (check 7) |
 | TS12 to TS14 | no library behaviour, no geometry, no wording | review; A30 |
 | TS15, TS16 | tours read the frame only and run to their end; a tour may name its window | R4; the tour root's test |
+| TS24 | one conformance test per shared rule, over every holder | the registry the test reads; review |
+| TS25 | one driver, one builder, one product runner | review; no ratchet yet |
+| TS26 | no private state, no self-oracle, no geometry, token, wording or library | review; the header |
+| TS27 | a cross-check with a missing tool fails; the oracle has a schema | `FARADAY_JUDGES_REQUIRED`; `schema.json`, the harness's and the Rust command's tests |
 | TS23 | the settings tour reaches Settings through the ⋮ menu on the bar's window | TS16's test |
 | §5.2 | press targets at Material's floor | `lint-touch-targets`; `structure.ratchet-raised` |
 | TS17 | the screens check's events | the tour root; the derive |

@@ -56,7 +56,7 @@ fn agrees(c: &Compute, keys: &Keys, with_passphrase: bool) {
 #[test]
 fn words_key_without_passphrase() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words(&c, WORDS, "Savings", None).expect("a key");
     agrees(&c, &keys, false);
 }
@@ -64,12 +64,12 @@ fn words_key_without_passphrase() {
 #[test]
 fn words_key_with_passphrase_saved_with_it() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, WORDS, "TREZOR", "Savings", None)
         .expect("a key");
     agrees(&c, &keys, true);
     // The passphrase makes another key than the words alone.
-    let mut plain = Keys::on(Network::Mainnet);
+    let mut plain = Keys::on(Network::Mainnet, true);
     plain.add_words(&c, WORDS, "Savings", None).expect("a key");
     let with = keys.saved_identity(&c, 0, true).expect("kept");
     let without = plain.saved_identity(&c, 0, false).expect("kept");
@@ -79,7 +79,7 @@ fn words_key_with_passphrase_saved_with_it() {
 #[test]
 fn seed_key() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &[7u8; 16], "Savings").expect("a key");
     agrees(&c, &keys, false);
 }
@@ -87,7 +87,7 @@ fn seed_key() {
 #[test]
 fn words_key_with_passphrase_saved_without_it_has_none() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, WORDS, "TREZOR", "Savings", None)
         .expect("a key");
     assert_eq!(keys.saved_identity(&c, 0, false), None);

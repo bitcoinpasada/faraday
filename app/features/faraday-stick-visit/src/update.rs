@@ -376,7 +376,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),
-                Some(Sheet::Taken | Sheet::Pull) => {
+                Some(Sheet::Pull) => {
+                    state.taken.clear();
+                    write::give_up(state);
+                    state.sheet = None;
+                    return Effects::none().out(Out::PullGivenUp);
+                }
+                Some(Sheet::Taken) => {
                     state.taken.clear();
                     write::give_up(state);
                     state.sheet = None;

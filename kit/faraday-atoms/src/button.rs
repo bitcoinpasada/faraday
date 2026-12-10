@@ -25,6 +25,35 @@ pub struct ButtonModel<'s, A> {
     pub icon: Option<Icon>,
 }
 
+impl<'s, A> ButtonModel<'s, A> {
+    /// A button of `style` that offers what the page's one gate answered (`Offered`, made by
+    /// `faraday_present::offer` or `faraday_present::button`): not chosen, no icon. The one way
+    /// a screen makes a button (04 §12.6, K9 rule n).
+    pub fn new(label: Shown<'s>, style: Style, offered: Offered<A>) -> Self {
+        ButtonModel {
+            label,
+            style,
+            offered,
+            chosen: false,
+            icon: None,
+        }
+    }
+
+    /// The chosen one of a set of options.
+    #[must_use]
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    /// An icon before the label.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
 /// Draws the button in the box (x, y, width or its label's, h), design units: taller where
 /// larger text needs it. Returns its width.
 pub fn draw<A: Pressed>(
@@ -705,5 +734,41 @@ mod tests {
         assert_eq!((as_usual.hits.len(), as_usual.reach.len()), (1, 1));
         let no = drawn(Offered::No);
         assert!(no.hits.is_empty());
+    }
+
+    /// Invariant: A button made by `ButtonModel::new` takes its press where the gate offered it, takes it and says why where the gate refused it, and takes none where it is not offered; a chosen one or one with an icon draws differently from the plain one.
+    /// Regression: The constructor drops what the gate answered, or what a page sets after it (the chosen tick, the icon).
+    /// Owner: kit
+    #[test]
+    fn a_made_button_takes_its_press_as_it_was_offered() {
+        use crate::offered::{Drawn, Offered};
+        let hits = |m: ButtonModel<'_, P>| {
+            let mut c = canvas(160);
+            frame(&mut c, &at_rest(None), |ui| {
+                draw(&m, ui, (100.0, 100.0, Some(80.0), 40.0));
+            })
+            .hits
+            .len()
+        };
+        let made = |offered| ButtonModel::new(Shown::plain("Go"), Style::Filled, offered);
+        assert_eq!(hits(made(Offered::Yes(P(1)))), 1);
+        assert_eq!(hits(made(Offered::Refused(P(1), Drawn::Dimmed))), 1);
+        assert_eq!(hits(made(Offered::No)), 0);
+        let look = |m: ButtonModel<'_, P>| {
+            let mut c = canvas(160);
+            frame(&mut c, &at_rest(None), |ui| {
+                ui.clear(page());
+                draw(&m, ui, (100.0, 100.0, Some(80.0), 40.0));
+            });
+            (0..80)
+                .map(|dx| pixel(&c, 100 + dx, 120))
+                .collect::<Vec<_>>()
+        };
+        let plain = look(made(Offered::Yes(P(1))));
+        assert_ne!(plain, look(made(Offered::Yes(P(1))).chosen(true)));
+        assert_ne!(
+            plain,
+            look(made(Offered::Yes(P(1))).icon(Icon::ChevronRight))
+        );
     }
 }

@@ -1,7 +1,8 @@
 //! What the codex32 shares feature holds: the worksheet flow, fresh at every begin and wiped at
 //! every lock. The correction is the form's, not the flow's (`correct.rs`).
 
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::reveal::{Answer, Reveal};
+use faraday_kernel::{AtLock, Gate, Holds, NoStick};
 
 use crate::make::Make;
 use crate::types::{Begin, Card};
@@ -9,6 +10,8 @@ use crate::types::{Begin, Card};
 /// The feature's state: the flow, never `Clone` or `Debug`.
 pub struct State {
     make: Make,
+    /// The Eye's ask of the device check: masked values show again only on its answer.
+    reveal: Reveal<()>,
     /// Whether the worksheet is up: begun by the parent, not yet done, left or locked.
     open: bool,
     /// How many times the worksheet was begun: each begin opens at the top of its page.
@@ -19,6 +22,7 @@ impl State {
     pub(crate) fn new() -> State {
         State {
             make: Make::new(Begin::default()),
+            reveal: Reveal::new(0),
             open: false,
             round: 0,
         }
@@ -29,6 +33,12 @@ impl State {
         let round = self.round;
         *self = State::new();
         self.round = round;
+    }
+
+    /// The worksheet is ended: the person went Back from its first card, or it handed its flow
+    /// over to Add a key's codex32 form. What it held goes (a page left keeps it, A13).
+    pub fn discard(&mut self) {
+        self.reset();
     }
 
     /// Which begin of the worksheet this is.
@@ -76,12 +86,46 @@ impl State {
         &self.make
     }
 
-    pub(crate) fn make_mut(&mut self) -> &mut Make {
+    /// The worksheet to change: a roll, a typed character, a draw, a press. Only with the proof
+    /// that no stick is in, so nothing is entered or made with one (SECURITY-MODEL).
+    pub(crate) fn make_mut(&mut self, _: NoStick<'_>) -> &mut Make {
         &mut self.make
+    }
+
+    /// The session loaded the set's key: the flow locks.
+    pub(crate) fn lock_made(&mut self) {
+        self.make.set_locked();
+    }
+
+    /// The session refused the set's key.
+    pub(crate) fn refused(&mut self, refusal: faraday_keys::Refusal) {
+        self.make.refused(refusal);
+    }
+
+    /// The Eye pressed: shown values are masked, and masked ones ask the device check, whose
+    /// gate goes out as the feature's reveal ask. Only with the proof that no stick is in.
+    pub(crate) fn eye(&mut self, _: NoStick<'_>) -> Option<Gate> {
+        if !self.make.eye_offered() {
+            return None;
+        }
+        if self.make.masked() {
+            return self.reveal.press(());
+        }
+        self.reveal.hide();
+        self.make.mask_values();
+        None
+    }
+
+    /// The device check's answer: the values show again where it answers the Eye's ask.
+    pub(crate) fn revealed(&mut self, answer: Answer) {
+        if self.reveal.answer(answer).is_some() {
+            self.make.unmask();
+        }
     }
 
     /// A fresh flow begun as `begin` says; what was held is dropped, and wipes.
     pub(crate) fn begin(&mut self, begin: Begin) {
+        self.reveal.forget();
         self.make = Make::new(begin);
         self.open = true;
         self.round = self.round.wrapping_add(1);
@@ -89,6 +133,7 @@ impl State {
 
     /// The flow replaced by `make`.
     pub(crate) fn put(&mut self, make: Make) {
+        self.reveal.forget();
         self.make = make;
         self.open = true;
         self.round = self.round.wrapping_add(1);
@@ -97,7 +142,13 @@ impl State {
 
 impl AtLock for State {
     // No passphrase field.
-    fn stick_arrived(&mut self) {}
+    // A stick arrived: the values are masked, the code put away and the Eye's ask dropped, so
+    // no answer that comes later shows them (SECURITY-MODEL).
+    fn stick_arrived(&mut self) {
+        self.reveal.forget();
+        self.make.mask();
+        self.make.hide_qr();
+    }
 
     fn holds(&self) -> Holds {
         Holds {
@@ -111,6 +162,7 @@ impl AtLock for State {
 
     /// The sheets are masked and the code put away; what was entered stays.
     fn hide(&mut self) {
+        self.reveal.hide();
         self.make.mask();
         self.make.hide_qr();
     }

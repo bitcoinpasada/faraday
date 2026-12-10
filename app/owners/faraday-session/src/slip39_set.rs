@@ -18,6 +18,7 @@ use crate::{Msg, Out, State};
 fn worded(why: &SetRefused) -> Text {
     let s = &faraday_strings::EN;
     match why {
+        SetRefused::SelfTest => Text::of(s.vault_load_after_selftest),
         SetRefused::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
         SetRefused::Practice => Text::of(s.practice_refused),
         SetRefused::Sample => Text::of(s.published_sample_line),

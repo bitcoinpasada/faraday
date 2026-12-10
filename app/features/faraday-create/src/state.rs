@@ -67,13 +67,11 @@ impl OnCard {
     }
 }
 
-/// What the card's reveal opens: the words made, or the words so far under the pad.
+/// What the card's reveal opens: the words made.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     /// The words made.
     Words,
-    /// Words so far, under the pad.
-    SoFar,
 }
 
 /// What waits for the session's answer.
@@ -117,8 +115,9 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
-    /// The words' reveal on the card, the words made or the words so far: on screen only once the
-    /// device check answered its own ask.
+    /// The words' reveal on the card, for the words made behind the eye
+    /// (`faraday_key_making::State::words_behind_eye`): on screen only once the device check
+    /// answered its own ask.
     pub(crate) reveal: Reveal<Shows>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,
@@ -133,6 +132,9 @@ pub struct MakeWallet {
     /// The session answered `Moves` to a cosigner's key: what the next build takes in again
     /// (05 §7.4, A36). Put at the lock that follows, never at a plain lock.
     pub(crate) moved: Option<Offered>,
+    /// Add a passphrase to the single key in its slot, opened from Back up's passphrase line: its
+    /// two fields, and whether the session's answer is awaited. Wiped at a lock.
+    pub(crate) slot_pass: Option<crate::slot_pass::SlotPass>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -147,13 +149,14 @@ impl MakeWallet {
             card: None,
             reveal: Reveal::new(0),
             xpub: faraday_text_field::State::new(
-                faraday_text_field::Rules::any().capped(XPUB_MOST),
+                faraday_text_field::Rules::public().capped(XPUB_MOST),
             ),
             xpub_note: None,
             flight: Flight::default(),
             failed: None,
             confirm: None,
             moved: None,
+            slot_pass: None,
         }
     }
 
@@ -168,7 +171,8 @@ impl MakeWallet {
 impl AtLock for MakeWallet {
     fn holds(&self) -> Holds {
         let card = self.card.as_ref().is_some_and(|c| c.making.entered_any());
-        let typed = card || AtLock::holds(&self.xpub).typed;
+        let slot = self.slot_pass.as_ref().is_some_and(|p| p.field.holds_any());
+        let typed = card || slot || AtLock::holds(&self.xpub).typed;
         Holds {
             kept: false,
             typed,
@@ -182,6 +186,9 @@ impl AtLock for MakeWallet {
     fn hide(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::hide(&mut card.making);
+        }
+        if let Some(p) = self.slot_pass.as_mut() {
+            AtLock::hide(&mut p.field);
         }
         self.reveal.hide();
     }
@@ -200,6 +207,9 @@ impl AtLock for MakeWallet {
             AtLock::at_lock(&mut card.making);
         }
         AtLock::at_lock(&mut self.xpub);
+        if let Some(p) = self.slot_pass.as_mut() {
+            AtLock::at_lock(&mut p.field);
+        }
         self.reveal.forget();
         let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         let mut loads = core::mem::take(&mut self.flight.loads);

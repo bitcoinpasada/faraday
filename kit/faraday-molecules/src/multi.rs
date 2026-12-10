@@ -53,7 +53,7 @@ pub fn draw<A: Pressed>(
                 ui.offered(&r.offered, |ui, press, dimmed| {
                     row(r, ui, (x, ry, w, rh), !dimmed);
                     if let Some(a) = press {
-                        ui.hit(x, ry, w, rh, a);
+                        ui.press_box(x, ry, w, rh, a);
                     }
                 })
             })

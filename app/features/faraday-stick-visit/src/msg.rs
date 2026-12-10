@@ -187,6 +187,9 @@ pub enum Out {
     /// The Pull sheet stood when the last stick went: the press it waited for carries on, and the
     /// parent that kept it sends it again.
     Resume,
+    /// The Pull sheet was cancelled: the press it waited for is given up, and the parent drops
+    /// it.
+    PullGivenUp,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
     /// the card's Delete files, the one file from its menu's Delete from the stick).
     DeleteFiles(StickId, Vec<Text>),

@@ -1,7 +1,7 @@
 # The Spend tab
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
@@ -92,6 +92,14 @@ Faraday's own parts: the vault, the stick rule and the lock cycle
 | 9 | Sign it | all | Wallets' Signers, Sign and Collect steps, as the wallet needs |
 | 10 | Send it | all | Wallets' Finish step: the finished transaction as a QR, or to the Outbox |
 | 11 | Put everything away | all | Lock; the stick visit for the Outbox; Power off |
+
+**One question at a time (F351).** On the flow container each page asks one thing and its answer is a row
+of the one Your choices: page 3, *What do you have?*, asks for the wallet (the loaded wallets stand in
+Your choices under the choices made, with their readiness as the line; a vault in Files, the QR codes
+and the typed words are the question's other answers on the right), page 4 asks whether the money
+shows, page 6 how the transaction comes, and a paper multisig's page 8 asks each signing seed as
+Restore's Seeds does (`docs/FLOW-CONTAINER.md` §8.1). *Not built on next:* page 3 stacks its ways and
+the wallets' list in one card.
 
 Pages 3 and 4 of the first build (*What are you holding?* and *Open the
 wallet*) are one page since `docs/history/SCAN-TO-SIGN.md` §4; the sections

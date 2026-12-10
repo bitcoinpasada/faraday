@@ -2162,6 +2162,22 @@ impl<R: Root> Runtime<R> {
                     // where the page has not drawn that field focused (the ring moved to it), the
                     // field's own press goes first, as for a key typed on the real keyboard. The
                     // ring stays where it is.
+                    // With a stick in, a key of the on-screen keyboard raised for a field
+                    // declared secret types nothing: the tap is dropped (SECURITY-MODEL).
+                    let stick_in = self.facts.facts.stick_in();
+                    let refused = self.frame.out.as_ref().is_some_and(|out| {
+                        out.keyboard.as_ref().is_some_and(|(to, keys)| {
+                            stick_in
+                                && out.secret_typed.contains(to)
+                                && out
+                                    .hits
+                                    .get(keys.clone())
+                                    .is_some_and(|hits| hits.iter().any(|h| h.press == up))
+                        })
+                    });
+                    if refused {
+                        return;
+                    }
                     let to = self.frame.out.as_ref().and_then(|out| {
                         let (to, keys) = out.keyboard.as_ref()?;
                         let on_key = out.hits.get(keys.clone())?.iter().any(|h| h.press == up);
@@ -2223,6 +2239,22 @@ impl<R: Root> Runtime<R> {
         // takes goes through its declared press, from the real keyboard here and from the
         // on-screen one by its own hits.
         if self.field_takes(key) {
+            return;
+        }
+        // A line with no route of its own that the focus ring is on, declared secret, takes no
+        // key with a stick in either: the key that would edit it is dropped, not sent to the root.
+        if self.facts.facts.stick_in()
+            && matches!(
+                key,
+                Key::Char(_) | Key::Backspace | Key::Delete | Key::Paste | Key::SelectAll
+            )
+            && self.frame.ring().is_some_and(|ring| {
+                self.frame
+                    .out
+                    .as_ref()
+                    .is_some_and(|out| out.secret_typed.contains(ring))
+            })
+        {
             return;
         }
         match key {
@@ -2293,6 +2325,12 @@ impl<R: Root> Runtime<R> {
         let control = self.frame.ring().is_some_and(|f| *f != field.press);
         if !takes || (control && matches!(key, Key::Enter | Key::Char(' '))) {
             return false;
+        }
+        // With a stick in, a field declared secret takes no key: the key is dropped here, the
+        // one route every field's keys go by, whatever the page behind it does (SECURITY-MODEL,
+        // "A stick plugged in while a vault is open"). Tab still walks the focus.
+        if field.keys.secret() && self.facts.facts.stick_in() {
+            return key != Key::Tab;
         }
         let Some(press) = field.keys.press(port::event::Typed {
             key,
@@ -2942,6 +2980,7 @@ impl<R: Root> Runtime<R> {
         self.frame.calls = None;
         self.frame.out = None;
         self.facts.facts.flow_shown = false;
+        self.facts.facts.hiding = false;
         self.frame.changed.clear();
         self.frame.whole_next = true;
         self.frame.orders.clear();
