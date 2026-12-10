@@ -15,10 +15,12 @@
 
 extern crate alloc;
 
+mod find;
 mod num;
 pub mod secret;
 mod text;
 
+pub use find::finds;
 pub use num::Num;
 pub use text::Text;
 

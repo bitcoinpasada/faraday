@@ -1,9 +1,9 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_pass_field::Which;
-use faraday_port::values::Medium;
 use faraday_present::{Present, offer, pass_model};
 use faraday_text::Text;
 
@@ -94,10 +94,7 @@ impl Present for VaultUnlock {
             },
         });
         if let Some(p) = &state.problem {
-            let noun = match view.facts.medium {
-                Medium::SdCard => s.medium_card_or_stick_inline,
-                Medium::Stick | Medium::Desktop => s.medium_stick_inline,
-            };
+            let noun = Words::of(s, view.facts.medium).noun();
             let line: Text = problem_line(p, noun, s);
             blocks.push(Block::Lost(CautionModel {
                 text: Shown::made(line),

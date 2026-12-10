@@ -10,8 +10,8 @@ use crate::{AddKey as Feat, Msg, Out, Press};
 pub enum Refusal {
     /// The self-test has not passed: keys load once it has.
     SelfTest,
-    /// A stick is in the way; true where the medium is a card.
-    Stick(bool),
+    /// A stick is in the way; the medium names what is in the way.
+    Stick(faraday_port::values::Medium),
     /// The two passphrases differ: the key waits.
     Differ,
     /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
@@ -123,10 +123,7 @@ pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Optio
         return Some(Refusal::SelfTest);
     }
     if !view.facts.may_load_keys() {
-        return Some(Refusal::Stick(matches!(
-            view.facts.medium,
-            faraday_port::values::Medium::SdCard
-        )));
+        return Some(Refusal::Stick(view.facts.medium));
     }
     if state.differs() {
         return Some(Refusal::Differ);

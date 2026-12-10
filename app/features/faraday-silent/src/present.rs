@@ -130,14 +130,10 @@ impl Worded for Toast {
                     .collect();
                 Line::Filled(Text::joined(&lines, " · "))
             }
-            Toast::Waits(name, card) => {
-                let on = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
-            }
+            Toast::Waits(name, medium) => Line::Filled(Text::fill(
+                s.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
         }
     }
 }

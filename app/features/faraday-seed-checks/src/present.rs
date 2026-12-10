@@ -26,13 +26,10 @@ impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
             Refusal::SelfTest => Line::Fixed(_show.strings().vault_load_after_selftest),
-            Refusal::Stick(card) => {
-                let s = _show.strings();
-                Line::Filled(faraday_text::Text::fill(
-                    s.stick_keys_keys_load,
-                    &[crate::account::stick_noun(*card)],
-                ))
-            }
+            Refusal::Stick(medium) => Line::Filled(faraday_text::Text::fill(
+                _show.strings().stick_keys_keys_load,
+                &[_show.medium(*medium).noun()],
+            )),
         }
     }
 }

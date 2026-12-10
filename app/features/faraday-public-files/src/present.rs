@@ -18,9 +18,8 @@ pub(crate) const SCROLL: Anchor = Anchor {
 /// What a toast of this feature says.
 #[derive(faraday_kernel::Public)]
 pub enum Toast {
-    /// The file is in the Outbox: its name, and whether the device boots from a card (else a
-    /// stick).
-    Waits(Text, bool),
+    /// The file is in the Outbox: its name, and the medium the device boots from.
+    Waits(Text, faraday_port::values::Medium),
     /// The making refused, in the words it gave.
     Said(Text),
     /// The wallet has no file of the kind pressed.
@@ -31,14 +30,10 @@ impl Worded for Toast {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Toast::Waits(name, card) => {
-                let on = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
-            }
+            Toast::Waits(name, medium) => Line::Filled(Text::fill(
+                s.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
             Toast::Said(said) => Line::Filled(said.clone()),
             Toast::NoneMade => Line::Fixed(s.public_files_none_made),
         }

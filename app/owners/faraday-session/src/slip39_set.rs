@@ -11,8 +11,8 @@ use faraday_kernel::{ChangeId, Ctx, Effects};
 use faraday_keys::slip39_set::SetRefused;
 use faraday_text::Text;
 
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The refusal as `main`'s Convert worded it.
 fn worded(why: &SetRefused) -> Text {

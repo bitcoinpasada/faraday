@@ -143,8 +143,8 @@ pub enum Toast {
     NotAdded(Box<faraday_keys::Refusal>),
     /// The file is no transaction.
     NotATransaction,
-    /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).
-    Waits(Text, bool),
+    /// The record file waits in the Outbox: its name, and the medium the device boots from.
+    Waits(Text, faraday_port::values::Medium),
     /// A vault did not take the label count: its name (none where it has none) and why. Each
     /// refusal is told once.
     NotSaved(Vec<(Option<Text>, Unraised)>),

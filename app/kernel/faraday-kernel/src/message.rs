@@ -13,7 +13,7 @@ use faraday_plan::{At, Item, Tag, What};
 use faraday_port::AskId;
 use faraday_port::event::EventKind;
 use faraday_port::storage::{Sha256, StickId, StickMake};
-use faraday_port::values::{Anchor, Orientation};
+use faraday_port::values::{Anchor, Medium, Orientation};
 use faraday_text::Text;
 use faraday_vault::file::Error as VaultFileError;
 use faraday_vault::kdbx::keyfile::KeyFileError;
@@ -96,6 +96,7 @@ public_domain!(
     StickId,
     EventKind,
     Anchor,
+    Medium,
     Orientation,
     VaultId,
     What,

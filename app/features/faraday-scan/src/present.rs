@@ -1,7 +1,7 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::viewfinder::{Picture, Seen};
 use faraday_organisms::{Offered, Shown, Style};
-use faraday_port::values::Medium;
 use faraday_present::aids::Aids;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
@@ -163,13 +163,7 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         // One static code of public content is kept as a picture with its label (`main`'s
         // `offers_png`): "PNG for the stick".
         png: q.offers_png(view).then(|| Foot {
-            label: Text::fill(
-                EN.qr_png,
-                &[match view.facts.medium {
-                    Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
-                    Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
-                }],
-            ),
+            label: Text::fill(EN.qr_png, &[Words::of(&EN, view.facts.medium).for_the()]),
             style: Style::Outlined,
             offered: Offered::Yes(Press::QrPng),
         }),
@@ -338,21 +332,17 @@ impl Present for Scan {
 }
 
 impl Worded for Said {
-    fn words(&self, _show: &Show<'_>) -> Line {
+    fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::Cannot(fault) => {
                 let why = crate::words::cannot(*fault, &EN);
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
             Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
-            Said::Waits(name, card) => {
-                let on = if *card {
-                    EN.medium_for_the_card_or_stick_inline
-                } else {
-                    EN.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(EN.toast_out_waits, &[name, on]))
-            }
+            Said::Waits(name, medium) => Line::Filled(Text::fill(
+                EN.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
         }
     }
 }

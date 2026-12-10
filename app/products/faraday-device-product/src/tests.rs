@@ -92,6 +92,7 @@ mod nested_scroll;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod one_text;
 mod plain_fields;
 mod public_codes;
 mod public_files;
