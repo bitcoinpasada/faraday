@@ -676,8 +676,10 @@ where printed sheets are made.
   rule WIPE, a ratchet per crate in `tools/lint-layers-wipe.json` that counts each hand-written
   `impl Drop` whose body zeroizes (counts only fall), by costs-lint's secret-types check, which
   takes a type that derives `Wipe` as a secret type (in `lint-carried`, not yet in the check), and by
-  K-3. **Open:** the hand-written holders
-  outside faraday-crypto, faraday-bip, faraday-codec and faraday-entropy are not moved onto the
+  K-3. faraday-keys, faraday-vault, faraday-kef and faraday-pgp write no wipe by hand (their
+  secrets are held in `Secret<T>` and `Zeroizing` buffers; faraday-keys' libsecp256k1 keys are
+  erased with `non_secure_erase`). **Open:** the hand-written holders
+  outside faraday-crypto, faraday-bip, faraday-codec, faraday-entropy and those four are not moved onto the
   derive (their counts are the ratchet's ceilings); faraday-crypto's `Pinned` keeps its own `Drop`,
   which also unlocks and frees its pages; three holders of a public value besides the secret keep
   their hand wipe, since a `Zeroize` on the public type would make it a secret type to costs-lint
