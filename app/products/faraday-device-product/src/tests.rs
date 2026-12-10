@@ -5742,11 +5742,17 @@ fn at_child_value(run: &mut Run, app: u8) {
     }
 }
 
-fn child_key_save(p: &Press) -> bool {
+fn krux_continue_hit(p: &Press) -> bool {
+    *p == krux_continue()
+}
+
+fn krux_type_it(p: &Press) -> bool {
     keys_press(|k| {
         matches!(
             k,
-            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Save))
+            KeysPress::Krux(faraday_present::FlowPress::Own(
+                faraday_krux::Press::Source(_)
+            ))
         )
     })(p)
 }
@@ -5756,38 +5762,17 @@ fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
     faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
 }
 
-/// Presses Save on Child keys with the test vault open, which already holds the child key after
-/// the first press, and checks where the second press's reason is drawn: below the card's
-/// content, on the screen, over no control; and gone after the next press. (With no vault open
-/// Save is not drawn at all: the way to a vault stands in its place.)
-fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
-    let mut run = at_vaults_at(size);
-    open_the_vault(&mut run);
-    run.typed("test vault");
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    });
-    // The vault offers its keys to load on opening: not now.
-    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
-        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
-        run.rest();
-    }
-    run.rest();
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.rest();
-    let mut run = key_typed_on(run, ORDINARY);
-    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    at_child_value(&mut run, 0);
+/// Presses Continue on the Krux code flow's Contents step with no text typed and checks where its
+/// reason is drawn: below the card's content, on the screen, over no control; and gone after the
+/// next press.
+fn a_refused_press_stands_at_the_cards_foot(size: (u16, u16, u16)) {
+    let mut run = with_typed_at((480, 640, 286), ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    // Read has nothing to read: Continue goes on to Contents.
+    press_krux_continue(&mut run);
     if size != (480, 640, 286) {
         // The same step on another panel: the display changes under it, and the page is turned
-        // until Save is drawn.
+        // until Continue is drawn.
         let display = faraday_port::values::Display {
             width: size.0,
             height: size.1,
@@ -5806,7 +5791,7 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
             y: i32::from(size.1 / 2),
         };
         for _ in 0..30 {
-            if run.draws_where(child_key_save) {
+            if run.draws_where(krux_continue_hit) {
                 break;
             }
             run.input(Input::Wheel {
@@ -5817,45 +5802,19 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
             run.rest();
         }
     }
+    let reason = faraday_strings::EN.kef_refuse_empty;
     run.watch_text();
-    assert!(run.draws_where(child_key_save), "Save is drawn");
-    // The first Save puts the key in the vault (child words ask Record it as a child seed? first);
-    // the second is refused, the vault holding it.
-    let record = keys_press(|k| {
-        matches!(
-            k,
-            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Record(true)))
-        )
-    });
-    run.touch_where(child_key_save);
-    run.rest();
-    run.touch_where(&record);
-    run.rest();
-    let name = run
-        .texts()
-        .iter()
-        .find_map(|t| t.strip_prefix("Save into ").map(str::to_owned))
-        .unwrap_or_else(|| panic!("Save names the open vault: {:?}", run.texts()));
-    let reason = faraday_text::Text::fill(
-        faraday_strings::EN.vault_holds_key,
-        &[&faraday_text::Text::of(&name)],
-    )
-    .as_str()
-    .to_owned();
-    let reason = reason.as_str();
     assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
-    assert!(run.draws_where(child_key_save), "Save is drawn again");
-    // The card's column, as Save spans it.
-    let save_span = run
+    assert!(run.draws_where(krux_continue_hit), "Continue is drawn");
+    // The card's column, as Type it spans it.
+    let span = run
         .runtime
         .hits()
         .iter()
-        .find(|h| child_key_save(&h.press))
+        .find(|h| krux_type_it(&h.press))
         .map(|h| (h.rect.x, h.rect.x + h.rect.w))
-        .expect("Save's place");
-    run.touch_where(child_key_save);
-    run.rest();
-    run.touch_where(&record);
+        .expect("Type it's place");
+    run.touch_where(krux_continue_hit);
     run.rest();
     // On a panel too short for the whole card its foot is under the fold: the person turns the
     // page down to it, as to Back and Cancel.
@@ -5873,16 +5832,16 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         });
         run.rest();
     }
-    // Where Save stands now, if the turn of the page left it in view.
-    let save_now = run
+    // Where Type it stands now, if the turn of the page left it in view.
+    let reference_now = run
         .runtime
         .hits()
         .iter()
-        .find(|h| child_key_save(&h.press))
+        .find(|h| krux_type_it(&h.press))
         .map(|h| (h.rect.y, h.rect.h));
     let (_, y, _, h) =
         drawn_at(&run, reason).unwrap_or_else(|| panic!("the reason is drawn: {:?}", run.texts()));
-    if let Some((top, tall)) = save_now {
+    if let Some((top, tall)) = reference_now {
         assert!(
             y >= top + tall,
             "below the card's content: {y} {top} {tall}"
@@ -5890,11 +5849,11 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
     }
     assert!(y + h <= i32::from(size.1), "on the screen: {y} {h}");
     // In the step's own foot, drawn by the step flow's template: across the card's column, as
-    // wide as Save, which shares the column's width there; and above the forward action pinned
+    // wide as Type it, which shares the column's width there; and above the forward action pinned
     // at the panel's foot where one is, not on the page area's band (the screen template's
     // fallback, which stands over the pin bar).
     let (x, y, w, h) = drawn_at(&run, reason).expect("the reason is still drawn");
-    let (left, right) = save_span;
+    let (left, right) = span;
     assert!(
         x >= left && x + w <= right,
         "across the card: {x} {w} {left} {right}"
@@ -5921,16 +5880,11 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h
     });
     assert!(!covers, "it covers no control: {x} {y} {w} {h}");
-    // The next press of any control takes it away: the page turned back up to Show where the
+    // The next press of any control takes it away: the page turned back up to Type it where the
     // panel is short.
-    let show = keys_press(|k| {
-        matches!(
-            k,
-            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Show))
-        )
-    });
+    let show = krux_type_it;
     for _ in 0..30 {
-        if run.draws_where(&show) {
+        if run.draws_where(show) {
             break;
         }
         run.input(Input::Wheel {
@@ -5951,12 +5905,12 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
     );
 }
 
-/// Invariant: A press the step refuses (a second Save of the key the open vault holds) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
-/// Regression: The refusal went out as a note the frame never shows, so Save did nothing a person could see; or the line stayed after the next press.
+/// Invariant: A press the step refuses (Continue on Contents with no text) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
+/// Regression: The refusal went out as a note the frame never shows, so the press did nothing a person could see; or the line stayed after the next press.
 /// Owner: app
 #[test]
 fn a_refused_press_on_a_step_says_why_at_the_cards_foot_until_the_next_press() {
-    a_refused_save_stands_at_the_cards_foot((480, 640, 286));
+    a_refused_press_stands_at_the_cards_foot((480, 640, 286));
 }
 
 /// Invariant: On the 240 by 320 panel the refused press's reason stands in the card's foot inside the page area, on the screen and over no control, the navigation bar's included, once the page is turned down to the foot.
@@ -5964,7 +5918,7 @@ fn a_refused_press_on_a_step_says_why_at_the_cards_foot_until_the_next_press() {
 /// Owner: app
 #[test]
 fn a_refused_press_on_the_small_panel_says_why_inside_the_page() {
-    a_refused_save_stands_at_the_cards_foot((240, 320, 160));
+    a_refused_press_stands_at_the_cards_foot((240, 320, 160));
 }
 
 /// The receive address 0 of the wallet Sign a message offers, read from its Address card: the
