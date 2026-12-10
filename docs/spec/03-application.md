@@ -1152,16 +1152,13 @@ pub mod settings {
     /// `TextSize` when it builds the `Ui` (section 04 §12.2), since the kernel names no kit type.
     #[derive(Public, Copy, PartialEq, Eq)]
     pub struct Appearance { pub theme: ThemeId, pub dark: bool, pub contrast: Contrast,
-                            pub text: TextSize, pub motion: Option<MotionStyle>, pub speed: MotionSpeed }
+                            pub text: TextSize, pub motion: Motion }
     #[derive(Public, Copy, PartialEq, Eq)] pub struct ThemeId(pub u8);   // its place in the kit's scheme table
     #[derive(Public, Copy, PartialEq, Eq)] pub enum Contrast { Standard, Medium, High }
     #[derive(Public, Copy, PartialEq, Eq)] pub enum TextSize { Standard, Large, Larger }
-    /// `None` in `Appearance` until the person chooses: Off for a screen not the device's own panel.
-    #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionStyle { Smooth, Crossfade, Off }
-    /// The style in force, which every reader of motion and Settings' row use: the one chosen,
-    /// else Off where the display is external (F222), else Smooth.
-    impl Appearance { pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle }
-    #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionSpeed { Quick, Medium, Relaxed }
+    /// The one Motion setting (F352): On from a first start on every machine and screen; Off is
+    /// Reduce motion. Every reader of motion and Settings' row read `Appearance::motion`.
+    #[derive(Public, Copy, PartialEq, Eq)] pub enum Motion { On, Off }
     /// What the settings owner says changed: the clock set or kept, or any other choice.
     pub enum Changed { Clock, Choices }
 }

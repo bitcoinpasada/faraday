@@ -1,7 +1,7 @@
 # Scrolling, motion and appearance
 
 **Kind:** Spec
-**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's one Motion setting, On or Off with On the default on every machine, in place of the style and the Speed (Settings › Appearance; today the default, Smooth motion, shows no fade between pages or steps).
+**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit except what it says of the Motion setting (§3, the Motion paragraph) and the times of a change of page and of a step: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's slides, the guide's pane beside the panes and a bottom sheet (the scanner on the Pi and on small windows) sliding in over 600 ms under On (next draws both at rest, and the side sheet's `Ui` has no frame time to slide it by).
 
 The owner's ask: scrolling should feel like any modern native app, the
 interface should gain the shadows, fades and transparency a modern app
@@ -333,46 +333,41 @@ extent; a motion left from another screen or sheet is stopped.
   colour, THEMES §8). `Ui::hovered` is found from
   the last frame's hits, like `pressed`; a frame is drawn only when the
   hovered action changes.
-- **Motion style and Speed** (Settings › Appearance, three-segment
-  buttons; THEMES §12): the style is Smooth motion,
-  Crossfade or Off, and **Off is Reduce motion**, one setting, never two:
-  nothing slides, glides, coasts, stretches or fades: a change of
-  screen, sheet or theme is there at once, a worksheet's follow lands at
-  once, a dice tumble and its pause are skipped, and a wheel notch moves
-  at once with no coast and no stretch past an end. Speed is Quick,
-  Medium or Relaxed (250, 400 and 600 ms), shown off under Off. They are kept with the other settings
-  (`motion=smooth|crossfade|off`
-  and `speed=quick|medium|relaxed` in the settings file and the kept set,
-  `stick/settings.rs`); a kept `motion=reduced` reads as Off and
-  `motion=full` as Smooth motion, and a word the file does not know leaves
-  the default. Only a style that was chosen is kept in the file. The
-  style is Smooth motion on a first start, except where the picture goes
-  to an external screen (the display's `external`, which the stick adapter
-  sets when a DRM connector is connected and gives an EDID: a Pi's HDMI
-  screen), where it is Off until the person chooses
-  (`Appearance::motion_in_force`); a kept or new choice wins, and
-  Settings shows the style in force. Faraday reads no system
-  setting for reduced motion (no shell reports one); the HDMI default is
-  F222. Speed sets how long a change of menu page, a flow's entry and leaving and the guide's slide take, and half of it a step inside a flow (F350 point 9, spec 04 §8.3); every
-  other duration below is still the one it names.
+- **Motion** (Settings › Appearance, a two-segment button, Material's segmented button; F352): **On**
+  or **Off**, one setting, never two, **On on a first start on every machine and screen**: the
+  desktop, the stick, the Pi's panel and its HDMI screen. Its line says what the chosen one does: On,
+  "Pages and steps fade; sheets and the guide slide in"; Off, "Everything changes at once". **Off is
+  Reduce motion**: nothing slides, glides, coasts, stretches or fades: a change of screen, sheet or
+  theme is there at once, a worksheet's follow lands at once, a dice tumble and its pause are
+  skipped, and a wheel notch moves at once with no coast and no stretch past an end. There is no
+  Speed: the times are fixed (below). It is kept with the other settings (`motion=on|off` in the
+  settings file and the kept set, always written; `faraday-settings` `file.rs`). A kept
+  `motion=smooth`, `crossfade` or `full` reads as On, `reduced` as Off, and a word the file does not
+  know leaves On; a kept `speed=` line is ignored and no longer written. No machine and no screen
+  chooses a default of its own, and Motion never changes while Faraday runs: the display's
+  `external` fact, which the stick adapter sets when a DRM connector gives an EDID, chooses nothing
+  (F222's Off on an external screen is superseded). Faraday reads no system setting for reduced
+  motion (no shell reports one). The times are fixed: a change of menu page, a flow's entry and
+  leaving and the guide's slide take 600 ms (`motion::PAGE_TURN_MS`, Material's long 4), a step
+  inside a flow 300 ms (F350 point 9, spec 04 §8.3); every other duration below is still the one it
+  names.
 - **The aim** (owner, 2026-12-09, F350): as little motion on screen as the work allows. The panes' surfaces
   never move; between pages the screen only fades out and in. What moves is the guide's slide beside the panes
   and the guide's side sheet (below), the small menus' unroll, progress, the dice and toasts.
 - **Motion** (all time-based, all off under Reduce motion):
-  - Smooth motion's fade through applies to a change of page or screen
+  - The fade through applies to a change of page or screen
     alone. A sheet or dialog on a computer is not a page change for it: it
-    blends over 200 ms (`motion::FADE_MS`), linear, whatever the Speed
-    setting, the page staying visible under it, and Off shows it at
+    blends over 200 ms (`motion::FADE_MS`), linear, the page staying visible under it, and Off shows it at
     once (owner, 2026-11-23). The guide's tab fades the same way. The
     guide's pane, on a window that holds it beside the menu pane (the menu pane keeps
     `FLOW_CARD_MIN`, 1776 dp of window with the sidebar), slides in from just off the window's
-    right edge over the Speed setting's time on the emphasized curve while the menu pane's right
+    right edge over 600 ms on the emphasized curve while the menu pane's right
     edge moves left with it, the `SPACER` between them constant and the menu pane's centred
     column moving half as far as the edge; the session pane and the search stay where they are
     (owner, 2026-12-09, replacing the pair's glide of 2026-11-24). Closing is the reverse. Where the
     menu pane would keep less the guide is a side sheet over its right, sliding in from the window's
     right edge over the same time: the one sheet that slides, the other sheets keeping their
-    200 ms blend. Under Crossfade both blend, and under Off they are there and gone at once. The
+    200 ms blend. Under Off they are there and gone at once. The
     one movement of a pane is this edge's; nothing else glides. A page that showed a secret
     is kept as a fade's source like any other, in a wiping buffer, and emptied when the fade ends or is cut short
     (F350 point 13, `docs/SECRET-LEAKS.md` §5);
@@ -381,7 +376,7 @@ extent; a motion left from another screen or sheet is stopped.
     `Out::toast_shown`), shown 4 s (`tokens::TOAST_SHOW_MS`);
   - a change of step in any flow (every step flow is on the container,
     `docs/FLOW-CONTAINER.md`) fades
-    through over half the Speed setting's time (300 ms by default, F350 point 9; `hub_layout::STEP_MS`; Material's medium 2 at that default):
+    through over 300 ms (F350 point 9; `hub_layout::STEP_MS`; Material's medium 2):
     on Material's full emphasized curve (`tokens::EASE_EMPHASIZED`), as
     Material's fade through is: the old card goes out to the page's
     surface over the first 35% of the eased progress
@@ -427,12 +422,10 @@ extent; a motion left from another screen or sheet is stopped.
     Material's side sheets animate, LAYOUT §6; `Faraday::fade_begin`
     keeps whether the pane stood in what a frame drew, so the open pane
     following a change of screen is one fade),
-    takes the Speed's time (Settings > Appearance, Quick 250 ms,
-    Medium 400 ms, Relaxed 600 ms) on the emphasized easing
-    (`tokens::EASE_EMPHASIZED`) and shows as the Motion setting says. Crossfade
-    blends the frame before it into the new one (an eased 150 ms was
-    over in three frames and read as a flash, 2026-10-12; the Speeds
-    are longer); Smooth motion fades through: the old page out to
+    takes 600 ms (F352; `motion::PAGE_TURN_MS`) on the emphasized easing
+    (`tokens::EASE_EMPHASIZED`) and shows as the Motion setting says: On fades
+    through (a plain blend of the frame before into the new one over an eased 150 ms was
+    over in three frames and read as a flash, 2026-10-12): the old page out to
     the surface over the first 35% of the eased progress
     (`motion::STEP_FADE_OUT`) and the new one in over the rest
     (`Fade::page_through`, the same way as a step's card). The session pane and the menu
@@ -443,7 +436,7 @@ extent; a motion left from another screen or sheet is stopped.
     fades through whole. The pane's glide between two places
     (`Canvas::blend_shifted`, `glide::lerp_rect`) goes with the places. Where Learn's pane opens or
     closes beside the menu pane the edge moves as the guide's slide above says, the rest of the page staying;
-    it is not a change of page. A change of menu page takes the Speed's time (600 ms by default); Off shows the new page at once. A change of page opened mid-fade
+    it is not a change of page. A change of menu page takes 600 ms; Off shows the new page at once. A change of page opened mid-fade
     starts from the frame on screen and fades through whole. A step's
     fade, the theme's, a toast's and the chart's side sheet keep their
     own times. The frame that shows the
@@ -455,10 +448,10 @@ extent; a motion left from another screen or sheet is stopped.
     (`Canvas::blend_within`, `Faraday::fade_step`) and draws nothing
     again, so a screen slow to draw fades as smoothly as any other; a
     frame something else asks for (a hover, a toast, a scroll) is drawn
-    in full and kept aside again. On Smooth motion a change of page
+    in full and kept aside again. Under On a change of page
     changes the whole canvas at every step (it goes out to the surface
     and in), so each step blends the whole canvas and says the whole
-    window changed; what follows holds for Crossfade, a theme change and
+    window changed; what follows holds for a theme change and
     a step's fade only. A step blends only where the two
     frames differ (2026-10-29): the frame drawn in full that keeps the
     new one aside blends the whole canvas once and notes the bands

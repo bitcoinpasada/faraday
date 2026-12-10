@@ -868,8 +868,8 @@ P13).
 - **Rule V19.** The runtime keeps one copy of a frame whose `FrameOut::secret` is set, and only
   one: the source of a fade through, a step's (`Turn::Step`) or a change of page's, away from a card or page that shows a secret
   (F337, replaced by F350 point 13: a frame kept to fade over a secret is no concern, a secret being
-  wiped at the lock). That copy is read while the fade runs (the whole of its time: `STEP_MS`, half the
-  Motion speed setting's, for a step, the Speed's for a page), and is emptied when the fade ends, when it is cut
+  wiped at the lock). That copy is read while the fade runs (the whole of its time: `STEP_MS`,
+  300 ms for a step, 600 ms for a page), and is emptied when the fade ends, when it is cut
   short (another change, a lock, a hide, the page left), whichever comes first. A fade
   towards a card that shows a secret runs too: its incoming card is drawn
   live, and no copy of it is kept. Every other kept copy of such a frame is refused: no frost under a sheet,
@@ -892,14 +892,13 @@ P13).
   is read the frame counts as one that shows a secret where its source did, so no frost or moved
   rows are kept of it.
   A change of page (`FrameOut::page`) turns from a copy of the frame before, as the Motion
-  setting says (`faraday_atoms::motion::page_turn`): Smooth motion goes through the surface (the
-  old page out over the first 35% of the eased progress, the new one in over the rest), Crossfade
-  blends, both on Material's emphasized curve over the Speed setting's time (Quick 250, Medium
-  400, Relaxed 600 ms), and Off shows it at once. The turn covers the page's area where both
+  setting says (`faraday_atoms::motion::page_turn`, F352): On goes through the surface (the
+  old page out over the first 35% of the eased progress, the new one in over the rest) on
+  Material's emphasized curve over 600 ms (`PAGE_TURN_MS`), and Off shows it at once. The turn covers the page's area where both
   frames have the same one and no sheet, else the whole frame, and leaves every pixel the two
   frames share as it is, so what both pages draw (the side, the bars) never goes through the
   surface. A change of the sheets over one page blends over `SHEET_FADE_MS` (200 ms), linear,
-  whatever the Speed. No copy is taken of a frame that showed a secret, so a change from one is
+  linear. No copy is taken of a frame that showed a secret, so a change from one is
   shown at once; the copy is wiped at the turn's end, at another change, a lock, a hide, and
   under Off. The tour root runs a fade or a turn to its end before it takes a picture.
   A change of theme, mode or contrast (`Painted::theme_fade`) cross-fades the whole frame from a
@@ -1396,7 +1395,7 @@ is built and finds none on a screen the walk does not reach.
 | Destination badges, and the number of flows in progress on a tab of the expanded rail | the product frame: the device composite's `badges` (`NavBadges`) fills both products' navigation from the session, the open vaults, the sticks listed and the flows' `begun()` | nothing | `lint-layers` K8 rule g (01 K8): a `Badge::Count` or `Badge::Dot`, a `NavModel {` or `Dest {` literal outside the two product frames and the device composite's `badges`, ceiling zero | the Files badge (the Inbox's count, else the dot for a stick not visited), Wallets' (the wallets that need a PSBT signed, a key backed up or a spend of the wallet finished: `faraday_kernel::session::needs_something`, a spend counting while it lacks signatures and no longer once it has them all), Vaults' (the vaults open) and the flows' numbers under Wallets, Vaults (Create a vault while its form stands) and Tools; a stick seen before a lock wears no dot after it (`device.sticks-seen`, 05 §7.4); not yet Spend's "Signatures n of m" line on the pane's wallet row (the session owner cannot see the spend) |
 | The pane's place | the pane container and the step-flow template report the place, the same on every page (F350: nothing glides) | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
-| The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
+| The stick pills, the notices that stay, the theme and the Motion setting | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` rule CAM refuses a `Route::Drop` of a `Camera(` out, with no `quiet:` way out | yes |
 | Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`; rule GATE counts every `app/` crate's own `stick_in()`, `may_load_keys()` and `no_stick()` calls, the shared pieces' with a ceiling of their own and a feature's a copy of what they hold, a ratchet in `tools/lint-layers-gate.json`) | yes |
 | A button, row, fact or caution model | its constructor in the kit: `ButtonModel::new` takes label, style and the `Offered` the page's one gate answered (with `.chosen` and `.icon` for the rest), and `faraday_present::button` makes the button and calls `offer` itself; `RowModel::info` (states a fact, takes no press), `pick` (takes a press) and `opens` (takes a press, with the chevron) take the same `Offered`, with `.trailing`, `.chosen` and `.whole` after them; `Block::fact` and `Block::fact_mono` state a fact; the caution has none yet | the label, the press and what gates it | `lint-layers` K9 rule n (01 §6.4): a count of the `ButtonModel {` and `RowModel {` literals per crate at today's ceilings in `tools/lint-layers-k9.json`, which only falls; the models stay plain structs, so no type stops a literal | no. **Open:** the features still write most of their buttons and rows as literals (the count above is what is left, crate by crate), each with its own `gate`, `button` or `row` wrapper, and the settings' own cancel button skips `offer`; `faraday-starter-home` is the first crate moved |

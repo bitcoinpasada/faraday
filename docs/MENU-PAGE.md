@@ -242,7 +242,7 @@ message to the frame's navigation, 04 §7.2, carried as
 `SessionPress::Placed`).
 
 A change of menu page does not move the session pane: it stands at the one place every page has it, and the
-new page fades through the Speed setting's time (F350, `docs/HUB-LAYOUT.md`; `docs/MOTION.md` §3.5).
+new page fades through over 600 ms (F350, F352, `docs/HUB-LAYOUT.md`; `docs/MOTION.md` §3.5).
 Nothing glides on a change of page, into a flow or out of one.
 
 ## 5. Spacing and section labels
