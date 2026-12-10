@@ -127,7 +127,7 @@ Read this table, then only the decision you need.
 | [F108](decisions/F108.md) | Faraday's tokens, colour roles and components follow Material 3, shape included | 2026-10-23 | Amended by F113, F152, F188 | design |
 | [F109](history/decisions/F109.md) | Out of the app until their standards mature: FROST, and MuSig2 signing across places | 2026-10-23 | Superseded by F234 | wallets |
 | [F110](history/decisions/F110.md) | Faraday Desktop shows its screens at another screen's size | 2026-10-24 | Superseded by F118 | design |
-| [F111](decisions/F111.md) | The Material 3 components and patterns Faraday leaves out | 2026-10-24 | Active | design |
+| [F111](decisions/F111.md) | The Material 3 components and patterns Faraday leaves out | 2026-10-24 | Amended by F354 | design |
 | [F112](decisions/F112.md) | One explanation on a working screen: the tooltip on "codex32" in Make a new wallet's Kind card | 2026-10-24 | Amended by F240, F247 | design |
 | [F113](decisions/F113.md) | Colour follows Material 3's colour system: ten seeded themes, Light and Dark, three contrast levels | 2026-10-24 | Amended by F126, F138, F329 | design |
 | [F114](decisions/F114.md) | Wide content takes the room beside the navigation; reading content keeps its column | 2026-10-24 | Amended by F350 | design |
@@ -361,3 +361,4 @@ Read this table, then only the decision you need.
 | [F351](decisions/F351.md) | A flow keeps one Your choices from its first step to its end and asks one thing at a time: a pick stands inside Your choices, and a flow inside a flow is more steps of the same flow | 2026-12-09 | Active | design |
 | [F352](decisions/F352.md) | Motion is one setting, On or Off, On by default everywhere: On fades every page change and every step and moves what slides; Off is at once | 2026-12-10 | Active | design |
 | [F353](decisions/F353.md) | The navigation sits flat: the rail and the sidebar rest at level 0, with no shadow | 2026-12-10 | Active | design |
+| [F354](decisions/F354.md) | An address, a transaction id and a key are always shown whole, everywhere: never shortened with an ellipsis, never cut to fit | 2026-12-10 | Active | design |
