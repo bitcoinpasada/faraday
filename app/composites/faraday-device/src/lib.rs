@@ -163,5 +163,27 @@ impl Page {
 pub const JOBS: &[JobKind] = &[];
 /// The values the composite carries over a lock: none.
 pub const CARRY: &[CarryName] = &[];
-/// The anchors the composite declares: none.
-pub const ANCHORS: &[Anchor] = &[];
+/// The anchors the composite draws: its sheets over the areas' pages, and the page anchors of the
+/// areas that name none of their own.
+pub const ANCHORS: &[Anchor] = &[
+    published::SCROLL,
+    published::HOLD,
+    sheet::SCROLL,
+    sheet::HOLD,
+    present::SECRETS,
+    present::FILES,
+    present::TOOLS_CATALOG,
+    present::TOOLS_TOOLS,
+    present::TOOLS_LIGHTNING,
+    present::TOOLS_INVOICE,
+    present::TOOLS_OTS_CHECK,
+    present::CHECKS_CHECK,
+    present::CHECKS_SEED_CHECK,
+    present::CHECKS_MULTISIG_CHECK,
+    present::SIGNING_SPEND,
+    present::SIGNING_DECODE,
+    present::SIGNING_NONCE_CHECK,
+    present::SIGNING_SIGNER_CHECK,
+    present::SIGNING_MESSAGE,
+    present::SIGNING_CHECK_MESSAGE,
+];

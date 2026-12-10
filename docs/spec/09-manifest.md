@@ -625,7 +625,7 @@ pub struct Decode;                         // the feature: Feature + Present + f
 pub enum Page { Decode, NonceCheck, SignerCheck }   // its screens (06 §4.2); absent with one screen
 pub const JOBS: &[JobKind] = &[/* "decode.read", ... */];
 pub const CARRY: &[CarryName] = &[];       // 05 §7.4
-pub const ANCHORS: &[Anchor] = &[/* each page and sheet */];
+pub const ANCHORS: &[Anchor] = &[/* each anchor drawn: page, sheet, scroll, hold (04 §7, lint-layers ANCH) */];
 ```
 
 A step-flow feature exports its `StepFlow` type in place of the unit struct (`create::MakeWallet`)

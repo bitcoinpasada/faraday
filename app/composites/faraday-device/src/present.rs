@@ -118,13 +118,7 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
         .into_iter();
     let secrets = crate::sheet::secrets(&state.secrets, view)
-        .map(|dialog| {
-            let anchor = Anchor {
-                scope: "device.Secrets",
-                n: 0,
-            };
-            (anchor, Over::Secrets(Box::new(dialog)))
-        })
+        .map(|dialog| (SECRETS, Over::Secrets(Box::new(dialog))))
         .into_iter();
     // The scan and QR sheets come over everything, as the page that asked for them is under
     // them; the scan feature gives one of them at a time.
@@ -159,63 +153,142 @@ pub fn anchor(page: Page) -> Anchor {
     }
 }
 
-/// The files area names no anchor of its own yet, as the signing area's.
+/// The Secret out sheet's anchor.
+pub(crate) const SECRETS: Anchor = Anchor {
+    scope: "device.Secrets",
+    n: 0,
+};
+
+/// The Files page's anchor.
+pub(crate) const FILES: Anchor = Anchor {
+    scope: "device.Files",
+    n: 0,
+};
+
+/// The Catalog page's anchor.
+pub(crate) const TOOLS_CATALOG: Anchor = Anchor {
+    scope: "device.Tools",
+    n: 0,
+};
+
+/// The Tools page's anchor.
+pub(crate) const TOOLS_TOOLS: Anchor = Anchor {
+    scope: "device.Tools",
+    n: 1,
+};
+
+/// The Lightning page's anchor.
+pub(crate) const TOOLS_LIGHTNING: Anchor = Anchor {
+    scope: "device.Tools",
+    n: 2,
+};
+
+/// The Invoice page's anchor.
+pub(crate) const TOOLS_INVOICE: Anchor = Anchor {
+    scope: "device.Tools",
+    n: 3,
+};
+
+/// The OtsCheck page's anchor.
+pub(crate) const TOOLS_OTS_CHECK: Anchor = Anchor {
+    scope: "device.Tools",
+    n: 4,
+};
+
+/// The Check page's anchor.
+pub(crate) const CHECKS_CHECK: Anchor = Anchor {
+    scope: "device.Checks",
+    n: 0,
+};
+
+/// The SeedCheck page's anchor.
+pub(crate) const CHECKS_SEED_CHECK: Anchor = Anchor {
+    scope: "device.Checks",
+    n: 1,
+};
+
+/// The MultisigCheck page's anchor.
+pub(crate) const CHECKS_MULTISIG_CHECK: Anchor = Anchor {
+    scope: "device.Checks",
+    n: 2,
+};
+
+/// The Spend page's anchor.
+pub(crate) const SIGNING_SPEND: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 0,
+};
+
+/// The Decode page's anchor.
+pub(crate) const SIGNING_DECODE: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 1,
+};
+
+/// The NonceCheck page's anchor.
+pub(crate) const SIGNING_NONCE_CHECK: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 2,
+};
+
+/// The SignerCheck page's anchor.
+pub(crate) const SIGNING_SIGNER_CHECK: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 3,
+};
+
+/// The Message page's anchor.
+pub(crate) const SIGNING_MESSAGE: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 4,
+};
+
+/// The CheckMessage page's anchor.
+pub(crate) const SIGNING_CHECK_MESSAGE: Anchor = Anchor {
+    scope: "device.Signing",
+    n: 5,
+};
+
+/// The files area names no anchor of its own yet, so the composite names one per page.
 fn files_anchor(page: faraday_files_area::Page) -> Anchor {
     use faraday_files_area::Page as P;
-    let n = match page {
-        P::Files => 0,
-    };
-    Anchor {
-        scope: "device.Files",
-        n,
+    match page {
+        P::Files => FILES,
     }
 }
 
-/// The tools area names no anchor of its own yet, as the signing area's.
+/// The tools area names no anchor of its own yet, so the composite names one per page.
 fn tools_anchor(page: faraday_tools_area::Page) -> Anchor {
     use faraday_tools_area::Page as P;
-    let n = match page {
-        P::Catalog => 0,
-        P::Tools => 1,
-        P::Lightning => 2,
-        P::Invoice => 3,
-        P::OtsCheck => 4,
-    };
-    Anchor {
-        scope: "device.Tools",
-        n,
+    match page {
+        P::Catalog => TOOLS_CATALOG,
+        P::Tools => TOOLS_TOOLS,
+        P::Lightning => TOOLS_LIGHTNING,
+        P::Invoice => TOOLS_INVOICE,
+        P::OtsCheck => TOOLS_OTS_CHECK,
     }
 }
 
-/// The checks area names no anchor of its own yet, as the signing area's.
+/// The checks area names no anchor of its own yet, so the composite names one per page.
 fn checks_anchor(page: faraday_checks_area::Page) -> Anchor {
     use faraday_checks_area::Page as P;
-    let n = match page {
-        P::Check => 0,
-        P::SeedCheck => 1,
-        P::MultisigCheck => 2,
-    };
-    Anchor {
-        scope: "device.Checks",
-        n,
+    match page {
+        P::Check => CHECKS_CHECK,
+        P::SeedCheck => CHECKS_SEED_CHECK,
+        P::MultisigCheck => CHECKS_MULTISIG_CHECK,
     }
 }
 
-/// The signing area names no anchor of its own yet (its `ANCHORS` is empty and it has no
-/// `anchor`), so the composite names one per page.
+/// The signing area names no anchor of its own yet, so the composite names one per page.
 fn signing_anchor(page: faraday_signing_area::Page) -> Anchor {
     use faraday_signing_area::Page as P;
-    let n = match page {
-        P::Spend => 0,
-        P::Decode => 1,
-        P::NonceCheck => 2,
-        P::SignerCheck => 3,
-        P::Message => 4,
-        P::CheckMessage => 5,
-    };
-    Anchor {
-        scope: "device.Signing",
-        n,
+    match page {
+        P::Spend => SIGNING_SPEND,
+        P::Decode => SIGNING_DECODE,
+        P::NonceCheck => SIGNING_NONCE_CHECK,
+        P::SignerCheck => SIGNING_SIGNER_CHECK,
+        P::Message => SIGNING_MESSAGE,
+        P::CheckMessage => SIGNING_CHECK_MESSAGE,
     }
 }
 

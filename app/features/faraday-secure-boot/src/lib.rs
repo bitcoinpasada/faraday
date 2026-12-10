@@ -51,11 +51,11 @@ pub const CARRY: &[CarryName] = &[];
 
 /// Where a page's scroll stands.
 pub(crate) fn scroll(n: u32) -> Anchor {
-    Anchor {
-        scope: "secure_boot.Scroll",
-        n,
-    }
+    ANCHORS[SCROLLS_AT + n as usize]
 }
+
+/// Where the page scrolls' entries start in `ANCHORS`.
+const SCROLLS_AT: usize = 3;
 
 /// Hold for enrolment files.
 pub(crate) const ENROL: Anchor = Anchor {
@@ -76,4 +76,16 @@ pub const ANCHORS: &[Anchor] = &[
     },
     ENROL,
     SIGN,
+    Anchor {
+        scope: "secure_boot.Scroll",
+        n: 0,
+    },
+    Anchor {
+        scope: "secure_boot.Scroll",
+        n: 1,
+    },
+    Anchor {
+        scope: "secure_boot.Scroll",
+        n: 2,
+    },
 ];

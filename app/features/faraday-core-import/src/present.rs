@@ -18,7 +18,7 @@ use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhol
 type Pressing = FlowPress<Step, Press>;
 
 /// The hold on the sheet that shows a wallet of several keys.
-const CONFIRM_HOLD: Anchor = Anchor {
+pub(crate) const CONFIRM_HOLD: Anchor = Anchor {
     scope: "core_import.Hold",
     n: 0,
 };

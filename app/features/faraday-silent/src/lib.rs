@@ -31,10 +31,13 @@ pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "silent.Silent",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "silent.Silent",
+        n: 0,
+    },
+    account::SCROLL,
+];
 
 #[cfg(test)]
 mod tests;

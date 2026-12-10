@@ -15,13 +15,13 @@ use crate::read::{ReadAs, Sheet as ReadSheet};
 use crate::sweep::{Sheet as SweepSheet, Stop};
 use crate::{Model, Msg, Press, Seeds, State};
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "seeds.Scroll",
     n: 0,
 };
 
 /// The Sweep sheet's Hold to sign.
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "seeds.Hold",
     n: 2,
 };
