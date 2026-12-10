@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and a refusal at the seed sheet's press after Home's Scan is dropped unseen (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -421,8 +421,11 @@ one:
   part**, which opens Add a key's Seed XOR form with this part in.
 - After **Use without a passphrase** (or the passphrase, once given): from Home's Scan, Home
   with the key's row marked (F356, §5.4); from another scanner, the flow that asked. A gate that
-  refuses the key there (the self-test not passed, a stick in, a key that does not load) says so
-  on the sheet, which stays open: the sheet never closes onto a session the key did not reach.
+  refuses the key there (the self-test not passed, a stick in, Practice's samples alone, a key
+  that does not load) says so on the sheet, which stays open: the sheet never closes onto a
+  session the key did not reach. From Home's Scan the sheet adds the key itself and closes on
+  the session's answer, with the note Add a key gives ("Key … added"); a key held already
+  counts as reached.
 
 ## 7. Strings
 

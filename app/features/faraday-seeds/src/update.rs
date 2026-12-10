@@ -76,6 +76,7 @@ impl Feature for Seeds {
                 plain,
                 done,
             } => passphrased(state, ticket, plain, done),
+            Msg::Loaded { ticket, done } => loaded(state, ticket, done),
             Msg::Made(m) => made(state, m),
             Msg::Put(_) => Effects::none(),
             Msg::Slide { id, value } => {
@@ -151,6 +152,7 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         K::Words(t) => Taken::Words(t.clone()),
         K::StickAttached(_) => Taken::Stick,
         K::NotAllowed(_) => Taken::NotAllowed,
+        K::SelfTest => Taken::SelfTest,
         K::Duplicate(_)
         | K::WrongKey { .. }
         | K::NotOfWallet { .. }
@@ -168,7 +170,6 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         | K::OtherBytes(_)
         | K::SigningUnavailable
         | K::Moving
-        | K::SelfTest
         | K::SecretNotHeld => Taken::Other,
     }
 }
@@ -587,7 +588,53 @@ fn finish(
             },
         );
     }
+    // Home's Scan: the sheet adds the key itself and stays until the session answers, so a gate
+    // that refuses it (the self-test, a stick, Practice's samples) says so here (SCANNING §6).
+    if let (true, Source::Words(words), None) = (s.home, &s.source, &s.loaded) {
+        let key = KeyInput::Words(SecretText::of(words.as_str()));
+        let passphrase = with_pass.then_some(passphrase);
+        s.job = Some(ticket);
+        s.add_out = true;
+        return Effects::none().change(
+            AddKey { key, passphrase },
+            (ticket, fp),
+            |(ticket, fp), done| {
+                Msg::Loaded {
+                    ticket,
+                    done: match done {
+                        // A key held already is in the session as the read asked.
+                        Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Passphrased::Key(fp),
+                        Err(e) => Passphrased::Refused(taken(&e)),
+                    },
+                }
+            },
+        );
+    }
     take_out(state, passphrase, fp)
+}
+
+/// The session's answer to the key Home's Scan read: it is in the session, and the sheet closes
+/// with the note Add a key gives; a refusal stays on the sheet.
+fn loaded(state: &mut State, ticket: u32, done: Passphrased) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    // An answer for another sheet or an earlier press is dropped, and closes nothing.
+    if s.job != Some(ticket) {
+        return Effects::none();
+    }
+    s.job = None;
+    s.add_out = false;
+    match done {
+        Passphrased::Refused(why) => {
+            s.problem = Some(ReadProblem::Taken(why));
+            Effects::none()
+        }
+        Passphrased::Key(fp) => {
+            close(state);
+            Effects::none().note(crate::words::Said::Added(fp))
+        }
+    }
 }
 
 /// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
@@ -1168,7 +1215,13 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
         Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
-        Scanned::Home => open(state, home_seed(bytes, text), cx),
+        Scanned::Home => {
+            let fx = open(state, home_seed(bytes, text), cx);
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.home = true;
+            }
+            fx
+        }
         Scanned::Other => Effects::none(),
     }
 }

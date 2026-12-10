@@ -48,7 +48,7 @@ pub enum Added {
 }
 
 /// What the session answered to the key a loaded key's words and a typed passphrase make, added
-/// beside the loaded one.
+/// beside the loaded one, or to the key Home's Scan read, added for Use.
 #[derive(Public, PartialEq)]
 pub enum Passphrased {
     /// The key is held: its fingerprint.
@@ -121,6 +121,14 @@ pub enum Msg {
         ticket: u32,
         /// The fingerprint of the loaded key the new key was made of.
         plain: Fingerprint,
+        /// What the session answered.
+        done: Passphrased,
+    },
+    /// The session's answer to the key Home's Scan read, added from the sheet for Use (the
+    /// sheet's ticket): a key added or held already closes the sheet; a refusal stays on it.
+    Loaded {
+        /// The sheet's ticket.
+        ticket: u32,
         /// What the session answered.
         done: Passphrased,
     },

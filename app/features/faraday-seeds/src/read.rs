@@ -115,6 +115,9 @@ pub struct Sheet {
     /// key, a stick or Cancel meanwhile would drop the answer with the made key loaded and not in
     /// its slot.
     pub(crate) add_out: bool,
+    /// Read by Home's Scan: Use adds the key from the sheet, which stays open on a refusal
+    /// (`docs/SCANNING.md` §6), rather than handing the words to Add a key.
+    pub(crate) home: bool,
 }
 
 impl Sheet {
@@ -151,6 +154,7 @@ impl Sheet {
             job: None,
             job_pass: None,
             add_out: false,
+            home: false,
         }
     }
 
