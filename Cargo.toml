@@ -96,6 +96,7 @@ members = [
     "core/faraday-codec",
     "core/faraday-core-wallet",
     "core/faraday-crypto",
+    "core/faraday-crypto-derive",
     "core/faraday-entropy",
     "core/faraday-fat",
     "core/faraday-files",
