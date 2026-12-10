@@ -328,6 +328,12 @@ impl<P: Place> Feature for Probe<P> {
         match msg {
             Msg::Fan => {
                 log(format!("{name}:Fan"));
+                // What the update is lent of a completed hold: asked twice, as a careless feature
+                // might.
+                LENT.with(|l| {
+                    l.borrow_mut()
+                        .extend([("Fan", cx.hold().is_some()), ("again", cx.hold().is_some())]);
+                });
                 Effects::none()
                     .then(Msg::Chain(1))
                     .change(
@@ -340,6 +346,7 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Ask => Effects::none().ask(AskMem, P::INDEX, Msg::Mem),
             Msg::Chain(n) => {
                 log(format!("{name}:Chain({n})"));
+                LENT.with(|l| l.borrow_mut().push(("Chain", cx.hold().is_some())));
                 if n < 3 {
                     Effects::none().then(Msg::Chain(n + 1))
                 } else {
@@ -522,16 +529,26 @@ impl<P: Place> Feature for Probe<P> {
         (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
-    fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
+    fn carry(_state: &mut ProbeState<P>, into: &mut Carried) {
         log(format!("{}:carry", P::NAME));
         if P::NAME == "app" {
             if into.idle() {
                 log("app:carry idle".to_string());
             }
             into.put(TOKEN, &Token(7));
-            if state.only_copy {
-                into.mark_only_copy();
-            }
+        }
+    }
+}
+
+impl<P: Place> faraday_kernel::session::FilesOwner for Probe<P> {
+    fn carry_with_files(
+        state: &mut ProbeState<P>,
+        into: &mut Carried,
+        files: &mut faraday_kernel::CarriedFiles,
+    ) {
+        Self::carry(state, into);
+        if state.only_copy {
+            files.mark_only_copy();
         }
     }
 }
@@ -665,6 +682,9 @@ thread_local! {
 
     /// What `Tops::pressed_at` gave the test root for each held device's press.
     static PRESSED: RefCell<Vec<Option<Press>>> = const { RefCell::new(Vec::new()) };
+
+    /// Whether each update the test probes was lent a completed hold, by the message's name.
+    static LENT: RefCell<Vec<(&'static str, bool)>> = const { RefCell::new(Vec::new()) };
 
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1710,7 +1730,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(matches!(exit_of(&effects), Some(port::Exit::Lock)));
 
     let mut held = device_that_ends_its_process();
-    send(&mut held, Addr::App(Msg::Hold1));
+    send(&mut held, Addr::Session(Msg::Hold1));
     take_log();
     let effects = fails(&mut held);
     assert!(matches!(exit_of(&effects), Some(port::Exit::Reset(1))));
@@ -1719,7 +1739,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(take_log().contains(&"app:carried 7".to_string()));
 
     let mut lost = device_that_ends_its_process();
-    send(&mut lost, Addr::App(Msg::Hold1));
+    send(&mut lost, Addr::Session(Msg::Hold1));
     let effects = send(
         &mut lost,
         Addr::App(Msg::Lock(Lock {
@@ -2131,6 +2151,66 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
+/// Regression: A hold was lent to every press, to none, or to the messages a held press set off, so a consent to save a secret came from a tap or was lost before the save.
+/// Owner: runtime
+#[test]
+fn a_completed_hold_is_lent_only_to_its_own_press() {
+    use port::event::TouchPhase::{Down, Up};
+    let mut runtime = drawing(draw_button_and_hold);
+    at(&mut runtime, 1_000);
+    let hits = runtime.hits();
+    let [hold, button] = [true, false].map(|upper| {
+        let rect = hits
+            .iter()
+            .find(|h| (h.rect.y < 300) == upper)
+            .expect("the hold above, the button below")
+            .rect;
+        port::values::Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        }
+    });
+    let lent = || LENT.with(|l| l.borrow_mut().split_off(0));
+    let _ = lent();
+
+    // A tap on the plain control.
+    touch(&mut runtime, button, Down);
+    at(&mut runtime, 1_050);
+    touch(&mut runtime, button, Up);
+    at(&mut runtime, 1_100);
+    let seen = lent();
+    assert!(seen.iter().any(|(m, _)| *m == "Fan"), "the tap pressed");
+    assert!(seen.iter().all(|(_, held)| !held), "a tap is lent no hold");
+
+    // The hold let go early.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 2_050);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 20_000);
+    assert!(lent().iter().all(|(_, held)| !held), "let go early");
+
+    // Held to its end: its press alone is lent the hold, once.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 20_050);
+    at(&mut runtime, 30_000);
+    at(&mut runtime, 30_020);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 30_100);
+    let seen = lent();
+    assert_eq!(
+        seen.iter().filter(|(m, _)| *m == "Fan").count(),
+        1,
+        "the hold pressed once"
+    );
+    assert_eq!(
+        seen.iter().filter(|(_, held)| *held).collect::<Vec<_>>(),
+        vec![&("Fan", true)],
+        "only the hold's own press, asked first, is lent it: {seen:?}"
+    );
+    assert!(seen.iter().any(|(m, _)| *m == "Chain"), "the press sent on");
 }
 
 /// Invariant: A hold held to its end is drawn full in a frame of its own before its press is sent, so the person sees it complete; the press goes with the next frame, once.

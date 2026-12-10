@@ -2770,16 +2770,26 @@ fn puts(
             (
                 put.name.as_str().to_owned(),
                 put.bytes.expose().to_vec(),
-                put.secret
-                    .covers(&faraday_crypto::sha256(put.bytes.expose())),
+                matches!(
+                    &put.admit,
+                    faraday_kernel::session::Admit::Held(c)
+                        if c.covers(&faraday_crypto::sha256(put.bytes.expose()))
+                ),
                 reply,
             )
         })
         .collect()
 }
 
+/// `msg` handled; a hold's press (Save's, Make a key file's) is handled as the runtime sends it
+/// once the hold is held to its end, with the hold lent.
 fn sent(h: &Held, state: &mut State, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
-    let cx = h.view.ctx();
+    let hold = faraday_app_test::hold_done();
+    let cx = if matches!(msg, Msg::Press(Press::SaveHold | Press::KeyHold)) {
+        h.view.ctx_holding(&hold)
+    } else {
+        h.view.ctx()
+    };
     seen(VaultContents::update(state, msg, &cx))
 }
 
@@ -2842,6 +2852,30 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
     let _ = sent(&h, &mut state, Msg::Press(Press::SaveGo));
     let fx = sent(&h, &mut state, Msg::Press(Press::SaveCancel));
     assert!(fx.changes.is_empty() && state.stick.save.is_none());
+}
+
+/// Invariant: Save's hold press that comes with no completed hold (a tap, a hold let go early, a press the runtime did not lend the hold to) writes no file of a key's words or SeedQR, under any name or as any kind, and leaves the popup asking; the hold then completed writes them as secrets.
+/// Regression: a secret line with no hold fell through to a wallet's public file, so the SeedQR picture went in unmarked and crossed every lock.
+/// Owner: app
+#[test]
+fn save_without_its_hold_writes_no_seed_line() {
+    let h = held();
+    let mut state = key_page(&h);
+    press(&h, &mut state, Press::SaveToStick);
+    let _ = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    // The hold's press with no hold lent: nothing goes to the Outbox, the popup still asks.
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::SaveHold),
+        &h.view.ctx(),
+    ));
+    assert!(puts(&mut fx).is_empty());
+    assert!(state.stick.save.as_ref().is_some_and(|s| s.asking));
+    // Held to its end, the words and the SeedQR go out as secrets let out.
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveHold));
+    let written = puts(&mut fx);
+    assert_eq!(written.len(), 2);
+    assert!(written.iter().all(|w| w.2));
 }
 
 /// Invariant: Save to a stick for a wallet writes its public files at once, with no hold, as files that are not secrets, the descriptor ticked and the rest not.

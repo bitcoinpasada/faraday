@@ -434,7 +434,11 @@ mod tests {
         state.settings_mut().checked = true;
         let mut carried = Carried::empty();
         Settings::carry(&mut state, &mut carried);
-        let mut carried = Carried::from_carry(carried.into_carry(), false);
+        let mut carried = Carried::from_carry(
+            carried.into_carry(faraday_kernel::CarriedFiles::empty()),
+            false,
+        )
+        .0;
         let mut next = Settings::start(&mut carried, &view.ctx()).0;
         let kept = next.settings_mut();
         assert_eq!(kept.idle_lock_min, 0);
@@ -451,7 +455,7 @@ mod tests {
                 faraday_port::bytes::Bytes::new(vec![9, 9, 9]),
             )],
         };
-        let mut junk = Carried::from_carry(junk, false);
+        let mut junk = Carried::from_carry(junk, false).0;
         let mut fresh = Settings::start(&mut junk, &view.ctx()).0;
         assert_eq!(fresh.settings_mut().idle_lock_min, 30);
     }

@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer", "faraday-session"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -2121,7 +2121,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the rsa crate."), p("The keys are returned to the caller, which keeps them in the vault's type 8 record; the seed is the caller's.")],
         limits: &[p("RSA-2048 only, certificates valid 30 years."), p("Faraday never writes an EFI variable: enrolment happens in the firmware's own setup screen."), p("The Windows policy adds Microsoft's KEK and Windows signing CAs, not the third-party CA.")],
         own_calls: &[p("none")],
-        screens: &["faraday-vault-contents", "faraday-secure-boot"],
+        screens: &["faraday-vault-contents", "faraday-secure-boot", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -2201,7 +2201,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: only public images, certificates and signatures are handled."), p("Nothing secret is held.")],
         limits: &[p("Refuses a file that is not the release's program, an unsigned file, and one whose certificate table is not one signature alone at its end."), p("The elevated writer reads the file again and refuses it unless it still has the SHA-256 that was chosen.")],
         own_calls: &[p("Anything but the release's own bytes with the person's signature is refused by name. Conservative, F133.")],
-        screens: &[],
+        screens: &["faraday-session"],
         from_step: &[],
     },
     Block {

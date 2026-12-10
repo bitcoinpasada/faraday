@@ -224,14 +224,61 @@ impl Losses {
     }
 }
 
-/// What one build of the scope leaves the next, by name (05 §7.3).
+/// What one build of the scope leaves the next, by name (05 §7.3): `Public` entries alone. The
+/// files a lock carries are not in it: they are [`CarriedFiles`], which the runtime holds beside it
+/// and hands to the session owner alone, so no other feature can put or take a file.
 pub struct Carried {
-    inbox: Files,
-    outbox: Files,
     entries: Vec<Entry>,
-    only_copy: bool,
     /// The lock being carried is the idle timer's: no one pressed it.
     idle: bool,
+}
+
+/// The Inbox's and Outbox's files a lock carries (05 §7.3, R21). The runtime makes the one that is
+/// kept and hands it only to the session owner (`session::FilesOwner`); a feature is never given
+/// it, and one it makes for itself goes nowhere.
+pub struct CarriedFiles {
+    inbox: Files,
+    outbox: Files,
+    only_copy: bool,
+}
+
+impl CarriedFiles {
+    /// No file carried.
+    #[must_use]
+    pub fn empty() -> CarriedFiles {
+        CarriedFiles {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            only_copy: false,
+        }
+    }
+
+    /// A held file, its bytes moved, never copied.
+    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes) {
+        match to {
+            FileBox::Inbox => self.inbox.push((name, bytes)),
+            FileBox::Outbox => self.outbox.push((name, bytes)),
+        }
+    }
+
+    /// Takes the files of one box out of the carry.
+    pub fn take_files(&mut self, from: FileBox) -> Files {
+        match from {
+            FileBox::Inbox => core::mem::take(&mut self.inbox),
+            FileBox::Outbox => core::mem::take(&mut self.outbox),
+        }
+    }
+
+    /// Something carried has no other copy (05 §7.6).
+    pub fn mark_only_copy(&mut self) {
+        self.only_copy = true;
+    }
+
+    /// The runtime's: whether something carried has no other copy.
+    #[must_use]
+    pub fn only_copy(&self) -> bool {
+        self.only_copy
+    }
 }
 
 /// The runtime's own entry (05 §7.4): this lock was an empty session's move.
@@ -306,10 +353,7 @@ impl Carried {
     /// What the first build of a process starts from: nothing carried (05 §7.5).
     pub fn empty() -> Carried {
         Carried {
-            inbox: Vec::new(),
-            outbox: Vec::new(),
             entries: Vec::new(),
-            only_copy: false,
             idle: false,
         }
     }
@@ -337,35 +381,10 @@ impl Carried {
         V::decode(entry.bytes.expose())
     }
 
-    /// The session's crate only: a held file, its bytes moved, never copied.
-    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes) {
-        match to {
-            FileBox::Inbox => self.inbox.push((name, bytes)),
-            FileBox::Outbox => self.outbox.push((name, bytes)),
-        }
-    }
-
-    /// Takes the files of one box out of the carry.
-    pub fn take_files(&mut self, from: FileBox) -> Files {
-        match from {
-            FileBox::Inbox => core::mem::take(&mut self.inbox),
-            FileBox::Outbox => core::mem::take(&mut self.outbox),
-        }
-    }
-
-    /// Something carried has no other copy (05 §7.6). The session's crate only.
-    pub fn mark_only_copy(&mut self) {
-        self.only_copy = true;
-    }
-
-    /// The runtime's: whether something carried has no other copy.
-    pub fn only_copy(&self) -> bool {
-        self.only_copy
-    }
-
-    /// The runtime's: what the carry maps onto (05 §7.3). Each entry is a file of `kept` named by
-    /// its name, the entries marked `first` before the rest; `only_copy` is not in it.
-    pub fn into_carry(mut self) -> Carry {
+    /// The runtime's: what the carry and its files map onto (05 §7.3). Each entry is a file of
+    /// `kept` named by its name, the entries marked `first` before the rest; `only_copy` is not in
+    /// it.
+    pub fn into_carry(mut self, mut files: CarriedFiles) -> Carry {
         let mut kept: Files = Vec::with_capacity(self.entries.len());
         let entries = core::mem::take(&mut self.entries);
         let (first, rest): (Vec<Entry>, Vec<Entry>) =
@@ -374,23 +393,21 @@ impl Carried {
             kept.push((entry.name, entry.bytes));
         }
         Carry {
-            inbox: core::mem::take(&mut self.inbox),
-            outbox: core::mem::take(&mut self.outbox),
+            inbox: core::mem::take(&mut files.inbox),
+            outbox: core::mem::take(&mut files.outbox),
             kept,
         }
     }
 
-    /// The runtime's: a carry read back, each file of `kept` an entry by its name. `only_copy` is
-    /// the runtime's to say, which it held aside (05 §7.3).
-    pub fn from_carry(carry: Carry, only_copy: bool) -> Carried {
+    /// The runtime's: a carry read back, each file of `kept` an entry by its name, and its files.
+    /// `only_copy` is the runtime's to say, which it held aside (05 §7.3).
+    pub fn from_carry(carry: Carry, only_copy: bool) -> (Carried, CarriedFiles) {
         let Carry {
             inbox,
             outbox,
             kept,
         } = carry;
-        Carried {
-            inbox,
-            outbox,
+        let carried = Carried {
             entries: kept
                 .into_iter()
                 .map(|(name, bytes)| Entry {
@@ -400,17 +417,22 @@ impl Carried {
                     bytes,
                 })
                 .collect(),
-            only_copy,
             idle: false,
-        }
+        };
+        (
+            carried,
+            CarriedFiles {
+                inbox,
+                outbox,
+                only_copy,
+            },
+        )
     }
 
-    /// The runtime's: a copy of the entries alone, no file. Entries are `Public` values, so the
+    /// The runtime's: a copy of the entries alone. Entries are `Public` values, so the
     /// copy holds nothing secret; the runtime reads the mode asked for from it.
     pub fn entries_only(&self) -> Carried {
         Carried {
-            inbox: Vec::new(),
-            outbox: Vec::new(),
             entries: self
                 .entries
                 .iter()
@@ -421,7 +443,6 @@ impl Carried {
                     bytes: Bytes::new(entry.bytes.expose().clone()),
                 })
                 .collect(),
-            only_copy: false,
             idle: false,
         }
     }
@@ -439,7 +460,7 @@ impl Carried {
     }
 
     /// The runtime's: a lock that changes the mode carries only the entries marked `any_mode`
-    /// (05 §7.3). The files stay.
+    /// (05 §7.3). The files, which are not in it, stay.
     pub fn keep_any_mode(&mut self) {
         self.entries.retain(|entry| entry.any_mode);
     }

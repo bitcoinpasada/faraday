@@ -432,6 +432,8 @@ pub(crate) fn reading<'a>(
             started: v.started,
         },
         compute: cx.compute,
+        // A child's press of a hold held to its end keeps its hold (`Ctx::hold`).
+        hold: cx.hold,
     }
 }
 

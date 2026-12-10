@@ -1771,7 +1771,11 @@ fn the_code_made_is_put_in_the_outbox_and_a_toast_names_it() {
     assert!(png_name.as_str().starts_with("krux-v20-") && png_name.as_str().ends_with(".png"));
     assert!(put.file.0.as_str().starts_with("krux-v20-") && put.file.0.as_str().ends_with(".kef"));
     assert_eq!(put.file.1.expose().as_slice(), code.as_slice());
-    assert!(put.secret.is_none(), "an encrypted code is no secret file");
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed),
+        "an encrypted code is no secret file"
+    );
     let fx = give(
         &mut k,
         &v,

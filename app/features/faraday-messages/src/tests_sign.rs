@@ -575,7 +575,12 @@ fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
         let text = faraday_psbt::message::signed_text(SPENDING_0.0, SPENDING_0.1, "Hello World");
         assert_eq!(file.name.as_str(), "message-s2e3h5.txt");
         assert_eq!(file.bytes.expose().as_slice(), text.as_str().as_bytes());
-        assert!(file.secret.is_none());
+        assert_eq!(
+            file.admit,
+            faraday_kernel::session::Admit::Public(
+                faraday_kernel::session::PublicFile::SignedMessage
+            )
+        );
         // Answered: the name the Outbox gave it is the file's.
         let done = session::Done::PutOutboxBeside(Ok(session::Placed {
             file: faraday_kernel::FileId::minted(0),
