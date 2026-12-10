@@ -248,3 +248,76 @@ fn a_stick_put_in_mid_making_takes_no_roll_and_shows_nothing_in_the_demo() {
         assert_eq!(rolls(&mut run), Some(2), "{size:?}: a roll counts again");
     }
 }
+
+/// What the screen draws now, less the notice a stick's coming or going stands for a while.
+fn drawn_now(run: &mut Run) -> Vec<String> {
+    rest(run);
+    let mut texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    texts.retain(|t| !t.starts_with("Stick "));
+    texts
+}
+
+/// "Remove the stick to keep working", the frame's one notice of a stick in the way, is drawn.
+fn notice_drawn(run: &mut Run) -> bool {
+    let line = faraday_port::Text::fill(EN.notices_remove_medium, &[EN.medium_stick_inline]);
+    drawn_now(run).iter().any(|t| t == line.as_str())
+}
+
+/// Letters typed on a keyboard, one key at a time.
+fn keyboard(run: &mut Run, text: &str) {
+    for c in text.chars() {
+        run.fixtures
+            .input(&[Scripted::Key(faraday_port::event::Key::Char(c))]);
+        run.settle();
+    }
+}
+
+/// Invariant: In Faraday Demo, with a stick in and nothing held, Add a key, a page that takes a secret, stands under the frame's one notice "Remove the stick to keep working" and its word grid takes no key typed; once the stick is pulled the notice goes and a letter goes in, at a wide display and on the Pi's panel.
+/// Regression: The notice stood only while the session held something, so a secret page opened with a stick in and nothing held refused every key with nothing saying why.
+/// Owner: app
+#[test]
+fn a_secret_page_opened_with_a_stick_in_stands_under_the_one_notice_in_the_demo() {
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick(size);
+        let mut run = demo_with_a_stick_at_hand(&kit, size);
+        plug(&mut run, true);
+        let away = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
+            faraday_power::Press::Away,
+        )));
+        run.touch_if_drawn(&|p| *p == away);
+        rest(&mut run);
+        run.touch_where(&|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
+                    faraday_home::Press::Place(faraday_home::Place::Tools)
+                )))
+            ) || *p
+                == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
+                    faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+                )))
+        });
+        rest(&mut run);
+        assert!(
+            reach(&mut run, &|p| {
+                *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+                    faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+                )))
+            }),
+            "{size:?}: Add a key's tile"
+        );
+        assert!(notice_drawn(&mut run), "{size:?}: the notice stands");
+        let held = drawn_now(&mut run);
+        keyboard(&mut run, "leader");
+        assert_eq!(drawn_now(&mut run), held, "{size:?}: the grid takes no key");
+        plug(&mut run, false);
+        assert!(!notice_drawn(&mut run), "{size:?}: the notice goes");
+        let out = drawn_now(&mut run);
+        keyboard(&mut run, "leader");
+        assert_ne!(
+            drawn_now(&mut run),
+            out,
+            "{size:?}: a letter goes in once it is out"
+        );
+    }
+}

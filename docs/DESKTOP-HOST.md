@@ -102,9 +102,10 @@ The strip holds two kinds of control. Those always there come first:
    marked, and holds steady under Reduce motion and with fades off; the
    host asks for a frame only while it flashes. The core says when
    (`Facts::asks_stick_out`, which the strip reads into the boot pill's flash): a
-   stick is in the way while the session holds what a lock would lose, which is
-   when the frame shows its "Remove the stick to keep working" warning (a
-   step's own "Remove the stick" line is not told apart from it); the
+   stick is in the way while the session holds what a lock would lose, when
+   the frame shows its "Remove the stick to keep working" warning (which also
+   stands on a page that takes a secret, with nothing held; a step's own
+   "Remove the stick" line is not told apart from it); the
    flash ends as the stick is out, and the pill's press pulls it. The
    same flash marks the **Use a sample** button of the strip's Demo
    section on the empty Vaults page (`Faraday::vaults_offer_pulses`:

@@ -263,6 +263,9 @@ pub enum Press {
     SweepOpen,
     /// Typing goes to the private key's field.
     SweepField,
+    /// A key typed in the private key's field, from the route the runtime sends keys through
+    /// (04 §12.6.7): the field is secret, so with a stick in the runtime sends none.
+    SweepKey(faraday_port::event::Typed),
     /// The key typed is read.
     SweepUse,
     /// The hold that signs.
