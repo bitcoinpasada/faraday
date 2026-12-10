@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Allow, Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId,
-    Notice, Onward, Public, StepFlow, Steps, View,
+    Allow, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    Onward, Public, StepFlow, Steps, View,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -371,6 +371,12 @@ impl Vanity {
         }
     }
 
+    /// Stands at a step the runner moves to (Back, a row of Your choices, the step to come back
+    /// to); a find is kept, as `Open` always kept it, until a press that changes the search.
+    fn go(&mut self, s: Step) {
+        self.at = s;
+    }
+
     fn again(&mut self) {
         let key = self.key;
         let waiting = std::mem::take(&mut self.waiting);
@@ -391,6 +397,8 @@ impl StepFlow for Vanity {
     type Refusal = Refusal;
     type Answer = Answer;
     const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.search")];
+    const NAVIGATION: faraday_kernel::Navigation<Vanity> =
+        faraday_kernel::Navigation::Runner(Vanity::go);
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -488,31 +496,10 @@ impl StepFlow for Vanity {
         }
     }
 
-    fn back(&mut self) -> Back {
-        let before = self.at;
-        self.at = match before {
-            Step::Key => return Back::Leave,
-            Step::Dial => Step::Key,
-            Step::Script => Step::Dial,
-            Step::Prefix => Step::Script,
-            Step::Search => {
-                self.found = None;
-                Step::Prefix
-            }
-        };
-        Back::Stepped
-    }
-
-    fn open(&mut self, s: Step) -> bool {
-        let ok = match s {
-            Step::Key => true,
-            Step::Dial | Step::Script | Step::Prefix => self.key.is_some(),
-            Step::Search => self.found.is_some(),
-        };
-        if ok {
-            self.at = s;
-        }
-        ok
+    /// Search opens only with a find to show: a search stopped leaves Prefix done and nothing
+    /// to open.
+    fn row_refusal(&self, s: Step) -> Option<Refusal> {
+        (s == Step::Search && self.found.is_none()).then_some(Refusal::NoFind)
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> Fx {

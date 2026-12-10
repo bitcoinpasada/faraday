@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
+**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done; `lint-layers` counts them per crate, so a new flow cannot choose it); the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -58,10 +58,24 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
   size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
   of the others are not drawn and the row is the open one while any of them is.
+- **Which steps are done, Back and Open** (spec 03 A48): the runner keeps the record for a flow that
+  names `StepFlow::NAVIGATION` as `Navigation::Runner(go)`, and the flow writes neither `back` nor
+  `open`. A step is done once the flow went on from it (its place in `steps()` moved later: a
+  Continue, a press that moves on by itself, a flow that begins past its first steps) and stays done
+  while the answer it had in Your choices stands; a step whose answer the flow clears is not done.
+  Back goes to the step before (from the first step it leaves); a row opens a step done or the first
+  step not done, never one further on (refused, drawn not live); a page left and come back to opens
+  at the first step not done; the record is kept over a page left, and is gone at a Cancel, a Back
+  that leaves and a lock. A flow overrides only where its spec says it differs: `row_refusal` for a
+  row the runner would open that cannot be (Vanity's Search with no find), and `Navigation::Own`
+  with its own `back` and `open` where the whole rule differs. **Open:** every flow but Vanity is
+  still on `Navigation::Own` with its own `back` and `open`; `lint-layers`' NAV ratchet
+  (`tools/lint-layers-nav.json`, counts only fall) counts them per crate, so a new flow cannot choose
+  `Own`, and `Own` goes when the count is zero.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
-  only if the flow's `open` says it can be reached, and one it refuses is remembered (`shut`) and
+  only if the flow's `open` (on `Navigation::Own`; the runner's rule above otherwise) says it can be reached, and one it refuses is remembered (`shut`) and
   drawn not live until the step changes (A29).
 - **Which steps are wide or full width** (`StepFlow::REACH`, `Reach::{Column, Wide(fn(Step) -> Width)}` and the open step's `Width::{Column, Wide, Full}`; §5, §6). A flow that names no wide step takes the default `Column`.
 - **Where Back stops** (`StepFlow::back_stop`): the step after a point that made something the flow
