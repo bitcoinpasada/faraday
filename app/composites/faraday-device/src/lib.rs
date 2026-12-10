@@ -18,6 +18,7 @@ mod page;
 mod present;
 mod published;
 mod recording;
+mod seen;
 mod sheet;
 mod state;
 #[cfg(test)]
@@ -162,8 +163,8 @@ impl Page {
 
 /// The jobs the composite starts: none.
 pub const JOBS: &[JobKind] = &[];
-/// The values the composite carries over a lock: none.
-pub const CARRY: &[CarryName] = &[];
+/// The values the composite carries over a lock: the sticks visited.
+pub const CARRY: &[CarryName] = &[seen::SEEN];
 /// The anchors the composite draws: its sheets over the areas' pages, and the page anchors of the
 /// areas that name none of their own.
 pub const ANCHORS: &[Anchor] = &[

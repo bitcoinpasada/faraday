@@ -71,6 +71,10 @@ impl Feature for Device {
         <Checks as Feature>::carry(&mut state.checks, into);
         <Tools as Feature>::carry(&mut state.tools, into);
         <Files as Feature>::carry(&mut state.files, into);
+        into.put(
+            crate::seen::SEEN,
+            &crate::seen::Seen::of(&state.sticks_seen),
+        );
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {

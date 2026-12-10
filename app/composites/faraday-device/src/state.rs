@@ -109,7 +109,11 @@ impl State {
             find: crate::find::Find::new(),
             find_focused: false,
             backup_flow_shown: false,
-            sticks_seen: Vec::new(),
+            // The sticks visited before a lock: one still in is not seen again.
+            sticks_seen: carried
+                .take::<crate::seen::Seen>(crate::seen::SEEN)
+                .map(crate::seen::Seen::ids)
+                .unwrap_or_default(),
             sticks_looked: false,
             list_was_up: false,
             list_left: false,
