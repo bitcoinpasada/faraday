@@ -96,6 +96,7 @@ mod motion_setting;
 mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
+mod nav_flat;
 mod nested_scroll;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
@@ -2505,63 +2506,6 @@ fn a_failed_self_test_leaves_only_power_off() {
     }
     run.touch(&off);
     assert_eq!(run.runtime.phase(), Phase::Ended);
-}
-
-/// The picture's pixel at (x, y), on a display 1366 wide.
-fn pixel(rgba: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
-    let i = (y * 1366 + x) * 4;
-    [rgba[i], rgba[i + 1], rgba[i + 2]]
-}
-
-/// Invariant: Entering a flow from Home on the wide window raises the flow's card at level 3 and drops the sidebar's shadow; leaving by Back brings the sidebar's shadow back.
-/// Regression: The card drawn flat, or the sidebar raised in a flow, or the sidebar left flat after the flow.
-/// Owner: app
-#[test]
-fn a_flow_raises_its_card_and_drops_the_sidebars_shadow() {
-    let mut run = Run::start_at(1366, 768, 96);
-    // The first pixel past the sidebar's fill, low on the window where only the page stands, and
-    // the page's colour far from any shadow.
-    let home = picture(&mut run);
-    let fill = pixel(&home, (100, 740));
-    let edge = (100..600)
-        .find(|&x| pixel(&home, (x, 740)) != fill)
-        .expect("the sidebar ends");
-    let page = (1360, 760);
-    let shadowed = |run: &mut Run| {
-        let px = picture(run);
-        pixel(&px, (edge, 740)) != pixel(&px, page)
-    };
-    assert!(shadowed(&mut run), "Home's sidebar casts its shadow");
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    let px = picture(&mut run);
-    assert!(!shadowed(&mut run), "the sidebar is flat in a flow");
-    // The card's shadow falls above its top, darker than the card's fill and the page.
-    let fill = pixel(&px, (800, 100))[1];
-    let page_ground = pixel(&px, page)[1];
-    assert!(
-        (40..100).any(|y| pixel(&px, (800, y))[1] < fill.min(page_ground)),
-        "the card casts a shadow"
-    );
-    // The flow's own Back, at the foot of its card.
-    let rect = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| h.press.kind() == "faraday-present.Back")
-        .map(|h| h.rect)
-        .expect("the flow's Back");
-    let at = faraday_port::values::Point {
-        x: rect.x + rect.w / 2,
-        y: rect.y + rect.h / 2,
-    };
-    run.fixtures.input(&[Scripted::Touch(at)]);
-    run.settle();
-    assert!(
-        shadowed(&mut run),
-        "the sidebar's shadow is back after Back"
-    );
 }
 
 /// A press on Make a new wallet's own controls.

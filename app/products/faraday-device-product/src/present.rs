@@ -472,7 +472,6 @@ pub(crate) fn frame_model<'s>(
         Nav::Sidebar => {
             let sidebar = SidebarModel {
                 w: SIDEBAR_W,
-                raised: true,
                 suffix: NameSuffix::Offline,
                 tabs: all
                     .iter()
