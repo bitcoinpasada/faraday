@@ -1,10 +1,9 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
-use faraday_port::Text;
 use faraday_port::system::RestartFromStick;
 
 use crate::hold::Hold;
-use crate::reason::reason_text;
 use crate::state::stick;
+use crate::words::reason_text;
 use crate::{Msg, Out, Press, StarterStart, State};
 
 /// Why a press is refused before `update` sees it.
@@ -85,7 +84,7 @@ impl Feature for StarterStart {
                 match r {
                     Ok(()) => Effects::none(),
                     Err(reason) => {
-                        state.failed = Some(Text::of(&reason_text(&reason)));
+                        state.failed = Some(reason_text(&reason));
                         Effects::none().out(Out::RestartFailed)
                     }
                 }

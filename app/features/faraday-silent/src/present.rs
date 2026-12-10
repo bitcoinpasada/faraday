@@ -1,4 +1,4 @@
-use faraday_kernel::vaults::{PutRefusal, Unraised};
+use faraday_kernel::vaults::Unraised;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
@@ -15,47 +15,6 @@ use crate::check::RecordCheck;
 use crate::payment::{Checked, is_transaction};
 use crate::state::DnsField;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
-
-/// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
-/// named: the ones about files are worded by the domain.
-fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
-    use faraday_keys::Refusal as R;
-    match why {
-        R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        R::Duplicate(fp) => Text::fill(
-            s.wallet_is_already_loaded,
-            &[&faraday_organisms::fp_text(fp.0)],
-        ),
-        R::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
-        R::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
-        R::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
-        R::Network { offered, loaded } => Text::fill(
-            s.wallet_is_not_the_network,
-            &[
-                faraday_strings::network_name(*offered),
-                faraday_strings::network_name(*loaded),
-            ],
-        ),
-        R::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
-        R::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
-        R::SilentDiffers(fp) => Text::fill(s.wallet_silent_differs, &[fp]),
-        R::SilentOtherKey { key, record } => Text::fill(s.wallet_silent_other_key, &[key, record]),
-        R::NotYourKey(fp) => Text::fill(s.wallet_not_your_key, &[fp]),
-        R::NotBackedUp(fp) => Text::fill(s.wallet_not_backed_up, &[fp]),
-        R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
-        R::AccountUnchosen => Text::of(s.wallet_account_unchosen),
-        R::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
-        R::Moving => Text::of(s.wallet_moving),
-        R::SelfTest => Text::of(s.vault_load_after_selftest),
-        R::NameTaken(_)
-        | R::NoSuchFile
-        | R::OtherBytes(_)
-        | R::SigningUnavailable
-        | R::SecretNotHeld => why
-            .file_text()
-            .unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
-    }
-}
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -79,20 +38,9 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::Refused(why, name) => Line::Filled(match why {
-                PutRefusal::Holds => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_key, &[&name])
-                }
-                PutRefusal::AsksFirst => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_share, &[&name])
-                }
-                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
-            }),
+            Toast::Refused(why, name) => {
+                Line::Filled(faraday_present::put_refusal_words(*why, name.as_ref(), s))
+            }
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
@@ -109,7 +57,7 @@ impl Worded for Toast {
                 &[&*faraday_organisms::fp_text(fp.0)],
             )),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
-            Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),
+            Toast::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
             Toast::NotSaved(vaults) => {
                 let lines: Vec<Text> = vaults
                     .iter()

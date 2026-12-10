@@ -15,20 +15,6 @@ use crate::{Answer, Dial, Own, Press, Refusal, Step, Vanity};
 
 type Pressing = FlowPress<Step, Press>;
 
-fn session_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
-    use faraday_keys::Refusal as R;
-    match why {
-        R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&Text::of(&fp.to_string())]),
-        R::Moving => Text::of(s.wallet_moving),
-        R::SelfTest => Text::of(s.vault_load_after_selftest),
-        R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
-        other => other
-            .file_text()
-            .unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
-    }
-}
-
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
@@ -46,9 +32,11 @@ impl Worded for Refusal {
             Refusal::Using => Line::Fixed(s.vanity_waiting_for_session),
             Refusal::Said(t) => Line::Filled(Text::of(t.as_str())),
             Refusal::Policy(e) => Line::Filled(faraday_strings::bip::policy_error(e)),
-            Refusal::Key(r) => Line::Filled(session_words(s, r)),
+            Refusal::Key(r) => Line::Filled(faraday_present::refused::refusal_words(s, r)),
             Refusal::Wallet(r) => Line::Filled(match &**r {
-                faraday_kernel::session::AddRefusal::Refused(r) => session_words(s, r),
+                faraday_kernel::session::AddRefusal::Refused(r) => {
+                    faraday_present::refused::refusal_words(s, r)
+                }
                 faraday_kernel::session::AddRefusal::Unconfirmed(_) => {
                     Text::of(s.wallet_confirm_unconfirmed)
                 }

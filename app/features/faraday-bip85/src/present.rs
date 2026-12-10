@@ -1,5 +1,4 @@
 use faraday_kernel::session::VaultFiles;
-use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
@@ -31,34 +30,13 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.bip85_no_vault_is_open),
-            Toast::Refused(why, name) => Line::Filled(match why {
-                PutRefusal::Holds => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_key, &[&name])
-                }
-                PutRefusal::AsksFirst => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_share, &[&name])
-                }
-                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                PutRefusal::NoVault => Text::of(s.bip85_no_vault_is_open),
-            }),
+            Toast::Refused(why, name) => {
+                Line::Filled(faraday_present::put_refusal_words(*why, name.as_ref(), s))
+            }
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
-            Toast::NotAdded(why) => Line::Filled(match why {
-                faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-                    s.wallet_is_already_loaded,
-                    &[&Text::formatted(format_args!("{fp}"))],
-                ),
-                faraday_keys::Refusal::StickAttached(noun) => {
-                    Text::fill(s.stick_keys_keys_load, &[*noun])
-                }
-                faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-                _ => Text::of(s.wallet_not_a_valid),
-            }),
+            Toast::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
             Toast::InVault(app, key, index) => {
                 let title = Bip85::title_of(*app, *key, *index);
                 Line::Filled(Text::fill(s.bip85_is_in_the_vault, &[&title]))

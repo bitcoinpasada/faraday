@@ -1376,7 +1376,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 
 | Change | Moves in | Done |
 |---|---|---|
-| `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short: the MiB the copy, or the seal where that needs more, takes, by `faraday_kernel::vaults::short_need_mib`; the caller asks `faraday_port::ask::Memory` and words both figures through `faraday_present::memory_short`); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
+| `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short: the MiB the copy, or the seal where that needs more, takes, by `faraday_kernel::vaults::short_need_mib`; the caller asks `faraday_port::ask::Memory` and words both figures through `faraday_present::memory_short`, and every page words the refusal through `faraday_present::put_refusal_words`); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `BackupSave` | Back up's **Save into** (`BackupSave`, boxed): the open vault, each session key the plan puts there with the fingerprint it was offered at and whether its passphrase goes with it, the wallet where the plan puts its description there, and the plan where the vault keeps a copy | `Result<(), BackupRefused>`: the vault's name and why (`BackupRefusal`: `Put(PutRefusal)` or `Plan(PlanRefusal)`); a plan kept for the other key order refuses before anything is written; each key the vault does not hold, then the wallet, then the plan, and a refused put stops there with what was written before it kept; the vault is counted changed where anything was written. **Built.** `faraday-vaults` `backup_save.rs`. |
@@ -2329,9 +2329,18 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   table for that domain beside `faraday_present::refused::refusal_words`, and a feature wraps the
   domain's type (A30), never a mirror enum of its own variants, a local `match` that words them,
   or the empty `enum Refusal {}` with a stub `Worded`. A feature with no refusal says so with
-  `Never`. **Open:** `Never` does not implement `Worded` or `Refused`, so 18 features carry an
-  empty enum; only keys' refusals have a table; the sealed `Public` makes a mirror (about 55) where
-  a domain type is not `Public` (A30, by design until the list is opened).
+  `Never`. **Built:** the tables are in `faraday-present`: `refusal_words` (keys' refusals),
+  `put_refusal_words` (a vault's put, with the vault's name where the page has it), `psbt_error_words`,
+  `psbt_reason_words` and `psbt_unchecked_words` (a PSBT's refusal, an input's reason, a signature
+  not checked), `system_reason_words` (the operating system's reason, the Starter's pages) and
+  `vault_error` (a vault file's); `lint-layers` rule DOMAIN counts a feature's arm that words a
+  variant of one of those types itself, per crate in `tools/lint-layers-domain.json`, and the counts
+  only fall (two are left: a mapping in Convert and the export's Full line, both a feature's own
+  wording of one variant). **Open:** a time-stamp's error (`faraday_ots::Error`) is worded in
+  Time-stamp check by a mirror `Why`, since `faraday_ots::Error` is not `Public`, and has no table;
+  `Never` does not implement `Worded` or `Refused`, so 18 features carry an empty enum; the sealed
+  `Public` makes a mirror (about 55) where a domain type is not `Public` (A30, by design until the
+  list is opened).
 - **Rule A46. English is the wording crate's.** No `update`, `state` or `msg` module forms text
   (A30), and no crate reads `faraday_strings::EN` outside a `present` module or a `Show`. Plurals,
   joins, units and limits are arguments to the one string, not pieces a feature joins; the word for

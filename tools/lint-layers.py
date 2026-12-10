@@ -2208,6 +2208,145 @@ def check_anchors(crates, root, r):
             r.add("ANCH", first[1], f"anchor scope {scope} is used by {' and '.join(sorted(who))}: one scope belongs to one crate")
 
 
+# DOMAIN (A45): a refusal whose type is a domain's is worded by that domain's one table in
+# `faraday-present`, never by an arm of a feature's own. An arm counts when its pattern names a
+# variant of a domain error type below (through whatever `use ... as` name the file gave it) and its
+# body says words (reads `EN`, `Text`, `Line` or a strings field `s.`/`st.`). `update`, `state` and
+# `msg` modules form no text (A46) and are not read; the presentation crate and the kernel hold the
+# tables. Held by a ratchet per crate in `tools/lint-layers-domain.json` (counts only fall).
+DOMAIN_FILE = "tools/lint-layers-domain.json"
+DOMAIN_TYPES = (
+    (("faraday_kernel", "vaults", "PutRefusal"), "a vault's put refusal: `faraday_present::put_refusal_words`"),
+    (("faraday_psbt", "Error"), "a PSBT's refusal: `faraday_present::psbt_error_words`"),
+    (("faraday_psbt", "Reason"), "a PSBT input's reason: `faraday_present::psbt_reason_words`"),
+    (("faraday_psbt", "musig", "Error"), "a PSBT's MuSig reason: `faraday_present::psbt_reason_words`"),
+    (("faraday_psbt", "verify", "Unchecked"), "a signature a PSBT did not check: `faraday_present::psbt_unchecked_words`"),
+    (("faraday_port", "system", "Reason"), "a system reason: `faraday_present::system_reason_words`"),
+    (("faraday_keys", "Refusal"), "a key's refusal: `faraday_present::refused::refusal_words`"),
+    (("faraday_vault", "file", "Error"), "a vault file's error: `faraday_present::vault_error`"),
+    (("faraday_vault", "kdbx", "Error"), "a vault file's error: `faraday_present::vault_error`"),
+)  # fmt: skip
+DOMAIN_NOT_READ = ("faraday-present", "faraday-kernel")
+DOMAIN_FORMS_NO_TEXT = ("update", "state", "msg")
+
+
+def _domain_of(path):
+    """The domain type a resolved path names a variant of: its label, or None."""
+    for ty, label in DOMAIN_TYPES:
+        if len(path) == len(ty) + 1 and path[: len(ty)] == ty:
+            return label
+    return None
+
+
+def _arm_head_start(toks, arrow):
+    """The index where the arm whose `=>` is at `arrow` begins: just after the `,` or the opening
+    `{` of its match, or the block that ended the arm before it."""
+    depth = 0
+    j = arrow - 1
+    while j >= 0:
+        t = toks[j]
+        if t.kind == "p":
+            if t.text in (")", "]", "}"):
+                depth += 1
+                if t.text == "}" and depth == 1:
+                    # A block that ended the arm before this one is preceded by its `=>`.
+                    k = j
+                    d = 0
+                    while k >= 0:
+                        if toks[k].kind == "p" and toks[k].text in (")", "]", "}"):
+                            d += 1
+                        elif toks[k].kind == "p" and toks[k].text in ("(", "[", "{"):
+                            d -= 1
+                            if d == 0:
+                                break
+                        k -= 1
+                    if k > 0 and toks[k - 1].text == "=>":
+                        return j + 1
+            elif t.text in ("(", "[", "{"):
+                if depth == 0:
+                    return j + 1
+                depth -= 1
+            elif t.text == "," and depth == 0:
+                return j + 1
+        j -= 1
+    return 0
+
+
+def _arm_body(toks, arrow):
+    """The tokens of the arm's body after the `=>` at `arrow`."""
+    i = arrow + 1
+    if i < len(toks) and toks[i].text == "{":
+        return toks[i : lex._match_close(toks, i) + 1]
+    depth = 0
+    j = i
+    while j < len(toks):
+        t = toks[j]
+        if t.kind == "p":
+            if t.text in ("(", "[", "{"):
+                depth += 1
+            elif t.text in (")", "]", "}"):
+                if depth == 0:
+                    break
+                depth -= 1
+            elif t.text == "," and depth == 0:
+                break
+        j += 1
+    return toks[i:j]
+
+
+def _says_words(body):
+    for k, t in enumerate(body):
+        if t.kind == "id" and t.text in ("EN", "Text", "Line"):
+            return True
+        if t.kind == "id" and t.text in ("s", "st") and k + 1 < len(body) and body[k + 1].text == ".":
+            return True
+    return False
+
+
+def _domain_arms(sf):
+    """[(line, label)] of the arms of the file that word a domain error's variants themselves."""
+    toks = sf.rest
+    found = []
+    for a, t in enumerate(toks):
+        if t.kind != "p" or t.text != "=>":
+            continue
+        start = _arm_head_start(toks, a)
+        head = toks[start:a]
+        label = None
+        for p, _ in lex.paths(head):
+            label = _domain_of(lex.resolve(p, sf.amap))
+            if label:
+                break
+        if label and _says_words(_arm_body(toks, a)):
+            found.append((toks[start].line if start < a else t.line, label))
+    return found
+
+
+def check_domain(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app" or c.name in DOMAIN_NOT_READ:
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip or module_of(c, f) in DOMAIN_FORMS_NO_TEXT:
+                continue
+            sf = SourceFile(c, f)
+            for line, label in _domain_arms(sf):
+                hits.setdefault(c.name, []).append((f"{sf.where}:{line}", label))
+    try:
+        caps = json.loads((Path(root) / DOMAIN_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where, label in got:
+                r.add("DOMAIN", where, f"an arm that words a variant of {label} (A45; {name}: {len(got)} hits, the ceiling in {DOMAIN_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"DOMAIN {name}: {len(got)} hits, below the ceiling {cap}: lower it in {DOMAIN_FILE}")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -2226,6 +2365,7 @@ def run(meta, root):
     check_stick(crates, root, r)
     check_gate(crates, root, r)
     check_k9(crates, root, r)
+    check_domain(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 

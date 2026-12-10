@@ -18,6 +18,9 @@ pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
 pub mod pick;
+pub mod psbt_words;
+pub mod put_words;
+pub mod reason_words;
 pub mod refused;
 pub mod reveal;
 pub mod screen;
@@ -72,6 +75,9 @@ pub use help::{
     ways_model, window_by,
 };
 pub use pick::{PickDecl, PickTake};
+pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
+pub use put_words::put_refusal_words;
+pub use reason_words::system_reason_words;
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};

@@ -20,7 +20,6 @@ use crate::{
     LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, Said,
     State,
 };
-use faraday_kernel::vaults::PutRefusal;
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
 
@@ -551,15 +550,7 @@ impl Worded for Said {
         match self {
             Said::InVault => Line::Fixed(s.lightning_the_node),
             Said::Refused(why, name) => {
-                let name = || name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                Line::Filled(match why {
-                    PutRefusal::Holds => Text::fill(s.vault_holds_key, &[&name()]),
-                    PutRefusal::AsksFirst => Text::fill(s.vault_holds_share, &[&name()]),
-                    PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                    PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                    PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                    PutRefusal::NoVault => Text::of(s.lightning_no_vault),
-                })
+                Line::Filled(faraday_present::put_refusal_words(*why, name.as_ref(), s))
             }
         }
     }

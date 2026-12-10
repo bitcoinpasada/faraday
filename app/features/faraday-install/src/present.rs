@@ -8,12 +8,11 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_port::Text;
 use faraday_port::system::InstallItem;
-use faraday_present::{Present, offer};
-use faraday_strings::{EN, fill};
+use faraday_present::{Present, offer, system_reason_words};
+use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::reason::reason_text;
 use crate::state::{Doing, Said};
 use crate::{Install, Model, Msg, Press, Refusal, SCROLL, State};
 
@@ -50,8 +49,10 @@ fn button<'s>(
 /// The last run's line: why it did not happen, or why the uninstall kept the boot entry.
 fn said_text(said: &Said) -> Text {
     match said {
-        Said::Failed(why) => Text::of(&reason_text(why)),
-        Said::EntryKept(why) => Text::of(&fill(EN.starter_entry_kept, &[&reason_text(why)])),
+        Said::Failed(why) => system_reason_words(why, &EN),
+        Said::EntryKept(why) => {
+            Text::fill(EN.starter_entry_kept, &[&system_reason_words(why, &EN)])
+        }
     }
 }
 

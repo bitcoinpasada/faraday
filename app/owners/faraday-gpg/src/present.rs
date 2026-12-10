@@ -1,4 +1,3 @@
-use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -100,16 +99,11 @@ fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Te
         Fault::NotPaperkey => Text::of(s.gpg_restore_not_paperkey),
         Fault::CrcMissing => Text::of(s.gpg_restore_crc_missing),
         Fault::After(n) => Text::fill(s.gpg_restore_after, &[&num(*n)]),
-        Fault::InVault(id) => Text::fill(s.gpg_restore_in_vault, &[name_of(id)]),
+        Fault::InVault(id) => Text::fill(s.vault_holds_key, &[name_of(id)]),
         Fault::NoVault => Text::of(s.secrets_no_vault_open),
-        Fault::NotKept(why, id) => match why {
-            PutRefusal::Holds | PutRefusal::AsksFirst => {
-                Text::fill(s.gpg_restore_in_vault, &[name_of(id)])
-            }
-            PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-            PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-            PutRefusal::NoVault | PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-        },
+        Fault::NotKept(why, id) => {
+            faraday_present::put_refusal_words(*why, Some(&Text::of(name_of(id))), s)
+        }
     }
 }
 

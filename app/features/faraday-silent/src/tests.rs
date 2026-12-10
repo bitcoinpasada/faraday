@@ -1117,7 +1117,7 @@ fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
         said(PutRefusal::Short(300)),
         faraday_port::Text::fill(EN.vault_error_memory, &[&faraday_port::Text::num(300)]).as_str()
     );
-    assert_eq!(said(PutRefusal::NoVault), EN.silent_no_vault_open);
+    assert_eq!(said(PutRefusal::NoVault), EN.vault_no_vault_is_open);
     let fp = first_fp(&view);
     let fx = seen(Silent::update(
         &mut state,

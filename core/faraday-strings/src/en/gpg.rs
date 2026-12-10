@@ -142,8 +142,6 @@ macro_rules! words_gpg {
     gpg_restore_no_user_id: "The public key has no user ID",
     /// A file that is not one armoured public key block.
     gpg_restore_not_public: "Not a public key Faraday reads",
-    /// The key is in an open vault already.
-    gpg_restore_in_vault: "This key is in {}",
     /// Button in `years_row`.
     vault_3_years: "3 years",
     /// Button and heading on a GPG key's page.
