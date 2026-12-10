@@ -15,16 +15,31 @@ need. Each document's header says what kind it is:
   the tree as it was. A section moved there leaves its heading and one
   line naming where it went, so a cited section number still resolves. Documents deleted from `docs/history/` are kept at the git tag `history/docs-2026-11`.
 
-`next` is built to the specification in `docs/spec/` (its `README.md` lists the sections). A
+`next` is built to the specification, in the layers below. A
 document not yet on `next` is cited here as "on `main`": read it at `main`'s frozen commit
 `d89dde5de` (`git show d89dde5de:<path>`). The documents copied from `main` that describe features
 not yet ported are Specs, and their `**Open:**` lines say what is not built on `next`.
+
+## What the specification is
+
+The specification is not one document. Each layer answers its own kind of question:
+
+| Layer | Where | What it decides |
+|---|---|---|
+| The architecture specification | `docs/spec/`, sections 01 to 10 (its `README.md` lists them) | How `next` is built, for every feature: the layers, the port, the application layer, presentation and the UI kit, the runtime, the products, the tests, the conventions, the crate manifest and the migration method |
+| Feature and area documents | the documents under "Every document" whose kind is Spec (`docs/KEYS.md`, `docs/VAULT.md`, `docs/BACKUP-FLOW.md`, `docs/DESIGN.md` and the rest) | What each feature or area does: its screens, rules and refusals; each `**Open:**` line says what of it is not built on `next` |
+| Decisions | `docs/decisions/`, indexed in `docs/DECISIONS.md` | Why, and the owner's calls; F336 onward are `next`'s own |
+| The working rules | `CLAUDE.md` | How anyone changes the repository; where it and `docs/spec/08-conventions.md` differ, `CLAUDE.md` is the rule |
+| Migration | `docs/plan/`, `docs/migration/` | Moving `main` to `next`: the plan, the mapping, the inventory and the parity list; they go to `docs/history/` at the cut-over (`docs/plan/CUT-OVER.md` §1.3) |
+
+"Spec" is also a document's kind (a design not wholly built, with its `**Open:**` line); "the
+architecture specification" names `docs/spec/` alone.
 
 ## By question
 
 | Question | Look in |
 |---|---|
-| How is `next` built: its layers, port, application, presentation, runtime, roots, tests, conventions and manifest? | `docs/spec/README.md`, then the one section; the plan behind it, `docs/plan/ARCHITECTURE-PLAN.md` |
+| How is `next` built: its layers, port, application, presentation, runtime, roots, tests, conventions and manifest? | The architecture specification: `docs/spec/README.md`, then the one section; the plan behind it, `docs/plan/ARCHITECTURE-PLAN.md` |
 | How does `main`'s code and each of its files become `next`'s, and what is done? | `docs/spec/10-migration.md`; `docs/migration/mapping.toml`; `python3 -I -B tools/migration.py done` |
 | What runs on the device, as whom, and what can each part reach? | `docs/SECURITY-MODEL.md` |
 | Which kernel patches does each image carry, why, and at what cost? | `docs/KERNEL-PATCHES.md` |
