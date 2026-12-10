@@ -40,6 +40,7 @@ use faraday_text::{Text, text};
 
 use faraday_crypto::work::Compute;
 
+use crate::origin::{KeyOrigin, steps_after_head};
 use crate::policy::{Error, WalletPolicy};
 use crate::slip132::{self, Mismatch, Script};
 
@@ -116,12 +117,10 @@ pub fn parse_named(c: &Compute, text: &str) -> Result<(WalletPolicy, Option<Text
             if path.is_empty() {
                 return Err(Error::Derivation);
             }
+            // Written with the marks the config wrote.
+            let origin = KeyOrigin::as_read(label, path).map_err(|_| Error::Derivation)?;
             let key = slip132::decode(value).map_err(|_| Error::Key)?;
-            keys.push(text!(
-                "[{}/{path}]{}",
-                Text::ascii_lowercase(label).as_str(),
-                key.plain.as_str()
-            ));
+            keys.push(text!("{origin}{}", key.plain.as_str()));
             named.push(key.named);
         } else {
             return Err(Error::Key);
@@ -235,12 +234,10 @@ fn quorum(value: &str) -> Option<(usize, usize)> {
     Some((m.trim().parse().ok()?, n.trim().parse().ok()?))
 }
 
-/// The path without its `m/` head, which is how a key origin writes it.
+/// The path without its `m/` head, which is how a key origin writes it;
+/// empty for the master's own, `m`.
 fn path_body(value: &str) -> &str {
-    value
-        .trim()
-        .trim_start_matches(['m', 'M'])
-        .trim_start_matches('/')
+    steps_after_head(value.trim())
 }
 
 /// The wrapper a `Format:` value names.

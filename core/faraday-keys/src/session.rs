@@ -1623,7 +1623,7 @@ impl Keys {
         i: usize,
         path: &DerivationPath,
     ) -> Option<faraday_bip::bitcoin::bip32::Xpub> {
-        if path.len() > faraday_bip::keys::MAX_PATH_STEPS {
+        if !faraday_bip::origin::derivable(path) {
             return None;
         }
         let e = self.entries.get(i)?;

@@ -239,9 +239,9 @@ pub(crate) fn seed_of(
     m.to_seed(c, passphrase.as_bytes()).ok()
 }
 
-/// The fingerprint as eight hex digits.
+/// The fingerprint as its `Display` writes it, eight lower-case hex digits.
 pub fn fp_text(fp: Fingerprint) -> Text {
-    Text::from_utf8_lossy(&fp.to_hex())
+    faraday_text::text!("{fp}")
 }
 
 /// Costs a base58 checksum. Whether `text` is a WIF private key: asked to

@@ -30,9 +30,7 @@
 use alloc::vec::Vec;
 use faraday_text::Text;
 
-use core::str::FromStr;
-
-use bitcoin::bip32::{ChainCode, ChildNumber, DerivationPath, Fingerprint, Xpub};
+use bitcoin::bip32::{ChainCode, ChildNumber, Fingerprint, Xpub};
 use bitcoin::secp256k1::{
     Parity, PublicKey, Scalar, Secp256k1, SecretKey, Signing, Verification, XOnlyPublicKey,
 };
@@ -41,6 +39,7 @@ use faraday_crypto::sha256;
 use zeroize::Zeroizing;
 
 use crate::keys::Network;
+use crate::origin::KeyOrigin;
 
 /// The order of the secp256k1 group, big-endian.
 pub(crate) const CURVE_ORDER: [u8; 32] = [
@@ -827,15 +826,7 @@ fn parse_participant(text: &str) -> Result<Participant, Error> {
 /// `fingerprint` then an optional `/path`, both of which BIP-380 fixes
 /// the shape of.
 fn check_origin(origin: &str) -> Result<(), Error> {
-    let fingerprint = origin.get(..8).ok_or(Error::Key)?;
-    if fingerprint.len() != 8 || !fingerprint.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Error::Key);
-    }
-    let path = &origin[8..];
-    if path.is_empty() {
-        return Ok(());
-    }
-    DerivationPath::from_str(path.strip_prefix('/').ok_or(Error::Key)?)
+    KeyOrigin::parse_inner(origin)
         .map(|_| ())
         .map_err(|_| Error::Key)
 }
@@ -881,11 +872,14 @@ fn index_of(text: &str) -> Result<u32, Error> {
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(Error::Derivation);
     }
-    let n: u32 = text.parse().map_err(|_| Error::Derivation)?;
-    if n >= 0x8000_0000 {
-        return Err(Error::IndexOutOfRange);
+    match crate::origin::Path::parse_steps(text)
+        .as_ref()
+        .map(|p| p.steps())
+    {
+        Ok([ChildNumber::Normal { index }]) => Ok(*index),
+        Err(crate::origin::Error::Index) => Err(Error::IndexOutOfRange),
+        _ => Err(Error::Derivation),
     }
-    Ok(n)
 }
 
 // ---------------------------------------------------------------------

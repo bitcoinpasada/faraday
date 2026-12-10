@@ -14,12 +14,12 @@ use faraday_bip::xkey::{self, Error};
 use faraday_crypto::Secret;
 use faraday_crypto::work::Compute;
 
-struct Vector {
-    seed: &'static str,
-    chain: &'static [(&'static str, &'static str, &'static str)],
+pub(crate) struct Vector {
+    pub(crate) seed: &'static str,
+    pub(crate) chain: &'static [(&'static str, &'static str, &'static str)],
 }
 
-const VECTORS: &[Vector] = &[
+pub(crate) const VECTORS: &[Vector] = &[
     Vector {
         seed: "000102030405060708090a0b0c0d0e0f",
         chain: &[
