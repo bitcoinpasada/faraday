@@ -14,12 +14,12 @@ use faraday_text::Text;
 
 use crate::Press;
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "device.Secrets.Scroll",
     n: 0,
 };
 
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "device.Secrets.Hold",
     n: 0,
 };

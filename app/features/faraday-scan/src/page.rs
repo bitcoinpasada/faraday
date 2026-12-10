@@ -18,7 +18,7 @@ use crate::{Model, Press, Scan};
 const QR_SCROLL: Anchor = crate::ANCHORS[1];
 
 /// Keys the scroll of the scan sheet: its title, and the picture or the card.
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "scan.Scan",
     n: 2,
 };

@@ -551,6 +551,66 @@ class V30(Base):
         self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
+class Anchors(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+    OK = (
+        "pub const ANCHORS: &[Anchor] = &[Anchor { scope: \"a.Page\", n: 0 }, SCROLL];\n"
+        "pub(crate) const SCROLL: Anchor = Anchor { scope: \"a.Page\", n: 1 };\n"
+    )
+
+    def anch(self, *crates):
+        ws = Workspace([self.KERNEL, *crates])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "ANCH"]
+
+    def feat(self, name, lib, files=None):
+        return app(name, "feature", deps=["faraday-kernel"], files={"src/lib.rs": lib, **(files or {})})
+
+    def test_a_drawn_anchor_no_list_holds_is_refused(self):
+        """Invariant: An anchor a crate draws, as a `const` or in a sheet, is in that crate's `ANCHORS`; a crate that lists all it draws passes.
+        Regression: A scan, a power sheet's scroll and a seeds hold were drawn under anchors no list declared, and nothing saw them numbered twice.
+        Owner: tool"""
+        self.assertEqual(self.anch(self.feat("a", self.OK)), [])
+        unlisted = self.OK + "const HOLD: Anchor = Anchor { scope: \"a.Hold\", n: 2 };\n"
+        self.assertTrue(self.anch(self.feat("a", unlisted)))
+        inline = self.OK + "fn f() -> S { S { scroll: Anchor { scope: \"a.Page\", n: 7 } } }\n"
+        self.assertTrue(self.anch(self.feat("a", inline)))
+
+    def test_a_const_in_a_module_is_found_by_its_path(self):
+        """Invariant: An `ANCHORS` entry that names a `const` of another file of the crate declares that anchor; a const of that file the list leaves out is refused.
+        Regression: A hold drawn in `present.rs` and listed by a bare name matched a same-named const elsewhere.
+        Owner: tool"""
+        files = {"src/present.rs": "pub(crate) const HOLD: Anchor = Anchor { scope: \"a.Hold\", n: 2 };\n"}
+        listed = "mod present;\npub const ANCHORS: &[Anchor] = &[present::HOLD];\n"
+        self.assertEqual(self.anch(self.feat("a", listed, files)), [])
+        self.assertTrue(self.anch(self.feat("a", "mod present;\npub const ANCHORS: &[Anchor] = &[];\n", files)))
+
+    def test_an_anchor_declared_twice_is_refused(self):
+        """Invariant: One scope and number appears once in a crate's `ANCHORS`.
+        Regression: A scroll numbered like a hold of the same scope shared its kept offset with it.
+        Owner: tool"""
+        twice = self.OK.replace("SCROLL]", "SCROLL, Anchor { scope: \"a.Page\", n: 1 }]")
+        self.assertTrue(self.anch(self.feat("a", twice)))
+
+    def test_one_scope_in_two_crates_is_refused(self):
+        """Invariant: A scope belongs to one crate: a second crate that draws or declares it is refused, whatever its numbers.
+        Regression: The vault pages and their composite drew under one scope, so one's kept scroll was the other's.
+        Owner: tool"""
+        other = self.OK.replace("n: 1", "n: 5")
+        self.assertEqual(self.anch(self.feat("a", self.OK), self.feat("b", other.replace("a.Page", "b.Page"))), [])
+        self.assertTrue(self.anch(self.feat("a", self.OK), self.feat("b", other)))
+
+    def test_a_number_worked_out_needs_its_scope_declared(self):
+        """Invariant: An anchor whose number is worked out (a scroll per round) passes when the crate's `ANCHORS` holds an entry of its scope, and is refused when it does not.
+        Regression: A scroll keyed by a round or a device was drawn under a scope no list named.
+        Owner: tool"""
+        dyn = "fn scroll(n: u32) -> Anchor { Anchor { scope: \"a.Round\", n } }\n"
+        self.assertTrue(self.anch(self.feat("a", self.OK + dyn)))
+        listed = self.OK.replace("SCROLL]", "SCROLL, Anchor { scope: \"a.Round\", n: 0 }]")
+        self.assertEqual(self.anch(self.feat("a", listed + dyn)), [])
+
+
 class Camera(Base):
     KERNEL = app("faraday-kernel", "kernel")
 

@@ -68,7 +68,10 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 0,
 };
 /// Each page and sheet (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "backups_list.Backups",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "backups_list.Backups",
+        n: 0,
+    },
+    SCROLL,
+];

@@ -734,6 +734,12 @@ pub enum Placement { Stacked, Beside, OneColumn }
   it) is routed as its message before the next event, and the frame is drawn once more.
   Facts that change again in that second frame are sent only after the next event; in debug builds
   that is an assertion ("layout settles in one frame"). Held by the runtime and a runtime test.
+- An `Anchor` is declared once and belongs to one crate: each feature, composite and product lists in
+  its `ANCHORS` every anchor it draws (its pages, sheets, scrolls and holds); a number worked out (a
+  scroll per round, a key per device) is declared by one entry of its scope; no anchor is listed twice
+  and no scope is used by two crates, so one crate's kept scroll, fade or laid fact is never another's.
+  Held by `lint-layers` (rule ANCH), which reads the source: an anchor drawn and not listed, listed
+  twice or sharing a scope is refused.
 - A laid fact is routed as a laid fact: `refuses` never sees it, so a waiting feature still gets
   it (03 §2.2: an answer or a laid fact is never refused).
 - A template reports its own facts from what its model asks: the pane container's model has
@@ -1841,7 +1847,7 @@ How `main`'s cases land (inventory file in brackets):
 | V11 | a control's enabled state from the one gate | `Offered`; update tests |
 | V12 | every flow's model filled once | the blanket impls; `lint-layers`; `disallowed-methods` on `FlowModel::new`; K8 |
 | V13, V14 | a memo key holds every input; entries and inputs Public, no `Compute` | the refill check inside `Memo::get`; the bounds; `lint-leak-reveals` |
-| V15 to V17 | layout facts to the next frame or as messages; no coordinate; settle in one frame | the signatures; `Laid`; the runtime; a runtime test |
+| V15 to V17 | layout facts to the next frame or as messages; no coordinate; settle in one frame; an anchor declared once, one scope to one crate | the signatures; `Laid`; the runtime; a runtime test; `lint-layers` (ANCH) |
 | V18 | one-shot and timed changes outside drawing | `Fx::View`; the runtime's clock |
 | V19, K12 | no kept copy of a frame that shows a secret but a fade's source, emptied when its fade ends; secret text is marked | `FrameOut::secret`; `Shown`'s constructors; `lint-leak-reveals` |
 | V20, V21 | drawn text wiped after paint; the ink record only for tours | the canvas's wiping types; the runtime; `disallowed-methods` on `Runtime::record_ink` |
