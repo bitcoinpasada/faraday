@@ -76,7 +76,6 @@ impl Feature for Seeds {
                 plain,
                 done,
             } => passphrased(state, ticket, plain, done),
-            Msg::Loaded { ticket, done } => loaded(state, ticket, done),
             Msg::Made(m) => made(state, m),
             Msg::Put(_) => Effects::none(),
             Msg::Slide { id, value } => {
@@ -246,6 +245,7 @@ fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let mut sheet = ReadSheet::new(o, plain, adding);
     if let Some(c) = carried {
         let _ = pass::update(&mut sheet.pass, pass::Msg::Fill(c), cx);
+        sheet.typing = false;
     }
     // "Key 2 of Savings": the loaded wallet that has the key.
     sheet.key_of = plain.and_then(|fp| {
@@ -290,6 +290,7 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::AddPass => {
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 s.adding = true;
+                s.typing = true;
                 s.problem = None;
                 let _ = pass::update(&mut s.pass, pass::Msg::Focus(pass::Which::First), cx);
             }
@@ -299,6 +300,7 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::PassKey(t) => typed_pass(state, t.key, t.by.into(), cx),
         Press::Pass(p) => {
             if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.typing = true;
                 let _ = pass::update(&mut s.pass, pass::Msg::Press(p), cx);
                 s.cancel_job();
             }
@@ -600,47 +602,23 @@ fn finish(
         return Effects::none().change(
             AddKey { key, passphrase },
             (ticket, fp),
-            |(ticket, fp), done| {
-                Msg::Loaded {
-                    ticket,
-                    done: match done {
-                        // A key held already is in the session as the read asked.
-                        Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Passphrased::Key(fp),
-                        Err(e) => Passphrased::Refused(taken(&e)),
-                    },
-                }
+            |(ticket, plain), done| Msg::Passphrased {
+                ticket,
+                plain,
+                done: match done {
+                    // A key held already is in the session as the read asked.
+                    Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Passphrased::Key(plain),
+                    Err(e) => Passphrased::Refused(taken(&e)),
+                },
             },
         );
     }
     take_out(state, passphrase, fp)
 }
 
-/// The session's answer to the key Home's Scan read: it is in the session, and the sheet closes
-/// with the note Add a key gives; a refusal stays on the sheet.
-fn loaded(state: &mut State, ticket: u32, done: Passphrased) -> Effects<Msg, Out> {
-    let Some(s) = state.read_mut().sheet.as_mut() else {
-        return Effects::none();
-    };
-    // An answer for another sheet or an earlier press is dropped, and closes nothing.
-    if s.job != Some(ticket) {
-        return Effects::none();
-    }
-    s.job = None;
-    s.add_out = false;
-    match done {
-        Passphrased::Refused(why) => {
-            s.problem = Some(ReadProblem::Taken(why));
-            Effects::none()
-        }
-        Passphrased::Key(fp) => {
-            close(state);
-            Effects::none().note(crate::words::Said::Added(fp))
-        }
-    }
-}
-
 /// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
-/// the loaded key it was made of is no longer ticked; a refusal stays on the sheet.
+/// the loaded key it was made of is no longer ticked; to the key Home's Scan read: the sheet
+/// closes with the note Add a key gives. A refusal stays on the sheet.
 fn passphrased(
     state: &mut State,
     ticket: u32,
@@ -656,10 +634,16 @@ fn passphrased(
     }
     s.job = None;
     s.add_out = false;
+    let home = s.home;
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
             Effects::none()
+        }
+        // Home's Scan's key is in the session: the sheet closes with the note Add a key gives.
+        Passphrased::Key(fp) if home => {
+            close(state);
+            Effects::none().note(crate::words::Said::Added(fp))
         }
         Passphrased::Key(fp) => {
             close(state);

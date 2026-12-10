@@ -422,7 +422,9 @@ one:
 - **Add a passphrase** shows the passphrase and its repeat; each takes the
   keys typed in it, on the hardware keys or the on-screen keyboard, by its
   own route, over whatever page the sheet stands on (none with a stick in),
-  and Enter in them is **Use with this passphrase**.
+  and Enter in them is **Use with this passphrase**. A passphrase carried in
+  (a Krux note's **Use as a passphrase**) fills both and raises no keyboard
+  until a field is pressed.
 - After **Use without a passphrase** (or the passphrase, once given): from Home's Scan, Home
   with the key's row marked (F356, §5.4); from another scanner, the flow that asked. A gate that
   refuses the key there (the self-test not passed, a stick in, Practice's samples alone, a key

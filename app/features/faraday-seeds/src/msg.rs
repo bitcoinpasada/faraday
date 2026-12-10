@@ -115,20 +115,13 @@ pub enum Msg {
         done: Added,
     },
     /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
-    /// loaded (the sheet's ticket, the loaded key it was made of).
+    /// loaded (the sheet's ticket, the loaded key it was made of); and to the key Home's Scan
+    /// read, added from the sheet for Use (`plain` its key without a passphrase).
     Passphrased {
         /// The sheet's ticket.
         ticket: u32,
         /// The fingerprint of the loaded key the new key was made of.
         plain: Fingerprint,
-        /// What the session answered.
-        done: Passphrased,
-    },
-    /// The session's answer to the key Home's Scan read, added from the sheet for Use (the
-    /// sheet's ticket): a key added or held already closes the sheet; a refusal stays on it.
-    Loaded {
-        /// The sheet's ticket.
-        ticket: u32,
         /// What the session answered.
         done: Passphrased,
     },

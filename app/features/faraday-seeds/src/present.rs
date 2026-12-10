@@ -1,4 +1,5 @@
 use faraday_kernel::{Line, Show, View, Worded};
+use faraday_organisms::PassModel;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
@@ -136,16 +137,22 @@ fn read<'s>(
     let typing = !s.busy();
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
-        blocks.push(Block::Pass(pass_model_keyed(
-            s.pass().read(Which::First, typing, view),
-            Press::Pass,
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+        blocks.push(Block::Pass(asked(
+            s.typing(),
+            pass_model_keyed(
+                s.pass().read(Which::First, typing, view),
+                Press::Pass,
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+            ),
         )));
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase)));
-        blocks.push(Block::Pass(pass_model_keyed(
-            s.pass().read(Which::Again, typing, view),
-            Press::Pass,
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+        blocks.push(Block::Pass(asked(
+            s.typing(),
+            pass_model_keyed(
+                s.pass().read(Which::Again, typing, view),
+                Press::Pass,
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+            ),
         )));
         if let Some(fp) = s.with() {
             blocks.push(Block::Fact {
@@ -385,4 +392,11 @@ impl Present for Seeds {
         };
         Model { sheet }
     }
+}
+
+/// A passphrase field drawn focused only while typing was asked for: one carried in fills the
+/// fields and asks for no typing, so no keyboard rises over the sheet until a field is pressed.
+fn asked(typing: bool, mut m: PassModel<'_, Press>) -> PassModel<'_, Press> {
+    m.focused &= typing;
+    m
 }

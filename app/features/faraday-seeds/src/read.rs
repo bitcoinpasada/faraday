@@ -118,6 +118,10 @@ pub struct Sheet {
     /// Read by Home's Scan: Use adds the key from the sheet, which stays open on a refusal
     /// (`docs/SCANNING.md` §6), rather than handing the words to Add a key.
     pub(crate) home: bool,
+    /// The fields are open to be typed in, and the keyboard rises for them: Add a passphrase or
+    /// a press on a field, or a sheet that opens on empty fields. A passphrase carried in fills
+    /// them and asks for no typing until a field is pressed.
+    pub(crate) typing: bool,
 }
 
 impl Sheet {
@@ -155,6 +159,7 @@ impl Sheet {
             job_pass: None,
             add_out: false,
             home: false,
+            typing: true,
         }
     }
 
@@ -183,6 +188,11 @@ impl Sheet {
     #[must_use]
     pub fn adding(&self) -> bool {
         self.adding
+    }
+
+    /// Whether the passphrase fields are open to be typed in (the keyboard rises for them).
+    pub fn typing(&self) -> bool {
+        self.typing
     }
 
     /// The passphrase pair.
