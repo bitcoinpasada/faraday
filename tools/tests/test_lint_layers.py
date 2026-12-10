@@ -392,7 +392,7 @@ class Sources(Base):
         """Invariant: A type that implements `StepFlow` implements neither `Present` nor `Page`.
         Regression: A flow writes its own `Present`, so its model is filled twice.
         Owner: tool"""
-        flow = "struct S;\nimpl StepFlow for S {\n    fn allow() {}\n}\n"
+        flow = "struct S;\nimpl StepFlow for S {\n    const NAVIGATION: N = Navigation::Runner(S::go);\n    fn allow() {}\n}\n"
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl<'a> Present for S {}\n"})])
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl faraday_present::Page for S {}\n"})])
         self.clean([app("f", "feature", files={"src/lib.rs": flow + "impl ShowFlow for S {}\n"})])
@@ -580,6 +580,41 @@ class V30(Base):
         src = {"src/present.rs": "fn pass_model() {}\nfn f() { let _ = pass_model(v, to); let _ = pass_model_keyed(v, to, k); }\n"}
         self.assertEqual(self.v30(src, {"root": 1})[0], [])
         self.assertTrue(self.v30(src, {"root": 0})[0])
+
+
+class Nav(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+    OWN = "pub struct F;\nimpl StepFlow for F { type Step = S; }\n"
+    RUNNER = "pub struct G;\nimpl StepFlow for G { const NAVIGATION: Navigation<G> = Navigation::Runner(G::go); }\n"
+
+    def nav(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.NAV_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "NAV"], ll.run.notes
+
+    def test_flow_on_own_navigation_ratchet(self):
+        """Invariant: A step flow that does not name `Navigation::Runner` counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it; a flow on the runner counts nothing.
+        Regression: A new flow wrote its own Back and Open while the ceiling stood, or a flow moved to the runner and the ceiling stayed high.
+        Owner: tool"""
+        src = {"src/update.rs": self.OWN + self.RUNNER}
+        self.assertTrue(self.nav(src, {"crates": {}})[0])
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        items, notes = self.nav(src, {"crates": {"f": 2}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_only_the_flow_body_is_read(self):
+        """Invariant: `Navigation::Runner` named by another impl does not make a flow that leaves `NAVIGATION` out count as on the runner.
+        Regression: The runner's name anywhere in the file hid a flow on Own.
+        Owner: tool"""
+        src = {"src/update.rs": self.RUNNER + self.OWN}
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        self.assertTrue(self.nav(src, {"crates": {"f": 0}})[0])
 
 
 class Anchors(Base):

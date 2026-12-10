@@ -232,7 +232,7 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
   flow's runner also hides at `Left`); at `Left` a feature only drops what is no secret and waits
   on the page: an ask out (a reveal's, so a late answer opens nothing), a read, a search with no
   end. A flow left keeps
-  everything it was given, its passphrase fields included, and Resume finds it as it was. A secret
+  everything it was given, its passphrase fields included, and Resume finds the flow as it was, a flow on the runner's own moves at the first step not done (§9.2). A secret
   goes before a lock only when the person discards it: Cancel or Discard on a flow, Back from its
   first step, Clear, Make again, Remove a key. Held by the runner (at `Notice::Left` it only hides;
   it calls `StepFlow::discard`, which has no default, at a cancel and a Back that leaves), by the
@@ -2025,6 +2025,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// `&[]` for a flow that starts none. Required, no default.
     const JOBS: &'static [JobKind];
     const REACH: Reach<Self::Step> = Reach::Column;  // Column | Wide(fn(Step) -> Width) (LAYOUT §14)
+    const NAVIGATION: Navigation<Self> = Navigation::Own; // Own | Runner(fn(&mut Self, Step)): who moves between steps (§9.2, A48)
 
     // What the runner and present read.
     fn steps(&self) -> Steps<Self::Step>;            // in order; whether the count is known
@@ -2041,8 +2042,8 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// `Ready` or `Refused(what forward would refuse with)` for a step of several values or an act.
     fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
-    fn back(&mut self) -> Back;                     // Stepped | Leave
-    fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable
+    fn back(&mut self) -> Back;                     // Stepped | Leave; default Leave, written by a flow on Navigation::Own only
+    fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable; default false, written by a flow on Navigation::Own only
     fn row_refusal(&self, s: Self::Step) -> Option<Self::Refusal>; // default None: why a row cannot open, before it is pressed
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self> { .. }  // default: nothing (A47)
@@ -2112,6 +2113,9 @@ could forget.
 
 - **Rule A29.** The runner:
   - refuses Back, Open and Cancel while `running()`, and Back or Open to `back_stop()` or before;
+  - for a flow on `Navigation::Runner(go)` (A48): keeps which steps are done, moves the flow by
+    `go`, Back to the step before and a row to its step, and refuses a row of a step further on
+    than the first not done (`FlowRefusal::NotOpen`, so the row is drawn not live);
   - on Back from the first step, ends the flow with `Ending::Left`; the root returns to the page
     the flow was begun from (F77 as amended);
   - keeps the step Back left in `again`, which `ForwardAgain` (the mouse's forward button) opens;
@@ -2413,9 +2417,15 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   are done: a step's done mark, the first step not done, Back and Open follow from them, and a flow
   gives only each step's answer, so `back` and `open` become defaults a flow overrides when a
   step is not reachable. A flow runs on the runner (§9) and has no hand-kept step order or done
-  flags, and codex-shares' worksheet and Add a key are flows. **Open:** `back` and `open` are
-  required methods today (the trait above), the ledger is not in the runner, and codex-shares and
-  Add a key do not use it.
+  flags, and codex-shares' worksheet and Add a key are flows. **Built:** the record and the
+  defaults, for a flow that names `Navigation::Runner(go)` (Vanity does). A step is done when the
+  flow went on from it (its place in `steps()` moved later, by Forward, by a press that moves on
+  by itself or by a flow that begins past it), and stops being done once the answer it had is
+  gone; the first step not done is where Back from a later step, a row and a page come back
+  to are measured. The record is kept across a page left (A13) and dropped with the flow's end
+  and at a lock. **Open:** the other flows still write their own `back` and `open` (counted per crate by `lint-layers`, `tools/lint-layers-nav.json`, counts only fall) and keep
+  their own done flags, on `Navigation::Own`, the default; they move to the runner's as their
+  crates move, and `Navigation::Own` goes with the last. Codex-shares and Add a key do not use it.
 - **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's
   name, the inbox's filters, "waits for its backup" and a key's block are read through one
   accessor of the session's reader (`PickDecl`, `kind_line`, `key_block`), not worked out by each
