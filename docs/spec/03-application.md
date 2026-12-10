@@ -1419,6 +1419,7 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 `update`, and the Starter's Appearance sends `Set` (section 06 §4.1).
 
 - Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `NotSigned { why: Keys(SigningUnavailable), round: None }`, `SignMessage` gives `MessageRefusal::Gone`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
+- Not built: a session change whose answer is `Result<_, Refusal>` and whose owner answered with another kind gets a refusal of its own that says the change did not finish, never `Refusal::NoSuchFile`, which is untrue for `AddKey`, `Follow` and the rest; and a change the runtime drops (its owner gone) is answered with its `fault`, so the flow that sent it never waits for ever.
 
 ### 7.4 Four cases worked through
 
