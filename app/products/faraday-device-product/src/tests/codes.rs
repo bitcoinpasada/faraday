@@ -114,8 +114,7 @@ fn show_as_qr_takes_the_shown_secret_and_the_code_off_the_page() {
         run.watch_text();
         let texts = run.texts();
         (
-            texts.iter().any(|t| t.contains("JBSWY3DPEHPK3PXP"))
-                || texts.iter().any(|t| t == "Hide"),
+            texts.concat().contains("JBSWY3DPEHPK3PXP") || texts.iter().any(|t| t == "Hide"),
             texts.iter().any(|t| t == "Code"),
         )
     };

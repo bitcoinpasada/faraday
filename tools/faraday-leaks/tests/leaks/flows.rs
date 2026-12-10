@@ -722,7 +722,9 @@ fn vault_entry_totp_eye() {
         run.rest();
     }
     assert!(
-        run.shows("JBSWY3DP"),
+        faraday_app_test::ink_texts(run.runtime.seen().ink)
+            .concat()
+            .contains("JBSWY3DP"),
         "the eye drew no secret: the flow does not reach the reveal"
     );
     harness::watch(&[b"JBSWY3DPEHPK3PXP"]);
