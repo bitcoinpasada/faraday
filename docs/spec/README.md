@@ -4,7 +4,7 @@
 **Open:** each section's own **Open:** line says what is not built.
 
 The architecture specification decides how `next` is built, for every feature; what each feature
-does is in the feature and area documents (`docs/README.md`, "What the specification is"). It fills in `docs/plan/ARCHITECTURE-PLAN.md` from the inventory of `main`
+does is in the feature and area documents (`docs/README.md`, "What the spec is"). It fills in `docs/plan/ARCHITECTURE-PLAN.md` from the inventory of `main`
 (`docs/migration/inventory/`): the layers and what each may depend on, the port, the
 application, presentation and the UI kit, the runtime, the composition roots, the tests, the
 conventions, the skeleton manifest and the method of migration. Each section is a Spec with an
