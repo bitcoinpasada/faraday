@@ -128,7 +128,14 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             state.menu() == Some(Menu::Samples),
         ));
     }
-    let now = state.preview().map_or(0, |size| {
+    // The window's own word is the truth where it offers a preview: a lock builds the strip again
+    // and the preview stands.
+    let chosen = view
+        .facts
+        .display
+        .preview
+        .map_or_else(|| state.preview(), |p| p.chosen);
+    let now = chosen.map_or(0, |size| {
         PREVIEW_SIZES
             .iter()
             .position(|p| *p == size)

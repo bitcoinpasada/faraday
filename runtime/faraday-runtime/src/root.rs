@@ -181,6 +181,33 @@ pub trait Root: Sized + 'static {
         show: &Show<'_>,
         ui: &mut Ui<'_, Self::Press>,
     );
+    /// What the host draws in the window round the app's frame while a preview of another size
+    /// is shown (`docs/DESKTOP-HOST.md` §10.2): `ui` is the window's, the app's frame already
+    /// standing at `frame` in it. The window's own size draws the host in `frame` itself, so a
+    /// root with no host draws none here.
+    fn host(
+        &self,
+        _tops: &Tops<'_, Self>,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+        _ui: &mut Ui<'_, Self::Press>,
+        _frame: HostFrame,
+    ) {
+    }
+}
+
+/// Where the app's frame stands in the window while a preview of another size is shown, in the
+/// window's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostFrame {
+    /// The left edge.
+    pub x: i32,
+    /// The top edge.
+    pub y: i32,
+    /// The width.
+    pub w: i32,
+    /// The height.
+    pub h: i32,
 }
 
 /// The top states, lent read-only. `None`: the Starter's lock scope is not built.

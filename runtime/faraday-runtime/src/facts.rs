@@ -23,6 +23,9 @@ use crate::runtime::Runtime;
 pub(crate) struct Kept {
     /// Every field of the process's `Start` but `carried`, updated by later facts, and the rest.
     pub(crate) facts: Facts,
+    /// The window's own display, as the adapter sent it. `facts.display` is the display the app
+    /// is laid out in: this one, or the size a preview of another is shown at.
+    pub(crate) window: Display,
     /// The clean marker's latch (R14): stays set across a rebuild.
     pub(crate) tainted: bool,
     /// The last value of the marker worked out (and sent as `Order::Clean`).
@@ -39,17 +42,19 @@ pub(crate) struct Kept {
 impl Kept {
     /// Before `Start`: nothing is known and nothing reads it.
     pub(crate) fn new() -> Self {
+        let nothing = Display {
+            width: 0,
+            height: 0,
+            dpi: 96,
+            orientation: Orientation::Landscape,
+            rotation_offered: None,
+            external: false,
+            preview: None,
+        };
         Kept {
+            window: nothing,
             facts: Facts {
-                display: Display {
-                    width: 0,
-                    height: 0,
-                    dpi: 96,
-                    orientation: Orientation::Landscape,
-                    rotation_offered: None,
-                    external: false,
-                    preview: None,
-                },
+                display: nothing,
                 medium: Medium::Stick,
                 abilities: Abilities {
                     clipboard: false,
@@ -110,6 +115,30 @@ impl Kept {
             last_second: None,
             clock_read: Cell::new(false),
         }
+    }
+}
+
+/// The display the app is laid out in, given the window's: the window's own, or where a preview
+/// of another size is chosen (`docs/DESKTOP-HOST.md` §10.2) that size in dp at the window's
+/// density, the window's size and its resizing no part of it.
+pub(crate) fn app_display(window: &Display) -> Display {
+    let Some((w, h)) = window.preview.and_then(|p| p.chosen) else {
+        return *window;
+    };
+    let px = |dp: u16| {
+        let at = (u32::from(dp) * u32::from(window.dpi) + 80) / 160;
+        at.clamp(1, u32::from(u16::MAX)) as u16
+    };
+    let (width, height) = (px(w), px(h));
+    Display {
+        width,
+        height,
+        orientation: if width >= height {
+            Orientation::Landscape
+        } else {
+            Orientation::Portrait
+        },
+        ..*window
     }
 }
 
@@ -221,7 +250,8 @@ impl<R: Root> Runtime<R> {
         let facts = &mut self.facts.facts;
         match event {
             Event::Display(display) => {
-                facts.display = display;
+                self.facts.window = display;
+                facts.display = app_display(&display);
                 self.notify(Pending::Facts(FactsChanged::Display));
             }
             Event::Sticks(fact) => {
