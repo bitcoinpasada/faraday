@@ -127,7 +127,7 @@ fn released(state: &mut State, stick_in: bool) -> Fx {
         }
         Some(gate) => {
             state.wait(None);
-            fx.out(Out::Cleared(gate))
+            fx.out(cleared(state, gate))
         }
         None => fx,
     }
@@ -143,10 +143,19 @@ fn rerun(state: &mut State, stick_in: bool) -> Fx {
     }
 }
 
+/// The press that would show a secret may go on: a code let through is remembered, so that the
+/// next reveal takes it off the screen (F349).
+fn cleared(state: &mut State, gate: Gate) -> Out {
+    if gate.is_code() {
+        state.set_code_up(true);
+    }
+    Out::Cleared(gate)
+}
+
 /// A press that would show a secret.
 fn reveal(state: &mut State, gate: Gate) -> Fx {
     if !state.check().holding() {
-        return Effects::none().out(Out::Cleared(gate));
+        return Effects::none().out(cleared(state, gate));
     }
     // A second press replaces the first.
     state.wait(Some(gate));
@@ -337,6 +346,7 @@ impl Feature for Devices {
                 Effects::none()
             }
             Notice::Left => {
+                state.set_code_up(false);
                 state.wait(None);
                 state.check_mut().set_asking(false);
                 state.set_devices_up(false);
@@ -378,9 +388,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         // is open"): the ask goes unanswered, so the reveal that asked stays shut. Every reveal
         // of the app and of the vault owners asks here.
         Msg::Reveal(_) | Msg::Code(_) if stick_in => Effects::none(),
-        // A code coming on the screen takes every other secret off it first (F349): the hide
-        // goes to every feature, and the ask after it, which the hide keeps.
-        Msg::Reveal(gate) if gate.is_code() => Effects::none().out(Out::Hide).then(Msg::Code(gate)),
+        // A code on the screen is the only secret on it (F349): a code coming on takes every
+        // other secret off first, and a secret shown while a code is up takes the code off. The
+        // hide goes to every feature, and the ask after it, which the hide keeps.
+        Msg::Reveal(gate) if gate.is_code() || state.code_up() => {
+            state.set_code_up(false);
+            Effects::none().out(Out::Hide).then(Msg::Code(gate))
+        }
         Msg::Reveal(gate) | Msg::Code(gate) => reveal(state, gate),
         Msg::Usb(devices) => {
             let a = state.check_mut().usb(&devices);

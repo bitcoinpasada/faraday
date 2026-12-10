@@ -1584,7 +1584,8 @@ everywhere, a flow's Cancel dialog included.
   can capture the screen arriving, and a QR coming on the screen (F349): the QR sheet sends it
   before it comes up, and a reveal whose secret is drawn as a code (`Reveal::press_code`, a gate
   `Gate::coded` marks) has the device check send it before it answers, so the code is the only
-  secret shown. The menu and the guide (sheet, pane or strip) send none, nor does a sheet a
+  secret shown; the device check remembers a code it let through, and the next reveal of any
+  secret sends the hide first, so a secret shown while a code is up takes the code off. The menu and the guide (sheet, pane or strip) send none, nor does a sheet a
   feature opens from its own secret (the Secret out sheet, a question about it): the secret is
   on show as the person left it once that goes. A hide keeps the ask out, because the Devices sheet the ask brings up
   hides the page under it and its answer must open the key after I understand; a lock and `forget`

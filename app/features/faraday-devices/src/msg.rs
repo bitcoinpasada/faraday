@@ -16,8 +16,9 @@ pub enum Msg {
     /// A feature's press would show a secret: answered with `Out::Cleared` at once, or after
     /// the Devices sheet (06 §7).
     Reveal(Gate),
-    /// A code's reveal (`Gate::is_code`), after the hide its `Reveal` sent went to every
-    /// feature: asked as `Reveal` asks, so the code is the only secret on the screen.
+    /// A reveal after the hide its `Reveal` sent went to every feature (a code's, or any
+    /// secret's while a code is up): asked as `Reveal` asks, so a code is the only secret on
+    /// the screen.
     Code(Gate),
     /// The USB devices attached now.
     Usb(Vec<UsbDevice>),
