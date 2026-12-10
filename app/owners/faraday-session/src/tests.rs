@@ -8096,7 +8096,7 @@ mod slip39_set_source {
             .cloned()
             .expect("held");
 
-        let bad = Share::parse(BAD_CHECKSUM).err().expect("a bad checksum");
+        let bad = Share::parse(BAD_CHECKSUM).expect_err("a bad checksum");
         assert_eq!(
             refused(held(&mut state, &cx, 2, BAD_CHECKSUM)),
             faraday_strings::bip::slip39_error(&bad).as_str()
