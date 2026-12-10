@@ -243,6 +243,34 @@ fn sample_text() -> &'static str {
     faraday_samples::SAMPLES.inputs.signed_message
 }
 
+/// Invariant: After Another the flow is rebuilt, and the read asked before it stays refused even when the same file is pressed again: the late answer shows nothing and the new read's answer lands.
+/// Regression: Another rebuilt the flow with its read count back at one, so the first press's late answer took the second press's ticket and put a result on a screen the person had left.
+/// Owner: app
+#[test]
+fn a_read_asked_before_another_is_refused_beside_the_same_file_pressed_again() {
+    let s = with_inbox("note.txt");
+    with_cx(&s, |cx| {
+        let mut flow = CheckFlow::new();
+        let mut first = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
+        let _ = flow.own(CheckOwn::Another, cx);
+        let mut second = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
+        let bytes = || Bytes::new(sample_text().as_bytes().to_vec());
+        let (_, first_reply) = changed(first.changes.remove(0));
+        let (_, second_reply) = changed(second.changes.remove(0));
+        let (late, _) = first_reply(Reply::Session(kernel_session::Done::ReadFile(Ok(bytes()))));
+        let (fresh, _) = second_reply(Reply::Session(kernel_session::Done::ReadFile(Ok(bytes()))));
+        let (FlowMsg::Own(late), FlowMsg::Own(fresh)) = (late, fresh) else {
+            panic!("the read's answer is the flow's own message")
+        };
+        let _ = flow.own(late, cx);
+        assert!(flow.shown().is_none());
+        assert!(flow.reading());
+        let _ = flow.own(fresh, cx);
+        assert_eq!(flow.at(), CheckStep::Result);
+        assert!(flow.shown().is_some());
+    });
+}
+
 /// Invariant: A signed message's file of the Inbox is read when pressed and checked under its name; a file that is not text, or that left the Inbox, is said on the pick and nothing is checked; an answer that comes after Another is dropped.
 /// Regression: A file's message is checked under another name, a binary file is checked as text, or a late read shows a result the person moved away from.
 /// Owner: app
