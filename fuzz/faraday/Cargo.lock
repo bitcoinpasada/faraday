@@ -719,6 +719,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-fat",
  "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
@@ -1033,6 +1034,7 @@ dependencies = [
 name = "faraday-settings"
 version = "0.2.0"
 dependencies = [
+ "faraday-fat",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-paper",

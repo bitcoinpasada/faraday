@@ -30,7 +30,7 @@ use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
 
 use crate::bip39::{Language, Mnemonic};
-use crate::keys::{ChildNumber, DerivationPath, MasterKey, SecretKey, WifAscii, XprivAscii};
+use crate::keys::{DerivationPath, MasterKey, SecretKey, WifAscii, XprivAscii};
 
 /// BIP-85's own purpose, `83696968'`.
 const PURPOSE: u32 = 83_696_968;
@@ -120,11 +120,12 @@ impl Drop for Bytes {
 /// `m/83696968'` followed by `steps`, all hardened. The derived private
 /// key is zeroized before this returns.
 fn derive(c: &Compute, master: &MasterKey, steps: &[u32]) -> Bytes {
-    let hardened = |n: u32| ChildNumber::from_hardened_idx(n).expect("an index below 2^31");
     let mut children = alloc::vec::Vec::with_capacity(steps.len() + 1);
-    children.push(hardened(PURPOSE));
-    children.extend(steps.iter().copied().map(hardened));
-    let path = DerivationPath::from(children);
+    children.push(PURPOSE);
+    children.extend_from_slice(steps);
+    let path = DerivationPath::from(
+        crate::origin::Path::hardened(&children).expect("an index below 2^31"),
+    );
     let derived = master.derive(c, &path);
     let mut k = derived.secret_key().secret_bytes();
     let mut hash = faraday_crypto::hmac_sha512(b"bip-entropy-from-k", &k);

@@ -384,7 +384,7 @@ impl Spend {
                         .session
                         .outbox()
                         .iter()
-                        .find(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()))
+                        .find(|f| faraday_fat::same_name(f.name.as_str(), name.as_str()))
                     {
                         Some(f) => FlowFx::<Spend>::none().out(Out::Decode(f.id)),
                         None => FlowFx::<Spend>::none(),

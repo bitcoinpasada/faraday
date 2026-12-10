@@ -30,58 +30,58 @@ struct Memory {
 }
 
 impl Place for Memory {
-    fn files(&mut self) -> Result<Vec<(Text, u64)>, Text> {
+    fn files(&mut self) -> Result<Vec<(Text, u64)>, faraday_files::Failed> {
         Ok(self
             .files
             .iter()
             .map(|(n, b)| (Text::of(n), b.len() as u64))
             .collect())
     }
-    fn read(&mut self, name: &str, _max: u64) -> Result<Vec<u8>, Text> {
+    fn read(&mut self, name: &str, _max: u64) -> Result<Vec<u8>, faraday_files::Failed> {
         let mut b = self
             .files
             .get(name)
             .cloned()
-            .ok_or_else(|| Text::of("no such file"))?;
+            .ok_or_else(|| faraday_files::Failed::from(Text::of("no such file")))?;
         if self.garble && name.starts_with('.') {
             b.push(0);
         }
         Ok(b)
     }
-    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Text> {
+    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), faraday_files::Failed> {
         if self.files.contains_key(name) {
-            return Err(Text::of("taken"));
+            return Err(Text::of("taken").into());
         }
         self.files.insert(name.into(), bytes.to_vec());
         Ok(())
     }
-    fn remove(&mut self, name: &str) -> Result<(), Text> {
+    fn remove(&mut self, name: &str) -> Result<(), faraday_files::Failed> {
         self.files
             .remove(name)
             .map(|_| ())
-            .ok_or_else(|| Text::of("no such file"))
+            .ok_or_else(|| faraday_files::Failed::from(Text::of("no such file")))
     }
-    fn wipe(&mut self, name: &str) -> Result<faraday_files::Wiped, Text> {
+    fn wipe(&mut self, name: &str) -> Result<faraday_files::Wiped, faraday_files::Failed> {
         self.remove(name).map(|()| faraday_files::Wiped::Zeroed)
     }
-    fn rename(&mut self, from: &str, to: &str) -> Result<(), Text> {
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), faraday_files::Failed> {
         if self.files.contains_key(to) {
-            return Err(Text::of("taken"));
+            return Err(Text::of("taken").into());
         }
         let b = self
             .files
             .remove(from)
-            .ok_or_else(|| Text::of("no such file"))?;
+            .ok_or_else(|| faraday_files::Failed::from(Text::of("no such file")))?;
         self.files.insert(to.into(), b);
         Ok(())
     }
-    fn space(&mut self) -> Result<(u64, u64), Text> {
+    fn space(&mut self) -> Result<(u64, u64), faraday_files::Failed> {
         Ok((0, 0))
     }
-    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, Text> {
-        Err(Text::of("not here"))
+    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, faraday_files::Failed> {
+        Err(Text::of("not here").into())
     }
-    fn make_empty(&mut self) -> Result<(), Text> {
+    fn make_empty(&mut self) -> Result<(), faraday_files::Failed> {
         self.files.clear();
         Ok(())
     }

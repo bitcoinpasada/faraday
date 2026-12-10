@@ -866,6 +866,7 @@ dependencies = [
  "faraday-boot",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-fat",
  "faraday-forms",
  "faraday-kernel",
  "faraday-keys",
@@ -950,6 +951,7 @@ name = "faraday-boot-import"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-fat",
  "faraday-intake",
  "faraday-kernel",
  "faraday-organisms",
@@ -1534,10 +1536,12 @@ dependencies = [
 name = "faraday-fixture-adapters"
 version = "0.0.0"
 dependencies = [
+ "faraday-codec",
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
  "faraday-port",
+ "faraday-scanner",
  "faraday-testkit",
  "faraday-text",
 ]
@@ -1688,6 +1692,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-fat",
  "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
@@ -2169,6 +2174,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
  "faraday-vault",
@@ -2416,6 +2422,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-crypto",
+ "faraday-fat",
  "faraday-guide",
  "faraday-kernel",
  "faraday-keys",
@@ -2517,6 +2524,7 @@ name = "faraday-settings"
 version = "0.2.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-fat",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -2592,6 +2600,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-fat",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",

@@ -5,7 +5,7 @@
 
 use faraday_text::Text;
 
-/// File names held now, as FAT compares them: exactly.
+/// File names held now, as FAT compares names (`faraday_fat::same_name`).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct HeldFiles {
     names: Vec<Text>,
@@ -28,7 +28,7 @@ impl HeldFiles {
     /// Whether a file of this name is held.
     #[must_use]
     pub fn holds(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n.as_str() == name)
+        self.names.iter().any(|n| faraday_fat::same_name(n, name))
     }
 
     /// Forget every name, before the next collection.

@@ -196,7 +196,7 @@ impl Adapters for Desktop {
                 let made = match self.folders.lock() {
                     Ok(f) => prepare(&f.dir).map_err(|(path, e)| Reason::File {
                         path: Text::of(&path.display().to_string()),
-                        detail: io_text(e),
+                        detail: io_failed(e).into_words(),
                     }),
                     Err(_) => Err(Reason::Adapter),
                 };
@@ -592,19 +592,9 @@ fn open_with(target: &std::ffi::OsStr) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The port's failure for the words a folder's `Place` refused with.
-fn failure(why: &Text) -> Failure {
-    let why = why.as_str();
-    let larger = EN.files_larger_than.split("{}").next().unwrap_or_default();
-    if why == EN.fat_full {
-        Failure::NoRoom
-    } else if why == EN.files_read_only || why == EN.files_denied {
-        Failure::ReadOnly
-    } else if !larger.is_empty() && why.starts_with(larger) {
-        Failure::TooLarge
-    } else {
-        Failure::Gone
-    }
+/// The port's failure for what a folder's `Place` refused with: its kind, as it was made.
+fn failure(why: &faraday_files::Failed) -> Failure {
+    faraday_storage::failure_of(why.kind())
 }
 
 /// A token for the listing's reads, minted where the adapter looks at the sticks.
@@ -790,28 +780,37 @@ impl Sticks for FolderSticks {
     }
 }
 
-/// Why the computer refused a folder's file, in the strings file's
+/// Why the computer refused a folder's file, as a failure of its kind with the strings file's
 /// words: the operating system's own message is not shown.
-fn io_text(e: std::io::Error) -> Text {
+fn io_failed(e: std::io::Error) -> faraday_files::Failed {
+    use faraday_files::{Failed, Kind};
     use std::io::ErrorKind as K;
-    let s = match e.kind() {
-        K::NotFound => EN.fat_not_found,
-        K::AlreadyExists => EN.fat_exists,
-        K::StorageFull => EN.fat_full,
-        K::PermissionDenied => EN.files_denied,
-        K::ReadOnlyFilesystem => EN.files_read_only,
-        _ => EN.fat_io,
+    let (kind, s) = match e.kind() {
+        K::NotFound => (Kind::Gone, EN.fat_not_found),
+        K::AlreadyExists => (Kind::Gone, EN.fat_exists),
+        K::StorageFull => (Kind::NoRoom, EN.fat_full),
+        K::PermissionDenied => (Kind::ReadOnly, EN.files_denied),
+        K::ReadOnlyFilesystem => (Kind::ReadOnly, EN.files_read_only),
+        _ => (Kind::Gone, EN.fat_io),
     };
-    Text::of(s)
+    Failed::new(kind, Text::of(s))
+}
+
+/// A file over what a read takes: too large, in the words that say how much.
+fn too_large(max: u64) -> faraday_files::Failed {
+    faraday_files::Failed::new(
+        faraday_files::Kind::TooLarge,
+        Text::fill(EN.files_larger_than, &[&Text::num(max / 1024 / 1024)]),
+    )
 }
 
 /// A folder standing for a stick: `Place` over `std::fs`.
 pub struct FolderPlace(pub PathBuf);
 
 impl Place for FolderPlace {
-    fn files(&mut self) -> Result<Vec<(Text, u64)>, Text> {
+    fn files(&mut self) -> Result<Vec<(Text, u64)>, faraday_files::Failed> {
         Ok(fs::read_dir(&self.0)
-            .map_err(io_text)?
+            .map_err(io_failed)?
             .filter_map(Result::ok)
             .filter_map(|e| {
                 let meta = e.metadata().ok()?;
@@ -821,34 +820,28 @@ impl Place for FolderPlace {
             .collect())
     }
 
-    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, Text> {
+    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>, faraday_files::Failed> {
         let path = self.0.join(name);
-        let meta = fs::metadata(&path).map_err(io_text)?;
+        let meta = fs::metadata(&path).map_err(io_failed)?;
         if meta.len() > max {
-            return Err(Text::fill(
-                EN.files_larger_than,
-                &[&Text::num(max / 1024 / 1024)],
-            ));
+            return Err(too_large(max));
         }
-        fs::read(&path).map_err(io_text)
+        fs::read(&path).map_err(io_failed)
     }
 
-    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, Text> {
+    fn head(&mut self, name: &str, n: usize, max: u64) -> Result<Vec<u8>, faraday_files::Failed> {
         use std::io::Read;
         let path = self.0.join(name);
-        let meta = fs::metadata(&path).map_err(io_text)?;
+        let meta = fs::metadata(&path).map_err(io_failed)?;
         if meta.len() > max {
-            return Err(Text::fill(
-                EN.files_larger_than,
-                &[&Text::num(max / 1024 / 1024)],
-            ));
+            return Err(too_large(max));
         }
         let mut out = Vec::new();
         fs::File::open(&path)
-            .map_err(io_text)?
+            .map_err(io_failed)?
             .take(n as u64)
             .read_to_end(&mut out)
-            .map_err(io_text)?;
+            .map_err(io_failed)?;
         Ok(out)
     }
 
@@ -858,83 +851,80 @@ impl Place for FolderPlace {
         from: u64,
         len: usize,
         max: u64,
-    ) -> Result<(u64, Vec<u8>), Text> {
+    ) -> Result<(u64, Vec<u8>), faraday_files::Failed> {
         use std::io::{Read, Seek, SeekFrom};
         let path = self.0.join(name);
-        let meta = fs::metadata(&path).map_err(io_text)?;
+        let meta = fs::metadata(&path).map_err(io_failed)?;
         if meta.len() > max {
-            return Err(Text::fill(
-                EN.files_larger_than,
-                &[&Text::num(max / 1024 / 1024)],
-            ));
+            return Err(too_large(max));
         }
-        let mut file = fs::File::open(&path).map_err(io_text)?;
+        let mut file = fs::File::open(&path).map_err(io_failed)?;
         file.seek(SeekFrom::Start(from.min(meta.len())))
-            .map_err(io_text)?;
+            .map_err(io_failed)?;
         let mut out = Vec::new();
         out.try_reserve_exact(len.min(meta.len() as usize))
-            .map_err(|_| Text::of(EN.fat_io))?;
+            .map_err(|_| faraday_files::Failed::from(Text::of(EN.fat_io)))?;
         file.take(len as u64)
             .read_to_end(&mut out)
-            .map_err(io_text)?;
+            .map_err(io_failed)?;
         Ok((meta.len(), out))
     }
 
-    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Text> {
+    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), faraday_files::Failed> {
         let path = self.0.join(name);
-        let mut f = fs::File::create_new(&path).map_err(io_text)?;
+        let mut f = fs::File::create_new(&path).map_err(io_failed)?;
         let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
         if wrote.is_err() {
             drop(f);
             let _ = fs::remove_file(&path);
         }
-        wrote.map_err(io_text)
+        wrote.map_err(io_failed)
     }
 
-    fn remove(&mut self, name: &str) -> Result<(), Text> {
-        fs::remove_file(self.0.join(name)).map_err(io_text)
+    fn remove(&mut self, name: &str) -> Result<(), faraday_files::Failed> {
+        fs::remove_file(self.0.join(name)).map_err(io_failed)
     }
 
-    fn wipe(&mut self, name: &str) -> Result<Wiped, Text> {
+    fn wipe(&mut self, name: &str) -> Result<Wiped, faraday_files::Failed> {
         use std::io::{Read, Seek, SeekFrom};
         let path = self.0.join(name);
         let mut f = fs::OpenOptions::new()
             .read(true)
             .write(true)
             .open(&path)
-            .map_err(io_text)?;
-        let len = f.metadata().map_err(io_text)?.len();
+            .map_err(io_failed)?;
+        let len = f.metadata().map_err(io_failed)?.len();
         let zeros = [0u8; 64 * 1024];
         let mut left = len;
         while left > 0 {
             let n = left.min(zeros.len() as u64) as usize;
-            f.write_all(&zeros[..n]).map_err(io_text)?;
+            f.write_all(&zeros[..n]).map_err(io_failed)?;
             left = left.saturating_sub(n as u64);
         }
-        f.sync_all().map_err(io_text)?;
-        f.seek(SeekFrom::Start(0)).map_err(io_text)?;
+        f.sync_all().map_err(io_failed)?;
+        f.seek(SeekFrom::Start(0)).map_err(io_failed)?;
         let mut back = [0u8; 64 * 1024];
         loop {
-            let n = f.read(&mut back).map_err(io_text)?;
+            let n = f.read(&mut back).map_err(io_failed)?;
             if n == 0 {
                 break;
             }
             if back[..n].iter().any(|&b| b != 0) {
-                return Err(Text::of(EN.fat_fault_unwritten));
+                return Err(Text::of(EN.fat_fault_unwritten).into());
             }
         }
         drop(f);
-        fs::remove_file(path).map_err(io_text)?;
+        fs::remove_file(path).map_err(io_failed)?;
         Ok(Wiped::Zeroed)
     }
 
     // A folder standing for a stick has no free space of its own to
     // write over: the computer's disk holds it.
-    fn space(&mut self) -> Result<(u64, u64), Text> {
+    fn space(&mut self) -> Result<(u64, u64), faraday_files::Failed> {
         Ok((0, 0))
     }
 
-    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, Text> {
+    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, faraday_files::Failed> {
         Ok(Zeroed {
             next: 2,
             total: 0,
@@ -942,18 +932,18 @@ impl Place for FolderPlace {
         })
     }
 
-    fn make_empty(&mut self) -> Result<(), Text> {
+    fn make_empty(&mut self) -> Result<(), faraday_files::Failed> {
         for (name, _) in self.files()? {
             self.wipe(&name)?;
         }
         Ok(())
     }
 
-    fn rename(&mut self, from: &str, to: &str) -> Result<(), Text> {
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), faraday_files::Failed> {
         if self.0.join(to).exists() {
-            return Err(Text::fill(EN.files_already_there, &[to]));
+            return Err(Text::fill(EN.files_already_there, &[to]).into());
         }
-        fs::rename(self.0.join(from), self.0.join(to)).map_err(io_text)
+        fs::rename(self.0.join(from), self.0.join(to)).map_err(io_failed)
     }
 }
 

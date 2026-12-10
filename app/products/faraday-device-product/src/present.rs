@@ -575,7 +575,7 @@ pub(crate) fn frame_model<'s>(
         pills: None,
         tip: None,
         // What was plugged in at start, the keyboards held back, a stick in the way.
-        notices: faraday_device::notices(app.device(), view, show, sheet_up)
+        notices: faraday_device::notices(app.device(), device_page(shown), view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),
@@ -596,6 +596,14 @@ pub(crate) fn frame_model<'s>(
             )
         }),
         held: None,
+    }
+}
+
+/// The device page `page` is, if it is one: the frame's stick notice reads its declaration.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(p) => Some(p),
+        _ => None,
     }
 }
 

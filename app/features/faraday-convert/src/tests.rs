@@ -313,8 +313,8 @@ fn a_copy_of_word_numbers_matches_bare_or_paired() {
     assert!(!copy_is(Some(Target::Words), "a b", "a  b"));
 }
 
-/// Invariant: Comparing a typed copy closes the check on a match, wipes what was typed on a difference, does nothing with nothing typed, and is refused to type or compare while a stick is attached.
-/// Regression: A wrong copy stays typed after Compare, a match leaves the check open, or typing goes on with a stick attached.
+/// Invariant: Comparing a typed copy closes the check on a match, wipes what was typed on a difference, does nothing with nothing typed, and the check is refused while a stick is attached.
+/// Regression: A wrong copy stays typed after Compare, a match leaves the check open, or the check opens with a stick attached.
 /// Owner: app
 #[test]
 fn compare_closes_on_a_match_and_wipes_on_a_difference() {
@@ -334,10 +334,8 @@ fn compare_closes_on_a_match_and_wipes_on_a_difference() {
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Enter), &v.ctx());
     assert_eq!((c.found, c.typed()), (Some(true), None));
     let stuck = view(&[TWELVE]).with_stick_attached();
-    let mut c = made(&stuck, 0, Target::Words);
+    let c = made(&stuck, 0, Target::Words);
     assert_eq!(refused(&c, &stuck, Press::Check), Some(Refusal::Stick));
-    let _ = press(&mut c, &v, Press::Check);
-    assert!(StepFlow::refuses(&c, &Own::Typed(Key::Char('a')), &stuck.ctx().view).is_some());
 }
 
 /// Invariant: Checking a copy is refused while a stick is listed, as while storage is attached, and taken once neither is.

@@ -125,7 +125,7 @@ impl DiskSticks {
 }
 
 /// The disk process says why as a kind (02 §8); the port's `Failure` of the same name.
-fn failed(kind: Kind) -> Failure {
+pub fn failure_of(kind: Kind) -> Failure {
     match kind {
         Kind::Gone => Failure::Gone,
         Kind::TooLarge => Failure::TooLarge,
@@ -199,7 +199,7 @@ impl Sticks for DiskSticks {
                 Ok(Response::Part { total, bytes }) => (total, bytes),
                 Ok(Response::Failed { kind, .. }) => {
                     out.zeroize();
-                    return Err(failed(kind));
+                    return Err(failure_of(kind));
                 }
                 Ok(_) => {
                     out.zeroize();
@@ -232,7 +232,7 @@ impl Sticks for DiskSticks {
                 picture: Secret::new(bytes),
                 codes: codes.into_iter().map(Secret::new).collect(),
             }),
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -257,7 +257,7 @@ impl Sticks for DiskSticks {
             req.wipe();
             match answer? {
                 Response::Held(_) => {}
-                Response::Failed { kind, .. } => return Err(failed(kind)),
+                Response::Failed { kind, .. } => return Err(failure_of(kind)),
                 _ => return Err(Failure::Malformed),
             }
         }
@@ -288,7 +288,7 @@ impl Sticks for DiskSticks {
                 // The file in the way is over the read limit or cannot be read: no hash to name.
                 None => Err(Failure::TooLarge),
             },
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -300,7 +300,7 @@ impl Sticks for DiskSticks {
         })? {
             Response::Wiped => Ok(Wiped::Zeroed),
             Response::WipedName => Ok(Wiped::NameOnly),
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -308,7 +308,7 @@ impl Sticks for DiskSticks {
     fn space(&mut self, ask: storage::Space) -> Result<Room, Failure> {
         match self.ask(&Request::Space { stick: ask.stick.0 })? {
             Response::Space { free, size } => Ok(Room { free, size }),
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -319,7 +319,7 @@ impl Sticks for DiskSticks {
             from: ask.from,
         })? {
             Response::Zeroing { next, total, done } => Ok(Zeroing { next, total, done }),
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -327,7 +327,7 @@ impl Sticks for DiskSticks {
     fn make_empty(&mut self, ask: storage::MakeEmpty) -> Result<(), Failure> {
         match self.ask(&Request::MakeEmpty { stick: ask.stick.0 })? {
             Response::Zeroing { .. } => Ok(()),
-            Response::Failed { kind, .. } => Err(failed(kind)),
+            Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
     }
@@ -345,7 +345,7 @@ impl Sticks for DiskSticks {
             Response::Renamed => Ok(()),
             Response::NameTaken { same_vault: false } => Err(Unrenamed::Taken),
             Response::NameTaken { same_vault: true } => Err(Unrenamed::SameVault),
-            Response::Failed { kind, .. } => Err(Unrenamed::Failed(failed(kind))),
+            Response::Failed { kind, .. } => Err(Unrenamed::Failed(failure_of(kind))),
             _ => Err(Unrenamed::Failed(Failure::Malformed)),
         }
     }
@@ -359,7 +359,7 @@ impl Sticks for DiskSticks {
             .map_err(NameRefused::Failed)?;
         match answer {
             Response::Renamed => Ok(()),
-            Response::Failed { kind, .. } => Err(NameRefused::Failed(failed(kind))),
+            Response::Failed { kind, .. } => Err(NameRefused::Failed(failure_of(kind))),
             _ => Err(NameRefused::Failed(Failure::Malformed)),
         }
     }
@@ -426,10 +426,10 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn a_disk_failure_keeps_its_kind() {
-        assert_eq!(failed(Kind::Gone), Failure::Gone);
-        assert_eq!(failed(Kind::TooLarge), Failure::TooLarge);
-        assert_eq!(failed(Kind::NoRoom), Failure::NoRoom);
-        assert_eq!(failed(Kind::ReadOnly), Failure::ReadOnly);
-        assert_eq!(failed(Kind::NotFat), Failure::NotFat);
+        assert_eq!(failure_of(Kind::Gone), Failure::Gone);
+        assert_eq!(failure_of(Kind::TooLarge), Failure::TooLarge);
+        assert_eq!(failure_of(Kind::NoRoom), Failure::NoRoom);
+        assert_eq!(failure_of(Kind::ReadOnly), Failure::ReadOnly);
+        assert_eq!(failure_of(Kind::NotFat), Failure::NotFat);
     }
 }

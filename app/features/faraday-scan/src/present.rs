@@ -42,7 +42,9 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any | ScanFor::Invoice | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
+        ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
+            EN.scan_scan_a_qr_code
+        }
         ScanFor::ToolText => EN.tools_scan_title,
         ScanFor::OtsHeader => EN.ots_scan_title,
         ScanFor::OtsFileHash => EN.ots_scan_hash_title,

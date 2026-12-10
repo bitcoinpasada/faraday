@@ -16,42 +16,48 @@ use libfuzzer_sys::fuzz_target;
 struct Memory(BTreeMap<String, Vec<u8>>);
 
 impl Place for Memory {
-    fn files(&mut self) -> Result<Vec<(Text, u64)>, Text> {
+    fn files(&mut self) -> Result<Vec<(Text, u64)>, faraday_files::Failed> {
         Ok(self
             .0
             .iter()
             .map(|(n, b)| (Text::of(n), b.len() as u64))
             .collect())
     }
-    fn read(&mut self, name: &str, _max: u64) -> Result<Vec<u8>, Text> {
-        self.0.get(name).cloned().ok_or(Text::of("no such file"))
+    fn read(&mut self, name: &str, _max: u64) -> Result<Vec<u8>, faraday_files::Failed> {
+        self.0.get(name).cloned().ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })
     }
-    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), Text> {
+    fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), faraday_files::Failed> {
         self.0.insert(name.into(), bytes.to_vec());
         Ok(())
     }
-    fn remove(&mut self, name: &str) -> Result<(), Text> {
-        self.0.remove(name).map(|_| ()).ok_or(Text::of("no such file"))
+    fn remove(&mut self, name: &str) -> Result<(), faraday_files::Failed> {
+        self.0.remove(name).map(|_| ()).ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })
     }
-    fn wipe(&mut self, name: &str) -> Result<faraday_files::Wiped, Text> {
+    fn wipe(&mut self, name: &str) -> Result<faraday_files::Wiped, faraday_files::Failed> {
         self.remove(name).map(|()| faraday_files::Wiped::Zeroed)
     }
-    fn rename(&mut self, from: &str, to: &str) -> Result<(), Text> {
-        let b = self.0.remove(from).ok_or(Text::of("no such file"))?;
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), faraday_files::Failed> {
+        let b = self.0.remove(from).ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })?;
         self.0.insert(to.into(), b);
         Ok(())
     }
-    fn space(&mut self) -> Result<(u64, u64), Text> {
+    fn space(&mut self) -> Result<(u64, u64), faraday_files::Failed> {
         Ok((0, 0))
     }
-    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, Text> {
+    fn zero_free(&mut self, _from: u32) -> Result<Zeroed, faraday_files::Failed> {
         Ok(Zeroed {
             next: 2,
             total: 0,
             done: true,
         })
     }
-    fn make_empty(&mut self) -> Result<(), Text> {
+    fn make_empty(&mut self) -> Result<(), faraday_files::Failed> {
         self.0.clear();
         Ok(())
     }

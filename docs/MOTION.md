@@ -1,7 +1,7 @@
 # Scrolling, motion and appearance
 
 **Kind:** Spec
-**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's one Motion setting, On or Off with On the default on every machine, in place of the style and the Speed (Settings › Appearance; today the default, Smooth motion, shows no fade between pages or steps).
 
 The owner's ask: scrolling should feel like any modern native app, the
 interface should gain the shadows, fades and transparency a modern app

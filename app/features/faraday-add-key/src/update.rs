@@ -38,6 +38,7 @@ impl Feature for Feat {
             Msg::Press(press) => press_in(state, press, cx),
             Msg::Key(key) => key_in(state, key, cx),
             Msg::Scanned(text) => scanned_in(state, &text, cx),
+            Msg::Typed { words, passphrase } => crate::add::typed_in(state, words, passphrase, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()
@@ -106,6 +107,7 @@ impl Feature for Feat {
             )
             | Msg::Key(_)
             | Msg::Scanned(_)
+            | Msg::Typed { .. }
             | Msg::Begin(_)
             | Msg::Pasted(..)
             | Msg::Form(_)

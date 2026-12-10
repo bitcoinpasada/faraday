@@ -204,7 +204,10 @@ fn sweep<'s>(
     match s.name() {
         None => {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Private,
+                    Press::SweepKey,
+                ),
                 edit: None,
                 label: Some(Shown::plain(EN.sweep_field)),
                 text: Shown::made(Text::repeated("•", s.typed_count())),
