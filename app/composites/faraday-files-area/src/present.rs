@@ -20,12 +20,11 @@ use crate::{
 };
 
 /// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
-/// at the right, equal in width; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
+/// at the right, at the session pane's place and the menu pane's; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
         left: Left::Own,
-        tile: Tile::Equal,
-        stacks: false,
+        tile: Tile::Card,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
     }

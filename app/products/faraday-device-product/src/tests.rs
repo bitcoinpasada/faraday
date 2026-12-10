@@ -94,6 +94,7 @@ mod new_vault;
 mod no_randomness;
 mod nonce_page;
 mod one_text;
+mod pane_shape;
 mod plain_fields;
 mod public_codes;
 mod public_files;
@@ -6156,51 +6157,28 @@ fn first_tile_x(run: &Run) -> i32 {
         .expect("a tile of the menu is drawn")
 }
 
-/// Invariant: On a wide window where Check's tile fits under This session's card and Tools' does not, Check stacks after Home; once Tools has stood side by side, Check stands side by side too until Home is shown, and Tools reports so again each time it is opened after Home.
-/// Regression: The pages never stack, or each page stacks wherever it fits so the pane and the tile jump between pages, or the hold is lost when Tools is opened a second time after Home because its report is not sent again.
+/// Invariant: On a wide window where Check's tile once fit under This session's card, Check and Tools both stand their tile beside the card at the pair's place, every time and whichever page was shown before.
+/// Regression: Check's page standing under This session's card on a large monitor while Tools stood beside it, so the card stood at a different place on each page.
 /// Owner: app
 #[test]
-fn side_by_side_holds_from_tools_to_check_until_home() {
+fn tools_and_check_stand_beside_the_card_at_one_place() {
     let check = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Checks(
         faraday_checks_area::Page::Check,
     ))));
     let mut run = Run::start_at(1600, 1100, 160);
     run.touch(&check);
     run.rest();
-    let stacked = first_tile_x(&run);
-    home(&mut run);
-    open_tools(&mut run);
-    run.rest();
-    let beside = first_tile_x(&run);
-    assert!(beside > stacked, "Tools stacks where it does not fit");
-    run.touch(&check);
-    run.rest();
-    assert_eq!(
-        first_tile_x(&run),
-        beside,
-        "Check stacks after Tools stood beside"
-    );
-    home(&mut run);
-    run.touch(&check);
-    run.rest();
-    assert_eq!(
-        first_tile_x(&run),
-        stacked,
-        "Check stands beside after Home"
-    );
-    // Tools again after Home reports where it stood afresh.
+    let first = first_tile_x(&run);
+    assert!(first > 400, "Check's tile stands under the card at {first}");
     for _ in 0..2 {
         home(&mut run);
         open_tools(&mut run);
         run.rest();
+        assert_eq!(first_tile_x(&run), first, "Tools");
+        run.touch(&check);
+        run.rest();
+        assert_eq!(first_tile_x(&run), first, "Check");
     }
-    run.touch(&check);
-    run.rest();
-    assert_eq!(
-        first_tile_x(&run),
-        beside,
-        "the second Tools after Home was not held"
-    );
 }
 
 /// Invariant: A flow begun from a search result ends on the page the search was on: Sign begun from Home's search is left by its first step's Back onto Home, on the phone-size window and the wide layout alike, and nothing of it is left behind Home.
@@ -7101,8 +7079,7 @@ fn on_home(run: &mut Run) {
 fn the_pis_home_draws_the_box_for_a_loaded_key_and_its_make_a_wallet_opens_the_flow() {
     use faraday_present::SessionPress as S;
     let bare = Run::start();
-    let box_row =
-        |p: &Press| home_session(p).is_some_and(|s| !matches!(s, S::Search(_) | S::Placed(_)));
+    let box_row = |p: &Press| home_session(p).is_some_and(|s| !matches!(s, S::Search(_)));
     assert!(!bare.draws_where(box_row), "a box over nothing");
     let mut bare = bare;
     bare.touch(&home_press(faraday_home::Press::Make));

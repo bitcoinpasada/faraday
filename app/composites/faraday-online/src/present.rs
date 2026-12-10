@@ -424,11 +424,7 @@ pub fn frame_model<'s, R: Pressed>(
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
     match shown(app, view) {
         Page::Device(page) => {
-            let mut body = faraday_device::body(app.device(), page, view, show);
-            // A page stood side by side since Home: Tools and Check stand so too.
-            if app.frame().nav().apart() {
-                body.stand_apart();
-            }
+            let body = faraday_device::body(app.device(), page, view, show);
             Some(Body::Device(Box::new(body)))
         }
         Page::SelfTestFailed => {

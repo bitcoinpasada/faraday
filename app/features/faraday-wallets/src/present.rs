@@ -19,7 +19,6 @@ fn panes() -> Panes {
     Panes {
         left: Left::Session(Mode::Wallets),
         tile: Tile::Card,
-        stacks: false,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
     }
