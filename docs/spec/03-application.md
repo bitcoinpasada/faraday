@@ -2359,7 +2359,7 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   by itself or by a flow that begins past it), and stops being done once the answer it had is
   gone; the first step not done is where Back from a later step, a row and a page come back
   to are measured. The record is kept across a page left (A13) and dropped with the flow's end
-  and at a lock. **Open:** the other flows still write their own `back` and `open` and keep
+  and at a lock. **Open:** the other flows still write their own `back` and `open` (counted per crate by `lint-layers`, `tools/lint-layers-nav.json`, counts only fall) and keep
   their own done flags, on `Navigation::Own`, the default; they move to the runner's as their
   crates move, and `Navigation::Own` goes with the last. Codex-shares and Add a key do not use it.
 - **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's

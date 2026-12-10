@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done); the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
+**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done; `lint-layers` counts them per crate, so a new flow cannot choose it); the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -69,7 +69,9 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   that leaves and a lock. A flow overrides only where its spec says it differs: `row_refusal` for a
   row the runner would open that cannot be (Vanity's Search with no find), and `Navigation::Own`
   with its own `back` and `open` where the whole rule differs. **Open:** every flow but Vanity is
-  still on `Navigation::Own` with its own `back` and `open`.
+  still on `Navigation::Own` with its own `back` and `open`; `lint-layers`' NAV ratchet
+  (`tools/lint-layers-nav.json`, counts only fall) counts them per crate, so a new flow cannot choose
+  `Own`, and `Own` goes when the count is zero.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
