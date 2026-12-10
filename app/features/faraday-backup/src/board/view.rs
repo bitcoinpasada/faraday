@@ -9,6 +9,7 @@
 
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
+use faraday_kernel::medium::Words;
 use faraday_plan::{
     Alone, AloneKind, Answers, At, Check, Found, Lost, Mapped, Shape, Spot, What, form,
 };
@@ -18,8 +19,8 @@ use faraday_text::Text;
 
 use super::codex32::{self, C32Group};
 use super::lines::{
-    count_text, description_line, form_label, noun, partials, sees_line, software_name,
-    stick_numbers, stick_word, written_as,
+    count_text, description_line, form_label, partials, sees_line, software_name, stick_numbers,
+    written_as,
 };
 use super::parts;
 use super::ready::Ready;
@@ -350,9 +351,13 @@ fn checks(i: &Input<'_>, m: &[Spot], things: &[Vec<Thing>]) -> (Vec<Text>, Vec<(
             }
         }
     }
-    if let Some(line) =
-        faraday_plan::lost_why_on(shape, a, mapped, &|p| place_name(p), noun(i.medium))
-    {
+    if let Some(line) = faraday_plan::lost_why_on(
+        shape,
+        a,
+        mapped,
+        &|p| place_name(p),
+        Words::of(&EN, i.medium).noun(),
+    ) {
         warn(line, &mut warnings);
     }
     // A single key's one place is no warning.
@@ -413,7 +418,10 @@ fn checks(i: &Input<'_>, m: &[Spot], things: &[Vec<Thing>]) -> (Vec<Text>, Vec<(
         warn(
             Text::fill(
                 EN.plan_vault_s_needs,
-                &[Text::num((v + 1) as u64).as_str(), noun(i.medium)],
+                &[
+                    Text::num((v + 1) as u64).as_str(),
+                    Words::of(&EN, i.medium).noun(),
+                ],
             ),
             &mut warnings,
         );
@@ -553,7 +561,7 @@ pub fn build(i: &Input<'_>) -> BoardView {
             chips: ts.into_iter().map(|t| chip(z, t, &held, p)).collect(),
         }
     };
-    let word = stick_word(i.medium);
+    let word = Words::of(&EN, i.medium).numbered();
     let nums = stick_numbers(&m);
     let stick_label = |n: usize| Text::fill(word, &[Text::num(n as u64).as_str()]);
     let cards: Vec<CardView> = (0..places)

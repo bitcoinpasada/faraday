@@ -146,20 +146,7 @@ impl Place {
     }
 }
 
-impl AtLock for Place {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Place::default();
-    }
-}
+faraday_kernel::reset_at_lock!(Place => Place::default());
 
 /// What the feature holds.
 #[derive(AtLock)]
@@ -183,17 +170,15 @@ impl State {
         self.place.up
     }
 
-    /// The rows the search leaves, by place in the list: those whose public title holds the query
-    /// (live, case-insensitive); every row for an empty query.
+    /// The rows the search leaves, by place in the list: those whose public title holds every word of
+    /// the query (live, as every search matches, `faraday_text::finds`); every row for an empty query.
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let want = faraday_text::Text::lowercase(self.place.query_text());
+        let want = self.place.query_text();
         self.held
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
-                want.is_empty() || faraday_text::Text::lowercase(r.title.as_str()).contains(&*want)
-            })
+            .filter(|(_, r)| faraday_text::finds(r.title.as_str(), want))
             .map(|(i, _)| i)
             .collect()
     }

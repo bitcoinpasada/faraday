@@ -3,7 +3,7 @@
 //! Close at its foot. A screen declares: rows, headings, paragraphs and the button are the menu
 //! page's blocks.
 
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{BODY_M, ButtonModel, FlowText, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, offer};
@@ -11,20 +11,12 @@ use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::{Model, Msg, PLACES, Press, Refusal, SCROLL, StarterGuide, State};
+use crate::{Model, Msg, PLACES, Press, SCROLL, StarterGuide, State};
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, StarterGuide>(state, &Msg::Press(press.clone()), press, view)
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Present for StarterGuide {
     type Model<'s> = Model<'s>;

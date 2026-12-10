@@ -526,6 +526,11 @@ impl<'a> Show<'a> {
         self.strings
     }
 
+    /// `medium`'s words, in every form a sentence takes them: the one table.
+    pub fn medium(&self, medium: Medium) -> crate::medium::Words<'static> {
+        crate::medium::Words::of(self.strings, medium)
+    }
+
     /// The memo the page is drawn from.
     pub fn memo(&self) -> &'a Memo {
         self.memo

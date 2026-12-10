@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
@@ -377,14 +378,6 @@ impl crate::BackUp {
             Item::KefCode(i) if self.kef().code(i).is_some() => Some(EN.item_title_not_checked),
             Item::KefCode(_) => Some(EN.item_title_not_made),
             _ => None,
-        }
-    }
-
-    /// The noun the plan's map names the medium files move on by, as the vault keeps it.
-    pub(crate) fn medium_noun(&self, medium: faraday_port::values::Medium) -> &'static str {
-        match medium {
-            faraday_port::values::Medium::SdCard => EN.medium_card_or_stick,
-            _ => EN.medium_stick,
         }
     }
 }
@@ -819,7 +812,7 @@ impl crate::BackUp {
         let Some(m) = self.mapped() else {
             return Vec::new();
         };
-        let cap = self.medium_noun(view.facts.medium);
+        let cap = Words::of(&EN, view.facts.medium).cap();
         m.map
             .iter()
             .filter_map(|s| match s.at {

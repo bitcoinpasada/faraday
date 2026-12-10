@@ -30,8 +30,8 @@ pub enum Problem {
     MainnetKey(Network),
     /// A test network's key on Mainnet.
     TestKey,
-    /// A stick is attached; whether the medium is a card.
-    Stick(bool),
+    /// A stick is attached; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// The self-test has not passed.
     SelfTest,
     /// A code on the sweep's scanner that is no PSBT.

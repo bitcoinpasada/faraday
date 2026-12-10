@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -45,8 +46,7 @@ impl Worded for CreateRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match *self {
-            CreateRefusal::RemoveFirst(card) => {
-                let medium = if card { Medium::SdCard } else { Medium::Stick };
+            CreateRefusal::RemoveFirst(medium) => {
                 Line::Filled(problem_line(Problem::RemoveFirst, "", medium, None, s))
             }
             CreateRefusal::FinishStep(n) => Line::Filled(problem_line(
@@ -73,10 +73,7 @@ pub fn problem_line(
     failed: Option<&Error>,
     s: &Strings,
 ) -> Text {
-    let noun = match medium {
-        Medium::SdCard => s.medium_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_stick_inline,
-    };
+    let noun = Words::of(s, medium).noun();
     match p {
         Problem::RemoveFirst => Text::fill(s.vaults_remove_the_first, &[noun]),
         Problem::FinishStep(n) => Text::fill(s.vaults_finish_step, &[&Text::num(n as u64)]),

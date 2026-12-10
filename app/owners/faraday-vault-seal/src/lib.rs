@@ -36,7 +36,7 @@ pub use msg::{Msg, Out, Press};
 pub use outcome::{How, Outcome, Outcomes, SEALED, Why};
 pub use run::{Cannot, SealWork, cannot_seal};
 pub use state::{State, Target};
-pub use update::{Refusal, drive, is_sealing, lock, lock_one};
+pub use update::{drive, is_sealing, lock, lock_one};
 pub use words::Stopped;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

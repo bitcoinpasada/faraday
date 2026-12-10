@@ -30,6 +30,7 @@ mod frame_rows;
 mod host;
 mod hover;
 mod invoice_paste;
+mod medium_words;
 mod messages_samples;
 mod nav_badges;
 mod samples_picks;

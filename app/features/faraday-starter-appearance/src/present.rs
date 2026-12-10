@@ -3,7 +3,7 @@
 //! components; the facts and lines are the menu page's blocks.
 
 use faraday_kernel::settings::{Appearance, Contrast, TextSize, ThemeId};
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     AppearanceModel, ChipsModel, SegmentedRowModel, Segments, Shown, ThemeChip,
@@ -15,20 +15,10 @@ use faraday_templates::Theme;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::{
-    ABOUT_SCROLL, APPEARANCE_SCROLL, Model, Page, Press, Refusal, StarterAppearance, State, build,
-};
+use crate::{ABOUT_SCROLL, APPEARANCE_SCROLL, Model, Page, Press, StarterAppearance, State, build};
 
 /// The release key's fingerprint, as the README prints it.
 const FINGERPRINT: &str = "D1AF A712 ABEF 9010 9A1B  587F F153 6BE0 7E23 4CFD";
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Present for StarterAppearance {
     type Model<'s> = Model<'s>;

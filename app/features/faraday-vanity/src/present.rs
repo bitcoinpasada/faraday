@@ -1,7 +1,7 @@
 use faraday_bip::keys::Network;
 use faraday_bip::keys::ScriptType;
 use faraday_bip::vanity::{self, Kind};
-use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, RevealForm,
@@ -115,10 +115,8 @@ fn fact<'s>(label: Said<'s>, value: Said<'s>, mono: bool) -> Block<'s, Pressing>
 
 impl Vanity {
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
-        match StepFlow::refuses(self, &Own::from(press.clone()), view) {
-            None => Offered::Yes(FlowPress::Own(press)),
-            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-        }
+        let own = Own::from(press.clone());
+        faraday_present::own_offer(self, &own, FlowPress::Own(press), view)
     }
 
     fn button<'s>(

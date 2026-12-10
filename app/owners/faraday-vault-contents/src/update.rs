@@ -21,13 +21,12 @@ use crate::{Msg, Out, Press, State, VaultContents};
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// A stick is attached: keys load with none. True where the medium is a card.
-    Stick(bool),
+    /// A stick is attached: keys load with none; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// The self-test has not passed.
     NoSelfTest,
-    /// A stick is attached: no field of an entry or a note takes typing. True where the medium
-    /// is a card.
-    Fields(bool),
+    /// A stick is attached: no field of an entry or a note takes typing; the medium it is.
+    Fields(faraday_port::values::Medium),
     /// Practice restores no key: Restore from a paperkey is dimmed (`docs/DEMO.md` §4).
     Practice,
 }
@@ -210,10 +209,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
             _ => false,
         };
         if fields && !loading::takes_typing(view) {
-            return Some(Refusal::Fields(matches!(
-                view.facts.medium,
-                faraday_port::values::Medium::SdCard
-            )));
+            return Some(Refusal::Fields(view.facts.medium));
         }
         let loads = matches!(
             msg,
@@ -230,10 +226,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
             return None;
         }
         if view.facts.stick_in() {
-            Some(Refusal::Stick(matches!(
-                view.facts.medium,
-                faraday_port::values::Medium::SdCard
-            )))
+            Some(Refusal::Stick(view.facts.medium))
         } else {
             Some(Refusal::NoSelfTest)
         }

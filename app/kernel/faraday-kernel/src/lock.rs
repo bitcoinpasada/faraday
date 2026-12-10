@@ -498,6 +498,31 @@ macro_rules! plain_at_lock {
 
 plain_at_lock!(faraday_port::storage::StickMake);
 
+/// `AtLock` for a type of a feature's own that holds no secret and that a lock puts back to one
+/// value: a lock counts nothing for it and sets it to `$v` (a sheet shut, a stream off, a list of
+/// public rows emptied). Never for a type that holds a secret.
+#[macro_export]
+macro_rules! reset_at_lock {
+    ($($t:ty => $v:expr),* $(,)?) => {
+        $(
+            impl $crate::AtLock for $t {
+                fn holds(&self) -> $crate::Holds {
+                    $crate::Holds::NONE
+                }
+
+                fn hide(&mut self) {}
+
+                // No passphrase field.
+                fn stick_arrived(&mut self) {}
+
+                fn at_lock(&mut self) {
+                    *self = $v;
+                }
+            }
+        )*
+    };
+}
+
 /// Held bytes are a secret on their way while any are in; a lock wipes and empties them.
 impl AtLock for Bytes {
     // No passphrase field.

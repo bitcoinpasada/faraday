@@ -13,7 +13,7 @@ use faraday_plan::{At, Item, Tag, What};
 use faraday_port::AskId;
 use faraday_port::event::EventKind;
 use faraday_port::storage::{Sha256, StickId, StickMake};
-use faraday_port::values::{Anchor, Orientation};
+use faraday_port::values::{Anchor, Medium, Orientation};
 use faraday_text::Text;
 use faraday_vault::file::Error as VaultFileError;
 use faraday_vault::kdbx::keyfile::KeyFileError;
@@ -42,21 +42,35 @@ macro_rules! public {
     };
 }
 
+/// Whether a type wipes itself as it drops (`ZeroizeOnDrop`): implemented twice for such a type, so
+/// naming its one item is ambiguous and does not compile. `public_domain!` asks it of each type.
+trait NotWiping<A> {
+    fn checked() {}
+}
+impl<T: ?Sized> NotWiping<()> for T {}
+/// The second impl's marker.
+struct Wiping;
+impl<T: ?Sized + faraday_crypto::ZeroizeOnDrop> NotWiping<Wiping> for T {}
+
+/// The domain's public types: the explicit list a feature's message, refusal or reply may carry
+/// from a domain crate without a mirror of its own (A14, A45). Each holds no secret. Adding one is
+/// a security-relevant edit: a type that wipes itself as it drops does not compile here, and
+/// `lint-layers` (PUB) refuses one that holds a secret type (`tools/secret-names.txt`), or derives
+/// or implements a wipe.
+macro_rules! public_domain {
+    ($($t:ty),* $(,)?) => {
+        $(
+            const _: fn() = || {
+                let _ = <$t as NotWiping<_>>::checked;
+            };
+            impl Sealed for $t {}
+            impl Public for $t {}
+        )*
+    };
+}
+
 public!(
     (),
-    VaultId,
-    What,
-    Item,
-    WalletPolicy,
-    KeyForm,
-    At,
-    Tag,
-    KeyFileError,
-    Argon2FileCost,
-    PolicyError,
-    KeysRefusal,
-    StickMake,
-    VaultFileError,
     bool,
     char,
     u8,
@@ -71,6 +85,9 @@ public!(
     i64,
     i128,
     isize,
+);
+
+public_domain!(
     Text,
     Fingerprint,
     Network,
@@ -79,7 +96,21 @@ public!(
     StickId,
     EventKind,
     Anchor,
+    Medium,
     Orientation,
+    VaultId,
+    What,
+    Item,
+    WalletPolicy,
+    KeyForm,
+    At,
+    Tag,
+    KeyFileError,
+    Argon2FileCost,
+    PolicyError,
+    KeysRefusal,
+    StickMake,
+    VaultFileError,
 );
 
 impl<T: Public> Sealed for Option<T> {}
@@ -112,8 +143,13 @@ public_tuples!((A)(A, B)(A, B, C)(A, B, C, D)(A, B, C, D, E)(
     A, B, C, D, E, F
 ));
 
-/// The out of a part: it tells its owner nothing (03 §3.1; 09 §4.3).
+/// The out of a part: it tells its owner nothing (03 §3.1; 09 §4.3). Also the refusal of a
+/// feature that refuses nothing of its own (A45).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Never {}
+
+impl Sealed for Never {}
+impl Public for Never {}
 
 impl Message for Never {
     fn kind(&self) -> &'static str {

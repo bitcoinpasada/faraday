@@ -77,8 +77,8 @@ pub enum Problem {
     Typing(pass::Refused),
     /// The key store refused.
     Taken(crate::state::Taken),
-    /// A stick is attached; carries whether the medium is a card.
-    Stick(bool),
+    /// A stick is attached; carries the medium it is.
+    Stick(faraday_port::values::Medium),
 }
 
 /// One open sheet.

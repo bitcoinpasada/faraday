@@ -1,20 +1,12 @@
 use faraday_kernel::session::WalletView;
-use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
+use faraday_kernel::{Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, compact_window, refused};
 use faraday_text::Text;
 
-use crate::{Model, Press, Refusal, Session, State};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, Press, Session, State};
 
 impl Present for Session {
     type Model<'s> = Model<'s>;
@@ -33,7 +25,7 @@ impl Present for Session {
         let mut groups = Vec::new();
         let keys = key_rows(state, show);
         let wallet_rows = wallet_rows(state, view, show);
-        let waiting = waiting_rows(state, show);
+        let waiting = waiting_rows(state, show, view.facts.medium);
         for (kind, label, rows) in [
             (Kind::Keys, s.session_group_keys, keys),
             (Kind::Wallets, s.session_group_wallets, wallet_rows),
@@ -51,7 +43,7 @@ impl Present for Session {
         let mut pane = pane.holding(groups);
         // The small panel's and the phone's box of what is loaded, from the same state.
         if compact_window(view) {
-            let (rows, keys, all) = compact_rows(state, show);
+            let (rows, keys, all) = compact_rows(state, show, view.facts.medium);
             pane = pane.compact(rows, keys, all);
         }
         Model { pane }
@@ -70,7 +62,11 @@ type CompactRows<'s> = (
 /// (its need as its line), Backups while a key waits for its backup, then the keys no wallet
 /// uses, each with Make a wallet, and All keys with the count at its end while any key is held.
 /// The lead is not here: it is Home's.
-fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
+fn compact_rows<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    medium: faraday_port::values::Medium,
+) -> CompactRows<'s> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
     let plain = |icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press| SessionRow {
@@ -92,7 +88,7 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
                 &[
                     &faraday_text::text!("{}", to_write),
                     noun,
-                    s.medium_to_write_to_the_stick_inline,
+                    show.medium(medium).to_write_to(),
                 ],
             )),
             Shown::plain(""),
@@ -363,7 +359,11 @@ fn offer_add_key(view: &View<'_>) -> Offered<Press> {
 
 /// Waiting: a key's backup not finished, as one of the pane's jobs (`main`'s `pane_jobs`), then
 /// the Files row. Both are Home's jobs: a page's own mode leaves them out (`docs/SESSION-PANE.md`).
-fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+fn waiting_rows<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    medium: faraday_port::values::Medium,
+) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
     let mut rows: Vec<SessionRow<'s, Press>> = Vec::new();
@@ -393,8 +393,8 @@ fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pre
         });
     }
     rows.extend(psbt_rows(state, show));
-    rows.extend(outbox_rows(state, show));
-    if let Some(line) = files_count(state, show) {
+    rows.extend(outbox_rows(state, show, medium));
+    if let Some(line) = files_count(state, show, medium) {
         rows.push(SessionRow {
             home: true,
             ..row(
@@ -440,9 +440,12 @@ fn psbt_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>
 
 /// One row for each file waiting for the stick, in the order they were put there: Home's jobs
 /// (a page's own mode leaves them out).
-fn outbox_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+fn outbox_rows<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    medium: faraday_port::values::Medium,
+) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::Read;
-    let s = show.strings();
     state
         .outbox()
         .iter()
@@ -451,7 +454,7 @@ fn outbox_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pres
             ..row(
                 Icon::File,
                 Shown::made(f.name.clone()),
-                Shown::plain(s.medium_to_write_to_the_stick_inline),
+                Shown::plain(show.medium(medium).to_write_to()),
                 Press::Files,
             )
         })
@@ -460,7 +463,11 @@ fn outbox_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pres
 
 /// The Files row's line: the Inbox's files that have no row of their own, "from the stick";
 /// `None` when there are none.
-fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
+fn files_count<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    medium: faraday_port::values::Medium,
+) -> Option<Text> {
     use faraday_kernel::session::Read;
     let s = show.strings();
     let n = state
@@ -471,7 +478,7 @@ fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
     if n == 0 {
         return None;
     }
-    let where_ = s.medium_from_the_stick_inline;
+    let where_ = show.medium(medium).from_the();
     let noun = if n == 1 {
         s.compact_file_count_one
     } else {

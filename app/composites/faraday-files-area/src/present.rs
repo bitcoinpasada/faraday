@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -259,12 +260,14 @@ fn import_list<'s>(
         .filter(|m| m.step() == faraday_boot_import::Step::List)
 }
 
-/// In Faraday without a stick: the Outbox "For the stick" and the Inbox "From the stick", each
+/// In Faraday without a stick: the Outbox "For the stick" and the Inbox "From the stick" (a card's
+/// say "card or stick"), each
 /// file with its menu, or the line that Faraday holds none.
 fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    let medium = Words::of(&EN, view.facts.medium);
     let lists = [
-        (EN.medium_for_the_stick, view.session.outbox()),
-        (EN.medium_from_the_stick, view.session.inbox()),
+        (medium.for_the_cap(), view.session.outbox()),
+        (medium.from_the_cap(), view.session.inbox()),
     ];
     let before = faraday.len();
     for (label, files) in lists {

@@ -206,7 +206,7 @@ pub enum Said {
     NothingToPaste,
     /// The code's picture, by its file's name, waits in the Outbox for the stick, or for the card
     /// or stick where the medium is an SD card.
-    Waits(Text, bool),
+    Waits(Text, faraday_port::values::Medium),
 }
 
 /// Why a message is refused before `update` sees it.
@@ -292,7 +292,10 @@ impl Feature for Scan {
                 }
                 Effects::none()
             }
-            Msg::Show(show) => match crate::QrView::open(cx, show) {
+            // A code coming on the screen takes every other secret off it first; the sheet
+            // comes up after the hide, so the hide leaves a secret's own code on show.
+            Msg::Show(show) => Effects::none().out(Out::Hide).then(Msg::Shown(show)),
+            Msg::Shown(show) => match crate::QrView::open(cx, show) {
                 Ok(view) => {
                     state.qr = Some(view);
                     Effects::none()
@@ -301,10 +304,9 @@ impl Feature for Scan {
             },
             Msg::Saved => Effects::none(),
             // The picture waits for the stick; a put the Outbox refused has no words yet.
-            Msg::Written(name, true) => Effects::none().note(Said::Waits(
-                name,
-                cx.view.facts.medium == faraday_port::values::Medium::SdCard,
-            )),
+            Msg::Written(name, true) => {
+                Effects::none().note(Said::Waits(name, cx.view.facts.medium))
+            }
             Msg::Written(_, false) => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),
             Msg::Pasted(ticket, answer) => {
