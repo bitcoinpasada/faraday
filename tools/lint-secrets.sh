@@ -4,7 +4,7 @@
 #
 # Rule 1 is applied to every file under src/ of core/, app/, kit/ and runtime/; rule 3 to every
 # file of those crates and the four adapters (test modules named tests.rs, *_tests.rs and tests_*.rs,
-# and the derive crate, excepted) that names a secret type, and to NAMELESS below:
+# and the derive crates, excepted) that names a secret type, and to NAMELESS below:
 #   1. No output or logging macros: println!, eprintln!, print!, eprint!,
 #      dbg!, log::, tracing::. Tests that need to print live under tests/
 #      (integration tests), or use assert! only.
@@ -68,7 +68,8 @@
 #      buffer type, which every path that grows or shrinks it wipes the old
 #      one of and which no public method returns, takes or exposes.
 #      A file is a secret file when it names a secret type (the names in
-#      tools/secret-names.txt, `Zeroize`, `ZeroizeOnDrop`, `zeroize`) or is in
+#      tools/secret-names.txt, `Zeroize`, `ZeroizeOnDrop`, `zeroize`, or a
+#      derive of `Wipe`, faraday-crypto's derive of a secret type) or is in
 #      NAMELESS. SECRET_FILES is worked out below, not listed: the non-test
 #      source files of type_files that name a secret type, plus NAMELESS, so a
 #      new module is found without anyone adding it. The wiping text
@@ -108,7 +109,7 @@ src_files() {
 type_files() {
     find core app kit runtime adapters/faraday-disk adapters/faraday-storage adapters/faraday-scanner adapters/faraday-grant -path '*/src/*' -name '*.rs' \
         -not -path '*/tests/*' -not -path '*/examples/*' -not -path '*/benches/*' \
-        -not -path '*/faraday-starter*' -not -path 'app/kernel/faraday-kernel-derive/*' \
+        -not -path '*/faraday-starter*' -not -path 'app/kernel/faraday-kernel-derive/*' -not -path 'core/faraday-crypto-derive/*' \
         -not -name 'tests.rs' -not -name '*_tests.rs' -not -name 'tests_*.rs' | sort
 }
 # A secret type, by name: the wiping types, faraday-keys' holders (Held,
@@ -116,7 +117,7 @@ type_files() {
 # wipes itself. The type names are tools/secret-names.txt, which costs-lint's
 # secret-types check reads too: one list.
 SECRET_TYPES=$(grep -vE '^[[:space:]]*(#|$)' tools/secret-names.txt | sed -E 's/\*$/[A-Za-z]*/' | paste -sd'|')
-SECRET_NAMES="\\b(${SECRET_TYPES}|Zeroize|ZeroizeOnDrop)\\b|\\bzeroize\\b"
+SECRET_NAMES="\\b(${SECRET_TYPES}|Zeroize|ZeroizeOnDrop)\\b|\\bzeroize\\b|derive\\([^)]*\\bWipe\\b"
 
 # Rule 1: output and logging macros.
 report "output/logging macro in core source (rule 1)" \
