@@ -24,20 +24,26 @@ impl Place for Memory {
             .collect())
     }
     fn read(&mut self, name: &str, _max: u64) -> Result<Vec<u8>, faraday_files::Failed> {
-        self.0.get(name).cloned().ok_or(Text::of("no such file"))
+        self.0.get(name).cloned().ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })
     }
     fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), faraday_files::Failed> {
         self.0.insert(name.into(), bytes.to_vec());
         Ok(())
     }
     fn remove(&mut self, name: &str) -> Result<(), faraday_files::Failed> {
-        self.0.remove(name).map(|_| ()).ok_or(Text::of("no such file"))
+        self.0.remove(name).map(|_| ()).ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })
     }
     fn wipe(&mut self, name: &str) -> Result<faraday_files::Wiped, faraday_files::Failed> {
         self.remove(name).map(|()| faraday_files::Wiped::Zeroed)
     }
     fn rename(&mut self, from: &str, to: &str) -> Result<(), faraday_files::Failed> {
-        let b = self.0.remove(from).ok_or(Text::of("no such file"))?;
+        let b = self.0.remove(from).ok_or_else(|| {
+            faraday_files::Failed::new(faraday_files::Kind::Gone, Text::of("no such file"))
+        })?;
         self.0.insert(to.into(), b);
         Ok(())
     }
