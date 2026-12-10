@@ -195,7 +195,7 @@ out and the new one fades in, at the same place; where the card is raised (F331)
 card stays and its content fades out to the card's own fill and in from it. As in Material's own
 fade through, the whole fade runs on Material's full emphasized curve
 (`faraday_tokens::motion::EASE_EMPHASIZED`), the outgoing part taking the first 35% of the eased
-progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, half the Speed setting's time (300 ms by default, F350 point 9),
+progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (F350 point 9),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
 choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as

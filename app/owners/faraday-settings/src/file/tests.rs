@@ -1,6 +1,4 @@
-use faraday_kernel::settings::{
-    Appearance, Choice, Contrast, MotionSpeed, MotionStyle, Settings, TextSize, ThemeId,
-};
+use faraday_kernel::settings::{Appearance, Choice, Contrast, Motion, Settings, TextSize, ThemeId};
 use faraday_port::values::Orientation;
 
 use super::*;
@@ -93,7 +91,7 @@ fn a_sticks_text_line_gives_its_size_and_any_other_word_leaves_standard() {
 fn carriage_returns_at_the_line_ends_are_read_through() {
     let s = from_stick(format!("{HEADER}\r\nscale=125\r\nmotion=off\r\n").as_bytes());
     assert_eq!(s.scale_pct, 125);
-    assert_eq!(s.appearance.motion, Some(MotionStyle::Off));
+    assert_eq!(s.appearance.motion, Motion::Off);
 }
 
 /// Invariant: Only the scales and animated-code speeds Settings offers are taken from a file.
@@ -146,23 +144,36 @@ fn an_old_theme_word_opens_in_its_scheme_and_later_lines_override_it() {
     assert!(same(&unknown, &Settings::default()));
 }
 
-/// Invariant: The words written while Reduce motion was a switch still read, and an unknown motion word leaves motion not chosen.
-/// Regression: `full` and `reduced` stop reading, so a person's Reduce motion is lost, or an unknown word turns motion off.
+/// Invariant: Every word a settings file held for Motion reads as On or Off (smooth, crossfade and full as On, reduced as Off), a word not known leaves On, and a kept speed line changes nothing.
+/// Regression: A person who kept `motion=crossfade` or `smooth` loses the fade, or a kept `reduced` stops turning motion off, or an unknown word or a `speed=` line turns motion off.
 /// Owner: app
 #[test]
-fn old_motion_words_read_and_an_unknown_one_leaves_motion_unchosen() {
+fn every_motion_word_a_file_held_reads_as_on_or_off() {
+    for on in ["on", "smooth", "crossfade", "full"] {
+        assert_eq!(
+            from_stick(&file(&format!("motion={on}\n")))
+                .appearance
+                .motion,
+            Motion::On,
+            "{on}"
+        );
+    }
+    for off in ["off", "reduced"] {
+        assert_eq!(
+            from_stick(&file(&format!("motion={off}\n")))
+                .appearance
+                .motion,
+            Motion::Off,
+            "{off}"
+        );
+    }
     assert_eq!(
-        from_stick(&file("motion=reduced\n")).appearance.motion,
-        Some(MotionStyle::Off)
+        from_stick(&file("motion=wobbly\n")).appearance.motion,
+        Motion::On
     );
     assert_eq!(
-        from_stick(&file("motion=full\n")).appearance.motion,
-        Some(MotionStyle::Smooth)
-    );
-    assert_eq!(from_stick(&file("motion=wobbly\n")).appearance.motion, None);
-    assert_eq!(
-        from_stick(&file("speed=quick\n")).appearance.speed,
-        MotionSpeed::Quick
+        from_stick(&file("motion=off\nspeed=quick\n")).appearance,
+        from_stick(&file("motion=off\n")).appearance
     );
 }
 
@@ -197,14 +208,15 @@ fn a_time_zone_outside_the_format_is_refused() {
     assert_eq!(tz_offset_text(-210), "-03:30");
 }
 
-/// Invariant: The file's text reads back as the settings it was written from, a motion choice and a zone are written only when chosen, and the file's own keys are all it writes.
-/// Regression: A setting is written but not read (or the reverse), or a default motion or an unset zone is written and outlives the screen it was for.
+/// Invariant: The file's text reads back as the settings it was written from, Motion is always written (On by default) and never a speed, a zone only when chosen, and the file's own keys are all it writes.
+/// Regression: A setting is written but not read (or the reverse), a speed line is written again, or an unset zone is written and outlives the screen it was for.
 /// Owner: app
 #[test]
 fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
     let defaults = Settings::default();
     let text = file_text(&defaults);
-    assert!(!text.contains("motion="));
+    assert!(text.contains("motion=on\n"));
+    assert!(!text.contains("speed="));
     assert!(!text.contains("tz="));
     assert!(text.starts_with(HEADER));
     assert!(same(&from_stick(text.as_bytes()), &defaults));
@@ -216,8 +228,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
             theme: ThemeId(3),
             dark: true,
             contrast: Contrast::High,
-            motion: Some(MotionStyle::Crossfade),
-            speed: MotionSpeed::Quick,
+            motion: Motion::Off,
             ..Settings::default().appearance
         },
         qr_frame_ms: 200,
@@ -231,7 +242,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
         checked: true,
     };
     let text = file_text(&chosen);
-    assert!(text.contains("motion=crossfade\n"));
+    assert!(text.contains("motion=off\n"));
     assert!(text.contains("tz=-03:30\n"));
     for key in ["seal", "nonce", "offset", "checked"] {
         assert!(!text.contains(key), "{key}");

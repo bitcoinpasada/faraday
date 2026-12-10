@@ -8,9 +8,7 @@
 //! signed-amount memory's seal, the nonce check's history, the clock's offset and the network are
 //! not file keys: they are chosen on the device each session and carried through a lock only.
 
-use faraday_kernel::settings::{
-    Appearance, Choice, Contrast, MotionSpeed, MotionStyle, Settings, TextSize, ThemeId,
-};
+use faraday_kernel::settings::{Appearance, Choice, Contrast, Motion, Settings, TextSize, ThemeId};
 use faraday_port::values::Orientation;
 use faraday_templates::Theme;
 
@@ -100,38 +98,20 @@ fn text_size(t: TextSize) -> faraday_templates::TextSize {
     }
 }
 
-fn motion_id(m: MotionStyle) -> &'static str {
+fn motion_id(m: Motion) -> &'static str {
     match m {
-        MotionStyle::Smooth => "smooth",
-        MotionStyle::Crossfade => "crossfade",
-        MotionStyle::Off => "off",
+        Motion::On => "on",
+        Motion::Off => "off",
     }
 }
 
-/// The choice a `motion=` word names; `full` and `reduced` are what files wrote while Reduce
-/// motion was a switch.
-fn motion_from_id(id: &str) -> Option<MotionStyle> {
+/// The choice a `motion=` word names (F352 point 5): `smooth`, `crossfade` and `full` are what
+/// files wrote while Motion had three styles or was a switch, and read as On; `reduced` reads as
+/// Off. A word not known gives none, and the default (On) stands.
+fn motion_from_id(id: &str) -> Option<Motion> {
     match id {
-        "full" | "smooth" => Some(MotionStyle::Smooth),
-        "crossfade" => Some(MotionStyle::Crossfade),
-        "reduced" | "off" => Some(MotionStyle::Off),
-        _ => None,
-    }
-}
-
-fn speed_id(s: MotionSpeed) -> &'static str {
-    match s {
-        MotionSpeed::Quick => "quick",
-        MotionSpeed::Medium => "medium",
-        MotionSpeed::Relaxed => "relaxed",
-    }
-}
-
-fn speed_from_id(id: &str) -> Option<MotionSpeed> {
-    match id {
-        "quick" => Some(MotionSpeed::Quick),
-        "medium" => Some(MotionSpeed::Medium),
-        "relaxed" => Some(MotionSpeed::Relaxed),
+        "on" | "smooth" | "crossfade" | "full" => Some(Motion::On),
+        "off" | "reduced" => Some(Motion::Off),
         _ => None,
     }
 }
@@ -178,19 +158,14 @@ pub(crate) fn parse_tz_offset(s: &str) -> Option<i16> {
 pub fn body(s: &Settings) -> String {
     let theme = scheme(&s.appearance);
     format!(
-        "scale={}\nrotation={}\ntheme={}\nmode={}\ncontrast={}\ntext={}\n{}speed={}\nqr-ms={}\nidle-lock={}\nidle-off={}\n{}",
+        "scale={}\nrotation={}\ntheme={}\nmode={}\ncontrast={}\ntext={}\nmotion={}\nqr-ms={}\nidle-lock={}\nidle-off={}\n{}",
         s.scale_pct,
         orientation_id(s.rotation),
         theme.name.id(),
         theme.mode.id(),
         theme.contrast.id(),
         text_size(s.appearance.text).id(),
-        // Only a choice is kept, so a default does not outlive the screen it was for.
-        s.appearance
-            .motion
-            .map(|m| format!("motion={}\n", motion_id(m)))
-            .unwrap_or_default(),
-        speed_id(s.appearance.speed),
+        motion_id(s.appearance.motion),
         s.qr_frame_ms,
         s.idle_lock_min,
         s.idle_off_min,
@@ -254,14 +229,11 @@ pub(crate) fn apply(s: &mut Settings, key: &str, value: &str, from: Source) {
         // An unknown word leaves the default.
         "motion" => {
             if let Some(m) = motion_from_id(value) {
-                s.appearance.motion = Some(m);
+                s.appearance.motion = m;
             }
         }
-        "speed" => {
-            if let Some(v) = speed_from_id(value) {
-                s.appearance.speed = v;
-            }
-        }
+        // Kept in files written while Motion had a speed (F352 point 5): ignored.
+        "speed" => {}
         // Kept in files written before Guided mode was taken out.
         "guided" => {}
         "qr-ms" => {

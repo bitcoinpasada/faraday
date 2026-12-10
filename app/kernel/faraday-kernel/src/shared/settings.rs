@@ -63,8 +63,7 @@ impl Default for Settings {
                 dark: false,
                 contrast: Contrast::Standard,
                 text: TextSize::Standard,
-                motion: None,
-                speed: MotionSpeed::Relaxed,
+                motion: Motion::On,
             },
             scale_pct: 100,
             rotation: Orientation::Landscape,
@@ -87,24 +86,8 @@ pub struct Appearance {
     pub contrast: Contrast,
     /// The text size.
     pub text: TextSize,
-    /// `None` until the person chooses.
-    pub motion: Option<MotionStyle>,
-    /// The speed of the motion.
-    pub speed: MotionSpeed,
-}
-
-impl Appearance {
-    /// The motion style in force (`docs/MOTION.md` §3, F222): the one chosen; else Off where the
-    /// picture goes to an external screen (`Display::external`: a Pi's HDMI screen, where a fade
-    /// is drawn in steps); else Smooth motion.
-    #[must_use]
-    pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle {
-        self.motion.unwrap_or(if external_screen {
-            MotionStyle::Off
-        } else {
-            MotionStyle::Smooth
-        })
-    }
+    /// Whether pages, steps and sheets move (`docs/MOTION.md` §3, F352).
+    pub motion: Motion,
 }
 
 /// A theme by its place in the kit's scheme table.
@@ -133,26 +116,14 @@ pub enum TextSize {
     Larger,
 }
 
-/// Off is Reduce motion: nothing slides, glides, coasts or stretches.
+/// The one Motion setting (F352): On by default on every machine and screen. Off is Reduce
+/// motion: nothing slides, glides, coasts, stretches or fades.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum MotionStyle {
-    /// A smooth motion.
-    Smooth,
-    /// A cross-fade.
-    Crossfade,
-    /// No motion.
+pub enum Motion {
+    /// Pages and steps fade; sheets and the guide slide in.
+    On,
+    /// Everything changes at once.
     Off,
-}
-
-/// How fast a motion runs.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum MotionSpeed {
-    /// A quick motion.
-    Quick,
-    /// A medium motion.
-    Medium,
-    /// A relaxed motion.
-    Relaxed,
 }
 
 /// One choice of `Settings`.
