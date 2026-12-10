@@ -11,6 +11,7 @@ use faraday_kernel::Public;
 use faraday_plan::{Answers, Seed, Shape};
 use faraday_text::{Text, text};
 
+use crate::handed::Marked;
 use crate::kept::{clean, hex, hex_array};
 
 /// The most seeds a kept shape may name; more is a corrupt state.
@@ -45,6 +46,8 @@ pub struct WalletPart {
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
     pub(crate) readback: Vec<(Text, ReadBack)>,
+    /// What the person marked done on the wallet's checklist before its Lock and write.
+    pub(crate) marks: Marked,
 }
 
 /// What a picture written to a stick must read back as.
@@ -164,6 +167,7 @@ impl WalletPart {
             base: Vec::new(),
             again: None,
             readback: Vec::new(),
+            marks: Marked::default(),
         }
     }
 
@@ -277,6 +281,9 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
             a.n,
             a.backup
         ));
+    }
+    if w.marks != Marked::default() {
+        out.push_str(&text!("wmarks\t{}\n", &*w.marks.encode()));
     }
     out.push_str(&text!(
         "wans\t{}\n",
@@ -421,6 +428,13 @@ pub(crate) fn read_line(
             });
             true
         }
+        ["wmarks", ref rest @ ..] => match Marked::read(rest) {
+            Some(marks) => {
+                part(wallet).marks = marks;
+                true
+            }
+            None => false,
+        },
         ["wsetup", on] => {
             part(wallet);
             *setup = on == "1";

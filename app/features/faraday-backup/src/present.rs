@@ -122,6 +122,7 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(Item::Sticks) => s.backup_flow_lock_and_write,
             Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
                 Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
                 _ => s.item_action_check_my,

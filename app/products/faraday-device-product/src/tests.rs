@@ -31,6 +31,7 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_item_bodies;
 mod backup_list_beside;
+mod backup_lock_write;
 mod backup_vault_save;
 mod boot_landing;
 mod codes;
@@ -827,8 +828,17 @@ fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
 
 /// The product with `file` in the session as `test.kdbx`, as [`with_the_vault`] starts it.
 fn with_a_vault(file: Vec<u8>, run_at: (u16, u16, u16)) -> Run {
+    with_a_vault_given(file, run_at, None)
+}
+
+/// [`with_a_vault`], the session's randomness given from the start where `random` is some: a
+/// vault changed is sealed at a lock with no question.
+fn with_a_vault_given(file: Vec<u8>, run_at: (u16, u16, u16), random: Option<[u8; 32]>) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
+    if let Some(random) = random {
+        fixtures.randomness(random);
+    }
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: Vec::new(),
         outbox: vec![(
