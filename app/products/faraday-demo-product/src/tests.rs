@@ -619,6 +619,10 @@ fn settings_in_the_demos_one_column_stands_without_the_session_rows() {
     use faraday_port::event::{Event, Input};
     let mut run = Run::start();
     run.load_samples();
+    // Loading the samples may open a page of its own; the rows stand beside Home.
+    run.touch(&Press::App(faraday_online::Press::Open(
+        faraday_online::Page::Device(faraday_device::Page::Home),
+    )));
     let rows = |run: &Run| {
         run.runtime
             .hits()
