@@ -152,9 +152,9 @@ copy check loading what it compares.
 ### 4.2 Where each kind goes
 
 The destination of each kind, the same from every scanner that hands
-it over. Home's Scan takes every kind straight to its destination, and
-from Home the read card (§5.4) shows what came and the
-destination's action.
+it over. Home's Scan takes every kind and ends on Home with what it
+brought marked, after any step the code needs and any answer it gives
+(F356, §5.4); the ways over below are the other scanners' read card.
 
 | Kind | Destination, and the way over's label |
 |---|---|

@@ -722,13 +722,12 @@ with none open, the read card offers **Unlock {vault}** (the code
 carried through the unlock) or **Make a vault** (the code not kept); none of these goes into Files, from Home's Scan or any
 other scanner (Files', Restore's, Create's, the Spend tab's). Transactions, wallet
 files, account keys, signed messages and GPG keys go to Files and the
-flow waiting for them, as before; where the next step is a press away
-(a transaction to decode, a wallet to load, split
-sheets to restore, a message to check, text to save as a note or, with a
-single-key wallet loaded, to sign as a message), the
-read card shows that press with **Done**, in place of the toast
-(`docs/SCANNING.md` §5.4); a PSBT to sign goes straight to its review, and
-an account key or a GPG public key filed gets **Make a wallet with it** or
+flow waiting for them, as before; from Home's Scan each ends on Home with its row marked, an answer
+(a transaction decoded, a message checked) shown first (F356, `docs/SCANNING.md` §5.4); from
+another scanner, where the next step is a press away (a transaction to decode, a wallet to load,
+split sheets to restore, a message to check, text to save as a note or, with a single-key
+wallet loaded, to sign as a message), the read card shows that press; a PSBT to sign read there
+goes straight to its review, and an account key or a GPG public key filed gets **Make a wallet with it** or
 **Restore from its paperkey** on the card from any scanner. A private key (an xprv, a WIF or a Nostr
 secret key) and words that fail a BIP-39 checksum are named and never
 filed, since Add a key does not take them; 24 words that are an LND
