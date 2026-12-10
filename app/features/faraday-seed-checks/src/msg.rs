@@ -1,5 +1,5 @@
-use faraday_kernel::session::{Comparison, NotKept};
-use faraday_kernel::{Ending, FileId, FlowMsg, KeyId, Message, ScanFor, Ticket};
+use faraday_kernel::session::{AddRefusal, Comparison, NotKept};
+use faraday_kernel::{Ending, FileId, FlowMsg, KeyId, Message, ScanFor, Ticket, WalletId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -86,6 +86,21 @@ pub enum Own {
     /// bytes are the file's, so it is withheld.
     #[withheld]
     CompareTaken(Ticket, Result<Bytes, KeysRefusal>),
+    /// The session's answer to Check a multisig setup's Add this wallet, with its ticket: added,
+    /// or held back for its confirmation sheet, or refused.
+    WalletAdded {
+        /// The add's ticket.
+        ticket: Ticket,
+        /// Added, held back for its sheet, or refused.
+        done: Result<WalletId, Box<AddRefusal>>,
+    },
+    /// The session's answer to the sheet's hold, with its ticket.
+    WalletConfirmed {
+        /// The hold's ticket.
+        ticket: Ticket,
+        /// Added, or refused.
+        done: Result<WalletId, KeysRefusal>,
+    },
 }
 
 impl From<Press> for Own {
@@ -107,6 +122,8 @@ pub enum Out {
     Scan(ScanFor),
     /// The flow is over (Done, Cancel or Back from the Seed card) and its page is left.
     Leave(Ending),
+    /// Check a multisig setup's Open the wallet: the flow is over and this wallet's page opens.
+    OpenWallet(WalletId),
 }
 
 impl From<Ending> for Out {
@@ -178,4 +195,17 @@ pub enum Press {
     CompareField(faraday_text_field::Press),
     /// Done.
     Done,
+    /// Check a multisig setup's Check a seed against it: its Seed and Passphrase questions open.
+    CheckSeed,
+    /// Check a multisig setup's Another setup: the Setup card opens again, nothing kept.
+    AnotherSetup,
+    /// Check a multisig setup's Add this wallet: the wallet goes to the session, which holds it
+    /// for its confirmation sheet.
+    Add,
+    /// Check a multisig setup's Open the wallet, once it is loaded here.
+    OpenWallet,
+    /// The confirmation sheet's hold: the wallet is added.
+    Confirm,
+    /// The confirmation sheet's Cancel, a press beside it and Escape: nothing is added.
+    Decline,
 }

@@ -6,9 +6,9 @@
 //! Built: tiles as section cards, a block across the page, a child's card in its own press
 //! lifted into the page's (`Child`), cards of different heights, the grid
 //! and its column split, the page's panes through the pane container (the tile raised and
-//! padded), a page's own left pane declared as sections (`OwnPane`): beside the tile in the pair,
-//! and on one column under Material's primary tabs with the tile's sections, the shown one's
-//! drawn, a typed search's results in place of the sections, the session pane's compact box
+//! padded), the session pane in Files' mode declared as sections (`FilesPane`): at the session
+//! pane's place in the pair, and on one column under Material's primary tabs with the tile's
+//! sections, the shown one's drawn, a line across the page over both (`with_line`), a typed search's results in place of the sections, the session pane's compact box
 //! above the search row on a compact window (the organism draws it, this places it), Home's lead
 //! under them, the search row's scroll with the page on a short window, the scroll, and a page of
 //! cards as a list with one card opened alone on a compact window.
@@ -116,15 +116,16 @@ pub struct Section<'s, A> {
     pub body: Body<'s, A>,
 }
 
-/// The page's own left pane where its [`Panes`] say `Left::Own`, declared as data: its sections,
-/// which the template draws at the pair's left as it draws the tile's (Files' In Faraday beside
-/// On the stick). On one column (a compact window, or a room that does not hold the pair) the
-/// template draws Material's primary tabs, the pane's and the tile's, over the shown one's
-/// sections, and a tab's press goes to the page, which keeps which is shown.
-pub struct OwnPane<'s, A> {
+/// What the session pane holds where the page's [`Panes`] say `Left::Session(Mode::Files)`,
+/// declared as data: its sections, which the template draws in the pane the container stands at
+/// the session pane's place, as it draws the tile's (Files' In Faraday beside On the stick). On
+/// one column (a compact window, or a room that does not hold the pair) the template draws
+/// Material's primary tabs, the pane's and the tile's, over the shown one's sections, and a tab's
+/// press goes to the page, which keeps which is shown.
+pub struct FilesPane<'s, A> {
     /// The pane's sections.
     pub sections: Vec<Section<'s, A>>,
-    /// The pane's tab on one column: its label and its press.
+    /// The pane's tab on one column: its label and its press; its label is the pane's heading.
     pub tab: (Shown<'s>, A),
     /// The tile's tab on one column: its label and its press.
     pub tile_tab: (Shown<'s>, A),
@@ -191,8 +192,10 @@ pub struct MenuPageModel<'s, A: Pressed> {
     searching: Option<Option<nav::WaysModel<'s, A>>>,
     /// The open row's details, which stand in the tile's place beside or under This session.
     details: Option<RowDetailsModel<'s, A>>,
-    /// The page's own left pane where its [`Panes`] say `Left::Own`.
-    own: Option<OwnPane<'s, A>>,
+    /// What the session pane holds where the page's [`Panes`] say `Left::Session(Mode::Files)`.
+    files: Option<FilesPane<'s, A>>,
+    /// A line at the top of the menu pane, over the tabs of one column (Files' boot medium).
+    line: Option<Shown<'s>>,
     /// What the pair's tile lists in place of the sections, with its foot.
     tile: Option<PairTile<'s, A>>,
     /// A page of cards' list and open card on a compact window.
@@ -225,7 +228,8 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             results: None,
             searching: None,
             details: None,
-            own: None,
+            files: None,
+            line: None,
             tile: None,
             card_list: None,
             found: None,
@@ -292,10 +296,8 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// beside it. Drawn where the page's panes say `Left::Session`; the page declares that and
     /// holds no model.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, A>) {
-        self.session = Some(match self.panes.left {
-            crate::panes::Left::Session(mode) => pane.in_mode(mode),
-            crate::panes::Left::Own => pane,
-        });
+        let crate::panes::Left::Session(mode) = self.panes.left;
+        self.session = Some(pane.in_mode(mode));
     }
 
     /// The frame fills the one search into the page that declares it: the field of the small
@@ -325,9 +327,17 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// The page's own left pane where its [`Panes`] say `Left::Own`, and its tabs on one column.
-    pub fn with_own(mut self, own: OwnPane<'s, A>) -> Self {
-        self.own = Some(own);
+    /// What the session pane holds in Files' mode, and its tabs on one column.
+    pub fn with_files(mut self, files: FilesPane<'s, A>) -> Self {
+        self.files = Some(files);
+        self
+    }
+
+    /// A line (none: no line), which the template stands at the top of the menu pane, the session
+    /// pane keeping its place, and, on one column, over the tabs: the page declares the words and
+    /// nothing places them.
+    pub fn with_line(mut self, line: Option<Shown<'s>>) -> Self {
+        self.line = line;
         self
     }
 
@@ -984,7 +994,7 @@ fn sections<A: Pressed>(
 /// the pane's and the tile's, each press the page's. Returns the height it takes, the gap under
 /// it counted.
 fn pane_tabs<'s, A: Pressed>(
-    o: &OwnPane<'s, A>,
+    o: &FilesPane<'s, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
@@ -1111,9 +1121,9 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         .as_ref()
         .and_then(|r| r.panes.as_ref())
         .unwrap_or(&m.panes);
-    // A page's own pane and its tile stand under their tabs where the page has one column: on a
-    // compact window, and where the room does not hold the pair (DESIGN §5, Files).
-    let own = m.own.as_ref().filter(|_| m.results.is_none());
+    // The session pane of Files' mode and the tile stand under their tabs where the page has one
+    // column: on a compact window, and where the room does not hold the pair (DESIGN §5, Files).
+    let own = m.files.as_ref().filter(|_| m.results.is_none());
     let xl = ui.session_pane_xl();
     let stacked = own.filter(|_| compact || m.panes.place(cw, xl).is_none());
     let panes = (!compact && stacked.is_none()).then_some(panes);
@@ -1182,6 +1192,14 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         y += place_box(ui, y);
     }
     y += lead(ui, y);
+    // The line stands over the tabs of one column; where the pair stands the pane container
+    // stands it at the top of the menu pane.
+    if panes.is_none() {
+        y += m
+            .line
+            .as_ref()
+            .map_or(0.0, |l| crate::panes::line_over(ui, l, (x, y, width)));
+    }
     y += match panes {
         Some(panes) => {
             // The container raises the surfaces and insets the content; the page's sections
@@ -1196,13 +1214,17 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                     PAD + sections(m, one, ui, (fx, fy + PAD), fw)
                 })
             };
-            // The page's own pane at the session pane's place.
-            let mut own_pane = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
+            // The session pane's content in Files' mode.
+            let mut files_body = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
                 own.map_or(0.0, |o| sections(m, &o.sections, ui, (ox, oy), ow))
             };
             let parts = Parts {
-                own: Some(&mut own_pane),
-                own_scroll: own.map(|o| o.scroll),
+                files: own.map(|o| crate::panes::FilesPart {
+                    heading: &o.tab.0,
+                    scroll: o.scroll,
+                    body: &mut files_body,
+                }),
+                line: m.line.as_ref(),
                 details: m.details.as_ref(),
                 empty: m
                     .results
@@ -1281,9 +1303,9 @@ mod tests {
     }
 
     fn test_panes() -> Panes {
-        use crate::panes::{Left, Narrow, Tile};
+        use crate::panes::{Left, Mode, Narrow, Tile};
         Panes {
-            left: Left::Own,
+            left: Left::Session(Mode::Files),
             tile: Tile::Card,
             narrow: Narrow::OneColumn,
             tile_scroll: Anchor {
@@ -1661,38 +1683,82 @@ mod tests {
         assert!(region_top(1600) > region_top(300));
     }
 
-    /// Invariant: A page whose panes say its left pane is its own has the pane's declared sections drawn beside the tile where the pair stands, with no tabs; on one column Material's tabs, the pane's and the tile's, stand over the shown one's sections alone, each tab's press the page's.
+    /// A page of Files' mode: a tile of one section and the pane's one section.
+    fn files_page<'s>(tile_shown: bool) -> MenuPageModel<'s, P> {
+        page(vec![Section {
+            label: None,
+            body: Body::Tiles(vec![face("Section", 1)]),
+        }])
+        .with_files(FilesPane {
+            sections: vec![Section {
+                label: None,
+                body: Body::Tiles(vec![face("Own", 77)]),
+            }],
+            tab: (Shown::plain("Own"), P(90)),
+            tile_tab: (Shown::plain("Tile"), P(91)),
+            tile_shown,
+            scroll: Anchor {
+                scope: "menu_page.test",
+                n: 9,
+            },
+        })
+    }
+
+    /// Invariant: A page whose panes say Files' mode has the pane's declared sections drawn in the session pane beside the tile where the pair stands, with no tabs; on one column Material's tabs, the pane's and the tile's, stand over the shown one's sections alone, each tab's press the page's.
     /// Regression: The page's own pane never drawn on a menu page, or drawn on the small panel under the tile with no tabs, so its second card was a scroll away.
     /// Owner: kit
     #[test]
-    fn a_pages_own_left_pane_stands_beside_its_tile_or_under_its_tab() {
-        let page_of = |tile_shown: bool| {
-            page(vec![Section {
-                label: None,
-                body: Body::Tiles(vec![face("Section", 1)]),
-            }])
-            .with_own(OwnPane {
-                sections: vec![Section {
-                    label: None,
-                    body: Body::Tiles(vec![face("Own", 77)]),
-                }],
-                tab: (Shown::plain("Own"), P(90)),
-                tile_tab: (Shown::plain("Tile"), P(91)),
-                tile_shown,
-                scroll: Anchor {
-                    scope: "menu_page.test",
-                    n: 9,
-                },
-            })
-        };
-        let wide = presses_at(&page_of(false), false);
+    fn files_mode_session_pane_stands_beside_its_tile_or_under_its_tab() {
+        let wide = presses_at(&files_page(false), false);
         assert!(wide.contains(&77) && wide.contains(&1));
         assert!(!wide.contains(&90) && !wide.contains(&91));
-        let pane = presses_at(&page_of(false), true);
+        let pane = presses_at(&files_page(false), true);
         assert!(pane.contains(&90) && pane.contains(&91));
         assert!(pane.contains(&77) && !pane.contains(&1));
-        let tile = presses_at(&page_of(true), true);
+        let tile = presses_at(&files_page(true), true);
         assert!(tile.contains(&90) && tile.contains(&91));
         assert!(tile.contains(&1) && !tile.contains(&77));
+        // Where the pair stands the pane is the session pane: it reports the place a page change
+        // glides the session pane from.
+        let out = out_at(&files_page(false), false);
+        assert!(
+            out.anchors
+                .iter()
+                .any(|(a, _)| *a == faraday_atoms::motion::PANE_MENU)
+        );
+    }
+
+    /// Invariant: A line a page declares stands at the top of the menu pane where the pair stands, and the session pane keeps its place; on one column it stands over the tabs, whichever tab is shown.
+    /// Regression: Files' boot-medium line stood inside On the stick's card alone, so it showed on one tab only; then across the page, which pushed the session pane down while it showed.
+    /// Owner: kit
+    #[test]
+    fn a_line_stands_in_the_menu_pane_and_the_session_pane_keeps_its_place() {
+        let top = |m: &MenuPageModel<'_, P>, compact: bool, press: u8| {
+            out_at(m, compact)
+                .hits
+                .iter()
+                .filter(|h| h.press.0 == press)
+                .map(|h| h.rect.y)
+                .min()
+                .unwrap_or(i32::MAX)
+        };
+        let lined = |shown: bool| files_page(shown).with_line(Some(Shown::plain("A line across")));
+        let (with, without) = (lined(false), files_page(false));
+        assert_eq!(
+            top(&with, false, 77),
+            top(&without, false, 77),
+            "the session pane keeps its place"
+        );
+        for (compact, press) in [(false, 1), (true, 90), (true, 91)] {
+            assert!(
+                top(&with, compact, press) > top(&without, compact, press),
+                "press {press}, compact {compact}: under the line"
+            );
+        }
+        let (with, without) = (lined(true), files_page(true));
+        assert!(
+            top(&with, true, 1) > top(&without, true, 1),
+            "over the tile's tab too"
+        );
     }
 }

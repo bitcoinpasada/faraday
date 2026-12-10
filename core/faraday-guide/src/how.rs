@@ -841,7 +841,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The account node's private key is lent to the signing closure and erased when it returns.")],
         limits: &[p("Encrypted records are refused by name."), p("A paths line other than /0/*,/1/* or No path restrictions is refused."), p("A record of a version other than BSMS 1.0 is refused.")],
         own_calls: &[p("Upper-case bech32 and No path restrictions are accepted. Neutral."), w("no decision"), p("A descriptor record whose paths line is neither /0/*,/1/* nor No path restrictions is refused. Conservative."), w("no decision")],
-        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {

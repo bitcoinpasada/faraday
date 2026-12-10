@@ -7,7 +7,7 @@ use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style,
 };
-use faraday_port::storage::{BootMedium, StickInfo};
+use faraday_port::storage::StickInfo;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
@@ -138,7 +138,7 @@ pub(crate) fn faraday(
     usable: bool,
 ) -> Content<'static, Press> {
     let m = view.facts.medium;
-    let mut blocks = vec![Block::Heading(Shown::plain(s.visit_in_faraday))];
+    let mut blocks = Vec::new();
     let outbox = view.session.outbox();
     let mark = |name: &Text, out: bool| {
         stick
@@ -360,16 +360,6 @@ fn stick_column(
             })
             .collect();
         blocks.push(Block::Buttons(chips));
-    }
-    // The medium Faraday started from is not known (`docs/STICK-IDENTITY.md` §5.2): said whether
-    // or not a stick is listed.
-    let medium = match view.facts.sticks.boot_medium {
-        Some(BootMedium::Two) => Some(s.files_boot_two),
-        Some(BootMedium::NotFound) => Some(s.files_boot_not_found),
-        Some(BootMedium::Known) | None => None,
-    };
-    if let Some(line) = medium {
-        blocks.push(Block::Lost(caution(Text::of(line))));
     }
     let Some(st) = stick else {
         let line = if view.facts.sticks.attached {

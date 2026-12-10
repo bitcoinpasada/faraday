@@ -60,6 +60,7 @@ mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
 mod files_foot;
+mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_restore;
@@ -90,6 +91,8 @@ mod making_hide;
 mod messages_ways;
 mod motion_cost;
 mod motion_setting;
+#[cfg(test)]
+mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
 mod nested_scroll;

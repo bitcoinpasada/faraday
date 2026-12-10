@@ -7,7 +7,8 @@
 //! a flow's pair, the dividers, Guide's pane at the right edge and the rule of a change of page.
 
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Pressed, Ui};
+use faraday_atoms::{Anchor, Pressed, Shown, Ui};
+use faraday_molecules::caution::{self, CautionModel, Size as CautionSize};
 use faraday_organisms::content::{self, EmptyModel};
 use faraday_organisms::row_details::{self, RowDetailsModel};
 pub use faraday_organisms::session_pane::Mode;
@@ -37,12 +38,11 @@ pub enum Tile {
 /// What stands at a pair's left.
 pub enum Left {
     /// The session pane, drawn by the container from what the frame fills in ([`Parts::session`]):
-    /// a page declares it, in the mode it shows beside the page, and holds no model of it.
+    /// a page declares it, in the mode it shows beside the page, and holds no model of it. In
+    /// Files' mode ([`Mode::Files`]) the pane's content is the page's, declared as data (the menu
+    /// page's [`FilesPane`](crate::menu_page::FilesPane), sections) and drawn by the template in
+    /// the pane the container stands ([`Parts::files`]); never a page's own drawing.
     Session(Mode),
-    /// A pane of the page's own, declared as data (the menu page's
-    /// [`OwnPane`](crate::menu_page::OwnPane), sections) and drawn by the template at the place
-    /// the container gives it ([`Parts::own`]); never a page's own drawing.
-    Own,
 }
 
 /// What a room too narrow for the pair gets.
@@ -68,20 +68,23 @@ pub struct Panes {
     pub tile_scroll: Anchor,
 }
 
-/// The template's drawing of a page's declared own pane's content, at `(x, y, w)`; returns its
-/// height. The container draws the pane's surface and scrolls the content within it.
-pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
+/// The template's drawing of the content of the session pane in Files' mode, at `(x, y, w)`;
+/// returns its height. The pane draws its surface and its heading and scrolls the content within
+/// it.
+pub type FilesBody<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
 pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 
 /// What a page gives the container besides its [`Panes`]: all of it optional, none by default
 /// ([`Parts::none`]).
 pub struct Parts<'a, 's, A: Pressed> {
-    /// The template's drawing of the page's declared own pane's content, at the place it is
-    /// given, `(x, y, w)`; returns its height. The container raises the pane and scrolls it.
-    pub own: Option<OwnPane<'a, A>>,
-    /// The scroll of the own pane where its content is taller than the pair's height.
-    pub own_scroll: Option<Anchor>,
+    /// What the session pane holds in Files' mode ([`Left::Session`] of [`Mode::Files`]): the
+    /// page's content, which the pane's container stands in the pane at the session pane's place.
+    pub files: Option<FilesPart<'a, 's, A>>,
+    /// A line at the top of the menu pane (the boot medium's, Files': it is about what the stick
+    /// holds, which stands there) and over the tab row of the one column. The session pane keeps
+    /// its place and height whether it shows or not.
+    pub line: Option<&'a Shown<'s>>,
     /// The open row's details, which stand in the menu pane's place.
     pub details: Option<&'a RowDetailsModel<'s, A>>,
     /// The menu pane's content is one empty state, drawn centred in the pane (DESIGN §4.14).
@@ -98,12 +101,23 @@ pub struct Parts<'a, 's, A: Pressed> {
     pub foot: Option<FootPane<'a, A>>,
 }
 
+/// The session pane in Files' mode: its heading, the scroll of its content and the drawing of
+/// the content.
+pub struct FilesPart<'a, 's, A: Pressed> {
+    /// The pane's heading.
+    pub heading: &'a Shown<'s>,
+    /// The scroll of the content where it is taller than the pair's height.
+    pub scroll: Anchor,
+    /// The content's drawing.
+    pub body: FilesBody<'a, A>,
+}
+
 impl<A: Pressed> Parts<'_, '_, A> {
     /// Nothing besides the panes.
     pub fn none() -> Self {
         Parts {
-            own: None,
-            own_scroll: None,
+            files: None,
+            line: None,
             details: None,
             empty: None,
             scroll: None,
@@ -508,22 +522,34 @@ pub fn draw_with<A: Pressed>(
     let foot = parts.foot;
     let Some(p) = m.place_by(room, xl, guide) else {
         let (ox, w) = m.content(room);
-        let above = one_column_above(m, parts.session, ui, (x0 + ox, y, w));
-        return above + card_of(ui, (x0 + ox, y + above, w), &tile, foot);
+        let line = parts
+            .line
+            .map_or(0.0, |l| line_over(ui, l, (x0 + ox, y, w)));
+        let above = one_column_above(m, parts.session, ui, (x0 + ox, y + line, w));
+        return line + above + card_of(ui, (x0 + ox, y + line + above, w), &tile, foot);
     };
     // The menu pane glides as Guide's pane comes or goes beside it; the session pane stands.
     let p = glided_card(ui, p);
     let top = SUPPORT_PANE_TOP;
     let pane_h = (h - top - MARGIN_WIDE).max(TOUCH);
     let left = (x0 + p.pane_x, top, p.pane_w, pane_h);
-    match &m.left {
-        Left::Session(_) => {
+    match (&m.left, parts.files.as_mut()) {
+        // Files' mode: the pane's content is the page's, which the page's template draws in the
+        // pane (`docs/SESSION-PANE.md`).
+        (Left::Session(Mode::Files), files) => {
+            if let Some(files) = files {
+                ui.session_pane_at(left, false);
+                session_pane::draw_files(ui, left, (files.heading, files.scroll), |ui, at| {
+                    (files.body)(ui, at)
+                });
+            }
+        }
+        (Left::Session(_), _) => {
             if let Some(session) = parts.session {
                 ui.session_pane_at(left, false);
                 session_pane::draw_page(session, ui, left);
             }
         }
-        Left::Own => own_pane(ui, &mut parts, left),
     }
     let menu = (x0 + p.card_x, top, p.card_w, pane_h);
     if let Some(d) = parts.details {
@@ -533,13 +559,17 @@ pub fn draw_with<A: Pressed>(
     tile_surface(ui, menu);
     let (dx, cw) = m.content(p.card_w);
     let (cx, from) = (menu.0 + dx, top + PAD);
+    // A line across the page stands at the top of the menu pane, the content it is about, and
+    // stays there as the content scrolls under it; the session pane keeps its place and height.
+    let line = parts.line.map_or(0.0, |l| line_over(ui, l, (cx, from, cw)));
+    let from = from + line;
     // A sole empty state is centred; with a foot (the page's ways in) the list stands at the top
     // line with its foot under it, as it does with rows, so the ways are never lost.
     if let (Some(empty), None) = (parts.empty, foot) {
-        content::draw_empty_centred(empty, ui, (cx, top, cw, pane_h));
+        content::draw_empty_centred(empty, ui, (cx, top + line, cw, pane_h - line));
         return pane_h;
     }
-    let view = pane_h - 2.0 * PAD;
+    let view = pane_h - 2.0 * PAD - line;
     let id = parts.scroll.unwrap_or(m.tile_scroll);
     let tile = &tile;
     match foot {
@@ -573,27 +603,18 @@ pub fn draw_with<A: Pressed>(
     pane_h
 }
 
-/// The page's own pane `(x, y, w, h)` at the session pane's place: raised as the menu pane is,
-/// its content a padding inside and scrolling within it by the anchor the page gives.
-fn own_pane<A: Pressed>(
+/// A line across the page at `(x, y)`, `w` wide: a caution in the warning tone, with a gap under
+/// it. Returns the height it takes, the gap counted.
+pub fn line_over<A: Pressed>(
     ui: &mut Ui<'_, A>,
-    parts: &mut Parts<'_, '_, A>,
-    (x, y, w, h): (f32, f32, f32, f32),
-) {
-    tile_surface(ui, (x, y, w, h));
-    let scroll = parts.own_scroll;
-    let Some(own) = parts.own.as_deref_mut() else {
-        return;
+    line: &Shown<'_>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let caution = CautionModel {
+        text: line.clone(),
+        size: CautionSize::Label,
     };
-    let (cx, cw, from) = (x + PAD, w - 2.0 * PAD, y + PAD);
-    match scroll {
-        Some(id) => scroll_in(ui, id, (x, from, w, h - 2.0 * PAD), |ui| {
-            own(ui, (cx, from, cw))
-        }),
-        None => {
-            own(ui, (cx, from, cw));
-        }
-    }
+    caution::draw(&caution, ui, (x, y, w)) + SPACER
 }
 
 /// The span `x`, `w` of a pane on its way from where it stood to its new place, under the
@@ -646,11 +667,10 @@ fn one_column_above<A: Pressed>(
         // column the page is its own content alone, as on a compact window, and never under
         // the whole session, which would push a list or a card out of reach (Settings' cards,
         // the vault list's rows).
-        Left::Session(Mode::Page | Mode::Wallets | Mode::Vaults) => 0.0,
+        // Files' pane stands under its tab on one column: the menu page template draws that
+        // column itself and never comes here with one.
+        Left::Session(Mode::Page | Mode::Wallets | Mode::Vaults | Mode::Files) => 0.0,
         Left::Session(_) => session.map_or(0.0, |left| session_pane::draw(left, ui, at)),
-        // A page's own pane stands under its tab on one column: the menu page template draws
-        // that column itself and never comes here with one.
-        Left::Own => 0.0,
     }
 }
 

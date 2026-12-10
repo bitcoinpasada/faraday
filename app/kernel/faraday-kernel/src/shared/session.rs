@@ -236,8 +236,8 @@ pub fn wallets_needing(read: &dyn Read, spend: Option<&SpendUnder>) -> usize {
 }
 
 /// `(seeds a spend needs, seeds or keys)` as `main`'s `quorum`: the script's own where it states
-/// one; where it states none (MuSig2, miniscript, a tree) every seed, never one, as the ways to
-/// spend are not worked out here.
+/// one; where it states none (MuSig2, miniscript, a tree) every seed, never one: the shape a
+/// wallet's row shows. The fewest seeds of any way to spend is [`spend_ways`]'.
 #[must_use]
 pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
     if let Some(stated) = policy.quorum() {
@@ -245,6 +245,74 @@ pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
     }
     let n = seeds_of(policy).len().max(1);
     (n, n)
+}
+
+/// What the seeds `fps` of the wallet must do to spend (`main`'s `Session::spend_ways`): the
+/// fewest seeds of any way to spend, and the ways as masks of seed places. Where the script
+/// states a quorum, that quorum (a Taproot multisig's, and a tree's leaf where another key holds
+/// the key path) and no ways. A MuSig2 wallet needs every seed. A wallet whose ways cannot be
+/// worked out needs every seed, never one. Spend's signatures needed, Back up's plan and Check a
+/// multisig setup's Quorum all read it.
+#[must_use]
+pub fn spend_ways(policy: &WalletPolicy, fps: &[Fingerprint]) -> (usize, Vec<u64>) {
+    use faraday_bip::policy::{KeyPath, Template};
+    use faraday_bip::spend::Lock;
+    let another_key_spends = matches!(policy.key_path(), Some(KeyPath::Other(_)));
+    let stated = policy
+        .quorum()
+        .or_else(|| policy.tapscript_quorum())
+        .or_else(|| {
+            if another_key_spends {
+                policy.leaf_quorum()
+            } else {
+                None
+            }
+        });
+    if let Some((m, _)) = stated {
+        return (m, Vec::new());
+    }
+    let all = fps.len().max(1);
+    if fps.len() <= 1 {
+        return (1, Vec::new());
+    }
+    let keys = policy.keys();
+    // Each way as the seeds it needs; a way through a key with no seed of its own, or past 64
+    // seeds, cannot be met by seeds.
+    let paths: Vec<u64> = policy
+        .spend_paths()
+        .iter()
+        // No seed can supply a hash's preimage, nor a way that needs no key.
+        .filter(|p| !p.keys.is_empty() && !p.locks.contains(&Lock::Preimage))
+        .filter_map(|p| {
+            p.keys.iter().try_fold(0u64, |mask, &k| {
+                let fp = keys.get(k)?.fingerprint()?;
+                let i = fps.iter().position(|&f| f == fp)?;
+                (i < 64).then_some(mask | 1 << i)
+            })
+        })
+        .collect();
+    if matches!(policy.template(), Template::MuSig) || paths.is_empty() {
+        return (all, Vec::new());
+    }
+    let fewest = paths
+        .iter()
+        .map(|p| p.count_ones() as usize)
+        .min()
+        .unwrap_or(1);
+    (fewest, paths)
+}
+
+/// How many seeds a spend from `policy` needs: [`spend_ways`]' fewest, over the wallet's keys'
+/// own seeds.
+#[must_use]
+pub fn seeds_needed(policy: &WalletPolicy) -> usize {
+    let mut fps: Vec<Fingerprint> = Vec::new();
+    for f in policy.keys().iter().filter_map(|k| k.fingerprint()) {
+        if !fps.contains(&f) {
+            fps.push(f);
+        }
+    }
+    spend_ways(policy, &fps).0
 }
 
 /// A wallet's shape, as its card and its row in the session pane list it: "2 of 3" or "single key" (a wallet of one seed and

@@ -162,6 +162,13 @@ where
         step
     }
 
+    /// Whether `step` counts in the heading's "Step 2 of 3": a question of a flow run inside
+    /// this one (F351 point 7: Check a seed against it's Seed and Passphrase) does not, and reads
+    /// as the main step it stands under.
+    fn counted(&self, _step: Self::Step) -> bool {
+        true
+    }
+
     /// The step the bar's way back from `at` is named after: the step before it in `steps`, where
     /// the flow names no other (Back up's items name the checklist). None: the page's own way back.
     fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step> {
@@ -587,18 +594,17 @@ where
     let at = inner.at();
     let steps = inner.steps();
     let place = steps.list.iter().position(|s| *s == at);
-    let number = place.map_or(1, |n| n as u64 + 1);
+    // Only the main steps count: a nested question reads as the main step before it.
+    let counted = |list: &[F::Step]| list.iter().filter(|s| inner.counted(**s)).count() as u64;
+    let number = place.map_or(1, |n| counted(steps.list.get(..=n).unwrap_or(&[])).max(1));
+    let total = counted(&steps.list);
     // A flow of one card known to be its only one reads by its title alone, and lists no rows
     // (Units).
     let alone = steps.known && steps.list.len() == 1;
     let heading = if alone {
         Shown::plain("")
     } else {
-        let count = step_heading(
-            strings,
-            number,
-            steps.known.then_some(steps.list.len() as u64),
-        );
+        let count = step_heading(strings, number, steps.known.then_some(total));
         match inner.page_title(show) {
             Some(title) => Shown::made(Text::fill(
                 strings.flow_titled_step,

@@ -2837,6 +2837,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",

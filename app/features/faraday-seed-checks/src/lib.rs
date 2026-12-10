@@ -80,3 +80,6 @@ mod multisig_tests;
 
 #[cfg(test)]
 mod screen_tests;
+
+#[cfg(test)]
+mod check_result_tests;

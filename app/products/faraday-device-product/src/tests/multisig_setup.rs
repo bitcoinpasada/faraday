@@ -11,7 +11,7 @@ use crate::{AppPress, Press};
 /// The small panel and a wide window.
 const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1280, 800, 160)];
 
-fn multisig_page() -> (&'static str, u32) {
+pub(super) fn multisig_page() -> (&'static str, u32) {
     let page = faraday_device::anchor(faraday_device::Page::Checks(
         faraday_checks_area::Page::MultisigCheck,
     ));
@@ -20,7 +20,7 @@ fn multisig_page() -> (&'static str, u32) {
 
 /// The Check page (Home's Check place, or the wide window's own way to it), then its Check a
 /// multisig setup row.
-fn open_the_check(run: &mut Run) {
+pub(super) fn open_the_check(run: &mut Run) {
     go_to(
         run,
         faraday_device::Page::Checks(faraday_checks_area::Page::Check),
@@ -43,7 +43,7 @@ fn shows(run: &Run, want: &str) -> bool {
     run.texts().iter().any(|t| t == want)
 }
 
-/// Invariant: Check a multisig setup opens on its Setup card, the first of three, which offers its Scan and not the seed's ways; Back or Escape from it leaves the page. On the small panel and a wide window.
+/// Invariant: Check a multisig setup opens on its Setup card, the first of two, which offers its Scan and not the seed's ways; Back or Escape from it leaves the page. On the small panel and a wide window.
 /// Regression: The multisig check opened on the Seed card, so a seed was asked for before any setup could be brought, or the Setup card could not be left.
 /// Owner: app
 #[test]
@@ -53,7 +53,7 @@ fn the_check_opens_on_its_setup_card_and_back_leaves() {
             let mut run = Run::start_at(size.0, size.1, size.2);
             open_the_check(&mut run);
             assert!(
-                run.texts().iter().any(|t| t.contains("Step 1 of 3")),
+                run.texts().iter().any(|t| t.contains("Step 1 of 2")),
                 "{size:?}: {:?}",
                 run.texts()
             );
