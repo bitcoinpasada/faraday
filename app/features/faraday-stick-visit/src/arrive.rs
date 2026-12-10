@@ -184,5 +184,5 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// Faraday's own settings file, which a visit never lists as a file of the person's.
 #[must_use]
 pub fn is_settings(name: &str) -> bool {
-    name.eq_ignore_ascii_case(faraday_files::SETTINGS_FILE)
+    faraday_fat::same_name(name, faraday_files::SETTINGS_FILE)
 }

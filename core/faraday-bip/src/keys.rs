@@ -52,6 +52,9 @@ use faraday_crypto::{Pinned, Plain, Secret, SeedBytes, Zeroize, hmac_sha512};
 pub use bitcoin::bip32::{ChildNumber, DerivationPath, Xpub};
 pub use bitcoin::secp256k1::SecretKey;
 
+use crate::origin::Path;
+pub use crate::origin::{Fingerprint, MAX_PATH_STEPS};
+
 use crate::account::{AccountXpub, MultisigAccountXpub};
 
 /// The Bitcoin network a key or address belongs to.
@@ -262,55 +265,9 @@ pub enum ImportError {
     NotMaster,
 }
 
-/// The first four bytes of `HASH160(compressed public key)`, BIP-32's key
-/// identifier. Non-secret; identifies a wallet on screen and in key
-/// origins.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Fingerprint(pub [u8; 4]);
-
-impl Fingerprint {
-    /// The raw bytes.
-    pub fn as_bytes(&self) -> &[u8; 4] {
-        &self.0
-    }
-
-    /// Lower-case hex, eight ASCII bytes.
-    pub fn to_hex(self) -> [u8; 8] {
-        let mut out = [0u8; 8];
-        faraday_crypto::hex::encode_lower(&self.0, &mut out);
-        out
-    }
-}
-
-impl fmt::Display for Fingerprint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let hex = self.to_hex();
-        // Hex digits are ASCII, so the buffer is valid UTF-8.
-        f.write_str(core::str::from_utf8(&hex).expect("ascii hex"))
-    }
-}
-
-impl From<bitcoin::bip32::Fingerprint> for Fingerprint {
-    fn from(fp: bitcoin::bip32::Fingerprint) -> Self {
-        Fingerprint(fp.to_bytes())
-    }
-}
-
-impl From<Fingerprint> for bitcoin::bip32::Fingerprint {
-    fn from(fp: Fingerprint) -> Self {
-        bitcoin::bip32::Fingerprint::from(fp.0)
-    }
-}
-
 /// Longest base58check extended private key: 78 bytes plus a 4-byte
 /// checksum encode to at most 112 characters.
 pub const XPRIV_ASCII_MAX: usize = 112;
-
-/// The most steps a key origin's path may have, in a wallet's keys or a
-/// PSBT's. No wallet standard goes past six (BIP-48's four, a chain and
-/// an index); a path longer than this is refused, never cut, so that a
-/// derivation from it stays one bounded piece of work.
-pub const MAX_PATH_STEPS: usize = 16;
 
 /// An extended private key in its base58check text form, in a fixed
 /// buffer that zeroizes on drop. Explore shows it behind its eye; BIP-85
@@ -736,16 +693,9 @@ impl MasterKey {
         script_type: ScriptType,
         account: u32,
     ) -> Result<DerivationPath, Error> {
-        let hardened =
-            |i: u32| ChildNumber::from_hardened_idx(i).map_err(|_| Error::IndexOutOfRange);
-        Ok(DerivationPath::from(
-            [
-                hardened(script_type.purpose())?,
-                hardened(self.network.coin_type())?,
-                hardened(account)?,
-            ]
-            .as_slice(),
-        ))
+        Path::hardened(&[script_type.purpose(), self.network.coin_type(), account])
+            .map(DerivationPath::from)
+            .map_err(|_| Error::IndexOutOfRange)
     }
 
     /// The BIP-48 account path `m/48'/coin'/account'/script'` for a
@@ -767,27 +717,14 @@ impl MasterKey {
         account: u32,
         bip87: bool,
     ) -> Result<DerivationPath, Error> {
-        let hardened =
-            |i: u32| ChildNumber::from_hardened_idx(i).map_err(|_| Error::IndexOutOfRange);
-        if bip87 {
-            return Ok(DerivationPath::from(
-                [
-                    hardened(87)?,
-                    hardened(self.network.coin_type())?,
-                    hardened(account)?,
-                ]
-                .as_slice(),
-            ));
-        }
-        Ok(DerivationPath::from(
-            [
-                hardened(48)?,
-                hardened(self.network.coin_type())?,
-                hardened(account)?,
-                hardened(script_type.index())?,
-            ]
-            .as_slice(),
-        ))
+        let coin = self.network.coin_type();
+        let path = if bip87 {
+            Path::hardened(&[87, coin, account])
+        } else {
+            Path::hardened(&[48, coin, account, script_type.index()])
+        };
+        path.map(DerivationPath::from)
+            .map_err(|_| Error::IndexOutOfRange)
     }
 
     /// Costs a four-step derivation and an elliptic-curve multiplication

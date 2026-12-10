@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Flow, Ticket, Waiting};
+use faraday_kernel::{AtLock, Flow, Ticket, Waiting, WaitingSet};
 use faraday_psbt::Psbt;
 
 use crate::open::Open;
@@ -19,9 +19,10 @@ pub struct Spend {
     /// The signing's answer awaited: its ticket is live while `pending` holds the PSBT asked.
     #[lock(public)]
     pub(crate) signing: Waiting,
-    /// The last ticket given to a file the Outbox is asked for (several wait at once).
-    #[lock(public)]
-    pub(crate) ticket: u32,
+    /// The files the Outbox is asked for, one live ask per piece (several wait at once): a later
+    /// ask of a piece makes the earlier one stale.
+    #[lock(session)]
+    pub(crate) waits: WaitingSet<crate::outbox::Piece>,
     /// The session answered `Moves` to a PSBT offered: what the next build opens again (05 §7.4,
     /// A36). Put at the lock that follows, never at a plain lock.
     #[lock(public)]
@@ -54,7 +55,7 @@ impl Spend {
             pending: None,
             outs: Vec::new(),
             signing: Waiting::default(),
-            ticket: 0,
+            waits: WaitingSet::default(),
             moved: None,
         }
     }

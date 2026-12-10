@@ -49,7 +49,7 @@ pub(crate) fn check(r: &Renaming, outbox: &[FileView]) -> Result<Option<Text>, W
     }
     if outbox
         .iter()
-        .any(|f| f.id != r.file && f.name.as_str().eq_ignore_ascii_case(&to))
+        .any(|f| f.id != r.file && faraday_fat::same_name(f.name.as_str(), &to))
     {
         return Err(Why::Taken(Text::of(&to)));
     }

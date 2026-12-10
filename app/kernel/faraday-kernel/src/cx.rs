@@ -188,7 +188,14 @@ impl Facts {
     /// lock would lose, which is when the frame shows "Remove the stick to keep working". The host
     /// strip flashes the boot stick's pill while it holds (DESKTOP-HOST §3).
     pub fn asks_stick_out(&self) -> bool {
-        self.stick_in() && !self.clean
+        self.asks_stick_out_of(false)
+    }
+
+    /// A step waits for the stick to be pulled on a page that may take a secret (`private`, the
+    /// shown page's own declaration): one is in, and either the session holds what a lock would
+    /// lose or the page is such a page. The frame's one notice stands on it (06 §4.4).
+    pub fn asks_stick_out_of(&self, private: bool) -> bool {
+        self.stick_in() && (private || !self.clean)
     }
 
     /// Whether a stick is in the way of keys and secrets: one is listed, or storage is attached

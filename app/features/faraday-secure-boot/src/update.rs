@@ -189,7 +189,7 @@ fn named(view: &View<'_>, name: &str) -> Option<FileId> {
     view.session
         .inbox()
         .iter()
-        .find(|f| f.name.as_str().eq_ignore_ascii_case(name))
+        .find(|f| faraday_fat::same_name(f.name.as_str(), name))
         .map(|f| f.id)
 }
 

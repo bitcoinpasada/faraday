@@ -2410,6 +2410,13 @@ functions = [
   "core/faraday-bip/src/descriptor.rs::checksum_facts",
   "core/faraday-bip/src/descriptor.rs::reads_as_descriptor",
   "core/faraday-bip/src/descriptor.rs::origin_fingerprints",
+  "core/faraday-bip/src/origin.rs::derivable",
+  "core/faraday-bip/src/origin.rs::Path::from",
+  "core/faraday-bip/src/origin.rs::Path::derivable",
+  "core/faraday-bip/src/origin.rs::Path::as_derivation_path",
+  "core/faraday-bip/src/origin.rs::Path::written_steps",
+  "core/faraday-bip/src/origin.rs::write_step",
+  "core/faraday-bip/src/origin.rs::KeyOrigin::key_path",
   "core/faraday-bip/src/spend.rs::spend_paths",
   "app/features/faraday-spend/src/paths.rs::sequence_meets",
   "app/features/faraday-spend/src/paths.rs::locktime_meets",
@@ -2494,6 +2501,11 @@ decision = "F132"
 text = "One text is written, with h for hardened."
 kind = "Neutral"
 decision = "F66"
+
+[[action.own]]
+text = "A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31."
+kind = "Conservative"
+decision = "no decision"
 
 [action.review]
 places = [
@@ -5029,9 +5041,11 @@ functions = [
   "core/faraday-bip/src/silent.rs::address_of",
   "core/faraday-bip/src/silent.rs::decode_address",
   "core/faraday-bip/src/silent.rs::encode_address",
+  "core/faraday-bip/src/silent.rs::dns_record",
   "core/faraday-bip/src/silent.rs::scan_path",
   "core/faraday-bip/src/silent.rs::spend_path",
   "core/faraday-bip/src/silent.rs::input_public_key",
+  "core/faraday-bip/src/silent.rs::needs_signature_data",
   "core/faraday-bip/src/silent.rs::input_sum_and_hash",
   "core/faraday-bip/src/silent.rs::scan",
   "core/faraday-bip/src/silent.rs::find_payments",
@@ -5204,7 +5218,7 @@ places = [
 ]
 
 [[not_crypto]]
-function = "core/faraday-bip/src/keys.rs::Fingerprint::from"
+function = "core/faraday-bip/src/origin.rs::Fingerprint::from"
 reason = "Converts four fingerprint bytes between Faraday's Fingerprint and bitcoin's; no hash, key or signature."
 
 [[not_crypto]]
@@ -6006,6 +6020,7 @@ functions = [
   "core/faraday-bip/src/musig.rs::nonce_agg",
   "core/faraday-bip/src/musig.rs::PubNonce::from_bytes",
   "core/faraday-bip/src/musig.rs::AggNonce::from_bytes",
+  "core/faraday-bip/src/musig.rs::SecNonce::from_bytes",
   "core/faraday-psbt/src/musig.rs::MusigSession::new",
   "core/faraday-psbt/src/musig.rs::write_input_participants",
   "core/faraday-psbt/src/musig.rs::verified_partials",
@@ -7416,6 +7431,11 @@ functions = [
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::of",
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::push",
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::finish",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::sum_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::lookup_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::final_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::holds",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::first_difference",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::of",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::push",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::result",

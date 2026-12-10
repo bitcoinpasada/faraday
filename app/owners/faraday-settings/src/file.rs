@@ -41,7 +41,7 @@ const TZ_MAX: i16 = 840;
 
 /// Whether a name is the settings file, as FAT compares names.
 pub fn is_file(name: &str) -> bool {
-    name.eq_ignore_ascii_case(FILE)
+    faraday_fat::same_name(name, FILE)
 }
 
 /// Where a line came from. A line from a stick cannot choose never for an idle time; what the

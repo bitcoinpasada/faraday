@@ -99,6 +99,21 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Open(opening))
     }
 
+    /// Home's Scan read a seed (its words, a SeedQR, a CompactSeedQR): the seed sheet asks how
+    /// it loads.
+    #[must_use]
+    pub fn home_seed(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
+    /// Home's Scan read a wallet description: Restore begins again on it.
+    #[must_use]
+    pub fn restore_described(text: SecretText) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::Described(text),
+        ))
+    }
+
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
@@ -255,6 +270,15 @@ pub enum Out {
     /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
     /// guide at this section key.
     Guide(&'static str),
+    /// The seed sheet's choice for words none of the session's keys is made of: Add a key, which
+    /// the keys area holds, loads them with the passphrase. Withheld: both are secrets.
+    #[withheld]
+    Typed {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
 }
 
 /// What a press on a child's page sends.

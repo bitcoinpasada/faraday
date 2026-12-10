@@ -377,11 +377,7 @@ fn waiting_rows<'s>(
         WaitingItem::Psbt(_) => None,
     });
     if let Some((id, k)) = held {
-        let name = if k.label.is_empty() {
-            faraday_organisms::fp_text(k.fingerprint.0)
-        } else {
-            k.label.clone()
-        };
+        let name = k.display_name();
         rows.push(SessionRow {
             home: true,
             ..row(

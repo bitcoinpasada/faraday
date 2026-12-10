@@ -32,7 +32,7 @@ types (A1).
 | `flow` | `StepFlow`, `Flow`, `FlowMsg`, `Steps`, `CancelOffer`, `Ending` (§9) |
 | `lock` | `AtLock`, `Holds`, `Loss` (§2.3); `Carried`, `CarryName`, `CarryValue` (section 05, §7.3) |
 | `nav` | `Nav<P>`, the one navigation every frame uses (section 06, §4.3) |
-| `handle` | `KeyId`, `WalletId`, `FileId`, `Ticket`, `Waiting` (§3.3, §8); `ScanFor`, `Gate`, `SampleAsk` and `Tool`, the asks two composites name (section 06, section 09 §4.1) |
+| `handle` | `KeyId`, `WalletId`, `FileId`, `Ticket`, `Waiting`, `WaitingSet` (§3.3, §8); `ScanFor`, `Gate`, `SampleAsk` and `Tool`, the asks two composites name (section 06, section 09 §4.1) |
 | `secret` | `SecretOut`, `Keep`, `SecretFile`, `Ack`, `Then`, `Plain`: a secret on its way out, for a feature's `Out` to carry (section 09, `faraday-secrets`) |
 | `words` | `Worded`, `Refused`, `Line`, the wording of `port::Failure` (§10) |
 | `wired` | whether a feature, tool or way in can be opened: a press whose feature is not wired is not drawn (section 04, §12.6.4) |
@@ -863,10 +863,7 @@ composite is the one place the hand-over is written, and its test is one routing
   order. Make the checklist asks the owner to save the plan, and what changes the plan after that
   (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
   the owner as a notes change.
-- **Open:** Scan my copy reads no code on the device or in Faraday Demo yet: the products drop the
-  scan's camera hold and the camera's stream (`Device::fact`, `Out::Camera`), so the path from the
-  scan's read onward is built and no camera feeds it; the Backups record's seals line is not
-  written; a parse of each plan record is paid at
+- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
@@ -1428,6 +1425,7 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 `update`, and the Starter's Appearance sends `Set` (section 06 §4.1).
 
 - Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `NotSigned { why: Keys(SigningUnavailable), round: None }`, `SignMessage` gives `MessageRefusal::Gone`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
+- Not built: a session change whose answer is `Result<_, Refusal>` and whose owner answered with another kind gets a refusal of its own that says the change did not finish, never `Refusal::NoSuchFile`, which is untrue for `AddKey`, `Follow` and the rest; and a change the runtime drops (its owner gone) is answered with its `fault`, so the flow that sent it never waits for ever.
 
 ### 7.4 Four cases worked through
 
@@ -1951,10 +1949,24 @@ impl Waiting {
     pub fn take(&mut self, t: Ticket) -> bool;   // true once, for the live ticket
     pub fn forget(&mut self);                    // Back, Cancel, a stick that moves the screen
     pub fn live(&self) -> bool;                  // the step is running
+    pub fn carry(&mut self) -> Waiting;          // for a state rebuilt whole: the count goes on, nothing is live
+}
+
+/// Several awaited answers of one feature, each under a key; a part of its state.
+pub struct WaitingSet<K> { next: u32, live: Vec<(K, Ticket)> }
+impl<K: PartialEq> WaitingSet<K> {
+    pub fn begin(&mut self, key: K) -> Ticket;   // a new ticket for the key; its earlier one is stale
+    pub fn take(&mut self, t: Ticket) -> Option<K>; // the key, once, for a live ticket
+    pub fn forget(&mut self, key: &K);           // the key's ask is given up; the others stay
+    pub fn forget_all(&mut self);
+    pub fn live(&self, key: &K) -> bool;
+    pub fn any(&self) -> bool;
+    pub fn carry(&mut self) -> WaitingSet<K>;    // as `Waiting::carry`
 }
 ```
 
-- **Built:** `Waiting` as above (`Waiting::at_lock` ends the wait, but a `#[lock(public)]` field is left alone by the derive (A11): in the app the lock drops the scope's states and A23 and P9 drop the answers of before it, and a rebuilt `Spend` may give `Ticket(1)` again, which is safe for that rule alone); `faraday-spend` holds its signing in one. Its Outbox waits are several at once and keep their own counter.
+- **Built:** `Waiting` as above (`Waiting::at_lock` ends the wait, but a `#[lock(public)]` field is left alone by the derive (A11): in the app the lock drops the scope's states and A23 and P9 drop the answers of before it, and a rebuilt `Spend` may give `Ticket(1)` again, which is safe for that rule alone); `faraday-spend` holds its signing in one and its Outbox waits, several at once, in a `WaitingSet` keyed by the file's piece (a later ask of a piece makes its earlier answer stale, the others stay live, a lock, a cancel and a new spend end them all); `WaitingSet` is the same for any number of asks, taking by ticket and giving the key back, and ends at a lock with its count kept. `Waiting::carry` and `WaitingSet::carry` are for a state rebuilt whole (`*self = Self::new()`): the new state holds the carried wait, so an answer asked before the rebuild is refused and the next ask never has an earlier one's number (Check a signed message's Another and Back to the pick use it for the file read and the paste). `lint-layers`' WAIT counts what is kept by hand in every crate under `app/` (`wrapping_add(1)` counters, `ticket` number fields, `Option<AskId>` fields; the ceilings in `tools/lint-layers-waits.json`, counts only fall).
+  **Open:** the features, owners, parts and composites other than those named still count their own tickets, rounds and ask numbers (the ceilings in `tools/lint-layers-waits.json` are what is left); they move onto `Waiting`, `WaitingSet` and `carry` by crate group, and a feature that rebuilds its state whole carries its waits across it.
 - **Rule A25.** A feature that waits on an answer holds a `Waiting` per kind of answer, puts the
   ticket in the context, and acts on an answer only when `take` is true; a stale answer is dropped
   and its payload wipes as it drops. Back, Cancel and a fact that moves the screen `forget`.
@@ -2414,8 +2426,8 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
 - **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's
   name, the inbox's filters, "waits for its backup" and a key's block are read through one
   accessor of the session's reader (`PickDecl`, `kind_line`, `key_block`), not worked out by each
-  reader; there is one rule for a key's display name, owned by the session reader. **Open:** five
-  key-naming rules disagree today, that one function is not built, and the lookups are written in each feature.
+  reader; there is one rule for a key's display name, `faraday_keys::own_name` (01 §2.4), which every
+  place that names a key asks. **Open:** the lookups of a key by fingerprint and of a file by id are written in each feature.
 - **Rule A50. Routing is derived and declared once.** A composite's fan-out over its children,
   an out mapped to its own out, "open this area with an argument", a press that mirrors another
   (`Press` and `Own`), who asked for an answer and a built flag beside `wired` are derived from the
@@ -2423,8 +2435,8 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   dropped without being named (`Route::Drop` names its reason). A feature's anchors, `JOBS` and
   `CARRY` are declared once beside its state, every anchor drawn is declared, and no two features
   share a scope (09). **Open:** no derive exists; about 330 sites are written by hand,
-  272 `Anchor {` literals are not checked against what is drawn (five misses are known), and the Demo
-  and the device keep their own `warning_takes`.
+  272 `Anchor {` literals are not checked against what is drawn (five misses are known). The idle
+  warning's key is one function both products ask (`faraday_device::frame::warning_keys`).
 - **Rule A51. A feature uses the shared ask structures.** Reading a file as text, asking for N
   files with their counters, a camera stream's state, two or more flows hosted in one feature,
   progress and stepped work, keyed sets and caches, a search box and its tick list, and the

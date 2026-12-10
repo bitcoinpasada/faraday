@@ -105,7 +105,7 @@ wallets):
 ### 2.5 The differences
 
 Each difference is one line, a plain statement. Where a line names an
-input it names it by its outpoint in short form ("Input 3f2a 91c0 … 8e1d:1",
+input it names it by its whole outpoint (F354; "Input" and the transaction id with its `:n`,
 DESIGN §4.5), and where it names an output, the sentence ends in "to" and
 the output's whole address stands under it, grouped in fours in mono and
 wrapped between groups only (DESIGN §4.5, "Whole string"), or "script {n}

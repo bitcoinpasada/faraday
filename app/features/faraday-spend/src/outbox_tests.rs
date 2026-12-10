@@ -4,7 +4,7 @@
 use faraday_app_test::TestView;
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::shared::session::Change;
-use faraday_kernel::{FlowFx, StepFlow};
+use faraday_kernel::{FlowFx, StepFlow, Ticket};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_testkit::{kits, spend, test_seeds, unsigned};
@@ -73,18 +73,14 @@ fn a_collect_that_merged_is_not_said_to_add_nothing() {
     assert!(o.work.error.is_none());
 }
 
-fn waiting_for(s: &mut Spend, piece: Piece, bytes: &[u8]) -> u32 {
-    s.ticket += 1;
-    let ticket = s.ticket;
-    s.outs.push(OutWait {
-        ticket,
+fn waiting_for(s: &mut Spend, piece: Piece, bytes: &[u8]) -> Ticket {
+    s.begin_out(OutWait {
         piece,
         name: Text::of("spend-signed.psbt"),
         bytes: Some(bytes.to_vec()),
         recorded: false,
         read: Some(faraday_kernel::FileId::minted(0)),
-    });
-    ticket
+    })
 }
 
 /// Invariant: A file read that is answered after the nonce check held the spend puts nothing in the Outbox, though the spend is reviewed and the bytes are its own.
@@ -140,6 +136,56 @@ fn a_put_answered_after_a_nonce_hold_is_taken_back() {
     let fx = s.own(Own::Put { ticket, ok: true }, &tv.ctx());
     assert_eq!(asked(fx), (0, 1));
     assert!(s.open().expect("opened").work.out_names.signed.is_none());
+}
+
+/// Invariant: The signed file and the transaction file wait for the Outbox at once and each answer lands under its own ticket; asking the signed file again makes the first ask's answer land nowhere, and a cancel drops them all.
+/// Regression: One counter served every file, so the second file's ask ended the first's wait, or a put asked again was recorded twice from its earlier answer.
+/// Owner: app
+#[test]
+fn files_wait_at_once_and_a_later_ask_of_one_drops_only_its_earlier_answer() {
+    use faraday_kernel::StepFlow;
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_outbox_named("spend-signed.psbt");
+    let mut s = at_review(&tv, unsigned(&kits()[0]).expect("a spend"));
+    let first = waiting_for(&mut s, Piece::Signed, b"signed bytes");
+    let tx = waiting_for(&mut s, Piece::Tx, b"tx bytes");
+    let again = waiting_for(&mut s, Piece::Signed, b"signed bytes");
+    let _ = s.own(
+        Own::Put {
+            ticket: first,
+            ok: true,
+        },
+        &tv.ctx(),
+    );
+    assert!(s.open().expect("opened").work.out_names.signed.is_none());
+    let _ = s.own(
+        Own::Put {
+            ticket: tx,
+            ok: true,
+        },
+        &tv.ctx(),
+    );
+    assert!(s.open().expect("opened").work.out_names.tx.is_some());
+    assert!(s.open().expect("opened").work.out_names.signed.is_none());
+    let _ = s.own(
+        Own::Put {
+            ticket: again,
+            ok: true,
+        },
+        &tv.ctx(),
+    );
+    assert!(s.open().expect("opened").work.out_names.signed.is_some());
+    let late = waiting_for(&mut s, Piece::Part, b"part bytes");
+    let _ = StepFlow::cancelled(&mut s);
+    let _ = s.own(
+        Own::Put {
+            ticket: late,
+            ok: true,
+        },
+        &tv.ctx(),
+    );
+    assert!(s.open().is_none());
 }
 
 /// Invariant: A new spend offered, or a cancel, forgets the files waiting for the spend before: an answer that comes later records nothing and puts nothing.

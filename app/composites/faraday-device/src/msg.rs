@@ -88,6 +88,15 @@ pub enum Msg {
     /// The device check cleared a gate: the area that asked under it is told; any other gate
     /// goes up to the root.
     Cleared(faraday_kernel::Gate),
+    /// The scan feature read this text, of this kind: Home's Scan routes it by its kind, and
+    /// any other ask's area is told as `Scanned`.
+    #[withheld]
+    Read(faraday_scan::Kind, SecretText),
+    /// The scan feature read a whole code that is no UTF-8, of this kind (a CompactSeedQR, a
+    /// binary PSBT): Home's Scan routes it by its kind, and any other ask's area is told as
+    /// `ScannedCode`.
+    #[withheld]
+    ReadCode(faraday_scan::Kind, faraday_port::bytes::Bytes),
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
@@ -250,7 +259,9 @@ impl From<Press> for Msg {
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
-            Press::OpenScan => Msg::Scan(faraday_scan::Msg::Ask(faraday_kernel::ScanFor::Any)),
+            // Home's Scan asks as an area does, so its read comes back to Home's routing and a
+            // flow's ask before it is forgotten.
+            Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),

@@ -269,6 +269,32 @@ impl Fixtures {
         }
     }
 
+    /// The running stream's camera sees a QR code of `payload` held still before it: the frame
+    /// goes to the viewfinder as [`Fixtures::camera_frame`] sends it, and the scanner's own pass
+    /// over it (`faraday_scanner::look`, which the camera adapters run on each frame) reads the
+    /// code, whose bytes come as the stream's code; nothing while no stream runs. Digits are
+    /// drawn in numeric mode, as a SeedQR is, and anything else as bytes.
+    pub fn camera_sees_qr(&mut self, payload: &[u8]) {
+        let (width, height, luma) = qr_frame(payload);
+        self.camera_frame(width, height, &luma);
+        let Some(stream) = self.stream else {
+            return;
+        };
+        let (code, _) = faraday_scanner::look(
+            usize::from(width),
+            usize::from(height),
+            &luma,
+            1,
+            (width, height),
+        );
+        if let Some(bytes) = code {
+            self.events.push_back(Event::Camera(CameraFact::Code {
+                stream,
+                bytes: faraday_port::bytes::Bytes::new(bytes),
+            }));
+        }
+    }
+
     /// One scan pass of the running stream saw a code, read or not, at eight pixels a module over
     /// the whole frame; nothing while no stream runs.
     pub fn camera_seen(&mut self, read: bool) {
@@ -1004,4 +1030,28 @@ pub enum Scripted {
     },
     /// One scan pass of the running stream saw a code, read or not.
     CameraSeen(bool),
+}
+
+/// A camera's grey frame of a QR code of `payload`, four pixels a module inside its quiet zone.
+/// Digits are drawn in numeric mode, as a SeedQR is, and anything else as bytes.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the token that counts nothing, for a fixture's picture (docs/COMPUTE.md §3)"
+)]
+fn qr_frame(payload: &[u8]) -> (u16, u16, Vec<u8>) {
+    use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
+    let c = faraday_crypto::work::Compute::unchecked();
+    let data = if !payload.is_empty() && payload.iter().all(u8::is_ascii_digit) {
+        Payload::Numeric(payload)
+    } else {
+        Payload::Bytes(payload)
+    };
+    let Ok(matrix) = qr::encode(&c, data, Ecc::Low) else {
+        return (0, 0, Vec::new());
+    };
+    let (w, h, luma) = matrix.to_luma(4, QUIET_ZONE);
+    match (u16::try_from(w), u16::try_from(h)) {
+        (Ok(w), Ok(h)) => (w, h, luma),
+        _ => (0, 0, Vec::new()),
+    }
 }

@@ -82,20 +82,13 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
                 .records(read.vault)
                 .get(key.record)
                 .and_then(|r| r.public_text(field::KEY_LABEL))
-                .unwrap_or("")
-                .trim()
-                .to_owned();
-            let f = Text::formatted(format_args!("{fingerprint}"));
-            let label = if label.is_empty() {
-                faraday_strings::EN.vaults_seed
-            } else {
-                label.as_str()
-            };
-            let line = if label.eq_ignore_ascii_case(f.as_str()) {
-                f
-            } else {
-                Text::formatted(format_args!("{} \u{b7} {label}", f.as_str()))
-            };
+                .unwrap_or("");
+            // A record with no name of its own is "Seed", as the vault owner's key list says.
+            let line = faraday_keys::key_line(
+                fingerprint,
+                faraday_keys::own_name(fingerprint, label)
+                    .unwrap_or(faraday_strings::EN.vaults_seed),
+            );
             out.push(VaultKeyRow {
                 vault: read.vault,
                 record: key.record,

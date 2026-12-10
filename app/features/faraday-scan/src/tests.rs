@@ -42,7 +42,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
-        Out::Read(t) => Some(t.as_str()),
+        Out::Read(_, t) => Some(t.as_str()),
         Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => {
             None
         }
@@ -176,7 +176,11 @@ fn read_text_goes_up_and_the_camera_goes_off() {
     let view = TestView::device();
     let mut s = started(&view);
     let _ = send(&mut s, &view, Msg::Ask(ScanFor::Text));
-    let outs = send(&mut s, &view, Msg::Read(SecretText::of("abc")));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Read(faraday_scan_part::Kind::Text, SecretText::of("abc")),
+    );
     assert_eq!(read_text(&outs), Some("abc"));
     assert!(outs.iter().any(|o| matches!(o, Out::Camera(false))));
 }
