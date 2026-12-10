@@ -14,7 +14,9 @@ use faraday_kernel::{
 use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
-use faraday_secrets::{Exposure, classify, exposure, may_be_secret};
+use faraday_secrets::{
+    Exposure, classify, exposure, may_be_secret, public_code, sheet_holds_secret,
+};
 use faraday_text::Text;
 
 use crate::found::{self, Gives};
@@ -117,31 +119,50 @@ impl CarryValue for SecretOut {
     }
 }
 
-/// PNG's signature: a code's picture.
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-/// Whether bytes are the public file they are said to be. A PSBT, a transaction, a signed message
-/// and a sealed file are read as what they are; an EFI image and a picture by their format. A
-/// wallet's files for other apps come in more formats than the reader names: one is any file
-/// the reader names (a wallet, a sheet, a share, a PDF), or a picture, never text it cannot tell.
-/// An armored PGP block is a public key the reader names or a signature by its armor; Secure
-/// Boot's certificates and lists are binary, never text.
-fn as_said(what: PublicFile, bytes: &[u8], kind: FileKind) -> bool {
+/// Costs, for a picture, a PNG decoded and searched for codes (`Work::PngDecode`) and a
+/// `public_code` of each; for an EFI image, an RSA verification per certificate it carries.
+/// Whether bytes are the public file they are said to be, by a parse of the whole file and never
+/// by a header alone: a PSBT, a transaction, a signed message, a sealed file, a wallet or a share,
+/// and a PGP public key or signature, as the reader reads them (anything the reader cannot name,
+/// or names by its header alone, is none); an EFI image signed over all its bytes by a
+/// certificate it carries; Secure Boot's enrolment files read whole (`faraday_sb::efi`); a
+/// picture whose every code is a public one; a sheet's PDF the session made itself from its
+/// text ([`sheet_pdf`]).
+fn as_said(c: &Compute, what: PublicFile, bytes: &[u8], kind: FileKind) -> bool {
     match what {
         PublicFile::Psbt => kind == FileKind::Psbt,
         PublicFile::Transaction => kind == FileKind::Transaction,
         PublicFile::SignedMessage => kind == FileKind::Message,
         PublicFile::Sealed => exposure(kind) == Exposure::Sealed,
-        PublicFile::EfiImage => bytes.starts_with(b"MZ"),
-        PublicFile::Picture => bytes.starts_with(PNG),
-        PublicFile::Wallet => {
-            bytes.starts_with(PNG) || !matches!(kind, FileKind::Text | FileKind::Other)
-        }
-        PublicFile::Gpg => {
-            kind == FileKind::Gpg || bytes.starts_with(b"-----BEGIN PGP SIGNATURE-----")
-        }
-        PublicFile::Enrolment => kind == FileKind::Other,
+        PublicFile::EfiImage => matches!(
+            faraday_sb::pe::signer(bytes),
+            Ok(faraday_sb::pe::Signer::By(_))
+        ),
+        PublicFile::Picture => faraday_files::qr_in_png(c, bytes)
+            .is_ok_and(|codes| !codes.is_empty() && codes.iter().all(|d| public_code(c, d))),
+        PublicFile::Wallet => matches!(kind, FileKind::Wallet | FileKind::Share),
+        PublicFile::Sheet => kind == FileKind::Pdf,
+        PublicFile::Gpg => kind == FileKind::Gpg,
+        PublicFile::Enrolment => faraday_sb::efi::is_enrolment_file(bytes),
     }
+}
+
+/// Costs a `sheet_holds_secret` of the text and `faraday_paper::pdf::sheet`. The bytes a put
+/// stores: for a sheet ([`PublicFile::Sheet`]), the PDF the session makes from the sheet's text
+/// once the text is found to hold no secret (a guard against a bug that would put secret text
+/// behind a PDF's header); any other put's bytes as they are. Text that is no sheet, holds a
+/// secret, or makes no PDF is refused.
+fn sheet_pdf(c: &Compute, bytes: Bytes, admit: &Admit) -> Result<Bytes, Refusal> {
+    if !matches!(admit, Admit::Public(PublicFile::Sheet)) {
+        return Ok(bytes);
+    }
+    let text = core::str::from_utf8(bytes.expose()).map_err(|_| Refusal::SecretNotHeld)?;
+    if sheet_holds_secret(c, text) {
+        return Err(Refusal::SecretNotHeld);
+    }
+    faraday_paper::pdf::sheet(c, text)
+        .map(Bytes::new)
+        .map_err(|_| Refusal::SecretNotHeld)
 }
 
 /// Costs a classification. Whether a file put in the Outbox goes in, and whether marked as held
@@ -159,7 +180,7 @@ fn admitted(
     match admit {
         Admit::Held(consent) if consent.covers(&sha256(bytes.expose())) => Ok(true),
         Admit::Public(what)
-            if as_said(*what, bytes.expose(), kind)
+            if as_said(c, *what, bytes.expose(), kind)
                 && !reads_as_secret(c, name, bytes.expose(), kind) =>
         {
             Ok(false)
@@ -401,6 +422,7 @@ impl Files {
         bytes: Bytes,
         admit: &Admit,
     ) -> Result<Put, Refusal> {
+        let bytes = sheet_pdf(c, bytes, admit)?;
         let kind = classify(c, name.as_str(), bytes.expose());
         let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
         let mut replaced = None;
@@ -439,6 +461,7 @@ impl Files {
         bytes: Bytes,
         admit: &Admit,
     ) -> Result<Placed, Refusal> {
+        let bytes = sheet_pdf(c, bytes, admit)?;
         let kind = classify(c, name.as_str(), bytes.expose());
         let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
         // `main` compared the name as it is written, not in letters of either case.

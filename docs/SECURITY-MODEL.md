@@ -337,8 +337,12 @@ internal error rather than carrying on.
   hold only public or encrypted files, are kept for the fresh process,
   with the receipt of the last stick visit's write, and so is For the
   stick: every file there came in as what its put said, a public file
-  of a named kind whose bytes are that kind, or a plain secret the
-  person held the button to save (F129). A file Faraday cannot tell is
+  of a named kind that a parse of the whole file reads as that kind
+  (never a header alone: a picture's codes are decoded, an EFI image's
+  signature checked over all its bytes, Secure Boot's lists and
+  certificates read whole, and a wallet's sheet made into its PDF by
+  the session from text it found clean), or a plain secret the person
+  held the button to save (F129). A file Faraday cannot tell is
   refused there without the hold, and only the session is handed the
   files a lock carries.
   Nothing can be paged out first: there is no swap, no hibernation and

@@ -1274,19 +1274,24 @@ pub enum PublicFile {
     Transaction,
     /// A signed message: the message, its address and its signature.
     SignedMessage,
-    /// A wallet's public files: its descriptor, its sheet, its record, its wallet file for
-    /// another app.
+    /// A wallet's public files: its descriptor, its record, its wallet file for another app, its
+    /// share: a file the reader reads as a wallet or a share and nothing else.
     Wallet,
+    /// The text of a wallet's printed sheet (`faraday-sheet 1`: its backup sheet or a share's);
+    /// the session checks the text for a secret and puts the sheet's PDF it makes from it, so a
+    /// PDF goes out only as one made from text found clean.
+    Sheet,
     /// A PGP public key or a detached signature, armored.
     Gpg,
-    /// Secure Boot's enrolment files: certificates and signature lists of public keys.
+    /// Secure Boot's enrolment files: a certificate, signature lists of certificates, or a
+    /// signed update of them, each read whole.
     Enrolment,
-    /// An EFI image, signed.
+    /// An EFI image, signed over all its bytes by a certificate it carries.
     EfiImage,
     /// A file sealed by a passphrase: a vault, a KeePass database, a Krux code's `.kef` file.
     Sealed,
     /// The picture of a public code (a descriptor's, a node id's, a silent payments address's or
-    /// an encrypted code's), as PNG.
+    /// an encrypted code's), as PNG: every code read from it is a public one.
     Picture,
 }
 

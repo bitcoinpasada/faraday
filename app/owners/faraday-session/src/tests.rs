@@ -1845,11 +1845,24 @@ fn start(
     Session::start_with_files(&mut from.entries, files, cx)
 }
 
-/// A code's picture: PNG's signature, then `text`.
+/// A Lightning node's id: secp256k1's generator, compressed.
+const NODE_ID: &str = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+
+/// A public code's picture labelled `text`: a node id's code as a PNG.
 fn picture(text: &str) -> faraday_port::bytes::Bytes {
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    png.extend_from_slice(text.as_bytes());
-    faraday_port::bytes::Bytes::new(png)
+    code_picture(faraday_codec::qr::Payload::Bytes(NODE_ID.as_bytes()), text)
+}
+
+/// The picture of the code of `payload`, labelled `label`, as Faraday writes one.
+fn code_picture(
+    payload: faraday_codec::qr::Payload<'_>,
+    label: &str,
+) -> faraday_port::bytes::Bytes {
+    let c = faraday_app_test::test_compute();
+    let code =
+        faraday_codec::qr::encode(c, payload, faraday_codec::qr::Ecc::Medium).expect("a code");
+    let png = faraday_organisms::labelled_png(c, &code, label, &[]);
+    faraday_port::bytes::Bytes::new(png.expose().to_vec())
 }
 
 /// A pair sharing `text`: held to save as it is, or, public, a code's picture beside its picture.
@@ -1890,6 +1903,7 @@ fn a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold() {
         PublicFile::Transaction,
         PublicFile::SignedMessage,
         PublicFile::Wallet,
+        PublicFile::Sheet,
         PublicFile::Gpg,
         PublicFile::Enrolment,
         PublicFile::EfiImage,
@@ -8651,4 +8665,134 @@ fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
         let press = crate::Press::Sign(id);
         assert!(pressing(&hits, &press) == Some(press));
     }
+}
+
+/// Invariant: A file said to be public is let into the Outbox only when a parse of the whole file says so: a SeedQR's picture, a seed after a PDF's or a sheet's header, a WIF after an EFI image's header, a private key after a PGP signature and raw seed bytes are refused as every public kind they could be said to be, while a node id's picture goes in, and a wallet's sheet goes in as the PDF the Outbox makes from its text, refused when the text holds a seed.
+/// Regression: The Outbox checked a header alone for a picture, an EFI image, a PGP signature, an enrolment file and a wallet's files, so a SeedQR, a WIF or 32 raw seed bytes crossed a lock with no hold.
+/// Owner: app
+#[test]
+fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    // The SeedQR of `PHRASE`: each word's index in four digits, "about" the fourth word.
+    let digits = "0000".repeat(11) + "0003";
+    let seedqr = code_picture(
+        faraday_codec::qr::Payload::Numeric(digits.as_bytes()),
+        "Seed",
+    );
+    let words24 = "abandon ".repeat(23) + "art";
+    let with = |head: &[u8], tail: &str| {
+        let mut b = head.to_vec();
+        b.extend_from_slice(tail.as_bytes());
+        b
+    };
+    let wif = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+    let pgp = "-----BEGIN PGP SIGNATURE-----\n\niQ==\n=AAAA\n-----END PGP SIGNATURE-----\n\
+               -----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQ==\n=AAAA\n-----END PGP PRIVATE KEY BLOCK-----\n";
+    let refused: [(&str, Vec<u8>, &[PublicFile]); 6] = [
+        (
+            "seedqr.png",
+            seedqr.expose().to_vec(),
+            &[PublicFile::Picture, PublicFile::Wallet],
+        ),
+        ("boot.efi", with(b"MZ", wif), &[PublicFile::EfiImage]),
+        ("key.asc", pgp.as_bytes().to_vec(), &[PublicFile::Gpg]),
+        (
+            "sheet.txt",
+            with(b"faraday-sheet 1\n", &words24),
+            &[PublicFile::Wallet, PublicFile::Sheet],
+        ),
+        (
+            "sheet.pdf",
+            with(b"%PDF-1.4\n", &words24),
+            &[PublicFile::Wallet],
+        ),
+        ("db.esl", vec![7u8; 32], &[PublicFile::Enrolment]),
+    ];
+    let mut n = 1;
+    for (name, bytes, kinds) in &refused {
+        for kind in *kinds {
+            let done = only_done(give(
+                &mut state,
+                &cx,
+                n,
+                Change::PutOutbox(session::PutOutbox {
+                    name: Text::of(name),
+                    bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
+                    admit: Admit::Public(*kind),
+                }),
+            ));
+            n += 1;
+            assert!(
+                matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+                "{name} said to be {kind:?} was let in"
+            );
+        }
+    }
+    assert!(listed(&state).is_empty(), "nothing crafted went in");
+    let sheet = String::from(
+        "faraday-sheet 1\nkind: wallet\nname: Joint\nshape: 1 of 1\ndescriptor: \
+         wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)\n",
+    );
+    let put = |name: &str, bytes: Vec<u8>, kind: PublicFile| {
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of(name),
+            bytes: faraday_port::bytes::Bytes::new(bytes),
+            admit: Admit::Public(kind),
+        })
+    };
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n,
+        put(
+            "joint-backup.pdf",
+            sheet.clone().into_bytes(),
+            PublicFile::Sheet,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Ok(_))),
+        "the clean sheet went in"
+    );
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n + 1,
+        put(
+            "node.png",
+            picture("Node").expose().to_vec(),
+            PublicFile::Picture,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Ok(_))),
+        "the node id's picture went in"
+    );
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n + 2,
+        put(
+            "seed-backup.pdf",
+            format!("{sheet}note: {words24}\n").into_bytes(),
+            PublicFile::Sheet,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+        "a sheet holding a seed was made into a PDF"
+    );
+    let out = state.outbox();
+    assert_eq!(
+        out.iter()
+            .map(|f| (f.name.as_str(), f.kind, f.secret))
+            .collect::<Vec<_>>(),
+        [
+            ("joint-backup.pdf", FileKind::Pdf, false),
+            ("node.png", FileKind::Other, false),
+        ],
+        "the sheet waits as its PDF and the picture as it is, neither held"
+    );
 }

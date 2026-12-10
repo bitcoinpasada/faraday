@@ -497,10 +497,17 @@ fn key_read(
 /// The refusals, then the make's state and the size of the draw it waits for.
 pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> Option<usize> {
     state.free_mib = free;
+    // The completed hold is this attempt's alone: a refusal below ends it, and the next attempt,
+    // Enter on the last box included, needs a hold of its own.
+    let held_go = state.held_go.take();
     if state.making.is_some() {
         return None;
     }
     let form = state.create.form.as_mut()?;
+    // No completed hold, no draw and no put (05 R21a): an answer of an earlier attempt finds none.
+    if matches!(form.key, KeyChoice::Make) && held_go.is_none() {
+        return None;
+    }
     if let Some((open, problem)) = create_refusal(form, cx.view.facts.stick_in(), free) {
         form.open = open.or(form.open);
         form.error = Some(problem);
@@ -524,8 +531,7 @@ pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) 
         return None;
     };
     let key = matches!(form.key, KeyChoice::Make);
-    state.held_make = if key { state.held_go.take() } else { None };
-    state.held_go = None;
+    state.held_make = if key { held_go } else { None };
     let held = state.held_make.is_some();
     let file = match &form.key {
         KeyChoice::File(file, _) => Some(*file),

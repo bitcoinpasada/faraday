@@ -132,10 +132,22 @@ impl Made {
     }
 }
 
+/// What lets a made file into the Outbox: a sheet's PDF goes as its sheet's text, which the
+/// Outbox checks and makes into the PDF; every other file is a wallet's public file.
+pub fn sheet_admit(name: &str) -> faraday_kernel::session::PublicFile {
+    if name.ends_with(".pdf") {
+        faraday_kernel::session::PublicFile::Sheet
+    } else {
+        faraday_kernel::session::PublicFile::Wallet
+    }
+}
+
 /// Files made, with what the making said.
 #[derive(Debug, Default)]
 pub struct Made {
-    /// The files, by name, with their bytes (empty bytes where only the names were asked for).
+    /// The files, by name, with their bytes (empty bytes where only the names were asked for). A
+    /// sheet's PDF (a name ending `.pdf`) holds its sheet's text, which the Outbox makes into the
+    /// PDF ([`sheet_admit`]).
     pub files: Vec<(String, Vec<u8>)>,
     /// The pictures the caller draws and writes after `files` (a split share's beside its sheet
     /// and text: the names that start with its file stem).
@@ -236,12 +248,12 @@ pub fn file_text(
     }
 }
 
-/// Costs what the files cost: [`file_text`], `faraday_paper::pdf::sheet`, and for the multisig
+/// Costs what the files cost: [`file_text`], the sheets' text, and for the multisig
 /// config or the split sheets what the refusal costs ([`refusal`]: they are made only where they
 /// rebuild the wallet, and otherwise none, which the toast says). A wallet's public files `what`,
-/// their PDFs made only when `bytes`; the pictures are in [`Made::pictures`] to draw when `bytes`,
-/// else their file names are in [`Made::files`] with no bytes, so the names are the same either way
-/// ([`Made::names`]). A PDF that cannot be made is named in the toast.
+/// their sheets' text only when `bytes`; the pictures are in [`Made::pictures`] to draw when
+/// `bytes`, else their file names are in [`Made::files`] with no bytes, so the names are the same
+/// either way ([`Made::names`]).
 pub fn files(
     c: &Compute,
     inp: &Inputs,
@@ -294,12 +306,11 @@ pub fn files(
             }
         }
         PublicFile::BackupSheet if !bytes => files.push((format!("{stem}-backup.pdf"), Vec::new())),
+        // A sheet's PDF goes as its sheet's text: the Outbox makes the PDF from it once it finds
+        // the text clean (`PublicFile::Sheet`).
         PublicFile::BackupSheet => {
             let sheet = backing.sheet(c, inp.network, &inp.slots, inp.held);
-            match faraday_paper::pdf::sheet(c, &sheet) {
-                Ok(p) => files.push((format!("{stem}-backup.pdf"), p)),
-                Err(e) => out.toast = Some(fill(EN.public_made_no_pdf, &[&e.to_string()])),
-            }
+            files.push((format!("{stem}-backup.pdf"), sheet.into_bytes()));
         }
         PublicFile::SplitShares => {
             let n = inp.quorum.1;
@@ -310,11 +321,9 @@ pub fn files(
                     let pdf_name = format!("{stem}-share-{}-of-{n}.pdf", i + 1);
                     if !bytes {
                         files.push((pdf_name, Vec::new()));
-                    } else if let Ok(pdf) = faraday_paper::pdf::sheet(
-                        c,
-                        &backing.sheet_share(i + 1, plan.len(), &share),
-                    ) {
-                        files.push((pdf_name, pdf));
+                    } else {
+                        let sheet = backing.sheet_share(i + 1, plan.len(), &share);
+                        files.push((pdf_name, sheet.into_bytes()));
                     }
                     files.push((
                         format!("{stem}-share-{}-of-{n}.txt", i + 1),

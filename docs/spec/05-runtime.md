@@ -918,18 +918,29 @@ pub trait FilesOwner: Feature {
   given `Carried`, which holds no file.
 - **Rule R21a.** A file enters the Outbox only as its put says (`Admit`): `Held`, with a `Consent`
   for those very bytes (it holds their SHA-256), or `Public`, a `PublicFile` that says what the
-  file is (a PSBT, a transaction, a signed message, a wallet's public file, a PGP public block,
-  Secure Boot's enrolment files, an EFI image, a sealed file, a public code's picture). A public
-  file is let in only when its bytes are what it says (read by the scan part's reader where it
-  names the kind, by its format otherwise, and never text the reader cannot tell for a wallet's
-  file) and do not read as a secret; anything else is refused (`Refusal::SecretNotHeld`), so a
-  secret of a format no reader names needs the hold. A `Consent` is made only from a `HoldDone`,
+  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's sheet, a
+  PGP public block, Secure Boot's enrolment files, an EFI image, a sealed file, a public code's
+  picture). A public file is let in only when a parse of the whole file says it is what it says,
+  never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
+  message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
+  nothing else the reader names) as the scan part's reader reads them; an EFI image signed over all
+  its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
+  a certificate, signature lists of certificates or a signed update of them
+  (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
+  (`public_code`: a wallet, an account key, an address, a payment request, a node id, a Krux
+  code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
+  text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
+  no reader names needs the hold. A `Consent` is made only from a `HoldDone`,
   which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
   end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
-  adapters and roots' `disallowed-methods`. A held secret in the Outbox crosses every lock until it
+  adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`
+  among them). A held secret in the Outbox crosses every lock until it
   is written, marked by its digest; a carried Outbox file with no mark that reads as a secret is
   dropped at the start. A vault's key file, which Faraday draws, needs the hold too (Make a key file, and Create with a key file drawn for the vault): no completed hold, no draw and no put. A secret file Faraday names carries no fingerprint and no wallet name that Faraday adds (`seed-1.txt`, `seedqr-1.png`); this holds for the stick's Save and the Outbox's senders. A name the person gave stays: the vault's key file is `<vault file stem>.keyx`, the stem being the name they gave their vault, which they need to match a key file to its vault. The backup flow's named files are BACKUP-FLOW §6's, kept as they are. Held by the session's put
-  tests and the carry tests (`a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold`), the
+  tests and the carry tests (`a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold`,
+  `a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header`), faraday-sb's
+  `only_the_enrolment_files_and_a_signed_image_read_as_what_they_are`, the
   device's `outbox_crossing` journey, the types above and `clippy.toml`'s `disallowed-methods` on
   `HoldDone::mint`.
 - **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
@@ -967,7 +978,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 
 | Entry | Put by | Holds | Taken at start by |
 |---|---|---|---|
-| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`) | the session |
+| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`); a sheet (`faraday-sheet 1`) and a PDF are carried whatever their text, as `main` carries them | the session |
 | Outbox files and their secret marks | the session | every file waiting to go to a stick, each let in held or as a public file said by kind (R21a), vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |

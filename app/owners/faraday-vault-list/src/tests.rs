@@ -656,6 +656,54 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     );
 }
 
+/// Invariant: the hold of Create with a drawn key file is spent by the attempt it was held for: an attempt the session refuses (no randomness yet) leaves no hold behind, so Enter on the last passphrase box afterwards asks nothing, draws nothing and puts no key file until the person holds Create again.
+/// Regression: the hold stayed standing past a refused make, and a later Enter made the vault and put its key file in the Outbox as held with no hold completed for that attempt.
+/// Owner: app
+#[test]
+fn a_refused_make_spends_its_hold() {
+    use crate::{CreatePress as Press, Own as Msg};
+
+    // The session's randomness has not arrived: the make is refused after the memory is asked.
+    let unseeded = TestView::device();
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &unseeded.ctx()));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    let _ = seen(up(&mut state, Msg::Press(Press::KeyMake), &unseeded.ctx()));
+    let hold = faraday_app_test::hold_done();
+    let fx = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &unseeded.ctx_holding(&hold),
+    ));
+    assert_eq!(fx.asks.len(), 1);
+    let fx = seen(up(
+        &mut state,
+        Msg::Checked(Some(64 * 1024)),
+        &unseeded.ctx(),
+    ));
+    assert!(fx.changes.is_empty() && !state.busy());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::NoRandomness)
+    );
+
+    // The randomness arrives; Enter on the last box goes through the same gate, with no hold.
+    let seeded = TestView::device().with_seeded();
+    let cx = seeded.ctx();
+    state.create.focus = Some(crate::form::Focus::Phrase(0, true));
+    let fx = seen(up(
+        &mut state,
+        Msg::Key(faraday_port::event::Key::Enter),
+        &cx,
+    ));
+    assert!(matches!(fx.thens[..], [faraday_kernel::FlowMsg::Forward]));
+    let fx = seen(onward(&mut state, &cx));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // Were the memory answered anyway, nothing is drawn and nothing is made.
+    let fx = seen(up(&mut state, Msg::Checked(Some(64 * 1024)), &cx));
+    assert!(fx.changes.is_empty() && state.making.is_none());
+}
+
 /// Invariant: a vault made with a key file puts the key file in the Outbox as a secret first and the vault only once that is kept, and ends as made only when the vault is kept too; a refused key file puts no vault.
 /// Regression: a vault put before its key file, or after a refused one, kept a vault nobody could open, or a key file with no mark as a secret.
 /// Owner: app
