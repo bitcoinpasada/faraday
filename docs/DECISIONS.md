@@ -55,7 +55,7 @@ Read this table, then only the decision you need.
 | [F36](history/decisions/F36.md) | Numbered stick pills on every device | 2026-10-15 | Superseded by F268 | stick |
 | [F37](decisions/F37.md) | The backup plan is a board of places | 2026-10-15 | Active | backup |
 | [F38](history/decisions/F38.md) | Access layers | 2026-10-16 | Withdrawn | backup |
-| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Amended by F324, F339 | design |
+| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Amended by F324, F339, F353 | design |
 | [F40](decisions/F40.md) | The plan is what the places keep | 2026-10-16 | Active | backup |
 | [F41](decisions/F41.md) | A flow in progress is always one press away | 2026-10-16 | Amended by F334 | design |
 | [F42](decisions/F42.md) | Restart beside Power off, with the BIOS key | 2026-10-16 | Active | stick |

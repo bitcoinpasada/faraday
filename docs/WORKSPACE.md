@@ -326,9 +326,9 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
 
 - **Heights (F331; owner, 2026-11-24).** Everything raised on a menu page
   rests at one level, level 1 (`ELEVATION_SHEET`): the search (and the
-  **Start** button where it stands), This session, the sidebar and
-  the tiles, on Home as on every page. In a flow only the flow's card (the
-  pick or Your choices and the step) has a height: level 3; the sidebar, the
+  **Start** button where it stands), This session and
+  the tiles, on Home as on every page; the sidebar and the rail rest at level 0 (F353). In a flow only the flow's card (the
+  pick or Your choices and the step) has a height: level 3; the
   search is flat, at none. They change in the movement in
   which the two panes become one card, and change back on leaving it (§6).
   Nothing that goes flat is dimmed. Menus, dialogs, sheets, the toast, the
@@ -341,8 +341,9 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
   level 3. The backup board's places and the guide's pane are flat in a flow
   (owner, 2026-11-24).
   Built: the search, the pills (which F350 moves into Home's menu pane), This session, the menu pages' tiles beside
-  the pane, a row's details and the sidebar at level 1, the sidebar with no
-  line and flat in a flow, each with its outline at High contrast; a step
+  the pane and a row's details at level 1, each with its outline at High contrast; the
+  rail and the sidebar at level 0 on the window's surface, no shadow, only the line at their
+  edge (F353); a step
   flow's card (the pair, and a full-width step's one column on a window with
   a rail) at level 3 with that fill, its outline at High contrast alone;
   Settings' tile at level 1, and the Check an address, Explore and Lightning
@@ -358,9 +359,9 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
   the thin one stays.
 - **Group headings** are small labels over their rows, the same on Home, a
   menu page and the pick, so the pane reads the same from Home to a flow.
-- **The sidebar** (owner, 2026-11-24) is a raised panel with a soft shadow on
-  its right edge and no line, in a flow neither shadow nor line: its fill sets
-  it off from the page. At High contrast it has its outline in both.
+- **The sidebar and the rail** (owner, 2026-12-10, F353) rest at level 0: no
+  shadow, the window's own surface, a line at the right edge, on a menu page and
+  in a flow, in every theme and contrast.
 - **Orange** only on a need. **Green** only on a written and checked file.
 
 ## 4. Where the pane stands on each page
@@ -464,7 +465,7 @@ is off, in the **Start** menu too, so New wallet never starts a second one
 inside the first; on any other page New wallet, while a wallet is being made,
 goes back to that one (owner, 2026-11-24). A search typed there does not leave the flow: a page with
 the results alone takes the flow's card's place (no This session beside them),
-its tile, the search and the sidebar at level 1. Escape or the
+its tile and the search at level 1. Escape or the
 field's cross brings back the same step with what was typed in it; only a
 press on a result leaves the flow, kept in progress. A search over a step that
 shows a secret hides the secret at once (owner, 2026-11-24).
@@ -542,7 +543,7 @@ Speed's duration unless the row says otherwise):
 | Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade at the Speed's time: the session pane becomes Your choices (at a step that asks for a loaded key the pick's rows stand in it under the choices made, F351), the menu pane the step card, the step where the menu's content stood | blends | at once |
 | The pick's list leaving Your choices once a key is picked (F351) | in place, the list fading out and the answer a row | blends | at once |
 | The search, menu page to menu page | no change | no change | no change |
-| The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar and the search go; back on leaving | blends | at once |
+| The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadow of the search goes; back on leaving | blends | at once |
 | The search, into a flow and out of it | stays; the field shrinks only where the flow's heading needs the room | blends | at once |
 | A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same fade | blends | at once |
 | A step inside a flow | fades through at half the Speed's time (300 ms by default; FLOW-CONTAINER §3) | blends | at once |

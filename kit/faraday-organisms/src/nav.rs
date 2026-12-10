@@ -1184,9 +1184,6 @@ pub fn draw_head<A: Pressed>(m: &HeadModel<'_, A>, ui: &mut Ui<'_, A>, (y, w): (
 pub struct SidebarModel<'s, A> {
     /// Its width.
     pub w: f32,
-    /// Raised on a menu page, flat in a flow with no line (F331); a High contrast theme casts
-    /// no shadow, so its outline stands in both.
-    pub raised: bool,
     /// The word after the wordmark.
     pub suffix: NameSuffix,
     /// The tabs, each one of Material's destinations, from just under the name.
@@ -1206,17 +1203,14 @@ const MARK_TOP: f32 = 20.0;
 const MARK_W: f32 = 24.0;
 const MARK_H: f32 = 32.0;
 
-/// Draws the sidebar `h` tall from the window's left: the mark, the name with its word centred
+/// Draws the sidebar `h` tall from the window's left, flat on the surface as the page is: the mark, the name with its word centred
 /// on the mark, its capitals 9 tall, each tab a touch target tall as an icon and label in a row
 /// (the current one on a pill), Scan under the last, the lock tag at the foot.
 pub fn draw_sidebar<A: Pressed>(m: &SidebarModel<'_, A>, ui: &mut Ui<'_, A>, h: f32) {
-    if m.raised && !ui.flow_shown() {
-        ui.shadow(0.0, 0.0, m.w, h, 0.0, ELEVATION_SHEET);
-    }
-    ui.fill(0.0, 0.0, m.w, h, 0.0, Role::SurfaceContainerLow);
-    if ui.theme.is_high_contrast() {
-        ui.stroke(0.0, 0.0, m.w, h, 0.0, Role::Outline);
-    }
+    // At rest at level 0 as the rail is (F353): no shadow, the window's own surface, a divider
+    // at its edge, on every window, theme and contrast.
+    ui.fill(0.0, 0.0, m.w, h, 0.0, Role::Surface);
+    ui.fill(m.w - 1.0, 0.0, 1.0, h, 0.0, Role::OutlineVariant);
     ui.mark(MARK_X, MARK_TOP, MARK_W, MARK_H);
     ui.wordmark_named(58.0, 31.5, 9.0, Role::OnSurface, m.suffix);
     let mut y = 64.0;
@@ -1348,7 +1342,6 @@ mod tests {
     fn the_sidebar_stacks_its_tabs_and_puts_scan_under_the_last() {
         let m = SidebarModel {
             w: 280.0,
-            raised: true,
             suffix: NameSuffix::Offline,
             tabs: (0..4).map(|i| dest(i, i == 1)).collect(),
             many: Shown::plain("999+"),
@@ -1373,6 +1366,62 @@ mod tests {
         assert!(ys.windows(2).all(|w| w[1] - w[0] == touch), "{ys:?}");
         let scan = out.hits.iter().find(|h| h.press == P(9)).unwrap().rect.y;
         assert!(scan >= ys[3] + touch);
+    }
+
+    /// Invariant: The sidebar and the rail rest flat on the window's own surface in every theme and contrast: the page beside either is the same colour right up to its edge line, and what the navigation draws behind its tabs is the page's colour.
+    /// Regression: The navigation drawn raised, with a shadow over the page beside it, or on a fill apart from the page's.
+    /// Owner: kit
+    #[test]
+    fn the_sidebar_and_the_rail_sit_flat_on_the_page() {
+        let (w, h) = (280.0_f32, 480.0_f32);
+        for theme in Theme::all() {
+            for rail in [false, true] {
+                let mut c = canvas(160);
+                let mut store = MotionStore::new();
+                let pointer = at_rest(None);
+                {
+                    let mut ui = Ui::new(&mut c, theme, 1.0, &mut store, &pointer, true);
+                    ui.clear(Role::Surface);
+                    if rail {
+                        let m = RailModel {
+                            nav: NavModel {
+                                dests: (0..4).map(|i| dest(i, i == 1)).collect(),
+                                many: Shown::plain("999+"),
+                            },
+                            under: Vec::new(),
+                            foot: Vec::new(),
+                            button: None,
+                            mark: false,
+                        };
+                        draw(&m, &mut ui, h);
+                    } else {
+                        let m = SidebarModel {
+                            w,
+                            suffix: NameSuffix::Offline,
+                            tabs: (0..4).map(|i| dest(i, i == 1)).collect(),
+                            many: Shown::plain("999+"),
+                            scan: ButtonModel {
+                                label: Shown::plain("Scan"),
+                                style: faraday_atoms::Style::Tonal,
+                                offered: Offered::Yes(P(9)),
+                                chosen: false,
+                                icon: Some(Icon::Scan),
+                            },
+                            lock_held: None,
+                        };
+                        draw_sidebar(&m, &mut ui, h);
+                    }
+                    ui.finish();
+                }
+                let edge = if rail { RAIL_W } else { w } as usize;
+                let page = pixel(&c, 600, 300);
+                // Low on the window, under the last tab, where only the fill and the edge stand.
+                assert_eq!(pixel(&c, 20, 440), page, "{theme:?} rail {rail}: the fill");
+                for x in edge + 1..edge + 24 {
+                    assert_eq!(pixel(&c, x, 300), page, "{theme:?} rail {rail}: x {x}");
+                }
+            }
+        }
     }
 
     /// Invariant: The mode pill's press target stays inside the bar it stands in.
