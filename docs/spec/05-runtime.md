@@ -581,8 +581,9 @@ runtime serves it as any other change; there is no `Out` for it, and no top stat
 message.
 
 - **Rule R12.** A change answer whose id is not in the table is dropped and noted, as R11 drops an
-  ask's (A23). A change to an owner that is not built is noted and answered at once with the
-  change's `fault` (03 §7.3), so the part that sent it never waits for ever. Held by the test of
+  ask's (A23). A change whose owner has no state (the Starter's scope closed) is noted and
+  answered at once with the change's `fault` (03 §7.3), so the part that sent it never waits for
+  ever. Held by the test of
   R11 and a runtime test of a change sent while the Starter's scope is closed.
 - **Rule R13.** When the runtime dispatches to an owner, the `View` it lends has the empty reader
   in that owner's own slot (the kernel's `shared::Empty`, A19), and for the
