@@ -746,6 +746,66 @@ class Gate(Base):
         self.assertEqual(self.found(tested)[0], [])
 
 
+class Waits(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="feature"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.WAIT_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "WAIT"], ll.run.notes
+
+    def test_a_ticket_kept_by_hand_counts_against_the_crates_ceiling(self):
+        """Invariant: A `wrapping_add(1)` counter, a `ticket` or `*_ticket` number field of type `u32`, `u64` or an `Option` of one, and an `Option<AskId>` field each count against the crate's ceiling: with none they are refused, at it they pass, below it they pass and say to lower it; a parameter, a `let`, the kernel's `Ticket`, a field of another name and code in a test module do not count.
+        Regression: A feature kept its own ticket beside the kernel's `Waiting`, forgot it at a reset, and a late answer landed on the wrong screen; no ratchet counted such a ticket.
+        Owner: tool"""
+        hits = {
+            "a counter": "fn f(s: &mut S) { s.round = s.round.wrapping_add(1); }\n",
+            "a ticket field": "pub struct S { ticket: u32, }\n",
+            "a named ticket field": "pub struct S { pub(crate) write_ticket: u64, }\n",
+            "an optional ticket": "pub struct S { ticket: Option<u32>, }\n",
+            "a variant's ticket": "enum M { Read { ticket: u32, done: bool } }\n",
+            "an ask": "pub struct S { stream: Option<AskId>, }\n",
+        }
+        for what, src in hits.items():
+            files = {"src/state.rs": src}
+            self.assertEqual(len(self.found(files)[0]), 1, what)
+            self.assertEqual(self.found(files, {"crates": {"f": 1}})[0], [], what)
+            items, notes = self.found(files, {"crates": {"f": 2}})
+            self.assertEqual(items, [], what)
+            self.assertTrue(any("WAIT f" in n and "lower it" in n for n in notes), what)
+        misses = {
+            "a parameter": "fn f(ticket: u32) -> u32 { ticket }\n",
+            "a let": "fn f() { let ticket: u32 = 0; let _ = ticket; }\n",
+            "the kernel's ticket": "pub struct S { ticket: Ticket, wait: Waiting, }\n",
+            "another name": "pub struct S { count: u32, stream: AskId, }\n",
+            "another step": "fn f(n: u32) -> u32 { n.wrapping_add(2) }\n",
+            "a test": "#[cfg(test)]\nmod tests {\n    fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n    struct T { ticket: u32, }\n}\n",
+        }
+        for what, src in misses.items():
+            self.assertEqual(self.found({"src/state.rs": src})[0], [], what)
+
+    def test_the_kernels_own_waiting_is_not_counted(self):
+        """Invariant: The kernel's `handle.rs`, where `Waiting` and `WaitingSet` count, is not a hand ticket; another kernel file that counts is.
+        Regression: The ratchet counted the kernel's own `begin`, so the type that replaces hand tickets held a ceiling of its own.
+        Owner: tool"""
+        count = "fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n"
+        kernel = app("faraday-kernel", "kernel", files={"src/handle.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "WAIT"], [])
+        kernel = app("faraday-kernel", "kernel", files={"src/flow.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual(len([i for i in items if i[0] == "WAIT"]), 1)
+
+
 class Allow(Base):
     def found(self, files, ceiling=None):
         ws = Workspace([app("f", "feature", files=files)])

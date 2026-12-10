@@ -76,6 +76,107 @@ impl Waiting {
     pub fn live(&self) -> bool {
         self.live.is_some()
     }
+
+    /// For a state rebuilt whole (`*self = Self::new()`): the wait to put in the new state. The
+    /// count goes on and nothing is live, so an answer asked before the rebuild is refused and
+    /// the next `begin` gives a number not given before; this wait ends too. Without it a
+    /// rebuilt state counts again from one, and a late answer of the old state takes the new
+    /// one's ticket.
+    #[must_use]
+    pub fn carry(&mut self) -> Waiting {
+        self.live = None;
+        Waiting {
+            next: self.next,
+            live: None,
+        }
+    }
+}
+
+/// Several awaited answers of one feature, each under a key: a file per piece, a read per slot.
+/// A new ask under a key makes the earlier one under it stale; asks under other keys stay live.
+/// One count numbers them all, so a ticket is never given twice, and the set is a part of the
+/// feature's state like `Waiting`.
+#[derive(Clone, Debug)]
+pub struct WaitingSet<K> {
+    next: u32,
+    live: Vec<(K, Ticket)>,
+}
+
+impl<K> Default for WaitingSet<K> {
+    fn default() -> Self {
+        WaitingSet {
+            next: 0,
+            live: Vec::new(),
+        }
+    }
+}
+
+impl<K: PartialEq> WaitingSet<K> {
+    /// A new ticket for `key`; an earlier one under the key is stale.
+    pub fn begin(&mut self, key: K) -> Ticket {
+        self.next = self.next.wrapping_add(1);
+        let t = Ticket(self.next);
+        self.live.retain(|(k, _)| *k != key);
+        self.live.push((key, t));
+        t
+    }
+
+    /// The key the ticket was begun under, once, while it is live; `None` for a stale, a
+    /// forgotten or an already taken ticket.
+    pub fn take(&mut self, t: Ticket) -> Option<K> {
+        let at = self.live.iter().position(|(_, live)| *live == t)?;
+        Some(self.live.remove(at).0)
+    }
+
+    /// The key's ask is given up (Back, Cancel, a fact that moves the screen); the others stay.
+    pub fn forget(&mut self, key: &K) {
+        self.live.retain(|(k, _)| k != key);
+    }
+
+    /// Every ask is given up.
+    pub fn forget_all(&mut self) {
+        self.live.clear();
+    }
+
+    /// The key's ask is out.
+    pub fn live(&self, key: &K) -> bool {
+        self.live.iter().any(|(k, _)| k == key)
+    }
+
+    /// Any ask is out.
+    pub fn any(&self) -> bool {
+        !self.live.is_empty()
+    }
+
+    /// The set for a state rebuilt whole, as `Waiting::carry`: the count goes on and no ask is
+    /// live.
+    #[must_use]
+    pub fn carry(&mut self) -> WaitingSet<K> {
+        self.live.clear();
+        WaitingSet {
+            next: self.next,
+            live: Vec::new(),
+        }
+    }
+}
+
+impl<K: Public> crate::__private::Sealed for WaitingSet<K> {}
+impl<K: Public> Public for WaitingSet<K> {}
+
+impl<K> crate::lock::AtLock for WaitingSet<K> {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
+    fn holds(&self) -> crate::lock::Holds {
+        crate::lock::Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        // The count goes on, so a ticket given before the lock is never given again.
+        self.live.clear();
+    }
 }
 
 impl crate::lock::AtLock for Waiting {
@@ -387,7 +488,7 @@ pub enum SampleAsk {
 
 #[cfg(test)]
 mod tests {
-    use super::{Gate, Waiting};
+    use super::{Gate, Waiting, WaitingSet};
     use crate::lock::AtLock;
 
     /// Invariant: An answer is taken once and only under the ticket of the latest ask; an earlier ticket, a forgotten one and a second take of the same answer change nothing.
@@ -412,6 +513,68 @@ mod tests {
         let fourth = w.begin();
         w.at_lock();
         assert!(!w.take(fourth));
+    }
+
+    /// Invariant: A rebuilt state keeps refusing the answer asked before the rebuild and accepts the one asked after it: the carried wait goes on counting, so the new ask never has the old ask's number.
+    /// Regression: A feature rebuilt its state whole and its wait counted again from one, so a late answer of the earlier read took the new read's ticket and landed on the wrong screen.
+    /// Owner: app
+    #[test]
+    fn a_carried_wait_refuses_the_answer_of_before_the_rebuild() {
+        let mut w = Waiting::default();
+        let old = w.begin();
+        let mut rebuilt = w.carry();
+        assert!(!w.live());
+        assert!(!rebuilt.live());
+        assert!(!rebuilt.take(old));
+        let fresh = rebuilt.begin();
+        assert!(!rebuilt.take(old));
+        assert!(rebuilt.take(fresh));
+    }
+
+    /// Invariant: Asks under different keys live side by side, each taken once under its own ticket and answering with its key; a new ask under a key makes only that key's earlier ask stale.
+    /// Regression: A feature kept one counter for several asks, so one answer ended the others' waits or a second ask under a key left the first one live.
+    /// Owner: app
+    #[test]
+    fn asks_under_other_keys_stay_live_and_one_under_a_key_replaces_it() {
+        let mut set = WaitingSet::<u8>::default();
+        assert!(!set.any());
+        let a = set.begin(1);
+        let b = set.begin(2);
+        assert!(set.live(&1) && set.live(&2));
+        let a2 = set.begin(1);
+        assert_eq!(set.take(a), None);
+        assert_eq!(set.take(b), Some(2));
+        assert_eq!(set.take(b), None);
+        assert!(set.live(&1));
+        assert_eq!(set.take(a2), Some(1));
+        assert!(!set.any());
+        let c = set.begin(3);
+        let d = set.begin(4);
+        set.forget(&3);
+        assert_eq!(set.take(c), None);
+        assert_eq!(set.take(d), Some(4));
+    }
+
+    /// Invariant: A lock ends every ask of a set and a carried set refuses what was asked before; neither gives a ticket again.
+    /// Regression: A set cleared its count with its asks, so an answer of before the lock took a ticket given after it.
+    /// Owner: app
+    #[test]
+    fn a_lock_or_a_carry_ends_every_ask_of_a_set_and_the_count_goes_on() {
+        let mut set = WaitingSet::<u8>::default();
+        let before = set.begin(1);
+        let other = set.begin(2);
+        set.at_lock();
+        assert!(!set.any());
+        assert_eq!(set.take(before), None);
+        let after = set.begin(1);
+        assert_eq!(set.take(before), None);
+        let mut rebuilt = set.carry();
+        assert_eq!(rebuilt.take(after), None);
+        let fresh = rebuilt.begin(1);
+        assert_eq!(rebuilt.take(other), None);
+        assert_eq!(rebuilt.take(before), None);
+        assert_eq!(rebuilt.take(after), None);
+        assert_eq!(rebuilt.take(fresh), Some(1));
     }
 
     /// Invariant: A gate made for a feature inside the app is never a vault owner's gate, whatever number it is given.
