@@ -292,7 +292,10 @@ impl Feature for Scan {
                 }
                 Effects::none()
             }
-            Msg::Show(show) => match crate::QrView::open(cx, show) {
+            // A code coming on the screen takes every other secret off it first; the sheet
+            // comes up after the hide, so the hide leaves a secret's own code on show.
+            Msg::Show(show) => Effects::none().out(Out::Hide).then(Msg::Shown(show)),
+            Msg::Shown(show) => match crate::QrView::open(cx, show) {
                 Ok(view) => {
                     state.qr = Some(view);
                     Effects::none()

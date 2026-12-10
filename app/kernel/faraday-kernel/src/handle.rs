@@ -212,23 +212,40 @@ impl Gate {
     /// gates below it, so an answer of the device check never matches the other's gate.
     const VAULTS: u32 = 1 << 31;
 
+    /// The mark of an ask that puts a code (a QR) on the screen: the device check takes every
+    /// secret on show off it before it answers, so the code is the only secret shown (F123 as
+    /// amended).
+    const CODE: u32 = 1 << 30;
+
     /// A gate of the app's own space, for a feature inside the app: the high bit is cleared, so
-    /// no gate made here is ever a vault owner's (06 §7).
+    /// no gate made here is ever a vault owner's (06 §7), and it is not a code's.
     #[must_use]
     pub fn app(n: u32) -> Gate {
-        Gate(n & !Gate::VAULTS)
+        Gate(n & !(Gate::VAULTS | Gate::CODE))
     }
 
     /// The gate's number within its space.
     #[must_use]
     pub fn get(self) -> u32 {
-        self.0 & !Gate::VAULTS
+        self.0 & !(Gate::VAULTS | Gate::CODE)
     }
 
     /// The vault owner's `n`th gate; none when the count is out of its space.
     #[must_use]
     pub fn of_vaults(n: u32) -> Option<Gate> {
-        (n < Gate::VAULTS).then_some(Gate(Gate::VAULTS | n))
+        (n < Gate::CODE).then_some(Gate(Gate::VAULTS | n))
+    }
+
+    /// This gate, as the ask of a code: what it opens is drawn as a QR.
+    #[must_use]
+    pub fn coded(self) -> Gate {
+        Gate(self.0 | Gate::CODE)
+    }
+
+    /// Whether this is the ask of a code.
+    #[must_use]
+    pub fn is_code(self) -> bool {
+        self.0 & Gate::CODE != 0
     }
 
     /// Whether this is a gate of the vault owner's space.

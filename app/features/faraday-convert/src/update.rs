@@ -833,7 +833,15 @@ impl Convert {
             // while it shows hides it.
             Press::Show => {
                 if self.held.is_some() {
-                    match self.reveal.press(()) {
+                    // A value drawn as a code (a SeedQR) asks as a code: every other secret goes
+                    // off the screen before it shows.
+                    let code = matches!(self.held, Some(crate::value::Value::Code(..)));
+                    let asked = if code {
+                        self.reveal.press_code(())
+                    } else {
+                        self.reveal.press(())
+                    };
+                    match asked {
                         Some(gate) => return none().out(Out::Reveal(gate)),
                         None => self.eye = Eye::Shut,
                     }

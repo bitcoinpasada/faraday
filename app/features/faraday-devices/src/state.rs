@@ -22,6 +22,12 @@ pub struct State {
     /// The press that waits for the check: one slot, a second replaces the first.
     #[lock(public)]
     waiting: Option<Gate>,
+    /// A secret drawn as a code was let through and no reveal has come since: the next reveal of
+    /// any secret takes it off the screen first (F349). A code its own button put away still
+    /// counts, which hides what else shows once. A hide leaves it set: nothing shows after a hide
+    /// but through a reveal, which clears it.
+    #[lock(public)]
+    code_up: bool,
     /// The pointer whose targets the adapter's arrow aims at.
     #[lock(public)]
     aimed: Option<u32>,
@@ -57,6 +63,7 @@ impl State {
             devices_up: false,
             input_up: false,
             waiting: None,
+            code_up: false,
             aimed: None,
             target_drawn: false,
             sheet_for: None,
@@ -120,6 +127,15 @@ impl State {
     #[must_use]
     pub fn waiting(&self) -> Option<Gate> {
         self.waiting
+    }
+
+    /// Whether a code let through may still be on the screen.
+    pub(crate) fn code_up(&self) -> bool {
+        self.code_up
+    }
+
+    pub(crate) fn set_code_up(&mut self, on: bool) {
+        self.code_up = on;
     }
 
     pub(crate) fn wait(&mut self, gate: Option<Gate>) {
