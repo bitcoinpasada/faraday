@@ -32,6 +32,8 @@ pub enum Out {
     SpendBackup,
     /// Open the guide.
     Guide,
+    /// Open the guide at its Tips page.
+    Tips,
     /// Sign the PSBT held in Files.
     SignPsbt(FileId),
     /// Carry on the backup of a key made here.
@@ -56,6 +58,8 @@ pub enum Press {
     Restore,
     /// The Spend a backup action.
     SpendBackup,
+    /// The Tips action: the guide at its Tips page.
+    Tips,
     /// The lead: sign a PSBT held in Files.
     Sign(FileId),
     /// The lead: finish a backup.

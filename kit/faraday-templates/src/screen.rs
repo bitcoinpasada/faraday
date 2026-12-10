@@ -622,9 +622,12 @@ pub fn draw<'s, R: Pressed, O>(
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
         let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
         let to = bar.right - taken - GAP_SMALL;
+        // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
+        // holds the search alone; on one column they stand beside it.
+        let pair = crate::panes::fixed(area_w, ui.session_pane_xl(), false).is_some();
         nav::draw_group(
             &search.field,
-            search.ways.as_ref(),
+            search.ways.as_ref().filter(|_| !pair),
             ui,
             ((from, to), area_w / 2.0),
             ((APP_BAR_H - SEARCH_BAR_H) / 2.0, SEARCH_FIELD_MAX),

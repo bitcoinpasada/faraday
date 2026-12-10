@@ -1,7 +1,7 @@
 # The guide: one guide, in the app, opened where the person is
 
 **Kind:** Spec
-**Open:** Not built: the guide beside the menu pane where it keeps 560 dp (1776 dp with the sidebar) and as a side sheet over it below that, in place of the supporting pane from 1600 dp and the strip below it (F350, §4.2), and Home's fourth button, Tips, opening the guide at `docs/guide/tips.md`, which no place of `guide_key` reaches yet. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Not built: the guide beside the menu pane where it keeps 560 dp (1776 dp with the sidebar) and as a side sheet over it below that, in place of the supporting pane from 1600 dp and the strip below it (F350, §4.2). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The guide replaces Learn. Wherever the person is (a flow and its
 step, a screen and its part), the guide button opens the guide at the
@@ -294,6 +294,10 @@ Material's one-line list items, the page's title, a press opening that
 page at its lead section. The place the guide was opened from is
 listed first under **Here**. The contents is the only way from one
 place's page to another's; the guide does not link between sections.
+
+**Tips** is a page of the First start group, after Home. It is no screen's place: Home's fourth
+first action opens the guide at it (`docs/guide/tips.md`, key `tips`; the composite's `GuideAt` with
+`faraday_device::frame::TIPS_KEY`), where the guide opens for any place.
 
 At its head is **Find in the guide**, Tools' search field: every word
 typed must be in a page's title or one of its headings, and the list

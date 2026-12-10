@@ -200,6 +200,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     tile: Option<PairTile<'s, A>>,
     /// A page of cards' list and open card on a compact window.
     card_list: Option<CardList<'s, A>>,
+    /// The page's first actions (Home's), which stand as a row of pills at the top of the menu
+    /// pane where the pair stands.
+    first: Option<nav::FirstActionsModel<'s, A>>,
     /// The card a search found, by its place among the cards: from medium up it is brought into
     /// view and focused while the page declares it.
     found: Option<(usize, u32)>,
@@ -232,6 +235,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             line: None,
             tile: None,
             card_list: None,
+            first: None,
             found: None,
         }
     }
@@ -338,6 +342,15 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// nothing places them.
     pub fn with_line(mut self, line: Option<Shown<'s>>) -> Self {
         self.line = line;
+        self
+    }
+
+    /// The page's first actions, as a row of text pills the template stands at the top of the menu
+    /// pane where the pair stands, wrapping where the column is narrow (Home's, F350 point 10).
+    /// Where the pair does not stand the page's other ways hold them (the bar's or the row's), and
+    /// while a search is typed its results take the pane.
+    pub fn with_first_actions(mut self, first: nav::FirstActionsModel<'s, A>) -> Self {
+        self.first = Some(first);
         self
     }
 
@@ -1204,8 +1217,10 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         Some(panes) => {
             // The container raises the surfaces and insets the content; the page's sections
             // stand where it says.
+            let first = m.first.as_ref().filter(|_| paired && m.results.is_none());
             let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
-                sections(m, tile_all, ui, (tx, ty), tw)
+                let above = first.map_or(0.0, |f| nav::draw_first_actions(f, ui, (tx, ty, tw)));
+                above + sections(m, tile_all, ui, (tx, ty + above), tw)
             };
             // The foot's gap above its sections is its own.
             let foot_of = |ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32)| {
@@ -1760,5 +1775,69 @@ mod tests {
             top(&with, true, 1) > top(&without, true, 1),
             "over the tile's tab too"
         );
+    }
+
+    fn pills<'s>(labels: &[&'static str]) -> nav::FirstActionsModel<'s, P> {
+        nav::FirstActionsModel {
+            pills: labels
+                .iter()
+                .zip(40u8..)
+                .map(|(label, n)| faraday_organisms::ButtonModel {
+                    label: Shown::plain(*label),
+                    style: faraday_organisms::Style::Tonal,
+                    offered: Offered::Yes(P(n)),
+                    chosen: false,
+                    icon: None,
+                })
+                .collect(),
+            raise: None,
+        }
+    }
+
+    /// Invariant: Where the pair stands the page's first actions are pills in the menu pane that wrap to another row where the column is too narrow, none of them cut off by the window's edge, and a typed search's results take the pane from them; on one column the page draws none.
+    /// Regression: The first actions drawn in one row past the pane's edge, over the results of a search, or on a one-column page that has them in its search row.
+    /// Owner: kit
+    #[test]
+    fn first_actions_wrap_in_the_menu_pane_and_give_way_to_a_search() {
+        let labels = [
+            "A long action one",
+            "A long action two",
+            "A long action three",
+            "A long action four",
+            "A long action five",
+            "A long action six",
+            "A long action seven",
+            "A long action eight",
+            "A long action nine",
+            "A long action ten",
+        ];
+        let m = page(Vec::new()).with_first_actions(pills(&labels));
+        let out = out_at(&m, false);
+        let hits: Vec<_> = out.hits.iter().filter(|h| h.press.0 >= 40).collect();
+        assert_eq!(hits.len(), labels.len(), "every action is drawn");
+        let mut rows: Vec<_> = hits.iter().map(|h| h.rect.y).collect();
+        rows.dedup();
+        assert!(rows.len() > 1, "the actions wrap");
+        assert!(
+            hits.iter().all(|h| h.rect.x + h.rect.w <= 1366),
+            "an action runs off the window"
+        );
+        // One column draws none: the page's search carries them.
+        assert!(
+            presses_at(&m, true).iter().all(|p| *p < 40),
+            "a compact page draws the pane's first actions"
+        );
+        // A typed search's results take the pane.
+        let searched = page(Vec::new())
+            .with_first_actions(pills(&labels))
+            .with_results(Results {
+                sections: vec![Section {
+                    label: None,
+                    body: Body::Tiles(vec![face("Found", 7)]),
+                }],
+                panes: None,
+            });
+        let shown = presses_at(&searched, false);
+        assert!(shown.contains(&7) && shown.iter().all(|p| *p < 40));
     }
 }

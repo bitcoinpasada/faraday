@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files' mode holds In Faraday as `main` listed it but not F290's Inbox summary, a row for each open vault or the settings row (§1), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files' mode holds In Faraday as `main` listed it but not F290's Inbox summary, a row for each open vault or the settings row (§1), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -133,9 +133,9 @@ the one line "Nothing loaded" (`SessionPaneModel::none`), centred in the pane, t
 On the wide layout Home is this pane and a menu pane at its right (F350 point 10), which holds the four first actions
 (New wallet, Restore, Spend and Tips, `docs/HOME.md` §5) and, while one is open, a row's details (§2, below); the top bar keeps the search and drops the three first actions.
 
-**Open:** Home declares a pair (`Left::Session(Mode::Home)` with `Tile::Fill`), so the wide Home
-draws the pane with Home's rows beside a page pane of its own (the lead, wallet tiles and first-run tiles,
-which list the wallets a second time) and not yet the four first actions; `draw_in` has no caller.
+**Built:** Home declares a pair (`Left::Session(Mode::Home)` with `Tile::Fill`): the pane holds Home's
+rows and the menu pane beside it the four first actions (`MenuPageModel::with_first_actions`), with no lead,
+wallet tiles or first-run tiles; `draw_in` has no caller.
 
 ### The pane on Tools and Check
 

@@ -20,6 +20,7 @@ impl Feature for Home {
             Msg::Press(Press::Make) => Effects::none().out(Out::CreateWallet),
             Msg::Press(Press::Restore) => Effects::none().out(Out::RestoreWallet),
             Msg::Press(Press::SpendBackup) => Effects::none().out(Out::SpendBackup),
+            Msg::Press(Press::Tips) => Effects::none().out(Out::Tips),
             Msg::Press(Press::Sign(file)) => Effects::none().out(Out::SignPsbt(file)),
             Msg::Press(Press::FinishBackup(key)) => Effects::none().out(Out::FinishBackup(key)),
             Msg::Press(Press::Place(place)) => Effects::none().out(Out::Place(place)),
@@ -54,7 +55,7 @@ mod tests {
         seen(route::<Home>(state, Msg::Press(press), &view.ctx()))
     }
 
-    /// Invariant: Each of Home's three first actions begins its own flow and nothing else.
+    /// Invariant: Each of Home's first actions does its own job and nothing else: three begin a flow, and Tips opens the guide.
     /// Regression: Restore or Spend from a backup is wired to Make a new wallet, so a person who asks for one starts another.
     /// Owner: app
     #[test]
@@ -66,5 +67,7 @@ mod tests {
         assert!(matches!(out.as_slice(), [Out::RestoreWallet]));
         let out = press(&mut state, Press::SpendBackup).outs;
         assert!(matches!(out.as_slice(), [Out::SpendBackup]));
+        let out = press(&mut state, Press::Tips).outs;
+        assert!(matches!(out.as_slice(), [Out::Tips]));
     }
 }
