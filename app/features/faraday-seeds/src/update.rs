@@ -169,7 +169,8 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         | K::OtherBytes(_)
         | K::SigningUnavailable
         | K::Moving
-        | K::SecretNotHeld => Taken::Other,
+        | K::SecretNotHeld
+        | K::Unfinished => Taken::Other,
     }
 }
 

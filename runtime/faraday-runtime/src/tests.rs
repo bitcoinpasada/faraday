@@ -827,11 +827,38 @@ fn a_change_reaches_its_owner_and_the_answer_reaches_the_feature() {
         "app:Served session Ok(())",
         "app:Served vaults Ok(())",
         "app:Served settings ()",
-        "app:Served wrong kind Err(NoSuchFile)",
+        "app:Served wrong kind Err(Unfinished)",
     ] {
         assert!(log.contains(&line.to_string()), "{line} in {log:?}");
     }
     assert!(!runtime.faults.is_empty());
+}
+
+/// Invariant: A change to an owner that is not built is answered at once with the change's fault, a refusal that says it did not finish, and is noted; a change to an owner that is built is served as ever.
+/// Regression: The runtime dropped such a change unanswered, so the screen that sent it waited for ever; and the fault answer said "No such file", untrue for a key or a wallet.
+/// Owner: runtime
+#[test]
+fn a_change_to_an_owner_not_built_is_answered_with_its_fault() {
+    let mut runtime = started(Starter::new());
+    assert_eq!(runtime.phase(), Phase::Closed);
+    send(&mut runtime, Addr::Outside(Msg::Serve));
+    let log = take_log();
+    for line in [
+        "outside:Served session Err(Unfinished)",
+        "outside:Served vaults Err(NoVault)",
+        "outside:Served settings ()",
+        "outside:Served wrong kind Err(Unfinished)",
+    ] {
+        assert!(log.contains(&line.to_string()), "{line} in {log:?}");
+    }
+    assert!(
+        runtime
+            .faults
+            .iter()
+            .any(|f| f.contains("a change to an owner not built")),
+        "{:?}",
+        runtime.faults
+    );
 }
 
 /// Invariant: The settings owner is lent the settings as they were before the message, and every other top state sees what the owner then holds.

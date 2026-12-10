@@ -51,7 +51,8 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         | R::NoSuchFile
         | R::OtherBytes(_)
         | R::SigningUnavailable
-        | R::SecretNotHeld => why
+        | R::SecretNotHeld
+        | R::Unfinished => why
             .file_text()
             .unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
     }

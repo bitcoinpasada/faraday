@@ -37,8 +37,8 @@ pub use cx::{
     SampleText, SelfTest, Show, SignerSamples, Slot, Started, Sticks, SystemFacts, View,
 };
 pub use effects::{
-    AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,
-    ViewOrder,
+    AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, KeptChangeReply,
+    Note, Reply, Route, ViewOrder,
 };
 pub use feature::{End, Feature, Lock, Notice, Top, route, withheld};
 pub use flow::{

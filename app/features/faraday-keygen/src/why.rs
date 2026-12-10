@@ -94,7 +94,8 @@ impl Why {
             | R::NoSuchFile
             | R::OtherBytes(_)
             | R::SigningUnavailable
-            | R::SecretNotHeld => Why::File(refusal.file_text()),
+            | R::SecretNotHeld
+            | R::Unfinished => Why::File(refusal.file_text()),
         }
     }
 }

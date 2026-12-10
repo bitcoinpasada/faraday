@@ -22,8 +22,8 @@ use crate::runtime::{Phase, Runtime};
 /// A kept reply, turned into the message of the top state that asked.
 pub(crate) type KeptReply<R> = Box<dyn FnOnce(port::Answer) -> (Addr<R>, Fault) + Send>;
 
-/// A kept change reply, likewise.
-pub(crate) type KeptChange<R> = Box<dyn FnOnce(shared::Done) -> (Addr<R>, Fault) + Send>;
+/// A kept change reply, likewise; `None` answers a change no owner was given with its fault.
+pub(crate) type KeptChange<R> = Box<dyn FnOnce(Option<shared::Done>) -> (Addr<R>, Fault) + Send>;
 
 /// The reply table: each id to its reply and its top state (§3.1).
 pub(crate) struct Replies<R: Root> {
@@ -118,7 +118,7 @@ impl<R: Root> Runtime<R> {
                     );
                 }
                 Fx::Change(change) => {
-                    let (change, reply) = change.into_parts();
+                    let (change, reply) = change.into_kept();
                     self.change(
                         from,
                         change,
@@ -218,7 +218,9 @@ impl<R: Root> Runtime<R> {
         ChangeId { generation, n }
     }
 
-    /// `Fx::Change`: a new `ChangeId`, the reply kept, `Owner::given` pushed to its owner.
+    /// `Fx::Change`: a new `ChangeId`, the reply kept, `Owner::given` pushed to its owner. A change
+    /// to an owner not built is noted and answered at once with its fault (03 §7.3), so the part
+    /// that sent it never waits for ever.
     pub(crate) fn change(&mut self, from: Part, change: shared::AnyChange, reply: KeptChange<R>) {
         if !self.delivers(from) {
             return;
@@ -230,6 +232,8 @@ impl<R: Root> Runtime<R> {
         };
         if !self.tops.built(owner) {
             self.fault("a change to an owner not built");
+            let (addr, _unanswered) = reply(None);
+            self.queue.push(Item::Owed(addr));
             return;
         }
         let generation = self.gen_of(from);
@@ -270,7 +274,7 @@ impl<R: Root> Runtime<R> {
         if held && self.phase != Phase::Locking {
             return;
         }
-        let (addr, fault) = reply(done);
+        let (addr, fault) = reply(Some(done));
         if fault == Fault::WrongKind {
             self.fault("a change answer of the wrong kind");
         }
