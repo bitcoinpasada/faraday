@@ -96,7 +96,7 @@ fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
     let line = |view: TestView| {
         let app = started(&view);
         view.showing(|v, show| {
-            crate::frame_model(&app, None, false, v, show, |p| p)
+            crate::frame_model(&app, None, false, 0, v, show, |p| p)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })

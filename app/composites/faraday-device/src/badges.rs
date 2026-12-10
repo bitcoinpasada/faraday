@@ -28,6 +28,7 @@ pub struct NavBadges {
     files: Badge,
     vaults: Badge,
     wallets_flows: usize,
+    vaults_flows: usize,
     tools_flows: usize,
 }
 
@@ -39,7 +40,7 @@ impl NavBadges {
         match tab {
             Tab::Wallets => (self.wallets, self.wallets_flows),
             Tab::Files => (self.files, 0),
-            Tab::Vaults => (self.vaults, 0),
+            Tab::Vaults => (self.vaults, self.vaults_flows),
             Tab::Tools => (Badge::None, self.tools_flows),
         }
     }
@@ -51,10 +52,11 @@ fn count(n: usize) -> Badge {
 }
 
 impl State {
-    /// The badges the navigation shows now. Vaults carries no flows: Create a vault is listed
-    /// among the flows in progress only by the vault owner, which does not tell it.
+    /// The badges the navigation shows now. `vault_flows` is the flows in progress under Vaults:
+    /// Create a vault is the vault owner's, which the product frame asks (`faraday_vaults`'s
+    /// `flows_in_progress`).
     #[must_use]
-    pub fn badges(&self, view: &View<'_>) -> NavBadges {
+    pub fn badges(&self, view: &View<'_>, vault_flows: usize) -> NavBadges {
         let inbox = view.session.inbox().len();
         let files = if inbox > 0 {
             Badge::Count(inbox)
@@ -67,12 +69,16 @@ impl State {
         // Spend and Spend from a backup are one flow under Wallets, as Sign a message is another.
         let spend = self.signing.spend_begun() || here.spend_backup;
         NavBadges {
-            wallets: count(faraday_kernel::session::wallets_needing(view.session)),
+            wallets: count(faraday_kernel::session::wallets_needing(
+                view.session,
+                self.signing.spending().as_ref(),
+            )),
             files,
             vaults: count(view.vaults.open().ids().count()),
             wallets_flows: here.wallets
                 + usize::from(spend)
                 + usize::from(self.signing.sign_begun()),
+            vaults_flows: vault_flows,
             tools_flows: here.tools,
         }
     }
@@ -88,8 +94,12 @@ impl State {
     /// forgotten, so one put in again waits for its visit.
     pub(crate) fn follow_sticks(&mut self, files_shown: bool, view: &View<'_>) {
         let listed = &view.facts.sticks.listed;
-        self.sticks_seen
-            .retain(|id| listed.iter().any(|s| s.id == *id));
+        // A process starts before its sticks are listed: until the first listing the ids carried
+        // across a lock are kept, not taken for sticks pulled.
+        if self.sticks_looked || !listed.is_empty() {
+            self.sticks_seen
+                .retain(|id| listed.iter().any(|s| s.id == *id));
+        }
         if !self.sticks_looked && !listed.is_empty() {
             self.sticks_looked = true;
             for boot in listed.iter().filter(|s| s.boot) {

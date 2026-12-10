@@ -801,6 +801,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
         S::Secret(secret) => Route::Up(Out::Secret(secret)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Write(names) => Route::Up(Out::Write(names)),
+        S::Go(tool) => Route::Up(Out::Go(tool)),
     }
 }
 
