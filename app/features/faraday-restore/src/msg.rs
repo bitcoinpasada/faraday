@@ -53,6 +53,9 @@ pub enum Own {
     Scanned(SecretText),
     /// Files' Load the wallet: the flow begins again on the description the file holds.
     File(FileId),
+    /// Home's Scan read a wallet description: the flow begins again on it, as on a file's.
+    #[withheld]
+    Described(SecretText),
     /// The session's answer to the file's bytes asked for, under the ticket of the ask: none
     /// where the file is gone. Withheld: a wallet file may hold private keys.
     #[withheld]

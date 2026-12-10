@@ -858,10 +858,7 @@ composite is the one place the hand-over is written, and its test is one routing
   order. Make the checklist asks the owner to save the plan, and what changes the plan after that
   (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
   the owner as a notes change.
-- **Open:** Scan my copy reads no code on the device or in Faraday Demo yet: the products drop the
-  scan's camera hold and the camera's stream (`Device::fact`, `Out::Camera`), so the path from the
-  scan's read onward is built and no camera feeds it; the Backups record's seals line is not
-  written; a parse of each plan record is paid at
+- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39

@@ -290,13 +290,24 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     cx,
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
-                // stick visit sends one), so no answer is its.
-                Some(Area::Files) => Effects::none(),
+                // stick visit sends one), nor does Home's Scan, so no answer is theirs.
+                Some(Area::Files | Area::Home) => Effects::none(),
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
             }
         }
+        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
+        Msg::Read(kind, text) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            crate::home_scan::read(kind, text.as_str().as_bytes())
+        }
+        Msg::Read(_, text) => <Device as Feature>::update(state, Msg::Scanned(text), cx),
+        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            crate::home_scan::read(kind, code.expose())
+        }
+        Msg::ReadCode(_, code) => <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -324,8 +335,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 cx,
             ),
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
-            // visit sends one), so no answer is its.
-            Some(Area::Files) => Effects::none(),
+            // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
+            Some(Area::Files | Area::Home) => Effects::none(),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
             Some(Area::Vaults(ticket)) => {
                 Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
@@ -569,7 +580,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         }
         // The signing area asks for no reveal, so it has none to drop.
         Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
-        Some(Area::Signing | Area::Checks | Area::Files | Area::Vaults(_)) | None => {
+        Some(Area::Signing | Area::Checks | Area::Files | Area::Home | Area::Vaults(_)) | None => {
             Effects::none()
         }
     }
@@ -756,6 +767,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
+        // The seed sheet's words none of the session's keys is made of: Add a key loads them,
+        // behind its own gates.
+        W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
+            faraday_add_key::Msg::Typed { words, passphrase },
+        ))),
         // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
         // keys area holds, opens for its slot.
         W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
@@ -1173,9 +1189,9 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
-        faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
+        faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
-        faraday_scan::Out::Code(_, code) => Route::To(Msg::ScannedCode(code)),
+        faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),

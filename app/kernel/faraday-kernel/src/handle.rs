@@ -226,6 +226,9 @@ pub enum ScanFor {
     File,
     /// Anything the scanner can read.
     Any,
+    /// Home's Scan: a seed in any form and a wallet description, each to where it goes
+    /// (`docs/SCANNING.md` §4.2); every other kind is named on the scanner's line.
+    Home,
     /// A private key to sweep (Sweep's sheet).
     Sweep,
     /// A cosigner's key, for Restore's seeds card.

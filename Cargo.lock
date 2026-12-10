@@ -1536,10 +1536,12 @@ dependencies = [
 name = "faraday-fixture-adapters"
 version = "0.0.0"
 dependencies = [
+ "faraday-codec",
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
  "faraday-port",
+ "faraday-scanner",
  "faraday-testkit",
  "faraday-text",
 ]

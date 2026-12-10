@@ -29,7 +29,8 @@ pub enum Step {
 pub enum Scanned {
     /// The Sweep sheet's own scanner.
     Sweep,
-    /// Home's Scan, or a read card's Sweep way: a private key opens the Sweep sheet on it.
+    /// Home's Scan, or a read card's Sweep way: a private key opens the Sweep sheet on it, and a
+    /// seed (its words, a SeedQR, a CompactSeedQR) the seed sheet.
     Home,
     /// Any other scanner: a private key there is refused.
     Other,
@@ -84,7 +85,8 @@ pub enum Msg {
     /// A private key read by Home's Scan or a read card: the Sweep sheet opens on it.
     #[withheld]
     SweepKey(SecretText),
-    /// A code the camera read, for the Sweep sheet's scanner.
+    /// A code the camera read, for the Sweep sheet's scanner, or Home's Scan's seed or private
+    /// key.
     #[withheld]
     Code(Scanned, Bytes),
     /// The Sweep sheet's own scanner closed.

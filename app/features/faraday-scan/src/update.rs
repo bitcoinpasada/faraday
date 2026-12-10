@@ -166,7 +166,7 @@ fn sample(state: &mut State, elsewhere: bool, view: &View<'_>) -> Effects<Msg, O
     let off = camera_off(state);
     state.end();
     let read = match core::str::from_utf8(bytes) {
-        Ok(text) => Out::Read(SecretText::of(text.trim())),
+        Ok(text) => Out::Read(faraday_scan_part::Kind::Psbt, SecretText::of(text.trim())),
         Err(_) => Out::Code(faraday_scan_part::Kind::Psbt, Bytes::new(bytes.to_vec())),
     };
     off.out(read)
@@ -279,10 +279,10 @@ impl Feature for Scan {
                 state.ask = Some(ask);
                 ask_camera(state, running, cx)
             }
-            Msg::Read(text) => {
+            Msg::Read(kind, text) => {
                 let off = camera_off(state);
                 state.end();
-                off.out(Out::Read(text))
+                off.out(Out::Read(kind, text))
             }
             Msg::Streaming(stream) => {
                 if state.open() && state.starting {
@@ -442,6 +442,14 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             state.part.refuse_stick();
             Effects::none()
         }
+        Some(Fed::Whole(whole)) if ask == ScanFor::Home && !asked(ask, whole.kind()) => {
+            // Home's Scan names a kind it has no destination for on its line, and the camera
+            // stays on for the next code (`docs/SCANNING.md` §4.3).
+            let kind = whole.kind();
+            drop(whole);
+            state.part.refuse_kind(kind);
+            Effects::none()
+        }
         Some(Fed::Whole(whole)) => {
             // Sign a message signs the code's own bytes, not the text filed for it.
             let own = (ask == ScanFor::Message)
@@ -454,9 +462,10 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             .map(SecretText::of);
             match text {
                 Some(text) if asked(ask, whole.kind()) => {
+                    let kind = whole.kind();
                     let off = camera_off(state);
                     state.end();
-                    off.out(Out::Read(text))
+                    off.out(Out::Read(kind, text))
                 }
                 // A code that is no UTF-8 (a raw Krux code, a binary PSBT) goes up as its bytes.
                 None if asked(ask, whole.kind()) => {

@@ -67,6 +67,7 @@ mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
 mod held;
+mod home_scan;
 mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;
