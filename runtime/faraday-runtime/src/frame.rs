@@ -8,8 +8,8 @@ use faraday_atoms::{
     Theme, Ui,
     motion::{
         FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
-        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, lerp_rect, page_turn, pane_glide,
-        turn_ease, turn_surface,
+        STEP_FADE_MS, STEP_FADE_OUT_MS, kept_at, lerp_rect, page_turn, pane_glide, turn_ease,
+        turn_surface,
     },
 };
 use faraday_crypto::Secret;
@@ -90,20 +90,12 @@ fn theme_of(a: &settings::Appearance) -> Theme {
     Theme::from_row(row).unwrap_or_default()
 }
 
-/// The kit's page motion and speed an appearance names, with the style in force where none was
-/// chosen (`Appearance::motion_in_force`).
-fn motion_of(a: &settings::Appearance, external_screen: bool) -> (PageMotion, Speed) {
-    let motion = match a.motion_in_force(external_screen) {
-        settings::MotionStyle::Smooth => PageMotion::Smooth,
-        settings::MotionStyle::Crossfade => PageMotion::Crossfade,
-        settings::MotionStyle::Off => PageMotion::Off,
-    };
-    let speed = match a.speed {
-        settings::MotionSpeed::Quick => Speed::Quick,
-        settings::MotionSpeed::Medium => Speed::Medium,
-        settings::MotionSpeed::Relaxed => Speed::Relaxed,
-    };
-    (motion, speed)
+/// The kit's page motion an appearance names.
+fn motion_of(a: &settings::Appearance) -> PageMotion {
+    match a.motion {
+        settings::Motion::On => PageMotion::On,
+        settings::Motion::Off => PageMotion::Off,
+    }
 }
 
 /// The kit's text size the person's choice names (`docs/TEXT-SIZE.md` §2).
@@ -957,10 +949,10 @@ impl<R: Root> Painted<R> {
     }
 
     /// A change of page, or of the sheets over one, turns from a copy of the frame before (04
-    /// §8.3, `docs/MOTION.md`, V19): a page by the Motion setting, through the surface (Smooth)
-    /// or blended (Crossfade), on Material's emphasized curve over the Speed setting's time,
+    /// §8.3, `docs/MOTION.md`, V19): a page by the Motion setting, through the surface when it is
+    /// On, on Material's emphasized curve over `PAGE_TURN_MS`,
     /// inside the page's area where both frames have the same one and no sheet; a sheet blends in
-    /// or out over `SHEET_FADE_MS`, linear, whatever the Speed. What both frames share is never
+    /// or out over `SHEET_FADE_MS`, linear. What both frames share is never
     /// touched. A frame that showed a secret is never copied, so the change from it is shown at
     /// once; another change, a lock (`keeping` clear) or the Motion setting off ends it and wipes
     /// the copy.
@@ -969,7 +961,7 @@ impl<R: Root> Painted<R> {
         out: &FrameOut<R::Press>,
         canvas: &Canvas,
         now_ms: u64,
-        (motion, speed, keeping): (PageMotion, Speed, bool),
+        (motion, keeping): (PageMotion, bool),
         len: usize,
     ) {
         // What changed since the frame before: the page, or else the sheets over it; and whether
@@ -1009,7 +1001,7 @@ impl<R: Root> Painted<R> {
         }
         if let Some((page, may_copy, place, pane)) = began {
             let how = if page {
-                page_turn(motion, speed).map(|(turn, ms)| (turn, ms, true))
+                page_turn(motion).map(|(turn, ms)| (turn, ms, true))
             } else if motion == PageMotion::Off {
                 None
             } else {
@@ -1589,7 +1581,7 @@ impl<R: Root> Runtime<R> {
             self.queue.push(Item::Msg(R::press(press)));
         }
         if let Some(press) = held {
-            self.pressed(press);
+            self.pressed_held(press);
         }
         let before = self.queue.dispatched;
         self.drain();
@@ -1958,8 +1950,7 @@ impl<R: Root> Runtime<R> {
         ui.set_spare_rows(spare_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
-        let external = facts.facts.display.external;
-        let still = settings.appearance.motion_in_force(external) == settings::MotionStyle::Off;
+        let still = settings.appearance.motion == settings::Motion::Off;
         ui.set_reduce_motion(still);
         // The caret blinks from the last key or press, steady under Reduce motion (MOTION §3.8).
         let caret_on = faraday_atoms::ui::caret_on(clock.now_ms, frame.caret_from);
@@ -1981,14 +1972,8 @@ impl<R: Root> Runtime<R> {
         drop(lent_rows);
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &canvas, clock.now_ms, (still, keeping), size);
-        let (page_motion, speed) = motion_of(&settings.appearance, external);
-        frame.page_turn(
-            &out,
-            &canvas,
-            clock.now_ms,
-            (page_motion, speed, keeping),
-            size,
-        );
+        let page_motion = motion_of(&settings.appearance);
+        frame.page_turn(&out, &canvas, clock.now_ms, (page_motion, keeping), size);
         frame.theme_fade(&out, (clock.now_ms, theme), (still, keeping), size);
         frame.show_fades(&mut out, &mut canvas, (clock.now_ms, theme), at_rest);
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
@@ -2111,13 +2096,24 @@ impl<R: Root> Runtime<R> {
     /// is recorded as `Mark::Hides` for the event (04 §11.1, 05 §9). A refusal kept from the press
     /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
-        if faraday_atoms::Pressed::hides(&press) {
+        self.note_press(&press);
+        self.queue.push(Item::Msg(R::press(press)));
+    }
+
+    /// The press of a hold held to its end, sent as any press is, and handled with the person's
+    /// completed hold lent (`Ctx::hold`, 05 R21a).
+    fn pressed_held(&mut self, press: R::Press) {
+        self.note_press(&press);
+        self.queue.push(Item::Held(R::press(press)));
+    }
+
+    fn note_press(&mut self, press: &R::Press) {
+        if faraday_atoms::Pressed::hides(press) {
             self.marks.push(Mark::Hides);
         }
         if self.notes.clear_refused() {
             self.frame.want();
         }
-        self.queue.push(Item::Msg(R::press(press)));
     }
 
     /// A touch: the press goes down on the hit under it, and is sent when the contact lifts on
@@ -2920,12 +2916,8 @@ impl<R: Root> Runtime<R> {
 
     /// Whether the person's Reduce motion is on, given to the motion store before it moves.
     fn sync_motion(&mut self) {
-        let external = self.facts.facts.display.external;
         let off = self.tops.settings.as_ref().is_some_and(|s| {
-            Borrow::<shared::Settings>::borrow(s)
-                .appearance
-                .motion_in_force(external)
-                == settings::MotionStyle::Off
+            Borrow::<shared::Settings>::borrow(s).appearance.motion == settings::Motion::Off
         });
         self.motion.set_rigid(off);
     }

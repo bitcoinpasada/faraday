@@ -195,7 +195,7 @@ out and the new one fades in, at the same place; where the card is raised (F331)
 card stays and its content fades out to the card's own fill and in from it. As in Material's own
 fade through, the whole fade runs on Material's full emphasized curve
 (`faraday_tokens::motion::EASE_EMPHASIZED`), the outgoing part taking the first 35% of the eased
-progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, half the Speed setting's time (300 ms by default, F350 point 9),
+progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (F350 point 9),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
 choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as
@@ -542,6 +542,7 @@ questions are still one card each, and Explore, Save to a vault and Add a key ar
 | Save to a vault | **What to save** (keys and wallets, several ticked: "Saving: 2 keys, 1 wallet"); **Which vault** ("Vault: Home") | What to save: the loaded keys and wallets, checkbox rows |
 | Make a new vault | **Size** (a preset named by the machines it opens on, "Size: PCs and every Raspberry Pi" for Light, the default; Customise asks the two after it, `docs/VAULT.md` presets and sizes); **Opens on** ("Opens on: PCs and a Raspberry Pi") and **Unlock cost** ("Unlock cost: ..."), default rows from the start that Size's preset fills, a press asking the question; **Name** ("Name: Home"); **Passphrases** (the vault's passphrase and again, one entry, "Passphrases: 1 set", never the text) | none |
 | Add a key | **Form** ("Form: Words"); **Entry** (the words, a SeedQR scan, codex32 strings); **Key** (the act Lock in; "Passphrase: none" a default row) | the keys it adds are not loaded: none |
+| Check a multisig setup | **Setup** ("Setup: Scanned · 2 of 3 · native SegWit multisig"); **Result** (a result: the sheet's rows, Quorum and Ways where the script states no plain quorum, the first address; its row the checksum, "Result: … · holds"); Check a seed against it's questions after it, not counted (F351 point 7): **Seed** ("Seed: 12 words") and **Passphrase** ("Passphrase: Fingerprint 73c5da0a"), the answer drawn on the Result | none built (From Files and a wallet loaded here are the Setup step's pick, not built) |
 
 Every flow not named here has the rule as its own steps stand: its questions are its steps, and a step
 that holds two answers is split in the order the code draws.

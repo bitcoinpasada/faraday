@@ -1008,8 +1008,29 @@ impl TestView {
                 started: self.started,
             },
             compute: test_compute(),
+            hold: faraday_kernel::HoldLent::none(),
         }
     }
+
+    /// With the test `Compute` and `hold` lent, as the runtime lends the press of a hold held to
+    /// its end ([`hold_done`]).
+    #[must_use]
+    pub fn ctx_holding<'a>(
+        &'a self,
+        hold: &'a core::cell::Cell<Option<faraday_kernel::HoldDone>>,
+    ) -> Ctx<'a> {
+        Ctx {
+            hold: faraday_kernel::HoldLent::lent(hold),
+            ..self.ctx()
+        }
+    }
+}
+
+/// A hold held to its end, for a test of an owner or feature alone: what the runtime lends the
+/// dispatch of a completed hold's press (`TestView::ctx_holding`).
+#[must_use]
+pub fn hold_done() -> core::cell::Cell<Option<faraday_kernel::HoldDone>> {
+    core::cell::Cell::new(Some(faraday_kernel::HoldDone::mint()))
 }
 
 impl TestView {

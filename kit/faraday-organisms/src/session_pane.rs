@@ -49,6 +49,10 @@ pub enum Mode {
     Vaults,
     /// A supporting role (Explore): the keys the page acts on, nothing else.
     Keys,
+    /// Files': In Faraday, F290's list of everything Faraday holds, which is the page's own and
+    /// not the session owner's: the pane draws the surface, its heading and its scroll, and the
+    /// page's content stands in it ([`draw_files`]); none of the session's groups.
+    Files,
 }
 
 /// What a group holds: the pane's modes keep or leave a group by it.
@@ -268,6 +272,11 @@ impl<'s, A> SessionPaneModel<'s, A> {
     {
         if mode == Mode::Home {
             self.page = None;
+            return self;
+        }
+        // Files' mode holds none of the session's groups: its content is the page's.
+        if mode == Mode::Files {
+            self.page = Some(Vec::new());
             return self;
         }
         let page = self
@@ -1069,6 +1078,40 @@ pub fn draw_page<A: Pressed>(
     if let Some((g, lay)) = &band {
         draw_band(ui, (x, y + h - shown, w, shown), m.band_scroll, g, lay);
     }
+}
+
+/// The pane in Files' mode in the box `(x, y, w, h)`: the surface and the heading as every mode
+/// has them, and under the heading the page's content, `content` drawn at `(x, y, w)` in the
+/// pane's padding and returning its height, scrolling within the pane under `scroll` where it is
+/// taller (`docs/SESSION-PANE.md`, Files' mode). The pane holds none of the session's groups.
+pub fn draw_files<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+    (heading, scroll): (&Shown<'_>, Anchor),
+    content: impl FnOnce(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
+) {
+    card_surface(ui, (x, y, w, h));
+    ui.showing(heading, |ui| {
+        ui.text_as(
+            x + PAD + LIST_PAD,
+            y + PAD,
+            TITLE_M,
+            Role::OnSurface,
+            heading.as_str(),
+        );
+    });
+    let top = y + PAD + ui.line_as(TITLE_M) + GRID;
+    let view = (h - (top - y) - PAD).max(0.0);
+    let clip = ui.rect(x, top, w, view);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(
+        Region::new(scroll, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
+    let used = content(ui, (x + PAD, top, w - 2.0 * PAD));
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (used - view).max(0.0));
 }
 
 // ---- the scan in the pane ----

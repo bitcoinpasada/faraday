@@ -3,14 +3,15 @@ use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
+use faraday_port::storage::BootMedium;
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{
-    Body as Section_, Child, Face, Mark, MenuPageModel, OwnPane, Section,
+    Body as Section_, Child, Face, FilesPane, Mark, MenuPageModel, Section,
 };
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::sheets;
@@ -19,11 +20,12 @@ use crate::{
     TILE_SCROLL,
 };
 
-/// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
-/// at the right, at the session pane's place and the menu pane's; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
+/// The panes the Files page declares: the session pane in Files' mode (In Faraday) at the left,
+/// the stick's column in the menu pane at the right, at the places every page has them; on one
+/// column their tabs (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
-        left: Left::Own,
+        left: Left::Session(Mode::Files),
         tile: Tile::Card,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
@@ -290,9 +292,20 @@ fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Sectio
     }
 }
 
-/// The Files page: In Faraday as its own pane and On the stick as its sections, placed by the
-/// menu page template side by side, or under their tabs on one column, the one the area keeps
-/// shown.
+/// What the page says across both panes when the medium Faraday started from is not known
+/// (`docs/STICK-IDENTITY.md` §5.2): two sticks of this build are in, or the one it started from
+/// was not found. Said whether or not a stick is listed, and on both tabs of one column.
+fn boot_line(view: &View<'_>) -> Option<Shown<'static>> {
+    match view.facts.sticks.boot_medium {
+        Some(BootMedium::Two) => Some(Shown::plain(EN.files_boot_two)),
+        Some(BootMedium::NotFound) => Some(Shown::plain(EN.files_boot_not_found)),
+        Some(BootMedium::Known) | None => None,
+    }
+}
+
+/// The Files page: In Faraday in the session pane's Files mode and On the stick as the menu
+/// pane's sections, placed by the pane container side by side, or by the menu page template under
+/// their tabs on one column, the one the area keeps shown.
 fn files_page<'s>(
     state: &State,
     view: &View<'s>,
@@ -301,7 +314,7 @@ fn files_page<'s>(
     stick: Vec<Section<'s, Press>>,
     this_session: bool,
 ) -> Body<'s> {
-    let own = OwnPane {
+    let files = FilesPane {
         sections: faraday,
         // In Faraday reads "This session" while the boot import's list stands in On the stick's
         // place (F328 point 1); over the stick's own card, at the import's sheets, it is In
@@ -326,7 +339,9 @@ fn files_page<'s>(
         scroll: OWN_SCROLL,
     };
     Body::Files(Box::new(Model {
-        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes()).with_own(own),
+        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes())
+            .with_files(files)
+            .with_line(boot_line(view)),
     }))
 }
 

@@ -8,8 +8,8 @@
 //! is refused: the flow's own by `refuses` (rule A26), Back and Cancel by the runner.
 
 use faraday_kernel::session::{
-    Consent, FileKind, MessageAt, MessageRefusal, Placed, PutOutboxBeside, ReadFile, SignMessage,
-    WaitingItem, WalletView,
+    Admit, FileKind, MessageAt, MessageRefusal, Placed, PublicFile, PutOutboxBeside, ReadFile,
+    SignMessage, WaitingItem, WalletView,
 };
 use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
@@ -848,7 +848,7 @@ impl SignFlow {
             PutOutboxBeside {
                 name: faraday_text::text!("message-{}.txt", &made.address.as_str()[tail..]),
                 bytes: Bytes::new(text.as_str().as_bytes().to_vec()),
-                secret: Consent::none(),
+                admit: Admit::Public(PublicFile::SignedMessage),
             },
             self.ticket,
             |ticket, done: Result<Placed, faraday_keys::Refusal>| {

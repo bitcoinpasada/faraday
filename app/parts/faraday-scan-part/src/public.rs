@@ -104,3 +104,30 @@ fn text_kind(text: &str, printable: bool) -> Kind {
         Kind::Unreadable
     }
 }
+
+/// Costs a `classify` of the code's bytes, and for base43 text what [`public_kind`] costs.
+/// Whether one code's bytes are a code Faraday shows as public, read as the scanner reads it: a
+/// wallet's descriptor, an account key, an address or a silent payments address, a payment
+/// request, a Lightning node's id (a compressed public key in hex) or a Krux encrypted code.
+/// Anything else, text the scanner cannot name included, is none.
+pub fn public_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
+    if faraday_codec::kef::recognize(data).is_some() {
+        return true;
+    }
+    let kind = crate::classify(c, "", data);
+    match public_kind(kind, false, data) {
+        Kind::Wallet => kind == FileKind::Wallet,
+        Kind::AccountKey => kind == FileKind::Key,
+        Kind::Address | Kind::SilentAddress | Kind::PaymentRequest => true,
+        Kind::Text => core::str::from_utf8(data).is_ok_and(node_id),
+        _ => false,
+    }
+}
+
+/// Whether `text` is a Lightning node's id: a compressed secp256k1 public key, 66 hex digits.
+fn node_id(text: &str) -> bool {
+    let t = text.trim();
+    t.len() == 66
+        && t.parse::<faraday_bip::bitcoin::secp256k1::PublicKey>()
+            .is_ok()
+}

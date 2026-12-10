@@ -24,6 +24,8 @@ pub enum Toast {
     Said(Text),
     /// The wallet has no file of the kind pressed.
     NoneMade,
+    /// The Outbox made no PDF of the sheet named (its text held a secret, or made none).
+    NoPdf(Text),
 }
 
 impl Worded for Toast {
@@ -36,6 +38,7 @@ impl Worded for Toast {
             )),
             Toast::Said(said) => Line::Filled(said.clone()),
             Toast::NoneMade => Line::Fixed(s.public_files_none_made),
+            Toast::NoPdf(name) => Line::Filled(Text::fill(s.public_made_no_pdf, &[name.as_str()])),
         }
     }
 }

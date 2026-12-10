@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, Home's menu pane holding the first actions (F350 point 10), Files' session-pane mode (point 5) and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); a page declares its own pane as data (`with_own(OwnPane)`), from which the template makes the closure, and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, Home's menu pane holding the first actions (F350 point 10) and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -79,8 +79,8 @@ counts.
   container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
   (`Left::Session(Mode)`: the page names its mode, and `fill_session` keeps
   that mode's rows, `docs/SESSION-PANE.md`)
-  or a pane of the page's own (`Left::Own`, a `Content` the model holds as
-  data, drawn by the content organism), the tile's
+  or, in Files' mode (`Left::Session(Mode::Files)`), the session pane holding the page's own
+  sections as data (`with_files(FilesPane)`, below), the tile's
   width rule (`Tile::Fill` for Tools and Check), and what a narrow room gets. An open row's
   details are not the page's: they come with the session pane the frame
   fills and stand in the tile's place (`docs/SESSION-PANE.md` §2). With the
@@ -90,6 +90,12 @@ counts.
   04 §8.1). The session pane's glide is the pane container's, not the page's.
   The model's fields are private: a page is built by `MenuPageModel::new`, which takes its `Panes` (a page without them does not compile: a `compile_fail`
   doctest), and its `with_*` calls.
+- **A line** (`with_line`: the page declares the words, none or
+  one): the template stands it, a caution in the warning tone, at the top of the menu
+  pane where the pair stands (the content it is about), the session pane keeping its
+  place and height whether it shows or not (F350 point 5), and over the tabs of
+  one column, whichever tab is shown (Files' boot medium: two sticks of this build are in, or the
+  stick Faraday started from was not found, `docs/STICK-IDENTITY.md` §5.2).
 - **A typed search's results** (`results: Option<Results>`), filled in by
   the frame (`fill_find`): sections in the place of the page's own, in the
   page's own panes (§4).
@@ -236,7 +242,7 @@ message to the frame's navigation, 04 §7.2, carried as
 `SessionPress::Placed`).
 
 A change of menu page does not move the session pane: it stands at the one place every page has it, and the
-new page fades through the Speed setting's time (F350, `docs/HUB-LAYOUT.md`; `docs/MOTION.md` §3.5).
+new page fades through over 600 ms (F350, F352, `docs/HUB-LAYOUT.md`; `docs/MOTION.md` §3.5).
 Nothing glides on a change of page, into a flow or out of one.
 
 ## 5. Spacing and section labels
@@ -389,12 +395,14 @@ template's), what the page puts above the search row, the row full width
   page's mode at its left (F350 point 2), the one search's
   results in place of them where words are typed, and on a compact window
   the list (§7).
-- **Files** (`faraday-files-area`) declares In Faraday as its own pane
-  (`with_own(OwnPane)`: the Found panel's tiles, then In Faraday's lists,
+- **Files** (`faraday-files-area`) declares the session pane in Files' mode
+  (`Left::Session(Mode::Files)`), whose content, In Faraday, it gives as
+  sections (`with_files(FilesPane)`: the Found panel's tiles, then In Faraday's lists,
   or the stick visit's In Faraday card as a `Child` with a stick in) and
   On the stick, the visit's card as a `Child` (while the boot import's
   list is up, the import's list in its place, F328), as its sections. The
-  template draws the pane at the pair's left, the session pane's place, beside On the stick in the menu pane
+  pane container stands the session pane at the pair's left, with its heading (the tab's label) and its
+  scroll, the template draws the sections in it, beside On the stick in the menu pane
   (`docs/HUB-LAYOUT.md`); on one column (a compact
   window, or a room that does not hold the pair) it draws Material's
   primary tabs, In Faraday (This session while the import's list is up)
@@ -404,7 +412,10 @@ template's), what the page puts above the search row, the row full width
   forward, the last stick going In Faraday). On the wide layout the two
   panes stand from under the top bar to a page margin above the
   page's foot, the pane container raising both and each scrolling its own
-  content (`OwnPane::scroll`, the tile's `Panes::tile_scroll`).
+  content (`FilesPane::scroll`, the tile's `Panes::tile_scroll`). The page's one
+  line, where the medium Faraday started from is not known (`with_line`,
+  below), stands at the top of the menu pane, the session pane keeping its
+  place, and over the two tabs of one column.
 - **A page of one card beside the session pane** (Explore) declares its
   panes and hands the template its content: `draw_beside` stands the
   keys the page acts on (`Left::Session(Mode::Keys)`) at the left and

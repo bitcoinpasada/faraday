@@ -959,7 +959,10 @@ fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
             panic!("a write to the Outbox");
         };
         assert_eq!(put.name.as_str(), name);
-        assert!(put.secret.is_none());
+        assert_eq!(
+            put.admit,
+            faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Picture)
+        );
         assert!(put.bytes.expose().starts_with(b"\x89PNG"));
     }
 }
@@ -1016,7 +1019,10 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
         panic!("a write to the Outbox");
     };
     assert_eq!(put.name.as_str(), "spending-descriptor.png");
-    assert!(put.secret.is_none());
+    assert_eq!(
+        put.admit,
+        faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Picture)
+    );
     assert!(put.bytes.expose().starts_with(b"\x89PNG"));
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(
         faraday_kernel::FileId::minted(0),

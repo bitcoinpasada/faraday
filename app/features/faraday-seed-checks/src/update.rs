@@ -28,16 +28,30 @@ pub enum Refusal {
     Stick(Medium),
     /// Keep this key before the self-test has passed.
     SelfTest,
+    /// Not offered here now: a press under the confirmation sheet while it stands, or one of the
+    /// Result's while the wallet is being added.
+    NotOffered,
 }
 
 impl Flow {
     /// The press the open card's Continue makes: none where the card is one choice (a way in, a
     /// passphrase or no passphrase, an account row). Both `onward` and `forward` read it.
-    fn onward_press(&self) -> Option<Press> {
+    fn onward_press(&self, view: &View<'_>) -> Option<Press> {
         if !self.begun {
             return None;
         }
         match self.at() {
+            // Check a multisig setup's Result: Add this wallet, or Open the wallet once it is
+            // loaded here; none while the add is out or its sheet stands.
+            Step::Result if self.for_check => {
+                if self.sheet.is_some() || self.adding_wallet.live() {
+                    None
+                } else if self.loaded(view).is_some() {
+                    Some(Press::OpenWallet)
+                } else {
+                    Some(Press::Add)
+                }
+            }
             // A setup is taken by the press on its way: the card has no Continue.
             Step::Setup => None,
             Step::Seed => self.typing.then_some(Press::Words),
@@ -58,9 +72,8 @@ impl StepFlow for Flow {
     const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
-        let last = self.last();
         Steps {
-            list: (self.first()..=last).map(Step::of).collect(),
+            list: self.order().into_iter().map(Step::of).collect(),
             known: true,
         }
     }
@@ -90,7 +103,7 @@ impl StepFlow for Flow {
     /// A compare is out: the check is in the session until it answers, so nothing that drops
     /// the Result goes before then.
     fn running(&self) -> bool {
-        compare::out(self)
+        compare::out(self) || self.adding_wallet.live() || self.sheet.is_some()
     }
 
     fn begun(&self) -> bool {
@@ -107,14 +120,14 @@ impl StepFlow for Flow {
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
-        match self.onward_press() {
+        match self.onward_press(view) {
             None => Onward::Hidden,
             Some(p) => Onward::of(self.refuses(&Own::Press(p), view)),
         }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Flow>, Refusal> {
-        let Some(p) = self.onward_press() else {
+        let Some(p) = self.onward_press(&cx.view) else {
             return Ok(FlowFx::<Flow>::none());
         };
         if let Some(why) = self.refuses(&Own::Press(p.clone()), &cx.view) {
@@ -126,11 +139,16 @@ impl StepFlow for Flow {
     /// The card before: the later cards are dropped, as a press on its row always did. Back from
     /// the flow's first card (the Seed card, or Check a multisig setup's Setup card) leaves.
     fn back(&mut self) -> Back {
-        let at = self.open_card();
-        if at <= self.first() {
+        let order = self.order();
+        let at = self.place(self.open_card()).unwrap_or(0);
+        let Some(&before) = at.checked_sub(1).and_then(|n| order.get(n)) else {
             return Back::Leave;
+        };
+        if self.for_check {
+            check_step_to(self, before);
+        } else {
+            step_to(self, before);
         }
-        step_to(self, at - 1);
         Back::Stepped
     }
 
@@ -138,7 +156,11 @@ impl StepFlow for Flow {
     /// answered card is shown. A card not reached is left as it was.
     fn open(&mut self, s: Step) -> bool {
         let k = s.number();
-        if k > self.last() || k < self.first() {
+        if self.place(k).is_none() {
+            return true;
+        }
+        if self.for_check {
+            check_step_to(self, k);
             return true;
         }
         if k < self.open {
@@ -163,6 +185,8 @@ impl StepFlow for Flow {
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
             Own::Compared { ticket, done } => compare::compared(self, ticket, done, cx),
             Own::CompareTaken(ticket, done) => compare::taken(self, ticket, done, cx),
+            Own::WalletAdded { ticket, done } => wallet_added(self, ticket, done, cx),
+            Own::WalletConfirmed { ticket, done } => wallet_confirmed(self, ticket, done),
         }
     }
 
@@ -200,6 +224,17 @@ impl StepFlow for Flow {
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {
         let card = view.facts.medium;
         let stick = view.facts.stick_in();
+        // The confirmation sheet is modal: while it stands only its hold and its Cancel are
+        // live, so nothing under it changes the wallet it shows (F254).
+        let sheet_press = matches!(msg, Own::Press(Press::Confirm | Press::Decline));
+        let under_sheet = !sheet_press && matches!(msg, Own::Press(_) | Own::Key(..));
+        if (sheet_press && self.sheet.is_none()) || (under_sheet && self.sheet.is_some()) {
+            return Some(Refusal::NotOffered);
+        }
+        // The Result's presses wait while the wallet is being added.
+        if self.adding_wallet.live() && matches!(msg, Own::Press(_)) {
+            return Some(Refusal::NotOffered);
+        }
         match msg {
             // Open from a Files file.
             Own::OpenFile { .. } if stick => Some(Refusal::Stick(card)),
@@ -227,7 +262,9 @@ impl StepFlow for Flow {
             | Own::Scanned { .. }
             | Own::Kept { .. }
             | Own::Compared { .. }
-            | Own::CompareTaken(..) => None,
+            | Own::CompareTaken(..)
+            | Own::WalletAdded { .. }
+            | Own::WalletConfirmed { .. } => None,
         }
     }
 
@@ -327,6 +364,10 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
     if from == step::SETUP {
         f.setup = None;
         f.setup_scan = false;
+        f.checking = false;
+        f.seed_answer = None;
+        f.adding_wallet.forget();
+        f.sheet = None;
     }
     if from <= step::SEED {
         f.scanning = false;
@@ -433,9 +474,29 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
             AtLock::at_lock(&mut f.pass);
             f.problem = None;
             f.open = step::ACCOUNT;
+            if f.for_check {
+                answer_seed(f, cx);
+            }
         }
         Err(e) => f.problem = Some(Problem::Keys(e)),
     }
+}
+
+/// Costs what [`multisig_check::seed_given`] costs. Check a seed against it's answer: the seed
+/// the check holds against the setup, worked out once; then the seed is dropped, its public facts
+/// kept for its rows, and the Result opens with the answer.
+fn answer_seed(f: &mut Flow, cx: &Ctx<'_>) {
+    let answer = f
+        .setup
+        .as_ref()
+        .and_then(|s| multisig_check::seed_given(cx.compute, &f.keys, &s.policy));
+    f.keys.check_forget();
+    f.words.clear();
+    f.typed = false;
+    f.typing = false;
+    f.checking = false;
+    f.seed_answer = Some(answer.unwrap_or(multisig_check::SeedAnswer::Not(false)));
+    f.open = step::RESULT;
 }
 
 /// A SeedQR's words with the passphrase of the sheet that asked: read at once, with no stick
@@ -484,6 +545,9 @@ fn scanned(
             AtLock::at_lock(&mut f.pass);
             f.problem = None;
             f.open = step::ACCOUNT;
+            if f.for_check {
+                answer_seed(f, cx);
+            }
         }
         Err(e) => {
             f.problem = Some(Problem::Keys(e));
@@ -563,6 +627,80 @@ fn step_to(f: &mut Flow, k: u8) {
     let reread = from == step::PASSPHRASE && f.typed && f.words.is_empty();
     reset_cards(f, from, !reread);
     f.open = from;
+}
+
+/// Check a multisig setup's way to card `k`, from a row of Your choices or Back: the Setup card
+/// drops everything after it; the Result drops a seed check under way and its answer; the Seed
+/// and Passphrase questions start Check a seed against it again, the seed and its answer dropped.
+fn check_step_to(f: &mut Flow, k: u8) {
+    if f.open == k || !f.reaches(k) {
+        return;
+    }
+    match k {
+        step::SETUP => {
+            reset_cards(f, step::SETUP, true);
+            f.open = step::SETUP;
+        }
+        step::SEED | step::PASSPHRASE => start_check(f),
+        _ => {
+            reset_cards(f, step::SEED, true);
+            f.checking = false;
+            f.seed_answer = None;
+            f.open = step::RESULT;
+        }
+    }
+}
+
+/// Check a seed against it: the Seed question opens after the Result, nothing of a seed before
+/// kept.
+fn start_check(f: &mut Flow) {
+    if f.setup.is_none() {
+        return;
+    }
+    reset_cards(f, step::SEED, true);
+    f.seed_answer = None;
+    f.checking = true;
+    f.open = step::SEED;
+}
+
+/// The session's answer to Add this wallet: added (the Result reads it from the session), held
+/// back for its confirmation sheet, whose rows are worked out once here, or refused with its line.
+/// An answer that is not the live one is dropped.
+fn wallet_added(
+    f: &mut Flow,
+    ticket: Ticket,
+    done: Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>,
+    cx: &Ctx<'_>,
+) -> FlowFx<Flow> {
+    use faraday_kernel::session::AddRefusal;
+    if !f.begun || !f.adding_wallet.take(ticket) {
+        return FlowFx::<Flow>::none();
+    }
+    match done.map_err(|b| *b) {
+        Ok(_) => f.problem = None,
+        Err(AddRefusal::Unconfirmed(confirm)) => {
+            f.problem = None;
+            f.sheet = Some(faraday_present::confirm::WalletConfirm::of(cx, confirm));
+        }
+        Err(AddRefusal::Refused(why)) => f.problem = Some(Problem::Keys(why)),
+    }
+    FlowFx::<Flow>::none()
+}
+
+/// The session's answer to the sheet's hold: added, or refused with its line.
+fn wallet_confirmed(
+    f: &mut Flow,
+    ticket: Ticket,
+    done: Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
+) -> FlowFx<Flow> {
+    if !f.begun || !f.adding_wallet.take(ticket) {
+        return FlowFx::<Flow>::none();
+    }
+    f.problem = match done {
+        Ok(_) => None,
+        Err(why) => Some(Problem::Keys(why)),
+    };
+    FlowFx::<Flow>::none()
 }
 
 /// The code of what the Result shows (`main`'s `show_code`): the xpub as spelled, or the first
@@ -749,11 +887,61 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             f.end();
             return FlowFx::<Flow>::none().out(Out::Leave(Ending::Finished));
         }
+        Press::CheckSeed => start_check(f),
+        Press::AnotherSetup => {
+            if f.for_check {
+                reset_cards(f, step::SETUP, true);
+                f.open = step::SETUP;
+            }
+        }
+        Press::Add => return add_wallet(f, cx),
+        Press::OpenWallet => {
+            if let Some(id) = f.loaded(&cx.view).map(|w| w.id) {
+                f.end();
+                return FlowFx::<Flow>::none().out(Out::OpenWallet(id));
+            }
+        }
+        Press::Confirm => {
+            let Some(sheet) = f.sheet.take() else {
+                return FlowFx::<Flow>::none();
+            };
+            let ticket = f.adding_wallet.begin();
+            return FlowFx::<Flow>::none().change(
+                faraday_kernel::session::ConfirmWallet(sheet.into_confirm()),
+                ticket,
+                |ticket, done| FlowMsg::Own(Own::WalletConfirmed { ticket, done }),
+            );
+        }
+        Press::Decline => f.sheet = None,
     }
     if restart {
         restart_flow(f, cx);
     }
     FlowFx::<Flow>::none()
+}
+
+/// Add this wallet: the setup's wallet goes to the session, which holds a wallet of several keys
+/// back for its confirmation sheet; nothing is added until the sheet's hold.
+fn add_wallet(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    use faraday_kernel::session::{AddWallet, WalletSource};
+    let Some(setup) = f.setup.as_ref() else {
+        return FlowFx::<Flow>::none();
+    };
+    if f.adding_wallet.live() || f.sheet.is_some() || f.loaded(&cx.view).is_some() {
+        return FlowFx::<Flow>::none();
+    }
+    let add = AddWallet {
+        policy: setup.policy.clone(),
+        name: None,
+        source: WalletSource::Named(multisig_check::scanned()),
+    };
+    let ticket = f.adding_wallet.begin();
+    FlowFx::<Flow>::none().change(add, ticket, |ticket, done| {
+        FlowMsg::Own(Own::WalletAdded {
+            ticket,
+            done: done.map_err(Box::new),
+        })
+    })
 }
 
 /// The session's answer to Keep this key: kept, the flow ends as `main`'s Keep ended it; refused,
@@ -830,15 +1018,19 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
     FlowFx::<Flow>::none()
 }
 
-/// Costs what [`multisig_check::check_text`] costs. The setup `text` read on the Setup card: a
-/// setup of several keys goes on to the Seed card; any other is refused with its line, and nothing
-/// of it is kept.
+/// Costs what [`multisig_check::check_text`] and [`multisig_check::Worked::of`] cost. The setup
+/// `text` read on the Setup card: a setup of several keys has its Result worked out once and the
+/// Result opens; any other is refused with its line, and nothing of it is kept.
 fn setup_text(f: &mut Flow, text: &str, cx: &Ctx<'_>) {
     match multisig_check::check_text(cx.compute, text, network(&cx.view)) {
-        Ok(policy) => {
+        Ok(read) => {
             reset_cards(f, step::SETUP, true);
-            f.setup = Some(Setup { policy });
-            f.open = step::SEED;
+            let worked = multisig_check::Worked::of(cx, &read, network(&cx.view));
+            f.setup = Some(Setup {
+                policy: read.policy,
+                worked,
+            });
+            f.open = step::RESULT;
         }
         Err(line) => {
             reset_cards(f, step::SETUP, true);

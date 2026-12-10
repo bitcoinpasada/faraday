@@ -5,6 +5,7 @@
 //! refusals of a setup's text and the answer for a seed against a setup.
 
 mod judge;
+mod result;
 
 use faraday_bip::bitcoin::NetworkKind;
 use faraday_bip::keys::Network;
@@ -15,6 +16,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 pub use judge::{SeedIs, held_in};
+pub(crate) use result::{Read, Worked};
 
 /// The cards of Check a multisig setup's seed check: the Seed and Passphrase cards only.
 pub const CARDS: usize = 2;
@@ -68,6 +70,12 @@ pub fn refused_text(c: &Compute, text: &str) -> Option<Text> {
     holds_secret(c, text).then(|| Text::of(EN.mscheck_private))
 }
 
+/// Where a setup the Setup card scanned came from, as the wallet added from it names it.
+#[must_use]
+pub fn scanned() -> Text {
+    Text::of(EN.mscheck_scanned)
+}
+
 /// The line for a setup that is not a wallet of several keys.
 #[must_use]
 pub fn one_key() -> Text {
@@ -78,8 +86,9 @@ pub fn one_key() -> Text {
 /// as a wallet of several keys on `network`, or gives the line why it is refused: a secret, a
 /// descriptor checksum that fails, a text that is not a wallet (Files' reader's own line: a key
 /// without its origin, a BIP 129 record whose address is not its wallet's), one key alone, a
-/// wallet of another network.
-pub fn check_text(c: &Compute, text: &str, network: Network) -> Result<WalletPolicy, Text> {
+/// wallet of another network. What is read says whether a checksum was given (and so held) and
+/// whether the text is a BIP 129 record, whose first address the reader checked.
+pub(crate) fn check_text(c: &Compute, text: &str, network: Network) -> Result<Read, Text> {
     if let Some(line) = refused_text(c, text) {
         return Err(line);
     }
@@ -103,7 +112,18 @@ pub fn check_text(c: &Compute, text: &str, network: Network) -> Result<WalletPol
     {
         return Err(Text::of(EN.seed_check_compare_network));
     }
-    Ok(policy)
+    let given = facts.as_ref().is_some_and(|f| f.given.is_some());
+    // The checksum of the descriptor as it came, Core's: a setup file carries none, and its
+    // wallet's own is worked out.
+    let checksum = facts.map(|f| Text::of(&f.checksum));
+    let record =
+        faraday_bip::bsms::looks_like_record(text) && !faraday_bip::bsms::is_signer_record(text);
+    Ok(Read {
+        policy,
+        given,
+        checksum,
+        record,
+    })
 }
 
 /// Costs what [`held_in`] costs. The answer for the seed `keys` holds against `policy`; `None`

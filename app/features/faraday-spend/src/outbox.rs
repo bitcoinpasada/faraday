@@ -5,7 +5,7 @@
 //! `put_outbox_beside`). A file goes beside a different file of its name, never over it; the
 //! part file of the same transaction replaces its earlier pass.
 
-use faraday_kernel::session::{Consent, FileView, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::session::{Admit, FileView, PublicFile, PutOutbox, RemoveFile, TakeFile};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -296,6 +296,11 @@ impl Spend {
         bytes: Vec<u8>,
         recorded: bool,
     ) -> FlowFx<Spend> {
+        // A signed or part-signed PSBT, or the transaction: public files.
+        let kind = match piece {
+            Piece::Signed | Piece::Part => PublicFile::Psbt,
+            Piece::Tx => PublicFile::Transaction,
+        };
         let ticket = self.begin_out(OutWait {
             piece,
             name: name.clone(),
@@ -307,7 +312,7 @@ impl Spend {
             PutOutbox {
                 name,
                 bytes: Bytes::new(bytes),
-                secret: Consent::none(),
+                admit: Admit::Public(kind),
             },
             ticket,
             |ticket, done| {

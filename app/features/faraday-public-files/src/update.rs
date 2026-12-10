@@ -1,6 +1,6 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::Never;
-use faraday_kernel::session::{Consent, PutOutbox};
+use faraday_kernel::session::{Admit, PutOutbox};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, JobKind, Notice, View, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -67,12 +67,13 @@ impl Feature for PublicFiles {
                 }
                 let mut fx = Effects::none();
                 for (name, bytes) in files {
+                    let admit = Admit::Public(crate::files::sheet_admit(&name));
                     let name = Text::of(&name);
                     fx = fx.change(
                         PutOutbox {
                             name: name.clone(),
                             bytes: Bytes::new(bytes),
-                            secret: Consent::none(),
+                            admit,
                         },
                         name,
                         |name, done| Msg::Put(name, done.is_ok()),
@@ -81,6 +82,10 @@ impl Feature for PublicFiles {
                 fx
             }
             Msg::Put(name, true) => Effects::none().note(Toast::Waits(name, cx.view.facts.medium)),
+            // A sheet's PDF the Outbox would not make (its text held a secret, or made no PDF).
+            Msg::Put(name, false) if name.as_str().ends_with(".pdf") => {
+                Effects::none().note(Toast::NoPdf(name))
+            }
             Msg::Put(_, false) => Effects::none(),
         }
     }

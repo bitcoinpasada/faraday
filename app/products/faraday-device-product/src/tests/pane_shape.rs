@@ -89,7 +89,7 @@ impl Page_ {
 
 /// The left, right, top and bottom of the pane (a colour run) round the control at `probe`'s
 /// right: the colour just left of it, followed along its row both ways and up and down its column.
-fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i32, i32) {
+pub(super) fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i32, i32) {
     let ground = pixel(run, (probe.x, probe.y));
     let (w, h) = (i32::from(run.size.0), i32::from(run.size.1));
     let mut left = probe.x;
@@ -112,7 +112,7 @@ fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i32, i32) {
 
 /// The session pane's rectangle (left, right, top, bottom) as drawn now, read beside its
 /// leftmost control.
-fn session_pane(run: &Run) -> (i32, i32, i32, i32) {
+pub(super) fn session_pane(run: &Run) -> (i32, i32, i32, i32) {
     let hits = run.runtime.hits();
     let rows = || hits.iter().filter(|h| on_session(&h.press).is_some());
     let first = rows()

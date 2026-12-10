@@ -333,7 +333,7 @@ fn put_in_outbox(fx: faraday_kernel::FlowFx<Spend>) -> Vec<(String, Vec<u8>, boo
             AnyChange::Session(Change::PutOutbox(put)) => Some((
                 String::from(put.name.as_str()),
                 put.bytes.expose().to_vec(),
-                !put.secret.is_none(),
+                matches!(put.admit, faraday_kernel::session::Admit::Held(_)),
             )),
             _ => None,
         })
