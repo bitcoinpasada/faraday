@@ -328,6 +328,12 @@ impl<P: Place> Feature for Probe<P> {
         match msg {
             Msg::Fan => {
                 log(format!("{name}:Fan"));
+                // What the update is lent of a completed hold: asked twice, as a careless feature
+                // might.
+                LENT.with(|l| {
+                    l.borrow_mut()
+                        .extend([("Fan", cx.hold().is_some()), ("again", cx.hold().is_some())]);
+                });
                 Effects::none()
                     .then(Msg::Chain(1))
                     .change(
@@ -340,6 +346,7 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Ask => Effects::none().ask(AskMem, P::INDEX, Msg::Mem),
             Msg::Chain(n) => {
                 log(format!("{name}:Chain({n})"));
+                LENT.with(|l| l.borrow_mut().push(("Chain", cx.hold().is_some())));
                 if n < 3 {
                     Effects::none().then(Msg::Chain(n + 1))
                 } else {
@@ -522,16 +529,26 @@ impl<P: Place> Feature for Probe<P> {
         (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
-    fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
+    fn carry(_state: &mut ProbeState<P>, into: &mut Carried) {
         log(format!("{}:carry", P::NAME));
         if P::NAME == "app" {
             if into.idle() {
                 log("app:carry idle".to_string());
             }
             into.put(TOKEN, &Token(7));
-            if state.only_copy {
-                into.mark_only_copy();
-            }
+        }
+    }
+}
+
+impl<P: Place> faraday_kernel::session::FilesOwner for Probe<P> {
+    fn carry_with_files(
+        state: &mut ProbeState<P>,
+        into: &mut Carried,
+        files: &mut faraday_kernel::CarriedFiles,
+    ) {
+        Self::carry(state, into);
+        if state.only_copy {
+            files.mark_only_copy();
         }
     }
 }
@@ -665,6 +682,9 @@ thread_local! {
 
     /// What `Tops::pressed_at` gave the test root for each held device's press.
     static PRESSED: RefCell<Vec<Option<Press>>> = const { RefCell::new(Vec::new()) };
+
+    /// Whether each update the test probes was lent a completed hold, by the message's name.
+    static LENT: RefCell<Vec<(&'static str, bool)>> = const { RefCell::new(Vec::new()) };
 
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1710,7 +1730,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(matches!(exit_of(&effects), Some(port::Exit::Lock)));
 
     let mut held = device_that_ends_its_process();
-    send(&mut held, Addr::App(Msg::Hold1));
+    send(&mut held, Addr::Session(Msg::Hold1));
     take_log();
     let effects = fails(&mut held);
     assert!(matches!(exit_of(&effects), Some(port::Exit::Reset(1))));
@@ -1719,7 +1739,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(take_log().contains(&"app:carried 7".to_string()));
 
     let mut lost = device_that_ends_its_process();
-    send(&mut lost, Addr::App(Msg::Hold1));
+    send(&mut lost, Addr::Session(Msg::Hold1));
     let effects = send(
         &mut lost,
         Addr::App(Msg::Lock(Lock {
@@ -2131,6 +2151,66 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
+/// Regression: A hold was lent to every press, to none, or to the messages a held press set off, so a consent to save a secret came from a tap or was lost before the save.
+/// Owner: runtime
+#[test]
+fn a_completed_hold_is_lent_only_to_its_own_press() {
+    use port::event::TouchPhase::{Down, Up};
+    let mut runtime = drawing(draw_button_and_hold);
+    at(&mut runtime, 1_000);
+    let hits = runtime.hits();
+    let [hold, button] = [true, false].map(|upper| {
+        let rect = hits
+            .iter()
+            .find(|h| (h.rect.y < 300) == upper)
+            .expect("the hold above, the button below")
+            .rect;
+        port::values::Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        }
+    });
+    let lent = || LENT.with(|l| l.borrow_mut().split_off(0));
+    let _ = lent();
+
+    // A tap on the plain control.
+    touch(&mut runtime, button, Down);
+    at(&mut runtime, 1_050);
+    touch(&mut runtime, button, Up);
+    at(&mut runtime, 1_100);
+    let seen = lent();
+    assert!(seen.iter().any(|(m, _)| *m == "Fan"), "the tap pressed");
+    assert!(seen.iter().all(|(_, held)| !held), "a tap is lent no hold");
+
+    // The hold let go early.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 2_050);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 20_000);
+    assert!(lent().iter().all(|(_, held)| !held), "let go early");
+
+    // Held to its end: its press alone is lent the hold, once.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 20_050);
+    at(&mut runtime, 30_000);
+    at(&mut runtime, 30_020);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 30_100);
+    let seen = lent();
+    assert_eq!(
+        seen.iter().filter(|(m, _)| *m == "Fan").count(),
+        1,
+        "the hold pressed once"
+    );
+    assert_eq!(
+        seen.iter().filter(|(_, held)| *held).collect::<Vec<_>>(),
+        vec![&("Fan", true)],
+        "only the hold's own press, asked first, is lent it: {seen:?}"
+    );
+    assert!(seen.iter().any(|(m, _)| *m == "Chain"), "the press sent on");
 }
 
 /// Invariant: A hold held to its end is drawn full in a frame of its own before its press is sent, so the person sees it complete; the press goes with the next frame, once.
@@ -2549,7 +2629,7 @@ fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
                 .expect("settings")
                 .settings
                 .appearance
-                .motion = Some(settings::MotionStyle::Off);
+                .motion = settings::Motion::Off;
         }
         DRAW.set(Some(draw_shown));
         at(&mut runtime, 1_000);
@@ -2704,7 +2784,7 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
         .expect("settings")
         .settings
         .appearance
-        .motion = Some(settings::MotionStyle::Off);
+        .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     let _ = runtime.frame();
     for now_ms in (1_050..4_000).step_by(50) {
@@ -2883,7 +2963,7 @@ fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
         .expect("settings")
         .settings
         .appearance
-        .motion = Some(settings::MotionStyle::Off);
+        .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     wheel(&mut runtime, 48);
     assert_eq!(region_state(&runtime).0, notch, "at once");
@@ -3000,7 +3080,7 @@ fn kept_secret(runtime: &Runtime<Device>) -> (usize, usize) {
 }
 
 /// Invariant: A step change away from a card that shows a secret fades through: for the first 48 ms the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the 48th the picture is empty and the live card fades in, and at 300 ms the card is shown whole.
-/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by the Speed setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
+/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
 /// Owner: runtime
 #[test]
 fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
@@ -3228,7 +3308,7 @@ fn draw_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 
 /// A runtime on `PAGE`, drawn at 1 000 ms, with the pages in `secret` showing a secret, under
 /// `motion`.
-fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Device> {
+fn on_a_page(secret: u32, motion: settings::Motion) -> Runtime<Device> {
     TURNED.set(false);
     TURN_SHEET.set(false);
     TURN_SECRET.set(secret);
@@ -3245,12 +3325,12 @@ fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Devi
     runtime
 }
 
-/// Invariant: A change of page under Smooth motion turns from a copy of the page before over the Speed setting's time (Relaxed, 600 ms, by default): the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Invariant: A change of page under Motion On turns from a copy of the page before over 600 ms: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
 /// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
 /// Owner: runtime
 #[test]
 fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     TURNED.set(true);
     at(&mut runtime, 2_000);
@@ -3268,7 +3348,7 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     assert_eq!(kept_secret(&runtime), (0, 0), "no copy past the turn");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
 
-    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    let mut runtime = on_a_page(0, settings::Motion::Off);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     let at_once = pixels(&mut runtime);
@@ -3338,7 +3418,7 @@ fn the_session_pane_glides_into_a_flow_and_not_between_menu_pages() {
     // The pane is between its places, by the eased turn, at 300 of 600 ms.
     let e = faraday_atoms::motion::turn_ease(0.5);
     let between = (20.0 + 180.0 * e) as usize + 50;
-    let (ink, part) = mid((false, true), None);
+    let (ink, part) = mid((false, true), settings::Motion::On);
     assert_eq!(
         pixel_at(&part, between, 90),
         ink,
@@ -3347,17 +3427,17 @@ fn the_session_pane_glides_into_a_flow_and_not_between_menu_pages() {
     assert_ne!(pixel_at(&part, 25, 90), ink, "not at its old place");
     assert_ne!(pixel_at(&part, 295, 90), ink, "nor at its new one");
     // Out of a flow it glides as well.
-    let (ink, part) = mid((true, false), None);
+    let (ink, part) = mid((true, false), settings::Motion::On);
     assert_eq!(pixel_at(&part, between, 90), ink, "out of a flow");
     // Between two menu pages it stands still: nothing is drawn between the places.
-    let (ink, part) = mid((false, false), None);
+    let (ink, part) = mid((false, false), settings::Motion::On);
     assert_ne!(
         pixel_at(&part, between, 90),
         ink,
         "no glide between menu pages"
     );
     // Motion Off: the new page at once, the pane at its new place.
-    let (ink, part) = mid((false, true), Some(settings::MotionStyle::Off));
+    let (ink, part) = mid((false, true), settings::Motion::Off);
     assert_eq!(pixel_at(&part, 250, 90), ink, "at once under Off");
     assert_ne!(pixel_at(&part, 25, 90), ink);
 }
@@ -3379,7 +3459,7 @@ fn go_dark(runtime: &mut Runtime<Device>) {
 /// Owner: runtime
 #[test]
 fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
@@ -3395,13 +3475,13 @@ fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
     assert!(runtime.frame.shade.is_none(), "no copy past the fade");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
 
-    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    let mut runtime = on_a_page(0, settings::Motion::Off);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), new, "at once under Off");
     assert!(runtime.frame.shade.is_none());
 
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
     assert!(runtime.frame.shade.is_none(), "no copy of a secret frame");
@@ -3413,7 +3493,7 @@ fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
 /// Owner: runtime
 #[test]
 fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let light = pixels(&mut runtime);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
@@ -3447,13 +3527,13 @@ fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
 /// Owner: runtime
 #[test]
 fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(kept_secret(&runtime), (0, 0), "from a secret page");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
 
-    let mut runtime = on_a_page(2, None);
+    let mut runtime = on_a_page(2, settings::Motion::On);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(kept_secret(&runtime), (0, 1), "to a secret page");
@@ -3468,12 +3548,12 @@ fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
     assert_eq!(kept_secret(&runtime), (0, 0), "a lock wipes the copy");
 }
 
-/// Invariant: A sheet blends in over 200 ms, linear, whatever the Speed: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
-/// Regression: A sheet opens at once though motion is on, or takes the page's Speed; or the frame under a secret is copied to blend the sheet out.
+/// Invariant: A sheet blends in over 200 ms, linear, whatever the page's time: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
+/// Regression: A sheet opens at once though motion is on, or takes the page's time; or the frame under a secret is copied to blend the sheet out.
 /// Owner: runtime
 #[test]
 fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let page = pixels(&mut runtime);
     TURN_SHEET.set(true);
     at(&mut runtime, 2_000);
@@ -3489,7 +3569,7 @@ fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
         "over at 200 ms"
     );
 
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     TURN_SHEET.set(true);
     at(&mut runtime, 2_000);
     at(&mut runtime, 3_000);

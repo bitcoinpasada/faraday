@@ -2,11 +2,12 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::session::{
-    self, AddKey, Change, Consent, Draw, KeyInput, NoRandomness, WaitingItem,
+    self, AddKey, Admit, Change, Consent, Draw, KeyInput, NoRandomness, PublicFile, WaitingItem,
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    AnyChange, AtLock, Carried, ChangeId, Ctx, Done, Feature, KeyId, Notice, Top, session::Read,
+    AnyChange, AtLock, Carried, CarriedFiles, ChangeId, Ctx, Done, Feature, KeyId, Notice, Top,
+    session::FilesOwner, session::Read,
 };
 use faraday_keys::Refusal;
 use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
@@ -62,7 +63,7 @@ fn add_words(state: &mut State, cx: &Ctx<'_>, n: u32) -> KeyId {
 }
 
 fn started(view: &TestView) -> State {
-    Session::start(&mut Carried::empty(), &view.ctx()).0
+    start(&mut Lockbox::empty(), &view.ctx()).0
 }
 
 /// Invariant: After a lock the session holds no key, no hold, no seed and none of the person's own randomness.
@@ -230,13 +231,13 @@ fn a_held_key_marks_the_carry_as_the_only_copy() {
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
 
-    let mut free = Carried::empty();
-    Session::carry(&mut state, &mut free);
+    let mut free = Lockbox::empty();
+    carry(&mut state, &mut free);
     assert!(!free.only_copy());
 
     let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
-    let mut held = Carried::empty();
-    Session::carry(&mut state, &mut held);
+    let mut held = Lockbox::empty();
+    carry(&mut state, &mut held);
     assert!(held.only_copy());
 }
 
@@ -377,7 +378,7 @@ fn a_draw_before_the_seed_waits_and_is_answered_once() {
 #[test]
 fn the_session_asks_for_its_seed_at_start() {
     let view = TestView::device().with_selftest_passed();
-    let (_state, fx) = Session::start(&mut Carried::empty(), &view.ctx());
+    let (_state, fx) = start(&mut Lockbox::empty(), &view.ctx());
     assert_eq!(seen(fx).asks.len(), POOL + 1);
 }
 
@@ -1389,21 +1390,22 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
     let held = state.holds();
     assert!(held.session);
 
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     let inbox = carried.take_files(FileBox::Inbox);
     assert!(matches!(inbox.as_slice(), [(name, _)] if name.as_str() == "signed.psbt"));
     // The Outbox the session put crosses whole and is there again at the next start.
     let outbox = carried.take_files(FileBox::Outbox);
     assert!(matches!(
         outbox.as_slice(),
-        [(name, bytes)] if name.as_str() == "note.txt" && bytes.expose() == b"for the stick"
+        [(name, bytes)]
+            if name.as_str() == "note.txt" && bytes.expose() == picture("for the stick").expose()
     ));
-    let mut carried_again = Carried::empty();
+    let mut carried_again = Lockbox::empty();
     for (name, bytes) in outbox {
         carried_again.put_file(FileBox::Outbox, name, bytes);
     }
-    let next = Session::start(&mut carried_again, &view.ctx()).0;
+    let next = start(&mut carried_again, &view.ctx()).0;
     assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt" && !f.secret));
 
     state.at_lock();
@@ -1421,23 +1423,23 @@ fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
     let cx = view.ctx();
 
     let mut state = started(&view);
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     assert!(!carried.only_copy());
 
     let key = add_words(&mut state, &cx, 1);
     let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     assert!(carried.only_copy());
 
     // A vault file as a lock carries it: read again at the start, by what its header says.
-    let mut carried = Carried::empty();
+    let mut carried = Lockbox::empty();
     carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
-    let mut state = Session::start(&mut carried, &view.ctx()).0;
+    let mut state = start(&mut carried, &view.ctx()).0;
     assert!(matches!(state.outbox(), [f] if f.kind == FileKind::Vault));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     assert!(carried.only_copy());
     assert_eq!(carried.take_files(FileBox::Outbox).len(), 1);
 }
@@ -1452,24 +1454,24 @@ fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
     let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     state.at_lock();
 
-    let mut next = Session::start(&mut carried, &view.ctx()).0;
+    let mut next = start(&mut carried, &view.ctx()).0;
     // The hold stays with nothing here to hold: the next lock carries it again.
     assert!(next.waiting().is_empty() && next.holds().session);
-    let mut again = Carried::empty();
-    Session::carry(&mut next, &mut again);
+    let mut again = Lockbox::empty();
+    carry(&mut next, &mut again);
     assert!(again.only_copy());
     let typed = add_words(&mut next, &cx, 3);
     assert!(matches!(next.waiting(), [WaitingItem::Held(held)] if *held == typed));
 
     // Its backup written: released, so the next lock carries no hold and the restart holds none.
     let _ = give(&mut next, &cx, 4, Change::Release(session::Release(typed)));
-    let mut carried = Carried::empty();
-    Session::carry(&mut next, &mut carried);
-    let mut after = Session::start(&mut carried, &view.ctx()).0;
+    let mut carried = Lockbox::empty();
+    carry(&mut next, &mut carried);
+    let mut after = start(&mut carried, &view.ctx()).0;
     let _ = add_words(&mut after, &cx, 5);
     assert!(after.waiting().is_empty() && !after.holds().session);
 }
@@ -1485,10 +1487,10 @@ fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
     let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
-    carried.keep_any_mode();
-    let mut after = Session::start(&mut carried, &view.ctx()).0;
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    carried.entries.keep_any_mode();
+    let mut after = start(&mut carried, &view.ctx()).0;
     let _ = add_words(&mut after, &cx, 3);
     assert!(after.waiting().is_empty());
 
@@ -1539,9 +1541,9 @@ fn vault_bytes() -> faraday_port::bytes::Bytes {
 fn the_vault_files_read_follows_the_files() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut carried = Carried::empty();
+    let mut carried = Lockbox::empty();
     carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
-    let mut state = Session::start(&mut carried, &cx).0;
+    let mut state = start(&mut carried, &cx).0;
     assert_eq!(
         *state.vault_files(),
         session::VaultFiles::One(Text::of("vault.kdbx"))
@@ -1579,7 +1581,6 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let bytes = |text: &str| faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
     let put = |state: &mut State, n: u32, name: &str, text: &str| {
         let fx = give(
             state,
@@ -1587,8 +1588,8 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
             n,
             Change::PutOutbox(session::PutOutbox {
                 name: Text::of(name),
-                bytes: bytes(text),
-                secret: Consent::none(),
+                bytes: picture(text),
+                admit: Admit::Public(PublicFile::Picture),
             }),
         );
         match fx.dones.into_iter().next() {
@@ -1620,7 +1621,8 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
         ))
     ));
 
-    let sha = |text: &str| faraday_port::storage::Sha256(faraday_crypto::sha256(text.as_bytes()));
+    let sha =
+        |text: &str| faraday_port::storage::Sha256(faraday_crypto::sha256(picture(text).expose()));
     let written = |state: &mut State, n: u32, sha| {
         let fx = give(
             state,
@@ -1656,8 +1658,8 @@ fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
             next,
             Change::PutOutboxBeside(session::PutOutboxBeside {
                 name: Text::of(name),
-                bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
-                secret: Consent::none(),
+                bytes: picture(text),
+                admit: Admit::Public(PublicFile::Picture),
             }),
         );
         match only_done(fx) {
@@ -1699,7 +1701,7 @@ fn a_secret_put_beside_without_the_hold_is_refused() {
         Change::PutOutboxBeside(session::PutOutboxBeside {
             name: Text::of("words.txt"),
             bytes: faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
-            secret: Consent::none(),
+            admit: Admit::Public(PublicFile::Wallet),
         }),
     );
     assert!(matches!(
@@ -1726,9 +1728,9 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
             &cx,
             next,
             Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
-                png: Some((Text::of(png), bytes(text))),
-                file: (Text::of(kef), bytes(text)),
-                secret: Consent::none(),
+                png: Some((Text::of(png), picture(text))),
+                file: (Text::of(kef), picture(text)),
+                admit: Admit::Public(PublicFile::Picture),
             }),
         );
         assert!(
@@ -1774,22 +1776,159 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
     assert_eq!(names(&four), (Some("c-2.png".into()), "c-2.kef".into()));
 }
 
-/// The person's hold for exactly these bytes, or none.
-fn held(secret: bool, bytes: &[u8]) -> Consent {
+/// The person's hold for exactly these bytes, or a wallet's public file said by kind (a file the
+/// reader names, here a secret's own format, which the Outbox refuses all the same).
+fn held(secret: bool, bytes: &[u8]) -> Admit {
     if secret {
-        Consent::held(faraday_app_test::test_compute(), &[bytes])
+        Admit::Held(consent(bytes))
     } else {
-        Consent::none()
+        Admit::Public(PublicFile::Wallet)
     }
 }
 
+/// The consent of a hold held to its end for exactly these bytes.
+fn consent(bytes: &[u8]) -> Consent {
+    let hold = faraday_app_test::hold_done()
+        .take()
+        .expect("a hold held to its end");
+    Consent::held(faraday_app_test::test_compute(), &hold, bytes)
+}
+
+/// What a lock carries, as the runtime holds it: the entries, and the files it hands the session
+/// alone.
+struct Lockbox {
+    entries: Carried,
+    files: CarriedFiles,
+}
+
+impl Lockbox {
+    fn empty() -> Lockbox {
+        Lockbox {
+            entries: Carried::empty(),
+            files: CarriedFiles::empty(),
+        }
+    }
+
+    fn put_file(
+        &mut self,
+        to: faraday_kernel::FileBox,
+        name: Text,
+        bytes: faraday_port::bytes::Bytes,
+    ) {
+        self.files.put_file(to, name, bytes);
+    }
+
+    fn take_files(&mut self, from: faraday_kernel::FileBox) -> faraday_port::storage::Files {
+        self.files.take_files(from)
+    }
+
+    fn only_copy(&self) -> bool {
+        self.files.only_copy()
+    }
+
+    fn put<V: faraday_kernel::CarryValue>(&mut self, name: faraday_kernel::CarryName, value: &V) {
+        self.entries.put(name, value);
+    }
+}
+
+/// The session's carry at a lock, its files with it.
+fn carry(state: &mut State, into: &mut Lockbox) {
+    Session::carry_with_files(state, &mut into.entries, &mut into.files);
+}
+
+/// The session started from what a lock carried, its files with it.
+fn start(
+    from: &mut Lockbox,
+    cx: &Ctx<'_>,
+) -> (State, faraday_kernel::Effects<Msg, faraday_kernel::Top>) {
+    let files = core::mem::replace(&mut from.files, CarriedFiles::empty());
+    Session::start_with_files(&mut from.entries, files, cx)
+}
+
+/// A Lightning node's id: secp256k1's generator, compressed.
+const NODE_ID: &str = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+
+/// A public code's picture labelled `text`: a node id's code as a PNG.
+fn picture(text: &str) -> faraday_port::bytes::Bytes {
+    code_picture(faraday_codec::qr::Payload::Bytes(NODE_ID.as_bytes()), text)
+}
+
+/// The picture of the code of `payload`, labelled `label`, as Faraday writes one.
+fn code_picture(
+    payload: faraday_codec::qr::Payload<'_>,
+    label: &str,
+) -> faraday_port::bytes::Bytes {
+    let c = faraday_app_test::test_compute();
+    let code =
+        faraday_codec::qr::encode(c, payload, faraday_codec::qr::Ecc::Medium).expect("a code");
+    let png = faraday_organisms::labelled_png(c, &code, label, &[]);
+    faraday_port::bytes::Bytes::new(png.expose().to_vec())
+}
+
+/// A pair sharing `text`: held to save as it is, or, public, a code's picture beside its picture.
 fn pair_change(png: &str, kef: &str, text: &str, secret: bool) -> Change {
-    let bytes = || faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+    let (file, admit) = if secret {
+        (
+            faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
+            held(true, text.as_bytes()),
+        )
+    } else {
+        (picture(text), Admit::Public(PublicFile::Picture))
+    };
     Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
-        png: Some((Text::of(png), bytes())),
-        file: (Text::of(kef), bytes()),
-        secret: held(secret, text.as_bytes()),
+        png: Some((Text::of(png), picture(text))),
+        file: (Text::of(kef), file),
+        admit,
     })
+}
+
+/// Invariant: A secret no reader names (a password as plain text) is refused at the Outbox whatever public file it is said to be; with the person's hold for its bytes it goes in, and after a lock it is the one file the Outbox holds, still marked held.
+/// Regression: The Outbox let in any file that did not read as a known secret, so a password or a secret of a format Faraday does not read crossed a lock with no hold.
+/// Owner: app
+#[test]
+fn a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let password = "Tr0ub4dor&3 is my passphrase";
+    let put = |admit| {
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of("password.txt"),
+            bytes: faraday_port::bytes::Bytes::new(password.as_bytes().to_vec()),
+            admit,
+        })
+    };
+    let kinds = [
+        PublicFile::Psbt,
+        PublicFile::Transaction,
+        PublicFile::SignedMessage,
+        PublicFile::Wallet,
+        PublicFile::Sheet,
+        PublicFile::Gpg,
+        PublicFile::Enrolment,
+        PublicFile::EfiImage,
+        PublicFile::Sealed,
+        PublicFile::Picture,
+    ];
+    for (n, kind) in (1..).zip(kinds) {
+        let done = only_done(give(&mut state, &cx, n, put(Admit::Public(kind))));
+        assert!(
+            matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+            "a password said to be {kind:?} was let in"
+        );
+    }
+    assert!(listed(&state).is_empty());
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        20,
+        put(Admit::Held(consent(password.as_bytes()))),
+    ));
+    assert!(matches!(done, session::Done::PutOutbox(Ok(_))));
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    let next = start(&mut carried, &view.ctx()).0;
+    assert_eq!(listed(&next), vec![("password.txt".to_owned(), true)]);
 }
 
 /// Invariant: A held pair never goes over a file of the same bytes that is not held: the file stays listed with its handle, no `FileGone` is sent, and the pair is put beside it under one suffix.
@@ -1800,11 +1939,17 @@ fn a_held_pair_goes_beside_an_unheld_file_of_the_same_bytes() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let first = match only_done(give(&mut state, &cx, 1, put_change("a.png", "x", false))) {
+    // A code's picture waits as `a.kef`, not held; the held pair's file is those very bytes.
+    let first = match only_done(give(&mut state, &cx, 1, put_change("a.kef", "x", false))) {
         session::Done::PutOutbox(Ok(f)) => f,
         _ => panic!("the file was refused"),
     };
-    let fx = give(&mut state, &cx, 2, pair_change("a.png", "a.kef", "x", true));
+    let held_pair = Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
+        png: Some((Text::of("a.png"), picture("x"))),
+        file: (Text::of("a.kef"), picture("x")),
+        admit: held(true, picture("x").expose()),
+    });
+    let fx = give(&mut state, &cx, 2, held_pair);
     assert!(fx.outs.iter().all(|o| !matches!(
         o,
         Top::Shared(Changed::Session(session::Changed::FileGone(_)))
@@ -1868,7 +2013,7 @@ fn a_pair_with_a_secret_is_refused_whole() {
                 Text::of("a.txt"),
                 faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
             ),
-            secret: Consent::none(),
+            admit: Admit::Public(PublicFile::Wallet),
         }),
     );
     assert!(matches!(
@@ -1880,12 +2025,17 @@ fn a_pair_with_a_secret_is_refused_whole() {
 
 // ---- the review's fixes ----
 
+/// `text` held to save as it is, or, public, a code's picture of it.
 fn put_change(name: &str, text: &str, secret: bool) -> Change {
-    Change::PutOutbox(session::PutOutbox {
-        name: Text::of(name),
-        bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
-        secret: held(secret, text.as_bytes()),
-    })
+    if secret {
+        put_bytes(name, text.as_bytes(), true)
+    } else {
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of(name),
+            bytes: picture(text),
+            admit: Admit::Public(PublicFile::Picture),
+        })
+    }
 }
 
 fn only_done(fx: seen_type::Seen) -> session::Done {
@@ -1908,7 +2058,7 @@ fn put_bytes(name: &str, bytes: &[u8], secret: bool) -> Change {
     Change::PutOutbox(session::PutOutbox {
         name: Text::of(name),
         bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
-        secret: held(secret, bytes),
+        admit: held(secret, bytes),
     })
 }
 
@@ -2010,7 +2160,7 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
             &mut state,
             &cx,
             1,
-            put_change("seed.txt", PHRASE, false)
+            put_bytes("seed.txt", PHRASE.as_bytes(), false)
         )),
         session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
     ));
@@ -2061,10 +2211,10 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
             .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
     );
 
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     state.at_lock();
-    let next = Session::start(&mut carried, &view.ctx()).0;
+    let next = start(&mut carried, &view.ctx()).0;
     assert_eq!(next.outbox().len(), 2);
     assert!(
         next.outbox()
@@ -2103,10 +2253,13 @@ fn a_secret_file_enters_the_outbox_only_with_the_hold_for_its_bytes() {
             Change::PutOutbox(session::PutOutbox {
                 name: Text::of("secret.txt"),
                 bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
-                secret: consent,
+                admit: consent,
             })
         };
-        for (k, consent) in [Consent::none(), other].into_iter().enumerate() {
+        for (k, consent) in [Admit::Public(PublicFile::Wallet), other]
+            .into_iter()
+            .enumerate()
+        {
             let done = only_done(give(&mut state, &cx, n * 10 + k as u32, change(consent)));
             assert!(
                 matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
@@ -2143,15 +2296,15 @@ fn a_held_secret_crosses_every_lock_until_it_is_written() {
         session::Done::PutOutbox(Ok(_))
     ));
     for _ in 0..3 {
-        let mut carried = Carried::empty();
-        Session::carry(&mut state, &mut carried);
+        let mut carried = Lockbox::empty();
+        carry(&mut state, &mut carried);
         state.at_lock();
         carried.put_file(
             FileBox::Outbox,
             Text::of("stray.txt"),
             faraday_port::bytes::Bytes::new(NUMBERED.as_bytes().to_vec()),
         );
-        state = Session::start(&mut carried, &view.ctx()).0;
+        state = start(&mut carried, &view.ctx()).0;
         assert_eq!(listed(&state), vec![("seed.txt".to_owned(), true)]);
     }
     let id = state.outbox()[0].id;
@@ -2162,9 +2315,9 @@ fn a_held_secret_crosses_every_lock_until_it_is_written() {
         2,
         Change::MarkWritten(session::MarkWritten { file: id, sha }),
     );
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
-    state = Session::start(&mut carried, &view.ctx()).0;
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    state = start(&mut carried, &view.ctx()).0;
     assert!(state.outbox().is_empty());
 }
 
@@ -2177,8 +2330,8 @@ fn a_secret_without_a_hold_is_dropped_at_a_lock_and_the_mark_follows_the_bytes()
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = give(&mut state, &cx, 1, put_change("seed.txt", PHRASE, true));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     // The held file comes back under another name, and another secret under its old name.
     let mut files = carried.take_files(FileBox::Outbox);
     let (_, held_bytes) = files.remove(0);
@@ -2186,7 +2339,7 @@ fn a_secret_without_a_hold_is_dropped_at_a_lock_and_the_mark_follows_the_bytes()
     carried.put_file(FileBox::Outbox, Text::of("renamed.txt"), held_bytes);
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(NUMBERED));
     carried.put_file(FileBox::Outbox, Text::of("note.txt"), bytes("hello"));
-    let next = Session::start(&mut carried, &view.ctx()).0;
+    let next = start(&mut carried, &view.ctx()).0;
     assert_eq!(
         listed(&next),
         vec![
@@ -2211,7 +2364,7 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
         xpub(&state, "m/84'/0'/0'")
     );
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
-    let mut carried = Carried::empty();
+    let mut carried = Lockbox::empty();
     carried.put_file(FileBox::Inbox, Text::of("plain.txt"), bytes(&text));
     carried.put_file(
         FileBox::Inbox,
@@ -2235,7 +2388,7 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
             "{{\"name\":\"Savings\",\"descriptor\":\"{text}\"}}"
         )),
     );
-    let next = Session::start(&mut carried, &view.ctx()).0;
+    let next = start(&mut carried, &view.ctx()).0;
     let mut kept: Vec<_> = next
         .inbox()
         .iter()
@@ -2272,14 +2425,14 @@ impl faraday_kernel::CarryValue for Garbled {
 #[test]
 fn an_outbox_secret_with_no_readable_consent_is_dropped_at_the_restore() {
     let view = TestView::device().with_selftest_passed();
-    let mut carried = Carried::empty();
+    let mut carried = Lockbox::empty();
     // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so no file has
     // a consent.
     carried.put(crate::files::SECRET_OUT, &Garbled);
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
     carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
-    let next = Session::start(&mut carried, &view.ctx()).0;
+    let next = start(&mut carried, &view.ctx()).0;
     assert_eq!(listed(&next), vec![("plain.txt".to_owned(), false)]);
 }
 
@@ -4537,8 +4690,8 @@ fn an_arrival_that_may_hold_a_secret_does_not_cross_a_lock() {
     let mut state = started(&view);
     let _ = arrive(&mut state, &cx, 1, "seed.txt", PHRASE.as_bytes());
     assert!(state.holds().session);
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     assert!(carried.take_files(FileBox::Inbox).is_empty());
 }
 
@@ -6498,9 +6651,9 @@ fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
         xpub(&state, "m/84'/0'/0'")
     );
     let _ = arrive(&mut state, &cx, 2, "family-wallet.txt", own.as_bytes());
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
-    let mut next = Session::start(&mut carried, &cx).0;
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    let mut next = start(&mut carried, &cx).0;
     let file = next.inbox().first().expect("the file is carried").id;
     let found = next.found();
     let w = found
@@ -6597,8 +6750,8 @@ fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried(
     let row = |id| state.inbox().iter().find(|f| f.id == id).map(|f| f.secret);
     assert_eq!(row(secret.file), Some(true));
     assert_eq!(row(public.file), Some(false));
-    let mut carried = Carried::empty();
-    Session::carry(&mut state, &mut carried);
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
     let kept = carried.take_files(FileBox::Inbox);
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].0.as_str(), "notes.txt");
@@ -8512,4 +8665,134 @@ fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
         let press = crate::Press::Sign(id);
         assert!(pressing(&hits, &press) == Some(press));
     }
+}
+
+/// Invariant: A file said to be public is let into the Outbox only when a parse of the whole file says so: a SeedQR's picture, a seed after a PDF's or a sheet's header, a WIF after an EFI image's header, a private key after a PGP signature and raw seed bytes are refused as every public kind they could be said to be, while a node id's picture goes in, and a wallet's sheet goes in as the PDF the Outbox makes from its text, refused when the text holds a seed.
+/// Regression: The Outbox checked a header alone for a picture, an EFI image, a PGP signature, an enrolment file and a wallet's files, so a SeedQR, a WIF or 32 raw seed bytes crossed a lock with no hold.
+/// Owner: app
+#[test]
+fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    // The SeedQR of `PHRASE`: each word's index in four digits, "about" the fourth word.
+    let digits = "0000".repeat(11) + "0003";
+    let seedqr = code_picture(
+        faraday_codec::qr::Payload::Numeric(digits.as_bytes()),
+        "Seed",
+    );
+    let words24 = "abandon ".repeat(23) + "art";
+    let with = |head: &[u8], tail: &str| {
+        let mut b = head.to_vec();
+        b.extend_from_slice(tail.as_bytes());
+        b
+    };
+    let wif = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+    let pgp = "-----BEGIN PGP SIGNATURE-----\n\niQ==\n=AAAA\n-----END PGP SIGNATURE-----\n\
+               -----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQ==\n=AAAA\n-----END PGP PRIVATE KEY BLOCK-----\n";
+    let refused: [(&str, Vec<u8>, &[PublicFile]); 6] = [
+        (
+            "seedqr.png",
+            seedqr.expose().to_vec(),
+            &[PublicFile::Picture, PublicFile::Wallet],
+        ),
+        ("boot.efi", with(b"MZ", wif), &[PublicFile::EfiImage]),
+        ("key.asc", pgp.as_bytes().to_vec(), &[PublicFile::Gpg]),
+        (
+            "sheet.txt",
+            with(b"faraday-sheet 1\n", &words24),
+            &[PublicFile::Wallet, PublicFile::Sheet],
+        ),
+        (
+            "sheet.pdf",
+            with(b"%PDF-1.4\n", &words24),
+            &[PublicFile::Wallet],
+        ),
+        ("db.esl", vec![7u8; 32], &[PublicFile::Enrolment]),
+    ];
+    let mut n = 1;
+    for (name, bytes, kinds) in &refused {
+        for kind in *kinds {
+            let done = only_done(give(
+                &mut state,
+                &cx,
+                n,
+                Change::PutOutbox(session::PutOutbox {
+                    name: Text::of(name),
+                    bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
+                    admit: Admit::Public(*kind),
+                }),
+            ));
+            n += 1;
+            assert!(
+                matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+                "{name} said to be {kind:?} was let in"
+            );
+        }
+    }
+    assert!(listed(&state).is_empty(), "nothing crafted went in");
+    let sheet = String::from(
+        "faraday-sheet 1\nkind: wallet\nname: Joint\nshape: 1 of 1\ndescriptor: \
+         wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)\n",
+    );
+    let put = |name: &str, bytes: Vec<u8>, kind: PublicFile| {
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of(name),
+            bytes: faraday_port::bytes::Bytes::new(bytes),
+            admit: Admit::Public(kind),
+        })
+    };
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n,
+        put(
+            "joint-backup.pdf",
+            sheet.clone().into_bytes(),
+            PublicFile::Sheet,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Ok(_))),
+        "the clean sheet went in"
+    );
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n + 1,
+        put(
+            "node.png",
+            picture("Node").expose().to_vec(),
+            PublicFile::Picture,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Ok(_))),
+        "the node id's picture went in"
+    );
+    let done = only_done(give(
+        &mut state,
+        &cx,
+        n + 2,
+        put(
+            "seed-backup.pdf",
+            format!("{sheet}note: {words24}\n").into_bytes(),
+            PublicFile::Sheet,
+        ),
+    ));
+    assert!(
+        matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+        "a sheet holding a seed was made into a PDF"
+    );
+    let out = state.outbox();
+    assert_eq!(
+        out.iter()
+            .map(|f| (f.name.as_str(), f.kind, f.secret))
+            .collect::<Vec<_>>(),
+        [
+            ("joint-backup.pdf", FileKind::Pdf, false),
+            ("node.png", FileKind::Other, false),
+        ],
+        "the sheet waits as its PDF and the picture as it is, neither held"
+    );
 }

@@ -99,7 +99,9 @@ pub(crate) fn effects(next: Next) -> Effects<Msg, Out> {
             faraday_kernel::session::PutOutbox {
                 name,
                 bytes,
-                secret: faraday_kernel::session::Consent::none(),
+                admit: faraday_kernel::session::Admit::Public(
+                    faraday_kernel::session::PublicFile::Sealed,
+                ),
             },
             false,
             |_, result| Msg::Put(result),

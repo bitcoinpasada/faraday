@@ -1,5 +1,5 @@
 use faraday_kernel::settings::{
-    Appearance, Choice, Contrast, MotionSpeed, MotionStyle, Page, Settings as Choices, TextSize,
+    Appearance, Choice, Contrast, Motion, Page, Settings as Choices, TextSize,
 };
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::Offered;
@@ -155,7 +155,7 @@ fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content
     let mut blocks = vec![Block::Heading(Shown::plain(rows::title(p, s)))];
     match p {
         Part::Mode => mode(view, s, &mut blocks, state),
-        Part::Appearance => appearance(view.settings, view.facts.display.external, s, &mut blocks),
+        Part::Appearance => appearance(view.settings, s, &mut blocks),
         Part::Session => session(state, view, s, &mut blocks),
         Part::Time => time(state, view, s, &mut blocks),
         Part::Display => display(view, s, &mut blocks),
@@ -224,11 +224,9 @@ fn theme_names(s: &Strings) -> [&'static str; 10] {
     ]
 }
 
-/// The Appearance card. `external` is whether the picture goes to an external screen, where the
-/// motion style in force when none was chosen is Off (F222): the row shows the style in force.
-fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
+/// The Appearance card.
+fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
     let a = c.appearance;
-    let motion = a.motion_in_force(external);
     let pick = |a: Appearance| Press::Choose(Choice::Appearance(a));
     let current = file::scheme(&a);
     let names = theme_names(s);
@@ -296,61 +294,28 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
         false,
         true,
     ));
-    let styles = [
-        (
-            s.settings_motion_smooth,
-            s.settings_motion_smooth_line,
-            MotionStyle::Smooth,
-        ),
-        (
-            s.settings_motion_crossfade,
-            s.settings_motion_crossfade_line,
-            MotionStyle::Crossfade,
-        ),
+    let motions = [
+        (s.settings_motion_on, s.settings_motion_on_line, Motion::On),
         (
             s.settings_motion_off,
             s.settings_motion_off_line,
-            MotionStyle::Off,
+            Motion::Off,
         ),
     ];
     blocks.push(row(
         s.settings_motion,
-        styles
+        motions
             .iter()
-            .map(|&(n, _, m)| {
-                (
-                    Shown::plain(n),
-                    pick(Appearance {
-                        motion: Some(m),
-                        ..a
-                    }),
-                )
-            })
+            .map(|&(n, _, motion)| (Shown::plain(n), pick(Appearance { motion, ..a })))
             .collect(),
-        styles.iter().position(|&(_, _, m)| m == motion),
+        motions.iter().position(|&(_, _, m)| m == a.motion),
         false,
         true,
     ));
-    // What the chosen style does, as a fact.
-    if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| m == motion) {
+    // What the chosen setting does, as a fact.
+    if let Some(&(_, line, _)) = motions.iter().find(|&&(_, _, m)| m == a.motion) {
         blocks.push(Block::Heading(Shown::plain(line)));
     }
-    let speeds = [
-        (s.settings_speed_quick, MotionSpeed::Quick),
-        (s.settings_speed_medium, MotionSpeed::Medium),
-        (s.settings_speed_relaxed, MotionSpeed::Relaxed),
-    ];
-    // Speed applies to Smooth motion and Crossfade: shown off with Off.
-    blocks.push(row(
-        s.settings_speed,
-        speeds
-            .iter()
-            .map(|&(n, speed)| (Shown::plain(n), pick(Appearance { speed, ..a })))
-            .collect(),
-        speeds.iter().position(|&(_, v)| v == a.speed),
-        motion == MotionStyle::Off,
-        true,
-    ));
 }
 
 /// What an idle timer's choice of `m` minutes says ("Never" for 0).

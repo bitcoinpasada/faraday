@@ -6,7 +6,7 @@
 //! screen builds one of its own.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_bip::policy::KeyPath;
+use faraday_bip::policy::{KeyPath, WalletPolicy};
 use faraday_kernel::session::Confirm;
 use faraday_kernel::{Ctx, Public};
 use faraday_organisms::content::{Block, Content};
@@ -49,25 +49,32 @@ pub struct ConfirmKey {
     pub mark: KeyMark,
 }
 
-/// The wallet the session held back for its sheet, with what the sheet shows worked out once.
+/// The rows of a wallet of several keys as the confirmation sheet lists them, worked out once:
+/// each key with what a key loaded here says of it, the checksum, who spends it alone. Check a
+/// multisig setup's Result draws the same rows by [`ConfirmRows::rows`], so the two read alike.
 #[derive(Public)]
-pub struct WalletConfirm {
-    confirm: Confirm,
+pub struct ConfirmRows {
     keys: Vec<ConfirmKey>,
     checksum: Text,
     /// A key not of the wallet's own that spends it alone by its key path (F132): its x-only key.
     alone: Option<Text>,
 }
 
-impl WalletConfirm {
-    /// Costs a key derivation for each key of the wallet under a fingerprint loaded here. The
-    /// sheet's rows of the wallet `confirm` holds: each key's fingerprint, path and whole
-    /// extended key, and whether a key loaded here is it; its checksum; who spends it alone.
+/// The wallet the session held back for its sheet, with what the sheet shows worked out once.
+#[derive(Public)]
+pub struct WalletConfirm {
+    confirm: Confirm,
+    rows: ConfirmRows,
+}
+
+impl ConfirmRows {
+    /// Costs a key derivation for each key of the wallet under a fingerprint loaded here. Each
+    /// key's fingerprint, path and whole extended key, and whether a key loaded here is it; the
+    /// checksum; who spends it alone.
     #[must_use]
-    pub fn of(cx: &Ctx<'_>, confirm: Confirm) -> WalletConfirm {
+    pub fn of(cx: &Ctx<'_>, policy: &WalletPolicy) -> ConfirmRows {
         let held = cx.view.session.keys();
-        let keys = confirm
-            .policy
+        let keys = policy
             .keys()
             .iter()
             .map(|k| {
@@ -95,15 +102,127 @@ impl WalletConfirm {
                 }
             })
             .collect();
-        let alone = match confirm.policy.key_path() {
+        let alone = match policy.key_path() {
             Some(KeyPath::Other(key)) => Some(key.clone()),
             _ => None,
         };
-        WalletConfirm {
-            checksum: Text::of(confirm.policy.checksum()),
-            confirm,
+        ConfirmRows {
+            checksum: Text::of(policy.checksum()),
             keys,
             alone,
+        }
+    }
+
+    /// The keys listed, in the wallet's order.
+    #[must_use]
+    pub fn keys(&self) -> &[ConfirmKey] {
+        &self.keys
+    }
+
+    /// The rows with `checksum` for the wallet's own: the checksum of the descriptor as it was
+    /// given (Check a multisig setup shows Core's, of the text it read).
+    #[must_use]
+    pub fn with_checksum(self, checksum: Text) -> ConfirmRows {
+        ConfirmRows { checksum, ..self }
+    }
+
+    /// The descriptor checksum worked out.
+    #[must_use]
+    pub fn checksum(&self) -> &str {
+        self.checksum.as_str()
+    }
+
+    /// Whether a key not of the wallet's own spends it alone (F132).
+    #[must_use]
+    pub fn alone(&self) -> bool {
+        self.alone.is_some()
+    }
+
+    /// A lookup. The rows as the sheet draws them: the wallet's `name` where it has one, the
+    /// line of a key that spends it alone, each key with what a key loaded here says of it ("This
+    /// seed" in the good tone at the places of `this_seed`, a key given to a check), then the
+    /// checksum, its value `checksum` (the template it is filled in, "holds" or "worked out").
+    #[must_use]
+    pub fn rows<'s, A>(
+        &self,
+        s: &'static Strings,
+        name: Option<&Text>,
+        this_seed: &[usize],
+        checksum: &'static str,
+    ) -> Vec<Block<'s, A>> {
+        let lost = |text: Text| {
+            Block::Lost(CautionModel {
+                text: Shown::made(text),
+                size: CautionSize::Body,
+            })
+        };
+        let good = |text: &'static str| {
+            Block::Good(CautionModel {
+                text: Shown::plain(text),
+                size: CautionSize::Body,
+            })
+        };
+        let mut body = Vec::new();
+        if let Some(name) = name {
+            body.push(Block::Fact {
+                label: Shown::plain(s.wallet_confirm_name),
+                value: Shown::made(name.clone()),
+                mono: false,
+            });
+        }
+        if let Some(key) = self.alone.as_ref() {
+            body.push(lost(Text::fill(
+                s.wallet_key_path_other,
+                &[faraday_organisms::grouped(key.as_str()).as_str()],
+            )));
+        }
+        for (i, key) in self.keys.iter().enumerate() {
+            let mut head = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
+            if let Some(fp) = key.fingerprint {
+                head.push_str(" · ");
+                head.push_str(faraday_organisms::fp_text(fp.0).as_str());
+            }
+            if let Some(path) = key.path.as_ref() {
+                head.push_str(" · ");
+                head.push_str(path.as_str());
+            }
+            body.push(Block::Rows(vec![RowModel {
+                headline: Shown::made(head),
+                supporting: Shown::made(faraday_organisms::grouped(key.xpub.as_str())),
+                trailing: None,
+                offered: Offered::No,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            }]));
+            match (key.mark, key.fingerprint, key.path.as_ref()) {
+                (KeyMark::Yours, ..) => body.push(good(s.mscheck_yours)),
+                (KeyMark::Wrong, Some(fp), Some(path)) => body.push(lost(Text::fill(
+                    s.mscheck_wrong_key,
+                    &[faraday_organisms::fp_text(fp.0).as_str(), path.as_str()],
+                ))),
+                _ => {}
+            }
+            if this_seed.contains(&i) {
+                body.push(good(s.mscheck_this_seed));
+            }
+        }
+        body.push(Block::Fact {
+            label: Shown::plain(s.mscheck_checksum),
+            value: Shown::made(Text::fill(checksum, &[self.checksum.as_str()])),
+            mono: true,
+        });
+        body
+    }
+}
+
+impl WalletConfirm {
+    /// Costs what [`ConfirmRows::of`] costs. The sheet's rows of the wallet `confirm` holds.
+    #[must_use]
+    pub fn of(cx: &Ctx<'_>, confirm: Confirm) -> WalletConfirm {
+        WalletConfirm {
+            rows: ConfirmRows::of(cx, &confirm.policy),
+            confirm,
         }
     }
 
@@ -122,7 +241,7 @@ impl WalletConfirm {
     /// The keys the sheet lists, in the wallet's order.
     #[must_use]
     pub fn keys(&self) -> &[ConfirmKey] {
-        &self.keys
+        self.rows.keys()
     }
 }
 
@@ -146,66 +265,20 @@ pub fn dialog<'s, A: Clone>(
         })
     };
     let mut body = vec![Block::Headline(Shown::plain(s.wallet_confirm_head))];
-    if let Some(name) = sheet.confirm.name.as_ref() {
-        body.push(Block::Fact {
-            label: Shown::plain(s.wallet_confirm_name),
-            value: Shown::made(name.clone()),
-            mono: false,
-        });
-    }
-    if let Some(key) = sheet.alone.as_ref() {
-        body.push(lost(Text::fill(
-            s.wallet_key_path_other,
-            &[faraday_organisms::grouped(key.as_str()).as_str()],
-        )));
-    }
-    for (i, key) in sheet.keys.iter().enumerate() {
-        let mut head = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
-        if let Some(fp) = key.fingerprint {
-            head.push_str(" · ");
-            head.push_str(faraday_organisms::fp_text(fp.0).as_str());
-        }
-        if let Some(path) = key.path.as_ref() {
-            head.push_str(" · ");
-            head.push_str(path.as_str());
-        }
-        body.push(Block::Rows(vec![RowModel {
-            headline: Shown::made(head),
-            supporting: Shown::made(faraday_organisms::grouped(key.xpub.as_str())),
-            trailing: None,
-            offered: Offered::No,
-            chosen: false,
-            whole: false,
-            chevron: false,
-        }]));
-        match (key.mark, key.fingerprint, key.path.as_ref()) {
-            (KeyMark::Yours, ..) => body.push(Block::Good(CautionModel {
-                text: Shown::plain(s.mscheck_yours),
-                size: CautionSize::Body,
-            })),
-            (KeyMark::Wrong, Some(fp), Some(path)) => body.push(lost(Text::fill(
-                s.mscheck_wrong_key,
-                &[faraday_organisms::fp_text(fp.0).as_str(), path.as_str()],
-            ))),
-            _ => {}
-        }
-    }
-    body.push(Block::Fact {
-        label: Shown::plain(s.mscheck_checksum),
-        value: Shown::made(Text::fill(
-            s.mscheck_checksum_worked_out,
-            &[sheet.checksum.as_str()],
-        )),
-        mono: true,
-    });
-    body.push(if sheet.alone.is_some() {
+    body.extend(sheet.rows.rows(
+        s,
+        sheet.confirm.name.as_ref(),
+        &[],
+        s.mscheck_checksum_worked_out,
+    ));
+    body.push(if sheet.rows.alone() {
         lost(Text::of(s.wallet_confirm_compare))
     } else {
         Block::Heading(Shown::plain(s.wallet_confirm_compare))
     });
     body.push(Block::Hold(HoldModel {
         label: Shown::plain(s.wallet_confirm_hold),
-        tone: if sheet.alone.is_some() {
+        tone: if sheet.rows.alone() {
             HoldTone::Error
         } else {
             HoldTone::Primary

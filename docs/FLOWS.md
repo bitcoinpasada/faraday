@@ -2523,7 +2523,7 @@ Then the page's own rows:
 - **Ways to spend**, for a script tree or a miniscript: one line per way
   the script can be satisfied (`WalletPolicy::spend_paths`), the keys it
   needs by number and its wait, as the wallet card's Spend paths read
-  ("Key 1 and key 2 · any time", "Key 3 · 52 560 blocks after each coin
+  ("Key 1 and key 2 · any time", "Key 3 · 52,560 blocks after each coin
   arrives · about 365 days"), the key path first for a `tr()` wallet. A
   script with more ways than the list holds reads "More ways to spend
   than are listed here" and lists none. A wallet that states its quorum
@@ -2545,9 +2545,11 @@ changed. A key matching no cosigner is not named.
 
 **Check a seed against it** (a text button on the Result), for a seed
 not loaded here, such as a hardware wallet's own: the Seed and
-Passphrase steps of My seed makes my wallet open under the rows (**Type
-the words**, **Scan a SeedQR**; **No passphrase** or the passphrase
-typed twice), and the seed is matched as a loaded key is. Its answer is
+Passphrase questions of My seed makes my wallet follow the Result as
+steps of the same flow (F351 point 3; they do not add to its step
+count), their answers rows of Your choices (**Type the words**, **Scan
+a SeedQR**; **No passphrase** or the passphrase typed twice), and the
+seed is matched as a loaded key is and the Result shown again. Its answer is
 one result line: "This seed is key 2 of this wallet" in `OK`, that row
 marked "This seed" (a seed that is several cosigners reads "This seed is
 keys 1, 3 of this wallet", each row marked); "Not a key of this wallet: check the words or the
@@ -2557,9 +2559,10 @@ not given is never searched for), or the warning line above where the
 fingerprint is a cosigner's and its key is not (under the key line, where
 the seed is another cosigner's key). The seed is held in
 `faraday-keys` for the check alone, as My seed makes my wallet holds
-it, and dropped, wiped as any key is (`docs/KEYS.md`), on **Done**,
-**Another setup**, **Check a seed against it** pressed again, the Result
-card closed or the Setup card opened, leaving the screen, the idle lock and a lock; it is never loaded from here, so
+it, and dropped, wiped as any key is (`docs/KEYS.md`), as soon as its
+answer is worked out (only its word count and fingerprint stay, as the
+rows of its questions), and before that on Back to the Result, the
+Setup card opened, Cancel, the idle lock and a lock; it is never loaded from here, so
 the Result has no Keep this key (Add a key loads a seed). Decisions 8 and
 9 hold: with a stick in, Type the words and Scan a SeedQR open the sheet
 that asks for it to be pulled.
@@ -2672,17 +2675,25 @@ Restore's and My seed makes my wallet's are reused):
   not a multisig setup";
 - `mscheck_checksum_fails`: "The descriptor checksum does not hold:
   given {}, the descriptor gives {}";
-- `mscheck_checksum_holds`: "holds"; `mscheck_checksum_worked_out`:
-  "worked out here, none given";
+- `mscheck_checksum`: "Descriptor checksum"; `mscheck_checksum_holds`:
+  "{} · holds"; `mscheck_checksum_worked_out`: "{} · worked out here, none
+  given";
 - `mscheck_quorum`: "Quorum"; `mscheck_quorum_seeds`: "{} of {} seeds";
 - `mscheck_ways`: "Ways to spend"; `mscheck_ways_too_many`: "More ways
-  to spend than are listed here";
+  to spend than are listed here"; `mscheck_keys_and`: "{} and {}";
+  `mscheck_way_any_time`: "{} · any time"; `mscheck_way_wait`: "{} · {}";
+  `mscheck_wait_blocks`: "{} blocks after each coin arrives · about {}
+  days"; `mscheck_wait_seconds`, `mscheck_wait_height`,
+  `mscheck_wait_time`, `mscheck_wait_preimage`;
 - `mscheck_first_receive`: "First receive address";
-  `mscheck_as_record_states`: " · as the record states";
-- `mscheck_key_n`: "Key {}";
-- `mscheck_key_not`: "The fingerprint is {}'s; the key at {} is not";
+  `mscheck_as_record_states`: "{} · as the record states";
+- `mscheck_key`: "Key {}";
+- `mscheck_wrong_key`: "The fingerprint is {}'s; the key at {} is not";
 - `mscheck_check_seed`: "Check a seed against it";
   `mscheck_seed_is_key`: "This seed is key {} of this wallet";
-  `mscheck_this_seed`: "This seed";
+  `mscheck_seed_is_keys`: "This seed is keys {} of this wallet";
+  `mscheck_this_seed`: "This seed"; `app_not_wallet_key` and
+  `seed_check_without_pass` for a seed that is not a key;
 - `mscheck_another`: "Another setup"; `mscheck_add`: "Add this wallet";
-  `mscheck_loaded_as`: "Loaded here as {}"; `mscheck_done`: "Done".
+  `mscheck_loaded_as`: "Loaded here as {}"; `made_wallet_open`: "Open
+  the wallet"; `mscheck_done`: "Done".

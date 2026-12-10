@@ -2,7 +2,7 @@
 
 use faraday_kernel::session::{self, OwnSource};
 use faraday_kernel::session::{Draw, NoRandomness};
-use faraday_kernel::settings::MotionStyle;
+use faraday_kernel::settings::Motion;
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
 use faraday_port::Order;
 use faraday_port::bytes::{Bytes, EntropyBytes};
@@ -246,10 +246,9 @@ fn camera_gone(state: &mut State) -> Effects<Msg, Out> {
     Effects::none().out(Out::Camera(false))
 }
 
-/// Whether Reduce motion is on: Off chosen, or in force where none was.
+/// Whether Reduce motion is on: the Motion setting is Off.
 fn reduced(cx: &Ctx<'_>) -> bool {
-    let external = cx.view.facts.display.external;
-    cx.view.settings.appearance.motion_in_force(external) == MotionStyle::Off
+    cx.view.settings.appearance.motion == Motion::Off
 }
 
 /// What a press or a key on the dice entry did: the focus it moved to and, on Use, the words the

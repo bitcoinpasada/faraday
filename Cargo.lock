@@ -2502,8 +2502,10 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-entropy",
+ "faraday-files",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
@@ -2513,6 +2515,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-sb",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",

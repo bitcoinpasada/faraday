@@ -653,7 +653,7 @@ const RUBBER: f32 = 0.55;
 /// The longest step an advance takes, so a frame the panel missed does not throw the content.
 pub const MAX_STEP_MS: u64 = 50;
 /// How long a step's fade through lasts (04 §8.3): Material's medium 2, the template's `STEP_MS`.
-/// The Motion speed setting does not scale it.
+/// The Motion setting does not scale it (it is On or Off).
 pub const STEP_FADE_MS: u64 = faraday_tokens::motion::MOTION_MEDIUM2;
 /// How much of it the fade out takes: the only time the kept picture of the old card is read
 /// (04 V19, F337).
@@ -693,13 +693,11 @@ pub fn turn_ease(t: f32) -> f32 {
 }
 
 /// How a change of page looks under the Motion setting (`docs/MOTION.md`, `docs/HUB-LAYOUT.md`
-/// §3).
+/// §3, F352).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PageMotion {
     /// The old page goes out to the surface and the new one comes in.
-    Smooth,
-    /// The two frames blend.
-    Crossfade,
+    On,
     /// The change is shown at once.
     Off,
 }
@@ -710,50 +708,28 @@ pub enum PageTurn {
     /// The old page goes out to the surface over the first [`FADE_OUT_SHARE`] of the eased
     /// progress, and the new one comes in over the rest.
     Through,
-    /// The two frames blend, eased.
+    /// The two frames blend, eased (a sheet's blend, which is not eased, and the theme's).
     Crossfade,
 }
 
-/// The Speed setting: how long a change of page takes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Speed {
-    /// Material's medium 1, 250 ms.
-    Quick,
-    /// Material's medium 4, 400 ms.
-    Medium,
-    /// Material's long 4, 600 ms.
-    Relaxed,
-}
-
-impl Speed {
-    /// How long a change of page takes at this speed, milliseconds.
-    pub fn ms(self) -> u64 {
-        match self {
-            Speed::Quick => faraday_tokens::motion::MOTION_MEDIUM1,
-            Speed::Medium => faraday_tokens::motion::MOTION_MEDIUM4,
-            Speed::Relaxed => faraday_tokens::motion::MOTION_LONG4,
-        }
-    }
-}
+/// How long a change of menu page takes: Material's long 4 (F352 point 3).
+pub const PAGE_TURN_MS: u64 = faraday_tokens::motion::MOTION_LONG4;
 
 /// How much of a fade through's eased progress the old frame takes to go out: Material's 35%,
 /// about the first 48 ms of a step's 300 ms (`STEP_FADE_OUT_MS`).
 pub const FADE_OUT_SHARE: f32 = faraday_tokens::motion::FADE_THROUGH_OUT_SHARE;
 
 /// How long a sheet or dialog takes to blend in or out, milliseconds: Material's short 4, linear,
-/// whatever the Speed (`docs/MOTION.md`).
+/// whatever the Motion setting's page time (`docs/MOTION.md`).
 pub const SHEET_FADE_MS: u64 = faraday_tokens::motion::MOTION_SHORT4;
 
-/// What a change of page does under `motion` and how long it takes at `speed`; `None` for a
-/// change shown at once. The runtime keeps the frames and runs the time (04 §8.3); this is where
-/// the rule is.
-pub fn page_turn(motion: PageMotion, speed: Speed) -> Option<(PageTurn, u64)> {
-    let turn = match motion {
-        PageMotion::Smooth => PageTurn::Through,
-        PageMotion::Crossfade => PageTurn::Crossfade,
-        PageMotion::Off => return None,
-    };
-    Some((turn, speed.ms()))
+/// What a change of page does under `motion` and how long it takes; `None` for a change shown
+/// at once. The runtime keeps the frames and runs the time (04 §8.3); this is where the rule is.
+pub fn page_turn(motion: PageMotion) -> Option<(PageTurn, u64)> {
+    match motion {
+        PageMotion::On => Some((PageTurn::Through, PAGE_TURN_MS)),
+        PageMotion::Off => None,
+    }
 }
 
 /// How a kept frame shows over the frame drawn `e` (0 to 1, eased) of the way through a change
@@ -1266,24 +1242,13 @@ mod tests {
         assert_eq!(seen[5], b);
     }
 
-    /// Invariant: A change of page under Off is shown at once; Smooth goes through the surface and Crossfade blends, both for the Speed's time (Quick 250 ms, Medium 400 ms, Relaxed 600 ms).
-    /// Regression: A person who turned motion off still seeing a fade, or the Speed setting changing nothing.
+    /// Invariant: A change of page under Off is shown at once; under On it goes through the surface over 600 ms.
+    /// Regression: A person who turned motion off still seeing a fade, or the page's fade not running when it is On.
     /// Owner: kit
     #[test]
-    fn a_page_turn_follows_the_motion_and_speed_settings() {
-        assert_eq!(page_turn(PageMotion::Off, Speed::Quick), None);
-        assert_eq!(
-            page_turn(PageMotion::Smooth, Speed::Quick),
-            Some((PageTurn::Through, 250))
-        );
-        assert_eq!(
-            page_turn(PageMotion::Crossfade, Speed::Medium),
-            Some((PageTurn::Crossfade, 400))
-        );
-        assert_eq!(
-            page_turn(PageMotion::Smooth, Speed::Relaxed),
-            Some((PageTurn::Through, 600))
-        );
+    fn a_page_turn_follows_the_motion_setting() {
+        assert_eq!(page_turn(PageMotion::Off), None);
+        assert_eq!(page_turn(PageMotion::On), Some((PageTurn::Through, 600)));
     }
 
     /// Invariant: A fade through shows the old frame whole at its start and gone to the surface at 35% of the eased progress, then the new frame coming in from the surface until it is whole at the end; a cross-fade blends from the old frame to the new.

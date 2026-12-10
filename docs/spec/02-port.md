@@ -289,7 +289,8 @@ pub struct Display {
     pub orientation: Orientation,
     /// The screen may be turned; its native orientation.
     pub rotation_offered: Option<Orientation>,
-    /// The picture goes to an external screen.
+    /// The picture goes to an external screen (no part of the app reads it since F352: Motion is
+    /// On on every screen).
     pub external: bool,
     /// Faraday Demo's preview of a device's size, and the size chosen.
     pub preview: Option<Preview>,

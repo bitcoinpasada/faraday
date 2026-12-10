@@ -1,7 +1,7 @@
 # This session as Faraday's hub: one pane of what is loaded, everywhere
 
 **Kind:** Spec
-**Open:** To build: the one Your choices of F351 (this text's pick that turns the pane into a picker and back, and its take-away that turns it into the take-away, become lists inside Your choices under the choices made; each step asks one thing); the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the rest of the one pane shape (F350: the menu pages' two full-height panes fixed in place are built; Files' session-pane mode, Home's menu pane, the flow's pair as one card, the guide's edge glide and side sheet, the page changes' and the guide's times, §4, §6, §7, §9); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** To build: the one Your choices of F351 (this text's pick that turns the pane into a picker and back, and its take-away that turns it into the take-away, become lists inside Your choices under the choices made; each step asks one thing); the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message, the Krux code tool and Silent payments (§15; Seed sweep, GPG and Secure Boot are sheets and pages on next with no take-away template), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the rest of the one pane shape (F350: the menu pages' two full-height panes fixed in place are built; Home's menu pane, the flow's pair as one card, the guide's edge glide and side sheet, the page changes' and the guide's times, §4, §6, §7, §9); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 "This session", Home's raised card, becomes the session pane, Faraday's hub: everything about
 what is loaded and going on lives in it, and it works with every part of
@@ -283,7 +283,7 @@ A signed message's file For the stick whose signing key waits for its backup sta
 
 - **From showing to choosing.** Choosing a tool goes straight to the flow's
   one card (§4), the pick at the left and the step at the right, in one
-  transition at the Speed setting (§9), from a page beside its pane, with no
+  transition over the page's 600 ms (§9), from a page beside its pane, with no
   side-by-side stage between:
   (a) the heading changes from "This session" to "Your choices" (F351); the flow's question
   ("Choose a key", "Choose the keys", "Choose a wallet") is the step's, at its top line, and heads
@@ -523,39 +523,38 @@ phone-size window and the Pi's menu keep one column of the same groups.
 
 ## 6. Motion
 
-Every motion follows two settings (§9): the **Motion** style (Smooth
-motion, Crossfade, Off) and the **Speed** (Quick, Medium, Relaxed; 600 ms
-by default). Nothing here changes on its own (owner, 2026-11-21): no
-machine steps down from one style to another while it runs, and no
-transition picks its own style. A device's default is set ahead of time
-from a measurement (§8); after that only the person changes it, in
-Settings. The layout never depends on motion (§4): Off puts every screen
+Every motion follows one setting (§9, F352): **Motion**, On or Off, On by
+default on every machine and screen. Nothing here changes on its own (owner,
+2026-11-21): no machine steps down from On to Off while it runs, and no
+transition picks its own style. No machine and no screen has a default of its
+own (the Pi's panel and its HDMI screen included); only the person changes it,
+in Settings. The layout never depends on motion (§4): Off puts every screen
 where the motion would have ended, at once. The rule behind it all is F350's: minimise motion, the panes' surfaces never move and a page change is a fade.
 
-What each style does (Material's Easing and duration and Transitions
-pages; all on Material's emphasized curve, `EASE_EMPHASIZED`, at the
-Speed's duration unless the row says otherwise):
+What each setting does (Material's Easing and duration and Transitions
+pages; all on Material's emphasized curve, `EASE_EMPHASIZED`, over the page's
+600 ms unless the row says otherwise):
 
-| What changes | Smooth motion | Crossfade | Off |
-|---|---|---|---|
-| A change of menu page (Home to a page, a page to another) | the panes stand still, what they hold fades through at the Speed's time (600 ms by default); the session pane keeps what both pages share | the whole frame blends from the old screen to the new | at once |
-| Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade at the Speed's time: the session pane becomes Your choices (at a step that asks for a loaded key the pick's rows stand in it under the choices made, F351), the menu pane the step card, the step where the menu's content stood | blends | at once |
-| The pick's list leaving Your choices once a key is picked (F351) | in place, the list fading out and the answer a row | blends | at once |
-| The search, menu page to menu page | no change | no change | no change |
-| The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar and the search go; back on leaving | blends | at once |
-| The search, into a flow and out of it | stays; the field shrinks only where the flow's heading needs the room | blends | at once |
-| A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same fade | blends | at once |
-| A step inside a flow | fades through at half the Speed's time (300 ms by default; FLOW-CONTAINER §3) | blends | at once |
-| A row's details, search results | fades through in the menu pane's place | blends | at once |
-| The guide opening and closing, beside the menu pane | slides in from just off the window's right edge at the Speed's time on the emphasized curve, and the menu pane's right edge moves with it, the `SPACER` between them constant, the menu pane's centred column moving half as far as the edge; the session pane and the search stand still; closing is the reverse (owner, 2026-12-09) | blends | at once |
-| The guide opening and closing, as the side sheet (the menu pane too narrow for it beside) | slides in from the window's right edge over the right of the menu pane at the Speed's time, and out the same way: the one sheet that slides | blends | at once |
-| The session pane's content becoming the viewfinder, and back (§4) | fades | blends | at once |
-| The viewfinder's popout | the frame grows from its own place to the centre in one movement, and goes back | blends | at once |
-| A row arriving in the pane (a PSBT found, a key loaded) | fades in while its space opens | blends | at once |
-| A row leaving (a flow finished) | fades out; the rows under it slide up | blends | at once |
-| Expanding in place (More kinds in Add a key, any rows opening) | its height changes smoothly, the rows under it moving with it | blends | at once |
-| A key added in a signing flow | its row arrives (as above), its tonal emphasis eases away, Sign's enabling fades in at the same moment | blends, then the emphasis eases away | at once, no emphasis |
-| Hover | the state layer fades in over 150 ms (`MOTION_SHORT3`) and out over 200 ms (`MOTION_SHORT4`), not scaled by Speed | as Smooth motion | at once |
+| What changes | On | Off |
+|---|---|---|
+| A change of menu page (Home to a page, a page to another) | the panes stand still, what they hold fades through over 600 ms; the session pane keeps what both pages share | at once |
+| Into a flow and out of it, from a menu page | the panes stand still and become one card by a fade over 600 ms: the session pane becomes Your choices (at a step that asks for a loaded key the pick's rows stand in it under the choices made, F351), the menu pane the step card, the step where the menu's content stood | at once |
+| The pick's list leaving Your choices once a key is picked (F351) | in place, the list fading out and the answer a row | at once |
+| The search, menu page to menu page | no change | no change |
+| The heights, into a flow and out of it (§3) | in the fade in which the two panes become one card: the card takes its fill and rises to level 3, and the shadows of the sidebar and the search go; back on leaving | at once |
+| The search, into a flow and out of it | stays; the field shrinks only where the flow's heading needs the room | at once |
+| A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same fade | at once |
+| A step inside a flow | fades through over 300 ms (FLOW-CONTAINER §3) | at once |
+| A row's details, search results | fades through in the menu pane's place | at once |
+| The guide opening and closing, beside the menu pane | slides in from just off the window's right edge over 600 ms on the emphasized curve, and the menu pane's right edge moves with it, the `SPACER` between them constant, the menu pane's centred column moving half as far as the edge; the session pane and the search stand still; closing is the reverse (owner, 2026-12-09) | at once |
+| The guide opening and closing, as the side sheet (the menu pane too narrow for it beside) | slides in from the window's right edge over the right of the menu pane over 600 ms, and out the same way: the one sheet that slides | at once |
+| The session pane's content becoming the viewfinder, and back (§4) | fades | at once |
+| The viewfinder's popout | the frame grows from its own place to the centre in one movement, and goes back | at once |
+| A row arriving in the pane (a PSBT found, a key loaded) | fades in while its space opens | at once |
+| A row leaving (a flow finished) | fades out; the rows under it slide up | at once |
+| Expanding in place (More kinds in Add a key, any rows opening) | its height changes smoothly, the rows under it moving with it | at once |
+| A key added in a signing flow | its row arrives (as above), its tonal emphasis eases away, Sign's enabling fades in at the same moment | at once, no emphasis |
+| Hover | the state layer fades in over 150 ms (`MOTION_SHORT3`) and out over 200 ms (`MOTION_SHORT4`) | at once |
 
 - **Nothing glides between pages** (F350, replacing F318's glide of the session
   pane): the panes' surfaces never move, and where the two panes of a page and of the
@@ -565,21 +564,20 @@ Speed's duration unless the row says otherwise):
   the first 35% of the eased progress, the new one comes in over the rest,
   as the step fade does today (MOTION.md §3.5).
 - **Sheets and dialogs on a computer** blend over 200 ms, whatever the
-  Speed setting, the page staying visible under them; Off shows them at
+  page's time, the page staying visible under them; Off shows them at
   once (owner, 2026-11-23). The guide's side sheet is the one sheet
-  that slides, from the window's right edge at the Speed's time (MOTION §3.5).
+  that slides, from the window's right edge over 600 ms (MOTION §3.5).
 - **Two times** (owner, 2026-12-09, replacing F318's one time for every page
   change and every step): a change of menu page, a flow's entry and its
-  leaving, and the guide's slide and side sheet take the Speed setting's time (600 ms
-  by default, Relaxed; Quick and Medium scale it); a step inside a flow
-  takes half of it (300 ms by default, `hub_layout::STEP_MS`). The step's
+  leaving, and the guide's slide and side sheet take 600 ms (F352: there is no
+  Speed to scale it); a step inside a flow
+  takes half of it (300 ms, `hub_layout::STEP_MS`). The step's
   time is the 300 ms F296 had; the page's is a deliberate difference from
   Material's 450 ms fade through, approved by the owner (F318).
 - **"Here is your key."** A key added inside a signing flow (scanned, once
   the scanner's sheet has gone) arrives as its row in Your choices or the
   pane with the arriving row's motion; its tonal emphasis (the added
-  line's state layer, `PRESS_EMPHASIS`) eases away over the Speed's
-  duration, and Sign's button turns on, fading in, at the same moment, so
+  line's state layer, `PRESS_EMPHASIS`) eases away over 600 ms, and Sign's button turns on, fading in, at the same moment, so
   the person sees which key made Sign possible (owner, 2026-11-21, the
   recommendation taken). The mock-up shows it.
 - **Hover** is the only motion of hover and press (owner, 2026-11-21): no
@@ -594,12 +592,11 @@ Speed's duration unless the row says otherwise):
   SECRET-LEAKS §5 say it. F318's point 7 (such a change is at once) and
   F337's 48 ms fade out go with it.
 - **Bottom sheets** (the Pi and small windows), at once today, slide up
-  (owner, 2026-11-21): a sheet rises from the window's foot at the Speed
-  under Smooth motion, blends under Crossfade, at once under Off, if the Pi
-  keeps up, which is timed with the first test build (§8).
+  (owner, 2026-11-21): a sheet rises from the window's foot over 600 ms
+  under On and is at once under Off (F352; not built).
 - **Toasts, the chart's side sheet and the theme fade** follow the Motion
-  style (they stop at Off, blend under Crossfade) and keep their own
-  durations, 200, 400 and 350 ms, not the Speed's (owner, 2026-11-21):
+  setting (they stop at Off) and keep their own
+  durations, 200, 400 and 350 ms, not the page's (owner, 2026-11-21):
   they are not page changes, and a toast at 600 ms reads as late.
 - **What drops motion today.** Nothing, on a slow machine: the gate that
   turned fades off when a fade's steps came too far apart was deleted on
@@ -607,9 +604,9 @@ Speed's duration unless the row says otherwise):
   Reduce motion alone, and the gaps between a fade's steps are timed and
   reported, never acted on (`fade.rs`). That stays so. Two things go with
   the build: the doc comment on `Faraday::fades`, which still describes the
-  deleted gate, and Reduce motion itself, which becomes Off (§9). The one
-  default chosen by the screen is the HDMI screen's own, set ahead of time
-  from measurements (§8), replacing F222's Reduce motion on at first start.
+  deleted gate, and Reduce motion itself, which becomes Off (§9). No default
+  is chosen by the machine or the screen (F352 replaces F222's Reduce motion on at
+  first start on an HDMI screen).
 
 ## 7. Side-by-side panes with the session pane
 
@@ -769,23 +766,10 @@ At a flow's end no sheet opens by itself (owner, 2026-11-22): the take-away
 is the one pane, as a step card; a sheet opens only when asked for (Show QR,
 Write out).
 
-The Pi's default Motion is decided by the owner after timing the first test
-build there (owner, 2026-11-23; SPEED §7: a late-flow frame timed with the
-harness of SPEED §4, on the Pi 3B+). It replaces the rule that took the
-fullest style whose step fits the screen's frame, which would give Off: a
-fade step takes about 34 ms there (MOTION.md). Its default Speed is set the same way, and may be below
-600 ms if the measurement says so. Both are defaults written once; the Pi
-never changes them while it runs. Desktops default to Smooth motion at
-600 ms.
-
-The Pi's panel and its HDMI screen each have a default of their own, chosen
-ahead of time from the measurement at their size, never a step down while
-running (owner, 2026-11-21; F222's "Reduce motion on at first start on an
-HDMI screen" goes, replaced by this). The HDMI screen is measured at
-1920 × 1080 and at 1280 × 800 (WXGA, which the owner shows centred on a
-larger screen); its default comes from the two. The owner measures all the
-Pi's timings with the first test build, the panel's, both HDMI sizes and
-the bottom sheets' slide (§6), in one sitting.
+Motion is On on the Pi's panel and on its HDMI screen as on a desktop (F352,
+replacing the defaults the owner meant to set from timing the first test build
+there, and F222's Off on an HDMI screen). SPEED §7's timings still hold the
+frame budget and choose nothing.
 
 **The navigation** (owner, 2026-11-23, 2026-11-24). The phone's navigation bar
 is hidden on every flow step and on the backup board, and no swipe brings it
@@ -812,35 +796,20 @@ There is no setting for how the panes stand (F350 removed Appearance's Layout, F
 
 On Settings › Appearance (owner, 2026-11-21):
 
-- **Motion**: a segmented button, "Smooth motion", "Crossfade", "Off";
-  Smooth motion by default on desktops, the Pi's from its measurement (§8).
-  The row's line says what the chosen one does, as a fact: "Pages fade through; the guide slides in", "Screens blend into each other", "Screens
-  change at once". **Off is today's Reduce motion** (MOTION.md §3.5,
-  `stick/settings.rs`'s `reduce_motion`; owner, 2026-11-21: one setting,
-  never two): it replaces that switch and stops everything it stops
+- **Motion**: a segmented button, "On", "Off"; On by default on every
+  machine and screen (F352). The row's line says what the chosen one does, as a
+  fact: "Pages and steps fade; sheets and the guide slide in", "Everything
+  changes at once". **Off is Reduce motion** (MOTION.md §3.5; owner,
+  2026-11-21: one setting, never two): it stops everything On does
   (fades, the guide's slide, a scroll's coast and stretch, the dice tumble, the
   theme fade, a toast's rise, the hover fade). The settings file's
-  `motion=reduced` reads as `off` and `motion=full` as `smooth`.
-- **Speed**: a segmented button, "Quick" (250 ms, Material's medium 1),
-  "Medium" (400 ms, medium 4), "Relaxed" (600 ms, long 4); Relaxed by
-  default (owner, 2026-11-21: 600 ms). It applies to Smooth motion and
-  Crossfade; with Off the row is shown off. Every page change and every
-  step inside a flow takes it (`speed=quick|medium|relaxed`).
+  `motion=` reads `on`, `smooth`, `crossfade` and `full` as On and `off` and
+  `reduced` as Off, and writes `on` or `off`; a `speed=` key is ignored.
 
-Two settings, not one: a style and a speed together are seven values (Off,
-and three speeds of each style), over the two to five segments Material
-gives a segmented button, and a person who wants another speed keeps the
-style. "Standard" goes as a name, since it is no longer the default;
-"Relaxed" keeps the name the owner gave 600 ms.
-
-Strings for `faraday-strings` (added with the build): `settings_motion`
-"Motion", `settings_motion_smooth` "Smooth motion",
-`settings_motion_crossfade` "Crossfade", `settings_motion_off` "Off",
-`settings_motion_smooth_line` "Pages fade through; the guide slides in",
-`settings_motion_crossfade_line` "Screens blend into each other",
-`settings_motion_off_line` "Screens change at once"; `settings_speed`
-"Speed", `settings_speed_quick` "Quick", `settings_speed_medium` "Medium",
-`settings_speed_relaxed` "Relaxed"; `hub_choose_key` "Choose a key",
+Strings for `faraday-strings`: `settings_motion` "Motion", `settings_motion_on`
+"On", `settings_motion_off` "Off", `settings_motion_on_line` "Pages and steps
+fade; sheets and the guide slide in", `settings_motion_off_line` "Everything
+changes at once"; `hub_choose_key` "Choose a key",
 `hub_choose_keys` "Choose the keys", `hub_choose_wallet` "Choose a wallet",
 `hub_no_seed` "No seed held", `hub_in_slot` "In slot {n}". Your choices'
 rows take each flow's own step labels, as today.
@@ -971,8 +940,8 @@ fed by the outbox and the visit's receipt (`stick/visit_taken.rs`,
 Finish, Show as QR and Save buttons, and Files' to-write rows (`screens/
 visit.rs`) and the pane draw one row. Motion: `motion.rs`
 and `fade.rs` (the row and height motion, the hover fade,
-durations from the Speed setting, the stale comment on `Faraday::fades`),
-`stick/settings.rs` (Motion and Speed, Reduce motion's migration), Settings › Appearance, and `core/faraday-draw/src/tokens.rs`
+durations (F352: no Speed setting), the stale comment on `Faraday::fades`),
+`stick/settings.rs` (Motion, Reduce motion's migration), Settings › Appearance, and `core/faraday-draw/src/tokens.rs`
 (`HUB_PANE_GAP`, 24 dp, and `MOTION_LONG4`, 600 ms, Material's long 4, which
 the tokens do not have yet).
 HOME.md, MENU-PAGE.md, MOTION.md, LAYOUT.md §5 and §6, FLOW-CONTAINER.md §3
@@ -1007,7 +976,7 @@ it names FLOW-CONTAINER.md and MENU-PAGE.md); it is not changed before.
 - **The pane container** (`screens/hub_layout/`, `docs/HUB-LAYOUT.md`; built for Tools, Check, search results, the flows, Explore, Files and Wallets' pair, with the guide as the third pane; the glide between pages is not wholly on it). Every
   page is made of panes (F322). A page or flow declares its panes into it,
   and it owns where they stand (§4: the two places, the same on every page), the heights (§3), the guide beside the menu pane or as the side sheet, the fades between pages (§6)
-  and the use of the Motion and Speed settings for page changes. It
+  and the use of the Motion setting for page changes. It
   replaces each menu page's own placing of the pane, the flow container's
   centring of the unit and its pane, and the screen fade's
   own choice of duration (`fade.rs`). `lint-components` holds that no page places a
@@ -1065,7 +1034,7 @@ Faraday rows (leading checkbox, name, kind, size), ticked, and at the foot
 one filled "Write to stick": the one high-emphasis action. Every flow that
 produces something uses it. Another and Done stay where the flows have them
 (FLOW-CONTAINER.md §7). On arrival it carries an emphasis from its place
-that eases away, as the key moment does, at the Speed setting (at once
+that eases away, as the key moment does, over 600 ms (at once
 under Off). "Here is your key" (§2) is unchanged.
 
 **The flow's end: in the session pane** (owner, 2026-11-22, on the mock).
@@ -1226,8 +1195,7 @@ leaving the step releases a QR's secret.
 take-away is the one pane, as a step card, with the next steps under it. No
 sheet opens by itself; a sheet opens only when asked for (Show QR, Write
 out). Your choices keeps the top app bar's button and its sheet at every
-other step. The Pi's panel is the same. Its arrival emphasis follows the
-Speed setting measured for the Pi (§8).
+other step. The Pi's panel is the same. Its arrival emphasis is the same.
 
 **Open.** All of §15 is to build (the Open line at the top).
 

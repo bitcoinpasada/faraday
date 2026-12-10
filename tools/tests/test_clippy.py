@@ -54,6 +54,17 @@ class Copies(unittest.TestCase):
         root = self.tree(core=MINT + KEY + FLOW)
         self.assertTrue(any(p.startswith("core/") and "flow set" in p for p in cl.copies_differ(root)))
 
+    def test_the_holds_maker_is_the_runtimes_alone(self):
+        """Invariant: The maker of a completed hold's token (`HoldDone::mint`) is in the runtime-owned set, which the app, the owners, the adapters and the roots refuse and the runtime may call, and every live file that holds the set names it.
+        Regression: A feature mints a hold and makes a consent for a secret file no one held for, so the secret crosses a lock unheld.
+        Owner: tools"""
+        self.assertEqual("runtime-owned", cl.set_of("faraday_kernel::HoldDone::mint"))
+        for d in ["app", "app/owners", "adapters", "roots"]:
+            self.assertIn("runtime-owned", cl.HOLDS[d], d)
+            live = cl.entries(Path(__file__).resolve().parents[2] / d / "clippy.toml")
+            self.assertIn("faraday_kernel::HoldDone::mint", live.get("runtime-owned", {}), d)
+        self.assertNotIn("runtime-owned", cl.HOLDS["runtime"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,7 @@ mod idle_warning;
 mod invoice_paste;
 mod medium_words;
 mod messages_samples;
+mod motion_setting;
 mod nav_badges;
 mod samples_picks;
 mod scan_button;
@@ -363,8 +364,7 @@ fn the_demos_chosen_mode_colours_the_page() {
         dark: true,
         contrast: faraday_kernel::settings::Contrast::Standard,
         text: faraday_kernel::settings::TextSize::Standard,
-        motion: None,
-        speed: faraday_kernel::settings::MotionSpeed::Relaxed,
+        motion: faraday_kernel::settings::Motion::On,
     };
     a.dark = true;
     let press = Press::Settings(faraday_settings::Press::Choose(
