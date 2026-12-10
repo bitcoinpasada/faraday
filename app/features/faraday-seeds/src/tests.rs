@@ -9,7 +9,8 @@ use faraday_kernel::{AtLock, Feature, Notice, ScanFor};
 use faraday_keys::{Keys, Spec};
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
+use faraday_present::Present;
 use faraday_testkit::{test_seeds, test_words};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -548,6 +549,61 @@ fn the_private_key_field_takes_letters_and_digits_only() {
     let _ = press(&mut state, &view, Press::SweepOpen);
     type_into(&mut state, &view, "a b-c_1");
     assert_eq!(state.sweep().sheet().map(|s| s.typed_count()), Some(4));
+}
+
+/// The Sweep sheet's private key field as drawn: its text, the press its own route makes of
+/// `typed`, and whether it is a secret field.
+fn sweep_field(
+    state: &State,
+    view: &TestView,
+    typed: Typed,
+) -> Option<(String, Option<Press>, bool)> {
+    let cx = view.ctx();
+    faraday_app_test::with_show(|show| {
+        let model = <Seeds as Present>::present(state, &cx.view, show);
+        model.sheet?.sheet.body.0.into_iter().find_map(|b| match b {
+            faraday_organisms::content::Block::Field(f) => Some((
+                f.text.as_str().to_owned(),
+                f.keys.press(typed),
+                f.keys.secret(),
+            )),
+            _ => None,
+        })
+    })
+}
+
+/// Invariant: The Sweep sheet's private key field, opened with nothing read, takes the characters typed on it through its own route, one dot drawn for each, and it is a secret field, which the runtime sends no key while a stick is in.
+/// Regression: The field's keys went to the root, which sends them to the page under the sheet and never to the sheet, so nothing typed reached the field even with no stick in.
+/// Owner: app
+#[test]
+fn the_sweep_field_takes_typing_through_its_own_route() {
+    let view = ready();
+    let mut state = State::new();
+    let _ = press(&mut state, &view, Press::SweepOpen);
+    let _ = press(&mut state, &view, Press::SweepField);
+    for c in "Kw1".chars() {
+        let typed = Typed {
+            key: Key::Char(c),
+            by: KeyBy::Hardware,
+        };
+        let (_, routed, secret) = sweep_field(&state, &view, typed).expect("the field is drawn");
+        assert!(secret, "a secret field");
+        let _ = press(
+            &mut state,
+            &view,
+            routed.expect("the field routes its keys"),
+        );
+    }
+    let (text, ..) = sweep_field(
+        &state,
+        &view,
+        Typed {
+            key: Key::Enter,
+            by: KeyBy::Hardware,
+        },
+    )
+    .expect("the field is drawn");
+    assert_eq!(text, "•••");
 }
 
 /// Invariant: A private key scanned where no sweep takes it is refused with a note, and a code on the sweep scanner that is no key is no key.

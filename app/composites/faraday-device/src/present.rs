@@ -66,9 +66,12 @@ pub enum Stays {
 
 /// The notices that stay over the page, the first lowest (06 §4.4): what was plugged in at a
 /// power-on, the keyboards held back that have not acted, and "Remove the stick to keep working"
-/// while no sheet is up (`sheet_up`).
+/// while no sheet is up (`sheet_up`). `page` is the device page shown, if one is: a page that may
+/// take a secret (`Page::typing`) has the stick's notice whenever a stick is in, the one refusal
+/// it shows.
 pub fn notices(
     state: &State,
+    page: Option<crate::Page>,
     view: &View<'_>,
     show: &Show<'_>,
     sheet_up: bool,
@@ -82,7 +85,10 @@ pub fn notices(
         (text, Stays::Closed(close))
     });
     let stick = (!sheet_up)
-        .then(|| faraday_files_area::in_the_way(view, show))
+        .then(|| {
+            let private = page.is_some_and(|p| p.typing().is_private());
+            faraday_files_area::in_the_way(view, show, private)
+        })
         .flatten()
         .map(|text| (text, Stays::Warns));
     [boot, held, stick].into_iter().flatten().collect()

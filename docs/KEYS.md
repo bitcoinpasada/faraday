@@ -66,9 +66,15 @@ boundary is.
   decided once, where input enters the app, and every field is declared public or secret with no
   default: a secret field takes nothing while a stick is attached or listed (`Facts::stick_in`),
   and a public one is the only kind a feature may declare without saying so. A feature does not
-  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself. **Open:**
-  features still ask for themselves (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`, `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only falls), and
-  the declaration is not yet a field every input has.
+  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself: the
+  frame's one notice, "Remove the stick to keep working", stands on a device page that declares
+  itself `Private` whenever a stick is in (`faraday_device::notices`). **Open:** features still
+  ask for themselves where a press that would load a key is refused before its work, a job's
+  answer is dropped or what was typed is let go at a stick's arrival, and the vault owners each
+  keep their own gate (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,
+  `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only
+  falls); a vault page declares no typing, so the frame's notice stands there only while the
+  session holds something; and the declaration is not yet a field every input has.
 - **A secret the session needs again is kept until a lock** (owner, 2026-12-09). A vault's
   passphrase is kept in the open vault, in a wiping type and never read back by a screen, for as
   long as the vault is open, so that the vault is sealed again with it; it is wiped when the vault
