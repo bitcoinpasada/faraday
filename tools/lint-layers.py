@@ -1294,6 +1294,65 @@ def check_v30(crates, root, r):
         r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
 
 
+# NAV (03 A48, `docs/FLOW-CONTAINER.md`): a step flow's Back and Open are the runner's. A flow that
+# names `Navigation::Own` (the default, by leaving `NAVIGATION` out) writes its own `back` and
+# `open`; each such `impl StepFlow for` in an app crate's library code is a hit, held per crate by a
+# ratchet in `tools/lint-layers-nav.json` (counts only fall, a new flow is a crate or a count that
+# is not there). A flow on the runner says `const NAVIGATION: ... = Navigation::Runner(go)`.
+NAV_FILE = "tools/lint-layers-nav.json"
+
+
+def _own_flows(toks):
+    """The line of each `impl .. StepFlow for ..` whose body does not name `Navigation::Runner`."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.text != "StepFlow" or i + 1 >= len(toks) or toks[i + 1].text != "for":
+            continue
+        k = i - 1
+        while k >= 0 and toks[k].text not in ("impl", "{", "}", ";"):
+            k -= 1
+        if k < 0 or toks[k].text != "impl":
+            continue
+        j = i + 2
+        while j < len(toks) and toks[j].text != "{":
+            j += 1
+        depth, end = 0, j
+        while end < len(toks):
+            depth += toks[end].text == "{"
+            depth -= toks[end].text == "}"
+            if depth == 0:
+                break
+            end += 1
+        if not any(_seq(toks, m, ("Navigation", "::", "Runner")) for m in range(j, min(end, len(toks)))):
+            out.append(t.line)
+    return out
+
+
+def check_nav(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            for line in _own_flows(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / NAV_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("NAV", where, f"a step flow on `Navigation::Own`: its Back and Open are the runner's (`Navigation::Runner(go)`, 03 A48) ({name}: {len(got)} flows, the ceiling in {NAV_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"NAV {name}: {len(got)} flows, below the ceiling {cap}: lower it in {NAV_FILE}")
+
+
 # AIDS (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): nothing practice-only is drawn in a
 # page. A page hands its Practice aids to the frame through `faraday_present::aids` from its
 # `Present::aids` or its flow's `ShowFlow::aids` (a function `aids` in an `impl … Present` or
@@ -2721,6 +2780,7 @@ def run(meta, root):
     check_sources(crates, root, r)
     check_k8(crates, root, r)
     check_v30(crates, root, r)
+    check_nav(crates, root, r)
     check_anchors(crates, root, r)
     check_aids(crates, root, r)
     check_v28(crates, root, r)
