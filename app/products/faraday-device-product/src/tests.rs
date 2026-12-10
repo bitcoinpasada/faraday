@@ -5754,10 +5754,35 @@ fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
     faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
 }
 
-/// Presses Save on Child keys with no vault open and checks where its reason is drawn: below
-/// the card's content, on the screen, over no control; and gone after the next press.
+/// Presses Save on Child keys with the test vault open, which already holds the child key after
+/// the first press, and checks where the second press's reason is drawn: below the card's
+/// content, on the screen, over no control; and gone after the next press. (With no vault open
+/// Save is not drawn at all: the way to a vault stands in its place.)
 fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
-    let mut run = at_child_key_result((480, 640, 286));
+    let mut run = at_vaults_at(size);
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    // The vault offers its keys to load on opening: not now.
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+        run.rest();
+    }
+    run.rest();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.rest();
+    let mut run = key_typed_on(run, ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+    at_child_value(&mut run, 0);
     if size != (480, 640, 286) {
         // The same step on another panel: the display changes under it, and the page is turned
         // until Save is drawn.
@@ -5790,10 +5815,34 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
             run.rest();
         }
     }
-    let reason = faraday_strings::EN.bip85_no_vault_is_open;
     run.watch_text();
-    assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
     assert!(run.draws_where(child_key_save), "Save is drawn");
+    // The first Save puts the key in the vault (child words ask Record it as a child seed? first);
+    // the second is refused, the vault holding it.
+    let record = keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Record(true)))
+        )
+    });
+    run.touch_where(child_key_save);
+    run.rest();
+    run.touch_where(&record);
+    run.rest();
+    let name = run
+        .texts()
+        .iter()
+        .find_map(|t| t.strip_prefix("Save into ").map(str::to_owned))
+        .unwrap_or_else(|| panic!("Save names the open vault: {:?}", run.texts()));
+    let reason = faraday_text::Text::fill(
+        faraday_strings::EN.vault_holds_key,
+        &[&faraday_text::Text::of(&name)],
+    )
+    .as_str()
+    .to_owned();
+    let reason = reason.as_str();
+    assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
+    assert!(run.draws_where(child_key_save), "Save is drawn again");
     // The card's column, as Save spans it.
     let save_span = run
         .runtime
@@ -5803,6 +5852,8 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         .map(|h| (h.rect.x, h.rect.x + h.rect.w))
         .expect("Save's place");
     run.touch_where(child_key_save);
+    run.rest();
+    run.touch_where(&record);
     run.rest();
     // On a panel too short for the whole card its foot is under the fold: the person turns the
     // page down to it, as to Back and Cancel.
@@ -5898,7 +5949,7 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
     );
 }
 
-/// Invariant: A press the step refuses (Save with no vault open) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
+/// Invariant: A press the step refuses (a second Save of the key the open vault holds) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
 /// Regression: The refusal went out as a note the frame never shows, so Save did nothing a person could see; or the line stayed after the next press.
 /// Owner: app
 #[test]
