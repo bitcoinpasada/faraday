@@ -93,7 +93,7 @@ Read this table, then only the decision you need.
 | [F74](decisions/F74.md) | The structure is held by `just` | 2026-10-21 | Amended by F196, F343, F345 | repository |
 | [F75](decisions/F75.md) | A seed can be pasted on the desktop | 2026-10-22 | Active | keys |
 | [F76](decisions/F76.md) | The key explorer lists an account's addresses and finds one | 2026-10-22 | Active | wallets |
-| [F77](decisions/F77.md) | Back lands on the screen seen before, as it was seen | 2026-10-22 | Amended by F104, F128 | design |
+| [F77](decisions/F77.md) | Back lands on the screen seen before, as it was seen | 2026-10-22 | Amended by F104, F128, F358 | design |
 | [F78](history/decisions/F78.md) | A window's layout does not follow the compositor's scale above 1.5 | 2026-10-22 | Replaced by F101 | design |
 | [F79](decisions/F79.md) | Faraday's crypto is cross-checked against Python references, offline, at build time | 2026-10-22 | Amended by F160, F192, F197 | crypto |
 | [F80](decisions/F80.md) | A stick or Pi card has a 64 MiB boot and a 128 MiB FAT32 data partition | 2026-10-22 | Amended by F128, F174, F182 | stick |
@@ -364,4 +364,5 @@ Read this table, then only the decision you need.
 | [F354](decisions/F354.md) | An address, a transaction id and a key are always shown whole, everywhere: never shortened with an ellipsis, never cut to fit | 2026-12-10 | Active | design |
 | [F355](decisions/F355.md) | The kit takes a feature's typed press only at its edge: the drawing body is compiled once and carries a press as its place in the frame's list | 2026-12-10 | Active | design |
 | [F356](decisions/F356.md) | A scan from Home lands on Home, with what it brought marked "Just scanned" in the session pane | 2026-12-10 | Active | design |
-| [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Active | design |
+| [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Amended by F358 | design |
+| [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |

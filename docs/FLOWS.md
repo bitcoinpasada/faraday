@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and New key from Tools ends with no result card; the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and New key from Tools ends with no result card; the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -214,20 +214,22 @@ none.
 for the time first where TOTP codes does (`docs/TOTP.md` §1.3).
 
 **Results end with Done.** A flow or tool that gives a result ends it with
-**Done**, which goes to where it was opened from (as Cancel's end does for
-a flow with steps), with **Another** beside it where the tool can be used
+**Done**, which lands on Home with what the flow made marked (F358; a result that made nothing,
+with nothing marked), with **Another** beside it where the tool can be used
 again: Nonce check (**Another** reads a file by the camera), Decode a
 Lightning invoice (**Another** empties the field) and the Spend tab's last
-page, which has **Done** (the spend ends where it was opened from: the
-wallet's card, Home or Wallets), **Lock**, **Power off** and **Start over**.
+page, which has **Done** (Home, the signed PSBT's row marked), **Lock**, **Power off** and **Start over**.
 **Start over** asks as Cancel does once a step of the spend is done.
 
-**Every way out lands where it began.** Done, Cancel and Back from a flow's
-first step return to the screen the flow was opened from, whichever of them
-was pressed. Add a key records its opener every time it opens, from
-Tools, Silent payments, Decode, Home's Scan or a wallet's page as from
-Restore or the Spend tab, and a key added or left returns there; only an
-Add a key opened with no opener lands on the Spend tab or Wallets. New key
+**Finishing goes Home; backing out goes back** (F358). Done (`Ending::Finished`) lands on Home,
+what the flow made marked there; Cancel and Back from a flow's first step return to the screen
+the flow was opened from. The kernel's navigation decides both, never a flow. A flow called by
+another for something it needs (Add a key from a slot, Make a vault or Unlock with "Then: {flow}",
+New key from Make a new wallet) ends back in the flow that called it, on its step, with what it
+made in place; only the outermost flow's Done goes Home. Add a key records its opener every time
+it opens, from Tools, Silent payments, Decode, Home's Scan or a wallet's page as from Restore or
+the Spend tab: a key left returns there; a key added returns to a calling flow, else Home with
+the key marked. New key
 opened on its own has **Cancel** once something is entered and the key is
 not locked in, with the question a slot's has. New key pressed again over
 one that holds entries asks the same question before they go. A stick in
@@ -239,8 +241,9 @@ the words made, and they come back once the stick is out.
 
 **What arrives is marked where the person lands** (F357 point 1, F356). A key, a wallet, a PSBT
 or a file that comes into the session, by any way (New key, Add a key, a vault unlocked, a stick's
-import, Load from Files, Restore, Create, a scan, a Transfer), ends where the way out above lands,
-after any result card the flow gives, with its row marked in the session pane there: "Just
+import, Load from Files, Restore, Create, a scan, a Transfer), ends on Home (F358), or in the flow
+that called the one it came by, after any result card the flow gives, with its row marked in the
+session pane there: "Just
 scanned" after a scan, "Just added" after any other way (`docs/SESSION-PANE.md` §1).
 
 **A refusal shows where it was pressed** (F357 point 3). A press that does not happen, refused
@@ -495,7 +498,7 @@ and Check a signer, which return to the tool. New key keeps nothing when its scr
 has no sidebar row (Flows in progress). Opened from Tools, a key made, typed
 or scanned in ends on a result card, not a toast: the key's name and
 fingerprint, **Make a wallet with this key** (filled), **Another** (New key
-again, from Start) and **Done** (back to Tools); none of the key's secret is on
+again, from Start) and **Done** (Home, the key's row marked, F358); none of the key's secret is on
 it. Opened from Make a new wallet or Add a key it returns there as before.
 
 **A key made on the Keys card** (F282): on a single key with Backup set

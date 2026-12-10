@@ -92,7 +92,7 @@ its text on-tertiary-container) where `selected` draws secondary container, and 
 Material 3's Lists (the selected list item) and Color roles (tertiary, for an element given
 heightened attention). One landing's rows at a time (a vault's or a stick's several together); the
 pane scrolls so the first stands whole; it shows in the pane wherever the landing page stands it
-(Home in every layout it draws the session's rows, Tools, Check, Wallets, Vaults' list). It goes
+(Home in every layout it draws the session's rows, Tools, Check, Wallets, Vaults' list). After a finished flow or a scan that page is Home (F358). It goes
 at a press on a marked row (whose details then stand open, `selected`), at any change of page, at
 the next landing and at a lock, so the page shows it once. Where no pane is drawn, the landing's
 toast says what came.
@@ -191,8 +191,14 @@ node key, Sign a message, Make a wallet with it, Add to a vault, Scan my copy, i
 and as a file, and an Electrum key's Load its Electrum wallet; for a PSBT, Sign and Decode; for a
 held file, what `docs/SCANNING.md` §4.2's way over gives its kind (Decode it, Make a wallet with
 it, Restore from its paperkey, Restore the wallet, Check the signature, Save as a note, Show as QR,
-Write to a stick). Every flow begun from the details returns to them with the thing still
-picked. Tools, Check and a flow's Key card offer a thing's tools from the same list. The row
+Write to a stick). Laid out as Tools (F358 point 5): the Tools and Check catalog's own sections,
+rows and order, holding only the tools that take this kind of thing and apply to this one, nothing
+dimmed for not applying; above them one filled button, the one next step for the thing as it
+stands (Make a wallet with this key, Back up, Sign), or none; its facts at the foot. The list is
+worked out from each tool's own statement of what it takes, the statement that also fills that
+tool's pick when the flow is begun from the other side, and one component draws it. Backing out
+of a flow begun from the details returns to them with the thing still picked; finishing it goes
+Home (F358). Tools, Check and a flow's Key card offer a thing's tools from the same list. The row
 details
 organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the session
 pane draws from the session's own state and the pane container places in the tile's place; the page
@@ -214,7 +220,7 @@ through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults'
 **Open:** no
 Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
 Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
-(F357 point 5), a PSBT's row opens no details, a flow begun from them does not return to them, and
+(F357 point 5), a PSBT's row opens no details, the list is not Tools' sections nor worked out from each tool's statement of what it takes, there is no next-step button, backing out of a flow begun from them does not return to them, and
 Faraday Demo opens none.
 
 ### The scan in the pane
