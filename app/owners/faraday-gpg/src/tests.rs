@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
@@ -141,10 +142,16 @@ fn secrets(h: &Held, state: &State) -> Vec<String> {
             .0
             .0
             .iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
-                Block::Field(f) if f.text.is_secret() => Some(f.text.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => vec![value.as_str().to_owned()],
+                Block::Field(f) if f.text.is_secret() => vec![f.text.as_str().to_owned()],
+                // The paperkey behind its eye: drawn only while the reveal part is open.
+                Block::Reveal(m) if m.open() => m
+                    .rows()
+                    .map(|(_, v)| v.to_owned())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -174,7 +181,11 @@ fn open_the_eye(h: &Held, state: &mut State) {
     let Some(Out::Reveal(gate)) = out.into_iter().next() else {
         panic!("the eye asks the device check")
     };
-    drop(route::<Gpg>(state, Msg::Cleared(gate), &cx));
+    drop(route::<Gpg>(
+        state,
+        Msg::Revealed(Answer::cleared(gate)),
+        &cx,
+    ));
 }
 
 /// Invariant: a key signs only while it is usable at the clock's time: not revoked, not past its term (the instant the term ends is past it), neither the primary key nor the subkey made after now, and never with no clock.
@@ -299,9 +310,17 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
         panic!("asked again")
     };
     assert!(first != second);
-    drop(route::<Gpg>(&mut state, Msg::Cleared(first), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(first)),
+        &cx,
+    ));
     assert!(secrets(&h, &state).is_empty(), "a stale gate makes none");
-    drop(route::<Gpg>(&mut state, Msg::Cleared(second), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(second)),
+        &cx,
+    ));
     let shown = secrets(&h, &state);
     assert_eq!(shown.len(), 1, "the paperkey is on the page");
     assert!(shown[0].contains("00 04"), "it is the paperkey's lines");

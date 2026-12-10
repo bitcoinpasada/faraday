@@ -92,9 +92,8 @@ fn opened(cx: &Ctx<'_>) -> (State, VaultId, usize) {
 
 /// Opens the codes screen and answers its gate as the device check does when nothing is held.
 fn codes(state: &mut State, cx: &Ctx<'_>) {
-    drive(state, Msg::Codes, cx);
-    if let Some(gate) = state.totp.asked() {
-        drive(state, Msg::Totp(faraday_totp::Msg::Cleared(gate)), cx);
+    for gate in drive_asks(state, Msg::Codes, cx) {
+        drive(state, Msg::Cleared(gate), cx);
     }
 }
 
@@ -107,12 +106,13 @@ fn the_codes_screen_reads_the_open_vaults_and_opens_its_rows() {
     let cx = cx_at(&view);
     let (mut state, _, _) = opened(&cx);
     // Asked, not cleared: no code yet.
-    drive(&mut state, Msg::Codes, &cx);
+    let asks = drive_asks(&mut state, Msg::Codes, &cx);
     assert!(state.totp.is_up() && !state.totp.holds_a_code());
-    let Some(gate) = state.totp.asked() else {
+    let [gate] = asks.as_slice() else {
         panic!("the show asked the device check")
     };
-    drive(&mut state, Msg::Totp(faraday_totp::Msg::Cleared(gate)), &cx);
+    // The composite routes the device check's answer to the screen's reveal part.
+    drive(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.totp.holds_a_code());
     assert!(view.showing(|v, s| matches!(
         <Vaults as faraday_present::Present>::present(&state, v, s),
@@ -193,7 +193,7 @@ fn the_codes_buttons_of_the_vault_pages_open_the_gated_codes_screen() {
         contents(faraday_vault_contents::Press::OpenCodes),
         &cx,
     );
-    assert!(state.totp.is_up() && !state.totp.holds_a_code() && state.totp.asked().is_some());
+    assert!(state.totp.is_up() && !state.totp.holds_a_code() && state.totp.asked());
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
     assert!(!state.totp.is_up() && state.contents.is_up());
     drive(
@@ -201,16 +201,16 @@ fn the_codes_buttons_of_the_vault_pages_open_the_gated_codes_screen() {
         contents(faraday_vault_contents::Press::Item(at)),
         &cx,
     );
-    drive(
+    let asks = drive_asks(
         &mut state,
         contents(faraday_vault_contents::Press::OpenCodes),
         &cx,
     );
-    let Some(gate) = state.totp.asked() else {
+    let [gate] = asks.as_slice() else {
         panic!("the button's Show asked the device check")
     };
     assert!(!state.totp.holds_a_code());
-    drive(&mut state, Msg::Totp(faraday_totp::Msg::Cleared(gate)), &cx);
+    drive(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.totp.holds_a_code());
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
     assert!(state.contents.holds_a_secret());

@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
@@ -126,7 +127,7 @@ fn show(h: &Held, state: &mut State, at: Option<u64>) -> Vec<Out> {
         .collect();
     outs.retain(|o| !matches!(o, Out::Reveal(_)));
     for g in gates {
-        outs.extend(seen(Totp::update(state, Msg::Cleared(g), &cx)).outs);
+        outs.extend(seen(Totp::update(state, Msg::Revealed(Answer::cleared(g)), &cx)).outs);
     }
     outs
 }
@@ -236,13 +237,20 @@ fn no_code_is_worked_out_without_a_checked_clock() {
     cx.view.clock.set = true;
     cx.view.clock.unix_secs = 1_000;
     cx.view.clock.offset_secs = 0;
-    let _ = seen(Totp::update(
+    let outs = seen(Totp::update(
         &mut state,
         Msg::Show(vec![(h.id, Text::of("a"))]),
         &cx,
-    ));
-    if let Some(gate) = state.asked() {
-        let _ = seen(Totp::update(&mut state, Msg::Cleared(gate), &cx));
+    ))
+    .outs;
+    for out in outs {
+        if let Out::Reveal(gate) = out {
+            let _ = seen(Totp::update(
+                &mut state,
+                Msg::Revealed(Answer::cleared(gate)),
+                &cx,
+            ));
+        }
     }
     assert!(!state.holds_a_code());
     // Once the clock is checked, the next second brings the codes.
@@ -305,8 +313,8 @@ fn counted_codes() -> usize {
         .count()
 }
 
-/// Invariant: no code is held once the screen is left, hidden, or locked; a press after a hide brings them back.
-/// Regression: a held code stayed in the app's state after Back, the idle warning or a lock.
+/// Invariant: no code is held once the screen is left, hidden, or locked; a press after a hide does what it was for and brings no code back until the device check answers Show the codes again.
+/// Regression: a held code stayed in the app's state after Back, the idle warning or a lock, or a press after a hide showed the codes without the device check.
 /// Owner: app
 #[test]
 fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
@@ -331,14 +339,20 @@ fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
     // A second passes while hidden: nothing comes back by itself.
     tick(&h, &mut state, Some(60));
     assert!(!state.holds_a_code());
-    // A press brings them back and does what it was for: a row opens its entry.
-    let fx = seen(Totp::update(&mut state, Msg::Press(Press::Row(0)), &cx));
-    assert!(matches!(fx.outs.as_slice(), [Out::OpenEntry(..)]));
-    assert!(state.holds_a_code());
-    // Search focuses after a hide too.
-    state.hide();
+    // A press does what it was for (Search takes the typing) and brings no code back: the
+    // device check answers Show the codes again first.
     let _ = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx));
-    assert!(state.holds_a_code() && state.place.typing);
+    assert!(!state.holds_a_code() && state.place.typing);
+    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Show), &cx)).outs;
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("Show the codes asks the device check")
+    };
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(*gate)),
+        &cx,
+    ));
+    assert!(state.holds_a_code());
     up(&mut state);
     assert!(state.holds().typed);
     state.at_lock();
@@ -452,11 +466,15 @@ fn no_code_is_made_before_the_device_check_clears_the_show() {
     assert!(state.held.rows.is_empty());
     let _ = seen(Totp::update(
         &mut state,
-        Msg::Cleared(faraday_kernel::Gate::app(gate.get() + 1)),
+        Msg::Revealed(Answer::cleared(faraday_kernel::Gate::app(gate.get() + 1))),
         &cx,
     ));
     assert!(!state.holds_a_code());
-    let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(*gate)),
+        &cx,
+    ));
     assert!(state.holds_a_code());
 }
 
@@ -501,7 +519,11 @@ fn the_drawn_show_the_codes_press_asks_after_a_hide_and_its_answer_brings_the_co
     tick(&h, &mut state, Some(61));
     assert!(!state.holds_a_code());
     let cx = cx_at(&h, Some(61));
-    let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(*gate)),
+        &cx,
+    ));
     assert!(state.holds_a_code() && show_press(&h, &state).is_none());
 }
 
@@ -531,9 +553,62 @@ fn a_show_the_codes_press_asks_again_after_an_unanswered_gate() {
         panic!("a new ask")
     };
     assert_ne!(first, second);
-    let _ = seen(Totp::update(&mut state, Msg::Cleared(*first), &cx));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(*first)),
+        &cx,
+    ));
     assert!(!state.holds_a_code());
-    let _ = seen(Totp::update(&mut state, Msg::Cleared(*second), &cx));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(*second)),
+        &cx,
+    ));
+    assert!(state.holds_a_code());
+}
+
+/// Invariant: an answer to a Show asked before a lock or before the screen was left shows no code once the screen is shown again, and only the new ask's answer does.
+/// Regression: the screen's count of asks started again at a lock, so the new Show asked under the gate the earlier one had and the late answer to the earlier ask showed the codes.
+/// Owner: app
+#[test]
+fn an_answer_to_an_ask_from_before_a_lock_or_a_leave_shows_no_code() {
+    let h = three();
+    let cx = cx_at(&h, Some(59));
+    let ask = |state: &mut State| -> faraday_kernel::Gate {
+        let outs = seen(Totp::update(
+            state,
+            Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
+            &cx,
+        ))
+        .outs;
+        let [Out::Reveal(gate)] = outs.as_slice() else {
+            panic!("one gate asked")
+        };
+        *gate
+    };
+    let mut state = State::new();
+    let before_lock = ask(&mut state);
+    AtLock::at_lock(&mut state);
+    let after_lock = ask(&mut state);
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(before_lock)),
+        &cx,
+    ));
+    assert!(!state.holds_a_code() && state.asked());
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::Back), &cx));
+    let after_leave = ask(&mut state);
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(after_lock)),
+        &cx,
+    ));
+    assert!(!state.holds_a_code());
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Revealed(Answer::cleared(after_leave)),
+        &cx,
+    ));
     assert!(state.holds_a_code());
 }
 

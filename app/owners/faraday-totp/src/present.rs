@@ -173,7 +173,7 @@ impl Present for Totp {
                 )]));
             }
         }
-        if !p.cleared {
+        if !state.cleared() {
             blocks.push(Block::Heading(Shown::plain(s.codes_waiting_for_the_check)));
             blocks.push(Block::Buttons(vec![button(
                 state,
@@ -206,7 +206,7 @@ impl Present for Totp {
         }
         // Under the list: Add an entry, once the device check has answered. Scan a setup code is
         // left out until a product draws the scan sheet.
-        if p.cleared {
+        if state.cleared() {
             blocks.push(Block::Buttons(vec![button(
                 state,
                 view,

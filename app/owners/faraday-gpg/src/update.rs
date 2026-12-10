@@ -3,7 +3,7 @@ use faraday_kernel::shared::session::ReadFile;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal, Put, PutRefusal};
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Gate, Notice, Public, ScanFor, Ticket,
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, ScanFor, Ticket,
     View, vaults,
 };
 use faraday_keys::session::{Part, Reveal};
@@ -61,7 +61,7 @@ impl Feature for Gpg {
                 show(state, vault, record, cx);
                 Effects::none()
             }
-            Msg::Cleared(gate) => cleared(state, gate, cx),
+            Msg::Revealed(answer) => cleared(state, answer, cx),
             Msg::Key(key) => {
                 typed(state, key, cx);
                 Effects::none()
@@ -125,6 +125,8 @@ impl Feature for Gpg {
             // next one, ends them.
             Notice::Left => {
                 let away = std::mem::take(&mut state.away);
+                // An answer to an eye asked before the page was left opens nothing.
+                state.reveal.forget();
                 state.begins.forget();
                 state.term = None;
                 state.revoking = None;
@@ -141,9 +143,10 @@ impl Feature for Gpg {
             }
             // Secrets off the screen now; what was typed stays (the lines are held for the
             // person, not shown).
+            // An ask out stays: the Devices sheet that asks hides the page under it.
             Notice::Hide => {
                 *state.paperkey = None;
-                state.waiting = None;
+                state.reveal.hide();
                 if let Some(page) = state.sign.as_mut() {
                     page.shown.clear();
                 }
@@ -154,7 +157,7 @@ impl Feature for Gpg {
             )) => {
                 if state.shown.is_some_and(|(v, _)| v == *id) {
                     *state.paperkey = None;
-                    state.waiting = None;
+                    state.reveal.forget();
                     // The place the page was opened for may have moved: it is opened again.
                     end_sign(state);
                     if matches!(
@@ -277,7 +280,7 @@ impl Feature for Gpg {
                 | Press::LineAt(_),
             ) => None,
             Msg::Show(..)
-            | Msg::Cleared(_)
+            | Msg::Revealed(_)
             | Msg::Key(_)
             | Msg::Code(_)
             | Msg::Edited(..)
@@ -309,7 +312,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
     if state.shown != Some((vault, record)) {
         end_sign(state);
         *state.paperkey = None;
-        state.waiting = None;
+        state.reveal.forget();
         state.term = None;
         state.revoking = None;
     }
@@ -328,7 +331,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             end_sign(state);
             state.begins.forget();
             state.shown = None;
-            state.waiting = None;
+            state.reveal.forget();
             state.term = None;
             state.revoking = None;
             end_restore(state);
@@ -354,16 +357,16 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::Eye => {
-            if state.paperkey.is_some() {
-                *state.paperkey = None;
-                return Effects::none();
+            // On show, the eye closes it and asks nothing. Otherwise the device check is asked
+            // each time; the new ask replaces the old, so a cancelled check never leaves a dead
+            // one. Nothing is made before the answer.
+            match state.reveal.press(()) {
+                Some(gate) => Effects::none().out(Out::Reveal(gate)),
+                None => {
+                    *state.paperkey = None;
+                    Effects::none()
+                }
             }
-            // The device check is asked each time; the new gate replaces the old, so a cancelled
-            // check never leaves a dead one. Nothing is made before the answer.
-            state.gates += 1;
-            let gate = Gate::app(state.gates);
-            state.waiting = Some(gate);
-            Effects::none().out(Out::Reveal(gate))
         }
         Press::Sign => sign(state, cx),
         Press::Tick(k) => {
@@ -611,11 +614,16 @@ fn edited(
 }
 
 /// The device check cleared the eye: the paperkey is made, once, for the key still shown.
-fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if state.waiting.take_if(|w| *w == gate).is_none() {
+fn cleared(
+    state: &mut State,
+    answer: faraday_kernel::reveal::Answer,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.reveal.answer(answer).is_none() {
         return Effects::none();
     }
     let Some((vault, record)) = state.shown else {
+        state.reveal.forget();
         return Effects::none();
     };
     let store = cx.view.vaults.open();
@@ -623,12 +631,15 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         .records(vault)
         .get(record)
         .and_then(|r| store.gpg_paperkey(r, Reveal::GpgPaperkey));
-    if let Some(text) = text {
-        *state.paperkey = Some(Paperkey {
-            vault,
-            record,
-            text,
-        });
+    match text {
+        Some(text) => {
+            *state.paperkey = Some(Paperkey {
+                vault,
+                record,
+                text,
+            });
+        }
+        None => state.reveal.forget(),
     }
     Effects::none()
 }

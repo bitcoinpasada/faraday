@@ -1,4 +1,5 @@
-use faraday_kernel::{AtLock, Gate, Holds, Public, Waiting, Wiped};
+use faraday_kernel::reveal::Reveal;
+use faraday_kernel::{AtLock, Holds, Public, Waiting, Wiped};
 use faraday_keys::Held;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
@@ -100,12 +101,11 @@ pub struct State {
     /// The key shown: its vault and place in it.
     #[lock(public)]
     pub(crate) shown: Option<(VaultId, usize)>,
-    /// The gate the eye asked for, waiting for the device check.
-    #[lock(public)]
-    pub(crate) waiting: Option<Gate>,
-    /// The gates asked for so far.
-    #[lock(public)]
-    pub(crate) gates: u32,
+    /// The paperkey's eye (04 §12.6.6): it asks the device check, and the paperkey is made only
+    /// on the answer to that ask. Its count of asks goes on across a lock, so an answer to an ask
+    /// made before one opens nothing.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     /// The name each open vault shows, as the restore was begun.
     #[lock(public)]
     pub(crate) names: Vec<(VaultId, Text)>,
@@ -140,8 +140,7 @@ impl State {
             sheet: None,
             kept: None,
             shown: None,
-            waiting: None,
-            gates: 0,
+            reveal: Reveal::new(0),
             names: Vec::new(),
             term: None,
             revoking: None,
@@ -191,8 +190,8 @@ impl State {
         self.restore.as_ref().map_or(0, |live| live.checked())
     }
 
-    /// The gate the eye waits on, for the device check to answer.
-    pub fn asked(&self) -> Option<Gate> {
-        self.waiting
+    /// Whether the eye waits on the device check's answer.
+    pub fn asked(&self) -> bool {
+        self.reveal.asked(())
     }
 }

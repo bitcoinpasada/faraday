@@ -154,12 +154,20 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     Msg::Contents(faraday_vault_contents::Msg::Cleared(inner)),
                     cx,
                 ),
-                Some((Asker::Totp, inner)) => {
-                    Vaults::update(state, Msg::Totp(faraday_totp::Msg::Cleared(inner)), cx)
-                }
-                Some((Asker::Gpg, inner)) => {
-                    Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Cleared(inner)), cx)
-                }
+                Some((Asker::Totp, inner)) => Vaults::update(
+                    state,
+                    Msg::Totp(faraday_totp::Msg::Revealed(
+                        faraday_kernel::reveal::Answer::cleared(inner),
+                    )),
+                    cx,
+                ),
+                Some((Asker::Gpg, inner)) => Vaults::update(
+                    state,
+                    Msg::Gpg(faraday_gpg::Msg::Revealed(
+                        faraday_kernel::reveal::Answer::cleared(inner),
+                    )),
+                    cx,
+                ),
                 Some((Asker::ContentsPart, inner)) => Vaults::update(
                     state,
                     Msg::Contents(faraday_vault_contents::Msg::Answered(
