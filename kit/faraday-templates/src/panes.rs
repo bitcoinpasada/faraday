@@ -81,8 +81,9 @@ pub struct Parts<'a, 's, A: Pressed> {
     /// What the session pane holds in Files' mode ([`Left::Session`] of [`Mode::Files`]): the
     /// page's content, which the pane's container stands in the pane at the session pane's place.
     pub files: Option<FilesPart<'a, 's, A>>,
-    /// A line across the page, over both panes and over the tab row of the one column (the
-    /// boot medium's, Files'): the panes stand under it for as long as it shows.
+    /// A line at the top of the menu pane (the boot medium's, Files': it is about what the stick
+    /// holds, which stands there) and over the tab row of the one column. The session pane keeps
+    /// its place and height whether it shows or not.
     pub line: Option<&'a Shown<'s>>,
     /// The open row's details, which stand in the menu pane's place.
     pub details: Option<&'a RowDetailsModel<'s, A>>,
@@ -529,19 +530,7 @@ pub fn draw_with<A: Pressed>(
     };
     // The menu pane glides as Guide's pane comes or goes beside it; the session pane stands.
     let p = glided_card(ui, p);
-    // A line across the page stands over both panes, which stand under it while it shows.
-    let line = parts.line.map_or(0.0, |l| {
-        line_over(
-            ui,
-            l,
-            (
-                x0 + p.pane_x,
-                SUPPORT_PANE_TOP,
-                p.card_x + p.card_w - p.pane_x,
-            ),
-        )
-    });
-    let top = SUPPORT_PANE_TOP + line;
+    let top = SUPPORT_PANE_TOP;
     let pane_h = (h - top - MARGIN_WIDE).max(TOUCH);
     let left = (x0 + p.pane_x, top, p.pane_w, pane_h);
     match (&m.left, parts.files.as_mut()) {
@@ -570,13 +559,17 @@ pub fn draw_with<A: Pressed>(
     tile_surface(ui, menu);
     let (dx, cw) = m.content(p.card_w);
     let (cx, from) = (menu.0 + dx, top + PAD);
+    // A line across the page stands at the top of the menu pane, the content it is about, and
+    // stays there as the content scrolls under it; the session pane keeps its place and height.
+    let line = parts.line.map_or(0.0, |l| line_over(ui, l, (cx, from, cw)));
+    let from = from + line;
     // A sole empty state is centred; with a foot (the page's ways in) the list stands at the top
     // line with its foot under it, as it does with rows, so the ways are never lost.
     if let (Some(empty), None) = (parts.empty, foot) {
-        content::draw_empty_centred(empty, ui, (cx, top, cw, pane_h));
+        content::draw_empty_centred(empty, ui, (cx, top + line, cw, pane_h - line));
         return pane_h;
     }
-    let view = pane_h - 2.0 * PAD;
+    let view = pane_h - 2.0 * PAD - line;
     let id = parts.scroll.unwrap_or(m.tile_scroll);
     let tile = &tile;
     match foot {

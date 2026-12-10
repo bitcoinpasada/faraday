@@ -40,10 +40,10 @@ nothing for an open row's details, which come with the session pane the frame fi
 session pane organism draws them from the session's state, `docs/SESSION-PANE.md` §2), nor for
 Guide's pane, which the screen template draws from the Guide feature's model while Guide
 stands as a pane. A menu page gives its parts through its `MenuPageModel` (`with_on_placed`, `tile_scroll`,
-Files' session-pane content, the line across the page), built only through `new` and `with_*`; the template builds `Parts` from it, and
+Files' session-pane content, the line at the top of the menu pane), built only through `new` and `with_*`; the template builds `Parts` from it, and
 `Parts` is the templates' own.
 
-**Open:** `Parts` is public and takes Files' session-pane content (`files`, `FilesPart`), the line across the page (`line`) and the tile's foot (`foot`,
+**Open:** `Parts` is public and takes Files' session-pane content (`files`, `FilesPart`), the line at the top of the menu pane (`line`) and the tile's foot (`foot`,
 `FootPane`) as closures drawn at the place given (`kit/faraday-templates/src/panes.rs`); Guide's pane is the screen
 template's, which sets `Ui::stand_guide` for the container; a menu page declares Files' session-pane content as data
 (`MenuPageModel::with_files`, `menu_page::FilesPane`, sections) and the template makes the closure it gives; the open

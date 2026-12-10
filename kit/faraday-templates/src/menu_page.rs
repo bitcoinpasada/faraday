@@ -194,7 +194,7 @@ pub struct MenuPageModel<'s, A: Pressed> {
     details: Option<RowDetailsModel<'s, A>>,
     /// What the session pane holds where the page's [`Panes`] say `Left::Session(Mode::Files)`.
     files: Option<FilesPane<'s, A>>,
-    /// A line across the page, over both panes (Files' boot medium).
+    /// A line at the top of the menu pane, over the tabs of one column (Files' boot medium).
     line: Option<Shown<'s>>,
     /// What the pair's tile lists in place of the sections, with its foot.
     tile: Option<PairTile<'s, A>>,
@@ -333,8 +333,9 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// A line across the page (none: no line), which the template stands over both panes and, on
-    /// one column, over the tabs: the page declares the words and nothing places them.
+    /// A line (none: no line), which the template stands at the top of the menu pane, the session
+    /// pane keeping its place, and, on one column, over the tabs: the page declares the words and
+    /// nothing places them.
     pub fn with_line(mut self, line: Option<Shown<'s>>) -> Self {
         self.line = line;
         self
@@ -1191,8 +1192,8 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         y += place_box(ui, y);
     }
     y += lead(ui, y);
-    // The line across the page stands over the tabs of one column; where the pair stands the pane
-    // container stands it over both panes.
+    // The line stands over the tabs of one column; where the pair stands the pane container
+    // stands it at the top of the menu pane.
     if panes.is_none() {
         y += m
             .line
@@ -1727,11 +1728,11 @@ mod tests {
         );
     }
 
-    /// Invariant: A line a page declares stands across the page, and both panes stand under it where the pair stands, and the tabs of one column too, whichever tab is shown.
-    /// Regression: Files' boot-medium line stood inside On the stick's card alone, so it showed on one tab only and was no part of the page.
+    /// Invariant: A line a page declares stands at the top of the menu pane where the pair stands, and the session pane keeps its place; on one column it stands over the tabs, whichever tab is shown.
+    /// Regression: Files' boot-medium line stood inside On the stick's card alone, so it showed on one tab only; then across the page, which pushed the session pane down while it showed.
     /// Owner: kit
     #[test]
-    fn a_line_across_the_page_stands_over_both_panes_and_over_the_tabs() {
+    fn a_line_stands_in_the_menu_pane_and_the_session_pane_keeps_its_place() {
         let top = |m: &MenuPageModel<'_, P>, compact: bool, press: u8| {
             out_at(m, compact)
                 .hits
@@ -1742,8 +1743,13 @@ mod tests {
                 .unwrap_or(i32::MAX)
         };
         let lined = |shown: bool| files_page(shown).with_line(Some(Shown::plain("A line across")));
-        for (compact, press) in [(false, 77), (false, 1), (true, 90), (true, 91)] {
-            let (with, without) = (lined(false), files_page(false));
+        let (with, without) = (lined(false), files_page(false));
+        assert_eq!(
+            top(&with, false, 77),
+            top(&without, false, 77),
+            "the session pane keeps its place"
+        );
+        for (compact, press) in [(false, 1), (true, 90), (true, 91)] {
             assert!(
                 top(&with, compact, press) > top(&without, compact, press),
                 "press {press}, compact {compact}: under the line"

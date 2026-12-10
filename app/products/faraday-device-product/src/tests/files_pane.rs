@@ -4,8 +4,9 @@
 
 use faraday_files_area::{FilesPress, Offer};
 use faraday_fixture_adapters::Scripted;
-use faraday_port::storage::StickId;
+use faraday_port::storage::{BootMedium, StickId};
 use faraday_port::values::Point;
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::pane_shape::{pane_round, session_pane};
@@ -47,8 +48,8 @@ fn file_row(run: &Run) -> (i32, i32, i32, i32) {
     (hit.x, hit.y, hit.right(), hit.y + hit.h)
 }
 
-/// Invariant: On Files at 1280 by 800 and at 1920 by 1080, In Faraday stands in the session pane's place, the pane's left, right, top and bottom the same as on Check, and the file's row stands inside it with On the stick in the menu pane to its right.
-/// Regression: Files drew In Faraday as a pane of its own, outside the session pane's container, so the left pane did not move or fade with the session pane of every other page.
+/// Invariant: On Files at 1280 by 800 and at 1920 by 1080, In Faraday stands in the session pane's place, the pane's left, right, top and bottom the same as on Check, and the file's row stands inside it with On the stick in the menu pane to its right; the same while the boot-medium line shows, which stands in the menu pane and moves nothing of the session pane.
+/// Regression: Files drew In Faraday as a pane of its own, outside the session pane's container, so the left pane did not move or fade with the session pane of every other page; then the boot-medium line stood across both panes and pushed the session pane down while it showed.
 /// Owner: app
 #[test]
 fn in_faraday_stands_where_the_session_pane_stands_on_check() {
@@ -63,28 +64,39 @@ fn in_faraday_stands_where_the_session_pane_stands_on_check() {
         let on_check = session_pane(&check);
 
         let kit = Kit::with_a_psbt();
-        let run = with_a_file_in_faraday(&kit, size);
-        let (x, y, right, bottom) = file_row(&run);
-        let probe = Point {
-            x: x - 2,
-            y: (y + bottom) / 2,
-        };
-        let on_files = pane_round(&run, probe, right + 2);
-        assert_eq!(
-            on_files, on_check,
-            "{size:?}: In Faraday stands where Check's session pane does"
-        );
-        let (_, pane_right, _, _) = on_files;
-        let stick_card = run
-            .runtime
-            .hits()
-            .iter()
-            .filter(|h| matches!(h.press, Press::App(_)) && h.rect.x > pane_right)
-            .count();
-        assert!(
-            stick_card > 0,
-            "{size:?}: On the stick stands in the menu pane"
-        );
+        for line in [false, true] {
+            let mut run = with_a_file_in_faraday(&kit, size);
+            if line {
+                run.fixtures.input(&[Scripted::BootMedium(BootMedium::Two)]);
+                run.settle();
+                run.rest();
+                assert!(
+                    run.texts().iter().any(|t| t.contains(EN.files_boot_two)),
+                    "{size:?}: the boot-medium line shows"
+                );
+            }
+            let (x, y, right, bottom) = file_row(&run);
+            let probe = Point {
+                x: x - 2,
+                y: (y + bottom) / 2,
+            };
+            let on_files = pane_round(&run, probe, right + 2);
+            assert_eq!(
+                on_files, on_check,
+                "{size:?}, line {line}: In Faraday stands where Check's session pane does"
+            );
+            let (_, pane_right, _, _) = on_files;
+            let stick_card = run
+                .runtime
+                .hits()
+                .iter()
+                .filter(|h| matches!(h.press, Press::App(_)) && h.rect.x > pane_right)
+                .count();
+            assert!(
+                stick_card > 0,
+                "{size:?}, line {line}: On the stick stands in the menu pane"
+            );
+        }
     }
 }
 

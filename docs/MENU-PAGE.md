@@ -90,9 +90,10 @@ counts.
   04 §8.1). The session pane's glide is the pane container's, not the page's.
   The model's fields are private: a page is built by `MenuPageModel::new`, which takes its `Panes` (a page without them does not compile: a `compile_fail`
   doctest), and its `with_*` calls.
-- **A line across the page** (`with_line`: the page declares the words, none or
-  one): the template stands it, a caution in the warning tone, over the panes where
-  the pair stands, which stand under it for as long as it shows, and over the tabs of
+- **A line** (`with_line`: the page declares the words, none or
+  one): the template stands it, a caution in the warning tone, at the top of the menu
+  pane where the pair stands (the content it is about), the session pane keeping its
+  place and height whether it shows or not (F350 point 5), and over the tabs of
   one column, whichever tab is shown (Files' boot medium: two sticks of this build are in, or the
   stick Faraday started from was not found, `docs/STICK-IDENTITY.md` §5.2).
 - **A typed search's results** (`results: Option<Results>`), filled in by
@@ -412,8 +413,9 @@ template's), what the page puts above the search row, the row full width
   panes stand from under the top bar to a page margin above the
   page's foot, the pane container raising both and each scrolling its own
   content (`FilesPane::scroll`, the tile's `Panes::tile_scroll`). The page's one
-  line across both panes, where the medium Faraday started from is not known
-  (`with_line`, below), stands over them and over the two tabs of one column.
+  line, where the medium Faraday started from is not known (`with_line`,
+  below), stands at the top of the menu pane, the session pane keeping its
+  place, and over the two tabs of one column.
 - **A page of one card beside the session pane** (Explore) declares its
   panes and hands the template its content: `draw_beside` stands the
   keys the page acts on (`Left::Session(Mode::Keys)`) at the left and
