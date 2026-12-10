@@ -2059,6 +2059,81 @@ def check_gate(crates, root, r):
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
 
 
+# WAIT (03 §8.1, A25): a late answer is dropped by the kernel's `Waiting` and `WaitingSet`, which keep the
+# count, refuse an answer of before a reset (`carry`) and end at a lock; a feature that counts its own
+# gives up all three, and a count forgotten at a rebuilt state lets a late answer land on the wrong
+# screen. What counts, in the library code of every crate under `app/` (the file `handle.rs` of the
+# kernel, where `Waiting` counts, excepted; tests are left out):
+#   a) a call `.wrapping_add(1)`: the way a hand ticket, round or ask number is stepped (a counter that is
+#      no ticket, such as a pane or an edit count, is counted too: it falls when it moves onto a kernel
+#      type or is named in the ceilings' reason);
+#   b) a field of a struct or an enum variant named `ticket` or ending `_ticket` whose type is `u32`,
+#      `u64` or an `Option` of one: the number an answer carries back (the kernel's `Ticket` is not one);
+#   c) a field of type `Option<AskId>`: the ask a feature waits on kept by hand beside, or instead of,
+#      `Waiting`.
+# A function's parameter, a `let` and a struct literal are not fields. Each crate has a ceiling in
+# `tools/lint-layers-waits.json`; a crate over its ceiling is refused at each hit, and counts only fall as
+# the features move onto `Waiting` and `WaitingSet`.
+WAIT_FILE = "tools/lint-layers-waits.json"
+WAIT_OWNER = ("faraday-kernel", "src/handle.rs")
+_WAIT_NUMBERS = ("u32", "u64")
+
+
+def _wait_hits(toks):
+    """The lines of the hand tickets in `toks`: (a), (b) and (c) above."""
+    found = []
+    encl = _enclosing(toks)
+    for i, t in enumerate(toks):
+        if _seq(toks, i, (".", "wrapping_add", "(", "1", ")")):
+            found.append(t.line)
+            continue
+        if t.kind != "id" or i + 2 >= len(toks) or toks[i + 1].text != ":" or encl[i] < 0 or toks[encl[i]].text != "{":
+            continue
+        if i > 0 and toks[i - 1].text in ("let", "mut", "|", "&"):
+            continue
+        ty = []
+        for tok in toks[i + 2 : i + 8]:
+            ty.append(tok.text)
+            if tok.text in (",", "}"):
+                break
+        else:
+            continue
+        ty = ty[:-1]
+        counted = (t.text == "ticket" or t.text.endswith("_ticket")) and (
+            ty in (["u32"], ["u64"], ["Option", "<", "u32", ">"], ["Option", "<", "u64", ">"])
+        )
+        if counted or ty == ["Option", "<", "AskId", ">"]:
+            found.append(t.line)
+    return found
+
+
+def check_waits(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/"):
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if (c.name, "src/" + sf.where.split("/src/", 1)[-1]) == WAIT_OWNER:
+                continue
+            for line in _wait_hits(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / WAIT_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("WAIT", where, f"a ticket or ask number kept by hand: use `Waiting` or `WaitingSet` ({name}: {len(got)} hits, the ceiling in {WAIT_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"WAIT {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WAIT_FILE}")
+
+
 # ANCH (04 §2, V17, V19; 09 §4.2): every anchor a screen draws is declared once, and no two crates
 # share one. An `Anchor` is a scope and a number; a kept scroll, a fade and a laid fact key on it, so two
 # crates that draw the same anchor share one's kept state, and an anchor the crate's `ANCHORS` does not
@@ -2226,6 +2301,7 @@ def run(meta, root):
     check_stick(crates, root, r)
     check_gate(crates, root, r)
     check_k9(crates, root, r)
+    check_waits(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 
