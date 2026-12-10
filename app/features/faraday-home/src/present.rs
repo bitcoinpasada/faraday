@@ -88,12 +88,8 @@ fn loaded(view: &View<'_>) -> bool {
 /// Home's first actions beside the search: New wallet, Restore and Spend from backup, tonal and
 /// text only (F323), and the one Start button that stands for them where they do not fit.
 fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Press> {
-    let button = |label: &'static str, press: Press, style: Style| ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: gate(state, view, press),
-        chosen: false,
-        icon: None,
+    let button = |label: &'static str, press: Press, style: Style| {
+        ButtonModel::new(Shown::plain(label), style, gate(state, view, press))
     };
     WaysModel {
         pills: [
@@ -107,13 +103,11 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
                 .then(|| button(s.home_ways_spend_short, Press::SpendBackup, Style::Tonal)),
         )
         .collect(),
-        start: ButtonModel {
-            label: Shown::plain(s.home_ways_start),
-            style: Style::Filled,
-            offered: gate(state, view, Press::Make),
-            chosen: false,
-            icon: None,
-        },
+        start: ButtonModel::new(
+            Shown::plain(s.home_ways_start),
+            Style::Filled,
+            gate(state, view, Press::Make),
+        ),
         pills_ok: true,
         raise: Some(Raise::Level),
     }
@@ -123,12 +117,8 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
 /// the menu pane where the pair stands (F350 point 10): New wallet, Restore, Spend from a backup
 /// and Tips, tonal and text only. A way whose page is not wired is not drawn.
 fn first_row<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FirstActionsModel<'s, Press> {
-    let button = |label: &'static str, press: Press| ButtonModel {
-        label: Shown::plain(label),
-        style: Style::Tonal,
-        offered: gate(state, view, press),
-        chosen: false,
-        icon: None,
+    let button = |label: &'static str, press: Press| {
+        ButtonModel::new(Shown::plain(label), Style::Tonal, gate(state, view, press))
     };
     FirstActionsModel {
         pills: [
@@ -183,12 +173,12 @@ fn first_actions<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<
 /// The Pi's foot: Lock while something is held (by the test the bar's rows use) and Power off, two
 /// outlined buttons side by side, or Power off alone across the page.
 fn foot<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<'s, Press> {
-    let button = |label: &'static str, press: Press| ButtonModel {
-        label: Shown::plain(label),
-        style: Style::Outlined,
-        offered: gate(state, view, press),
-        chosen: false,
-        icon: None,
+    let button = |label: &'static str, press: Press| {
+        ButtonModel::new(
+            Shown::plain(label),
+            Style::Outlined,
+            gate(state, view, press),
+        )
     };
     let holds = view.facts.holds;
     let mut buttons = Vec::new();
