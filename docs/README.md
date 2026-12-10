@@ -15,25 +15,32 @@ need. Each document's header says what kind it is:
   the tree as it was. A section moved there leaves its heading and one
   line naming where it went, so a cited section number still resolves. Documents deleted from `docs/history/` are kept at the git tag `history/docs-2026-11`.
 
-`next` is built to the specification, in the layers below. A
+`next` is built to the spec, in the layers below. A
 document not yet on `next` is cited here as "on `main`": read it at `main`'s frozen commit
 `d89dde5de` (`git show d89dde5de:<path>`). The documents copied from `main` that describe features
 not yet ported are Specs, and their `**Open:**` lines say what is not built on `next`.
 
-## What the specification is
+## What the spec is
 
-The specification is not one document. Each layer answers its own kind of question:
+The spec is all of the documents below together, not one document; each layer answers its own
+kind of question. It describes Faraday as it is and as it is to be, so a change to Faraday changes
+the spec in the same commit:
 
 | Layer | Where | What it decides |
 |---|---|---|
 | The architecture specification | `docs/spec/`, sections 01 to 10 (its `README.md` lists them) | How `next` is built, for every feature: the layers, the port, the application layer, presentation and the UI kit, the runtime, the products, the tests, the conventions, the crate manifest and the migration method |
-| Feature and area documents | the documents under "Every document" whose kind is Spec (`docs/KEYS.md`, `docs/VAULT.md`, `docs/BACKUP-FLOW.md`, `docs/DESIGN.md` and the rest) | What each feature or area does: its screens, rules and refusals; each `**Open:**` line says what of it is not built on `next` |
+| Feature and area documents | the documents under "Every document" whose kind is Spec or Reference (`docs/KEYS.md`, `docs/VAULT.md`, `docs/BACKUP-FLOW.md`, `docs/DESIGN.md` and the rest) | What each feature or area does: its screens, rules and refusals; each `**Open:**` line says what of it is not built on `next` |
 | Decisions | `docs/decisions/`, indexed in `docs/DECISIONS.md` | Why, and the owner's calls; F336 onward are `next`'s own |
 | The working rules | `CLAUDE.md` | How anyone changes the repository; where it and `docs/spec/08-conventions.md` differ, `CLAUDE.md` is the rule |
 | Migration | `docs/plan/`, `docs/migration/` | Moving `main` to `next`: the plan, the mapping, the inventory and the parity list; they go to `docs/history/` at the cut-over (`docs/plan/CUT-OVER.md` §1.3) |
 
 "Spec" is also a document's kind (a design not wholly built, with its `**Open:**` line); "the
 architecture specification" names `docs/spec/` alone.
+
+Where two layers of the spec disagree: on how something is built (the layers, the port, the kit, the runtime,
+the tests), the architecture specification wins; on what a feature does (its screens, rules,
+refusals and wording), the feature document wins; a newer decision wins over both until they are
+brought into line with it. The change that finds a disagreement fixes the document that lost.
 
 ## By question
 
