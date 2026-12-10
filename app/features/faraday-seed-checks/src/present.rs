@@ -284,15 +284,17 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
     };
     match &f.seed_answer {
         Some(SeedAnswer::Key(places, warning)) => {
-            let joined = places
-                .iter()
-                .map(|k| (k + 1).to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let mut joined = Text::with_room(places.len() * 4);
+            for (n, k) in places.iter().enumerate() {
+                if n > 0 {
+                    joined.push_str(", ");
+                }
+                joined.push_str(Text::num(*k as u64 + 1).as_str());
+            }
             blocks.push(good(if places.len() == 1 {
-                Text::fill(s.mscheck_seed_is_key, &[&joined])
+                Text::fill(s.mscheck_seed_is_key, &[joined.as_str()])
             } else {
-                Text::fill(s.mscheck_seed_is_keys, &[&joined])
+                Text::fill(s.mscheck_seed_is_keys, &[joined.as_str()])
             }));
             if let Some(line) = warning {
                 blocks.push(lost(line.clone()));

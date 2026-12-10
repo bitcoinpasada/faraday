@@ -301,7 +301,7 @@ impl Flow {
     ) -> Option<&'v faraday_kernel::session::WalletView> {
         let policy = &self.setup.as_ref()?.policy;
         let keys = |p: &faraday_bip::policy::WalletPolicy| {
-            let mut v: Vec<String> = p.keys().iter().map(|k| k.xpub().to_string()).collect();
+            let mut v: Vec<[u8; 78]> = p.keys().iter().map(|k| k.xpub().encode()).collect();
             v.sort();
             v
         };
