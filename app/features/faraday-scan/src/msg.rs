@@ -19,7 +19,7 @@ pub enum Msg {
     #[withheld]
     Show(QrShow),
     /// The QR sheet `Show` asked for, after the hide it sent went to every feature: a code on the
-    /// screen is the only secret on it (F123 as amended). Withheld: it may be a secret.
+    /// screen is the only secret on it (F349). Withheld: it may be a secret.
     #[withheld]
     Shown(QrShow),
     /// The pace chosen on the Qr sheet is kept in the settings.

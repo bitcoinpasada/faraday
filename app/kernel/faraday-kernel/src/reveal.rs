@@ -61,7 +61,7 @@ impl<K: Copy + Eq> Reveal<K> {
 
     /// A press on the Show of `k` where `k` is drawn as a code (a SeedQR): as `press`, but the
     /// gate is a code's, so the device check takes every other secret off the screen before it
-    /// answers (F123 as amended).
+    /// answers (F349).
     pub fn press_code(&mut self, k: K) -> Option<Gate> {
         self.ask(k, true)
     }

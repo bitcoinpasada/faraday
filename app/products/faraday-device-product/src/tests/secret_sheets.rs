@@ -110,7 +110,11 @@ fn own(is: impl Fn(&P) -> bool) -> impl Fn(&Press) -> bool {
 fn child_words_shown() -> Run {
     let mut run = at_child_key_result((1366, 768, 96));
     run.watch_text();
-    assert!(texts(&mut run).iter().any(|t| t == SHUT), "{:?}", run.texts());
+    assert!(
+        texts(&mut run).iter().any(|t| t == SHUT),
+        "{:?}",
+        run.texts()
+    );
     reveal(&mut run, own(|p| *p == P::Show));
     run
 }
@@ -173,7 +177,11 @@ fn guide_close(p: &Press) -> bool {
 fn child_words_shown_at(size: (u16, u16, u16)) -> Run {
     let mut run = at_child_key_result(size);
     run.watch_text();
-    assert!(texts(&mut run).iter().any(|t| t == SHUT), "{:?}", run.texts());
+    assert!(
+        texts(&mut run).iter().any(|t| t == SHUT),
+        "{:?}",
+        run.texts()
+    );
     reveal(&mut run, own(|p| *p == P::Show));
     run
 }

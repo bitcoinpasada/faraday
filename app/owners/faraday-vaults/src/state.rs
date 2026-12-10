@@ -1028,7 +1028,11 @@ impl Gates {
         let last = self.last.checked_add(1)?;
         let outer = Gate::of_vaults(last)?;
         // A code's ask stays a code's, so the device check hides the rest before it answers.
-        let outer = if inner.is_code() { outer.coded() } else { outer };
+        let outer = if inner.is_code() {
+            outer.coded()
+        } else {
+            outer
+        };
         self.last = last;
         if self.asked.len() == GATES_KEPT {
             self.asked.remove(0);

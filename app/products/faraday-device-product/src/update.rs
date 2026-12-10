@@ -210,7 +210,7 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
 /// is put away: Lock and its ask, Power, Restart, Uninstall, Devices, New input and the idle
 /// warning. The menu and the guide leave a secret shown as it is: neither is a risk to it, and the
-/// person comes back to it as they left it (F123 as amended).
+/// person comes back to it as they left it (F349).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Top> {
     match sheet {
         None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
