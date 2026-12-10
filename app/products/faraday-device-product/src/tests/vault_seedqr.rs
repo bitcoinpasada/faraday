@@ -166,7 +166,11 @@ fn the_words_eye_takes_the_seedqr_off_the_screen() {
         if run.draws_where(understood) {
             run.touch_where(understood);
         }
-        assert!(shows(&mut run, EN.vault_hide_seedqr), "{size:?}: {:?}", run.texts());
+        assert!(
+            shows(&mut run, EN.vault_hide_seedqr),
+            "{size:?}: {:?}",
+            run.texts()
+        );
         run.scroll_where(contents(|c| {
             matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
         }));
@@ -177,7 +181,11 @@ fn the_words_eye_takes_the_seedqr_off_the_screen() {
         if run.draws_where(understood) {
             run.touch_where(understood);
         }
-        assert!(words_shown(&mut run), "{size:?}: the words show: {:?}", run.texts());
+        assert!(
+            words_shown(&mut run),
+            "{size:?}: the words show: {:?}",
+            run.texts()
+        );
         run.scroll_where(contents(|c| matches!(c, Contents::SeedQr)));
         assert!(
             shows(&mut run, EN.vault_show_seedqr),
