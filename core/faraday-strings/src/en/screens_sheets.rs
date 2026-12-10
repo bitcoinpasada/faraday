@@ -119,8 +119,12 @@ macro_rules! words_screens_sheets {
     scan_camera_in_use: "The camera is in use by another app",
     /// Line in `scan_sheet`: `CameraFailure::NotFound`.
     scan_no_camera_found: "No camera found",
-    /// Note in `storage_event`: a QR seen large enough has not read.
+    /// Line in `scan_sheet`: a QR seen large enough has not read.
     scan_hold_square_hint: "Hold it square-on, in focus, with its white margin in the frame",
+    /// Tooltip of the viewfinder's corner button in `scan_sheet`: the picture takes the window.
+    scan_enlarge: "Enlarge",
+    /// Button in `scan_sheet`: the enlarged picture goes back to its place.
+    scan_put_back: "Put back",
     // ----- qr (faraday-core/src/screens/sheets.rs) -----
     /// Text in `qr_sheet`. `{}`: `q.subtitle`, `q.frame + 1`, `q.frames.len()`.
     qr_frame_count: "{} · frame {} of {}",

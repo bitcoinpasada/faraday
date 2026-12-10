@@ -220,7 +220,9 @@ Put back takes a press. It grows from its place and goes back in one movement, a
 Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main`'s frozen commit).
 
 **Open:** nothing fills `scan` and nothing sends `Laid::Room` for the pane; the sidebar's Scan
-always stands in the sheet. The enlarged viewfinder is not built.
+always stands in the sheet. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8
+item 4): the pane's own popout, which grows from the pane's place, is not, and no motion that grows a
+frame to the centre exists yet.
 
 ### Where it stands, for the change of page
 

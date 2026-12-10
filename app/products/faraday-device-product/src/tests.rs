@@ -113,6 +113,7 @@ mod silent;
 #[cfg(test)]
 mod stick_secrets;
 mod viewfinder;
+mod viewfinder_aim;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;

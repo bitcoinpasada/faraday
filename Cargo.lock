@@ -1263,6 +1263,7 @@ dependencies = [
  "faraday-restore",
  "faraday-runtime",
  "faraday-samples",
+ "faraday-scan",
  "faraday-seed-checks",
  "faraday-session",
  "faraday-settings",
