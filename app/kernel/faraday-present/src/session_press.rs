@@ -55,10 +55,7 @@ impl SessionPress {
                 if !matches!(view.facts.selftest, SelfTest::Passed) {
                     Some(SessionRefusal::SelfTest)
                 } else if !view.facts.may_load_keys() {
-                    Some(SessionRefusal::Stick(matches!(
-                        view.facts.medium,
-                        faraday_port::values::Medium::SdCard
-                    )))
+                    Some(SessionRefusal::Stick(view.facts.medium))
                 } else {
                     None
                 }
@@ -106,8 +103,8 @@ pub enum SearchPress {
 pub enum SessionRefusal {
     /// The self-test has not passed: keys load once it has.
     SelfTest,
-    /// A stick is in the way; true where the medium is a card.
-    Stick(bool),
+    /// A stick is in the way; the medium it is.
+    Stick(faraday_port::values::Medium),
 }
 
 impl Worded for SessionRefusal {
@@ -115,13 +112,9 @@ impl Worded for SessionRefusal {
         let s = show.strings();
         match self {
             SessionRefusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            SessionRefusal::Stick(card) => Line::Filled(Text::fill(
+            SessionRefusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
         }
     }

@@ -819,13 +819,16 @@ fn what_is_said_names_the_medium() {
         })
     };
     assert_eq!(
-        words(Said::Enrolled { n: 9, card: false }),
+        words(Said::Enrolled {
+            n: 9,
+            medium: faraday_port::values::Medium::Stick
+        }),
         "9 enrolment files wait for the stick"
     );
     assert_eq!(
         words(Said::Signed {
             name: Text::of("BOOTX64.EFI"),
-            card: true
+            medium: faraday_port::values::Medium::SdCard
         }),
         "BOOTX64.EFI, signed, waits for the card or stick"
     );

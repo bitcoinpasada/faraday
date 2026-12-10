@@ -18,14 +18,12 @@ fn n(v: usize) -> Text {
 }
 
 /// The stick's refusal: keys load only with none attached.
-fn stick(card: bool, show: &Show<'_>) -> Line {
+fn stick(medium: faraday_port::values::Medium, show: &Show<'_>) -> Line {
     let s = show.strings();
-    let noun = if card {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    };
-    Line::Filled(Text::fill(s.stick_keys_keys_load, &[noun]))
+    Line::Filled(Text::fill(
+        s.stick_keys_keys_load,
+        &[show.medium(medium).noun()],
+    ))
 }
 
 impl Worded for ReadProblem {
@@ -43,9 +41,9 @@ impl Worded for ReadProblem {
             )),
             ReadProblem::Typing(Typing::Ascii) => Line::Fixed(s.passphrase_ascii_only),
             ReadProblem::Typing(Typing::TooLong) => Line::Fixed(s.passphrase_too_long),
-            ReadProblem::Typing(Typing::Stick) => stick(false, show),
+            ReadProblem::Typing(Typing::Stick) => stick(faraday_port::values::Medium::Stick, show),
             ReadProblem::Taken(t) => taken(t, show),
-            ReadProblem::Stick(card) => stick(*card, show),
+            ReadProblem::Stick(medium) => stick(*medium, show),
         }
     }
 }
@@ -59,7 +57,7 @@ impl Worded for SweepProblem {
                 Line::Filled(Text::fill(s.sweep_mainnet_key, &[net.name()]))
             }
             SweepProblem::TestKey => Line::Fixed(s.sweep_test_key),
-            SweepProblem::Stick(card) => stick(*card, show),
+            SweepProblem::Stick(medium) => stick(*medium, show),
             SweepProblem::SelfTest => Line::Fixed(s.vault_load_after_selftest),
             SweepProblem::NotPsbt => Line::Fixed(s.sweep_not_psbt),
             SweepProblem::Elsewhere => Line::Fixed(s.sweep_elsewhere),
@@ -177,7 +175,7 @@ pub(crate) fn taken(t: &Taken, show: &Show<'_>) -> Line {
     let s = show.strings();
     match t {
         Taken::Words(t) => Line::Filled(t.clone()),
-        Taken::Stick => stick(false, show),
+        Taken::Stick => stick(faraday_port::values::Medium::Stick, show),
         Taken::NotAllowed => Line::Fixed(s.practice_refused),
         Taken::Other => Line::Fixed(s.seeds_not_taken),
     }
@@ -188,7 +186,7 @@ impl Worded for Refusal {
         let s = show.strings();
         match self {
             Refusal::Practice => Line::Fixed(s.practice_refused),
-            Refusal::Stick(card) => stick(*card, show),
+            Refusal::Stick(medium) => stick(*medium, show),
             Refusal::NoFreeSlot => Line::Fixed(s.seeds_no_free_slot),
         }
     }

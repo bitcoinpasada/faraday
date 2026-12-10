@@ -19,8 +19,8 @@ type Fx = Effects<Msg, Out>;
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// The boot stick is out: Import reads it; true where the medium is a card.
-    StickOut(bool),
+    /// The boot stick is out: Import reads it; the medium the machine started from.
+    StickOut(Medium),
     /// A secret was held or typed since the start: Import is off.
     NotClean,
     /// Import was pressed already: the ticks are fixed and the files are the import's.
@@ -35,14 +35,10 @@ pub enum Refusal {
     NoVault,
     /// The self-test has not passed: a vault's keys load once it has.
     SelfTest,
-    /// A stick is in: the vault is unlocked once it is pulled; true where the medium is a card.
-    PullStick(bool),
+    /// A stick is in: the vault is unlocked once it is pulled; the medium the machine started from.
+    PullStick(Medium),
     /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
     Eye,
-}
-
-fn card(view: &View<'_>) -> bool {
-    matches!(view.facts.medium, Medium::SdCard)
 }
 
 /// The listing of the import's stick, while it is in.
@@ -62,7 +58,7 @@ fn go_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
         return Some(Refusal::NothingTicked);
     };
     let Some(stick) = listing(import, view) else {
-        return Some(Refusal::StickOut(card(view)));
+        return Some(Refusal::StickOut(view.facts.medium));
     };
     if !view.facts.clean {
         return Some(Refusal::NotClean);
@@ -86,7 +82,7 @@ fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
         return Some(Refusal::SelfTest);
     }
     if !view.facts.may_load_keys() {
-        return Some(Refusal::PullStick(card(view)));
+        return Some(Refusal::PullStick(view.facts.medium));
     }
     state.pass.waits().then_some(Refusal::Eye)
 }

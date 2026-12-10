@@ -1,6 +1,7 @@
 //! The words the visit's screens say, worked out from what the state holds (the page names no
 //! string).
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Show, View, Worded};
 use faraday_port::Failure;
@@ -10,56 +11,6 @@ use faraday_text::{Text, text};
 
 use crate::state::{Logged, Why};
 use crate::ticks::Unread;
-
-/// A card's words say "card or stick"; a stick's and the desktop's say "stick".
-fn card(medium: Medium) -> bool {
-    medium == Medium::SdCard
-}
-
-/// The medium mid-sentence: "stick".
-pub(crate) fn noun(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    }
-}
-
-/// "On the stick".
-pub(crate) fn on_box(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_on_box_card_or_stick
-    } else {
-        s.medium_on_box_stick
-    }
-}
-
-/// "on the stick".
-pub(crate) fn on_the(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_on_the_card_or_stick
-    } else {
-        s.medium_on_the_stick
-    }
-}
-
-/// "for the stick".
-pub(crate) fn for_the(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_for_the_card_or_stick_inline
-    } else {
-        s.medium_for_the_stick_inline
-    }
-}
-
-/// "a stick", mid-sentence.
-pub(crate) fn a(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_a_card_or_stick_inline
-    } else {
-        s.medium_a_stick_inline
-    }
-}
 
 /// What a file of this kind is called.
 pub(crate) fn kind_name(s: &Strings, kind: FileKind) -> &'static str {
@@ -183,7 +134,10 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
             stopped(
                 s,
                 *percent,
-                Some(Text::fill(s.stick_wipe_the_was, &[noun(s, *pulled)])),
+                Some(Text::fill(
+                    s.stick_wipe_the_was,
+                    &[Words::of(s, *pulled).noun()],
+                )),
             ),
             false,
         ),
@@ -193,15 +147,21 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
         ),
         Logged::Renamed(from, to) => (Text::fill(s.rename_done, &[from, to]), true),
         Logged::RenameTaken(to) => (
-            Text::fill(s.rename_taken_on_medium, &[to, noun(s, m)]),
+            Text::fill(s.rename_taken_on_medium, &[to, Words::of(s, m).noun()]),
             false,
         ),
-        Logged::RenameSameVault(to) => (Text::fill(s.rename_same_vault, &[to, noun(s, m)]), false),
+        Logged::RenameSameVault(to) => (
+            Text::fill(s.rename_same_vault, &[to, Words::of(s, m).noun()]),
+            false,
+        ),
         Logged::StickNamed(label) => (
-            Text::fill(s.stick_name_done, &[noun(s, m), label.as_str()]),
+            Text::fill(s.stick_name_done, &[Words::of(s, m).noun(), label.as_str()]),
             true,
         ),
-        Logged::StickUnnamed => (Text::fill(s.stick_name_removed, &[noun(s, m)]), true),
+        Logged::StickUnnamed => (
+            Text::fill(s.stick_name_removed, &[Words::of(s, m).noun()]),
+            true,
+        ),
         Logged::StickNameInvalid => (
             Text::fill(s.stick_name_not_done, &[s.stick_name_character]),
             false,
@@ -241,7 +201,7 @@ fn stopped(s: &Strings, percent: u32, why: Option<Text>) -> Text {
 }
 
 fn not_written(s: &Strings, m: Medium, name: &str, reason: &str) -> Text {
-    let stays = Text::fill(s.storage_event_it_still, &[for_the(s, m)]);
+    let stays = Text::fill(s.storage_event_it_still, &[Words::of(s, m).for_the()]);
     Text::fill(s.storage_event_not_written, &[name, reason, &stays])
 }
 
@@ -254,33 +214,6 @@ pub(crate) fn time_of_day(unix: u64, zone_min: i16) -> Text {
     text!("{:02}:{:02}", local / 3600, local % 3600 / 60)
 }
 
-/// "From the stick".
-pub(crate) fn from_box(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_from_the_card_or_stick
-    } else {
-        s.medium_from_the_stick
-    }
-}
-
-/// "On this stick".
-pub(crate) fn on_this(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_on_this_card_or_stick
-    } else {
-        s.medium_on_this_stick
-    }
-}
-
-/// "sticks", mid-sentence.
-pub(crate) fn sticks(s: &Strings, m: Medium) -> &'static str {
-    if card(m) {
-        s.medium_cards_or_sticks_inline
-    } else {
-        s.medium_sticks_inline
-    }
-}
-
 /// "Remove the stick to keep working": a stick is in while the session holds what a lock would
 /// lose, so keys and secrets wait for it to go (06 §4.4). It goes when the stick is pulled, or at
 /// a lock that starts a new process (the device); where the scope survives the lock (Demo, a failed
@@ -288,7 +221,10 @@ pub(crate) fn sticks(s: &Strings, m: Medium) -> &'static str {
 #[must_use]
 pub fn in_the_way(view: &View<'_>, show: &Show<'_>) -> Option<Text> {
     let s = show.strings();
-    view.facts
-        .asks_stick_out()
-        .then(|| Text::fill(s.notices_remove_medium, &[noun(s, view.facts.medium)]))
+    view.facts.asks_stick_out().then(|| {
+        Text::fill(
+            s.notices_remove_medium,
+            &[Words::of(s, view.facts.medium).noun()],
+        )
+    })
 }

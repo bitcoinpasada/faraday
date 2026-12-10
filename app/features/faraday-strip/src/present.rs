@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
@@ -8,7 +9,6 @@ use faraday_organisms_online::PREVIEW_SIZES;
 use faraday_organisms_online::strip::{AidsModel, Fold, StripModel};
 use faraday_port::Text;
 use faraday_port::storage::StickId;
-use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_samples::SAMPLES;
 use faraday_samples::types::PASSPHRASE;
@@ -20,24 +20,16 @@ use crate::state::Row;
 use crate::sticks::pills;
 use crate::{Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
 
-/// The medium mid-sentence: "stick".
-fn noun(s: &Strings, card: bool) -> &'static str {
-    if card {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    }
-}
-
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
             Refusal::NotPractice => Line::Fixed(s.published_sample_line),
             Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            Refusal::Stick(card) => {
-                Line::Filled(Text::fill(s.stick_keys_keys_load, &[noun(s, *card)]))
-            }
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
+                s.stick_keys_keys_load,
+                &[show.medium(*medium).noun()],
+            )),
             Refusal::NoneTicked => Line::Fixed(s.samples_none_ticked),
             Refusal::Busy => Line::Fixed(s.working_samples),
         }
@@ -273,11 +265,13 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
     }];
     let stick_in = view.facts.stick_in();
     if matches!(view.facts.selftest, SelfTest::Passed) && stick_in {
-        let card = matches!(view.facts.medium, Medium::SdCard);
         body.push(Block::Caution(CautionModel {
             text: Shown::made(Text::fill(
                 s.pull_medium_to_reason,
-                &[noun(s, card), s.pull_what_load_samples],
+                &[
+                    Words::of(s, view.facts.medium).noun(),
+                    s.pull_what_load_samples,
+                ],
             )),
             size: CautionSize::Body,
         }));

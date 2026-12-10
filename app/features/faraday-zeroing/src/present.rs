@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
@@ -32,14 +33,6 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-/// The medium's noun, mid-sentence.
-fn noun(s: &Strings, medium: Medium) -> &'static str {
-    match medium {
-        Medium::SdCard => s.medium_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_stick_inline,
-    }
-}
-
 fn text_of(line: &Line) -> Text {
     match line {
         Line::Fixed(t) => Text::of(t),
@@ -70,9 +63,10 @@ impl Worded for Said {
             )),
             Said::StoppedBy(percent, why) => {
                 let why = match why {
-                    Why::Pulled(pulled) => {
-                        Text::fill(s.stick_wipe_the_was, &[noun(s, Medium::from(*pulled))])
-                    }
+                    Why::Pulled(pulled) => Text::fill(
+                        s.stick_wipe_the_was,
+                        &[Words::of(s, Medium::from(*pulled)).noun()],
+                    ),
                     Why::Failed(kind) => text_of(&kind.failure().words(show)),
                 };
                 Line::Filled(Text::fill(
@@ -269,7 +263,7 @@ fn delete_sheet<'s>(
                 empty: EmptyModel {
                     line: Shown::made(Text::fill(
                         s.stick_wipe_no_files,
-                        &[noun(s, view.facts.medium)],
+                        &[Words::of(s, view.facts.medium).noun()],
                     )),
                     ways: Vec::new(),
                 },
@@ -400,7 +394,7 @@ fn zeroing_sheet<'s>(
     }
     blocks.push(Block::Heading(Shown::made(Text::fill(
         s.stick_wipe_keep_medium,
-        &[noun(s, view.facts.medium)],
+        &[Words::of(s, view.facts.medium).noun()],
     ))));
     let stop = if z.stop {
         ButtonModel {

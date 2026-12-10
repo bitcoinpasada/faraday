@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
@@ -36,14 +37,6 @@ impl Worded for Said {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
         }
-    }
-}
-
-/// The medium's noun, mid-sentence.
-fn noun(s: &Strings, medium: Medium) -> &'static str {
-    match medium {
-        Medium::SdCard => s.medium_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_stick_inline,
     }
 }
 
@@ -99,7 +92,7 @@ fn edit_offer(press: Press, key_lost: bool) -> Offered<P> {
 impl BackupFlow {
     /// What the stick of `t` is called, in the medium's noun.
     fn target_name(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
-        let m = noun(s, medium);
+        let m = Words::of(s, medium).noun();
         let vaults = |t: &Target| match t {
             Target::Place(p) => self
                 .plan
@@ -130,7 +123,7 @@ impl BackupFlow {
     /// The Where card: each place with what it keeps and the edits it takes, the vaults in use,
     /// **Add a place** and Continue.
     fn where_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
-        let m = noun(s, view.facts.medium);
+        let m = Words::of(s, view.facts.medium).noun();
         let min = self.kind.min_places();
         let sticks = self.plan.stick_places().len();
         let mut blocks = Vec::new();
@@ -585,7 +578,7 @@ impl ShowFlow for BackupFlow {
         let s = show.strings();
         let slot_n = self.live.later_ask?;
         let slot = self.slots.get(slot_n)?;
-        let m = noun(s, view.facts.medium);
+        let m = Words::of(s, view.facts.medium).noun();
         let name = self.target_name(s, view.facts.medium, &slot.target);
         Some(Question {
             head: Line::Filled(Text::fill(s.backup_flow_later_title, &[&name])),
