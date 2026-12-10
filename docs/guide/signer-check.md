@@ -11,7 +11,7 @@ Check a signer compares the PSBT you sent to a signing device with the one that 
 
 **Key:** signer-check.sent
 
-This is the PSBT that went to the signer. Each PSBT or transaction in Files is a row, with its name, its number of signatures and a short form of its transaction id, or **Finished** for a finished transaction; **No PSBT or transaction in Files** shows when there is none. **Scan** takes it from a QR code instead, and a code that is neither a PSBT nor a transaction is refused with **Not a PSBT or a transaction**. Where the two are an original and its replacement, Sent is the original. A row for a different transaction than the other card's is listed under **Other transactions**.
+This is the PSBT that went to the signer. Each PSBT or transaction in Files is a row, with its name, its number of signatures and its whole transaction id, or **Finished** for a finished transaction; **No PSBT or transaction in Files** shows when there is none. **Scan** takes it from a QR code instead, and a code that is neither a PSBT nor a transaction is refused with **Not a PSBT or a transaction**. Where the two are an original and its replacement, Sent is the original. A row for a different transaction than the other card's is listed under **Other transactions**.
 
 ## Returned
 

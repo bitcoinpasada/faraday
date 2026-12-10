@@ -1804,3 +1804,32 @@ fn a_replacement_adding_your_coin_and_paying_it_all_to_the_wallet_is_not_a_fee_b
     .expect("one input in common: a replacement");
     assert_ne!(judged.result, Outcome::OnlyFee, "lines {:?}", judged.lines);
 }
+
+/// Invariant: The wallet a PSBT's global xpubs offer for registration is written with each cosigner's origin as before, hardened steps marked `'`.
+/// Regression: The one origin writer writes `h`, so the descriptor the register sheet shows and registers changes.
+/// Owner: domain
+#[test]
+fn the_offered_wallet_writes_its_cosigners_origins_as_it_did() {
+    let c = Compute::unchecked();
+    let (abandon, zoo, legal, psbt) = two_of_three();
+    let psbt = with_global_xpubs(psbt, &[&abandon, &zoo, &legal]);
+    let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
+    let ctx = Context {
+        network: NET,
+        keys: &keys,
+        wallets: &[],
+        musig_session: None,
+    };
+    let insp = inspect(&c, &psbt, &ctx);
+    let offer = insp.register.as_ref().expect("the PSBT defines its wallet");
+    let written: Vec<&str> = offer
+        .readings
+        .iter()
+        .map(|r| r.descriptor.as_str())
+        .collect();
+    assert_eq!(written, OFFERED_BEFORE);
+}
+
+const OFFERED_BEFORE: &[&str] = &[
+    "wsh(sortedmulti(2,[73c5da0a/48'/1'/0'/2']tpubDFH9dgzveyD8zTbPUFuLrGmCydNvxehyNdUXKJAQN8x4aZ4j6UZqGfnqFrD4NqyaTVGKbvEW54tsvPTK2UoSbCC1PJY8iCNiwTL3RWZEheQ/<0;1>/*,[3f635a63/48'/1'/0'/2']tpubDFPtPArj4GzBEFHohegg1Xatrc1Fi9oSox5LzuSRX91miwQxuUrEpBxpvDRsmZYJKYFhgdK3UStsjC8JKXfUbMinjFqiEM4uNwzVaCaHpys/<0;1>/*,[b8688df1/48'/1'/0'/2']tpubDEfobrrtptRTbKf4gysDhoabneABDTAcdj3Vbn4XwPsLE2pmqpizSPRG6zHsbAMuiSgWmWPsYCLHTKTPpyrGJ5rAoTpKoQNZcxodiPf2tSJ/<0;1>/*))",
+];

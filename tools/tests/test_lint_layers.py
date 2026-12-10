@@ -1076,6 +1076,44 @@ class K9(Base):
         self.assertTrue(any("lower it" in i[2] for i in items))
 
 
+class D5(Base):
+    PATH = 'pub fn p(a: u32) -> String { format!("m/84\'/0\'/{a}\'") }\n'
+    FP = 'pub fn f(fp: u32) -> String { format!("[{fp:08x}]") }\n'
+    WORDING = 'pub const EXPLORE: &str = "m/{}";\n'
+    PLAIN = 'pub const BIP85: &str = "m/83696968\'";\npub fn h(b: u8) -> String { format!("{b:02x}") }\n'
+
+    def d5(self, files, ceiling=None, name="f", layer="domain"):
+        ws = Workspace([Crate(name, layer, files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.D5_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "D5"]
+
+    def test_a_path_or_fingerprint_written_by_hand_is_refused(self):
+        """Invariant: A crate that writes a derivation path as `m/{…}` or a value as `{:08x}` in its library code, in a format call or a wording template, is refused over its ceiling; a fixed path, other hex and test code are not counted.
+        Regression: A new `format!("m/…")` or `{fp:08x}` lands beside `faraday_bip::origin` and writes a path or fingerprint another way than the screens do.
+        Owner: tool"""
+        for src in (self.PATH, self.FP, self.WORDING):
+            self.assertTrue(self.d5({"src/lib.rs": src}), src)
+        self.assertEqual(self.d5({"src/lib.rs": self.PLAIN}), [])
+        in_test = "#[cfg(test)]\nmod tests {\n    fn t() -> String { format!(\"m/{}\", 1) }\n}\n"
+        self.assertEqual(self.d5({"src/lib.rs": in_test}), [])
+        self.assertEqual(self.d5({"src/lib.rs": self.PATH}, layer="tool"), [])
+
+    def test_ratchet_is_per_crate(self):
+        """Invariant: A crate's count of hand-written paths and fingerprints above its ceiling fails, one at it passes, and one below it fails until the ceiling is lowered.
+        Regression: A crate moves its paths onto the owner and another adds one while the total stands, or a moved site leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/lib.rs": self.PATH + self.FP}
+        self.assertEqual(len(self.d5(src, {"f": 1})), 2)
+        self.assertEqual(self.d5(src, {"f": 2}), [])
+        self.assertTrue(self.d5(src, {"g": 2}))
+        items = self.d5(src, {"f": 3})
+        self.assertTrue(any("lower it" in i[2] for i in items))
+
+
 class ModuleRule(Base):
     KERNEL = app("faraday-kernel", "kernel")
 

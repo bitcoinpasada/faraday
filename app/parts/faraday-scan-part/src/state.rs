@@ -164,7 +164,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::SeedCompare => Secrets::Named,
         // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
         ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
-        ScanFor::Any => Secrets::Routed,
+        ScanFor::Any | ScanFor::Home => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
         | ScanFor::AddKey
@@ -264,6 +264,14 @@ impl State {
     pub fn refuse_stick(&mut self) {
         self.single = None;
         let _ = self.refuse(Why::StickIn);
+    }
+
+    /// A whole code of a kind this scan does not take, where the scan names it on its line and
+    /// shows no card (Home's Scan, for a kind with no destination yet): it is dropped, wiped with
+    /// what the scan held of it, and the line names it. The camera stays on.
+    pub fn refuse_kind(&mut self, kind: Kind) {
+        self.single = None;
+        let _ = self.refuse(Why::NotHere(kind));
     }
 
     /// Whether a transfer in parts is part-way through.
@@ -514,7 +522,10 @@ impl State {
             self.note = Some(Note::NothingToPaste);
             return Fed::Waiting;
         }
-        let seeds = matches!(ask, ScanFor::Key | ScanFor::AddKey | ScanFor::Any);
+        let seeds = matches!(
+            ask,
+            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+        );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
         }

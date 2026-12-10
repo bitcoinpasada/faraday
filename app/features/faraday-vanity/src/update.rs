@@ -287,7 +287,7 @@ impl Vanity {
         let label = self
             .key
             .and_then(|k| keys.find(k))
-            .map(|k| k.label.clone())
+            .map(|k| k.display_name())
             .unwrap_or_default();
         let key = match keys.key_text(cx.compute, place, &Spec::Single(script, account)) {
             Some(Ok(t)) => t,
@@ -345,7 +345,7 @@ impl Vanity {
                     self.failed = Some(Refusal::NoKey);
                     return Fx::none();
                 };
-                let label = names::passphrase_key(info.label.as_str());
+                let label = names::passphrase_key(info.display_name().as_str());
                 // The find keeps its own copy, so a refusal leaves it to try again.
                 let suffix = SecretText::of(found.suffix.as_str());
                 let ticket = self.waiting.begin();

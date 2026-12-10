@@ -339,6 +339,10 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        Press::SweepKey(t) if state.sweep().sheet().is_some_and(SweepSheet::typing) => {
+            typed_wif(state, t.key, cx)
+        }
+        Press::SweepKey(_) => Effects::none(),
         Press::SweepScan => match state.sweep_mut().sheet.as_mut() {
             Some(s) => {
                 s.scanning = true;
@@ -1162,8 +1166,46 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Home | Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
-        Scanned::Home | Scanned::Other => Effects::none(),
+        Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
+        Scanned::Home => open(state, home_seed(bytes, text), cx),
+        Scanned::Other => Effects::none(),
+    }
+}
+
+/// The seed Home's Scan read, as the sheet opens on it: a SeedQR's digits or a CompactSeedQR's
+/// entropy as their words, and seed words as read, in lower case with one space between each.
+/// Words that are no BIP-39 seed open no sheet: they go on to Add a key, which says why.
+fn home_seed(bytes: &[u8], text: &str) -> Opening {
+    let (words, read_as) = match faraday_intake::seedqr_words(bytes) {
+        Some(words) => {
+            let digits = bytes.iter().all(u8::is_ascii_digit);
+            let read_as = if digits {
+                crate::ReadAs::SeedQr
+            } else {
+                crate::ReadAs::Compact
+            };
+            (SecretText::of(words.as_str()), read_as)
+        }
+        None => {
+            let lower = Text::lowercase(text);
+            let mut words = SecretText::new();
+            for (k, word) in lower.split_whitespace().enumerate() {
+                if k > 0 {
+                    words.push(' ');
+                }
+                words.push_str(word);
+            }
+            (words, crate::ReadAs::Words)
+        }
+    };
+    Opening {
+        source: Source::Words(words),
+        wallet: None,
+        spend: None,
+        read_as: Some(read_as),
+        kef: None,
+        code_id: None,
     }
 }
 

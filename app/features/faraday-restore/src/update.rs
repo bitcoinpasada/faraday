@@ -728,8 +728,9 @@ impl Restore {
             }
             Own::NothingToCompare | Own::Descriptor => self.at != Step::Check,
             Own::Then(_) => self.at != Step::Done,
-            // Files' Load the wallet begins the flow again wherever it stands.
-            Own::File(_) => false,
+            // Files' Load the wallet and Home's Scan of a description begin the flow again
+            // wherever it stands.
+            Own::File(_) | Own::Described(_) => false,
             Own::Took(_)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
@@ -847,9 +848,10 @@ impl StepFlow for Restore {
         CancelOffer::Now
     }
 
-    /// Files' Load the wallet begins the flow afresh: its pane starts at the top.
+    /// Files' Load the wallet and Home's Scan of a description begin the flow afresh: its pane
+    /// starts at the top.
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::File(_))
+        matches!(m, Own::File(_) | Own::Described(_))
     }
 
     /// After a move, the description it carried (03 §7.4, A36); else a new flow.
@@ -969,6 +971,7 @@ impl StepFlow for Restore {
             }
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
             Own::File(id) => return self.file(id),
+            Own::Described(text) => return self.described(text.as_str(), cx),
             Own::FileRead { ticket, got } => return self.file_read(ticket, got, cx),
             Own::Followed(descriptor, name, done) => {
                 return self.followed(descriptor, name, done, cx);

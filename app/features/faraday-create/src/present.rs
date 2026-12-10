@@ -403,11 +403,12 @@ impl MakeWallet {
                 let name = keys
                     .position(*fp)
                     .and_then(|p| keys.info(p))
-                    .map_or("", |k| k.label.as_str());
+                    .map(|k| k.display_name())
+                    .unwrap_or_default();
                 Text::fill(
                     s.create_loaded_here,
                     &[
-                        name,
+                        name.as_str(),
                         &faraday_organisms::fp_text(fp.0),
                         &Text::num(i as u64 + 1),
                     ],

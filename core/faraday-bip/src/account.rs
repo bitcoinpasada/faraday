@@ -16,7 +16,6 @@
 //! assert!(account.descriptor().starts_with("wpkh([73c5da0a/84h/0h/0h]xpub"));
 //! ```
 
-use core::fmt::Write;
 use faraday_text::{Text, text};
 
 use bitcoin::Address;
@@ -122,13 +121,8 @@ impl AccountXpub {
     /// Ranged single-signature output descriptor with key origin and
     /// checksum, e.g. `wpkh([73c5da0a/84h/0h/0h]xpub…/<0;1>/*)#…`.
     pub fn descriptor(&self) -> Text {
-        let mut key = Text::new();
-        // Formatting into a Text cannot fail; unwrap via expect.
-        write!(key, "[{}", self.master_fingerprint).expect("string write");
-        for child in &self.path {
-            write!(key, "/{child:#}").expect("string write");
-        }
-        write!(key, "]{}/<0;1>/*", self.xpub).expect("string write");
+        let origin = crate::origin::KeyOrigin::new(self.master_fingerprint, self.path.clone());
+        let key = text!("{origin}{}/<0;1>/*", self.xpub);
 
         let mut desc = match self.script_type {
             ScriptType::Legacy => text!("pkh({})", key.as_str()),

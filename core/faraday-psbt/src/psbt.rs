@@ -118,7 +118,7 @@ fn refuse_in_v0(maps: &[Map], inputs: usize) -> Result<(), Error> {
 /// steps, anywhere in the PSBT, is refused: signing derives a key along
 /// it, and no wallet's path is that long.
 fn refuse_long_paths(inner: &bitcoin::Psbt) -> Result<(), Error> {
-    let long = |p: &bitcoin::bip32::DerivationPath| p.len() > faraday_bip::keys::MAX_PATH_STEPS;
+    let long = |p: &bitcoin::bip32::DerivationPath| !faraday_bip::origin::derivable(p);
     let any = inner.xpub.values().any(|(_, p)| long(p))
         || inner.inputs.iter().any(|i| {
             i.bip32_derivation.values().any(|(_, p)| long(p))

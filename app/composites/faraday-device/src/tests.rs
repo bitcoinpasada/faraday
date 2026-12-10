@@ -171,7 +171,13 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
     };
-    let read = |state: &mut State| settle(state, Msg::Scan(faraday_scan::Msg::Read(text())), &cx);
+    let read = |state: &mut State| {
+        settle(
+            state,
+            Msg::Scan(faraday_scan::Msg::Read(faraday_scan::Kind::Text, text())),
+            &cx,
+        )
+    };
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
     ready(&mut state);
     assert!(!state.keys().add_key().typed());

@@ -130,6 +130,13 @@ internal error rather than carrying on.
   stick only sealed inside a vault, or unencrypted if the person asks
   for that. Faraday warns that anyone with the stick will be able to
   read it, and asks again before writing it.
+- **What counts as secret text** (owner, 2026-12-10). Before a file goes For the stick unsealed, its
+  bytes are read for a secret in every common text form, not only lower-case UTF-8: a byte-order mark is
+  dropped, UTF-16 (either order) and Latin-1 are decoded, and letter case is ignored before the words of
+  every seed list are looked for. Bytes that still do not read as text are never let out as public text:
+  they need the person's hold, as any secret does. A harmless file in an odd encoding asks for a hold; a
+  seed file saved by another tool never leaves unmarked.
+  **Open:** not built; the classifier reads lower-case UTF-8 only, as `main`'s does.
 - **Removable storage behind a boundary.**
   - The kernel parses no filesystem from a stick or card; it has no FAT
     driver. `faraday-disk` reads and writes FAT in Rust, as an

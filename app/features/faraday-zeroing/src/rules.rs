@@ -9,13 +9,14 @@ use crate::state::{Delete, State};
 /// A vault by its contents when the listing was made, or named `.kdbx`, whatever it holds:
 /// erring safe.
 fn is_vault_name(stick: Option<&StickInfo>, file: &str) -> bool {
-    stick.is_some_and(|s| s.vaults.iter().any(|v| v.as_str() == file))
+    stick.is_some_and(|s| s.vaults.iter().any(|v| faraday_fat::same_name(v, file)))
         || file.to_ascii_lowercase().ends_with(".kdbx")
 }
 
 /// A `.keyx` file, or a file in `used`, the files chosen as a key file since the last lock.
 fn is_key_file(used: &[Text], file: &str) -> bool {
-    file.to_ascii_lowercase().ends_with(".keyx") || used.iter().any(|k| k.as_str() == file)
+    file.to_ascii_lowercase().ends_with(".keyx")
+        || used.iter().any(|k| faraday_fat::same_name(k, file))
 }
 
 fn chosen_any(d: &Delete, is: impl Fn(&Text) -> bool) -> bool {
@@ -48,7 +49,7 @@ pub(crate) fn key_file_only(state: &State, sticks: &[StickInfo], used: &[Text]) 
 /// or any for `None`. FAT names match whatever their case.
 pub(crate) fn import_reads(state: &State, stick: &StickId, name: Option<&Text>) -> bool {
     state.reading().iter().any(|(s, f)| {
-        s == stick && name.is_none_or(|n| f.as_str().eq_ignore_ascii_case(n.as_str()))
+        s == stick && name.is_none_or(|n| faraday_fat::same_name(f.as_str(), n.as_str()))
     })
 }
 

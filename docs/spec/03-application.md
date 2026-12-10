@@ -858,10 +858,7 @@ composite is the one place the hand-over is written, and its test is one routing
   order. Make the checklist asks the owner to save the plan, and what changes the plan after that
   (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
   the owner as a notes change.
-- **Open:** Scan my copy reads no code on the device or in Faraday Demo yet: the products drop the
-  scan's camera hold and the camera's stream (`Device::fact`, `Out::Camera`), so the path from the
-  scan's read onward is built and no camera feeds it; the Backups record's seals line is not
-  written; a parse of each plan record is paid at
+- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
@@ -2430,8 +2427,8 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
 - **Rule A49. A session read is one function.** A file by id, a key by fingerprint, a key's
   name, the inbox's filters, "waits for its backup" and a key's block are read through one
   accessor of the session's reader (`PickDecl`, `kind_line`, `key_block`), not worked out by each
-  reader; there is one rule for a key's display name, owned by the session reader. **Open:** five
-  key-naming rules disagree today, that one function is not built, and the lookups are written in each feature.
+  reader; there is one rule for a key's display name, `faraday_keys::own_name` (01 §2.4), which every
+  place that names a key asks. **Open:** the lookups of a key by fingerprint and of a file by id are written in each feature.
 - **Rule A50. Routing is derived and declared once.** A composite's fan-out over its children,
   an out mapped to its own out, "open this area with an argument", a press that mirrors another
   (`Press` and `Own`), who asked for an answer and a built flag beside `wired` are derived from the
@@ -2439,8 +2436,8 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   dropped without being named (`Route::Drop` names its reason). A feature's anchors, `JOBS` and
   `CARRY` are declared once beside its state, every anchor drawn is declared, and no two features
   share a scope (09). **Open:** no derive exists; about 330 sites are written by hand,
-  272 `Anchor {` literals are not checked against what is drawn (five misses are known), and the Demo
-  and the device keep their own `warning_takes`.
+  272 `Anchor {` literals are not checked against what is drawn (five misses are known). The idle
+  warning's key is one function both products ask (`faraday_device::frame::warning_keys`).
 - **Rule A51. A feature uses the shared ask structures.** Reading a file as text, asking for N
   files with their counters, a camera stream's state, two or more flows hosted in one feature,
   progress and stepped work, keyed sets and caches, a search box and its tick list, and the

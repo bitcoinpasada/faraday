@@ -143,11 +143,7 @@ fn loose<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Pre
         .into_iter()
         .map(|k| Face {
             mark: Mark::Beside(Icon::Keys.into()),
-            name: Shown::made(if k.label.is_empty() {
-                faraday_organisms::fp_text(k.fingerprint.0)
-            } else {
-                k.label.clone()
-            }),
+            name: Shown::made(k.display_name()),
             line: Shown::plain(s.app_wallet_from_key),
             warn: false,
             tags: Vec::new(),

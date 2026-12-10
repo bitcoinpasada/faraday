@@ -11,6 +11,7 @@ mod badges;
 mod camera;
 mod find;
 pub mod frame;
+mod home_scan;
 mod model;
 mod msg;
 mod page;
