@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and New key from Tools ends with no result card; the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -499,7 +499,16 @@ has no sidebar row (Flows in progress). Opened from Tools, a key made, typed
 or scanned in ends on a result card, not a toast: the key's name and
 fingerprint, **Make a wallet with this key** (filled), **Another** (New key
 again, from Start) and **Done** (Home, the key's row marked, F358); none of the key's secret is on
-it. Opened from Make a new wallet or Add a key it returns there as before.
+it. Opened from Make a new wallet or Add a key it returns there as before. *Built on next:* the
+card is New key's last step, after the Quiz (Step 8 of 8, Back returns to the Quiz): a key made
+here (BIP-39 words) shows its fingerprint and, where the key has a name, the name (a key made
+here has none yet); **Make a wallet with this key** opens Make a new wallet with the key picked,
+**Another** begins New key again on Start with nothing of the last held, and **Done** ends the flow (`Ending::Finished`, so it goes where
+the kernel's navigation sends a finished flow, today where the flow was opened from) and drops
+what New key held, as Make a wallet with this key does. *Not built on next:* New key from Tools
+offers no key typed or scanned (Add a key and Home's Scan take those, and end without a card),
+Make codex32 shares ends on its own Made card, and no New key is called by Make a new wallet (it
+makes its key on its own Keys card), so the card has no called case yet.
 
 **A key made on the Keys card** (F282): on a single key with Backup set
 to Words, and on Key 1 of a multisig while no slot holds a key made here,
@@ -628,7 +637,7 @@ up for a single key, on Keys otherwise) or, on its own, opens Words,
 whose head shows the fingerprint, the source and the key text; the Key
 card, reopened, shows **Locked in** and the fingerprint to read, with no
 Continue. Length, Randomness and the entry card then open to be read
-only. The Quiz's last button reads **Done**. On `next` (F351) New key's cards are the flow's questions, one a step, each answer a row of Your choices (Start, Length, Randomness, the entry), and the Key card asks one thing: **Lock in**, the passphrase "none" being a default row whose press asks the pair of fields; the words made stand on a card that asks nothing. *Not built on next:* the passphrase as a default row (the Key card holds the pair). A key added with a
+only. The Quiz's last button reads **Done**; on `next` it reads **Continue** and opens the result card, whose last button reads **Done**. On `next` (F351) New key's cards are the flow's questions, one a step, each answer a row of Your choices (Start, Length, Randomness, the entry), and the Key card asks one thing: **Lock in**, the passphrase "none" being a default row whose press asks the pair of fields; the words made stand on a card that asks nothing. *Not built on next:* the passphrase as a default row (the Key card holds the pair). A key added with a
 passphrase is a seed with a passphrase to Back up's plan, which asks
 where it goes.
 
