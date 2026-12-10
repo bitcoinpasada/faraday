@@ -229,3 +229,8 @@ fn out_sheet<'s>(
     ));
     dialog(blocks, foot)
 }
+
+/// The medium's noun, mid-sentence, for the hold's ask the update hands on.
+pub(crate) fn noun(view: &View<'_>) -> &'static str {
+    Words::of(&EN, view.facts.medium).noun()
+}

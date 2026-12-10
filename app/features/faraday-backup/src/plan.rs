@@ -75,7 +75,7 @@ pub fn recorded_plan(
         policy: wallet.policy.clone(),
         held: Vec::new(),
         shape,
-        medium: String::from(Words::of(&faraday_strings::EN, view.facts.medium).cap()),
+        medium: String::from(medium_cap(view.facts.medium)),
         answers: read,
         names: Vec::new(),
         notes: None,
@@ -84,4 +84,9 @@ pub fn recorded_plan(
         flow: Vec::new(),
         left_out: Vec::new(),
     })
+}
+
+/// The medium's name with a capital, as a plan keeps it for a place's name: public text.
+pub(crate) fn medium_cap(medium: faraday_port::values::Medium) -> &'static str {
+    Words::of(&faraday_strings::EN, medium).cap()
 }

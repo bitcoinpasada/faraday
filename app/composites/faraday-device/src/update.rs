@@ -3,7 +3,6 @@ use faraday_devices::Devices;
 use faraday_files_area::Files;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
-use faraday_kernel::medium::Words;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route,
 };
@@ -519,9 +518,9 @@ fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effect
     }
     // The part leaves the ask for the hold to its owner, who names the medium.
     let msg = match msg {
-        S::Press(P::Unprotected) => S::UnprotectedOn(faraday_text::Text::of(
-            Words::of(&faraday_strings::EN, cx.view.facts.medium).noun(),
-        )),
+        S::Press(P::Unprotected) => {
+            S::UnprotectedOn(faraday_text::Text::of(crate::sheet::noun(&cx.view)))
+        }
         other => other,
     };
     // The facts of a whole set ride on the secret offered; they are kept apart from the sheet and

@@ -1,4 +1,3 @@
-use faraday_kernel::medium::Words;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, Reach, ScanFor,
@@ -868,7 +867,7 @@ impl BackUp {
             policy: wallet.policy.clone(),
             held: Vec::new(),
             shape: self.shape().clone(),
-            medium: String::from(Words::of(&faraday_strings::EN, cx.view.facts.medium).cap()), // public text: a place's name and the plan's public text
+            medium: String::from(crate::plan::medium_cap(cx.view.facts.medium)), // public text: a place's name and the plan's public text
             answers: self.answers().clone(),
             names: self.names().to_vec(),
             notes: None,

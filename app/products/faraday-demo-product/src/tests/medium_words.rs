@@ -13,6 +13,10 @@ use crate::Press;
 /// Regression: The medium's noun was chosen at each screen, and a desktop was counted as a card on some.
 /// Owner: app
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads the text the Files page drew"
+)]
 fn the_demos_files_say_stick_for_what_waits() {
     let mut run = Run::start_carrying(Some(Carry {
         inbox: Vec::new(),
