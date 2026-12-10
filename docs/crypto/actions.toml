@@ -6622,6 +6622,7 @@ screens = [
   "faraday-seeds",
   "faraday-print-templates",
   "faraday-transfer",
+  "faraday-session",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -8017,6 +8018,7 @@ functions = [
   "core/faraday-intake/src/lib.rs::secret_text",
   "core/faraday-intake/src/lib.rs::seed_in_code",
   "core/faraday-intake/src/lib.rs::words_in_any_list",
+  "app/parts/faraday-scan-part/src/public.rs::node_id",
 ]
 code = [
   "app/parts/faraday-scan-part/src/state.rs::pasted_secret",
@@ -9602,6 +9604,7 @@ standards = [
 screens = [
   "faraday-vault-contents",
   "faraday-secure-boot",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-sb/src/lib.rs::make",
@@ -9610,6 +9613,9 @@ functions = [
   "core/faraday-sb/src/x509.rs::CaProfile::get_issuer",
   "core/faraday-sb/src/x509.rs::CaProfile::get_subject",
   "core/faraday-keys/src/secure_boot.rs::create",
+  "core/faraday-sb/src/efi.rs::is_enrolment_file",
+  "core/faraday-sb/src/efi.rs::is_signature_lists",
+  "core/faraday-sb/src/efi.rs::is_auth",
 ]
 code = [
   "core/faraday-sb/src/lib.rs::make",
@@ -10029,7 +10035,9 @@ standards = [
   "Authenticode",
   "RFC 8017",
 ]
-screens = []
+screens = [
+  "faraday-session",
+]
 functions = [
   "core/faraday-sb/src/pe.rs::transplant",
   "core/faraday-sb/src/pe.rs::signer",

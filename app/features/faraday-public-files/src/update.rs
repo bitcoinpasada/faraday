@@ -4,7 +4,6 @@ use faraday_kernel::session::{Admit, PutOutbox};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, JobKind, Notice, View, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_strings::EN;
 
 use crate::{
     Inputs, Msg, OFFERED, Out, Press, PublicFile, PublicFiles, State, Then, Toast, Unbuilt,
@@ -84,9 +83,9 @@ impl Feature for PublicFiles {
             }
             Msg::Put(name, true) => Effects::none().note(Toast::Waits(name, cx.view.facts.medium)),
             // A sheet's PDF the Outbox would not make (its text held a secret, or made no PDF).
-            Msg::Put(name, false) if name.as_str().ends_with(".pdf") => Effects::none().note(
-                Toast::Said(Text::fill(EN.public_made_no_pdf, &[name.as_str()])),
-            ),
+            Msg::Put(name, false) if name.as_str().ends_with(".pdf") => {
+                Effects::none().note(Toast::NoPdf(name))
+            }
             Msg::Put(_, false) => Effects::none(),
         }
     }
