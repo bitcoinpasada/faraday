@@ -282,7 +282,7 @@ pub(crate) fn added(
     done: Result<Loaded, Refusal>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    let medium = cx.view.facts.medium;
     let Some(run) = state.loads.run.as_mut().filter(|r| r.n == n) else {
         return Effects::none();
     };
@@ -294,9 +294,9 @@ pub(crate) fn added(
                 .last()
                 .and_then(|k| cx.view.session.key(*k))
                 .map(|k| k.fingerprint);
-            run.refused = l.refused.first().map(|e| Why::of(e, card));
+            run.refused = l.refused.first().map(|e| Why::of(e, medium));
         }
-        Err(e) => run.refused = Some(Why::of(&e, card)),
+        Err(e) => run.refused = Some(Why::of(&e, medium)),
     }
     add_wallets(state, cx)
 }
@@ -347,7 +347,7 @@ pub(crate) fn kept(
     done: Result<WalletId, Refusal>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    let medium = cx.view.facts.medium;
     let Some(run) = state.loads.run.as_mut().filter(|r| r.n == n) else {
         return Effects::none();
     };
@@ -361,7 +361,7 @@ pub(crate) fn kept(
         // fingerprint and another xpub, is left out, and the note says why; any other refusal is
         // silent (`silent_refused`).
         Err(e @ (Refusal::MuSigOneSeed | Refusal::NotYourKey(_) | Refusal::NotBackedUp(_))) => {
-            run.wallet_refused = Some((name, Why::of(&e, card)));
+            run.wallet_refused = Some((name, Why::of(&e, medium)));
         }
         Err(_) => {}
     }

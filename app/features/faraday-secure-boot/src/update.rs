@@ -5,7 +5,6 @@ use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::vault::sb_field as f;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 use faraday_sb::Policy;
 use faraday_vault::records::kind;
 
@@ -169,10 +168,6 @@ fn open(state: &mut State, subject: Subject, waits: bool, view: &View<'_>) -> Fx
     state.shown = Some(read);
     state.waits = waits;
     Effects::none()
-}
-
-fn card(view: &View<'_>) -> bool {
-    matches!(view.facts.medium, Medium::SdCard)
 }
 
 fn policy(state: &State) -> Policy {
@@ -609,12 +604,17 @@ fn put_for(
     if put == 0 {
         return Effects::none();
     }
-    let card = card(view);
     match what {
-        Put::Enrolment => Effects::none().note(Said::Enrolled { n: put, card }),
+        Put::Enrolment => Effects::none().note(Said::Enrolled {
+            n: put,
+            medium: view.facts.medium,
+        }),
         Put::Signed(name) => {
             state.reset();
-            Effects::none().note(Said::Signed { name, card })
+            Effects::none().note(Said::Signed {
+                name,
+                medium: view.facts.medium,
+            })
         }
     }
 }

@@ -1,17 +1,13 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
+use faraday_kernel::Never;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Route, View, route};
 
 use crate::{InvoiceFlow, Lightning, LightningFlow, Msg, Out, Page, State};
-
-/// Why a message is refused before `update` sees it: each flow's own refusals are noted by
-/// `route` on that flow, so none is the feature's.
-#[derive(Public)]
-pub enum Refusal {}
 
 impl Feature for Lightning {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (lightning, _) = <LightningFlow as Feature>::start(carried, cx);
@@ -51,7 +47,7 @@ impl Feature for Lightning {
             .and(invoice.lift(Msg::Invoice, Route::Up))
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

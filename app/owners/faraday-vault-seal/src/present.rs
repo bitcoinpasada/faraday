@@ -1,15 +1,7 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_present::Present;
 
-use crate::{Model, Refusal, State, VaultSeal};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, State, VaultSeal};
 
 impl Present for VaultSeal {
     type Model<'s> = Model<'s>;

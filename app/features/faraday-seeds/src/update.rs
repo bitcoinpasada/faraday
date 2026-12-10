@@ -30,8 +30,8 @@ pub(crate) const WORK: JobKind = JobKind("seeds.work");
 pub enum Refusal {
     /// Practice takes no private key: it is an online computer.
     Practice,
-    /// A stick is in the way of keys; whether the medium is a card.
-    Stick(bool),
+    /// A stick is in the way of keys; the medium it is.
+    Stick(Medium),
     /// No free slot to tick.
     NoFreeSlot,
 }
@@ -108,28 +108,21 @@ impl Feature for Seeds {
                     }
                 }
             }
-            Notice::Facts(
-                FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
+            // takes it off the screen (A13), as the default `notice` does.
+            _ => {}
         }
         Effects::none()
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
-        let card = view.facts.medium == Medium::SdCard;
+        let medium = view.facts.medium;
         match msg {
             Msg::Press(Press::SweepOpen) if view.mode.practice => Some(Refusal::Practice),
             // A press on a passphrase field with a stick in is the field's to refuse: it takes no
             // press and says the stick is in, in place of its content.
             // The Krux code waits for the stick to be out.
-            Msg::Press(Press::Kef) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
+            Msg::Press(Press::Kef) if !view.facts.may_load_keys() => Some(Refusal::Stick(medium)),
             Msg::Press(Press::Piece(Piece::Tick(fp)))
                 if !state.shape().ticked().contains(fp) && state.shape().ticks_full() =>
             {
@@ -1058,7 +1051,7 @@ fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), Swee
     if view.mode.practice {
         return Err(SweepProblem::Practice);
     }
-    let card = view.facts.medium == Medium::SdCard;
+    let medium = view.facts.medium;
     sheet
         .keys
         .set_stick_attached(view.facts.stick_in().then_some(""));
@@ -1073,7 +1066,7 @@ fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), Swee
             R::Network { mainnet: true } => SweepProblem::MainnetKey(view.mode.network),
             R::Network { mainnet: false } => SweepProblem::TestKey,
             R::SelfTest => SweepProblem::SelfTest,
-            R::StickAttached => SweepProblem::Stick(card),
+            R::StickAttached => SweepProblem::Stick(medium),
         }
     })?;
     // The key's addresses, each with its code: worked out once, here.

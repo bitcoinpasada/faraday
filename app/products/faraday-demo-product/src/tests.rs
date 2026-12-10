@@ -31,6 +31,7 @@ mod host;
 mod hover;
 mod idle_warning;
 mod invoice_paste;
+mod medium_words;
 mod messages_samples;
 mod nav_badges;
 mod samples_picks;

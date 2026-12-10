@@ -1,7 +1,5 @@
 use faraday_forms::Form;
-use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
 
 use crate::add::{added, key_in, press_in, scanned_in};
 use crate::state::{Back, Begin, State};
@@ -12,8 +10,8 @@ use crate::{AddKey as Feat, Msg, Out, Press};
 pub enum Refusal {
     /// The self-test has not passed: keys load once it has.
     SelfTest,
-    /// A stick is in the way; true where the medium is a card.
-    Stick(bool),
+    /// A stick is in the way; the medium names what is in the way.
+    Stick(faraday_port::values::Medium),
     /// The two passphrases differ: the key waits.
     Differ,
     /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
@@ -67,24 +65,11 @@ impl Feature for Feat {
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match notice {
-            // The eye of the passphrase closes; what was typed stays (a page left is hidden by
-            // its area, and keeps it until a lock, A13).
-            Notice::Hide => {
-                use faraday_kernel::AtLock;
-                state.hide();
-            }
-            Notice::Facts(
-                FactsChanged::Sticks
-                | FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+        // The eye of the passphrase closes; what was typed stays (a page left is hidden by its
+        // area, and keeps it until a lock, A13).
+        if let Notice::Hide = notice {
+            use faraday_kernel::AtLock;
+            state.hide();
         }
         Effects::none()
     }
@@ -138,10 +123,7 @@ pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Optio
         return Some(Refusal::SelfTest);
     }
     if !view.facts.may_load_keys() {
-        return Some(Refusal::Stick(matches!(
-            view.facts.medium,
-            faraday_port::values::Medium::SdCard
-        )));
+        return Some(Refusal::Stick(view.facts.medium));
     }
     if state.differs() {
         return Some(Refusal::Differ);

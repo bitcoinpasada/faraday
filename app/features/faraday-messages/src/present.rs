@@ -13,7 +13,7 @@ use faraday_strings::Strings;
 
 use crate::{
     CheckFlow, CheckPress, CheckRefusal, CheckStep, Format, Messages, Model, Outcome, Page,
-    Refusal, SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, Source, State, Verdict, Why,
+    SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, Source, State, Verdict, Why,
 };
 
 type SignOf = FlowPress<SignStep, SignPress>;
@@ -41,14 +41,6 @@ fn caution<'s, A>(text: Shown<'s>) -> CautionModel<'s> {
         size: CautionSize::Body,
     }
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Worded for SignRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -378,15 +370,8 @@ impl ShowFlow for SignFlow {
             return None;
         }
         let s = show.strings();
-        let card = view.facts.medium == faraday_port::values::Medium::SdCard;
-        let (noun, a) = if card {
-            (
-                s.medium_card_or_stick_inline,
-                s.medium_a_card_or_stick_inline,
-            )
-        } else {
-            (s.medium_stick_inline, s.medium_a_stick_inline)
-        };
+        let medium = show.medium(view.facts.medium);
+        let (noun, a) = (medium.noun(), medium.a_noun());
         let stick = !view.facts.sticks.listed.is_empty();
         // The file stands in the Outbox until the visit has written it and the session let it go.
         let waits = self

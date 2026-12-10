@@ -418,6 +418,21 @@ impl<A: Pressed> Ui<'_, A> {
         text::wrap(&face, s, self.px(width)).into()
     }
 
+    /// The lines [`Ui::wrapped_as`] breaks `s` into at `width`, as slices of `s`, for a caller
+    /// that draws them one by one (a row that grows to hold them): none for an empty text, a
+    /// word wider than `width` broken between its characters, as the drawn text is.
+    pub fn wrap_slices<'s>(&self, role: TypeRole, s: &'s str, width: f32) -> Vec<&'s str> {
+        if s.is_empty() {
+            return Vec::new();
+        }
+        let role = self.stepped(role);
+        let face = self.face(role.size, role.face.into());
+        text::wrap(&face, s, self.px(width))
+            .into_iter()
+            .map(|(start, end)| &s[start..end])
+            .collect()
+    }
+
     /// `s` laid out in `lines`, which [`Ui::wrap_ranges`] gave for `s` at
     /// the same `role` and width (equal [`Ui::wrap_basis`]).
     pub fn wrapped_with<'s>(

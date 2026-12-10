@@ -27,13 +27,9 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::NoFile => Line::Fixed(s.core_wallet_choose_file),
             Refusal::NoneInFiles => Line::Fixed(s.core_wallet_none_in_files),
@@ -80,10 +76,8 @@ fn kind_label(s: &'static Strings, k: Kind) -> &'static str {
 
 impl CoreImport {
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
-        match StepFlow::refuses(self, &crate::Own::from(press.clone()), view) {
-            None => Offered::Yes(FlowPress::Own(press)),
-            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-        }
+        let own = crate::Own::from(press.clone());
+        faraday_present::own_offer(self, &own, FlowPress::Own(press), view)
     }
 
     fn file_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {

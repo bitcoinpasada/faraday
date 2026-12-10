@@ -21,8 +21,8 @@ pub enum Refusal {
     MessageHeld,
     /// The last stick went out: said as a note, not a refusal.
     Removed {
-        /// Whether the medium is an SD card, which says "Card or stick".
-        card: bool,
+        /// The medium that was pulled: a card says "Card or stick".
+        medium: faraday_port::values::Medium,
         /// The keys the pull loaded: none says the removal alone.
         keys: usize,
     },
@@ -88,10 +88,10 @@ impl Feature for StickVisit {
                 kept,
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
-            Msg::Removed { keys } => {
-                let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
-                Effects::none().note(Refusal::Removed { card, keys })
-            }
+            Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
+                medium: cx.view.facts.medium,
+                keys,
+            }),
             Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
             Msg::Unprotected {
                 stick,

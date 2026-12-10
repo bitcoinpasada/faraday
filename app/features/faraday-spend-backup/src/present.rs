@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -20,13 +21,13 @@ impl faraday_kernel::Worded for Refusal {
         match self {
             Refusal::NotASeed => Line::Fixed(s.spend_backup_not_a_seedqr),
             Refusal::KeyNotTaken => Line::Fixed(s.seeds_not_taken),
-            Refusal::NoStick => Line::Filled(Text::fill(
+            Refusal::NoStick(medium) => Line::Filled(Text::fill(
                 s.spend_backup_plug_medium,
-                &[s.medium_card_or_stick_inline],
+                &[show.medium(*medium).noun()],
             )),
-            Refusal::LockFirst => Line::Filled(Text::fill(
+            Refusal::LockFirst(medium) => Line::Filled(Text::fill(
                 s.spend_backup_faraday_asks,
-                &[s.medium_a_card_or_stick_inline],
+                &[show.medium(*medium).a_noun()],
             )),
             Refusal::KeysMayNotLoad => Line::Filled(Text::fill(
                 s.act_remove_the_first,
@@ -90,25 +91,6 @@ fn nothing_in_yet<'s>(s: &Strings) -> EmptyModel<'s, Pressed> {
 
 fn say<'s>(text: &'static str) -> Block<'s, Pressed> {
     Block::Heading(Shown::plain(text))
-}
-
-/// The medium's noun, mid-sentence.
-fn noun(s: &Strings, view: &View<'_>) -> &'static str {
-    match view.facts.medium {
-        faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
-        faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
-            s.medium_stick_inline
-        }
-    }
-}
-
-fn a_noun(s: &Strings, view: &View<'_>) -> &'static str {
-    match view.facts.medium {
-        faraday_port::values::Medium::SdCard => s.medium_a_card_or_stick_inline,
-        faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
-            s.medium_a_stick_inline
-        }
-    }
 }
 
 fn kind_name(s: &Strings, kind: Kind) -> &'static str {
@@ -212,7 +194,7 @@ impl SpendBackup {
         s: &'s Strings,
     ) {
         let page = self.open_page();
-        let noun = noun(s, view);
+        let noun = Words::of(s, view.facts.medium).noun();
         let paras: Vec<Text> = match page {
             Page::Map => vec![
                 Text::of(s.spend_backup_anyone_who_reads),
@@ -254,12 +236,16 @@ impl SpendBackup {
             .to_vec(),
             Page::Bring => vec![Text::fill(
                 s.spend_backup_two_ways_scanning,
-                &[a_noun(s, view), a_noun(s, view), noun],
+                &[
+                    Words::of(s, view.facts.medium).a_noun(),
+                    Words::of(s, view.facts.medium).a_noun(),
+                    noun,
+                ],
             )],
             Page::Away => vec![
                 Text::fill(
                     s.spend_backup_lock_faraday,
-                    &[noun, a_noun(s, view), noun, noun],
+                    &[noun, Words::of(s, view.facts.medium).a_noun(), noun, noun],
                 ),
                 Text::fill(s.spend_backup_when_faraday, &[noun]),
             ],
@@ -287,16 +273,14 @@ impl SpendBackup {
 
     /// The map: six stops, and the line that is never folded away.
     fn map_card<'s>(&self, view: &View<'_>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
-        let started = match view.facts.medium {
-            faraday_port::values::Medium::SdCard => s.medium_started_from_sd_card,
-            faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
-                s.medium_usb_stick
-            }
-        };
+        let started = Words::of(s, view.facts.medium).started_from_full();
         let stops = [
             (
                 s.spend_backup_what_you_have,
-                Text::fill(s.spend_backup_the_faraday, &[noun(s, view)]),
+                Text::fill(
+                    s.spend_backup_the_faraday,
+                    &[Words::of(s, view.facts.medium).noun()],
+                ),
             ),
             (
                 s.spend_backup_open_the_wallet_here,
@@ -391,7 +375,10 @@ impl SpendBackup {
             self.stick_ways(
                 &mut ways,
                 view,
-                Text::fill(s.spend_backup_copy_files_button, &[a_noun(s, view)]),
+                Text::fill(
+                    s.spend_backup_copy_files_button,
+                    &[Words::of(s, view.facts.medium).a_noun()],
+                ),
                 s,
             );
         }
@@ -802,7 +789,7 @@ impl SpendBackup {
             chosen: false,
             icon: None,
         });
-        if refusal == Some(Refusal::LockFirst) {
+        if matches!(refusal, Some(Refusal::LockFirst(_))) {
             ways.push(button(
                 self,
                 view,
@@ -835,7 +822,7 @@ impl SpendBackup {
                 } else {
                     s.spend_backup_copy_psbt_button
                 },
-                &[a_noun(s, view)],
+                &[Words::of(s, view.facts.medium).a_noun()],
             ),
             s,
         );

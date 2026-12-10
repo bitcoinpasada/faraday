@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
@@ -8,7 +8,7 @@ use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, Strings};
 
-use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, Refusal, State};
+use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, State};
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "public_files.Scroll",
@@ -18,9 +18,8 @@ pub(crate) const SCROLL: Anchor = Anchor {
 /// What a toast of this feature says.
 #[derive(faraday_kernel::Public)]
 pub enum Toast {
-    /// The file is in the Outbox: its name, and whether the device boots from a card (else a
-    /// stick).
-    Waits(Text, bool),
+    /// The file is in the Outbox: its name, and the medium the device boots from.
+    Waits(Text, faraday_port::values::Medium),
     /// The making refused, in the words it gave.
     Said(Text),
     /// The wallet has no file of the kind pressed.
@@ -31,27 +30,15 @@ impl Worded for Toast {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Toast::Waits(name, card) => {
-                let on = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
-            }
+            Toast::Waits(name, medium) => Line::Filled(Text::fill(
+                s.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
             Toast::Said(said) => Line::Filled(said.clone()),
             Toast::NoneMade => Line::Fixed(s.public_files_none_made),
         }
     }
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 /// A kind's row: what the file is, and who reads it.
 fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) {

@@ -4,23 +4,13 @@ use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::Network;
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
+use faraday_kernel::PracticeSamples;
 use faraday_kernel::session::{KeyInput, KeyView, WaitingItem};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, KeyId, Public};
-use faraday_kernel::{Facts, PracticeSamples};
 use faraday_keys::{Keys, Refusal, codex32_seed, slip39_seed};
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 use faraday_text::{Text, secret::SecretText};
 use faraday_vault::codex32::SetFacts;
-
-/// The name of the storage that is in the way of keys, when some is: the keys refuse to come in
-/// while it is attached.
-pub(crate) fn stick_in_the_way(facts: &Facts) -> Option<&'static str> {
-    facts.stick_in().then_some(match facts.medium {
-        Medium::SdCard => faraday_strings::EN.medium_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => faraday_strings::EN.medium_stick_inline,
-    })
-}
 
 /// The keys held for their backup, as one lock leaves them to the next scope: each key's identity
 /// (a hash of public values, never a secret), one line of hex apiece after a version line. What

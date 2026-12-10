@@ -5,7 +5,6 @@
 
 use faraday_kernel::{Show, View};
 use faraday_organisms::Shown;
-use faraday_port::values::Medium;
 use faraday_templates::flow::{Take, TakeFile, TakeState, TakeWrite, WriteState};
 use faraday_text::Text;
 
@@ -46,12 +45,9 @@ pub fn files<'s, A>(
         return None;
     }
     let s = show.strings();
-    let (noun, a) = match view.facts.medium {
-        Medium::SdCard => (
-            s.medium_card_or_stick_inline,
-            s.medium_a_card_or_stick_inline,
-        ),
-        _ => (s.medium_stick_inline, s.medium_a_stick_inline),
+    let (noun, a) = {
+        let medium = show.medium(view.facts.medium);
+        (medium.noun(), medium.a_noun())
     };
     let stick = !view.facts.sticks.listed.is_empty();
     let has = |w: FileWrite| files.iter().any(|f| f.write == w);
