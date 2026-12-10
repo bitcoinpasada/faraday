@@ -1,5 +1,5 @@
 use faraday_kernel::session::{AddKey, Draw, Hold, KeyInput};
-use faraday_kernel::settings::MotionStyle;
+use faraday_kernel::settings::Motion;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
 };
@@ -335,8 +335,7 @@ fn ask_five(state: &mut State, cx: &Ctx<'_>) -> Fx {
     )
 }
 
-/// Whether Reduce motion is on: Off chosen, or in force where none was.
+/// Whether Reduce motion is on: the Motion setting is Off.
 fn reduced(cx: &Ctx<'_>) -> bool {
-    let external = cx.view.facts.display.external;
-    cx.view.settings.appearance.motion_in_force(external) == MotionStyle::Off
+    cx.view.settings.appearance.motion == Motion::Off
 }

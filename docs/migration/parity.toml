@@ -247,3 +247,8 @@ held = "gone: on the wide layout the first actions are the menu pane's own pills
 [[fix]]
 commit = "c3be7fa06"
 held = "gone: the pair's windows draw no pills in the bar (the first actions are the menu pane's, F350 point 10), and the one-column rail windows keep the Start button, whose bar room the mode pill's arrow (the sidebar's only) does not reach"
+
+# On a Pi's HDMI screen the first start drew fades the mode could not draw smoothly.
+[[fix]]
+commit = "f98d45234"
+held = "gone: next has no default chosen by the screen: Motion is On from a first start on every machine and screen (F352 replaces F222), `Appearance::motion` is a plain On or Off that nothing reads `Display::external` to set, and a choice in Settings is the only thing that changes it"

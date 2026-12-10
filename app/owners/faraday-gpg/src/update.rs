@@ -1,4 +1,4 @@
-use faraday_kernel::session::{Consent, PutOutbox};
+use faraday_kernel::session::{Admit, PublicFile, PutOutbox};
 use faraday_kernel::shared::session::ReadFile;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal, Put, PutRefusal};
@@ -601,7 +601,7 @@ fn edited(
             let put = PutOutbox {
                 name: name.clone(),
                 bytes: Bytes::new(armor(Armor::PublicKey, cert).as_bytes().to_vec()),
-                secret: Consent::none(),
+                admit: Admit::Public(PublicFile::Gpg),
             };
             Effects::none()
                 .change(put, (), |(), done| Msg::Placed(done.is_ok()))
@@ -905,7 +905,7 @@ fn signed_read(
                 let put = PutOutbox {
                     name: out,
                     bytes: Bytes::new(sig.as_str().as_bytes().to_vec()),
-                    secret: Consent::none(),
+                    admit: Admit::Public(PublicFile::Gpg),
                 };
                 fx = Effects::none()
                     .change(put, ticket, |ticket, done| Msg::Put(ticket, done.is_ok()));

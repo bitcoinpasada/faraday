@@ -43,7 +43,7 @@ pub struct SegmentedRowModel<'s, A> {
     pub segments: Segments<'s, A>,
     /// The label's column, as [`AppearanceModel::label_beside`].
     pub label_beside: bool,
-    /// Every choice is drawn dimmed and takes no press (Speed while Motion is Off).
+    /// Every choice is drawn dimmed and takes no press (a choice that does not apply while another is off).
     pub dim: bool,
 }
 
@@ -207,7 +207,7 @@ mod tests {
     }
 
     /// Invariant: A labelled row of choices sends a press for each choice, and none while it is dimmed.
-    /// Regression: Speed stays pressable while Motion is Off, or a live row loses a choice.
+    /// Regression: A dimmed choice stays pressable, or a live row loses a choice.
     /// Owner: kit
     #[test]
     fn a_dimmed_row_takes_no_press() {

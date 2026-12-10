@@ -128,3 +128,72 @@ pub fn auth(
     out.extend_from_slice(data);
     Ok(out)
 }
+
+/// A little-endian `u32` at `at`.
+fn u32_le(bytes: &[u8], at: usize) -> Option<usize> {
+    let b = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+}
+
+/// Whether `bytes` are signature lists of X.509 certificates and nothing else (UEFI 2.10
+/// §32.4.1), as [`signature_lists`] writes them: each list of type `EFI_CERT_X509_GUID`, its sizes
+/// adding up to the bytes, and every entry an owner GUID and a certificate read whole as DER.
+/// Empty bytes are none.
+pub fn is_signature_lists(bytes: &[u8]) -> bool {
+    let mut at = 0usize;
+    while at < bytes.len() {
+        let list = (|| {
+            if bytes.get(at..at.checked_add(16)?)? != CERT_X509 {
+                return None;
+            }
+            let list_size = u32_le(bytes, at.checked_add(16)?)?;
+            let header_size = u32_le(bytes, at.checked_add(20)?)?;
+            let sig_size = u32_le(bytes, at.checked_add(24)?)?;
+            let end = at.checked_add(list_size)?;
+            let first = at.checked_add(28)?.checked_add(header_size)?;
+            let entries = bytes.get(first..end)?;
+            if sig_size <= 16 || entries.is_empty() || entries.len().checked_rem(sig_size)? != 0 {
+                return None;
+            }
+            entries
+                .chunks(sig_size)
+                .all(|e| e.get(16..).and_then(x509::read).is_some())
+                .then_some(end)
+        })();
+        match list {
+            Some(end) => at = end,
+            None => return false,
+        }
+    }
+    at > 0
+}
+
+/// Whether `bytes` are a signed update of signature lists (UEFI 2.10 §8.2.2), as [`auth`] writes
+/// it: an `EFI_TIME`, a `WIN_CERTIFICATE_UEFI_GUID` (revision 0x0200, type 0x0EF1, the PKCS #7
+/// GUID) whose length holds a SignedData read whole as DER, then signature lists as
+/// [`is_signature_lists`] reads them.
+pub fn is_auth(bytes: &[u8]) -> bool {
+    (|| {
+        let length = u32_le(bytes, 16)?;
+        let revision = bytes.get(20..22)?;
+        let kind = bytes.get(22..24)?;
+        if revision != 0x0200u16.to_le_bytes() || kind != 0x0EF1u16.to_le_bytes() {
+            return None;
+        }
+        if bytes.get(24..40)? != CERT_PKCS7 {
+            return None;
+        }
+        let end = 16usize.checked_add(length)?;
+        let signed = bytes.get(40..end)?;
+        <SignedData as der::Decode>::from_der(signed).ok()?;
+        Some(is_signature_lists(bytes.get(end..)?))
+    })()
+    .unwrap_or(false)
+}
+
+/// Whether `bytes` are one of the files [`crate::enrolment`] writes: a certificate read whole as
+/// DER (`.cer`), signature lists (`.esl`) or a signed update of them (`.auth`). Nothing else is,
+/// whatever the reader cannot name: a key, a seed or raw bytes.
+pub fn is_enrolment_file(bytes: &[u8]) -> bool {
+    x509::read(bytes).is_some() || is_signature_lists(bytes) || is_auth(bytes)
+}

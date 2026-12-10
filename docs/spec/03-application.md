@@ -286,6 +286,9 @@ impl Message for Never { /* no variant to log */ }
   names the field that is not. No wiping secret type (`SecretText`, `Secret`, `Bytes`, `EntropyBytes`), no
   `faraday-keys` store and no part holding a typed passphrase is `Public`. Held by the compiler and
   `lint-secrets`. This makes M2 exact.
+  **Open:** any crate may derive `Public`, and `Text` is `Public`, so a secret written into a
+  `Text` field of a carried value still compiles; what carries across a lock is not yet held to a
+  list of its own.
 
 ### 3.2 Why sealed by a lint
 
@@ -497,10 +500,12 @@ pub struct View<'a> {
 pub enum Started { Power, Lock, Rebuilt, Moved }   // Rebuilt: in process after a failed keep (section 05, §7.6);
                                                    // Moved: after an empty session's move (§7.4)
 
-/// What `update` reads: the view, and the token for costly work.
+/// What `update` reads: the view, the token for costly work, and a completed hold's press.
 pub struct Ctx<'a> {
     pub view: View<'a>,
     pub compute: &'a Compute,               // faraday-crypto's; minted by the runtime (R2)
+    pub hold: HoldLent<'a>,                 // `Ctx::hold()`: the `HoldDone` of the press a hold
+                                            // held to its end sent, once; none for any other (05 R21a)
 }
 
 pub struct Facts {
@@ -975,7 +980,7 @@ pub mod session {
         Named(Text),    // anything else, as read: a file's name, a search
     }
     /// `secret` is the person's hold (F129) for an Outbox file, set by a `PutOutbox` that says
-    /// `secret: true`, and for an Inbox file whether it reads as a secret, set by `PutInbox`.
+    /// `Admit::Held`, and for an Inbox file whether it reads as a secret, set by `PutInbox`.
     pub struct FileView { pub id: FileId, pub name: Text, pub kind: FileKind, pub secret: bool }
     /// What the Inbox's files give together (`main`'s `Found`), each file by its handle and no
     /// byte of any: fingerprints, labels, descriptors, key text, shapes and counts.
@@ -1147,16 +1152,13 @@ pub mod settings {
     /// `TextSize` when it builds the `Ui` (section 04 §12.2), since the kernel names no kit type.
     #[derive(Public, Copy, PartialEq, Eq)]
     pub struct Appearance { pub theme: ThemeId, pub dark: bool, pub contrast: Contrast,
-                            pub text: TextSize, pub motion: Option<MotionStyle>, pub speed: MotionSpeed }
+                            pub text: TextSize, pub motion: Motion }
     #[derive(Public, Copy, PartialEq, Eq)] pub struct ThemeId(pub u8);   // its place in the kit's scheme table
     #[derive(Public, Copy, PartialEq, Eq)] pub enum Contrast { Standard, Medium, High }
     #[derive(Public, Copy, PartialEq, Eq)] pub enum TextSize { Standard, Large, Larger }
-    /// `None` in `Appearance` until the person chooses: Off for a screen not the device's own panel.
-    #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionStyle { Smooth, Crossfade, Off }
-    /// The style in force, which every reader of motion and Settings' row use: the one chosen,
-    /// else Off where the display is external (F222), else Smooth.
-    impl Appearance { pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle }
-    #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionSpeed { Quick, Medium, Relaxed }
+    /// The one Motion setting (F352): On from a first start on every machine and screen; Off is
+    /// Reduce motion. Every reader of motion and Settings' row read `Appearance::motion`.
+    #[derive(Public, Copy, PartialEq, Eq)] pub enum Motion { On, Off }
     /// What the settings owner says changed: the clock set or kept, or any other choice.
     pub enum Changed { Clock, Choices }
 }
@@ -1168,8 +1170,11 @@ the session. **Decision: a wallet's source is one typed value, `WalletSource`.**
 source is text that the adding code sometimes words ("Made here"), and an update forms no text
 (A30); `present` words each variant, and Spend from a backup and Seeds match the typed ones.
 Turned down: `main`'s pair of a source text and an `Origin`, whose statement case would be wording
-formed in `update`. A `PutOutbox` with `secret: false` whose bytes read as a secret is refused
-(`Refusal::SecretNotHeld`), as `main`'s `put_item` dropped one; a held one is kept with
+formed in `update`. A `PutOutbox` says what lets its file in (`admit`, 05 R21a): the person's
+hold (`Admit::Held`, a `Consent` made from the `HoldDone` that `Ctx::hold` lends only to a
+completed hold's press) or what the public file is (`Admit::Public(PublicFile)`); a public file
+whose bytes are not what it says, or read as a secret, is refused (`Refusal::SecretNotHeld`), so a
+secret of a format no reader names goes out only with the hold. A held one is kept with
 `FileView::secret` set, and its mark is carried across a lock beside the Outbox. A `FileView` is public data only: its name, kind and whether it holds a
 secret, never its bytes or any text read from them; the bytes are taken by a change. Text read
 lossily from a file's bytes (to show it) is kept only for a file of a kind that holds no secret,
@@ -1187,7 +1192,8 @@ The answer is `Placed` (the handle and the name it has); the secret rule is `Put
 `PutOutboxPairBeside` is the same for a pair that shares a stem (a code's picture and its `.kef`
 file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`, `-3`, ...) at
 which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
-is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
+is used for both; the picture is a public code's (`PublicFile::Picture`) and the file is let in
+as its `admit` says; a refused one refuses both, and the answer is `PlacedPair`.
 **Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
 (`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); Spend's part files and signed copies
 send the first, and the Krux code tool's and a seed's backup Krux code item's picture and `.kef` file the
@@ -1312,10 +1318,10 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `SignMessage` | where it signs (`MessageAt`: a single-key wallet's receive address by its index, or a loaded key's address at its full path), the message (`Text`, a copy of the feature's) and the format (`faraday_psbt::message::Format`: BIP-137 or BIP-322 simple) | after the session's job `session.sign_message`, `Result<faraday_psbt::message::Signed, MessageRefusal>`: the address, the signature and the format (§7.4) |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
-| `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
+| `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `admit: Admit`, the person's hold (`Held(Consent)`, F129, "Hold to save without encryption") or what the public file is (`Public(PublicFile)`, 05 R21a) | `Result<FileId, Refusal>`; `TakeFile` the bytes |
 | `ReadFile` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes, the file stays listed; the asker keeps only what it shows (size and SHA-256) and lets the bytes drop |
 | `HeldIsDigest` | the file's handle, the hash (`HeldHash`: SHA-256, SHA-1 or RIPEMD-160) and the digest (`Vec<u8>`, of that hash's length or the answer is `Neither`) | `HeldDigest`: `Whole` (the whole file's hash under that kind is it, checked first as `main` did), `Text` (SHA-256 only, as `main` read text: the file's text is it in 64 hex digits of either case with white space around), `Neither`, or `Gone` (not held); read in place, no byte comes out, so a file held as a secret (a key line) is compared without being read by the asker. A file over 3 MiB is hashed as the session's job (`session.held_hash`, a copy of the bytes for the job's time only, answered when it ends, or as `Gone` by a lock that comes first), as `main` hashed it in the background. **Built.** |
-| `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `secret: bool` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
+| `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `admit` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
 | `Hold`, `Release` | key and copy written | `()` |
 

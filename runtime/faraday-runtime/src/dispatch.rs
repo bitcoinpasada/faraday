@@ -1,14 +1,15 @@
 //! Orders, asks and replies, changes served (05 §3).
 
 use core::borrow::Borrow;
+use core::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Owner;
 use faraday_kernel::{
-    AtLock, ChangeId, Ctx, Effects, FactsChanged, Fault, Feature, Fx, Job, Message, Notice,
-    Running, Top, route, session, shared, vaults,
+    AtLock, ChangeId, Ctx, Effects, FactsChanged, Fault, Feature, Fx, HoldDone, HoldLent, Job,
+    Message, Notice, Running, Top, route, session, shared, vaults,
 };
 use faraday_port as port;
 
@@ -554,6 +555,13 @@ impl<R: Root> Runtime<R> {
         };
         let started = self.started;
         let outside = has_outside::<R>();
+        // The press of a hold held to its end lends its hold, once (05 R21a).
+        let held = Cell::new(self.hold_next.then(HoldDone::mint));
+        let hold = if self.hold_next {
+            HoldLent::lent(&held)
+        } else {
+            HoldLent::none()
+        };
         let Runtime {
             tops,
             facts,
@@ -595,6 +603,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Settings(m)) => Some(m),
@@ -623,6 +632,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Session(m)) => Some(m),
@@ -651,6 +661,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Vaults(m)) => Some(m),
@@ -682,6 +693,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::App(m)) => Some(m),
@@ -707,6 +719,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Outside(m)) => Some(m),

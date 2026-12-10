@@ -176,17 +176,16 @@ names (spec 04 §7.3), in place of `main`'s memo written while drawing (spec 04 
   (`divider`); the panes scroll between `limits`. The surfaces do not move: the two panes become
   one card in a fade (the next point). What else goes flat in a flow is the screen template's and the
   step-flow template's (`docs/FLOW-CONTAINER.md`).
-- **The time of a change of page** and what the Motion and Speed settings do in it
-  (`docs/MOTION.md` §3.5): a change of menu page fades through in the Speed's time (600 ms by default)
-  and a step inside a flow in half of it; Smooth motion fades through the surface, Crossfade
-  blends the two frames, Off shows the change at once. The rule is the kit's
+- **The time of a change of page** and what the Motion setting does in it
+  (`docs/MOTION.md` §3.5, F352): under On a change of menu page fades through the surface in 600 ms
+  and a step inside a flow in 300 ms; under Off the change is shown at once. The rule is the kit's
   (`faraday_atoms::motion::page_turn`, `kept_at`); the runtime keeps the frame before, runs the
   time and blends the two inside the page's area (spec 04 §8.3). A frame that shows a secret is kept as
   a fade's source like any other and emptied when the fade ends or is cut short (F350 point 13, spec
   04 V19). Between two menu pages, and into and out of a flow, nothing moves: the panes stand where
   they are and what they hold fades. The sidebar, rail or bottom bar, the top
   bar, the search and the Start button never go through the surface.
-- **Guide's side sheet** slides in from the window's right edge over the Speed's time and out the
+- **Guide's side sheet** slides in from the window's right edge over 600 ms and out the
   same way, the only sheet that slides; the other sheets keep their 200 ms blend. It stands over the
   right of the menu pane.
 

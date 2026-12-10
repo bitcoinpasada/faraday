@@ -864,8 +864,9 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
 ### 7.3 `Carried`
 
 ```rust
-/// The kernel's (`lock` module): what one build of the scope leaves the next, by name.
-pub struct Carried { inbox: Files, outbox: Files, entries: Vec<(CarryName, Bytes)>, only_copy: bool, idle: bool }
+/// The kernel's (`lock` module): what one build of the scope leaves the next, by name: `Public`
+/// entries alone. The files are not in it (`CarriedFiles`).
+pub struct Carried { entries: Vec<(CarryName, Bytes)>, idle: bool }
 
 /// "<feature>.<entry>", a constant of the feature's crate. Compared by `name` alone.
 #[derive(Public, Copy)]
@@ -881,27 +882,67 @@ pub trait CarryValue: Public + Sized {
 impl Carried {
     pub fn put<V: CarryValue>(&mut self, name: CarryName, value: &V);
     pub fn take<V: CarryValue>(&mut self, name: CarryName) -> Option<V>;   // once; then None
-    /// The session's crate only: a held file, its bytes moved, never copied.
-    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes);
-    pub fn take_files(&mut self, from: FileBox) -> Files;
-    /// Something carried has no other copy (§7.6). The session's crate only.
-    pub fn mark_only_copy(&mut self);
     /// The runtime's: this lock is the idle timer's (`Lock::idle`); a carry that kept a press a
     /// person made to wait through the lock gives it up. Every constructor starts it false.
     pub fn mark_idle(&mut self);
     pub fn idle(&self) -> bool;
+    /// The runtime's: what the carry and its files map onto, and back.
+    pub fn into_carry(self, files: CarriedFiles) -> Carry;
+    pub fn from_carry(carry: Carry, only_copy: bool) -> (Carried, CarriedFiles);
+}
+
+/// The Inbox's and Outbox's files a lock carries. The runtime holds the one that is kept beside
+/// `Carried` and hands it to the session owner alone; a feature is never given it.
+pub struct CarriedFiles { inbox: Files, outbox: Files, only_copy: bool }
+impl CarriedFiles {
+    /// A held file, its bytes moved, never copied.
+    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes);
+    pub fn take_files(&mut self, from: FileBox) -> Files;
+    /// Something carried has no other copy (§7.6).
+    pub fn mark_only_copy(&mut self);
+    pub fn only_copy(&self) -> bool;
+}
+
+/// The session owner's (`session` module): the runtime calls these on `Root::Session` alone, in
+/// place of `Feature::start` and `Feature::carry`. The defaults carry no file.
+pub trait FilesOwner: Feature {
+    fn start_with_files(carried: &mut Carried, files: CarriedFiles, cx: &Ctx<'_>) -> (Self::State, Effects<Self::Msg, Self::Out>);
+    fn carry_with_files(state: &mut Self::State, into: &mut Carried, files: &mut CarriedFiles);
 }
 ```
 
 - **Rule R21.** An entry is the encoding of a `Public` value; only the Inbox and Outbox carry
-  bytes that may be secret, and only the session's crate puts them. Held by the compiler
-  (`V: CarryValue`, so `Public`) and `clippy.toml`'s `disallowed-methods` on `put_file` and
-  `mark_only_copy`, allowed in the session's crate.
-- **Rule R21a.** A file that reads as a secret enters the Outbox only with a `Consent` made by a
-  completed hold for those very bytes (it holds their SHA-256): a put without one is refused. A
-  held secret in the Outbox crosses every lock until it is written; a secret file that reaches the
-  Outbox by another path has no consent and is dropped at the lock. A vault's key file, which Faraday draws, needs the hold too (Make a key file, and Create with a key file drawn for the vault): no completed hold, no draw and no put. A secret file Faraday names carries no fingerprint and no wallet name that Faraday adds (`seed-1.txt`, `seedqr-1.png`); this holds for the stick's Save and the Outbox's senders. A name the person gave stays: the vault's key file is `<vault file stem>.keyx`, the stem being the name they gave their vault, which they need to match a key file to its vault. The backup flow's named files are BACKUP-FLOW §6's, kept as they are. Held by the session's put
-  tests and the carry tests, and `clippy.toml`'s `disallowed-methods` on `Consent::held`, allowed in the shared owners (a part that calls it says why).
+  bytes that may be secret, and only the session owner puts them. Held by the compiler
+  (`V: CarryValue`, so `Public`) and by reach: the files are `CarriedFiles`, which the runtime
+  hands only to `Root::Session` (`FilesOwner`, a bound of `Root::Session`); every other part is
+  given `Carried`, which holds no file.
+- **Rule R21a.** A file enters the Outbox only as its put says (`Admit`): `Held`, with a `Consent`
+  for those very bytes (it holds their SHA-256), or `Public`, a `PublicFile` that says what the
+  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's sheet, a
+  PGP public block, Secure Boot's enrolment files, an EFI image, a sealed file, a public code's
+  picture). A public file is let in only when a parse of the whole file says it is what it says,
+  never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
+  message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
+  nothing else the reader names) as the scan part's reader reads them; an EFI image signed over all
+  its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
+  a certificate, signature lists of certificates or a signed update of them
+  (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
+  (`public_code`: a wallet, an account key, an address, a payment request, a node id, a Krux
+  code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
+  text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
+  no reader names needs the hold. A `Consent` is made only from a `HoldDone`,
+  which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
+  end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
+  adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`
+  among them). A held secret in the Outbox crosses every lock until it
+  is written, marked by its digest; a carried Outbox file with no mark that reads as a secret is
+  dropped at the start. A vault's key file, which Faraday draws, needs the hold too (Make a key file, and Create with a key file drawn for the vault): no completed hold, no draw and no put. A secret file Faraday names carries no fingerprint and no wallet name that Faraday adds (`seed-1.txt`, `seedqr-1.png`); this holds for the stick's Save and the Outbox's senders. A name the person gave stays: the vault's key file is `<vault file stem>.keyx`, the stem being the name they gave their vault, which they need to match a key file to its vault. The backup flow's named files are BACKUP-FLOW §6's, kept as they are. Held by the session's put
+  tests and the carry tests (`a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold`,
+  `a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header`), faraday-sb's
+  `only_the_enrolment_files_and_a_signed_image_read_as_what_they_are`, the
+  device's `outbox_crossing` journey, the types above and `clippy.toml`'s `disallowed-methods` on
+  `HoldDone::mint`.
 - **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
   or removed feature therefore loses its entry and never misreads one. Held by an update test of
   each feature that carries.
@@ -937,8 +978,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 
 | Entry | Put by | Holds | Taken at start by |
 |---|---|---|---|
-| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`) | the session |
-| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
+| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`); a sheet (`faraday-sheet 1`) and a PDF are carried whatever their text, as `main` carries them | the session |
+| Outbox files and their secret marks | the session | every file waiting to go to a stick, each let in held or as a public file said by kind (R21a), vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | vault files on sticks, `vaults.on_stick` | the vault owner | the SHA-256 of each vault file the stick visit wrote to or read from a stick, with that stick's label, newest last, at most 256 (`main`'s receipt and `vault-from`) | the vault owner, which reads each open vault's standing from it (`vaults::Read::standings`) |
@@ -977,10 +1018,10 @@ the root's mode, and the item is lost; the person offers it again. Where an only
 sealed vault in the Outbox), the scope is rebuilt in process as `Rebuilt`, in the mode moved to, and
 the feature takes its item as after a kept carry: it reads its entry, not `View::started`. Decision: the item crosses as an
 entry of its feature, not as a file of the Inbox. Reason: an item scanned from a QR code is in no
-file, and only the session's crate puts files (R21). Turned down: putting each offered item in the
+file, and only the session owner puts files (R21). Turned down: putting each offered item in the
 Inbox, which would show a scanned wallet in Files as if the person had saved it.
 
-The session sets `only_copy` in its `carry` whenever a key is held for its backup or the Outbox
+The session sets `only_copy` in its `carry_with_files` whenever a key is held for its backup or the Outbox
 holds a sealed vault, whether sealed at this lock or carried from an earlier one. Held by an
 update test of the session's `carry`, with both cases.
 

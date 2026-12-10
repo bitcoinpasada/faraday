@@ -35,7 +35,11 @@ mod idle_warning;
 mod invoice_paste;
 mod medium_words;
 mod messages_samples;
+mod motion_setting;
 mod nav_badges;
+// Marked again so the layer lint reads it as test-only: it finds New key's Continue.
+#[cfg(test)]
+mod new_key_result;
 mod samples_picks;
 mod scan_button;
 mod scan_camera;
@@ -364,8 +368,7 @@ fn the_demos_chosen_mode_colours_the_page() {
         dark: true,
         contrast: faraday_kernel::settings::Contrast::Standard,
         text: faraday_kernel::settings::TextSize::Standard,
-        motion: None,
-        speed: faraday_kernel::settings::MotionSpeed::Relaxed,
+        motion: faraday_kernel::settings::Motion::On,
     };
     a.dark = true;
     let press = Press::Settings(faraday_settings::Press::Choose(

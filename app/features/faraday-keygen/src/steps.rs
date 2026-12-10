@@ -5,7 +5,7 @@ use faraday_kernel::Public;
 /// The flow's steps, in order.
 ///
 /// `main`'s Check card (SLIP-39 only), its codex32 cards and its Typed card are other flows' or
-/// open work (the spec's **Open:** line); the made card of a key made from Tools is open too.
+/// open work (the spec's **Open:** line).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
     /// How the key comes in: made here, typed, or scanned.
@@ -22,10 +22,13 @@ pub enum Step {
     Words,
     /// The backup quiz over them.
     Quiz,
+    /// The result: the key's name and fingerprint, and what to do next (a wallet with it,
+    /// another key, Done).
+    Made,
 }
 
 /// The cards of a key made here, in order.
-pub const MADE: [Step; 7] = [
+pub const MADE: [Step; 8] = [
     Step::Start,
     Step::Length,
     Step::Source,
@@ -33,6 +36,7 @@ pub const MADE: [Step; 7] = [
     Step::Key,
     Step::Words,
     Step::Quiz,
+    Step::Made,
 ];
 
 /// The value an answered step shows in Your choices: never a secret, a count, a name or a
