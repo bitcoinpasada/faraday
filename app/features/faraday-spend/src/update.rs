@@ -305,6 +305,7 @@ impl StepFlow for Spend {
         self.open = None;
         self.drop_signing();
         self.outs.clear();
+        self.waits.forget_all();
         Ending::Cancelled
     }
 }
@@ -666,6 +667,7 @@ impl Spend {
         self.drop_signing();
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();
+        self.waits.forget_all();
         self.refresh(cx);
     }
 
