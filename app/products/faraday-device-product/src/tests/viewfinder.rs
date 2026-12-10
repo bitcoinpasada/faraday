@@ -10,33 +10,33 @@ use super::decode_ways::{decode, open_decode};
 use super::{AppPress, Press, Run};
 
 /// The ground the picture comes on, before the first frame (`VIEWFINDER_BAND`).
-const GROUND: [u8; 3] = [0x05, 0x08, 0x0b];
+pub(super) const GROUND: [u8; 3] = [0x05, 0x08, 0x0b];
 /// The brackets while a read code is in view (`VIEWFINDER_READ`).
-const READ: [u8; 3] = [0x4c, 0xd9, 0x7b];
+pub(super) const READ: [u8; 3] = [0x4c, 0xd9, 0x7b];
 /// The grey levels of the frame the camera sends: its left half and its right half.
-const DARK: u8 = 40;
-const LIGHT: u8 = 220;
+pub(super) const DARK: u8 = 40;
+pub(super) const LIGHT: u8 = 220;
 /// The frame's size: the square's own shape, so nothing of it is cropped.
-const FRAME: (u16, u16) = (64, 48);
+pub(super) const FRAME: (u16, u16) = (64, 48);
 
 /// The scan sheet's own control `p`.
-fn scan(p: faraday_scan::Press) -> Press {
+pub(super) fn scan(p: faraday_scan::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Scan(p)))
 }
 
 /// Whether the scan sheet stands: its Cancel is drawn on the top layer.
-fn sheet_up(run: &Run) -> bool {
+pub(super) fn sheet_up(run: &Run) -> bool {
     run.draws_where(|p| *p == scan(faraday_scan::Press::Cancel))
 }
 
 /// The sidebar's and the rail's Scan, which a wide window carries.
-fn open_scan() -> Press {
+pub(super) fn open_scan() -> Press {
     Press::App(AppPress::Device(faraday_device::Press::OpenScan))
 }
 
 /// The scan sheet opened as a person opens it on this window: the sidebar's or the rail's Scan
 /// where it is drawn, else Decode's Scan on the small panel.
-fn open(run: &mut Run) {
+pub(super) fn open(run: &mut Run) {
     if run.draws_where(|p| *p == open_scan()) {
         run.touch(&open_scan());
     } else {
@@ -48,7 +48,7 @@ fn open(run: &mut Run) {
 }
 
 /// A run on this window with a camera listed, and the scan sheet open.
-fn scanning(width: u16, height: u16, dpi: u16) -> Run {
+pub(super) fn scanning(width: u16, height: u16, dpi: u16) -> Run {
     let mut run = Run::start_cameras(width, height, dpi, &["Camera"]);
     open(&mut run);
     assert!(run.fixtures.camera_running(), "the camera is on");
@@ -56,24 +56,25 @@ fn scanning(width: u16, height: u16, dpi: u16) -> Run {
 }
 
 /// The windows of the small panel and the two wide ones.
-const WINDOWS: [(u16, u16, u16); 3] = [(480, 640, 286), (1024, 600, 170), (1280, 800, 160)];
+pub(super) const WINDOWS: [(u16, u16, u16); 3] =
+    [(480, 640, 286), (1024, 600, 170), (1280, 800, 160)];
 
 /// The frame the camera sends: dark on its left half, light on its right.
-fn halves(left: u8, right: u8) -> Vec<u8> {
+pub(super) fn halves(left: u8, right: u8) -> Vec<u8> {
     let (w, h) = (usize::from(FRAME.0), usize::from(FRAME.1));
     (0..w * h)
         .map(|i| if i % w < w / 2 { left } else { right })
         .collect()
 }
 
-fn rgb(run: &Run, x: usize, y: usize) -> [u8; 3] {
+pub(super) fn rgb(run: &Run, x: usize, y: usize) -> [u8; 3] {
     let at = (y * usize::from(run.size.0) + x) * 4;
     [run.last[at], run.last[at + 1], run.last[at + 2]]
 }
 
 /// The square the picture comes in, as drawn before any frame: the rows that hold a run of the
 /// ground colour, and the columns of that run. `(left, top, right, bottom)`.
-fn square(run: &Run) -> (usize, usize, usize, usize) {
+pub(super) fn square(run: &Run) -> (usize, usize, usize, usize) {
     let (w, h) = (usize::from(run.size.0), usize::from(run.size.1));
     let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
     for y in 0..h {
@@ -90,14 +91,17 @@ fn square(run: &Run) -> (usize, usize, usize, usize) {
 }
 
 /// What the square shows a third of the way down, a quarter and three quarters of the way across.
-fn sampled(run: &Run, (left, top, right, bottom): (usize, usize, usize, usize)) -> [[u8; 3]; 2] {
+pub(super) fn sampled(
+    run: &Run,
+    (left, top, right, bottom): (usize, usize, usize, usize),
+) -> [[u8; 3]; 2] {
     let (w, h) = (right - left, bottom - top);
     let y = top + h / 3;
     [rgb(run, left + w / 4, y), rgb(run, left + w * 3 / 4, y)]
 }
 
 /// The pixels of `colour` the square holds.
-fn count(
+pub(super) fn count(
     run: &Run,
     (left, top, right, bottom): (usize, usize, usize, usize),
     colour: [u8; 3],
@@ -110,7 +114,7 @@ fn count(
 
 /// Whether the last frame drew `line`: a line wrapped in the square is drawn as several texts,
 /// which read as the line once joined.
-fn says(run: &mut Run, line: &str) -> bool {
+pub(super) fn says(run: &mut Run, line: &str) -> bool {
     run.watch_text();
     run.texts().join(" ").contains(line)
 }
