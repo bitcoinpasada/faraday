@@ -1,7 +1,8 @@
 use faraday_crypto::work::{Compute, Work};
 use faraday_kernel::Gate;
+use faraday_kernel::Never;
 use faraday_kernel::shared::Changed;
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View, vaults};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, View, vaults};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::totp::NotTotp;
 use faraday_keys::vault::VaultId;
@@ -12,15 +13,11 @@ use faraday_vault::records::{field, kind};
 use crate::state::{Code, Row};
 use crate::{Msg, Out, Press, State, Totp};
 
-/// Why a message is refused before `update` sees it: none is.
-#[derive(Public)]
-pub enum Refusal {}
-
 impl Feature for Totp {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (State::new(), Effects::none())
@@ -76,7 +73,7 @@ impl Feature for Totp {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

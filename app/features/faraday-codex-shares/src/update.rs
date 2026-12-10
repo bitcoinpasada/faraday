@@ -220,16 +220,9 @@ impl Feature for CodexShares {
                 let fx = ask_five(state, cx);
                 return if landed { fx.shown() } else { fx };
             }
-            Notice::Facts(
-                FactsChanged::Sticks
-                | FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
+            // takes it off the screen (A13), as the default `notice` does.
+            _ => {}
         }
         Effects::none()
     }

@@ -2,6 +2,7 @@
 //! chosen (a held file, a scan, or Type it's field), then Result, the transaction taken apart.
 //! A tool left before its end keeps its result as a flow in progress; the typed text goes.
 
+use faraday_kernel::Never;
 use faraday_kernel::session::{FileKind, ReadFile, TakeFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
@@ -14,11 +15,11 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
+use crate::Out;
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Source};
 use crate::typed::{TYPED_MAX, Typed, Why};
 use crate::update::{Said, file_name, taken};
-use crate::{Out, Refusal};
 
 /// The card the flow is on.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -284,7 +285,7 @@ impl StepFlow for DecodeFlow {
     type Step = DecodeStep;
     type Own = DecodeOwn;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Source;
     const JOBS: &'static [JobKind] = &[];
 
@@ -333,7 +334,7 @@ impl StepFlow for DecodeFlow {
 
     /// Next reads Type it's field while it is open; the other ways in go on by their own
     /// presses. Done ends the flow from its result.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         match self.at() {
             DecodeStep::Transaction if self.typed.is_some() => Onward::Ready,
             DecodeStep::Transaction => Onward::Hidden,
@@ -341,7 +342,7 @@ impl StepFlow for DecodeFlow {
         }
     }
 
-    fn forward(&mut self, cx: &Ctx<'_>) -> Result<Fx, Refusal> {
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<Fx, Never> {
         Ok(match self.at() {
             DecodeStep::Transaction => self.read_field(cx, Source::Typed),
             // Done: the flow is over, so nothing of it stays to be gone back to.
@@ -486,7 +487,7 @@ impl StepFlow for DecodeFlow {
         self.typed = None;
     }
 
-    fn refuses(&self, _m: &DecodeOwn, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &DecodeOwn, _view: &View<'_>) -> Option<Never> {
         None
     }
 

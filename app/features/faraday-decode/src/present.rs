@@ -1,6 +1,6 @@
 use crate::Press;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line, Refused as Refused_, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
@@ -14,20 +14,10 @@ use crate::flow::holds_transaction;
 use crate::model::{self, Apart, Row, Tone};
 use crate::state::Shown as OnShow;
 use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source, grouped};
-use crate::{
-    Decode, DecodeFlow, DecodePress, DecodeStep, Model, Refusal, Refused, Said, State, Why,
-};
+use crate::{Decode, DecodeFlow, DecodePress, DecodeStep, Model, Refused, Said, State, Why};
 
 /// A press on the flow's card.
 type Of = FlowPress<DecodeStep, DecodePress>;
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused_ for Refusal {}
 
 impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {

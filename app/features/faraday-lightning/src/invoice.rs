@@ -9,8 +9,8 @@
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::session::ReadFile;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
-    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Onward,
+    Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
 };
 use faraday_port::ask::{Clipboard, Failure};
 use faraday_port::bytes::Bytes;
@@ -317,10 +317,6 @@ impl StepFlow for InvoiceFlow {
                 }
             }
         }
-        FlowFx::<InvoiceFlow>::none()
-    }
-
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
         FlowFx::<InvoiceFlow>::none()
     }
 

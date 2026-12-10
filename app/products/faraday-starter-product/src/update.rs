@@ -1,16 +1,13 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Top, View};
+use faraday_kernel::Never;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Top, View};
 
 use crate::{Msg, Outside, StarterApp};
-
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
 
 impl Feature for Outside {
     type State = StarterApp;
     type Msg = Msg;
     type Out = Top;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (StarterApp, Effects<Msg, Top>) {
         todo!()
@@ -24,7 +21,7 @@ impl Feature for Outside {
         todo!()
     }
 
-    fn refuses(_state: &StarterApp, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &StarterApp, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         todo!()
     }
 }
