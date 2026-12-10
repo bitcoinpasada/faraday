@@ -28,8 +28,8 @@ pub mod word_list;
 pub mod worksheet;
 
 pub use faraday_atoms::{
-    Close, Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui, btc,
-    fp_text, grouped, short, thousands,
+    Close, Drawn, Icon, Laid, Offered, PlainRef, Pressed, Shown, Style, Ui, btc, fp_text, grouped,
+    short, thousands,
 };
 
 pub use crate::table::{TableColumn, TableModel, TableRow};

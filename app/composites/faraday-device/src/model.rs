@@ -69,20 +69,6 @@ impl<'s> Body<'s> {
         }
     }
 
-    /// The frame's navigation holds the page side by side: Tools and Check, the pages that
-    /// stack, stand beside the pane.
-    pub fn stand_apart(&mut self) {
-        match self {
-            Body::Checks(b) => b.stand_apart(),
-            Body::Tools(b) => b.stand_apart(),
-            Body::Home(_)
-            | Body::Wallets(_)
-            | Body::Keys(_)
-            | Body::Signing(_)
-            | Body::Files(_) => {}
-        }
-    }
-
     /// The frame fills the one search into the page that declares it.
     pub fn fill_find(
         &mut self,

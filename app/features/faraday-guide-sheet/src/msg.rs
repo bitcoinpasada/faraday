@@ -7,7 +7,7 @@ use faraday_text::Text;
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Room {
     /// The page area holds the pane beside a flow's pair at its narrowest
-    /// (`faraday_templates::panes::holds_guide`: 1536 dp of window beside the sidebar).
+    /// (`faraday_templates::panes::holds_guide`: 1776 dp of window beside the sidebar).
     pub extra_large: bool,
     /// The small panel's layout.
     pub compact: bool,
