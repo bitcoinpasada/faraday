@@ -123,7 +123,7 @@ with no setting: the one shape is F350's. The room is the window less the naviga
 `draw` and `draw_with` draw the panes placed: the session pane through its organism, the page's own
 pane through the content organism, an open row's details in the menu pane's place through the session
 pane organism and Guide's pane through the content organism, all from `Parts`; in the menu page's
-one column the pane above the tile for Home, Wallets and Vaults (whole) and Explore (its keys), and none for the pages whose pane is their own (Tools, Check, Settings: the cards alone, as on a compact window). A typed search's results stand in the menu pane: every menu
+one column the pane above the tile for Home (whole) and Explore (its keys), and none for the other pages (Tools, Check, Settings, Wallets, Vaults: the page's own content alone, as on a compact window). A typed search's results stand in the menu pane: every menu
 page declares its panes. What fills the menu pane is the page's (`docs/MENU-PAGE.md`).
 
 Where the page stood comes back as `Laid::Placed` (`Beside` or `OneColumn`) for the anchor the page
