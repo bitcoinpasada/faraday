@@ -173,8 +173,8 @@ the copy typed back, as dots, and on **Compare** or Enter says whether it
 matches (word numbers on the 1 to 2048 numbers alone, or every pair as shown, its two numbers agreeing); a difference wipes what was typed. **Save as a file…** opens the Secret
 out sheet (`docs/DESIGN.md` §4.10) with the value alone, and nothing is written
 until the sheet is answered. Both work in Practice, whose keys are public seeds.
-A dimmed row under To takes no press. Leaving Result, or the flow, drops the
-value and what was typed.
+A dimmed row under To takes no press. Cancel drops the value and what was
+typed; a page left keeps them, off the screen, until a lock (A13).
 
 From also has **A SLIP-39 set** (`docs/SEED-CONVERSION.md` §8): an entry for one
 share at a time, held with Enter or **Use this share** (a refusal names its
@@ -498,8 +498,8 @@ and **Add a passphrase**; then **Make the wallet** on a single key or
 **Other ways** opens New key as above (This device, typed words, a SeedQR,
 codex32, SLIP-39, the other procedures), asking first when rolls or words
 are in. The making is New key's own state, so its gates are the same.
-Rolls and words not locked in are dropped when Make a new wallet is left
-(Nav, Lock, Start over, Cancel, which asks first) or its Kind or Backup
+Rolls and words not locked in are dropped when Make a new wallet is ended
+(Lock, Start over, Cancel, which asks first; a page left keeps them until a lock, A13) or its Kind or Backup
 changes. An empty multisig slot with no making (Key 2 on, or Key 1 once
 a key made here holds another slot) offers **Scan its xpub** first and
 **New words** beside it, which opens the same making in that slot; one
@@ -1550,8 +1550,8 @@ holds a private key", "Over 16.4 KB: send it as a file") → **Show as QR**
 fit one, with format, frame rate and part size as Send has them →
 **Done**; **Clear** empties the field. A secret is refused by the
 device's own reading of it, whole or in any part of the text (F236); bare
-hex (a hash, a transaction id) is shown. Leaving Transfer wipes the
-text; nothing is saved.
+hex (a hash, a transaction id) is shown. Leaving Transfer puts its code
+away and keeps the text until a lock (A13); nothing is saved.
 
 **Receive** → the webcam reads anything, routes nothing → each whole
 file saved into `~/Downloads` under its own name (envelope) or
@@ -1673,8 +1673,8 @@ Every screen whose state is kept when it is left, read from the code:
 | Create a vault, on its own | Vaults | `vaults.create` | a card of Customise done (the size is done for the person) | the vault made | **Create a vault** pressed again; a flow's detour dropped on Back | wiped |
 | GPG, Secure Boot keys | Tools | `backup_flows` | past Where it will be kept | Done | the kind's tile resumes one not made; nothing lets one go | kept |
 | A wallet's backup flow, on its own | Wallets | `backup_flows` | past The plan, or the keys made | Done | Back up's plan | kept |
-| New key, Add a key | — | `keygen` | | | dropped when its screen is left | |
-| BIP-85, Convert a seed, Silent payments, Lightning, Explore, the calculators, Vanity, the word list | — | dropped when left | | | | |
+| New key, Add a key | — | `keygen` | | | kept off the screen when its screen is left, until a lock (A13) | |
+| BIP-85, Convert a seed, Silent payments, Lightning, Explore, the calculators, Vanity, the word list | — | kept off the screen when left, until a lock (A13) | | | | |
 | A transaction taken apart, Check a message, a stick visit, Set the time | — | one page, or set afresh each time | | | | |
 
 What the spec did not foresee:

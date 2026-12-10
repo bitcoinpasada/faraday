@@ -510,17 +510,19 @@ impl StepFlow for CoreImport {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Facts(_)
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // A page left keeps the file chosen and the passphrase until a lock (A13); a read or
+            // an add asked is let go, so its answer is dropped.
+            Notice::Left => {
+                self.reading.forget();
+                self.adding.forget();
+            }
+            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
     }
 
-    /// The page is gone: the file chosen, the passphrase and the read go.
-    fn left(&mut self) {
+    /// The person ended the flow: the file chosen, the passphrase and the read go.
+    fn discard(&mut self) {
         self.tidy();
     }
 

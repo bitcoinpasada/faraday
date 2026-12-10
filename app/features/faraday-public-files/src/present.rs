@@ -10,7 +10,7 @@ use faraday_strings::{EN, Strings};
 
 use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, Refusal, State};
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "public_files.Scroll",
     n: 0,
 };

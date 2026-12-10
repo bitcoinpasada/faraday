@@ -1236,12 +1236,19 @@ pub struct Seen<M, O> {
 }
 
 /// The page of a flow left, as the flow runner does it: the flow's `notice` of `Left`, then its
-/// `owes` and `left`.
+/// `hide`. The flow keeps what it was given until a lock (A13).
 pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_kernel::FlowFx<F> {
-    let fx = flow
-        .notice(&faraday_kernel::Notice::Left, cx)
-        .and(flow.owes().into_effects());
-    flow.left();
+    let fx = flow.notice(&faraday_kernel::Notice::Left, cx);
+    flow.hide();
+    fx
+}
+
+/// A flow the person ended (a Cancel, Back from its first step), as the flow runner does it:
+/// its `owes`, then `discard` and `hide`.
+pub fn discarded<F: faraday_kernel::StepFlow>(flow: &mut F) -> faraday_kernel::FlowFx<F> {
+    let fx = flow.owes().into_effects();
+    flow.discard();
+    flow.hide();
     fx
 }
 

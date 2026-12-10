@@ -15,11 +15,7 @@ use faraday_psbt::{Context, KeyRef, Psbt, WarningKind, inspect};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, bytes_list, text, texts};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, bytes_list, err, text, texts};
 
 /// Handles `review.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {

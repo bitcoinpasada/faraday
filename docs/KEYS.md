@@ -32,7 +32,8 @@ boundary is.
   - TOTP secrets;
   - a WIF private key being swept (`Keys::sweep_read`,
     `core/faraday-keys/src/sweep.rs`, F171): one at most, never kept,
-    erased at the sweep's Done, a lock or leaving its sheet; it leaves
+    erased at the sweep's Done, its sheet's Back or a lock (a page left
+    keeps it, A13); it leaves
     only as signatures (`Keys::sweep_sign`), and has no reveal;
   - the whole open vault: every decrypted record, passwords and notes
     included (owner, 2026-10-21: every decrypted vault byte is
@@ -133,9 +134,8 @@ boundary is.
   control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
   the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
   no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear for it (the Krux code item also drops its jobs and starts its fields afresh). A field whose screen or
-  sheet is left is emptied after that event, however it was left (a
-  field of a flow in progress, Make a new wallet's slot and New key's Key
-  card, keeps what is typed until the flow is finished, let go or locked),
+  sheet is left keeps what was typed, masked, until a lock, however it was left
+  (F347); a field of a flow the person cancels or discards is emptied then,
   and a lock drops it with its area. What a field takes is its `Kind`,
   one enum with no wildcard arm (a vault's, a KeePass export's, a Bitcoin
   Core wallet's and a vault entry's secret fields among them). A passphrase leaves its field in one of two ways:

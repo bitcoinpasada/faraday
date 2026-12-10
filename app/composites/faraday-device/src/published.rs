@@ -26,11 +26,11 @@ pub enum PublishedPress {
     Hold,
 }
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "device.Published",
     n: 0,
 };
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "device.Published",
     n: 1,
 };

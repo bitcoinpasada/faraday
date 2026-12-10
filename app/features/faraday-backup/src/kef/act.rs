@@ -4,8 +4,8 @@
 //! dropped by its ticket.
 
 use faraday_kernel::session::{
-    CheckKef, Draw, KefId, KefJob, KefRefusal, NoRandomness, OpenFailure, PlacedPair, SealFailure,
-    SealFrom, SealKef, StopKef,
+    CheckKef, Draw, KefId, KefRefusal, NoRandomness, OpenFailure, PlacedPair, SealFailure,
+    SealFrom, SealKef,
 };
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, ScanFor, Ticket, View};
 use faraday_plan::Item;
@@ -468,20 +468,6 @@ impl BackUp {
     /// does (`main`'s `pass_field::stick_arrived`).
     pub(crate) fn kef_stick(&mut self) {
         self.kef_mut().put_away();
-    }
-
-    /// The page is left: a seal or an open under way is stopped, and what was typed is wiped.
-    pub(crate) fn kef_left(&mut self) -> FlowFx<BackUp> {
-        let none = FlowFx::<BackUp>::none();
-        let (sealing, comparing) = (self.kef().sealing(), self.kef().comparing());
-        self.kef_mut().put_away();
-        if comparing {
-            return none.change(StopKef(KefJob::Open), (), |(), ()| lift(KefMsg::Ended));
-        }
-        if sealing {
-            return none.change(StopKef(KefJob::Seal), (), |(), ()| lift(KefMsg::Ended));
-        }
-        none
     }
 
     /// Whether `item` is the open Krux code item's.

@@ -905,13 +905,15 @@ impl StepFlow for Silent {
             // A lock stopped at the seal: a vault being sealed is open again, and what it refused
             // while it was sealed is sent again.
             Notice::LockStopped => return self.again(FlowFx::<Silent>::none()),
-            Notice::Left | Notice::Hide | Notice::Facts(_) => {}
+            // A page left keeps the flow; the files being read for a check are let go.
+            Notice::Left => self.gather = None,
+            Notice::Hide | Notice::Facts(_) => {}
         }
         FlowFx::<Silent>::none()
     }
 
-    /// The page is left: the transaction files being read for a check go.
-    fn left(&mut self) {
+    /// The person ended the flow: the transaction files being read for a check go.
+    fn discard(&mut self) {
         self.gather = None;
     }
 

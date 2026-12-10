@@ -303,7 +303,11 @@ impl Feature for Tools {
                 }),
                 Some(_) | None => Effects::none(),
             },
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 

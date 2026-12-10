@@ -15,11 +15,7 @@ use bitcoin::{Address, ScriptBuf};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex};
 
 fn xonly(req: &Value, key: &str) -> Result<XOnlyPublicKey, String> {
     XOnlyPublicKey::from_slice(&bytes(req, key)).map_err(|_| format!("{key} is not an x-only key"))

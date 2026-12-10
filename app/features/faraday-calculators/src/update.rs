@@ -181,7 +181,7 @@ impl StepFlow for Calculators {
                 | session::Changed::KeyGone(_)
                 | session::Changed::Network(_),
             )) => refresh(self, cx),
-            // The runner calls `left` after a page left.
+            // A page left keeps what was typed and worked out until a lock (A13).
             Notice::Left
             | Notice::Hide
             | Notice::Shared(_)
@@ -191,9 +191,8 @@ impl StepFlow for Calculators {
         Effects::none()
     }
 
-    /// Everything typed and what it worked out goes: a result is the typed text's, which may be
-    /// a mistyped secret, so none is kept for a calculator left before its end.
-    fn left(&mut self) {
+    /// The person ended the calculator: everything typed and what it worked out goes.
+    fn discard(&mut self) {
         Calculators::left(self);
     }
 

@@ -1009,9 +1009,9 @@ impl StepFlow for Restore {
         FlowFx::<Restore>::none()
     }
 
-    /// The page is left: the flow holds nothing secret (the words go to the keys area at once),
-    /// and Keys' field is closed and wiped.
-    fn left(&mut self) {
+    /// The person ended the flow: it holds nothing secret (the words go to the keys area at
+    /// once), and Keys' field is closed and wiped.
+    fn discard(&mut self) {
         self.close_field();
     }
 

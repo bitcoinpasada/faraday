@@ -448,11 +448,11 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     );
 }
 
-/// Invariant: A page left with a count and rolls on the making in place stands a fresh making on slot 0 again: no count, no entries and nothing typed held.
-/// Regression: The making in place is gone on return, so the slot has nothing to make its key, or it comes back with the rolls the person left.
+/// Invariant: A page left with a count and rolls on the making in place keeps them until a lock; the creation ended by the person stands a fresh making on slot 0 again: no count, no entries and nothing typed held.
+/// Regression: The rolls were gone when the person came back to the creation, or a cancelled creation left the slot with nothing to make its key or with the rolls the person gave up.
 /// Owner: app
 #[test]
-fn a_page_left_leaves_a_fresh_making_in_place() {
+fn a_page_left_keeps_the_making_in_place_and_a_discard_leaves_it_fresh() {
     let (tv, s) = (view(), Session::of(&[]));
     let mut f = MakeWallet::new();
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
@@ -461,7 +461,12 @@ fn a_page_left_leaves_a_fresh_making_in_place() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(3)));
     assert!(entered(&f) && AtLock::holds(&f).typed);
-    StepFlow::left(&mut f);
+    let _ = faraday_app_test::left(&mut f, &tv.ctx());
+    assert!(
+        entered(&f) && AtLock::holds(&f).typed,
+        "kept while the page is left"
+    );
+    let _ = faraday_app_test::discarded(&mut f);
     assert!(
         f.card
             .as_ref()

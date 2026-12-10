@@ -324,8 +324,8 @@ impl StepFlow for InvoiceFlow {
         FlowFx::<InvoiceFlow>::none()
     }
 
-    /// Leaving the page starts it afresh.
-    fn left(&mut self) {
+    /// The person ended the flow: it starts afresh.
+    fn discard(&mut self) {
         *self = InvoiceFlow::new();
     }
 

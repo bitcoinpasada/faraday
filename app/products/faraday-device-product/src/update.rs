@@ -305,9 +305,18 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
+        // Back from the worksheet's first card leaves New key's page: the person's discard of
+        // the worksheet (A13), which a page left otherwise keeps.
         None => {
+            let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+                && state.device().keys().codex_shares().open();
             let left = state.parts().1.nav_mut().back();
-            left_settings(left, state)
+            let fx = left_settings(left, state);
+            if discard {
+                fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
+            } else {
+                fx
+            }
         }
     }
 }
@@ -584,11 +593,11 @@ mod tests {
         assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 
-    /// Invariant: Leaving New key's page by Back, or for another page, drops the codex32 worksheet with the rolls it held.
-    /// Regression: The worksheet stays up over the next page with its rolls and strings, until the device is locked.
+    /// Invariant: Back from the codex32 worksheet's first card, the person's discard, leaves New key's page and drops the worksheet with the rolls it held.
+    /// Regression: The worksheet stays up over the next page with its rolls and strings after the person went back out of it, until the device is locked.
     /// Owner: app
     #[test]
-    fn leaving_new_keys_page_drops_the_worksheet() {
+    fn back_out_of_new_keys_page_drops_the_worksheet() {
         let view = TestView::device();
         let mut state = rolled(&view);
         // Back goes a card at a time (Enter, Entropy, Identifier, Scheme); the first card's leaves.
@@ -597,14 +606,6 @@ mod tests {
         }
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
-        let mut state = rolled(&view);
-        send(
-            &mut state,
-            Msg::Open(Page::Device(faraday_device::Page::Home)),
-            &view,
-        );
-        let sheet = state.device().keys().codex_shares();
-        assert!(!sheet.open() && sheet.make().seq_len() == 0);
     }
 
     /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it leaves New key's page and nothing of the worksheet is held.

@@ -29,7 +29,7 @@ use faraday_port::storage::{
     Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
-use faraday_port::values::{Display, Medium, Orientation, Point};
+use faraday_port::values::{Display, Medium, Orientation, Point, Preview};
 use faraday_port::{Adapters, Ask, Effect, Exit, Order};
 use faraday_text::Text;
 
@@ -66,6 +66,8 @@ pub struct Fixtures {
     settings: Option<Text>,
     ended: bool,
     size: Option<(u16, u16, u16)>,
+    /// The size of a device's screen the Demo's window previews, in dp, as the app last chose it.
+    preview: Option<(u16, u16)>,
     root_writable: bool,
     /// The picture goes to an external screen (`Display::external`).
     external: bool,
@@ -158,6 +160,7 @@ impl Fixtures {
             settings: None,
             ended: false,
             size: None,
+            preview: None,
             root_writable: false,
             external: false,
             watching: false,
@@ -451,7 +454,11 @@ impl Fixtures {
             rotation_offered: (self.product == Product::Device && panel)
                 .then_some(Orientation::Landscape),
             external: self.external,
-            preview: None,
+            // The Demo's and the Starter's windows offer a preview of a device's size (02 §10);
+            // the device's screen does not.
+            preview: (self.product != Product::Device).then_some(Preview {
+                chosen: self.preview,
+            }),
         }
     }
 
@@ -865,6 +872,14 @@ impl Adapters for Fixtures {
                             stick.attached = !stick.attached;
                         }
                         self.listed();
+                    }
+                    // A window's preview of a device's size: kept, and the display told with it.
+                    Order::PreviewSize(chosen) => {
+                        if self.product != Product::Device {
+                            self.preview = *chosen;
+                            let display = self.display();
+                            self.events.push_back(Event::Display(display));
+                        }
                     }
                     // A turn the shell offers: the frame's sides swap and the display is told.
                     Order::Turn(chosen) => {

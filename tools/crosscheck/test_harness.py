@@ -441,6 +441,92 @@ class ReviewJudges(unittest.TestCase):
                 R.agree_change(btclib, claim, core)
 
 
+class SchemaRefusals(unittest.TestCase):
+    """The Rust command's requests and answers are held to `schema.json`: what does not fit
+    stops the run at once with a named error. The stand-in answers every request it is sent
+    with one fixed line, and notes that it was sent one."""
+
+    KEYS = ["0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"]
+
+    def rust(self, answer):
+        import common
+        d = pathlib.Path(tempfile.mkdtemp(prefix="faraday-crosscheck-schema-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        self.sent = d / "sent"
+        exe = d / "stand-in"
+        exe.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            f"    open({str(self.sent)!r}, 'a').write(line)\n"
+            f"    out = {answer!r}\n"
+            "    out['id'] = json.loads(line)['id']\n"
+            "    print(json.dumps(out), flush=True)\n")
+        exe.chmod(0o755)
+        r = common.Rust(str(exe), "musig")
+        self.addCleanup(r.proc.stdout.close)
+        self.addCleanup(r.close)
+        return r
+
+    def refused(self, side, kind, call, answer=None):
+        import schema
+        r = self.rust({"ok": {"pubkeys": self.KEYS}} if answer is None else answer)
+        with self.assertRaises(schema.SchemaError) as e:
+            call(r)
+        self.assertEqual((e.exception.side, e.exception.kind), (side, kind), str(e.exception))
+        return e.exception
+
+    def test_a_request_that_fits_is_answered(self):
+        r = self.rust({"ok": {"pubkeys": self.KEYS}})
+        self.assertEqual(r.call("musig.key_sort", pubkeys=self.KEYS), ("ok", {"pubkeys": self.KEYS}))
+
+    def test_a_request_missing_a_field_is_refused_and_not_sent(self):
+        e = self.refused("request", "missing_field", lambda r: r.call("musig.key_sort"))
+        self.assertIn("pubkeys", e.path)
+        self.assertFalse(self.sent.exists())
+
+    def test_a_request_with_a_field_of_the_wrong_type_is_refused_and_not_sent(self):
+        self.refused("request", "wrong_type", lambda r: r.call("musig.key_sort", pubkeys="02"))
+        self.refused("request", "wrong_type", lambda r: r.call("musig.key_sort", pubkeys=["zz"]))
+        self.assertFalse(self.sent.exists())
+
+    def test_a_request_with_a_field_the_schema_lacks_is_refused_and_not_sent(self):
+        self.refused("request", "unexpected_field",
+                     lambda r: r.call("musig.key_sort", pubkeys=self.KEYS, extra=1))
+        self.assertFalse(self.sent.exists())
+
+    def test_a_request_of_an_op_in_no_area_is_refused_and_not_sent(self):
+        self.refused("request", "unknown_op", lambda r: r.call("musig.nothing", pubkeys=self.KEYS))
+        self.assertFalse(self.sent.exists())
+
+    def test_an_answer_of_the_wrong_type_is_refused(self):
+        self.refused("answer", "wrong_type", lambda r: r.call("musig.key_sort", pubkeys=self.KEYS),
+                     {"ok": {"pubkeys": "02"}})
+
+    def test_an_answer_missing_a_field_is_refused(self):
+        self.refused("answer", "missing_field", lambda r: r.call("musig.key_sort", pubkeys=self.KEYS),
+                     {"ok": {}})
+
+    def test_an_answer_with_a_field_the_schema_lacks_is_refused(self):
+        self.refused("answer", "unexpected_field",
+                     lambda r: r.call("musig.key_sort", pubkeys=self.KEYS),
+                     {"ok": {"pubkeys": self.KEYS, "more": True}})
+
+    def test_an_answer_of_neither_shape_is_refused(self):
+        for answer in ({"ok": {"pubkeys": self.KEYS}, "err": "x"}, {}, {"err": 5}):
+            self.refused("answer", "bad_envelope" if len(answer) != 1 else "wrong_type",
+                         lambda r: r.call("musig.key_sort", pubkeys=self.KEYS), answer)
+
+    def test_a_refusal_is_still_an_answer(self):
+        r = self.rust({"err": "NotAKey"})
+        self.assertEqual(r.call("musig.key_sort", pubkeys=self.KEYS), ("err", "NotAKey"))
+
+
+FAKE_SCHEMA = json.dumps({"ops": {
+    "fake.hash": {"request": {"data": "hex"}, "answer": {"h": "hex"}},
+    "fake.len": {"request": {"data": "hex"}, "answer": {"n": "int"}}}})
+
 STAND_IN = r'''#!/usr/bin/env python3
 """The stand-in for the Rust command: sha256 and length, one request a
 line; told to sabotage an operation, it answers that one wrongly."""
@@ -573,6 +659,7 @@ class Pool(unittest.TestCase):
         cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="crosscheck-test-"))
         (cls.tmp / "fake_areas.py").write_text(AREA_MODULE)
         (cls.tmp / "areas.json").write_text(json.dumps(AREAS_JSON))
+        (cls.tmp / "schema.json").write_text(FAKE_SCHEMA)
         cls.rust = cls.tmp / "stand-in"
         cls.rust.write_text(STAND_IN)
         cls.rust.chmod(0o755)
@@ -738,6 +825,7 @@ class CombineFixture(unittest.TestCase):
         self.tmp = pathlib.Path(made.name)
         self.areas = self.tmp / "areas"
         self.areas.mkdir()
+        (self.areas / "schema.json").write_text(FAKE_SCHEMA)
         (self.areas / "areas.json").write_text(json.dumps({
             "left": ["combine_left", "Left", "fake.len", 1],
             "right": ["combine_right", "Right", "fake.len", 1]}))
@@ -920,6 +1008,7 @@ class CoreRequired(unittest.TestCase):
         tmp = pathlib.Path(tempfile.mkdtemp(prefix="crosscheck-test-core-"))
         try:
             (tmp / "fake_delta.py").write_text(DELTA_MODULE)
+            (tmp / "schema.json").write_text(FAKE_SCHEMA)
             (tmp / "areas.json").write_text(json.dumps(
                 {"delta": ["fake_delta", "Delta", "fake.len", 1]}))
             rust = tmp / "stand-in"

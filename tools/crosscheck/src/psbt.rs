@@ -11,11 +11,7 @@ use faraday_psbt::{Context, Psbt, inspect};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex};
 
 /// Handles `psbt.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {
