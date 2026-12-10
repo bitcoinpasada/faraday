@@ -1,13 +1,8 @@
 use faraday_guide::glossary;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, Notice, Public, View, ViewOrder};
+use faraday_kernel::Never;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
 use crate::{GuideSheet, Msg, Out, Place, Press, SCROLL, State, TARGET};
-
-/// Why a message is refused before `update` sees it. The guide refuses nothing: what does not
-/// apply (a key typed off the contents, a control character, a Find at its limit) is left
-/// unheard, as `main` did.
-#[derive(Public)]
-pub enum Refusal {}
 
 type Fx = Effects<Msg, Out>;
 
@@ -130,7 +125,7 @@ impl Feature for GuideSheet {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Fx) {
         (State::new(), Effects::none())
@@ -223,13 +218,7 @@ impl Feature for GuideSheet {
         }
     }
 
-    /// The guide keeps no secret and no screen: every notice leaves it as it is, open across
-    /// pages until it is closed.
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
-        Effects::none()
-    }
-
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

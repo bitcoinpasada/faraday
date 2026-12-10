@@ -108,16 +108,9 @@ impl Feature for Seeds {
                     }
                 }
             }
-            Notice::Facts(
-                FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
+            // takes it off the screen (A13), as the default `notice` does.
+            _ => {}
         }
         Effects::none()
     }

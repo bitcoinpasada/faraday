@@ -1,10 +1,11 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
+use faraday_kernel::Never;
 use faraday_kernel::session::{self, Change, NoRandomness};
 use faraday_kernel::shared;
 use faraday_kernel::{
-    AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Public,
-    Top, View,
+    AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Top,
+    View,
 };
 use faraday_kernel::{Job, JobKind, SelfTest};
 use faraday_keys::{Keys, Refusal as KeyRefusal};
@@ -40,15 +41,11 @@ fn run_pass_check(job: PassCheck, c: &Compute) -> Msg {
     Msg::PassChecked(job.id, matched)
 }
 
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
-
 impl Feature for Session {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let files = Files::carried(cx.compute, carried);
@@ -132,7 +129,7 @@ impl Feature for Session {
         }
     }
 
-    fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Never> {
         match msg {
             Msg::Press(_) => None,
             Msg::Given(..)

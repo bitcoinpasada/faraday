@@ -4,8 +4,8 @@ use core::borrow::Borrow;
 
 use faraday_atoms::{Hit, Pressed, Ui};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Facts, Feature, Gate, Holds, Mode, Never, Notice, Public,
-    Refused, Show, Top, View, Worded, session, shared, vaults,
+    Carried, Ctx, Effects, Facts, Feature, Gate, Mode, Never, Public, Show, Top, View, session,
+    shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{CameraFact, DevicesFact, HostFact, SystemFact};
@@ -336,42 +336,14 @@ pub struct Nothing;
 /// `Nothing`'s state.
 pub struct Empty;
 
-/// `Nothing`'s refusal: it refuses nothing, as it has no message.
-#[derive(Public)]
-pub enum NoRefusal {}
-
-impl AtLock for Empty {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: false,
-            session: false,
-            asks_first: faraday_kernel::Losses::NONE,
-            holds_idle_off: false,
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {}
-}
-
-impl Worded for NoRefusal {
-    fn words(&self, _show: &Show<'_>) -> faraday_kernel::Line {
-        match *self {}
-    }
-}
-
-impl Refused for NoRefusal {}
+// `Empty` holds nothing a lock counts.
+faraday_kernel::plain_at_lock!(Empty);
 
 impl Feature for Nothing {
     type State = Empty;
     type Msg = Never;
     type Out = Top;
-    type Refusal = NoRefusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Empty, Effects<Never, Top>) {
         (Empty, Effects::none())
@@ -381,11 +353,7 @@ impl Feature for Nothing {
         match msg {}
     }
 
-    fn notice(_state: &mut Empty, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Never, Top> {
-        Effects::none()
-    }
-
-    fn refuses(_state: &Empty, msg: &Never, _view: &View<'_>) -> Option<NoRefusal> {
+    fn refuses(_state: &Empty, msg: &Never, _view: &View<'_>) -> Option<Never> {
         match *msg {}
     }
 }
