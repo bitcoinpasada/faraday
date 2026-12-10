@@ -852,3 +852,19 @@ fn showing_the_suffix_works_nothing_out() {
     assert_eq!(drawn_suffix(&state, &cx).0, "ZZ", "it still shows");
     assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }
+
+/// Invariant: A lock empties the runner's record of the steps done: after the key, the dial and the kind were chosen and the lock, no step is done.
+/// Regression: The steps done outlived a lock, so the flow reset to its Key step reported later steps as done and came back to a step no choice stood for.
+/// Owner: app
+#[test]
+fn a_lock_empties_the_steps_done() {
+    let view = view();
+    let mut state = ready(&view, 'q');
+    assert!(state.is_done(Step::Key), "the key was taken at the start");
+    assert!(state.is_done(Step::Dial), "the dial was chosen");
+    assert!(state.is_done(Step::Script), "the kind was chosen");
+    AtLock::at_lock(&mut state);
+    for step in [Step::Key, Step::Dial, Step::Script] {
+        assert!(!state.is_done(step), "{step:?} after the lock");
+    }
+}
