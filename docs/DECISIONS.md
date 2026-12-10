@@ -362,3 +362,4 @@ Read this table, then only the decision you need.
 | [F352](decisions/F352.md) | Motion is one setting, On or Off, On by default everywhere: On fades every page change and every step and moves what slides; Off is at once | 2026-12-10 | Active | design |
 | [F353](decisions/F353.md) | The navigation sits flat: the rail and the sidebar rest at level 0, with no shadow | 2026-12-10 | Active | design |
 | [F354](decisions/F354.md) | An address, a transaction id and a key are always shown whole, everywhere: never shortened with an ellipsis, never cut to fit | 2026-12-10 | Active | design |
+| [F355](decisions/F355.md) | The kit takes a feature's typed press only at its edge: the drawing body is compiled once and carries a press as its place in the frame's list | 2026-12-10 | Active | design |

@@ -100,6 +100,16 @@ pub trait Pressed: Clone + PartialEq + Send + 'static {
 // with `<Self as Feature>::Msg: From<Self::Press>`, checked where `Page` is implemented
 ```
 
+**Decision: the kit takes a typed press only at its edge (F355).** A press a page or template gives
+is put in the frame's press list, and the atoms, molecules, organisms and templates carry its place
+in that list, so their drawing code is compiled once rather than once per feature's press type; a
+press on the screen gives the feature back the typed press at that place. Reason: compiled per press
+type, the kit stood about 51 times in the stick program (10.4 MB of its 22.3 MB of machine code) for
+no speed. Turned down: keeping `Ui<'_, A>` generic, which costs the copies and buys nothing the
+body uses.
+
+**Open:** F355 is not built: every kit function takes `Ui<'_, A>` with `A: Pressed`.
+
 **Decision: `Page::draw` is not written per screen; a page gives its model, and the screen
 template makes one template call for every page.** A page's `present` returns a template's model
 (a menu page's, a step flow's, a sheet's), and `Template::draw` draws it; no page has a drawing
