@@ -6,8 +6,7 @@ use faraday_port::values::Point;
 use faraday_present::Pressed as _;
 
 use super::{
-    AppPress, Press, Run, chose_appearance, first_appearance, picture, settings_page,
-    settings_row,
+    AppPress, Press, Run, chose_appearance, first_appearance, picture, settings_page, settings_row,
 };
 
 /// The picture's pixel at (x, y), on a display 1366 wide.

@@ -1368,7 +1368,7 @@ mod tests {
         assert!(scan >= ys[3] + touch);
     }
 
-    /// Invariant: The sidebar and the rail rest flat on the window's own surface in every theme and contrast: the page beside either is the same colour right up to its edge line, and what the navigation draws behind its tabs is the page's colour.
+    /// Invariant: The sidebar and the rail rest flat in every theme and contrast: past their edge line the page is the same colour right up to it, with no shadow (the fill being the page's own is held by the device product's nav_flat tests).
     /// Regression: The navigation drawn raised, with a shadow over the page beside it, or on a fill apart from the page's.
     /// Owner: kit
     #[test]
@@ -1381,7 +1381,6 @@ mod tests {
                 let pointer = at_rest(None);
                 {
                     let mut ui = Ui::new(&mut c, theme, 1.0, &mut store, &pointer, true);
-                    ui.clear(Role::Surface);
                     if rail {
                         let m = RailModel {
                             nav: NavModel {
@@ -1413,10 +1412,13 @@ mod tests {
                     }
                     ui.finish();
                 }
-                let edge = if rail { RAIL_W } else { w } as usize;
                 let page = pixel(&c, 600, 300);
-                // Low on the window, under the last tab, where only the fill and the edge stand.
-                assert_eq!(pixel(&c, 20, 440), page, "{theme:?} rail {rail}: the fill");
+                // The edge line: low on the window, where only the navigation's fill stands, the
+                // first column that is not the fill's colour. A shadow would follow it.
+                let fill = pixel(&c, 0, 440);
+                let edge = (0..600)
+                    .find(|&x| pixel(&c, x, 440) != fill)
+                    .expect("the navigation draws its edge line");
                 for x in edge + 1..edge + 24 {
                     assert_eq!(pixel(&c, x, 300), page, "{theme:?} rail {rail}: x {x}");
                 }
