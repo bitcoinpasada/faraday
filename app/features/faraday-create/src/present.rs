@@ -476,9 +476,6 @@ impl MakeWallet {
             blocks.extend(self.slot_pass_blocks(view, s));
             blocks.extend(self.pick_blocks(view, s));
         }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(why.text(s))));
-        }
         blocks
     }
 
@@ -727,9 +724,6 @@ impl MakeWallet {
                 blocks.push(self.buttons(view, foot));
             }
         }
-        if let Some(why) = card.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(keys_words(why, s))));
-        }
         // A card opened by a press has Change; one in place has none (F282, Where).
         if !card.in_place {
             blocks.push(self.buttons(
@@ -847,9 +841,6 @@ impl MakeWallet {
         }
         if !list.is_empty() {
             blocks.push(self.buttons(view, list));
-        }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         blocks
     }
@@ -991,6 +982,23 @@ impl ShowFlow for MakeWallet {
             )),
             Answer::Check(_) => Line::Fixed(s.create_it_matches),
         })
+    }
+
+    /// What the open step could not do: the key made on the Keys card, or the wallet's make; the
+    /// template stands it at the step's foot.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let s = show.strings();
+        let own = || self.failed.as_ref().map(|why| Line::Filled(why.text(s)));
+        match self.at {
+            Step::Keys => self
+                .card
+                .as_ref()
+                .and_then(|c| c.failed.as_ref())
+                .map(|why| Line::Filled(keys_words(why, s)))
+                .or_else(own),
+            Step::Check => own(),
+            Step::Kind | Step::Quorum | Step::BackupForm => None,
+        }
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {

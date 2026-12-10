@@ -97,6 +97,13 @@ impl Present for Vaults {
     }
 }
 
+/// The flows in progress under Vaults, for the navigation's second badge: Create a vault while
+/// its form stands, wherever it was begun from.
+#[must_use]
+pub fn flows_in_progress(state: &State) -> usize {
+    usize::from(state.list.begun())
+}
+
 /// Whether the list of vault files is the page `state` shows (not Unlock, Make a new vault, the
 /// codes screen, a GPG key or a vault's contents): the one search has its place there.
 #[must_use]

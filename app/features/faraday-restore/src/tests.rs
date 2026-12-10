@@ -136,15 +136,15 @@ pub(crate) fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step,
     })
 }
 
-/// The refusal lines the card shows, in order.
+/// The refusal line the step shows at its foot (`ShowFlow::failure`, which the template stands
+/// there), as a list of none or one.
 pub(crate) fn refusals(flow: &State, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
-        ShowFlow::card(flow.inner(), view, show)
-            .0
+        ShowFlow::failure(flow.inner(), view, show)
             .into_iter()
-            .filter_map(|b| match b {
-                Block::Refused(s) => Some(s.as_str().to_owned()),
-                _ => None,
+            .map(|l| match l {
+                faraday_kernel::Line::Fixed(t) => t.to_owned(),
+                faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
             })
             .collect()
     })

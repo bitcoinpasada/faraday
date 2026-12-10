@@ -576,6 +576,14 @@ impl Silent {
                 let out = crate::out::scan_key(name.as_str(), key.as_str());
                 FlowFx::<Silent>::none().out(Out::Secret(Box::new(out)))
             }
+            // No vault open: the vaults page, to make one or unlock one; the flow keeps its
+            // choices for the way back.
+            Press::Vault => {
+                if cx.view.vaults.current().is_none() {
+                    return FlowFx::<Silent>::none().out(Out::Go(faraday_kernel::Tool::Vaults));
+                }
+                FlowFx::<Silent>::none()
+            }
             Press::DescriptorOut => {
                 let (_, r) = self.work(cx);
                 let Some(fp) = self.key else {
@@ -936,6 +944,7 @@ impl StepFlow for Silent {
             | Press::Typing(..)
             | Press::Write
             | Press::Another => None,
+            Press::Vault => None,
             Press::ScanOut => {
                 if view.mode.practice {
                     Some(Refusal::Practice)
@@ -987,25 +996,11 @@ pub(crate) fn not_added(refusal: AddRefusal) -> Toast {
     }))
 }
 
-/// The open vault's label, where it has one: the name a refusal of Save says it is about.
-fn vault_label(view: &View<'_>) -> Option<Text> {
-    let id = view.vaults.current()?;
-    view.vaults
-        .open()
-        .records(id)
-        .of(kind::SLOT_LABEL)
-        .find_map(|(_, r)| r.public_text(field::LABEL))
-        .filter(|l| !l.is_empty())
-        .map(Text::of)
-}
-
 /// What a refused Save says, one answer for each way the vault refuses.
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
-            Toast::Refused(why, vault_label(view))
-        }
         PutRefusal::Short(need) => Toast::Short(need, None),
+        why => Toast::Refused(why, faraday_present::vault_put::vault_label(view)),
     }
 }

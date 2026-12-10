@@ -163,6 +163,9 @@ fn sqrt(v: f32) -> f32 {
 pub const GRID: f32 = 8.0;
 /// The ordinary gap between two things that belong together.
 pub const GAP: f32 = GRID;
+/// The room above and below a refused press's line on the band it stands on at a page area's
+/// foot (`status::refused_band_height`).
+pub const REFUSED_BAND_PAD: f32 = GAP;
 /// What a flow's heading block grows by when its chip does not fit
 /// beside the heading and sits on its own line under it.
 pub const CHIP_LINE: f32 = 36.0;

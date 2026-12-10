@@ -1474,12 +1474,14 @@ K9_RULES = {
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
     "n": "own-button-or-row: a `ButtonModel { .. }` or `RowModel { .. }` struct literal in an app crate: a button is `ButtonModel::new` (with `faraday_present::button` where the one gate offers it) and a row is `RowModel::info`, `pick` or `opens`, so a new screen cannot get a button's offer or a row's kind wrong",
+    "o": "own-refusal-line: a `Block::Refused` in an app crate: a step's refusal is the flow's `ShowFlow::failure`, which the step-flow template stands at the step's foot (04 §12.6.2), so no card draws one; what stays counted is a field's own line, until the content organism draws it from the field's model",
+    "p": "own-put-words: a vault's refusal of a put worded by hand (`PutRefusal::Holds` or `PutRefusal::AsksFirst` named) in an app crate outside `faraday-present`: what a refused put says, the open vault's name and the way to a vault where none is open are `faraday_present::vault_put`'s, so a secret saved into a vault reads one way on every screen",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"n": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
+K9_KIND = {"n": "missing component", "o": "missing component", "p": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1915,6 +1917,28 @@ def _k9_n(c, sfs):
     return out
 
 
+def _k9_o(c, sfs):
+    """Rule o: a `Block::Refused` (any path ending so) in library code."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "Refused" and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text == "Block":
+                out.append(("o", f"{sf.where}:{t.line}"))
+    return out
+
+
+def _k9_p(c, sfs):
+    """Rule p: `PutRefusal::Holds` or `PutRefusal::AsksFirst` named: a put's refusal worded by hand."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text in ("Holds", "AsksFirst") and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text == "PutRefusal":
+                out.append(("p", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1946,8 +1970,10 @@ def _k9_hits(c, sfs):
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
         out += _k9_n(c, sfs)
+        out += _k9_o(c, sfs)
         if c.name != K9_PRESENT_CRATE:
             out += _k9_m(c, sfs)
+            out += _k9_p(c, sfs)
         if c.role in K9_REVEAL_ROLES:
             out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):

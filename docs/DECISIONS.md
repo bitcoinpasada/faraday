@@ -355,7 +355,7 @@ Read this table, then only the decision you need.
 | [F344](decisions/F344.md) | The vault features are separate crates under one vault composite; every decrypted vault byte stays in faraday-keys | 2026-12-07 | Active | repository |
 | [F345](decisions/F345.md) | The structure is held by the layers: no field count, no list of files with an impl Faraday, no code map | 2026-12-07 | Active | repository |
 | [F346](decisions/F346.md) | The new-vault flow's container buttons are held under the touch floor until the flow container's own fix | 2026-12-08 | Active | design |
-| [F347](decisions/F347.md) | A secret is kept until a lock: a screen left takes it off the screen and keeps it | 2026-12-09 | Active | keys |
+| [F347](decisions/F347.md) | A secret is kept until a lock: a screen left takes it off the screen and keeps it | 2026-12-09 | Amended by F359 | keys |
 | [F349](decisions/F349.md) | A secret shown stays shown under the menu and the guide; a QR on the screen hides every other secret | 2026-12-09 | Active | keys |
 | [F350](decisions/F350.md) | Two full-height panes, fixed in place, content centred and still: the three looks go, and between pages the screen only fades | 2026-12-09 | Active | design |
 | [F351](decisions/F351.md) | A flow keeps one Your choices from its first step to its end and asks one thing at a time: a pick stands inside Your choices, and a flow inside a flow is more steps of the same flow | 2026-12-09 | Active | design |
@@ -366,3 +366,4 @@ Read this table, then only the decision you need.
 | [F356](decisions/F356.md) | A scan from Home lands on Home, with what it brought marked "Just scanned" in the session pane | 2026-12-10 | Active | design |
 | [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Amended by F358 | design |
 | [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |
+| [F359](decisions/F359.md) | A flow on the step-flow runner resumes at its first step not done, with everything it was given kept | 2026-12-10 | Active | design |
