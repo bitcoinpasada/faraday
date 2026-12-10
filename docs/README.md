@@ -35,6 +35,11 @@ The specification is not one document. Each layer answers its own kind of questi
 "Spec" is also a document's kind (a design not wholly built, with its `**Open:**` line); "the
 architecture specification" names `docs/spec/` alone.
 
+Where two layers disagree: on how something is built (the layers, the port, the kit, the runtime,
+the tests), the architecture specification wins; on what a feature does (its screens, rules,
+refusals and wording), the feature document wins; a newer decision wins over both until they are
+brought into line with it. The change that finds a disagreement fixes the document that lost.
+
 ## By question
 
 | Question | Look in |
