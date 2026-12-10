@@ -1,7 +1,7 @@
 # The architecture specification of Faraday next
 
 **Kind:** Spec
-**Open:** each section's own **Open:** line says what is not built.
+**Open:** each section's own **Open:** line says what is not built. Not written: a one-page overview of the ten sections for a first reading, with a diagram of the layers and how a press travels through them.
 
 The architecture specification decides how `next` is built, for every feature; what each feature
 does is in the feature and area documents (`docs/README.md`, "What the specification is"). It fills in `docs/plan/ARCHITECTURE-PLAN.md` from the inventory of `main`
