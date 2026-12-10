@@ -43,11 +43,7 @@ pub(crate) fn screen<'s>(
     };
     let (mut body, page) = match shown {
         Page::Device(page) => {
-            let mut body = faraday_device::body(app.device(), page, view, show);
-            // A page stood side by side since Home: Tools and Check stand so too.
-            if app.frame().nav().apart() {
-                body.stand_apart();
-            }
+            let body = faraday_device::body(app.device(), page, view, show);
             (Body::Device(Box::new(body)), faraday_device::anchor(page))
         }
         // The settings owner holds which of its two pages is shown (Settings or Set the time):

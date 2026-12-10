@@ -665,14 +665,19 @@ where printed sheets are made.
 - **Rule K-3.** Every secret type is not `Clone`, so a message, a state or a job cannot copy one.
   Held by the compiler.
 - **Rule K-4.** A new secret type takes its wiping, its dropping and its redacting `Debug` from
-  one place: `faraday_crypto::Secret<T>` or zeroize's `#[derive(Zeroize, ZeroizeOnDrop)]`, with a
-  `Debug` that names the type only and no `Clone`. It does not write the `Zeroize`, `Drop` and
-  `ZeroizeOnDrop` trio and a `duplicate()` by hand, as about ninety types on `main` do (the
-  crypto crate's own `SeedBytes` and `MnemonicBytes` among them). A secret held as a plain
-  `Vec`, `String` or array, or copied into one, is a secret type missing. **Open:** the one derive
-  that gives a type all three at once is not built, the hand-written holders are not moved onto
-  it, and no count of hand wipes exists; today the rule is held by K-3, `lint-secrets` (its file
-  list; not run in the check) and review.
+  one place: `faraday_crypto::Secret<T>` or faraday-crypto's `#[derive(Wipe)]` (from
+  `faraday-crypto-derive`), which writes the type's `Zeroize` over every field, its `Drop`, the
+  `ZeroizeOnDrop` marker and a `Debug` that prints the name alone (none with `#[wipe(no_debug)]`, as
+  `Secret<T>` takes, so a type holding one cannot derive `Debug`: held by the compiler), and with
+  `#[wipe(duplicate)]` its `duplicate()`; it has no `Clone`. It does not write the `Zeroize`, `Drop` and `ZeroizeOnDrop`
+  trio and a `duplicate()` by hand, as about ninety types on `main` do. A secret held as a plain
+  `Vec`, `String` or array, or copied into one, is a secret type missing. Held by `lint-layers`
+  rule WIPE, a ratchet per crate in `tools/lint-layers-wipe.json` that counts each hand-written
+  `impl Drop` whose body zeroizes (counts only fall), by costs-lint's secret-types check, which
+  takes a type that derives `Wipe` as a secret type (in `lint-carried`, not yet in the check), and by
+  K-3. **Open:** the hand-written holders
+  outside faraday-crypto are not moved onto the derive (their counts are the ratchet's ceilings);
+  faraday-crypto's `Pinned` keeps its own `Drop`, which also unlocks and frees its pages.
 
 ### 8.2 How it crosses
 
@@ -779,7 +784,7 @@ each takes in `next`.
 | S1 to S4 | adapters and roots | `lint-layers` |
 | T1 | nothing shipped depends on a tool | `lint-layers` over each root's resolved graph |
 | D5 | one owner for each shared domain thing | review; the ratchet each row names where it has one |
-| K-4 | a secret type is wiped, dropped and redacted by the one derive | review (K-3 and `lint-secrets` hold part) |
+| K-4 | a secret type is wiped, dropped and redacted by the one derive | `lint-layers` rule WIPE (a ratchet per crate, `tools/lint-layers-wipe.json`); `costs-lint`'s secret-types check (in `lint-carried`, not yet in the check); K-3 |
 | K-1 to K-3, M1, M2, R5 | key material and messages | `faraday-keys`' API; `lint-leak-reveals`; `lint-secrets`; the compiler (`!Clone`, `Public`, lifetimes, the memo's bound) |
 | L1, L2 | the model is not `Clone`; every state says what a lock wipes | a compile-time assertion in each product crate; the kernel's bound |
 | U1 to U3 | `unsafe` only on the closed list | the workspace lints; `lint-layers` |

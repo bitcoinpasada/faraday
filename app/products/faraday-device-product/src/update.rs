@@ -124,10 +124,6 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             let left = state.parts().1.nav_mut().leave();
             left_settings(left, state)
         }
-        Msg::StoodBeside => {
-            state.parts().1.nav_mut().stood_beside();
-            Effects::none()
-        }
         Msg::Camera(on) => {
             state.parts().1.hold_camera(on.then_some(DEVICE));
             Effects::none()
@@ -382,7 +378,6 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
-        Out::StoodBeside => Route::To(Msg::StoodBeside),
         Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).

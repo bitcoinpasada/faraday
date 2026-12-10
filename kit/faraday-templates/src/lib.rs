@@ -7,7 +7,7 @@ pub mod panes;
 pub mod screen;
 
 pub use faraday_atoms::{
-    Close, Drawn, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, TextSize, Theme, Ui,
+    Close, Drawn, Laid, Offered, PlainRef, Pressed, Shown, Style, TextSize, Theme, Ui,
 };
 
 pub use faraday_organisms::content::{Block, Content, Organism};

@@ -152,7 +152,6 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::Press(press) => <Device as Feature>::update(state, Msg::from(press), cx),
-        Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
         // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
         // mode change's sheet is its own question and stays.
         Msg::StickPulled => {
@@ -833,7 +832,7 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         }
         // No Explore page is a destination on this build: the keys are listed on Wallets.
         S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
-        S::Search(_) | S::Placed(_) => Effects::none(),
+        S::Search(_) => Effects::none(),
     }
 }
 

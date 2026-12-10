@@ -42,11 +42,14 @@
 )]
 
 extern crate alloc;
+// The `Wipe` derive names this crate by its path, here as in every crate that uses it.
+extern crate self as faraday_crypto;
 
 mod argon2;
 mod blake2b;
 mod crc32;
 pub mod date;
+mod duplicate;
 mod hash;
 pub mod hex;
 mod pinned;
@@ -61,6 +64,8 @@ pub use argon2::{
 };
 pub use blake2b::{MAX_OUT as BLAKE2B_MAX_OUT, blake2b};
 pub use crc32::crc32;
+pub use duplicate::Duplicate;
+pub use faraday_crypto_derive::Wipe;
 pub use hash::{
     HKDF_SHA256_MAX, PBKDF2_STEP, hkdf_sha256, hkdf_sha256_expand, hmac_sha256, hmac_sha512,
     pbkdf2_hmac_sha256, pbkdf2_hmac_sha256_block, pbkdf2_hmac_sha512, sha256, sha256_whole, sha512,
