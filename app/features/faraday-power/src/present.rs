@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
+use faraday_kernel::{SelfTest, Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
@@ -11,19 +11,11 @@ use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
 use crate::{
-    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal,
-    State, Which, idle,
+    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, State,
+    Which, idle,
     rules::{lock_loses, lock_short, seal_waits},
     scroll,
 };
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 fn button<'s>(
     state: &State,

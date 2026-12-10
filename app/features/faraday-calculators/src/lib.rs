@@ -24,7 +24,7 @@ pub use state::{
     Calculators, Card, FILL_MAX, Head, MAX_AMOUNTS, MAX_SATS, Note, Read, Script, Source, State,
     TYPED_MAX, Tool, Word,
 };
-pub use update::{Refusal, Said};
+pub use update::Said;
 
 /// The background jobs this feature runs: none.
 pub const JOBS: &[JobKind] = &[];

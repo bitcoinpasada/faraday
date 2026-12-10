@@ -1,6 +1,6 @@
 //! The helpers every `present` shares (04 §2).
 
-use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, View};
+use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, StepFlow, View};
 use faraday_organisms::content::Block;
 use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{
@@ -12,14 +12,35 @@ use faraday_port::values::{Anchor, Medium};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-/// A control's press or why not, from the one gate (A10, V11).
+/// A control's press or why not, from the one gate (A10, V11): the kernel's own refusals
+/// (Practice, busy) first, then the feature's.
 pub fn offer<P: Pressed, F: Feature>(
     state: &F::State,
     msg: &F::Msg,
     press: P,
     view: &View<'_>,
 ) -> Offered<P> {
+    if let Some(withheld) = faraday_kernel::withheld::<F>(state, msg, view) {
+        return Offered::Refused(press, refused(&withheld));
+    }
     match F::refuses(state, msg, view) {
+        None => Offered::Yes(press),
+        Some(refusal) => Offered::Refused(press, refused(&refusal)),
+    }
+}
+
+/// One of a flow's own presses or why not, for the flow's `present`, which draws them: the
+/// kernel's own refusals (Practice, busy while a step runs) first, then the flow's `refuses`.
+pub fn own_offer<P: Pressed, F: StepFlow>(
+    flow: &F,
+    own: &F::Own,
+    press: P,
+    view: &View<'_>,
+) -> Offered<P> {
+    if let Some(withheld) = faraday_kernel::withheld_own(flow, own, view) {
+        return Offered::Refused(press, refused(&withheld));
+    }
+    match flow.refuses(own, view) {
         None => Offered::Yes(press),
         Some(refusal) => Offered::Refused(press, refused(&refusal)),
     }

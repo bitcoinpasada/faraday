@@ -168,8 +168,8 @@ pub enum Workers { Threads, Inline }   // Inline: the tour root and runtime test
 ```
 
 `Nothing` is the runtime's feature with no state, no message and no page, the `Outside` of every
-root but the Starter. Its state is the unit type `Empty`, which holds nothing and wipes nothing,
-and its refusal is `NoRefusal`, an enum with no variant, since it has no message to refuse. The assertion that no top state is `Clone` is written in each product crate
+root but the Starter. Its state is the unit type `Empty`, which holds nothing and wipes nothing
+(`plain_at_lock!`), and its refusal is `Never`, since it has no message to refuse. The assertion that no top state is `Clone` is written in each product crate
 over its own types (01 L1), since Rust checks a negative bound only on a concrete type.
 
 **The lock scope** is the part of the model a lock drops and builds again. In the device app and

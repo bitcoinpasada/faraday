@@ -11,6 +11,7 @@
 mod present;
 
 use faraday_bip::bitcoin::Transaction;
+use faraday_kernel::Never;
 use faraday_kernel::session::{FileKind, ReadFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{self, History, NoteNonces};
@@ -24,9 +25,9 @@ use faraday_port::bytes::Bytes;
 use faraday_psbt::Psbt;
 use faraday_text::Text;
 
+use crate::Out;
 use crate::tx::{self, Source};
 use crate::update::Said;
-use crate::{Out, Refusal};
 
 /// The card the flow is on.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -390,7 +391,7 @@ impl StepFlow for NonceFlow {
     type Step = NonceStep;
     type Own = NonceOwn;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Checked;
     const JOBS: &'static [JobKind] = &[];
 
@@ -438,14 +439,14 @@ impl StepFlow for NonceFlow {
     }
 
     /// The list is chosen from by its rows; the check's Done ends the flow.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         match self.at() {
             NonceStep::Choose => Onward::Hidden,
             NonceStep::Check => Onward::Ready,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Refusal> {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Never> {
         Ok(match self.at() {
             NonceStep::Choose => Fx::none(),
             NonceStep::Check => Fx::none().out(Out::Leave(Ending::Finished)),
@@ -559,7 +560,7 @@ impl StepFlow for NonceFlow {
         self.asked = None;
     }
 
-    fn refuses(&self, _m: &NonceOwn, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &NonceOwn, _view: &View<'_>) -> Option<Never> {
         None
     }
 

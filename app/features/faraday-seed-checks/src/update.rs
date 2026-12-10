@@ -179,34 +179,23 @@ impl StepFlow for Flow {
     }
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
-        match notice {
-            // A stick arriving: the words typed and the passphrase go, and a card that waited for
-            // them goes back to the Seed card.
-            Notice::Facts(FactsChanged::Sticks) => {
-                if cx.view.facts.stick_in() && self.begun {
-                    self.words.clear();
-                    self.typed = false;
-                    self.adding = false;
-                    // The compare's field goes as typed text goes; a compare out still brings
-                    // the check back.
-                    compare::close(self);
-                    if self.open == step::PASSPHRASE && self.facts.is_none() {
-                        // A re-read card kept the key for the read: no card reaches it now.
-                        self.keys.check_forget();
-                        self.open = step::SEED;
-                    }
-                }
+        // A stick arriving: the words typed and the passphrase go, and a card that waited for them
+        // goes back to the Seed card.
+        if let Notice::Facts(FactsChanged::Sticks) = notice
+            && cx.view.facts.stick_in()
+            && self.begun
+        {
+            self.words.clear();
+            self.typed = false;
+            self.adding = false;
+            // The compare's field goes as typed text goes; a compare out still brings the check
+            // back.
+            compare::close(self);
+            if self.open == step::PASSPHRASE && self.facts.is_none() {
+                // A re-read card kept the key for the read: no card reaches it now.
+                self.keys.check_forget();
+                self.open = step::SEED;
             }
-            Notice::Hide | Notice::Left => {}
-            Notice::Facts(
-                FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
         }
         FlowFx::<Flow>::none()
     }

@@ -1,5 +1,5 @@
 use faraday_guide::{GuidePage, glossary, guide_groups};
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::guide::{
     self, Find, GuideBlockModel, GuideBody, GuideGroup, GuideNone, GuideSection, GuideSheetModel,
     SheetBody, Tab, TabKind, TabsModel,
@@ -12,15 +12,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::{GuideSheet, Model, Msg, PaneModel, Press, Refusal, SCROLL, State, StripModel, TARGET};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{GuideSheet, Model, Msg, PaneModel, Press, SCROLL, State, StripModel, TARGET};
 
 /// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
 fn fold(s: &str) -> String {

@@ -17,20 +17,11 @@ use faraday_text::Text;
 
 use crate::{
     InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, LightningFlow,
-    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, Said,
-    State,
+    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Said, State,
 };
 use faraday_kernel::vaults::PutRefusal;
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Worded for InvoiceRefusal {
     fn words(&self, _show: &Show<'_>) -> Line {

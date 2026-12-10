@@ -6,7 +6,7 @@ use crate::handle::Gate;
 use crate::lock::{AtLock, Carried};
 use crate::message::{Message, Public};
 use crate::shared;
-use crate::words::Refused;
+use crate::words::{Allow, Refused, Withheld};
 
 /// A part of the app with its own state, messages and effects.
 pub trait Feature {
@@ -30,15 +30,38 @@ pub trait Feature {
         cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out>;
 
-    /// What every feature is told. No default: each feature says what it does with each notice.
+    /// What every feature is told. The default does nothing with any notice, which is what a
+    /// feature with nothing on show or under way wants (A47): at `Left` nothing is dropped, at
+    /// `Hide` the runtime's `AtLock::hide` that follows takes what was shown off the screen and
+    /// keeps it until a lock (A13), and the work a lock stopped runs on. A feature overrides it
+    /// only where it does something, and answers there the notices it handles by name.
     fn notice(
-        state: &mut Self::State,
-        notice: &Notice<'_>,
-        cx: &Ctx<'_>,
-    ) -> Effects<Self::Msg, Self::Out>;
+        _state: &mut Self::State,
+        _notice: &Notice<'_>,
+        _cx: &Ctx<'_>,
+    ) -> Effects<Self::Msg, Self::Out> {
+        Effects::none()
+    }
 
-    /// Whether `msg` is refused now. Called by `route` before `update`, and by `present` to draw
-    /// the control that would send it.
+    /// Which of the kernel's own refusals `msg` takes (A26, A32): refused in Practice, refused
+    /// while the feature is busy, or neither. Asked before `refuses`, by `route` and by
+    /// `present`'s `offer`, so a press marked here is refused with the one line and drawn dimmed
+    /// without the feature checking for itself. The default takes every message; a feature says
+    /// it with a match over its messages, and `lint-layers` counts the features that do not yet
+    /// (`ALLOW`, counts only fall).
+    fn allow(_msg: &Self::Msg) -> Allow {
+        Allow::ALWAYS
+    }
+
+    /// Whether the feature waits now on a job or an answer that keeps its screen live (A26). Read
+    /// only for a message `allow` marks `NOT_WHILE_BUSY`.
+    fn busy(_state: &Self::State) -> bool {
+        false
+    }
+
+    /// Whether `msg` is refused now, for the feature's own reasons. Called by `route` before
+    /// `update`, and by `present` to draw the control that would send it, each after the
+    /// kernel's own refusals (`withheld`).
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal>;
 
     /// At a lock, after the seal and before `at_lock`: put what the next build's `start` needs
@@ -72,10 +95,21 @@ pub fn route<F: Feature>(
     msg: F::Msg,
     cx: &Ctx<'_>,
 ) -> Effects<F::Msg, F::Out> {
+    if let Some(withheld) = withheld::<F>(state, &msg, &cx.view) {
+        return Effects::none().refused(withheld);
+    }
     match F::refuses(state, &msg, &cx.view) {
         Some(refusal) => Effects::none().refused(refusal),
         None => F::update(state, msg, cx),
     }
+}
+
+/// The kernel's own refusal of `msg`, before the feature's (A26, A32): Practice where `allow`
+/// marks the message not in Practice and the mode is Practice, busy where it marks it not while
+/// busy and `busy` says so. `route` and `present`'s `offer` ask it, so the one line is given and
+/// the control drawn refused alike everywhere.
+pub fn withheld<F: Feature>(state: &F::State, msg: &F::Msg, view: &View<'_>) -> Option<Withheld> {
+    F::allow(msg).withheld(view.mode.practice, || F::busy(state))
 }
 
 /// What a scan read, for `Top::ScanRead`: a wiping text, so the runtime names it without a

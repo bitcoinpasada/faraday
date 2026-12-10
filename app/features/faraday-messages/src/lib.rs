@@ -38,7 +38,6 @@ pub use model::Model;
 pub use msg::{CheckPress, Msg, Out, Press, SignPress};
 pub use sign::{Format, SignAnswer, SignFlow, SignOwn, SignRefusal, SignStep};
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Messages;

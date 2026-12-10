@@ -1,17 +1,13 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::Never;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, View};
 
 use crate::{Home, Msg, Out, Press, State};
-
-/// Why a message is refused before `update` sees it. Home refuses nothing: every press on it
-/// opens something.
-#[derive(Public)]
-pub enum Refusal {}
 
 impl Feature for Home {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (State::new(), Effects::none())
@@ -41,12 +37,7 @@ impl Feature for Home {
         }
     }
 
-    /// Nothing on Home is a secret or needs a screen: every notice leaves it as it is.
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
-    }
-
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

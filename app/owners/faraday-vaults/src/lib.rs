@@ -52,7 +52,7 @@ pub use msg::{Msg, Out, Press};
 pub use present::{on_list, sheets, way_back};
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
-pub use update::{Refusal, lock_one};
+pub use update::lock_one;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Vaults;

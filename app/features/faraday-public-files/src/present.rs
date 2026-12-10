@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
@@ -8,7 +8,7 @@ use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, Strings};
 
-use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, Refusal, State};
+use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, State};
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "public_files.Scroll",
@@ -44,14 +44,6 @@ impl Worded for Toast {
         }
     }
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 /// A kind's row: what the file is, and who reads it.
 fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) {
