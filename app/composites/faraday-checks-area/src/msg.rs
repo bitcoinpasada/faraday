@@ -62,6 +62,8 @@ pub enum Out {
     Scan(ScanFor),
     /// Go to this tool.
     Go(Tool),
+    /// Open this wallet's page: Check a multisig setup's Open the wallet.
+    OpenWallet(faraday_kernel::WalletId),
 }
 
 /// What a press on a child's page sends.

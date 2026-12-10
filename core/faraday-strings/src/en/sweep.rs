@@ -622,8 +622,8 @@ macro_rules! words_sweep {
     mscheck_way_any_time: "{} · any time",
     /// Check a multisig setup: one way to spend with a wait. `{}`: the keys, then the wait.
     mscheck_way_wait: "{} · {}",
-    /// Check a multisig setup: a wait in blocks. `{}`: the blocks.
-    mscheck_wait_blocks: "{} blocks after each coin arrives",
+    /// Check a multisig setup: a wait in blocks. `{}`: the blocks, then about how many days.
+    mscheck_wait_blocks: "{} blocks after each coin arrives · about {} days",
     /// Check a multisig setup: a wait in time units. `{}`: the seconds.
     mscheck_wait_seconds: "{} seconds after each coin arrives",
     /// Check a multisig setup: a wait for a block height. `{}`: the height.
@@ -634,6 +634,8 @@ macro_rules! words_sweep {
     mscheck_wait_preimage: "a hash's preimage",
     /// Check a multisig setup: the first receive address's label.
     mscheck_first_receive: "First receive address",
+    /// Check a multisig setup: the first receive address of a BIP 129 record, which the record states and the wallet gives. `{}`: the address.
+    mscheck_as_record_states: "{} · as the record states",
     /// Check a multisig setup: the Result's button that adds the wallet.
     mscheck_add: "Add this wallet",
     /// Check a multisig setup: the Result's line once the wallet is loaded.

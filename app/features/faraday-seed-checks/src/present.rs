@@ -18,6 +18,7 @@ use faraday_ways_in::Way;
 use crate::account::{ACCOUNTS, coin};
 use crate::compare::{self, Comparing};
 use crate::flow::{Facts, Flow, Problem, Step, step};
+use crate::multisig_check::{SeedAnswer, Worked};
 use crate::{Field, Own, Press, Refusal};
 
 type Pressing = FlowPress<Step, Press>;
@@ -26,6 +27,7 @@ impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
             Refusal::SelfTest => Line::Fixed(_show.strings().vault_load_after_selftest),
+            Refusal::NotOffered => Line::Fixed(_show.strings().flow_refused_not_offered),
             Refusal::Stick(medium) => Line::Filled(faraday_text::Text::fill(
                 _show.strings().stick_keys_keys_load,
                 &[_show.medium(*medium).noun()],
@@ -151,9 +153,10 @@ fn script_name(t: ScriptType) -> &'static str {
     }
 }
 
-fn card_title(k: u8, s: &'static Strings) -> &'static str {
+fn card_title(k: u8, for_check: bool, s: &'static Strings) -> &'static str {
     match k {
         step::SETUP => s.mscheck_setup,
+        step::RESULT if for_check => s.mscheck_result,
         step::SEED => s.seed_check_card_seed,
         step::PASSPHRASE => s.seed_check_card_passphrase,
         step::ACCOUNT => s.seed_check_card_account,
@@ -193,6 +196,10 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
                 &[&Text::formatted(format_args!("{}", x.fingerprint))],
             )
         }),
+        step::RESULT if f.for_check => f
+            .setup
+            .as_ref()
+            .map_or_else(Text::default, |x| checksum_line(&x.worked, s)),
         step::ACCOUNT => f
             .picked
             .as_ref()
@@ -204,6 +211,109 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
             .as_ref()
             .map_or_else(Text::default, |m| m.path.clone()),
     }
+}
+
+/// The setup's descriptor checksum with what it is: "holds" where the setup gave it, else
+/// "worked out here, none given".
+fn checksum_line(w: &Worked, s: &'static Strings) -> Text {
+    Text::fill(checksum_template(w, s), &[w.rows.checksum()])
+}
+
+fn checksum_template(w: &Worked, s: &'static Strings) -> &'static str {
+    if w.given {
+        s.mscheck_checksum_holds
+    } else {
+        s.mscheck_checksum_worked_out
+    }
+}
+
+/// Check a multisig setup's Result: the confirmation sheet's rows (a seed given marking its
+/// cosigners "This seed"), Quorum and Ways to spend where the script states no plain quorum, the
+/// first receive address, the answer for a seed given, and "Loaded here as" once the wallet is.
+fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    let Some(setup) = &f.setup else {
+        return Vec::new();
+    };
+    let w = &setup.worked;
+    let this_seed: &[usize] = match &f.seed_answer {
+        Some(SeedAnswer::Key(places, _)) => places,
+        _ => &[],
+    };
+    let mut blocks = w.rows.rows(s, None, this_seed, checksum_template(w, s));
+    let fact = |label: &'static str, value: Text, mono: bool| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono,
+    };
+    if let Some((m, n)) = w.quorum {
+        blocks.push(fact(
+            s.mscheck_quorum,
+            Text::fill(
+                s.mscheck_quorum_seeds,
+                &[&Text::num(m as u64), &Text::num(n as u64)],
+            ),
+            false,
+        ));
+    }
+    if let Some(ways) = &w.ways {
+        blocks.push(Block::Heading(Shown::plain(s.mscheck_ways)));
+        if ways.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.mscheck_ways_too_many)));
+        }
+        blocks.extend(ways.iter().map(|line| Block::Heading(Shown::plain(line))));
+    }
+    if let Some(first) = &w.first {
+        let value = if w.record {
+            Text::fill(s.mscheck_as_record_states, &[first])
+        } else {
+            first.clone()
+        };
+        blocks.push(fact(s.mscheck_first_receive, value, true));
+    }
+    let good = |text: Text| {
+        Block::Good(CautionModel {
+            text: Shown::made(text),
+            size: CautionSize::Body,
+        })
+    };
+    let lost = |text: Text| {
+        Block::Lost(CautionModel {
+            text: Shown::made(text),
+            size: CautionSize::Body,
+        })
+    };
+    match &f.seed_answer {
+        Some(SeedAnswer::Key(places, warning)) => {
+            let joined = places
+                .iter()
+                .map(|k| (k + 1).to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            blocks.push(good(if places.len() == 1 {
+                Text::fill(s.mscheck_seed_is_key, &[&joined])
+            } else {
+                Text::fill(s.mscheck_seed_is_keys, &[&joined])
+            }));
+            if let Some(line) = warning {
+                blocks.push(lost(line.clone()));
+            }
+        }
+        Some(SeedAnswer::Not(without)) => {
+            blocks.push(lost(Text::of(s.app_not_wallet_key)));
+            if *without {
+                blocks.push(Block::Heading(Shown::plain(s.seed_check_without_pass)));
+            }
+        }
+        Some(SeedAnswer::Changed(line)) => {
+            blocks.push(lost(Text::of(s.app_not_wallet_key)));
+            blocks.push(lost(line.clone()));
+        }
+        None => {}
+    }
+    if let Some(w) = f.loaded(view) {
+        blocks.push(good(Text::fill(s.mscheck_loaded_as, &[&w.name])));
+    }
+    blocks
 }
 
 /// Check a multisig setup's Setup card: its Scan, drawn by the ways in. From Files and the wallets
@@ -635,9 +745,11 @@ impl ShowFlow for Flow {
         aids
     }
 
-    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+    fn onward_label(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
+            Step::Result if self.for_check && self.loaded(view).is_some() => s.made_wallet_open,
+            Step::Result if self.for_check => s.mscheck_add,
             Step::Setup | Step::Seed => s.seed_check_continue,
             Step::Passphrase if self.facts.is_some() => s.seed_check_done,
             Step::Passphrase => s.seed_check_use_passphrase,
@@ -667,7 +779,51 @@ impl ShowFlow for Flow {
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
-        Line::Fixed(card_title(step.number(), show.strings()))
+        Line::Fixed(card_title(step.number(), self.for_check, show.strings()))
+    }
+
+    /// Check a seed against it's Seed and Passphrase are questions of a flow run inside this one:
+    /// they read as the Result's step and do not add to the count (F351 point 7).
+    fn counted(&self, step: Step) -> bool {
+        !(self.for_check && matches!(step, Step::Seed | Step::Passphrase))
+    }
+
+    /// Check a multisig setup's Result: Check a seed against it, Another setup and Done.
+    fn ways_on(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> Vec<(&'static str, Press)> {
+        let s = show.strings();
+        if !self.for_check || at != Step::Result {
+            return Vec::new();
+        }
+        vec![
+            (s.mscheck_check_seed, Press::CheckSeed),
+            (s.mscheck_another, Press::AnotherSetup),
+            (s.mscheck_done, Press::Done),
+        ]
+    }
+
+    /// The wallet confirmation sheet over the Result while the session holds the wallet for it
+    /// (F254): its hold adds the wallet, Cancel leaves it unadded.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let sheet = self.sheet.as_ref()?;
+        Some(faraday_present::ConfirmLine {
+            sheet,
+            hold: Press::Confirm,
+            cancel: Press::Decline,
+        })
+    }
+
+    /// What the last press could not do: the open card's refusal, at the step's foot.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        if !self.begun {
+            return None;
+        }
+        self.problem
+            .as_ref()
+            .map(|p| Line::Filled(problem_text(p, show.strings())))
     }
 
     /// Check a multisig setup's page title, which its container's heading carries.
@@ -693,16 +849,14 @@ impl ShowFlow for Flow {
             return Content(Vec::new());
         }
         let f = self;
-        let mut blocks = match self.open_card() {
+        let blocks = match self.open_card() {
             step::SETUP => setup_card(),
             step::SEED => seed_card(f, view, s),
             step::PASSPHRASE => passphrase_card(f, view, s),
             step::ACCOUNT => account_card(f, view, s),
+            _ if f.for_check => check_result(f, view, s),
             _ => result_card(f, view, s),
         };
-        if let Some(p) = &self.problem {
-            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
-        }
         Content(blocks)
     }
 }

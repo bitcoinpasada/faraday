@@ -86,6 +86,8 @@ mod lock_truth;
 mod making_hide;
 mod messages_ways;
 mod motion_cost;
+#[cfg(test)]
+mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
 mod nested_scroll;

@@ -291,6 +291,8 @@ where
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
     /// The step whose row stands for `step`: its own by default; one row for several steps.
     fn row_of(&self, step: Self::Step) -> Self::Step { step }
+    /// Whether `step` counts in "Step N of M": a nested flow's question does not (F351 point 7).
+    fn counted(&self, step: Self::Step) -> bool { true }
     fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step>; // default: the step before `at`; the bar's way back is named after it
     /// Rows under a step's own (keys under Signers: fingerprint, name, mark), each opening that step.
     fn rows_under(&self, step: Self::Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> { Vec::new() }
@@ -410,7 +412,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 
 | `FlowModel` field | Filled from |
 |---|---|
-| `heading` | `steps()`: "Step N of M" when the count is known, else "Step N" (the wording's templates), with the flow's page title before it where `ShowFlow::page_title` gives one |
+| `heading` | `steps()`, only the steps `counted` (a nested question reads as the main step before it): "Step N of M" when the count is known, else "Step N" (the wording's templates), with the flow's page title before it where `ShowFlow::page_title` gives one |
 | `title` | `title(at())` |
 | `card` | `card()` |
 | `choices` | a `ChoiceRow` for each step of `steps()` whose `row_of` is itself: its title, `answer(step)` worded by `choice` (with its mono or address mark) or "Not chosen yet", its `Offered` from `FlowMsg::Open(step)`, and the `SubRow`s of `rows_under(step)`, each with the `Offered` of that `Open` and none while the step is the open one |
@@ -1354,8 +1356,8 @@ is built and finds none on a screen the walk does not reach.
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |
-| A step's own failure (a make the session refused, a path that is not one): the refusal line at the step's foot (§12.6.2) | the step-flow template, through the fill, which takes the runner's refusal of a press first and the step's failure where the runner has none | `ShowFlow::failure` | `lint-layers` K9 rule o counts `Block::Refused` in an app crate (a field's own line is what stays counted), ceiling only falling | yes (Restore and Make a new wallet; the other flows' cards still draw theirs, counted) |
-| A flow's end card: its ways on (Back up this wallet, Make another, Wallets) | the fill and the step-flow template, which draw them under the card's blocks, all secondary | `ShowFlow::ways_on` | the default is none, and a card that draws a Tonal row of its own is counted by K9 rule n | yes (Restore; Back up's end card is rows alone) |
+| A step's own failure (a make the session refused, a path that is not one): the refusal line at the step's foot (§12.6.2) | the step-flow template, through the fill, which takes the runner's refusal of a press first and the step's failure where the runner has none | `ShowFlow::failure` | `lint-layers` K9 rule o counts `Block::Refused` in an app crate (a field's own line is what stays counted), ceiling only falling | yes (Restore, Make a new wallet and the seed checks; the other flows' cards still draw theirs, counted) |
+| A flow's end card: its ways on (Back up this wallet, Make another, Wallets) | the fill and the step-flow template, which draw them under the card's blocks, all secondary | `ShowFlow::ways_on` | the default is none, and a card that draws a Tonal row of its own is counted by K9 rule n | yes (Restore and Check a multisig setup's Result; Back up's end card is rows alone) |
 | A secret saved into the open vault or put out unprotected: Save into {vault}, or in its place the way to make or unlock one (decision 10), and the ways out; the vault's name; the words of a put the vault refused | `faraday-present`'s `vault_put` (`save_out`, `vault_label`, `put_words`) | `SaveOut`: each press as the flow's one gate offers it, and the labels of its ways out | `lint-layers` K9 rule p refuses `PutRefusal::Holds` and `AsksFirst` named outside `faraday-present` (the device's Secret out sheet keeps its own, counted) | yes (Lightning, Child keys and Silent payments) |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused`, each in the line a field in error draws under itself, a field that takes no press included | the refusal of the value | `Block::Heading` takes no role, so a refusal drawn as one is not in the error role; `Block::Lost` is for what is lost, not a refusal (review) | yes |
 | Notes and the stick's toasts | the runtime's queue, the product frame (`note_on`), the screen template's snackbar | `Fx::Note`; "{name} waits for the stick" is a note through the queue; "Remove the stick to keep working" is a notice that stays in the frame (`Stays::Warns`), not an `Fx::Note` | §10; V8 | the queue; not the frame's part |
