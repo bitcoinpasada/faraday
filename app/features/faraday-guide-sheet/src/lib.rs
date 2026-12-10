@@ -35,6 +35,7 @@ pub const ANCHORS: &[Anchor] = &[
     },
     SCROLL,
     TARGET,
+    HOW,
 ];
 
 /// Keys the text's scroll, which a section's jump and a page's start order.

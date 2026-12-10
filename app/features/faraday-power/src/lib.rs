@@ -48,17 +48,34 @@ pub(crate) const HOLD_REMOVE: Anchor = Anchor {
 };
 /// Where a sheet's scroll stands, keyed in the motion store beside the sheet's own anchor.
 pub(crate) fn scroll(which: Which) -> Anchor {
-    Anchor {
-        scope: "power.Scroll",
-        n: match which {
-            Which::LockAsk => 1,
-            Which::Locked => 2,
-            Which::Power => 3,
-            Which::IdleWarn => 4,
-            Which::RemoveKeys => 6,
-        },
+    match which {
+        Which::LockAsk => SCROLL_LOCK_ASK,
+        Which::Locked => SCROLL_LOCKED,
+        Which::Power => SCROLL_POWER,
+        Which::IdleWarn => SCROLL_IDLE_WARN,
+        Which::RemoveKeys => SCROLL_REMOVE_KEYS,
     }
 }
+const SCROLL_LOCK_ASK: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 1,
+};
+const SCROLL_LOCKED: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 2,
+};
+const SCROLL_POWER: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 3,
+};
+const SCROLL_IDLE_WARN: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 4,
+};
+const SCROLL_REMOVE_KEYS: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 6,
+};
 
 /// Where the failed self-test's page's scroll stands.
 pub(crate) const FAILED_SCROLL: Anchor = Anchor {
@@ -92,4 +109,13 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "power.RemoveKeys",
         n: 5,
     },
+    HOLD_RESTART,
+    HOLD_LEAVE,
+    HOLD_REMOVE,
+    FAILED_SCROLL,
+    SCROLL_LOCK_ASK,
+    SCROLL_LOCKED,
+    SCROLL_POWER,
+    SCROLL_IDLE_WARN,
+    SCROLL_REMOVE_KEYS,
 ];

@@ -14,6 +14,12 @@ use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_strings::Strings;
 
+/// Where the account sheet's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "silent account",
+    n: 0,
+};
+
 /// Which of the export's two accounts loads.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Account {
@@ -123,10 +129,7 @@ pub fn dialog<'s, A: Clone>(
             }]),
             beside: Some(cancel.clone()),
             close: faraday_organisms::Close::Press(cancel),
-            scroll: Anchor {
-                scope: "silent account",
-                n: 0,
-            },
+            scroll: SCROLL,
         },
         want: 0.0,
     }

@@ -85,7 +85,11 @@ pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock: the PSBT offered, across a move only.
 pub const CARRY: &[CarryName] = &[kept::PSBT];
 /// Each page (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "spend.Spend",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "spend.Spend",
+        n: 0,
+    },
+    present::HOLD,
+    present::REGISTER_HOLD,
+];

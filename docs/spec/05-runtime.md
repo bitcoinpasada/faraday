@@ -114,6 +114,11 @@ pub trait Root: Sized + 'static {
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
     /// presented from the top state that holds it (an owner's page from `tops`).
     fn frame(&self, tops: &Tops<'_, Self>, view: &View<'_>, show: &Show<'_>, ui: &mut Ui<'_, Self::Press>);
+    /// Faraday Demo's host, drawn in the window's pixels round the app's frame while a preview of
+    /// another size is shown (`Display::preview`'s `chosen`): the runtime lays the app out in a
+    /// display of that size (`Facts::display`; the window's own is the runtime's), places the
+    /// frame in the window and calls this; the default draws nothing (DESKTOP-HOST §10.2).
+    fn host(&self, tops: &Tops<'_, Self>, view: &View<'_>, show: &Show<'_>, ui: &mut Ui<'_, Self::Press>, frame: HostFrame) {}
 }
 
 /// The top states, lent read-only. `None`: the Starter's lock scope is not built.

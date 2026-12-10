@@ -50,4 +50,5 @@ pub const ANCHORS: &[Anchor] = &[
         n: 0,
     },
     TILE_SCROLL,
+    SCROLL,
 ];

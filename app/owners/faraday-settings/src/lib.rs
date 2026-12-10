@@ -94,4 +94,8 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "settings.SetTime",
         n: 0,
     },
+    SCROLL,
+    TILE_SCROLL,
+    CARD_SCROLL,
+    SCROLL_TIME,
 ];
