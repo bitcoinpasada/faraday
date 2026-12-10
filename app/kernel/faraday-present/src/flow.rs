@@ -110,6 +110,27 @@ where
         None
     }
 
+    /// The next things a person would do from the flow's end card (Back up this wallet, Make
+    /// another, Wallets), each a label and the flow's own press. The template draws them under the
+    /// card's blocks, all secondary, since the container's Done is the step's one primary
+    /// (FLOW-CONTAINER §7); no card draws a way on of its own.
+    fn ways_on(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<(&'static str, <Self as ShowFlow>::Press)> {
+        Vec::new()
+    }
+
+    /// What the open step could not do, in the error role (a make the session refused, a path
+    /// that is not one): the step's own refusal. The template stands it at the step's foot, as it
+    /// does the refusal of a press (§12.6.2), where the runner holds none: a card never draws one.
+    /// A field's own refusal stays under its field (`FieldModel::error`).
+    fn failure(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
+        None
+    }
+
     /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
     fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
         None
@@ -601,10 +622,21 @@ where
         scope: "flow step",
         n: place.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
     };
+    let mut card = inner.card(view, show);
+    let ways = inner.ways_on(at, view, show);
+    if !ways.is_empty() {
+        card.0.push(Block::Buttons(
+            ways.into_iter()
+                .map(|(label, press)| {
+                    ButtonModel::new(Shown::plain(label), Style::Tonal, own(press))
+                })
+                .collect(),
+        ));
+    }
     let mut model = FlowModel::new(
         heading,
         shown(inner.title(at, show)),
-        inner.card(view, show),
+        card,
         gate(FlowMsg::Back, FlowPress::Back),
         reach::<F>(at),
         step,
@@ -878,6 +910,8 @@ where
     }
     if let Some(refusal) = flow.refused() {
         model = model.with_refused(shown(refusal.words(show)));
+    } else if let Some(line) = inner.failure(view, show) {
+        model = model.with_refused(shown(line));
     }
     // The busy line is the fill's (V27): the first running job of a kind the flow starts.
     if inner.running() || view.running.iter().any(|j| F::JOBS.contains(&j.kind)) {

@@ -36,20 +36,7 @@ impl Worded for Unsaved {
                 s.wallet_silent_differs,
                 &[&faraday_organisms::fp_text(fp)],
             )),
-            Unsaved::Put(why) => match why {
-                PutRefusal::NoRoom => Line::Fixed(s.vaults_slot_too_small),
-                PutRefusal::Short(need) => {
-                    Line::Filled(faraday_present::memory_short(s, need, None))
-                }
-                PutRefusal::Unwritable => Line::Fixed(s.vaults_cannot_write),
-                PutRefusal::Holds => Line::Filled(Text::fill(s.vault_holds_key, &[s.vaults_vault])),
-                // A key or wallet record is never a codex32 share, so it is never asked for first;
-                // the words are the share's all the same.
-                PutRefusal::AsksFirst => {
-                    Line::Filled(Text::fill(s.vault_holds_share, &[s.vaults_vault]))
-                }
-                PutRefusal::NoVault => Line::Fixed(s.bip85_no_vault_is_open),
-            },
+            Unsaved::Put(why) => Line::Filled(faraday_present::vault_put::put_words(s, why, None)),
         }
     }
 }

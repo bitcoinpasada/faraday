@@ -26,9 +26,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
     KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
-    SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -566,10 +566,10 @@ pub fn draw<'s, R: Pressed, O>(
     if let Some(line) = ui.take_refusal(0) {
         ui.oy = oy + strip;
         let lw = area_w - 2.0 * MARGIN_COMPACT;
-        let lh = status::refused_height(&line, ui, lw);
-        let y = top + page_h - lh - GAP;
-        ui.fill(0.0, y - GAP, area_w, lh + 2.0 * GAP, 0.0, Role::Surface);
-        let band = ui.rect(0.0, y - GAP, area_w, lh + 2.0 * GAP);
+        let bh = status::refused_band_height(&line, ui, lw);
+        let y = top + page_h - bh + REFUSED_BAND_PAD;
+        ui.fill(0.0, y - REFUSED_BAND_PAD, area_w, bh, 0.0, Role::Surface);
+        let band = ui.rect(0.0, y - REFUSED_BAND_PAD, area_w, bh);
         ui.cover_presses(band);
         status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
     }

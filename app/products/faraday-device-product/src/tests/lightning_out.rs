@@ -4,7 +4,7 @@
 use faraday_lightning::{LightningPress, NodeSource};
 use faraday_present::FlowPress;
 
-use super::with_the_key_loaded;
+use super::{Run, vaults_list_page, with_the_key_loaded};
 use crate::{AppPress, Press};
 
 pub(super) fn lightning(is: impl Fn(&LightningPress) -> bool) -> impl Fn(&Press) -> bool {
@@ -39,4 +39,38 @@ fn a_keys_node_out_opens_the_secrets_sheet() {
         before + 1,
         "Out did not open the secrets sheet"
     );
+}
+
+/// The Node card of the loaded key's node.
+fn on_the_node_card(mut run: Run) -> Run {
+    run.open_tool(faraday_kernel::Tool::LightningNode);
+    run.touch_where(lightning(|l| {
+        matches!(l, LightningPress::Pick(NodeSource::Key(_)))
+    }));
+    run.rest();
+    run
+}
+
+/// Invariant: With no vault open the Node card draws the way to one in Save's place and no Save into, Out stays beside it, and a press on the way opens the vaults page.
+/// Regression: The card drew a dimmed Save into with no way to a vault, so the node key could not be saved from the page.
+/// Owner: app
+#[test]
+fn with_no_vault_open_the_node_card_leads_to_the_vaults() {
+    let mut run = on_the_node_card(with_the_key_loaded());
+    let is = |which: fn(&LightningPress) -> bool| lightning(move |l| which(l));
+    assert!(
+        run.draws_where(is(|l| matches!(l, LightningPress::Vault))),
+        "the way to a vault is drawn"
+    );
+    assert!(
+        !run.draws_where(is(|l| matches!(l, LightningPress::Save))),
+        "no Save into with no vault open"
+    );
+    assert!(
+        run.draws_where(is(|l| matches!(l, LightningPress::Out))),
+        "Out stays"
+    );
+    run.touch_where(is(|l| matches!(l, LightningPress::Vault)));
+    run.rest();
+    assert_eq!(run.page(), vaults_list_page());
 }

@@ -657,9 +657,7 @@ impl StepFlow for Bip85 {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
-            Toast::Refused(why, crate::state::vault_label(view))
-        }
         PutRefusal::Short(need) => Toast::Short(need, None),
+        why => Toast::Refused(why, faraday_present::vault_put::vault_label(view)),
     }
 }
