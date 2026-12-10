@@ -3,6 +3,7 @@
 //! template, at its own anchor.
 
 use faraday_kernel::View;
+use faraday_kernel::medium::Words;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
@@ -19,7 +20,7 @@ use crate::state::Sheet;
 use crate::{Msg, Press, State, StickVisit, words};
 
 /// The Overwrite hold of the name-taken sheet.
-const HOLD_OVERWRITE: Anchor = Anchor {
+pub(crate) const HOLD_OVERWRITE: Anchor = Anchor {
     scope: "stick_visit.HoldOverwrite",
     n: 4,
 };
@@ -77,7 +78,7 @@ pub(crate) fn sheet<'s>(
                 head(
                     Icon::File,
                     HeadTone::Plain,
-                    Text::fill(s.visit_taken_already, &[words::on_the(s, m)]),
+                    Text::fill(s.visit_taken_already, &[Words::of(s, m).on_the()]),
                 ),
                 vec![Block::Rows(rows)],
                 vec![
@@ -131,7 +132,7 @@ pub(crate) fn sheet<'s>(
                 head(
                     Icon::Warning,
                     HeadTone::Warning,
-                    Text::fill(s.vault_taken_title, &[&t.name, words::on_the(s, m)]),
+                    Text::fill(s.vault_taken_title, &[&t.name, Words::of(s, m).on_the()]),
                 ),
                 body,
                 vec![
@@ -151,7 +152,7 @@ pub(crate) fn sheet<'s>(
             let then = match &state.lock_to_write {
                 Some(wait) => lock_names_line(s, wait),
                 None if view.facts.sticks.listed.is_empty() => {
-                    Text::fill(s.write_out_lock_plug, &[words::a(s, m)])
+                    Text::fill(s.write_out_lock_plug, &[Words::of(s, m).a_noun()])
                 }
                 None => Text::of(s.write_out_lock_here),
             };
@@ -159,7 +160,7 @@ pub(crate) fn sheet<'s>(
                 head(
                     Icon::Export,
                     HeadTone::Primary,
-                    Text::fill(s.write_out_target, &[words::a(s, m)]),
+                    Text::fill(s.write_out_target, &[Words::of(s, m).a_noun()]),
                 ),
                 vec![Block::Heading(Shown::made(then))],
                 vec![
@@ -180,7 +181,7 @@ pub(crate) fn sheet<'s>(
                 words::stick_kind(s, name, vault),
                 words::size_text(s, size).as_str()
             );
-            let delete = Text::fill(s.file_menu_delete_from_medium, &[words::noun(s, m)]);
+            let delete = Text::fill(s.file_menu_delete_from_medium, &[Words::of(s, m).noun()]);
             (
                 head(Icon::File, HeadTone::Plain, name.clone()),
                 vec![Block::Heading(Shown::made(line))],
@@ -270,7 +271,7 @@ pub(crate) fn sheet<'s>(
                 crate::ANCHORS[7],
                 bare(
                     faraday_present::file_sheet::stick_name(
-                        Text::fill(s.stick_name_button, &[words::noun(s, m)]),
+                        Text::fill(s.stick_name_button, &[Words::of(s, m).noun()]),
                         n.typed.as_str(),
                         refused,
                         note,
@@ -330,11 +331,11 @@ pub(crate) fn sheet<'s>(
         Sheet::Pull => {
             let listed = &view.facts.sticks.listed;
             let line = match listed.len() {
-                0 => Text::fill(s.files_attached_unreadable, &[words::noun(s, m)]),
+                0 => Text::fill(s.files_attached_unreadable, &[Words::of(s, m).noun()]),
                 1 => Text::fill(s.pull_medium_attached, &[&listed[0].label]),
                 k => Text::fill(
                     s.pull_attached,
-                    &[&Text::num(k as u64), words::sticks(s, m)],
+                    &[&Text::num(k as u64), Words::of(s, m).nouns()],
                 ),
             };
             (
@@ -343,7 +344,7 @@ pub(crate) fn sheet<'s>(
                     HeadTone::Warning,
                     Text::fill(
                         s.pull_medium_to_reason,
-                        &[words::noun(s, m), s.pull_default_reason],
+                        &[Words::of(s, m).noun(), s.pull_default_reason],
                     ),
                 ),
                 vec![Block::Heading(Shown::made(line))],

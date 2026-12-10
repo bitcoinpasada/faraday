@@ -833,7 +833,15 @@ impl Convert {
             // while it shows hides it.
             Press::Show => {
                 if self.held.is_some() {
-                    match self.reveal.press(()) {
+                    // A value drawn as a code (a SeedQR) asks as a code: every other secret goes
+                    // off the screen before it shows.
+                    let code = matches!(self.held, Some(crate::value::Value::Code(..)));
+                    let asked = if code {
+                        self.reveal.press_code(())
+                    } else {
+                        self.reveal.press(())
+                    };
+                    match asked {
                         Some(gate) => return none().out(Out::Reveal(gate)),
                         None => self.eye = Eye::Shut,
                     }
@@ -1181,8 +1189,10 @@ impl StepFlow for Convert {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
         let fx = FlowFx::<Convert>::none();
         match n {
-            // The forget the flow owes is the runner's to ask (`owes`), at this notice too.
-            Notice::Left | Notice::Hide | Notice::LockStopped => {}
+            // A page left keeps what was typed and made, and the aezeed the session holds for
+            // it, until a lock (A13); the ask out is dropped, so a late answer opens nothing.
+            Notice::Left => self.reveal.forget(),
+            Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes, and the entry cards with what they hold.
                 if cx.view.facts.stick_in() {
@@ -1256,8 +1266,9 @@ impl StepFlow for Convert {
         self.forgets()
     }
 
-    /// The page is left (after `notice` ended the aezeed's ask): the typed copy and the keys go.
-    fn left(&mut self) {
+    /// The person ended the flow (after `owes` ended the aezeed's ask): the typed copy and the
+    /// keys go.
+    fn discard(&mut self) {
         self.reset(None);
     }
 

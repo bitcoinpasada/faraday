@@ -17,12 +17,12 @@ use crate::rename;
 use crate::update::{held, loses, offered};
 use crate::{FilesPress, Press, State};
 
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "files.FileSheet",
     n: 4,
 };
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "files.FileSheet",
     n: 3,
 };
@@ -70,7 +70,7 @@ pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel
         let (_, file) = file_of(r.file)?;
         let made = rename::check(r, outbox);
         let error = match (&made, &r.refused) {
-            (Err(why), _) => Some(why.words()),
+            (Err(why), _) => Some(why.words(view.facts.medium)),
             (Ok(_), Some(words)) => Some(words.clone()),
             (Ok(_), None) => None,
         };

@@ -92,6 +92,7 @@ mod nested_scroll;
 mod new_vault;
 mod no_randomness;
 mod nonce_page;
+mod one_text;
 mod plain_fields;
 mod public_codes;
 mod public_files;
@@ -104,6 +105,7 @@ mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
 mod scan_button;
+mod secret_sheets;
 mod seed_compare;
 mod signer_check;
 mod silent;
@@ -797,13 +799,6 @@ fn at_create() -> Run {
     run
 }
 
-fn create_is_up(run: &Run) -> bool {
-    let create = Press::Vaults(faraday_vaults::Press::List(
-        faraday_vault_list::Press::Create,
-    ));
-    !run.runtime.hits().iter().any(|h| h.press == create)
-}
-
 /// Invariant: Characters typed on a vault page reach the vault owner: a character typed on the vault list's Create form changes what is drawn.
 /// Regression: Typed keys reached no vault page, so no passphrase or field of a vault page could be typed on the device.
 /// Owner: app
@@ -822,37 +817,6 @@ fn typed_characters_reach_the_vault_pages() {
     let before = run.last.clone();
     run.input(Input::Key(faraday_port::event::Key::Char('a')));
     assert_ne!(run.last, before);
-}
-
-/// Invariant: Leaving the vault pages by the sidebar while Make a new vault is up, a passphrase typed, tells the vault owner, so the flow is gone when Vaults is opened again.
-/// Regression: The frame never sent the vault owner Notice::Left, so a vault page's secrets and codes stayed held and came back on screen with no new device check.
-/// Owner: app
-#[test]
-fn leaving_the_vault_pages_tells_the_vault_owner() {
-    let mut run = Run::start_at(1366, 768, 96);
-    let vaults = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
-    run.touch(&vaults);
-    run.touch(&Press::Vaults(faraday_vaults::Press::List(
-        faraday_vault_list::Press::Create,
-    )));
-    assert!(create_is_up(&run));
-    run.touch(&Press::Vaults(faraday_vaults::Press::List(
-        faraday_vault_list::Press::Flow(faraday_present::FlowPress::Own(
-            faraday_vault_list::CreatePress::Pass(
-                0,
-                faraday_pass_field::Press::Box(faraday_pass_field::Which::First),
-            ),
-        )),
-    )));
-    run.input(Input::Key(Key::Char('a')));
-    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
-    assert!(run.draws_where(|p| *p == home), "the sidebar's Home");
-    run.touch(&home);
-    let at_home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (at_home.scope, at_home.n));
-    run.touch(&vaults);
-    assert_eq!(run.page(), vaults_list_page());
-    assert!(!create_is_up(&run));
 }
 
 /// The test vault: the test kit's (the test seed `bacon` repeated, an entry with a one-time code
@@ -2244,11 +2208,47 @@ fn vanity_press(p: faraday_vanity::Press) -> Press {
     )))
 }
 
+/// Vanity opened from Tools on its Key step: a search begun before is kept (A13), so the person
+/// cancels it to begin another, from the ⋮ menu where Cancel is not on the bar.
+fn open_vanity_afresh(run: &mut Run) {
+    use faraday_vanity::Press as P;
+    open_keys_page(run, faraday_kernel::Tool::Vanity);
+    let cancel = Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::Vanity(faraday_present::FlowPress::Cancel),
+    )));
+    if !has(run, &vanity_press(P::Dial(0)))
+        && !run.runtime.hits().iter().any(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::Vanity(faraday_present::FlowPress::Own(P::Key(_)))
+                )))
+            )
+        })
+    {
+        // On the small panel the flow's Cancel is in the ⋮ menu.
+        if !has(run, &cancel) {
+            run.touch(&Press::App(AppPress::More));
+            run.rest();
+        }
+        run.touch(&cancel);
+        run.rest();
+        let sure = Press::App(AppPress::Device(faraday_device::Press::Keys(
+            KeysPress::Vanity(faraday_present::FlowPress::CancelSure),
+        )));
+        if has(run, &sure) {
+            run.touch(&sure);
+            run.rest();
+        }
+        open_keys_page(run, faraday_kernel::Tool::Vanity);
+    }
+}
+
 /// A search for `bc1qq` on the passphrase dial over the `n`th key the Key card lists, begun from
 /// Tools and run to its find; the card's own buttons are scrolled to.
 fn vanity_finds_on_passphrase(run: &mut Run, n: usize) {
     use faraday_vanity::Press as P;
-    open_keys_page(run, faraday_kernel::Tool::Vanity);
+    open_vanity_afresh(run);
     let keys: Vec<Press> = run
         .runtime
         .hits()
@@ -2320,7 +2320,7 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     );
     run.touch(&vanity_press(P::Use));
     run.rest();
-    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
+    open_vanity_afresh(&mut run);
     let listed = run.texts();
     // The label wraps on the small panel: its first line names the key it was made from.
     let from_own = format!("{own_label} · ");
@@ -2622,37 +2622,6 @@ fn a_key_on_the_card_with_rolls_typed() -> Run {
     run.rest();
     run.typed("1234");
     run
-}
-
-/// Invariant: Leaving Make a new wallet by Home empties the key being made on the card: coming back to the creation, the making stands again fresh on the slot, with no count chosen and nothing of what was typed, and no New key over it.
-/// Regression: The key-on-card's making was not dropped when the page was left, so the rolls typed in it were still there, and drawn, when the person came back; or the slot came back with nothing to make its key.
-/// Owner: app
-#[test]
-fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
-    use faraday_key_making::Press as M;
-    let mut run = a_key_on_the_card_with_rolls_typed();
-    let make = create_press(faraday_create::Press::Making(M::Finish));
-    run.scroll_to(&make);
-    assert!(has(&run, &make), "Make the words is drawn");
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    run.rest();
-    assert!(in_make_a_wallet(&mut run), "the creation is resumed");
-    let twelve = create_press(faraday_create::Press::Making(M::Words(12)));
-    run.scroll_to(&twelve);
-    assert!(has(&run, &twelve), "the making stands again");
-    run.scroll_to(&make);
-    assert!(
-        !has(&run, &make),
-        "no count is chosen, so no Make the words"
-    );
-    let open = create_press(faraday_create::Press::KeyOnCard(0));
-    run.scroll_to(&open);
-    assert!(!has(&run, &open), "no New key over the making");
 }
 
 /// Invariant: The idle lock holds off while a new wallet's key is kept nowhere: the idle time passes with the flow still up, no warning sheet and the device on; once the creation is cancelled the idle warning comes before the lock.
@@ -3330,10 +3299,12 @@ fn lightning_press(
 }
 
 /// What a page of the Tools, Checks or Signing areas had typed into it, left by Home's rail
-/// entry and returned to by Back: whether `secret` is still drawn.
-fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool) {
+/// entry and returned to by Back: whether `secret` is drawn before, on the page shown while away,
+/// and once the page is shown again.
+fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool, bool) {
     let drawn = |run: &Run| run.texts().iter().any(|t| t.contains(secret));
     let before = drawn(run);
+    let away;
     // With a field focused the keyboard takes the panel's foot and the navigation is not drawn:
     // Back and Forward leave and return. A flow's Back goes back a step first, so Back is
     // pressed until the page itself is another.
@@ -3341,6 +3312,7 @@ fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool) {
     if run.runtime.hits().iter().any(|h| h.press == home) {
         run.touch(&home);
         run.rest();
+        away = drawn(run);
         run.input(Input::Back);
     } else {
         let page = run.page();
@@ -3352,123 +3324,11 @@ fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool) {
             }
         }
         assert_ne!(run.page(), page, "Back leaves the page");
+        away = drawn(run);
         run.input(Input::Forward);
     }
     run.rest();
-    (before, drawn(run))
-}
-
-/// Invariant: Words typed on Lightning node's page are not drawn again when the person leaves for Home and comes back.
-/// Regression: Leaving a Tools page sent its flows no `Notice::Left`, so the node's typed words stayed held and drawn until a lock.
-/// Owner: app
-#[test]
-fn leaving_lightning_node_empties_the_words_typed_there() {
-    let mut run = Run::start();
-    run.watch_text();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Tools),
-    ))));
-    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::LightningNode),
-    )));
-    run.scroll_to(&tile);
-    run.touch(&tile);
-    run.rest();
-    run.bring_where(lightning_press(|p| {
-        matches!(
-            p,
-            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
-                faraday_lightning::NodeSource::CoreLightning
-            ))
-        )
-    }));
-    run.rest();
-    run.typed("zebraword");
-    run.rest();
-    let (before, after) = drawn_after_leaving_and_back(&mut run, "zebraword");
-    assert!(before, "the words typed are drawn on the page");
-    assert!(!after, "the words are gone when the page is shown again");
-}
-
-/// Invariant: Words typed on Check a seed's page are not drawn again when the person leaves for Home and comes back.
-/// Regression: Leaving a Checks page sent its flows no `Notice::Left`, so the typed seed words stayed held and drawn until a lock.
-/// Owner: app
-#[test]
-fn leaving_check_a_seed_empties_the_words_typed_there() {
-    let mut run = Run::start();
-    run.watch_text();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Check),
-    ))));
-    let tile = Press::App(AppPress::Device(faraday_device::Press::Checks(
-        faraday_checks_area::Press::Check(faraday_kernel::Tool::SeedCheck),
-    )));
-    run.scroll_to(&tile);
-    run.touch(&tile);
-    run.rest();
-    run.bring_where(seed_press(types_the_words));
-    run.rest();
-    for c in "abandon".chars() {
-        run.input(Input::Key(faraday_port::event::Key::Char(c)));
-    }
-    run.rest();
-    let (before, after) = drawn_after_leaving_and_back(&mut run, "abandon");
-    assert!(before, "the words typed are drawn on the page");
-    assert!(!after, "the words are gone when the page is shown again");
-}
-
-/// Invariant: Words typed on Check a seed's page are not drawn again when the person leaves by Back and comes back by Forward.
-/// Regression: A page left by the navigation's Back or Forward was not told to its area (only Open was), so the typed seed words stayed held and drawn until a lock.
-/// Owner: app
-#[test]
-fn leaving_check_a_seed_by_back_empties_the_words_typed_there() {
-    let mut run = Run::start();
-    run.watch_text();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Check),
-    ))));
-    let tile = Press::App(AppPress::Device(faraday_device::Press::Checks(
-        faraday_checks_area::Press::Check(faraday_kernel::Tool::SeedCheck),
-    )));
-    run.scroll_to(&tile);
-    run.touch(&tile);
-    run.rest();
-    run.bring_where(seed_press(types_the_words));
-    run.rest();
-    for c in "abandon".chars() {
-        run.input(Input::Key(faraday_port::event::Key::Char(c)));
-    }
-    run.rest();
-    let before = run.texts().iter().any(|t| t.contains("abandon"));
-    run.input(Input::Back);
-    run.rest();
-    run.input(Input::Forward);
-    run.rest();
-    let after = run.texts().iter().any(|t| t.contains("abandon"));
-    assert!(before, "the words typed are drawn on the page");
-    assert!(!after, "the words are gone when the page is shown again");
-}
-
-/// Invariant: A message typed on Sign a message's page is not drawn again when the person leaves for Home and comes back.
-/// Regression: Leaving a Signing page sent its flows no `Notice::Left`, so the typed message and the signature made stayed held and drawn until a lock.
-/// Owner: app
-#[test]
-fn leaving_sign_a_message_empties_the_message_typed_there() {
-    use faraday_present::FlowPress as F;
-    let mut run = vanity_searched('q');
-    run.watch_text();
-    run.touch(&vanity_press(faraday_vanity::Press::Use));
-    run.rest();
-    run.open_tool(faraday_kernel::Tool::SignMessage);
-    run.bring_where(sign_press(|s| matches!(s, F::Forward(_))));
-    run.rest();
-    for c in "zebraword".chars() {
-        run.input(Input::Key(faraday_port::event::Key::Char(c)));
-    }
-    run.rest();
-    let (before, after) = drawn_after_leaving_and_back(&mut run, "zebraword");
-    assert!(before, "the message typed is drawn on the page");
-    assert!(!after, "the message is gone when the page is shown again");
+    (before, away, drawn(run))
 }
 
 /// Invariant: A person signs a message with a loaded key's wallet on the device: Tools' Sign a message opens its page, the wallet's receive address, the typed text and a format are carried to Sign, and the signature that is drawn verifies for that address and that text alone.

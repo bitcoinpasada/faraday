@@ -215,7 +215,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   library's own buffer) are outside this scope: they are not looked for,
   not reported, not recorded as open work and not fixed. Four things stay
   in scope as ordinary bugs: a secret still reachable in the app's own
-  state after the screen that needed it is done, or after a lock; one of
+  state after a lock (a screen left keeps it until then, F347); one of
   Faraday's own secret types that does not wipe what it holds;
   secret-key arithmetic done outside a constant-time library; and a
   comparison that decides access. A malicious

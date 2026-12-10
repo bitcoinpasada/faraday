@@ -1536,20 +1536,22 @@ fn typed_entry(h: &Held, state: &mut State) {
     type_in(h, state, "pw1");
 }
 
-/// Invariant: what is typed into an entry's secret field is held only by the form, is on the lock's list of typed secrets while it is there, and is wiped when the form is given up, the page left or a lock comes.
-/// Regression: a password typed into a form stayed in the app's state after Cancel, after Back, or into a lock.
+/// Invariant: what is typed into an entry's secret field is held only by the form, is on the lock's list of typed secrets while it is there, and is wiped when the form is given up or a lock comes; a page left keeps the form, over the item, until a lock.
+/// Regression: a password typed into a form stayed in the app's state after Cancel or into a lock, or a page left lost what was typed.
 /// Owner: app
 #[test]
-fn a_typed_secret_is_wiped_when_its_form_closes_the_page_is_left_or_a_lock_comes() {
+fn a_typed_secret_is_wiped_when_its_form_closes_or_a_lock_comes_and_kept_when_the_page_is_left() {
     let h = held();
     let mut state = open(&h);
     typed_entry(&h, &mut state);
     assert!(state.holds().typed && state.holds_a_secret() && state.place.aside);
     press(&h, &mut state, Press::FormCancel);
     assert!(!state.holds().typed && state.forms.form.is_none() && !state.place.aside);
-    // The page left.
+    // The page left: the form is kept, still over the item, and a lock wipes it.
     typed_entry(&h, &mut state);
     press(&h, &mut state, Press::Back);
+    assert!(state.holds().typed && state.forms.form.is_some() && state.place.aside);
+    state.at_lock();
     assert!(!state.holds().typed && state.forms.form.is_none());
     // A lock.
     let mut state = open(&h);
@@ -2513,9 +2515,11 @@ fn a_share_waiting_at_its_dialog_is_dropped_with_it_and_goes_up_on_continue() {
                 assert!(matches!(&edits[..], [(to, Edit::Copy(_))] if *to == h.second));
             }
             1 => press(&h, &mut state, Press::SaveAlsoCancel),
+            // A leave, as the runtime gives it: told, then hidden.
             2 => {
                 let cx = h.view.ctx();
                 let _ = seen(VaultContents::notice(&mut state, &Notice::Left, &cx));
+                let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
             }
             _ => AtLock::at_lock(&mut state),
         }

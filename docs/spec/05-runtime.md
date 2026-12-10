@@ -114,6 +114,11 @@ pub trait Root: Sized + 'static {
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
     /// presented from the top state that holds it (an owner's page from `tops`).
     fn frame(&self, tops: &Tops<'_, Self>, view: &View<'_>, show: &Show<'_>, ui: &mut Ui<'_, Self::Press>);
+    /// Faraday Demo's host, drawn in the window's pixels round the app's frame while a preview of
+    /// another size is shown (`Display::preview`'s `chosen`): the runtime lays the app out in a
+    /// display of that size (`Facts::display`; the window's own is the runtime's), places the
+    /// frame in the window and calls this; the default draws nothing (DESKTOP-HOST §10.2).
+    fn host(&self, tops: &Tops<'_, Self>, view: &View<'_>, show: &Show<'_>, ui: &mut Ui<'_, Self::Press>, frame: HostFrame) {}
 }
 
 /// The top states, lent read-only. `None`: the Starter's lock scope is not built.
@@ -213,7 +218,8 @@ pub enum Top {
     /// `Notice::Left` (§2.3), so the frame and the owner's own page stay in step (06 §4.4).
     SettingsLeft,
     /// The app's navigation left the vault owner's pages: the runtime gives the vault owner
-    /// `Notice::Left` (A13).
+    /// `Notice::Left`, then `Notice::Hide` (A13): what its pages show is hidden, and what it
+    /// holds stays until a lock.
     VaultsLeft,
     /// Run the self-test again (Settings' Run again).
     SelfTest,
@@ -400,7 +406,9 @@ children (A21).
 - `Notice::LockStopped` follows a `Close` answered as stopped (§7.2 step 3), to every top state.
 - `Notice::Left` is the app's navigation's (A13); where the page left is the settings owner's
   (a top state beside the app), the app sends `Top::SettingsLeft` and the runtime gives the
-  settings owner the notice. One exception: when the runtime closes the
+  settings owner the notice; where it is the vault owner's, the app sends `Top::VaultsLeft` and
+  the runtime gives the vault owner `Notice::Left` and then `Notice::Hide`, as each area of the
+  app hides at a leave. One exception: when the runtime closes the
   Starter's lock scope (§7.9), it sends `Notice::Left` to the Starter's own composite
   (`Root::Outside`), whose navigation then leaves the Demo's page.
 

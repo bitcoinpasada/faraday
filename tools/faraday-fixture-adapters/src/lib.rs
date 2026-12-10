@@ -29,7 +29,7 @@ use faraday_port::storage::{
     Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
-use faraday_port::values::{Display, Medium, Orientation, Point};
+use faraday_port::values::{Display, Medium, Orientation, Point, Preview};
 use faraday_port::{Adapters, Ask, Effect, Exit, Order};
 use faraday_text::Text;
 
@@ -66,6 +66,8 @@ pub struct Fixtures {
     settings: Option<Text>,
     ended: bool,
     size: Option<(u16, u16, u16)>,
+    /// The size of a device's screen the Demo's window previews, in dp, as the app last chose it.
+    preview: Option<(u16, u16)>,
     root_writable: bool,
     /// The picture goes to an external screen (`Display::external`).
     external: bool,
@@ -92,6 +94,8 @@ pub struct Fixtures {
     panel: Vec<u8>,
     /// The rows the last frame presented said it changed, top to bottom.
     said: Vec<(usize, usize)>,
+    /// The device boots from an SD card, as the Pi does (`Medium::SdCard`), not from a stick.
+    from_card: bool,
 }
 
 impl Fixtures {
@@ -158,6 +162,7 @@ impl Fixtures {
             settings: None,
             ended: false,
             size: None,
+            preview: None,
             root_writable: false,
             external: false,
             watching: false,
@@ -170,6 +175,7 @@ impl Fixtures {
             refusal: None,
             panel: Vec::new(),
             said: Vec::new(),
+            from_card: false,
         }
     }
 
@@ -177,6 +183,12 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// The device boots from an SD card, as the Pi does, so the removable medium is a card where
+    /// it is a stick otherwise. Set before the first `poll`.
+    pub fn boots_from_card(&mut self) {
+        self.from_card = true;
     }
 
     /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
@@ -451,7 +463,11 @@ impl Fixtures {
             rotation_offered: (self.product == Product::Device && panel)
                 .then_some(Orientation::Landscape),
             external: self.external,
-            preview: None,
+            // The Demo's and the Starter's windows offer a preview of a device's size (02 §10);
+            // the device's screen does not.
+            preview: (self.product != Product::Device).then_some(Preview {
+                chosen: self.preview,
+            }),
         }
     }
 
@@ -478,7 +494,9 @@ impl Fixtures {
         }
         Event::Start(Start {
             display: self.display(),
-            medium: if device {
+            medium: if self.from_card {
+                Medium::SdCard
+            } else if device {
                 Medium::Stick
             } else {
                 Medium::Desktop
@@ -865,6 +883,14 @@ impl Adapters for Fixtures {
                             stick.attached = !stick.attached;
                         }
                         self.listed();
+                    }
+                    // A window's preview of a device's size: kept, and the display told with it.
+                    Order::PreviewSize(chosen) => {
+                        if self.product != Product::Device {
+                            self.preview = *chosen;
+                            let display = self.display();
+                            self.events.push_back(Event::Display(display));
+                        }
                     }
                     // A turn the shell offers: the frame's sides swap and the display is told.
                     Order::Turn(chosen) => {

@@ -7730,7 +7730,8 @@ mod aezeed_source {
         let stick = TestView::device_on(Network::Testnet)
             .with_selftest_passed()
             .with_stick_attached();
-        let noun = crate::store::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
+        let noun =
+            faraday_kernel::medium::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
         let stick_line =
             faraday_text::Text::fill(faraday_strings::EN.stick_keys_keys_load, &[noun]);
         for (view, said) in [
@@ -8000,7 +8001,8 @@ mod slip39_set_source {
         let stick = TestView::device_on(Network::Testnet)
             .with_selftest_passed()
             .with_stick_attached();
-        let noun = crate::store::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
+        let noun =
+            faraday_kernel::medium::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
         let stick_line =
             faraday_text::Text::fill(faraday_strings::EN.stick_keys_keys_load, &[noun]);
         for (view, said) in [

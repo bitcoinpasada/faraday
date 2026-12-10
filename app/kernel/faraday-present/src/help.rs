@@ -1,10 +1,12 @@
 //! The helpers every `present` shares (04 §2).
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, View};
 use faraday_organisms::content::Block;
 use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{
-    BusyModel, HoldModel, HoldTone, Look, Offered, PassModel, PassView, Pressed, Shown,
+    BusyModel, ButtonModel, HoldModel, HoldTone, Look, Offered, PassModel, PassView, Pressed,
+    Shown, Style,
 };
 use faraday_pass_field::Press as PassPress;
 use faraday_port::values::{Anchor, Medium};
@@ -22,6 +24,17 @@ pub fn offer<P: Pressed, F: Feature>(
         None => Offered::Yes(press),
         Some(refusal) => Offered::Refused(press, refused(&refusal)),
     }
+}
+
+/// A button the one gate decides: `ButtonModel::new` with `offer`'s answer for `press` (A10, V11).
+/// The one way a screen makes a button that sends one of its own presses.
+pub fn button<'s, P: Pressed, F: Feature>(
+    label: Shown<'s>,
+    style: Style,
+    (state, msg, press): (&F::State, &F::Msg, P),
+    view: &View<'_>,
+) -> ButtonModel<'s, P> {
+    ButtonModel::new(label, style, offer::<P, F>(state, msg, press, view))
 }
 
 /// Memory in MiB as a person reads it: MiB below a GiB, whole or tenths of a GiB above.
@@ -61,10 +74,7 @@ pub fn plain_hold<'s, P: Pressed>(
     id: Anchor,
     offered: Offered<P>,
 ) -> Vec<Block<'s, P>> {
-    let noun = match medium {
-        Medium::SdCard => s.medium_card_or_stick_inline,
-        _ => s.medium_stick_inline,
-    };
+    let noun = Words::of(s, medium).noun();
     vec![
         Block::Headline(Shown::plain(s.plain_title)),
         Block::Heading(Shown::made(Text::fill(

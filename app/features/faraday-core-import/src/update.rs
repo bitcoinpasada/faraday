@@ -36,8 +36,8 @@ const STEPS: [Step; 2] = [Step::File, Step::Result];
 /// Why a step or a message is refused.
 #[derive(Public)]
 pub enum Refusal {
-    /// A stick is in the way of the passphrase and of Read; whether the medium is a card.
-    Stick(bool),
+    /// A stick is in the way of the passphrase and of Read; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// No file is chosen.
     NoFile,
     /// The chosen file is not in Files (any more).
@@ -174,9 +174,7 @@ impl CoreImport {
             return Some(Refusal::Busy);
         }
         if (self.chosen.is_some() || self.pass.holds_any()) && view.facts.stick_in() {
-            return Some(Refusal::Stick(
-                view.facts.medium == faraday_port::values::Medium::SdCard,
-            ));
+            return Some(Refusal::Stick(view.facts.medium));
         }
         if self.chosen.is_none() {
             return Some(Refusal::NoFile);
@@ -510,17 +508,19 @@ impl StepFlow for CoreImport {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Facts(_)
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // A page left keeps the file chosen and the passphrase until a lock (A13); a read or
+            // an add asked is let go, so its answer is dropped.
+            Notice::Left => {
+                self.reading.forget();
+                self.adding.forget();
+            }
+            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
     }
 
-    /// The page is gone: the file chosen, the passphrase and the read go.
-    fn left(&mut self) {
+    /// The person ended the flow: the file chosen, the passphrase and the read go.
+    fn discard(&mut self) {
         self.tidy();
     }
 

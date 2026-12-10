@@ -64,6 +64,14 @@ impl Feature for Keys {
             {
                 Self::update(state, Msg::sheet_back(), cx)
             }
+            // From the worksheet's first card Back leaves New key's page: the person's discard of
+            // the worksheet (A13), which a page left otherwise keeps.
+            Msg::KeyGen(faraday_kernel::FlowMsg::Back)
+                if built::CODEX_SHARES && state.codex_shares.open() =>
+            {
+                state.codex_shares.discard();
+                Self::update(state, Msg::KeyGen(faraday_kernel::FlowMsg::Back), cx)
+            }
             Msg::KeyGen(m) => when(built::KEYGEN, || {
                 route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
             }),
@@ -187,12 +195,24 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
-            // A page of the area was left: no ask waits, and each built child hears it (03 A13).
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
-            Msg::PageLeft(Page::Entry) => Self::notice(state, &Notice::Left, cx),
-            Msg::PageLeft(_) => left_but_entry(state, cx),
+            // A page of the area was left: no ask waits, and each built child hears it, and then
+            // a hide, the one place what a page left showed comes off the screen; what it holds
+            // stays until a lock (03 A13).
+            Msg::Left | Msg::PageLeft(Page::Entry) => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
+            Msg::PageLeft(_) => {
+                left_but_entry(state, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
+            // Back from the worksheet's first card: the person's discard (A13).
+            Msg::SheetDiscard => {
+                if built::CODEX_SHARES {
+                    state.codex_shares.discard();
+                }
+                Effects::none()
+            }
             Msg::OpenConvert(key) => when(built::CONVERT, || {
-                // What an earlier visit held is dropped, then the key is chosen as a press on
+                // What an earlier visit shows is hidden, then the key is chosen as a press on
                 // its row would choose it.
                 let left = <Convert as Feature>::notice(&mut state.convert, &Notice::Left, cx)
                     .lift(Msg::Convert, convert_out);
@@ -248,11 +268,7 @@ impl Feature for Keys {
             Msg::Codex32ByHand => when(built::ADD_KEY, || {
                 // The worksheet that handed over is closed: what it held is dropped.
                 if built::CODEX_SHARES {
-                    let _ = <CodexShares as Feature>::notice(
-                        &mut state.codex_shares,
-                        &Notice::Left,
-                        cx,
-                    );
+                    state.codex_shares.discard();
                 }
                 let begun = faraday_add_key::Begin {
                     back: faraday_add_key::Back::Create,
@@ -265,13 +281,10 @@ impl Feature for Keys {
                 Effects::none().out(Out::Open(Page::Entry))
             }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
-                // A worksheet that handed over its flow is closed: what it held is dropped.
-                if built::CODEX_SHARES {
-                    let _ = <CodexShares as Feature>::notice(
-                        &mut state.codex_shares,
-                        &Notice::Left,
-                        cx,
-                    );
+                // The codex32 form opened over a worksheet that handed its flow over: the
+                // worksheet is closed and what it held is dropped.
+                if built::CODEX_SHARES && code == faraday_forms::Form::Codex32.code() {
+                    state.codex_shares.discard();
                 }
                 // Add a key's own answer carries nothing to route: the form is chosen, and the
                 // page opens.
@@ -390,7 +403,8 @@ impl Feature for Keys {
             | Msg::Codex32ByHand
             | Msg::Dropped
             | Msg::PageLeft(_)
-            | Msg::Left => None,
+            | Msg::Left
+            | Msg::SheetDiscard => None,
         }
     }
 }

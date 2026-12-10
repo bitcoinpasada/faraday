@@ -18,7 +18,7 @@ use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhol
 type Pressing = FlowPress<Step, Press>;
 
 /// The hold on the sheet that shows a wallet of several keys.
-const CONFIRM_HOLD: Anchor = Anchor {
+pub(crate) const CONFIRM_HOLD: Anchor = Anchor {
     scope: "core_import.Hold",
     n: 0,
 };
@@ -27,13 +27,9 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::NoFile => Line::Fixed(s.core_wallet_choose_file),
             Refusal::NoneInFiles => Line::Fixed(s.core_wallet_none_in_files),

@@ -16,11 +16,7 @@ use faraday_crypto::{Secret, SeedBytes};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex, num, text};
 
 fn language(req: &Value) -> Result<Language, String> {
     Language::ALL

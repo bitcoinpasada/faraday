@@ -396,13 +396,18 @@ impl StepFlow for BackupFlow {
         }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
+    /// the flow (its way in resumes it).
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        if matches!(n, Notice::Left) {
+            self.on_screen = false;
+        }
         FlowFx::<BackupFlow>::none()
     }
 
-    /// The page is left: the codex32 string offered to be typed in place goes, here and in the
-    /// flows beside, and a lock no longer opens the flow (its way in resumes it).
-    fn left(&mut self) {
+    /// The person ended the flow: the codex32 string offered to be typed in place goes, here and
+    /// in the flows beside, and a lock no longer opens the flow.
+    fn discard(&mut self) {
         self.forget_typed();
         self.on_screen = false;
     }

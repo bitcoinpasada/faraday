@@ -51,4 +51,5 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "scan.Qr",
         n: 1,
     },
+    page::SCROLL,
 ];

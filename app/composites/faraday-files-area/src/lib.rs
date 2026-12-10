@@ -67,6 +67,11 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "files.AccountSheet",
         n: 0,
     },
+    TILE_SCROLL,
+    OWN_SCROLL,
+    SCROLL,
+    sheets::HOLD,
+    sheets::SCROLL,
 ];
 
 /// Where the tile's scroll stands beside the session pane on the wide layout.

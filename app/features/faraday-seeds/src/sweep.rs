@@ -30,8 +30,8 @@ pub enum Problem {
     MainnetKey(Network),
     /// A test network's key on Mainnet.
     TestKey,
-    /// A stick is attached; whether the medium is a card.
-    Stick(bool),
+    /// A stick is attached; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// The self-test has not passed.
     SelfTest,
     /// A code on the sweep's scanner that is no PSBT.
@@ -216,12 +216,6 @@ impl Sweep {
     #[must_use]
     pub fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
-    }
-
-    /// The sweep is left: the sheet is gone, so the key is erased. The scan sheet stands over the
-    /// Sweep sheet, so the sheet closes only after its scan ended (or a lock ends both).
-    pub(crate) fn tidy(&mut self) {
-        self.sheet = None;
     }
 }
 

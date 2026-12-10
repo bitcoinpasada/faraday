@@ -48,6 +48,7 @@ impl<'s> Model<'s> {
             bar,
             sheet: self.sheet,
             lift,
+            apart: false,
         }
     }
 }
@@ -58,6 +59,9 @@ pub struct Hosted<'s, R> {
     pub(crate) bar: StripModel<'s, R>,
     pub(crate) sheet: Option<SheetModel<'s, Press>>,
     pub(crate) lift: fn(Press) -> R,
+    /// The bar is the host's and is drawn apart, in the window round a preview's frame; the
+    /// sheet is the app's.
+    pub(crate) apart: bool,
 }
 
 /// The strip holds the aids of what is on show and hands none of its own.
@@ -68,6 +72,14 @@ impl<R> Hosted<'_, R> {
     #[must_use]
     pub fn sheet_open(&self) -> bool {
         self.sheet.is_some()
+    }
+
+    /// The bar left to the host, which draws it beside the app's frame; the Samples sheet stays
+    /// the app's.
+    #[must_use]
+    pub fn apart(mut self) -> Self {
+        self.apart = true;
+        self
     }
 
     /// How many aids stand in the bar.

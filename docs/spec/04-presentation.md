@@ -734,6 +734,12 @@ pub enum Placement { Stacked, Beside, OneColumn }
   it) is routed as its message before the next event, and the frame is drawn once more.
   Facts that change again in that second frame are sent only after the next event; in debug builds
   that is an assertion ("layout settles in one frame"). Held by the runtime and a runtime test.
+- An `Anchor` is declared once and belongs to one crate: each feature, composite and product lists in
+  its `ANCHORS` every anchor it draws (its pages, sheets, scrolls and holds); a number worked out (a
+  scroll per round, a key per device) is declared by one entry of its scope; no anchor is listed twice
+  and no scope is used by two crates, so one crate's kept scroll, fade or laid fact is never another's.
+  Held by `lint-layers` (rule ANCH), which reads the source: an anchor drawn and not listed, listed
+  twice or sharing a scope is refused.
 - A laid fact is routed as a laid fact: `refuses` never sees it, so a waiting feature still gets
   it (03 §2.2: an answer or a laid fact is never refused).
 - A template reports its own facts from what its model asks: the pane container's model has
@@ -1341,7 +1347,7 @@ is built and finds none on a screen the walk does not reach.
 | Your choices: its rows (a step not reached reads "Not chosen yet"; a lead row never stands alone), a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | yes |
 | A step's pick: the loaded items a step takes (§12.6.10), standing inside Your choices under the choices made (F351) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | yes (Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode on it; Restore, Spend from a backup, codex-shares and Explore not yet, §5's Open; inside Your choices not yet on any) |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
-| What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
+| What ending a flow drops | the runner, at a cancel and a Back that leaves | `StepFlow::discard`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | no block of the content organism draws a job's line; `disallowed-methods` on `BusyModel::new` (V27) | yes |
 | Every other job's busy line (§12.6.3) | the product frame, along the window's foot | nothing: the job's kind | the same | yes |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `StepFlow::REACH`: `Column`, or `Wide` with each step's `Width` | V9; the template alone places the card | yes |
@@ -1377,10 +1383,10 @@ is built and finds none on a screen the walk does not reach.
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` rule CAM refuses a `Route::Drop` of a `Camera(` out, with no `quiet:` way out | yes |
 | Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` rule STICK counts copies, a ratchet in `tools/lint-layers-stick.json`; rule GATE counts every `app/` crate's own `stick_in()`, `may_load_keys()` and `no_stick()` calls, the shared pieces' with a ceiling of their own and a feature's a copy of what they hold, a ratchet in `tools/lint-layers-gate.json`) | yes |
-| A button, row, fact or caution model | its constructor in the kit: `ButtonModel::new` takes label, style, press and `Offered` and calls `offer` itself, and `RowModel`, the fact line and the caution have constructors (`RowModel::info`, `pick`, `opens`); a constructor takes the gate, so a model cannot be built without one | the label, the press and what gates it | no `ButtonModel {` or `RowModel {` literal, no local `gate`, `button` or `row` wrapper per page; a count of the literals per crate at today's ceilings that only falls | no (the models are plain structs; about 145 `ButtonModel {` and 63 `RowModel {` literals and the settings' own cancel button that skips `offer`) |
+| A button, row, fact or caution model | its constructor in the kit: `ButtonModel::new` takes label, style and the `Offered` the page's one gate answered (with `.chosen` and `.icon` for the rest), and `faraday_present::button` makes the button and calls `offer` itself; `RowModel::info` (states a fact, takes no press), `pick` (takes a press) and `opens` (takes a press, with the chevron) take the same `Offered`, with `.trailing`, `.chosen` and `.whole` after them; `Block::fact` and `Block::fact_mono` state a fact; the caution has none yet | the label, the press and what gates it | `lint-layers` K9 rule n (01 §6.4): a count of the `ButtonModel {` and `RowModel {` literals per crate at today's ceilings in `tools/lint-layers-k9.json`, which only falls; the models stay plain structs, so no type stops a literal | no. **Open:** the features still write most of their buttons and rows as literals (the count above is what is left, crate by crate), each with its own `gate`, `button` or `row` wrapper, and the settings' own cancel button skips `offer`; `faraday-starter-home` is the first crate moved |
 | A sheet or dialog: head, body, foot, close and its size | the sheet template, which sizes itself and draws a refusal line as the screen template does | the model and its `close` (V29) | a page calls `sheet::dialog(` or sizes a sheet itself: a ratchet counts it (about 15 sites), ceiling zero | no (six `Drawn` arms still do; Core import's confirm and the silent-payments choice are built by hand) |
-| Text wrapped, fitted or shed in a model | the one wrap, `faraday_draw`'s `text::wrap`, with `Ui`'s methods calling it | the text | `Ui::wrap_lines` and every second wrapping cascade onto it | no (`wrap_lines` wraps differently from what is drawn) |
-| The medium's noun ("stick", "card", "card or stick") | a table on `Show`, chosen from the product | nothing | no `card: bool` or "card or stick" string chosen at a site (03 A46) | no |
+| Text wrapped, fitted or shed in a model | the one wrap, `faraday_draw`'s `text::wrap`, with `Ui`'s methods calling it | the text | `Ui::wrap_lines` is gone; every `Ui` method that counts, measures or breaks lines (`wrap_lines_as`, `wrap_height_as`, `wrapped_as`, `wrap_slices`) calls `text::wrap`, and a row that grows to hold its text breaks it with `Ui::wrap_slices`, never a loop of its own | yes (a kind row and an option row break a word wider than the row as the drawn text does) |
+| The medium's noun ("stick", "card", "card or stick") | `Show::medium`, a `faraday_kernel::medium::Words` table (`Words::of` where there is no `Show`), chosen from the medium: a card says "card or stick", a stick and the desktop's disk say "stick", in each form a sentence takes | nothing | a refusal or a toast carries the `Medium`, never a `card: bool`; no site matches `Medium::SdCard` for a noun | partly: the sites that word a stick's refusal with no medium to hand still say "stick" (the passphrase field's stick refusal in Add a key, Core import, Convert, Keygen, Codex32 shares and Lightning), and the backup checklist's `cards` and the strip's boot pill choose by the medium themselves |
 | A search box and its tick list | one part with one matcher | the items and the query | no second matcher: the settings, the codes and the vault contents each have one today | no |
 | A small control, surface, tone, raised box, scroll or progress ring inside an organism | the kit's atoms and molecules (`IconButtonModel`, `ui.card`, the status drawing, the High-contrast outline) | nothing | `lint-tokens` for numbers (not the draw crate or the runtime or tools); a number written in an organism is a token | partly |
 | The typed keys of a field: Enter, Escape, focus and what a screen does with each | the field atom and the runtime's focus (§12.6.7), one policy for every field | `FieldModel::keys` | `lint-layers` refuses a `match` on `Key` in an app crate (V30); the Enter, Escape and focus policy itself is not yet one function | the route and its ratchet; not the policy |
@@ -1567,12 +1573,21 @@ everywhere, a flow's Cancel dialog included.
   to eight), not the first. A feature declares a loss a sealing Lock keeps (`kept_by_seal`, a
   vault's changes), and the Lock sheet leaves it out: it names a vault's changes only by its own
   seal and block lines (05 §1.1).
-- `StepFlow::left(&mut self)` is required; the runner calls it at `Notice::Left` after `hide()`,
-  and it empties what was typed (03 A13).
+- `StepFlow::discard(&mut self)` is required; the runner calls it at a cancel and a Back that
+  leaves, after `owes`, and it empties what was typed; at `Notice::Left` the runner only hides,
+  and the flow keeps what it holds until a lock (03 A13).
 - A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
   fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
   `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,
-  `Notice::Hide` and a lock. A hide keeps the ask out, because the Devices sheet the ask brings up
+  `Notice::Hide` and a lock. `Notice::Hide` comes from a frame sheet over the page (Devices, New
+  input, Power, Restart, Uninstall, the Lock sheet and its ask), the idle warning, a device that
+  can capture the screen arriving, and a QR coming on the screen (F349): the QR sheet sends it
+  before it comes up, and a reveal whose secret is drawn as a code (`Reveal::press_code`, a gate
+  `Gate::coded` marks) has the device check send it before it answers, so the code is the only
+  secret shown; the device check remembers a code it let through, and the next reveal of any
+  secret sends the hide first, so a secret shown while a code is up takes the code off. The menu and the guide (sheet, pane or strip) send none, nor does a sheet a
+  feature opens from its own secret (the Secret out sheet, a question about it): the secret is
+  on show as the person left it once that goes. A hide keeps the ask out, because the Devices sheet the ask brings up
   hides the page under it and its answer must open the key after I understand; a lock and `forget`
   (at `Notice::Left` and wherever the feature resets or replaces what it shows) drop the ask, so a
   late answer opens nothing. It holds no secret value: the feature keeps or makes
@@ -1841,7 +1856,7 @@ How `main`'s cases land (inventory file in brackets):
 | V11 | a control's enabled state from the one gate | `Offered`; update tests |
 | V12 | every flow's model filled once | the blanket impls; `lint-layers`; `disallowed-methods` on `FlowModel::new`; K8 |
 | V13, V14 | a memo key holds every input; entries and inputs Public, no `Compute` | the refill check inside `Memo::get`; the bounds; `lint-leak-reveals` |
-| V15 to V17 | layout facts to the next frame or as messages; no coordinate; settle in one frame | the signatures; `Laid`; the runtime; a runtime test |
+| V15 to V17 | layout facts to the next frame or as messages; no coordinate; settle in one frame; an anchor declared once, one scope to one crate | the signatures; `Laid`; the runtime; a runtime test; `lint-layers` (ANCH) |
 | V18 | one-shot and timed changes outside drawing | `Fx::View`; the runtime's clock |
 | V19, K12 | no kept copy of a frame that shows a secret but a fade's source, emptied when its fade ends; secret text is marked | `FrameOut::secret`; `Shown`'s constructors; `lint-leak-reveals` |
 | V20, V21 | drawn text wiped after paint; the ink record only for tours | the canvas's wiping types; the runtime; `disallowed-methods` on `Runtime::record_ink` |

@@ -693,7 +693,8 @@ impl<R: Root> Runtime<R> {
             ..
         } = start;
         let facts = &mut self.facts.facts;
-        facts.display = display;
+        self.facts.window = display;
+        facts.display = crate::facts::app_display(&display);
         facts.medium = medium;
         facts.abilities = abilities;
         facts.machine = machine;

@@ -119,19 +119,21 @@ impl Feature for Gpg {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // The page is no longer shown: no paperkey, no key shown, no lines typed. The trip
-            // to Set the time that **Sign with {key}** asked keeps the key shown and its sheet
-            // (F63); any other leaving, and the next one, ends them.
+            // The page is no longer shown: no key shown (the runtime's Hide that follows takes
+            // the paperkey off); the lines typed for a restore are kept until a lock (A13). The trip to Set the time that **Sign with
+            // {key}** asked keeps the key shown and its sheet (F63); any other leaving, and the
+            // next one, ends them.
             Notice::Left => {
                 let away = std::mem::take(&mut state.away);
-                *state.paperkey = None;
                 state.begins.forget();
-                state.waiting = None;
                 state.term = None;
                 state.revoking = None;
-                end_restore(state);
                 close_sheet(state);
                 state.kept = None;
+                // A save of the restored key asked and not answered is given up with the page:
+                // its answer is dropped, and the lines stay for the next press.
+                state.keeps.forget();
+                state.keeping = None;
                 if !(away && set_aside(state)) {
                     end_sign(state);
                     state.shown = None;
@@ -603,10 +605,7 @@ fn edited(
             };
             Effects::none()
                 .change(put, (), |(), done| Msg::Placed(done.is_ok()))
-                .note(Told::Renewed(
-                    name,
-                    cx.view.facts.medium == faraday_port::values::Medium::SdCard,
-                ))
+                .note(Told::Renewed(name, cx.view.facts.medium))
         }
     }
 }
@@ -949,11 +948,11 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(run) = state.sign.as_mut().and_then(|p| p.run.take()) else {
         return Effects::none();
     };
-    let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
+    let medium = cx.view.facts.medium;
     match (run.written, run.failure) {
         (0, Some(why)) => Effects::none().note(why),
         (0, None) => Effects::none(),
-        (n, _) => Effects::none().note(Told::Signed(n, card)),
+        (n, _) => Effects::none().note(Told::Signed(n, medium)),
     }
 }
 

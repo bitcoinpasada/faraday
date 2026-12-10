@@ -55,12 +55,12 @@ pub const JOBS: &[JobKind] = &[MAKE];
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
-    scope: "vaults.Vaults",
+    scope: "vault_list.Vaults",
     n: 1,
 };
 /// Where the tile's scroll stands beside the session pane on the wide layout.
 pub(crate) const TILE_SCROLL: Anchor = Anchor {
-    scope: "vaults.Vaults",
+    scope: "vault_list.Vaults",
     n: 3,
 };
 /// The hold that makes a vault with a key file drawn for it.
@@ -69,4 +69,4 @@ pub const CREATE_HOLD: Anchor = Anchor {
     n: 2,
 };
 /// The anchors the feature declares: the create hold; the page's scroll is keyed beside the page.
-pub const ANCHORS: &[Anchor] = &[CREATE_HOLD];
+pub const ANCHORS: &[Anchor] = &[CREATE_HOLD, SCROLL, TILE_SCROLL];

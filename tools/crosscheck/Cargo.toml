@@ -49,3 +49,4 @@ workspace = true
 
 [package.metadata.faraday]
 layer = "tool"
+checks = "domain"

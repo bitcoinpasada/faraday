@@ -308,7 +308,11 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
     for exit in 0..5 {
         match exit {
             0 => drop(Gpg::notice(&mut state, &Notice::Hide, &cx)),
-            1 => drop(Gpg::notice(&mut state, &Notice::Left, &cx)),
+            // A leave, as the runtime gives it: told, then hidden.
+            1 => {
+                drop(Gpg::notice(&mut state, &Notice::Left, &cx));
+                drop(Gpg::notice(&mut state, &Notice::Hide, &cx));
+            }
             2 => {
                 let bob = h.second.expect("the second key");
                 drop(route::<Gpg>(&mut state, Msg::Show(h.id, bob), &cx));
@@ -420,11 +424,15 @@ fn a_key_not_kept_keeps_its_lines() {
         state.restore.as_ref().and_then(|l| l.refused.as_ref()),
         Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
     );
-    // Pressed again: asked again. Left before the answer: the answer is dropped.
+    // Pressed again: asked again. Left before the answer: the answer is dropped, and the lines
+    // typed are kept until a lock.
     let (_, _, late) = asked_to_keep(&mut state, &cx);
     drop(Gpg::notice(&mut state, &Notice::Left, &cx));
     drop(route::<Gpg>(&mut state, put_answer(late, Ok(())), &cx));
-    assert!(!state.is_up(), "a late answer shows nothing");
+    assert!(state.kept.is_none(), "a late answer shows nothing");
+    assert!(state.is_restoring() && state.lines_checked() == checked);
+    AtLock::at_lock(&mut state);
+    assert!(!state.is_restoring() && !state.holds().typed);
 }
 
 /// The vault owner's answer to the save of the key, as the page hears it.

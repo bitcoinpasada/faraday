@@ -5744,7 +5744,7 @@ fuzz = ["xkey"]
 [action.secrets]
 reveal = "none"
 constant_time = "libsecp256k1 documents its key multiplication as constant time; the base58 decode is not stated to be."
-wiped = "The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, a lock or leaving the Sweep sheet."
+wiped = "The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, the Sweep sheet's Back or a lock."
 
 [action.limits]
 lines = [

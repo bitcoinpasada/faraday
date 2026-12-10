@@ -21,23 +21,15 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
             Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
-            Refusal::Fields(card) => Line::Filled(Text::fill(
+            Refusal::Fields(medium) => Line::Filled(Text::fill(
                 s.vaults_fields_with_stick,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
         }
     }

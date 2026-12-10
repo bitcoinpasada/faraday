@@ -387,14 +387,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let reading = reading(cx, &reader);
         // **Sign with {key}** gone to Set the time and back (F63): the contents keep their place
-        // under the key's page, with what they show taken off the screen.
-        let contents_notice = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
-            &Notice::Hide
+        // under the key's page, and the runtime's Hide after the leave takes what they show off
+        // the screen.
+        let contents = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
+            Effects::none()
         } else {
-            notice
+            VaultContents::notice(&mut state.contents, notice, &reading)
+                .lift(Msg::Contents, contents_out)
         };
-        let contents = VaultContents::notice(&mut state.contents, contents_notice, &reading)
-            .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
         setting
@@ -1456,7 +1456,8 @@ fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
-/// The key's page is put away, with what it held.
+/// The key's page is put away, with what it held, and its paperkey off the screen (a leave and
+/// its hide, as the runtime gives at a leave of the vault pages).
 fn put_key_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let reader = Reader {
         open: &state.open,
@@ -1465,7 +1466,9 @@ fn put_key_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         amounts: &state.amounts,
     };
     let reading = reading(cx, &reader);
-    Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out)
+    Gpg::notice(&mut state.gpg, &Notice::Left, &reading)
+        .and(Gpg::notice(&mut state.gpg, &Notice::Hide, &reading))
+        .lift(Msg::Gpg, gpg_out)
 }
 
 /// A key of an open vault whose page was opened on the contents is shown on the GPG page (`main`

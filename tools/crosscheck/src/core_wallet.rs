@@ -11,7 +11,7 @@ use faraday_text::secret::SecretText;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, text};
+use crate::json::{bytes, err, hex, text};
 
 /// Handles `core_wallet.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {
@@ -33,7 +33,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
                 Network::Regtest,
                 pass.as_ref(),
             )
-            .map_err(|e| format!("{e:?}"))?;
+            .map_err(err)?;
             let listing: Vec<Value> = w
                 .descriptors
                 .iter()
@@ -85,14 +85,13 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // error.
         "before29" => {
             let c = Compute::unchecked();
-            let policy = WalletPolicy::from_descriptor(&c, text(req, "descriptor"))
-                .map_err(|e| format!("{e:?}"))?;
+            let policy = WalletPolicy::from_descriptor(&c, text(req, "descriptor")).map_err(err)?;
             let file = import_descriptors_pair(&policy).ok_or("no file for this wallet")?;
             let address = |change| {
                 policy
                     .address_at(&c, Network::Regtest, change, 0)
                     .map(|a| a.to_string())
-                    .map_err(|e| format!("{e:?}"))
+                    .map_err(err)
             };
             Ok(json!({
                 "file": file,

@@ -30,7 +30,10 @@ pub const JOBS: &[JobKind] = &[update::READ];
 /// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "core_import.CoreWallet",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "core_import.CoreWallet",
+        n: 0,
+    },
+    present::CONFIRM_HOLD,
+];

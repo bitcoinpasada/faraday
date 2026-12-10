@@ -126,7 +126,7 @@ one, and the way over to the flow that takes it, which receives what
 was read: **Add this key** (the seed sheet), **Add this share** (its
 form), **Sweep a private key**, **Add to {vault}**, **Unlock {vault}**
 (the code carried through the unlock, the entry's form opened filled
-once the vault is open, wiped once Unlock is left) or **Make a vault**
+once the vault is open, wiped at a lock) or **Make a vault**
 (the code not kept), **Sign it**, **Add to the signatures**, **Decode
 it**, **Load the wallet**, **Restore the wallet**, **Check the
 signature**, **Save as a note**, **Keep in Files**. Tools' **Sign a
@@ -246,7 +246,9 @@ intact, not who sent it.
 
 The decision is `docs/DECISIONS.md` F28, its presses amended by F123
 (a press, never a hold) and its secrets by F215 (a GPG key's paperkey);
-this section is what the app does.
+this section is what the app does. Every QR sheet, and every secret
+drawn as a code, takes every other secret on show off the screen before
+it comes up, since a camera is pointed at the screen (F349).
 `docs/FLOWS.md` and the code are the record where they say more.
 
 The owner's ask: "offer QR codes wherever it would be convenient for

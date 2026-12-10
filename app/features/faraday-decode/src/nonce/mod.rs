@@ -536,6 +536,11 @@ impl StepFlow for NonceFlow {
     /// A key or a wallet came or went, or the nonce history moved, while a check is on show: it
     /// is made or compared again, a key found kept.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
+        // A page left keeps the file on show, kept for the tile, as Check a signer's is; an ask
+        // out is not waited on.
+        if matches!(n, Notice::Left) {
+            self.asked = None;
+        }
         match n {
             Notice::Shared(Changed::Session(
                 session::Changed::KeyCame(_)
@@ -549,8 +554,8 @@ impl StepFlow for NonceFlow {
         }
     }
 
-    /// The page is left: the file stays on show, kept for the tile, as Check a signer's is.
-    fn left(&mut self) {
+    /// The person ended the flow: an ask out is not waited on.
+    fn discard(&mut self) {
         self.asked = None;
     }
 

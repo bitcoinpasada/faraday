@@ -108,3 +108,90 @@ fn the_seedqr_goes_when_the_record_is_left() {
     assert!(!shows(&mut run, EN.vault_hide_seedqr), "{:?}", run.texts());
     assert!(shows(&mut run, EN.vault_show_seedqr));
 }
+
+/// Whether the key's words are drawn in clear: the test vault's seed begins with "bacon".
+fn words_shown(run: &mut Run) -> bool {
+    run.rest();
+    run.texts().iter().any(|t| t.contains("bacon"))
+}
+
+/// Invariant: With a key record's words shown, Show SeedQR puts the code on the screen with the words taken off it: the code is the only secret shown, on a wide display and a small one.
+/// Regression: The SeedQR came up beside the words, so a camera pointed at the code read the words as well.
+/// Owner: app
+#[test]
+fn show_seedqr_takes_the_shown_words_off_the_screen() {
+    for size in [(1280, 800, 96), SMALL] {
+        let mut run = at_the_key(size);
+        run.scroll_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.touch_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.rest();
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert!(
+            words_shown(&mut run),
+            "{size:?}: the words show: {:?}",
+            run.texts()
+        );
+        show_seedqr(&mut run);
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert!(
+            shows(&mut run, EN.vault_hide_seedqr),
+            "{size:?}: {:?}",
+            run.texts()
+        );
+        assert!(
+            !words_shown(&mut run),
+            "{size:?}: the words are off the screen: {:?}",
+            run.texts()
+        );
+    }
+}
+
+/// Invariant: With a key record's SeedQR on show, a press on the eye of its words takes the code off the screen and shows the words, so the words are never beside a code; on a wide display and a small one.
+/// Regression: The words showed beside the SeedQR, so a camera pointed at the code read the words as well.
+/// Owner: app
+#[test]
+fn the_words_eye_takes_the_seedqr_off_the_screen() {
+    for size in [(1280, 800, 96), SMALL] {
+        let mut run = at_the_key(size);
+        run.watch_text();
+        show_seedqr(&mut run);
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert!(
+            shows(&mut run, EN.vault_hide_seedqr),
+            "{size:?}: {:?}",
+            run.texts()
+        );
+        run.scroll_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.touch_where(contents(|c| {
+            matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+        }));
+        run.rest();
+        if run.draws_where(understood) {
+            run.touch_where(understood);
+        }
+        assert!(
+            words_shown(&mut run),
+            "{size:?}: the words show: {:?}",
+            run.texts()
+        );
+        run.scroll_where(contents(|c| matches!(c, Contents::SeedQr)));
+        assert!(
+            shows(&mut run, EN.vault_show_seedqr),
+            "{size:?}: the code is off the screen: {:?}",
+            run.texts()
+        );
+        assert!(!shows(&mut run, EN.vault_hide_seedqr), "{size:?}");
+    }
+}

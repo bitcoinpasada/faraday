@@ -509,27 +509,12 @@ pub fn drawn() -> impl Iterator<Item = Tool> {
     TILES.iter().copied().filter(|t| t.wired())
 }
 
-/// Letters, digits and spaces, lower-cased: punctuation like the hyphen in "BIP-85" is dropped,
-/// so it does not have to be typed to find a tile ("bip85" and "bip-85" search alike).
-fn fold(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Whether every word of `find` is in `text`, case and punctuation not counting.
-fn words_in(text: &str, find: &str) -> bool {
-    let hay = fold(text);
-    find.split_whitespace().all(|w| hay.contains(&fold(w)))
-}
-
 /// Whether a tile matches what is typed in Find a tool: every word of it is in the name, line,
 /// group, a standard or its everyday words ("85" finds BIP-85).
 #[must_use]
 pub fn matches(s: &Strings, tool: Tool, find: &str) -> bool {
     let t = tile(s, tool);
-    words_in(
+    faraday_text::finds(
         &format!(
             "{} {} {} {} {}",
             t.name,

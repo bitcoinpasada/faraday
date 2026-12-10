@@ -285,6 +285,14 @@ impl State {
         Some((ticket, open.pass.take()))
     }
 
+    /// The page is left: a check of the chart's passphrase out is given up, so its answer marks
+    /// nothing; the field stays open for the page shown again.
+    pub(crate) fn chart_check_forget(&mut self) {
+        if let Some(open) = self.chart.as_mut() {
+            open.checking = None;
+        }
+    }
+
     /// Whether the chart's passphrase is being checked: its field shows that and takes no key.
     pub(crate) fn chart_checking(&self) -> bool {
         self.chart.as_ref().is_some_and(|c| c.checking.is_some())

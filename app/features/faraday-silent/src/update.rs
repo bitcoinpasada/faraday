@@ -14,7 +14,6 @@ use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -849,8 +848,7 @@ impl StepFlow for Silent {
                     name: name.clone(),
                     wrote: false,
                 });
-                FlowFx::<Silent>::none()
-                    .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
+                FlowFx::<Silent>::none().note(Toast::Waits(name, cx.view.facts.medium))
             }
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
@@ -905,13 +903,15 @@ impl StepFlow for Silent {
             // A lock stopped at the seal: a vault being sealed is open again, and what it refused
             // while it was sealed is sent again.
             Notice::LockStopped => return self.again(FlowFx::<Silent>::none()),
-            Notice::Left | Notice::Hide | Notice::Facts(_) => {}
+            // A page left keeps the flow; the files being read for a check are let go.
+            Notice::Left => self.gather = None,
+            Notice::Hide | Notice::Facts(_) => {}
         }
         FlowFx::<Silent>::none()
     }
 
-    /// The page is left: the transaction files being read for a check go.
-    fn left(&mut self) {
+    /// The person ended the flow: the transaction files being read for a check go.
+    fn discard(&mut self) {
         self.gather = None;
     }
 

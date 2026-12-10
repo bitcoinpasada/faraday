@@ -481,9 +481,8 @@ impl StepFlow for DecodeFlow {
         Fx::none()
     }
 
-    /// The page is left: the typed text goes (it may be a mistyped secret), and a transaction on
-    /// show stays, the flow in progress.
-    fn left(&mut self) {
+    /// The person ended the flow: the typed text goes (it may be a mistyped secret).
+    fn discard(&mut self) {
         self.typed = None;
     }
 

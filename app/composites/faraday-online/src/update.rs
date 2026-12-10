@@ -176,10 +176,12 @@ impl Feature for Online {
 }
 
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
-/// is put away.
+/// is put away: Lock and its ask, Power, Restart, Uninstall, Devices, New input and the idle
+/// warning. The menu and the guide leave a secret shown as it is: neither is a risk to it, and the
+/// person comes back to it as they left it (F349).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
     match sheet {
-        None => Effects::none(),
+        None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }
@@ -279,9 +281,18 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None if state.device().secrets_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
         }
+        // Back from the worksheet's first card leaves New key's page: the person's discard of
+        // the worksheet (A13), which a page left otherwise keeps.
         None => {
+            let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+                && state.device().keys().codex_shares().open();
             let left = state.parts().2.nav_mut().back();
-            left_settings(left, state)
+            let fx = left_settings(left, state);
+            if discard {
+                fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
+            } else {
+                fx
+            }
         }
     }
 }

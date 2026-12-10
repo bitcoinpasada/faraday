@@ -95,4 +95,6 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "addresses.CheckAddress",
         n: 1,
     },
+    explore::SCROLL,
+    explore::TILE_SCROLL,
 ];

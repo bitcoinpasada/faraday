@@ -6,7 +6,7 @@ use faraday_kernel::{
 };
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
-use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
+use faraday_runtime::{Addr, HostFrame, Nothing, Root, Stream, Tops};
 use faraday_settings::{MODE, ModeAsked};
 
 use faraday_present::Drawn;
@@ -425,6 +425,20 @@ impl Root for Demo {
             .into_pane();
             screen.body.fill_session(pane);
         }
+        // Where a preview of another size is shown the strip is the host's, drawn beside the
+        // app's frame (`Root::host`); the app's frame is the whole of what is drawn here, and the
+        // Samples sheet over it where one is open.
+        if previewed(view) {
+            let at = screen
+                .over
+                .iter()
+                .position(|(_, o)| matches!(o, Over::Strip(m) if !m.sheet_open()));
+            if let Some(at) = at {
+                screen.over.remove(at);
+            }
+            faraday_present::draw(&screen, ui);
+            return;
+        }
         // The strip rests along the foot, drawn after the page; with its Samples sheet open it
         // stays a sheet of the screen.
         let at = screen
@@ -449,6 +463,56 @@ impl Root for Demo {
             }
         }
     }
+
+    /// The strip and its menus along the window's foot, with the edge round the app's frame
+    /// standing at `frame`, drawn over the window the preview's frame stands in.
+    fn host(
+        &self,
+        tops: &Tops<'_, Self>,
+        view: &View<'_>,
+        show: &Show<'_>,
+        ui: &mut Ui<'_, Press>,
+        frame: HostFrame,
+    ) {
+        let Some(app) = tops.app() else {
+            return;
+        };
+        let Some(mut screen) =
+            crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
+        else {
+            return;
+        };
+        let Some(at) = screen
+            .over
+            .iter()
+            .position(|(_, o)| matches!(o, Over::Strip(_)))
+        else {
+            return;
+        };
+        let (_, Over::Strip(strip)) = screen.over.remove(at) else {
+            return;
+        };
+        let round = (frame.x, frame.y, frame.w, frame.h);
+        // Over a sheet the strip is still drawn and is the window's, as in the window's own
+        // size: the aids of the sheet on show and More take their presses, the strip's own
+        // controls none of the presses the sheet shields.
+        if screen.over.is_empty() {
+            strip.draw_round(ui, round);
+        } else {
+            let mark = ui.presses_mark();
+            strip.draw_round(ui, round);
+            ui.keep_presses_since(mark, |p| !strip_own(p));
+        }
+    }
+}
+
+/// Whether a preview of another size is shown: the app's frame is that size and the strip the
+/// host's.
+fn previewed(view: &View<'_>) -> bool {
+    view.facts
+        .display
+        .preview
+        .is_some_and(|p| p.chosen.is_some())
 }
 
 /// A press of the strip's own controls other than More, which a sheet up shields.

@@ -20,13 +20,13 @@ use crate::{Answer, NonceIs, NotAged, Own, Press, Refusal, Said, Spend, Step, Tx
 type P = FlowPress<Step, Press>;
 
 /// The hold on Review that holds the holdable dangers.
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "spend hold",
     n: 0,
 };
 
 /// The hold on the register sheet.
-const REGISTER_HOLD: Anchor = Anchor {
+pub(crate) const REGISTER_HOLD: Anchor = Anchor {
     scope: "spend register hold",
     n: 0,
 };
@@ -936,10 +936,7 @@ impl ShowFlow for Spend {
     fn note(&self, view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let w = &self.open.as_ref()?.work;
         let s = show.strings();
-        let noun = match view.facts.medium {
-            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
-            _ => s.medium_stick_inline,
-        };
+        let noun = show.medium(view.facts.medium).noun();
         let key_here = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
         let stick_in = view.facts.sticks.attached || !view.facts.sticks.listed.is_empty();
         let (n, name) = if w.spend.finished.is_some() {

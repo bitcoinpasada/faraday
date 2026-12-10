@@ -140,7 +140,12 @@ impl Copy {
     /// device check is asked, under the gate returned, and the check typed so far is wiped (Show
     /// ends a check, as the copy is not checked against the screen).
     pub(crate) fn press_show(&mut self, k: Shows) -> Option<Gate> {
-        let Some(gate) = self.reveal.press(k) else {
+        // The SeedQR is a code: every other secret goes off the screen before it shows.
+        let asked = match k {
+            Shows::Text(_) => self.reveal.press(k),
+            Shows::SeedQr(_) => self.reveal.press_code(k),
+        };
+        let Some(gate) = asked else {
             match k {
                 Shows::Text(_) => self.shown = None,
                 Shows::SeedQr(_) => self.qr = None,
