@@ -1472,7 +1472,11 @@ fn a_case_twin_of_a_held_or_kept_file_is_the_same_file_for_the_ticks() {
     let _ = run(&mut state, &out, Msg::Press(Press::OutAll));
     assert_eq!(state.out, vec![Text::of("free.psbt")]);
     let inn = TestView::device()
-        .with_sticks(vec![stick("a", false, &[("Notes.TXT", 5), ("other.txt", 5)])])
+        .with_sticks(vec![stick(
+            "a",
+            false,
+            &[("Notes.TXT", 5), ("other.txt", 5)],
+        )])
         .with_inbox_file("notes.txt", session::FileKind::Other);
     let mut state = State::new(None);
     let _ = facts(&mut state, &inn);

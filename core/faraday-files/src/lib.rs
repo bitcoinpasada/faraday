@@ -490,10 +490,7 @@ pub fn listing(place: &mut dyn Place) -> Vec<(Text, u64)> {
 }
 
 fn has(place: &mut dyn Place, name: &str) -> Result<bool, Failed> {
-    Ok(place
-        .files()?
-        .iter()
-        .any(|(n, _)| same_name(n, name)))
+    Ok(place.files()?.iter().any(|(n, _)| same_name(n, name)))
 }
 
 /// Reads one file the app asked for.
@@ -1088,10 +1085,7 @@ pub fn rename(
             Text::fill(EN.files_not_on_stick, &[from]).into(),
         ));
     };
-    if let Some((other, olen)) = files
-        .iter()
-        .find(|(n, _)| n != from && same_name(n, to))
-    {
+    if let Some((other, olen)) = files.iter().find(|(n, _)| n != from && same_name(n, to)) {
         let both = len == *olen
             && vault_file::is_vault_len(len)
             && len <= MAX_VAULT_READ
@@ -1323,9 +1317,7 @@ pub fn finish_vault_writes(place: &mut dyn Place) {
         } else if checked_for_write(&target).is_ok() {
             if !taken {
                 let _ = place.rename(n, &target);
-            } else if let Some((t, tlen)) =
-                files.iter().find(|(o, _)| same_name(o, &target))
-            {
+            } else if let Some((t, tlen)) = files.iter().find(|(o, _)| same_name(o, &target)) {
                 // The target held by a file of exactly the part's bytes is
                 // a torn rename's other name: the part goes alone.
                 if *tlen == *len

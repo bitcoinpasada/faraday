@@ -499,15 +499,15 @@ impl Disks {
         if f.partname.as_deref().is_some_and(layout::is_boot_name) {
             return Err(Unreadable::Boot);
         }
-        let mut node = Node::open(&f.node).map_err(|e| Unreadable::Other(Failed::from(text!("{e}"))))?;
+        let mut node =
+            Node::open(&f.node).map_err(|e| Unreadable::Other(Failed::from(text!("{e}"))))?;
         let mut sector = [0u8; 512];
         node.read_at(0, &mut sector)
             .map_err(|e| Unreadable::Other(Failed::from(e)))?;
         if faraday_fat::boot_sector_label(&sector).is_some_and(|l| layout::is_boot_label(&l)) {
             return Err(Unreadable::Boot);
         }
-        let mut v =
-            Volume::open(node).map_err(|e| Unreadable::NotFat(Failed::from(e)))?;
+        let mut v = Volume::open(node).map_err(|e| Unreadable::NotFat(Failed::from(e)))?;
         // The label a person sees, which Windows writes in the root
         // directory alone.
         if v.volume_label()

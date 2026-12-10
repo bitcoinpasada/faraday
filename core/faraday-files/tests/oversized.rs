@@ -60,7 +60,10 @@ impl Place for Claimed {
         self.remove(name).map(|()| faraday_files::Wiped::Zeroed)
     }
     fn rename(&mut self, from: &str, to: &str) -> Result<(), faraday_files::Failed> {
-        let f = self.files.remove(from).ok_or_else(|| faraday_files::Failed::from(Text::of("none")))?;
+        let f = self
+            .files
+            .remove(from)
+            .ok_or_else(|| faraday_files::Failed::from(Text::of("none")))?;
         self.files.insert(to.into(), f);
         Ok(())
     }

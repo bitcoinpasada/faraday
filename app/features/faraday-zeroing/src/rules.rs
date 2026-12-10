@@ -15,7 +15,8 @@ fn is_vault_name(stick: Option<&StickInfo>, file: &str) -> bool {
 
 /// A `.keyx` file, or a file in `used`, the files chosen as a key file since the last lock.
 fn is_key_file(used: &[Text], file: &str) -> bool {
-    file.to_ascii_lowercase().ends_with(".keyx") || used.iter().any(|k| faraday_fat::same_name(k, file))
+    file.to_ascii_lowercase().ends_with(".keyx")
+        || used.iter().any(|k| faraday_fat::same_name(k, file))
 }
 
 fn chosen_any(d: &Delete, is: impl Fn(&Text) -> bool) -> bool {

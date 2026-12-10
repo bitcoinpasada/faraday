@@ -29,7 +29,8 @@ fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
     } else {
         cx.view.session.outbox()
     };
-    list.iter().find(|f| faraday_fat::same_name(f.name.as_str(), name))
+    list.iter()
+        .find(|f| faraday_fat::same_name(f.name.as_str(), name))
 }
 
 /// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with

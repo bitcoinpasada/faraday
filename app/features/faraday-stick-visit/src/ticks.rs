@@ -82,10 +82,11 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
         // The receipt holds a file by its name: the session gives no hash to tell a vault
         // changed since from the one written.
         let written = |n: &Text| {
-            state
-                .receipt
-                .as_ref()
-                .is_some_and(|r| r.files.iter().any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, n)))
+            state.receipt.as_ref().is_some_and(|r| {
+                r.files
+                    .iter()
+                    .any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, n))
+            })
         };
         let one = vaults
             .iter()
@@ -117,7 +118,12 @@ pub(crate) fn held_on_stick(
     view.session
         .inbox()
         .iter()
-        .filter(|f| stick.files.iter().any(|(n, _)| faraday_fat::same_name(n, &f.name)))
+        .filter(|f| {
+            stick
+                .files
+                .iter()
+                .any(|(n, _)| faraday_fat::same_name(n, &f.name))
+        })
         .map(|f| f.name.clone())
         .collect()
 }

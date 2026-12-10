@@ -427,7 +427,11 @@ fn an_answer_to_an_ask_before_another_shows_nothing() {
         let fresh = eye_asked(&mut flow, cx).expect("the eye asks again");
         assert_ne!(fresh, old, "the new ask has a gate of its own");
         answer(&mut flow, old, cx);
-        assert_eq!(drawn_open(&flow, cx), None, "the earlier ask's answer, late");
+        assert_eq!(
+            drawn_open(&flow, cx),
+            None,
+            "the earlier ask's answer, late"
+        );
         answer(&mut flow, fresh, cx);
         assert!(drawn_open(&flow, cx).is_some(), "the new ask's own answer");
     });

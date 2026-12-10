@@ -38,7 +38,11 @@ fn a_key_named_by_its_fingerprint_has_no_name_of_its_own_anywhere() {
     assert!(list.starts_with(&format!("Seed {FP}")), "{list:?}");
     assert_eq!(alone, FP);
     for label in ["73C5DA0A", "  73c5da0a ", "73c5DA0a"] {
-        assert_eq!(read(&named(label)), (list.clone(), line.clone(), alone.clone()), "{label:?}");
+        assert_eq!(
+            read(&named(label)),
+            (list.clone(), line.clone(), alone.clone()),
+            "{label:?}"
+        );
     }
     let (list, line, alone) = read(&named("  Savings "));
     assert!(list.starts_with("Savings"), "{list:?}");

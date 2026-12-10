@@ -86,7 +86,8 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
             // A record with no name of its own is "Seed", as the vault owner's key list says.
             let line = faraday_keys::key_line(
                 fingerprint,
-                faraday_keys::own_name(fingerprint, label).unwrap_or(faraday_strings::EN.vaults_seed),
+                faraday_keys::own_name(fingerprint, label)
+                    .unwrap_or(faraday_strings::EN.vaults_seed),
             );
             out.push(VaultKeyRow {
                 vault: read.vault,
