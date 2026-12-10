@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and New key from Tools ends with no result card; the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -51,7 +51,9 @@ that adds or makes a key, opening a seed from Files or a backup. Pressed
 with a stick in, each opens a sheet, "Pull the stick to add a key" (or
 to make a key, …), the stick's label, and **Cancel**. The sheet closes
 the moment the last stick goes, and what was pressed carries on; Cancel
-closes it with nothing done.
+closes it with nothing done. It is the one ask for a stick in the way (F357 point 2):
+Unlock, a scan and a read card's way over to a key or a share ask by it too, and
+nothing is drawn dimmed, or given a line, in its place.
 
 **Every scan waits for the stick to be out** (decision 9). A camera
 frame may picture a seed, so the scanner opens only with no stick
@@ -234,6 +236,17 @@ once the stick is out. A making's entries and its working count as
 secrets: with a stick in, a making open already takes no entry and draws
 neither the entry just made, the strip, Words so far, the word list nor
 the words made, and they come back once the stick is out.
+
+**What arrives is marked where the person lands** (F357 point 1, F356). A key, a wallet, a PSBT
+or a file that comes into the session, by any way (New key, Add a key, a vault unlocked, a stick's
+import, Load from Files, Restore, Create, a scan, a Transfer), ends where the way out above lands,
+after any result card the flow gives, with its row marked in the session pane there: "Just
+scanned" after a scan, "Just added" after any other way (`docs/SESSION-PANE.md` §1).
+
+**A refusal shows where it was pressed** (F357 point 3). A press that does not happen, refused
+before the work or failing after it began, says so on the screen or sheet where it was pressed,
+which stays open; a toast says only that something happened or came while the person was
+elsewhere. No refusal goes to a screen that is not on.
 
 **A tool with nothing to work on opens.** Explore, BIP-85, Vanity and
 Silent payments, pressed with no key loaded, open on their Key card (Explore on
@@ -813,8 +826,8 @@ all** above them →
   attacked without the device anyway);
 - needs more memory than is free → said before the passphrase field;
   choose another vault;
-- a stick is attached → "Remove the stick to unlock", which clears itself
-  when the stick goes.
+- a stick is attached → Unlock opens the Pull sheet, "Pull the stick to unlock",
+  and goes on once the stick is out (F357 point 2).
 
 **Lock** (the top app bar's power button, a vault's page, or 30 minutes idle at first, set in
 Settings, F58; a warning comes up to 5 minutes before an idle lock) →
@@ -2278,7 +2291,7 @@ through public reads. At the end the person chooses:
   behind their reveals, and dropped at a lock or power-off as every
   loaded key is. It leaves with Add a key's toast "Key {fingerprint}
   added" and goes back where the flow was opened. Add a key's refusals
-  hold: dimmed, with "Remove the stick first", while a stick is in; a key
+  hold: with a stick in, its press opens the Pull sheet (F357 point 2); a key
   already loaded is not loaded twice; Practice keeps only a sample key.
 
 Why the choice is the person's: the seed is often the hardware wallet's

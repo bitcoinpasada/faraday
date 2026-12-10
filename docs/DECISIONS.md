@@ -364,3 +364,4 @@ Read this table, then only the decision you need.
 | [F354](decisions/F354.md) | An address, a transaction id and a key are always shown whole, everywhere: never shortened with an ellipsis, never cut to fit | 2026-12-10 | Active | design |
 | [F355](decisions/F355.md) | The kit takes a feature's typed press only at its edge: the drawing body is compiled once and carries a press as its place in the frame's list | 2026-12-10 | Active | design |
 | [F356](decisions/F356.md) | A scan from Home lands on Home, with what it brought marked "Just scanned" in the session pane | 2026-12-10 | Active | design |
+| [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Active | design |

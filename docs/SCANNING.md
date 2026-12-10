@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and a refusal at the seed sheet's press after Home's Scan is dropped unseen (§6). The rest is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and a refusal at the seed sheet's press after Home's Scan is dropped unseen (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -259,7 +259,7 @@ not take.
   The card shows "Read · A SeedQR" with the warning glyph and the fact
   "Key {fp}", the key's fingerprint without a passphrase; never a word.
   The way over is **Add this key**, which opens the seed sheet (§6);
-  with a stick in it is dimmed with "Remove the stick first", and the
+  with a stick in its press opens the Pull sheet (F357 point 2), and the
   stick is held back while the card holds the code. Where the flow on
   screen has a slot for a key (Restore, Create, a wallet's missing key),
   the seed goes to that slot instead (§4.3).
@@ -357,8 +357,8 @@ At its foot (DESIGN §4.13): the way over, filled, at the end; **Scan
 again**, a text button, at the start; **Cancel** beside it. A named
 kind has no way over. A way over that cannot be taken now is dimmed
 with the line under it that says what would allow it (DESIGN §4.11,
-Dimmed): "Remove the stick first", the one case, while a stick is in
-and the code is a key or a share.
+Dimmed); a stick in is not such a case: **Add this key** and **Add this
+share** stay live and open the Pull sheet (F357 point 2).
 
 ### 5.3 What it keeps
 
@@ -475,7 +475,8 @@ Paste, on the purposes of §1:
   opens Create a vault and the code is gone (the vault's form is empty
   once the vault opens); with a vault locked, **Unlock {vault}** opens
   its form filled.
-- With a stick in, a seed's card dims **Add this key** with "Remove the
-  stick first", and the stick is held back while the card holds it.
+- With a stick in, a seed's card's **Add this key** opens the Pull sheet,
+  goes on once the stick is out, and the stick is held back while the
+  card holds it.
 - A codex32 secret, a codex32 share and an aezeed read in each scanner
   against BIP 93's and LND's published vectors.

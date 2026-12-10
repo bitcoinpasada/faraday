@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No row carries the Just scanned mark (§1, F356), and a held file has no row for it to mark. The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -81,17 +81,21 @@ group, one column, never across the card.
 A button the gate refuses is drawn from the one gate (04 V11): its `Offered` says whether it is
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
 
-**Just scanned** (F356). After a scan from Home lands, the row of what it brought (a key, a wallet,
-a PSBT waiting, a file Faraday holds) is marked: `SessionRow::scanned`, distinct from `selected`,
-filled by the session owner's `present` from which row the landing names (a fingerprint or an id,
-never the code read) and drawn by the organism alone: the row's container in tertiary container
-(`Role::TertiaryContainer`, its text on-tertiary-container) where `selected` draws secondary
-container, and the trailing text "Just scanned" (Label Medium). Checked against Material 3's Lists
-(the selected list item) and Color roles (tertiary, for an element given heightened attention).
-One row at a time; the pane scrolls so it stands whole; Home's mode alone draws it, on every
-layout Home draws the session's rows (the wide pane, the one-column card, the phone and the Pi).
-It goes at a press on the row (whose details then stand open, `selected`), at any change of page,
-at the next scan and at a lock, so Home shows it once.
+**Just scanned, Just added** (F356, F357 points 1 and 4). After anything comes into the session
+and the person lands (a scan, Add a key, New key, a vault's keys loaded, a stick's import, Load from
+Files, Restore, Create, a Transfer), the row of what came (a key, a wallet, a PSBT waiting, a file
+Faraday holds) is marked: `SessionRow::scanned`, distinct from `selected`, filled by the session
+owner's `present` from the rows the landing names (fingerprints or ids, never what was read) and
+drawn by the organism alone: the row's container in tertiary container (`Role::TertiaryContainer`,
+its text on-tertiary-container) where `selected` draws secondary container, and the trailing text
+"Just scanned" after a scan, "Just added" after any other way (Label Medium). Checked against
+Material 3's Lists (the selected list item) and Color roles (tertiary, for an element given
+heightened attention). One landing's rows at a time (a vault's or a stick's several together); the
+pane scrolls so the first stands whole; it shows in the pane wherever the landing page stands it
+(Home in every layout it draws the session's rows, Tools, Check, Wallets, Vaults' list). It goes
+at a press on a marked row (whose details then stand open, `selected`), at any change of page, at
+the next landing and at a lock, so the page shows it once. Where no pane is drawn, the landing's
+toast says what came.
 
 **Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
 for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
@@ -180,7 +184,16 @@ while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the 
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.
 
-A key's or a held file's row opens its details in the page's second pane: the row details
+A key's, a held file's or a PSBT's row opens its details in the page's second pane, which offer
+everything Faraday can do with that thing, the one list of it (F357 point 5): for a key, Explore,
+Child seeds and passwords, Convert a seed, Vanity address, Krux code, Silent payments, Lightning
+node key, Sign a message, Make a wallet with it, Add to a vault, Scan my copy, its xpub as a QR
+and as a file, and an Electrum key's Load its Electrum wallet; for a PSBT, Sign and Decode; for a
+held file, what `docs/SCANNING.md` §4.2's way over gives its kind (Decode it, Make a wallet with
+it, Restore from its paperkey, Restore the wallet, Check the signature, Save as a note, Show as QR,
+Write to a stick). Every flow begun from the details returns to them with the thing still
+picked. Tools, Check and a flow's Key card offer a thing's tools from the same list. The row
+details
 organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the session
 pane draws from the session's own state and the pane container places in the tile's place; the page
 gives nothing for them (spec 04 §12.6), the open row
@@ -200,9 +213,8 @@ through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults'
 
 **Open:** no
 Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
-Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
-(Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
-vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
+Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
+(F357 point 5), a PSBT's row opens no details, a flow begun from them does not return to them, and
 Faraday Demo opens none.
 
 ### The scan in the pane
