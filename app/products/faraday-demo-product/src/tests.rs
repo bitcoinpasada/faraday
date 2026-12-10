@@ -610,6 +610,57 @@ fn open_remove_every_key_sheet(run: &mut Run) {
     run.touch(&remove);
 }
 
+/// Invariant: The Demo's window (964 dp) is one column, where Settings is its cards alone: with every sample loaded the session's rows stand nowhere on the page, and Remove every key is reached in a few turns of the wheel, not after scrolling past the rows.
+/// Regression: A one-column Settings drew the whole session pane above its cards, so with samples loaded its controls stood under dozens of rows and Remove every key was out of reach.
+/// Owner: app
+#[test]
+fn settings_in_the_demos_one_column_stands_without_the_session_rows() {
+    use faraday_port::event::{Event, Input};
+    let mut run = Run::start();
+    run.load_samples();
+    let rows = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .filter(|h| matches!(h.press.kind(), "faraday-present.Key" | "faraday-present.Wallet"))
+            .count()
+    };
+    assert!(rows(&run) > 0, "the samples' rows are drawn beside Home");
+    let open = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
+                    _
+                )))
+            )
+        })
+        .expect("the way to Settings is drawn");
+    run.touch(&open);
+    let remove = Press::Settings(faraday_settings::Press::RemoveEvery);
+    let mut turns = 0;
+    while !run.on_screen(&remove) && turns < 40 {
+        assert_eq!(rows(&run), 0, "a row of the session stands on Settings");
+        let wheel = Event::Input(Input::Wheel {
+            at: faraday_port::values::Point { x: 512, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for effect in run.runtime.event(wheel) {
+            run.fixtures.carry(effect);
+        }
+        run.fixtures.advance(100);
+        run.settle();
+        turns += 1;
+    }
+    assert!(run.on_screen(&remove), "Remove every key is not within {turns} turns");
+    assert_eq!(rows(&run), 0, "a row of the session stands on Settings");
+}
+
 /// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
 /// Regression: The Demo routed Remove every key to the settings owner, which does nothing with it, so the button did nothing in the Demo.
 /// Owner: app

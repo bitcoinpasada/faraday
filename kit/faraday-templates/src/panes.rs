@@ -631,7 +631,8 @@ pub fn glided_pair<A: Pressed>(ui: &mut Ui<'_, A>, p: Place) -> Place {
     }
 }
 
-/// What stands above the tile in the page's one column: the session pane, whole, or the keys a
+/// What stands above the tile in the page's one column: the session pane, whole (Home, Wallets,
+/// Vaults), nothing (a page's own pane: Tools, Check, Settings), or the keys a
 /// page acts on. Returns the height it takes, the gap under it counted.
 fn one_column_above<A: Pressed>(
     m: &Panes,
@@ -641,6 +642,10 @@ fn one_column_above<A: Pressed>(
 ) -> f32 {
     match &m.left {
         Left::Session(Mode::Keys) => supporting_above(m, session, ui, at),
+        // A page's own session pane (Tools, Check, Settings) is a pane of the pair: on one
+        // column the page is its cards alone, as it is on a compact window (F350 point 2), and
+        // never under the whole session.
+        Left::Session(Mode::Page) => 0.0,
         Left::Session(_) => session.map_or(0.0, |left| session_pane::draw(left, ui, at)),
         // A page's own pane stands under its tab on one column: the menu page template draws
         // that column itself and never comes here with one.
