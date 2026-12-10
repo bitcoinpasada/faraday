@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the one pane shape (F350: two full-height panes in fixed places, the menu pane's content centred, Guide beside it or as a side sheet; §2, §5, §6, §14), and the guide's Tips page (`docs/guide/tips.md`). `CATALOG_TILE_MAX` is a token to add, and §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), and the guide's Tips page (`docs/guide/tips.md`). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -539,11 +539,11 @@ each at the text size the person's system asks for.
 
 In `core/faraday-draw/src/tokens.rs`: the class widths
 (`WINDOW_MEDIUM` 600, `WINDOW_EXPANDED` 840, `WINDOW_LARGE` 1200,
-`WINDOW_EXTRA_LARGE` 1600) and heights (`WINDOW_SHORT` 480,
+`WINDOW_EXTRA_LARGE` 1600, `WINDOW_SIDEBAR` 1280: the sidebar's start inside the large class) and heights (`WINDOW_SHORT` 480,
 `WINDOW_LOW` 600); `RAIL_W` 80, the expanded rail 240 (today's sidebar
 width), `NAV_BAR_H` 80, `APP_BAR_H` 64, `NAV_PILL_W` 56, `NAV_PILL_H`
 32; `MARGIN_COMPACT` 16, `MARGIN_WIDE` 24, `SPACER` 24;
-`LEAD_MAX` 560, `LIST_PANE` 360, `COLUMN_MAX` 720, `SHEET_MAX`
+`LEAD_MAX` 560, `LIST_PANE` 360 (the flow's Your choices and Backups' list, until their pair is built), `SESSION_PANE` 400, `SESSION_PANE_XL` 480, `CATALOG_TILE_MAX` 560, `PLAIN_PAGE_W` (a plain page that is not a menu page), `COLUMN_MAX` 720, `SHEET_MAX`
 560, `SUPPORT_PANE` 400, `SUPPORT_PANE_TOP` 96 (below the top-right
 strip's two 48 dp rows), `MEASURE` 70 characters; the size set and
 the type roles of §8 (`BUTTON_H`, `FIELD_H`, `LIST_1` to `LIST_3`,
@@ -943,7 +943,7 @@ below say what each draws.
 | The structure chart (a wallet's detail, the chart sheet) | wide content in the detail's width; its nodes keep their size (§8); the wallet's actions lead the card's body, above the facts and the chart (DESIGN §5). A node's sheet is Material's standard side sheet at the window's right edge, `SIDE_SHEET_W` wide, the page's room narrowed by it so the chart and its highlighted lines stand beside it (DESIGN §4.16), and where the room left cannot hold the list pane and a card at least as wide beside it (`panes::screen::fits`), the wallet's card stands alone in it, as on a medium window, until the sheet closes; on the rail's and the bar's windows the centred sheet or the panel's page, as before |
 | Back on a compact window | closes what is open on the page before it leaves it: the search view of a vault's items or of the codes (the bar's back arrow, naming the list, and the system Back close it as Done and Escape do, the query kept and the list filtered), then a Settings section to the list |
 | A tool's page (`Screen::Tools`) | reading content in its own area (`READING_TOOLS_W`), centred: its `TOOLS_COLUMN_W` column after its inset. The sidebar's Tools is the tools' catalogue, the next row |
-| The tools' catalogue, Check, Wallets' first page | a grid of tiles on the menu page container (`docs/MENU-PAGE.md`): each tile as tall as its own list (`docs/MENU-PAGE.md` §4); as many columns as `CATALOG_TILE_MIN` leaves room for with `MENU_GAP` between, at least one and at most three (`MENU_CARD_COLUMNS`) (no column floor, so a tile is never narrower than its minimum unless the page is), each at the row's share, in a page at most `MENU_PAGE_W` wide, centred in the room beside the navigation (`READING_MENU_W`); a tile shows its name and line, its standards only as what Find searches; Tools' search bar stands still while the tiles scroll under it |
+| The tools' catalogue, Check, Wallets' first page | a grid of tiles on the menu page container (`docs/MENU-PAGE.md`): each tile as tall as its own list (`docs/MENU-PAGE.md` §4); as many columns as `CATALOG_TILE_MIN` leaves room for with `MENU_GAP` between, at least one (no column floor, so a tile is never narrower than its minimum unless the page is), each at the row's share up to `CATALOG_TILE_MAX`, the grid centred in the menu pane with no cap on the page (F350 point 4); a tile shows its name and line, its standards only as what Find searches; Tools' search bar stands still while the tiles scroll under it |
 | Transfer | reading content in its own area centred in the room: Send and Receive side by side, `TRANSFER_W` at most (`READING_TRANSFER_W`), between two `PAGE_INSET`s |
 | The backup board | wide content: the places laid out in as many columns as the work width holds at the board's place width, so three places stand side by side at 2560 and two at 1920; the board's lists (seeds, vaults, watch-only software) a supporting pane at the right edge (§15); the page it is on (Back up, a wallet's backup flow) starts at the navigation on every card, so its cards stand still when the board's card opens, and the open card's rules run the work width (§14) |
 | Explore | reading content: the path field as wide as a path (§8), the values in mono in the column, wrapping in groups; the addresses table as wide as its columns, at the start. On the Path page with a key loaded and room for the pair (`flow::pair`) the keys stand in a pane at the left of the card and the page takes the work width (`Area::Work`), the pair centred in it |

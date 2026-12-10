@@ -154,7 +154,7 @@ it.
   any depth of nesting. A copy is written where it is needed, and a comparison goes through a
   function of the type that does not branch on the bytes. Held by `costs-lint`'s secret-types check
   (`tools/costs-lint/src/secret_types.rs`), which reads the secret type names from
-  `tools/secret-names.txt`; a type that keeps a derive is named in its `KEPT` with why. No model and
+  `tools/secret-names.txt` and takes a type that derives `Wipe` (`docs/KEYS.md` §4) as secret; a type that keeps a derive is named in its `KEPT` with why. No model and
   no secret type is `Clone` (rule L1, the compiler).
 - **`clippy::disallowed_methods`** in the domain crates that make key material refuses `clone`,
   `to_string`, `to_owned` and `to_vec` on a secret, each crate's own `clippy.toml` listing them

@@ -826,8 +826,15 @@ composite is the one place the hand-over is written, and its test is one routing
   holds what the plan now asks. The passphrase line of a single key with no passphrase and its
   **Add a passphrase**, which opens Create on the Keys card with the key in its slot and the
   passphrase's two fields open (`faraday-create` `slot_pass.rs`).
-- **Open:** Write to sticks (the places while a vault is open: the vault's sticks, their rows and
-  foot), and with it `Release` and the round after the lock; the sheets and
+- **Built:** Write to sticks' foot, **Lock and write** (`faraday-backup` `lock.rs`), refused while
+  any other item is to do: the checklist (the shape, the answers, the marks, the keys the session
+  holds of the wallet's seeds) goes to the wallet's backup flow (`faraday-backup-flow` `handed.rs`,
+  through `faraday-wallets-area`), which draws its plan from the answers, stands on its Lock step
+  and asks the lock at once with no Lock sheet; the carry brings it back on its Write card. A
+  backup of the wallet past its lock and not done keeps its plan, and the press says so.
+- **Open:** Write to sticks' body (the places while a vault is open: the vault's sticks and their
+  rows), `Release`, Back up opened again on the wallet after the unlock reading the carried marks
+  (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the sheets and
   the public files (their writers are not wired to the checklist), so Show the descriptor is
   reached only by a plan with no wallet sheet or public file before it; the Backups record's
   RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up

@@ -39,7 +39,6 @@ impl Present for StarterAppearance {
             Panes {
                 left: Left::Session(Mode::Page),
                 tile: Tile::Fill,
-                stacks: false,
                 narrow: Narrow::OneColumn,
                 tile_scroll: scroll,
             },

@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the rail windows' one column are not built, nor the pair as F350 has it (the menu pane's one place on every page, its content centred, no cap on a wide window, no stack and no `Tile::Equal`, Home's menu pane holding the first actions, Settings' and Explore's panes); the template still draws the stack, the 1112 dp cap (`MENU_PAGE_W`) and Files' equal cards; a page declares its own pane as data (`with_own(OwnPane)`), from which the template makes the closure, and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, Home's menu pane holding the first actions (F350 point 10), Files' session-pane mode (point 5) and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); a page declares its own pane as data (`with_own(OwnPane)`), from which the template makes the closure, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -412,7 +412,7 @@ template's), what the page puts above the search row, the row full width
   on one column, the compact window too, the keys stand over the content
   where the session holds more than one.
 
-Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (to add); `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are F350's to remove with the cap and the stack.
+Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (560 dp), the grid sharing the width between them and standing centred. The menu page has no cap and no number of columns (F350 point 4: `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are gone). `PLAIN_PAGE_W` is the width of a plain page that is not a menu page (the codex32 worksheet), where F350 changes nothing and F114's reading and wide widths stand.
 
 The template is a module of the kit's templates crate beside the step-flow
 template and the pane container: `kit/faraday-templates/src/menu_page.rs`,

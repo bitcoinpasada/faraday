@@ -2153,6 +2153,59 @@ def check_gate(crates, root, r):
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
 
 
+# WIPE (`docs/KEYS.md` §4): a secret type wipes through faraday-crypto's derive, `#[derive(Wipe)]`,
+# which writes its `Zeroize`, its `Drop` and a `Debug` that prints the name alone, so a new type
+# cannot forget one of them. A hand-written `impl Drop for` whose body names `zeroize` or `Zeroize`
+# is a hit outside test code. Today's are held by a ratchet per crate in `tools/lint-layers-wipe.json`,
+# and counts only fall as the types move onto the derive. Not caught: a hand `Drop` that wipes
+# through a function of another name.
+WIPE_FILE = "tools/lint-layers-wipe.json"
+WIPE_WORDS = ("zeroize", "Zeroize")
+
+
+def _hand_wipes(toks):
+    """The lines of each `impl … Drop for …` whose body names `zeroize` or `Zeroize`."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.kind != "id" or t.text != "impl":
+            continue
+        j, depth, drop = i + 1, 0, False
+        while j < len(toks) and not (toks[j].text in ("{", ";") and depth == 0):
+            tj = toks[j]
+            depth += (tj.text == "<") - (tj.text == ">")
+            if depth == 0 and tj.kind == "id" and tj.text == "Drop" and j + 1 < len(toks) and toks[j + 1].text == "for":
+                drop = True
+            j += 1
+        if not drop or j >= len(toks) or toks[j].text != "{":
+            continue
+        close = lex._match_close(toks, j)
+        if any(toks[k].text in WIPE_WORDS for k in range(j + 1, close)):
+            out.append(t.line)
+    return out
+
+
+def check_wipe(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            hits.setdefault(c.name, []).extend(f"{sf.where}:{line}" for line in _hand_wipes(sf.toks))
+    try:
+        ceiling = json.loads((Path(root) / WIPE_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for name in sorted(set(hits) | {k for k in ceiling if k != "notes"}):
+        got, cap = hits.get(name, []), ceiling.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("WIPE", where, f"a hand-written `Drop` that zeroizes: derive `faraday_crypto::Wipe` instead ({name}: {len(got)} hits, the ceiling in {WIPE_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"WIPE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WIPE_FILE}")
+
+
 # ANCH (04 §2, V17, V19; 09 §4.2): every anchor a screen draws is declared once, and no two crates
 # share one. An `Anchor` is a scope and a number; a kept scroll, a fade and a laid fact key on it, so two
 # crates that draw the same anchor share one's kept state, and an anchor the crate's `ANCHORS` does not
@@ -2529,6 +2582,7 @@ def run(meta, root):
     check_public(crates, root, r)
     check_allow(crates, root, r)
     check_k9(crates, root, r)
+    check_wipe(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 
