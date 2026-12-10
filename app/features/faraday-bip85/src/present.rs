@@ -1,5 +1,3 @@
-use faraday_kernel::session::VaultFiles;
-use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
@@ -31,20 +29,11 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.bip85_no_vault_is_open),
-            Toast::Refused(why, name) => Line::Filled(match why {
-                PutRefusal::Holds => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_key, &[&name])
-                }
-                PutRefusal::AsksFirst => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_share, &[&name])
-                }
-                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                PutRefusal::NoVault => Text::of(s.bip85_no_vault_is_open),
-            }),
+            Toast::Refused(why, name) => Line::Filled(faraday_present::vault_put::put_words(
+                s,
+                *why,
+                name.as_ref(),
+            )),
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
@@ -92,15 +81,6 @@ fn button<'s>(
 }
 
 impl Bip85 {
-    /// "Save into" the open vault's name: its label, where it has one.
-    fn save_label<'s>(&self, view: &View<'_>, s: &'static Strings) -> Shown<'s> {
-        let name = crate::state::vault_label(view);
-        match name {
-            Some(name) => Shown::made(Text::fill(s.bip85_save_into, &[&name])),
-            None => Shown::plain(s.bip85_save),
-        }
-    }
-
     /// What the application's length counts, the stepper's label; `None` where it takes none.
     fn length_label(&self, s: &'static Strings) -> Option<&'static str> {
         match self.app {
@@ -253,26 +233,26 @@ impl Bip85 {
                 false,
             ));
         }
-        // Into the open vault: with none open, Save says why and the way to make or unlock one
-        // stands beside it.
-        buttons.push(button(
-            self,
+        // Into the open vault, or the way to one where none is open (decision 10), and out as a
+        // file.
+        let offered = |press: Press| {
+            let own = crate::Own::from(press.clone());
+            match <Bip85 as StepFlow>::refuses(self, &own, view) {
+                None => Offered::Yes(FlowPress::Own(press)),
+                Some(why) => {
+                    Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
+                }
+            }
+        };
+        buttons.extend(faraday_present::vault_put::save_out(
             view,
-            self.save_label(view, s),
-            Style::Filled,
-            Press::Save,
-            false,
+            s,
+            faraday_present::vault_put::SaveOut {
+                save: offered(Press::Save),
+                way: offered(Press::Vault),
+                outs: vec![(Shown::plain(s.bip85_out_unprotected), offered(Press::File))],
+            },
         ));
-        if view.vaults.current().is_none() {
-            buttons.push(button(
-                self,
-                view,
-                Shown::made(vault_way(view, s)),
-                Style::Tonal,
-                Press::Vault,
-                false,
-            ));
-        }
         // Only child words load as a key, and only once.
         if self.app == App::Words && self.loaded.is_none() {
             buttons.push(button(
@@ -287,14 +267,6 @@ impl Bip85 {
         buttons.push(button(
             self,
             view,
-            Shown::plain(s.bip85_out_unprotected),
-            Style::Text,
-            Press::File,
-            false,
-        ));
-        buttons.push(button(
-            self,
-            view,
             Shown::plain(s.bip85_another),
             Style::Tonal,
             Press::Another,
@@ -302,16 +274,6 @@ impl Bip85 {
         ));
         blocks.push(Block::Buttons(buttons));
         blocks
-    }
-}
-
-/// The way to a vault where none is open, worded from the session's read of its vault files
-/// (`main`'s `vault_way`).
-fn vault_way(view: &View<'_>, s: &'static Strings) -> Text {
-    match view.session.vault_files() {
-        VaultFiles::None => Text::of(s.vaults_make_a_vault),
-        VaultFiles::One(name) => Text::fill(s.vaults_unlock, &[name.as_str()]),
-        VaultFiles::Several => Text::of(s.vaults_unlock_way),
     }
 }
 

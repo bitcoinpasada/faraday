@@ -41,6 +41,9 @@ pub enum Out {
     Secret(Box<faraday_kernel::SecretOut>),
     /// The node id as a code on the QR sheet: what it holds and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Open a tool's page: the vaults, to make or unlock one; the flow keeps its place for the
+    /// way back.
+    Go(faraday_kernel::Tool),
 }
 
 impl From<Ending> for Out {
@@ -99,6 +102,8 @@ pub enum LightningPress {
     Save,
     /// The node key out as a file, unprotected.
     Out,
+    /// The vaults page, to make or unlock a vault where none is open.
+    Vault,
     /// The words' box: typing goes to it.
     Words(faraday_text_field::Press),
     /// The passphrase's box or eye.
@@ -119,6 +124,7 @@ impl From<LightningPress> for LightningOwn {
             LightningPress::File(id) => LightningOwn::File(id),
             LightningPress::Save => LightningOwn::Save,
             LightningPress::Out => LightningOwn::Out,
+            LightningPress::Vault => LightningOwn::Vault,
             LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
             LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
