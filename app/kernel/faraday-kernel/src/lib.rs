@@ -16,6 +16,7 @@ pub mod feature;
 pub mod flow;
 pub mod handle;
 pub mod lock;
+pub mod medium;
 pub mod message;
 pub mod nav;
 pub mod reveal;

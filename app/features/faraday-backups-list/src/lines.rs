@@ -2,8 +2,8 @@
 //! the wallet card's one backup line (`main`'s `record_lines`, `files_state`, `secret_out`,
 //! `backup_line_from` and `on_stick`, `backups/mod.rs:2137-2274`, `2495-2559`).
 
+use faraday_kernel::medium::Words;
 use faraday_plan::{At, Note, Tag};
-use faraday_port::values::Medium;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
@@ -44,30 +44,6 @@ pub struct Line {
     pub at: Option<At>,
     /// A place that keeps a copy by hand of a seed.
     pub paper: bool,
-}
-
-/// The noun starting a label: "Stick", "Card or stick".
-fn cap(m: Medium) -> &'static str {
-    match m {
-        Medium::Stick | Medium::Desktop => EN.medium_stick,
-        Medium::SdCard => EN.medium_card_or_stick,
-    }
-}
-
-/// The half of Files that holds what waits to be written: "For the stick".
-pub(crate) fn for_box(m: Medium) -> &'static str {
-    match m {
-        Medium::Stick | Medium::Desktop => EN.medium_for_the_stick,
-        Medium::SdCard => EN.medium_for_the_card_or_stick,
-    }
-}
-
-/// Mid-sentence, where a file waits to go: "for the stick".
-pub(crate) fn for_the(m: Medium) -> &'static str {
-    match m {
-        Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
-        Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
-    }
 }
 
 /// The wording of `s` with its first letter lower-case.
@@ -114,7 +90,7 @@ fn files_state(f: &Facts<'_>, names: &[Text]) -> (Text, Tone) {
         .iter()
         .all(|n| written(n) || f.outbox.iter().any(|i| i.name == n.as_str()))
     {
-        return (Text::of(for_box(f.medium)), Tone::Warn);
+        return (Text::of(Words::of(&EN, f.medium).for_the_cap()), Tone::Warn);
     }
     (Text::of(EN.backups_not_made), Tone::Warn)
 }
@@ -173,7 +149,7 @@ pub fn record_lines(
                     ),
                 At::Vault(_) if vaults == 1 => Text::of(EN.backups_vault),
                 At::Vault(v) => Text::fill(EN.backups_vault_n, &[Text::num(v as u64 + 1).as_str()]),
-                At::Files => Text::fill(EN.backups_of_files, &[cap(f.medium)]),
+                At::Files => Text::fill(EN.backups_of_files, &[Words::of(&EN, f.medium).cap()]),
                 At::Software => Text::of(EN.backups_watch_only),
                 At::Away => Text::of(EN.backups_own_devices),
             };
@@ -195,7 +171,10 @@ pub fn record_lines(
                 At::Vault(_) => crate::vault_state::vault_state(f, r, &s.copies),
                 At::Away => (Text::of(EN.backups_not_here), Tone::Dim),
                 _ if !s.secret.is_empty() && secret_out(f, &s.secret) => (
-                    Text::fill(EN.backups_unprotected, &[for_box(f.medium)]),
+                    Text::fill(
+                        EN.backups_unprotected,
+                        &[Words::of(&EN, f.medium).for_the_cap()],
+                    ),
                     Tone::Err,
                 ),
                 _ if !s.files.is_empty() => files_state(f, &s.files),

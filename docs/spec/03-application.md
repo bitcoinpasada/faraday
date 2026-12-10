@@ -2352,7 +2352,8 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   the medium ("stick", "card or stick") is a table on `Show`, chosen once from the product, never
   a `card: bool` at a site. Text no screen shows (a log line, an adapter's error kept for the
   console) carries `// not shown: <why>`, the mark `lint-strings` reads. **Open:** about 22 crates
-  read `EN` outside a `Show`; the medium table is not built.
+  read `EN` outside a `Show`. **Built:** the medium table (`Show::medium`, `faraday_kernel::medium::Words`);
+  what is left of it is in 04 §12.6's row for the medium's noun.
 - **Rule A47. Every notice is answered by name.** A feature's `notice` names each arm it handles
   and says what it does with the rest in one place; a `_ =>` that silently drops a notice is refused
   in review, and a feature never lists a notice it ignores arm by arm for the sake of listing.
@@ -2385,8 +2386,9 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   settings' declaration are each one kernel or part structure (the nearest today: the Inbox
   asks, the camera's holder in 06 §6.2, `Compute::progress`), and a feature does not rebuild one
   as a flag, parallel options or a field list; a press is addressed by a typed id, never by its
-  position in a list. There is one search matcher. **Open:** none of these is a shared part yet
-  (the three search owners use three matchers), and `Offered` has no methods for what features
+  position in a list. There is one search matcher, `faraday_text::finds` (case, punctuation and a space between a letter
+  and a digit do not count, so "bip85", "BIP-85" and "bip 85" find alike), used by Home's Find, Settings,
+  the codes and a vault's lists. **Open:** none of the other structures is a shared part yet, and `Offered` has no methods for what features
   lift by hand.
 - **Rule A52. The vault owners write through one gate.** A vault's write gate, its check, its
   caches and its after-write steps are the vault owner's, written once and used by the owners

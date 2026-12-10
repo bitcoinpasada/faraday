@@ -94,6 +94,8 @@ pub struct Fixtures {
     panel: Vec<u8>,
     /// The rows the last frame presented said it changed, top to bottom.
     said: Vec<(usize, usize)>,
+    /// The device boots from an SD card, as the Pi does (`Medium::SdCard`), not from a stick.
+    from_card: bool,
 }
 
 impl Fixtures {
@@ -173,6 +175,7 @@ impl Fixtures {
             refusal: None,
             panel: Vec::new(),
             said: Vec::new(),
+            from_card: false,
         }
     }
 
@@ -180,6 +183,12 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// The device boots from an SD card, as the Pi does, so the removable medium is a card where
+    /// it is a stick otherwise. Set before the first `poll`.
+    pub fn boots_from_card(&mut self) {
+        self.from_card = true;
     }
 
     /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
@@ -485,7 +494,9 @@ impl Fixtures {
         }
         Event::Start(Start {
             display: self.display(),
-            medium: if device {
+            medium: if self.from_card {
+                Medium::SdCard
+            } else if device {
                 Medium::Stick
             } else {
                 Medium::Desktop

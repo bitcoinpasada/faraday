@@ -445,7 +445,7 @@ pub(crate) fn put(
     let Some(p) = state.stick.pending.take() else {
         return Effects::none();
     };
-    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    let medium = cx.view.facts.medium;
     // The Outbox refuses nothing a hold or a public file sends: none is said of it.
     if p.refused {
         return Effects::none();
@@ -453,6 +453,6 @@ pub(crate) fn put(
     Effects::none().note(Said::SavedToStick {
         names: p.names,
         seed: p.seed,
-        card,
+        medium,
     })
 }

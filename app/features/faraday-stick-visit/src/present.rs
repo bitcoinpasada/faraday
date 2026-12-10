@@ -1,5 +1,6 @@
 use core::marker::PhantomData;
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
@@ -20,12 +21,8 @@ impl Worded for Refusal {
             Refusal::NoStick => Line::Fixed(EN.stick_visit_no_stick),
             Refusal::SecretHeld => Line::Fixed(EN.stick_visit_secret_held),
             Refusal::MessageHeld => Line::Fixed(EN.message_waits_backup),
-            Refusal::Removed { card, keys } => {
-                let medium = if *card {
-                    EN.medium_card_or_stick
-                } else {
-                    EN.medium_stick
-                };
+            Refusal::Removed { medium, keys } => {
+                let medium = Words::of(&EN, *medium).cap();
                 Line::Filled(match *keys {
                     0 => Text::fill(EN.sticks_changed_removed_only, &[medium]),
                     n => Text::fill(
@@ -165,7 +162,7 @@ pub(crate) fn faraday(
                 } else if held {
                     (s.backup_flow_in_the_backup, Role::OnSurfaceVariant.paint())
                 } else if usable && mark(&f.name, true) {
-                    (words::on_this(s, m), Role::Ok.paint())
+                    (Words::of(s, m).on_this_cap(), Role::Ok.paint())
                 } else if group == Exposure::Secret {
                     (s.files_unprotected, Role::Error.paint())
                 } else {
@@ -194,7 +191,10 @@ pub(crate) fn faraday(
     }
     if outbox.is_empty() {
         blocks.push(Block::Empty(EmptyModel {
-            line: Shown::made(Text::fill(s.visit_nothing_waits, &[words::for_the(s, m)])),
+            line: Shown::made(Text::fill(
+                s.visit_nothing_waits,
+                &[Words::of(s, m).for_the()],
+            )),
             ways: Vec::new(),
         }));
     }
@@ -202,7 +202,7 @@ pub(crate) fn faraday(
     let held = crate::ticks::held_on_stick(state, view);
     let inbox = view.session.inbox();
     if !inbox.is_empty() {
-        let head = text!("{} · {}", words::from_box(s, m), inbox.len());
+        let head = text!("{} · {}", Words::of(s, m).from_the_cap(), inbox.len());
         blocks.push(Block::Heading(Shown::made(head)));
         let rows = inbox
             .iter()
@@ -210,7 +210,10 @@ pub(crate) fn faraday(
             .map(|(i, f)| {
                 let on_it = held.contains(&f.name);
                 let tag = if on_it {
-                    (words::on_this(s, m), Role::OnSurfaceVariant.paint())
+                    (
+                        Words::of(s, m).on_this_cap(),
+                        Role::OnSurfaceVariant.paint(),
+                    )
                 } else if f.secret {
                     (s.visit_inbox_tag_secret, Role::Error.paint())
                 } else if f.kind == FileKind::Vault {
@@ -322,7 +325,7 @@ pub fn on_the_stick(state: &State, view: &View<'_>, show: &Show<'_>) -> Text {
     listed
         .get(state.shown.min(listed.len().saturating_sub(1)))
         .map_or_else(
-            || Text::of(words::on_box(s, view.facts.medium)),
+            || Text::of(Words::of(s, view.facts.medium).on_the_cap()),
             |st| Text::fill(s.backups_on_stick, &[&st.label]),
         )
 }
@@ -336,7 +339,7 @@ fn stick_column(
     usable: bool,
 ) -> Content<'static, Press> {
     let m = view.facts.medium;
-    let mut blocks = vec![Block::Heading(Shown::plain(words::on_box(s, m)))];
+    let mut blocks = vec![Block::Heading(Shown::plain(Words::of(s, m).on_the_cap()))];
     let listed = &view.facts.sticks.listed;
     if listed.len() > 1 {
         let chips = listed
@@ -370,9 +373,9 @@ fn stick_column(
     }
     let Some(st) = stick else {
         let line = if view.facts.sticks.attached {
-            Text::fill(s.files_attached_unreadable, &[words::noun(s, m)])
+            Text::fill(s.files_attached_unreadable, &[Words::of(s, m).noun()])
         } else {
-            Text::fill(s.files_waiting_medium, &[words::a(s, m)])
+            Text::fill(s.files_waiting_medium, &[Words::of(s, m).a_noun()])
         };
         blocks.push(Block::Heading(Shown::made(line)));
         return Content(blocks);
@@ -384,7 +387,7 @@ fn stick_column(
         // A stick in while something is held: Lock first.
         blocks.push(Block::Heading(Shown::made(Text::fill(
             s.files_lock_to_use,
-            &[words::noun(s, m)],
+            &[Words::of(s, m).noun()],
         ))));
         blocks.push(Block::Buttons(vec![control(
             state,
@@ -398,7 +401,7 @@ fn stick_column(
     }
     if st.files.is_empty() {
         blocks.push(Block::Empty(EmptyModel {
-            line: Shown::made(Text::fill(s.visit_no_files, &[words::noun(s, m)])),
+            line: Shown::made(Text::fill(s.visit_no_files, &[Words::of(s, m).noun()])),
             ways: Vec::new(),
         }));
     }
@@ -482,7 +485,7 @@ fn stick_column(
         view,
         Shown::made(Text::fill(
             s.stick_name_button,
-            &[words::noun(s, view.facts.medium)],
+            &[Words::of(s, view.facts.medium).noun()],
         )),
         Style::Text,
         Press::StickName,

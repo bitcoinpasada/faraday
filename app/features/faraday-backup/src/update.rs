@@ -870,7 +870,7 @@ impl BackUp {
             policy: wallet.policy.clone(),
             held: Vec::new(),
             shape: self.shape().clone(),
-            medium: String::from(self.medium_noun(cx.view.facts.medium)), // public text: a place's name and the plan's public text
+            medium: String::from(crate::plan::medium_cap(cx.view.facts.medium)), // public text: a place's name and the plan's public text
             answers: self.answers().clone(),
             names: self.names().to_vec(),
             notes: None,

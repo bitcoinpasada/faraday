@@ -42,13 +42,9 @@ impl Worded for Refusal {
         let s = show.strings();
         match self {
             Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::Differ => Line::Fixed(s.pass_pair_differ),
             Refusal::Eye => Line::Fixed(s.vault_show_passphrases),

@@ -605,10 +605,7 @@ fn edited(
             };
             Effects::none()
                 .change(put, (), |(), done| Msg::Placed(done.is_ok()))
-                .note(Told::Renewed(
-                    name,
-                    cx.view.facts.medium == faraday_port::values::Medium::SdCard,
-                ))
+                .note(Told::Renewed(name, cx.view.facts.medium))
         }
     }
 }
@@ -951,11 +948,11 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(run) = state.sign.as_mut().and_then(|p| p.run.take()) else {
         return Effects::none();
     };
-    let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
+    let medium = cx.view.facts.medium;
     match (run.written, run.failure) {
         (0, Some(why)) => Effects::none().note(why),
         (0, None) => Effects::none(),
-        (n, _) => Effects::none().note(Told::Signed(n, card)),
+        (n, _) => Effects::none().note(Told::Signed(n, medium)),
     }
 }
 
