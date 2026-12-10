@@ -232,7 +232,7 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
   flow's runner also hides at `Left`); at `Left` a feature only drops what is no secret and waits
   on the page: an ask out (a reveal's, so a late answer opens nothing), a read, a search with no
   end. A flow left keeps
-  everything it was given, its passphrase fields included, and Resume finds the flow as it was, a flow on the runner's own moves at the first step not done (§9.2). A secret
+  everything it was given, its passphrase fields included, and Resume finds the flow as it was, a flow on the runner's own moves at the first step not done (§9.2, F359). A secret
   goes before a lock only when the person discards it: Cancel or Discard on a flow, Back from its
   first step, Clear, Make again, Remove a key. Held by the runner (at `Notice::Left` it only hides;
   it calls `StepFlow::discard`, which has no default, at a cancel and a Back that leaves), by the
