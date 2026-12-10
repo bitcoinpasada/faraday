@@ -23,7 +23,6 @@ pub use locked::{LOCKED, Locked};
 pub use model::{FailedModel, Model};
 pub use msg::{Msg, Out, Press, Which};
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Power;

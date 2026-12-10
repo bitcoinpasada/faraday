@@ -105,6 +105,7 @@ mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
 mod scan_button;
+mod secret_sheets;
 mod seed_compare;
 mod signer_check;
 mod silent;

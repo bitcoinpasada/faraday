@@ -1579,7 +1579,15 @@ everywhere, a flow's Cancel dialog included.
 - A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
   fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
   `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,
-  `Notice::Hide` and a lock. A hide keeps the ask out, because the Devices sheet the ask brings up
+  `Notice::Hide` and a lock. `Notice::Hide` comes from a frame sheet over the page (Devices, New
+  input, Power, Restart, Uninstall, the Lock sheet and its ask), the idle warning, a device that
+  can capture the screen arriving, and a QR coming on the screen (F349): the QR sheet sends it
+  before it comes up, and a reveal whose secret is drawn as a code (`Reveal::press_code`, a gate
+  `Gate::coded` marks) has the device check send it before it answers, so the code is the only
+  secret shown; the device check remembers a code it let through, and the next reveal of any
+  secret sends the hide first, so a secret shown while a code is up takes the code off. The menu and the guide (sheet, pane or strip) send none, nor does a sheet a
+  feature opens from its own secret (the Secret out sheet, a question about it): the secret is
+  on show as the person left it once that goes. A hide keeps the ask out, because the Devices sheet the ask brings up
   hides the page under it and its answer must open the key after I understand; a lock and `forget`
   (at `Notice::Left` and wherever the feature resets or replaces what it shows) drop the ask, so a
   late answer opens nothing. It holds no secret value: the feature keeps or makes

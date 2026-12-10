@@ -40,10 +40,10 @@ pub use effects::{
     AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,
     ViewOrder,
 };
-pub use feature::{End, Feature, Lock, Notice, Top, route};
+pub use feature::{End, Feature, Lock, Notice, Top, route, withheld};
 pub use flow::{
     Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, Reach,
-    StepFlow, Steps, Width,
+    StepFlow, Steps, Width, withheld_own,
 };
 pub use handle::{
     CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WaitingSet,
@@ -57,4 +57,4 @@ pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};
 pub use secret::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};
-pub use words::{Drawn, Line, Refused, Worded};
+pub use words::{Allow, Drawn, Line, Refused, Withheld, Worded};

@@ -42,7 +42,6 @@ pub use msg::{Msg, Out, Press};
 pub use present::page;
 pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line, worse};
 pub use state::State;
-pub use update::Refusal;
 pub use vault_state::{summary_fits, summary_has_seed, vault_state};
 
 /// Which of the ways in this page offers have their child built: a way in whose child is not

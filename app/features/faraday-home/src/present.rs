@@ -1,5 +1,5 @@
 use faraday_kernel::session::{FileKind, WaitingItem};
-use faraday_kernel::{Line, Refused, Show, View, Worded, wired};
+use faraday_kernel::{Show, View, wired};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav::{Raise, WaysModel};
@@ -12,15 +12,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::lead::{Lead, jobs, make, phone, pick, small_panel};
-use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State, TILE_SCROLL};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Home, Model, Msg, Place, Press, SCROLL, State, TILE_SCROLL};
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {

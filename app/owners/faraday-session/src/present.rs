@@ -1,20 +1,12 @@
 use faraday_kernel::session::WalletView;
-use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
+use faraday_kernel::{Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, compact_window, refused};
 use faraday_text::Text;
 
-use crate::{Model, Press, Refusal, Session, State};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, Press, Session, State};
 
 impl Present for Session {
     type Model<'s> = Model<'s>;

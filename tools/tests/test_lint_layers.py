@@ -392,7 +392,7 @@ class Sources(Base):
         """Invariant: A type that implements `StepFlow` implements neither `Present` nor `Page`.
         Regression: A flow writes its own `Present`, so its model is filled twice.
         Owner: tool"""
-        flow = "struct S;\nimpl StepFlow for S {}\n"
+        flow = "struct S;\nimpl StepFlow for S {\n    fn allow() {}\n}\n"
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl<'a> Present for S {}\n"})])
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl faraday_present::Page for S {}\n"})])
         self.clean([app("f", "feature", files={"src/lib.rs": flow + "impl ShowFlow for S {}\n"})])
@@ -420,6 +420,37 @@ class Sources(Base):
         self.refused("A11", [app("f", "feature", files={"src/lib.rs": alias})])
         an_enum = "pub enum Step { A }\nimpl AtLock for Step {}\n"
         self.clean([app("f", "feature", files={"src/lib.rs": an_enum})])
+
+    def test_a_lock_that_holds_nothing_is_declared(self):
+        """Invariant: A hand `AtLock` that holds nothing, on a struct or an enum, a crate's own macro that writes one, and a `Holds` literal that sets nothing are refused; the kernel's declarations pass.
+        Regression: An enum's hand impl said `Holds::NONE` and an empty `hide`, out of sight of the struct rule, so nothing counted it.
+        Owner: tool"""
+        empty = "pub enum Sheet { Shut }\nimpl AtLock for Sheet {\n    fn holds(&self) -> Holds { Holds::NONE }\n    fn hide(&mut self) {}\n    fn stick_arrived(&mut self) {}\n    fn at_lock(&mut self) { *self = Sheet::Shut; }\n}\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": empty})])
+        by_macro = "macro_rules! lock { ($t:ty) => { impl AtLock for $t {} }; }\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": by_macro})])
+        literal = "fn h() -> Holds { Holds { kept: false, typed: false, ..Holds::NONE } }\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": literal})])
+        holds = "pub enum Sheet { Open(u8), Shut }\nimpl AtLock for Sheet {\n    fn holds(&self) -> Holds { Holds { typed: matches!(self, Sheet::Open(_)), ..Holds::NONE } }\n    fn hide(&mut self) {}\n    fn at_lock(&mut self) { *self = Sheet::Shut; }\n}\n"
+        declared = "pub enum Sheet { Shut }\nfaraday_kernel::reset_at_lock!(Sheet => Sheet::Shut);\n"
+        self.clean([app("f", "feature", files={"src/lib.rs": holds}), app("g", "feature", files={"src/lib.rs": declared})])
+
+
+class Pub(Base):
+    def kernel(self, listed, uses):
+        src = uses + "macro_rules! public_domain { ($($t:ty),*) => {}; }\npublic_domain!(" + listed + ");\n"
+        return app("faraday-kernel", "kernel", deps=["faraday-d"], files={"src/message.rs": src, "src/lib.rs": "mod message;\n"})
+
+    def test_the_public_list_refuses_a_secret(self):
+        """Invariant: A type in the kernel's `public_domain!` list that holds a secret type (directly or through a type of its crate), derives or implements a wipe, or cannot be found is refused; a type of plain data passes.
+        Regression: The domain's public list grew by a type that carried a seed, so the seed was logged with every message carrying it.
+        Owner: tool"""
+        domain = "pub struct Name { text: String }\npub enum Kind { Secret, Sealed }\npub struct Held { seed: Secret<[u8; 64]> }\npub struct Outer { inner: Inner }\nstruct Inner(SecretText);\n#[derive(Clone, Zeroize, ZeroizeOnDrop)]\npub struct Wiped(u8);\npub struct Own(u8);\nimpl Wipe for Own {}\n"
+        d = dom("faraday-d", files={"src/lib.rs": domain})
+        uses = "use faraday_d::{Held, Kind, Name, Outer, Own, Wiped};\nuse faraday_d::Missing;\n"
+        for bad in ("Held", "Outer", "Wiped", "Own", "Missing", "SecretText"):
+            self.refused("PUB", [d, self.kernel(bad, uses)])
+        self.clean([d, self.kernel("Name, Kind", uses)])
 
 
 class K8(Base):
@@ -736,6 +767,32 @@ class Waits(Base):
         self.addCleanup(ws.close)
         _, items = ll.run(ws.meta, ws.root)
         self.assertEqual(len([i for i in items if i[0] == "WAIT"]), 1)
+
+
+class Allow(Base):
+    def found(self, files, ceiling=None):
+        ws = Workspace([app("f", "feature", files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.ALLOW_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "ALLOW"], ll.run.notes
+
+    def test_a_feature_says_which_presses_practice_and_busy_refuse(self):
+        """Invariant: An `impl Feature` or `impl StepFlow` without its own `fn allow` counts against the crate's ceiling: with none it is refused, at it passes, below it passes and says to lower it; one with `fn allow` and one in a test module do not count.
+        Regression: A new press that makes a secret in Practice was left to the feature's own `refuses`, which forgot it, and nothing counted the features that had not said.
+        Owner: tool"""
+        bare = {"src/update.rs": "struct F;\nimpl Feature for F {\n    fn update() {}\n}\nstruct G;\nimpl faraday_kernel::StepFlow for G {}\n"}
+        self.assertEqual(len(self.found(bare)[0]), 2)
+        self.assertEqual(self.found(bare, {"crates": {"f": 2}})[0], [])
+        items, notes = self.found(bare, {"crates": {"f": 3}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("ALLOW f" in n and "lower it" in n for n in notes))
+        marked = {"src/update.rs": "struct F;\nimpl Feature for F {\n    fn allow(m: &Msg) -> Allow { match m { Msg::A => Allow::ALWAYS } }\n}\n"}
+        self.assertEqual(self.found(marked)[0], [])
+        tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    struct F;\n    impl Feature for F {}\n}\n"}
+        self.assertEqual(self.found(tested)[0], [])
 
 
 class K9(Base):
