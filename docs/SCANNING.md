@@ -29,7 +29,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `ScanFor` | Asked by (feature: button) | Takes | Title | Ways in under the picture |
 |---|---|---|---|---|
 | `Any` | the Spend tab's **Scan it** and What do you have?'s **Scan the QR codes you have** (`faraday-spend-backup`) | every kind, to §4.2's destination | "Scan a QR code" | Paste (desktop only), Cancel |
-| `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR, to the seed sheet (§6), whose choice Add a key loads behind its own gates (the self-test passed, no stick in); a wallet description, to Restore begun again on it (F356: loaded, and Home with its row marked); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
+| `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR (its bytes kept as read, as at every scan that loads a seed: `Key`, `AddKey`, `Any`, `Home`), to the seed sheet (§6), whose choice Add a key loads behind its own gates (the self-test passed, no stick in); a wallet description, to Restore begun again on it (F356: loaded, and Home with its row marked); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
 | `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
@@ -419,6 +419,10 @@ one:
   passphrase**, **Cancel**; from a wallet's or the Spend tab's scanner,
   **Not this one**. For 12, 18 or 24 words, a text button **It is a Seed XOR
   part**, which opens Add a key's Seed XOR form with this part in.
+- **Add a passphrase** shows the passphrase and its repeat; each takes the
+  keys typed in it, on the hardware keys or the on-screen keyboard, by its
+  own route, over whatever page the sheet stands on (none with a stick in),
+  and Enter in them is **Use with this passphrase**.
 - After **Use without a passphrase** (or the passphrase, once given): from Home's Scan, Home
   with the key's row marked (F356, §5.4); from another scanner, the flow that asked. A gate that
   refuses the key there (the self-test not passed, a stick in, Practice's samples alone, a key

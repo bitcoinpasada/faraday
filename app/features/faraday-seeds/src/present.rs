@@ -7,7 +7,7 @@ use faraday_organisms::{
 };
 use faraday_pass_field::Which;
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -136,14 +136,16 @@ fn read<'s>(
     let typing = !s.busy();
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             s.pass().read(Which::First, typing, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase)));
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             s.pass().read(Which::Again, typing, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         if let Some(fp) = s.with() {
             blocks.push(Block::Fact {

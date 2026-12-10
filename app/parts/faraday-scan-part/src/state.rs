@@ -424,6 +424,14 @@ impl State {
                     // A copy check compares the code as read: a CompactSeedQR's entropy is
                     // seldom text, and the lossy, trimmed text above would never match it.
                     (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if matches!(
+                    ask,
+                    ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+                ) && faraday_codec::classify::is_compact_seedqr(code)
+                {
+                    // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
+                    // lossy text above changes each byte that is no UTF-8, and the seed with it.
+                    (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if ask == ScanFor::OtsHeader && core::str::from_utf8(code).is_err() {
                     // A block header's 80 bytes are seldom text: the check reads them as read.
                     (None, "txt", Zeroizing::new(code.to_vec()))

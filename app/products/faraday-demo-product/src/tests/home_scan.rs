@@ -8,12 +8,16 @@ use faraday_strings::EN;
 use super::Run;
 use crate::Press;
 
+/// A seed's code as the camera reads it, the seed sheet's title for it, and its key's master
+/// fingerprints without and with the passphrase.
+type Seed = (Vec<u8>, &'static str, [u8; 4], [u8; 4]);
+
 /// Faraday's sample seeds Practice takes, as Home's Scan reads them, the seed sheet's title for
 /// each, and the master fingerprints each makes with no passphrase and with the samples' one
 /// ("faraday"), worked out outside Faraday: the guide's twelve words as a SeedQR (each word's
 /// index on the list as four digits) and as a CompactSeedQR (its 128 bits of entropy), and
 /// "bacon" twenty-four times as a CompactSeedQR (its 256 bits).
-fn samples() -> [(Vec<u8>, &'static str, [u8; 4], [u8; 4]); 3] {
+fn samples() -> [Seed; 3] {
     [
         (
             b"021608661420159102170867142015900216086714211834".to_vec(),
@@ -72,6 +76,16 @@ fn seed_sheet(p: &Press, kind: &str) -> bool {
     p.kind().strip_prefix("faraday-seeds.") == Some(kind)
 }
 
+/// The seed sheet's passphrase field press, if `p` is one.
+fn pass_press(p: &Press) -> Option<&faraday_pass_field::Press> {
+    match p {
+        Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Seeds(faraday_seeds::Press::Pass(f)),
+        ))) => Some(f),
+        _ => None,
+    }
+}
+
 /// Faraday Demo on a wide window with a camera, Home's Scan pressed and the camera on, with the
 /// text each frame draws recorded.
 fn scanning() -> Run {
@@ -115,33 +129,26 @@ fn session(p: &Press) -> Option<&faraday_present::SessionPress> {
     }
 }
 
-/// The fingerprints of the keys Home's session pane's Keys rows hold on the wide layout: each
-/// row pressed opens the key's details, whose offers name the key, and pressed again closes them.
-fn pane_keys(run: &mut Run) -> Vec<[u8; 4]> {
+/// How many Keys rows Home's session pane holds on the wide layout, read from the rows' own
+/// presses. Faraday Demo opens no key's details (`docs/SESSION-PANE.md` §2's Open line), so a
+/// row names its key only in its drawn title: which key it is, the device's tests read.
+fn key_rows(run: &Run) -> usize {
     use faraday_present::SessionPress as S;
-    let mut rows: Vec<Press> = Vec::new();
+    let mut rows: Vec<&faraday_present::SessionPress> = Vec::new();
     for h in run.runtime.hits() {
-        if matches!(session(&h.press), Some(S::Key(_))) && !rows.contains(&h.press) {
-            rows.push(h.press.clone());
+        if let Some(s @ S::Key(_)) = session(&h.press)
+            && !rows.contains(&s)
+        {
+            rows.push(s);
         }
     }
-    let mut keys = Vec::new();
-    for row in rows {
-        run.touch(&row);
-        rest(run);
-        keys.extend(
-            run.runtime
-                .hits()
-                .iter()
-                .find_map(|h| match session(&h.press) {
-                    Some(S::Use(_, fp)) => Some(*fp),
-                    _ => None,
-                }),
-        );
-        run.touch(&row);
-        rest(run);
-    }
-    keys
+    rows.len()
+}
+
+/// Whether the session pane draws the key whose fingerprint is `fp` as a Keys row's title.
+fn titled(run: &Run, fp: [u8; 4]) -> bool {
+    let fp: String = fp.iter().map(|b| format!("{b:02x}")).collect();
+    texts(run).contains(&fp)
 }
 
 /// `code` held before the camera on Home's Scan on a display of `size`: the seed sheet titled
@@ -152,14 +159,14 @@ fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
     rest(&mut run);
     assert!(!run.fixtures.camera_running(), "the read ended the scan");
     assert!(
-        texts(&run).iter().any(|t| t == title),
+        texts(&run).join(" ").contains(title),
         "{size:?}: the seed sheet is up titled {title}: {:?}",
         texts(&run)
     );
     run
 }
 
-/// Invariant: In the Demo, a SeedQR, and a CompactSeedQR of 16 and of 32 bytes, of Faraday's samples held before the camera on Home's Scan at the owner's window sizes open the seed sheet titled for the form read, and Use without a passphrase loads the sample's key: the sheet goes and the session pane's Keys rows hold that key.
+/// Invariant: In the Demo, a SeedQR, and a CompactSeedQR of 16 and of 32 bytes, of Faraday's samples held before the camera on Home's Scan at the owner's window sizes open the seed sheet titled for the form read, and Use without a passphrase loads the sample's key: the sheet goes and the session pane holds one Keys row, titled with that key's fingerprint.
 /// Regression: The test of a seed scanned on Home's Scan found the key's fingerprint drawn anywhere on the screen, not in the session pane's rows; and the sheet named no form read (main 19ee1e6bb).
 /// Owner: app
 #[test]
@@ -173,38 +180,51 @@ fn a_sample_read_on_homes_scan_loads_its_key_into_the_pane() {
                 !run.draws_where(&|p| seed_sheet(p, "Cancel")),
                 "{size:?}: {title}: the sheet is gone"
             );
-            assert_eq!(pane_keys(&mut run), vec![plain], "{size:?}: {title}");
+            assert_eq!(key_rows(&run), 1, "{size:?}: {title}: one Keys row");
+            assert!(
+                titled(&run, plain),
+                "{size:?}: {title}: the row is the key's"
+            );
         }
     }
 }
 
-/// Invariant: In the Demo, a sample's SeedQR or CompactSeedQR (16 and 32 bytes) read on Home's Scan and loaded by Add a passphrase, the samples' passphrase typed in both fields on the keyboard (Tab between them) and Enter, puts the key the sample makes with that passphrase into the session pane's Keys rows.
+/// Invariant: In the Demo, a sample's SeedQR or CompactSeedQR (16 and 32 bytes) read on Home's Scan and loaded by Add a passphrase, each field pressed and the samples' passphrase typed in it on the keyboard, and Use with it pressed, puts the key the sample makes with that passphrase into the session pane: one Keys row, titled with that key's fingerprint, not the one without.
 /// Regression: Only Use without a passphrase was driven from Home's Scan, so a seed loaded with a passphrase was never seen to reach the pane.
 /// Owner: app
 #[test]
 fn a_sample_read_on_homes_scan_loads_with_a_passphrase_into_the_pane() {
+    use faraday_pass_field::{Press as F, Which};
     use faraday_port::event::{Input, Key};
     for (code, title, _, with) in samples() {
         let mut run = seed_sheet_up(WIDE[0], &code, title);
         run.touch_where(&|p| seed_sheet(p, "AddPass"));
         rest(&mut run);
-        // Typed on the computer's keyboard: the passphrase, Tab to the field again, the same,
-        // and Enter for Use with it.
-        for key in [Key::Tab, Key::Enter] {
-            run.fixtures
-                .input(&[faraday_fixture_adapters::Scripted::Text(
-                    faraday_text::Text::of(PASSPHRASE),
-                )]);
-            run.settle();
-            run.input(Input::Key(key));
+        // Each field pressed and the passphrase typed on the computer's keyboard.
+        for which in [Which::First, Which::Again] {
+            run.touch_where(&|p| {
+                matches!(
+                    pass_press(p),
+                    Some(F::Box(w) | F::At(w, _)) if *w == which
+                )
+            });
+            for c in PASSPHRASE.chars() {
+                run.input(Input::Key(Key::Char(c)));
+            }
             rest(&mut run);
         }
+        run.touch_where(&|p| seed_sheet(p, "WithPass"));
+        rest(&mut run);
         assert!(
             !run.draws_where(&|p| seed_sheet(p, "Cancel")),
             "{title}: the sheet is gone: {:?}",
             texts(&run)
         );
-        assert_eq!(pane_keys(&mut run), vec![with], "{title}");
+        assert_eq!(key_rows(&run), 1, "{title}: one Keys row");
+        assert!(
+            titled(&run, with),
+            "{title}: the row is the passphrased key's"
+        );
     }
 }
 
@@ -226,7 +246,7 @@ fn a_seed_practice_does_not_take_is_refused_on_the_seed_sheet() {
             "{size:?}: the sheet says why: {:?}",
             texts(&run)
         );
-        assert_eq!(pane_keys(&mut run), Vec::<[u8; 4]>::new(), "{size:?}");
+        assert_eq!(key_rows(&run), 0, "{size:?}: no Keys row");
     }
 }
 
@@ -256,7 +276,7 @@ fn a_description_read_on_homes_scan_opens_restore_on_it() {
     );
 }
 
-/// Invariant: In the Demo, a seed's words on the clipboard pasted on Home's Scan open the seed sheet titled for words, and Use without a passphrase loads the key into the session pane's Keys rows, as a scanned seed does.
+/// Invariant: In the Demo, a seed's words on the clipboard pasted on Home's Scan open the seed sheet titled for words, and Use without a passphrase loads the key into the session pane, one Keys row titled with its fingerprint, as a scanned seed does.
 /// Regression: Home's Scan refused a seed pasted on Faraday Demo (main 73211253c).
 /// Owner: app
 #[test]
@@ -278,9 +298,6 @@ fn a_seed_pasted_on_homes_scan_loads_its_key() {
         !run.draws_where(&|p| seed_sheet(p, "Cancel")),
         "the sheet is gone"
     );
-    assert_eq!(
-        pane_keys(&mut run),
-        vec![SEED_KEY],
-        "the key is in the pane"
-    );
+    assert_eq!(key_rows(&run), 1, "one Keys row");
+    assert!(titled(&run, SEED_KEY), "the row is the key's");
 }

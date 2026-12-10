@@ -295,6 +295,8 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        // A key typed in a passphrase field, by the route the runtime sends it through.
+        Press::PassKey(t) => typed_pass(state, t.key, t.by.into(), cx),
         Press::Pass(p) => {
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 let _ = pass::update(&mut s.pass, pass::Msg::Press(p), cx);
@@ -739,7 +741,7 @@ fn added(
 
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.read().sheet().is_some() {
-        return typed_pass(state, key, cx);
+        return typed_pass(state, key, pass::By::Hardware, cx);
     }
     if state.sweep().sheet().is_some_and(SweepSheet::typing) {
         return typed_wif(state, key, cx);
@@ -748,8 +750,9 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none()
 }
 
-/// Keys typed into the sheet's passphrase fields.
-fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// Keys typed into the sheet's passphrase fields, from the hardware keys or the on-screen
+/// keyboard (`by`).
+fn typed_pass(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
@@ -765,7 +768,7 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         };
     }
-    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, by), cx);
     match s.pass.last() {
         pass::Last::Enter => return press(state, Press::WithPass, cx),
         pass::Last::Refused(why) => {

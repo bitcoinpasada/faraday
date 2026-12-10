@@ -259,6 +259,9 @@ pub enum Press {
     AddPass,
     /// A press on the passphrase's box or eye.
     Pass(pass::Press),
+    /// A key typed in a passphrase field, from the route the runtime sends keys through (04
+    /// §12.6.7): the fields are secret, so with a stick in the runtime sends none.
+    PassKey(faraday_port::event::Typed),
     /// Load the seed with the passphrase typed twice.
     WithPass,
     /// It is a Seed XOR part.
