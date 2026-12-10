@@ -1,4 +1,3 @@
-use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
@@ -498,7 +497,7 @@ impl StepFlow for KeyGen {
     fn discard(&mut self) {
         self.reveal.forget();
         if !self.adding {
-            let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+            let reveal = self.reveal.take_forgotten();
             *self = KeyGen {
                 reveal,
                 ..KeyGen::new(false)

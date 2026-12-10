@@ -407,6 +407,36 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
     });
 }
 
+/// Invariant: Another child starts the flow again on the key already taken and an answer of the device check to an ask made before it shows nothing, whether it comes at once or after the next ask; the next ask is its own and shows the child.
+/// Regression: A flow rebuilt for Another began its count of asks again, so the answer to the earlier ask was taken for the new one's and showed a child nobody asked for.
+/// Owner: app
+#[test]
+fn an_answer_to_an_ask_before_another_shows_nothing() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        let old = eye_asked(&mut flow, cx).expect("the eye asks the device check");
+        let _ = flow.own(Own::Press(Press::Another), cx);
+        assert_eq!(flow.at, Step::App, "Another begins again on the key taken");
+        assert_eq!(flow.key, Some(fp));
+        to_value(&mut flow, fp, 0, 24, cx);
+        answer(&mut flow, old, cx);
+        assert_eq!(drawn_open(&flow, cx), None, "the earlier ask's answer");
+        let fresh = eye_asked(&mut flow, cx).expect("the eye asks again");
+        assert_ne!(fresh, old, "the new ask has a gate of its own");
+        answer(&mut flow, old, cx);
+        assert_eq!(
+            drawn_open(&flow, cx),
+            None,
+            "the earlier ask's answer, late"
+        );
+        answer(&mut flow, fresh, cx);
+        assert!(drawn_open(&flow, cx).is_some(), "the new ask's own answer");
+    });
+}
+
 /// Invariant: The child is drawn masked in its field (eight bullets, never the value nor its length) until the device check answers the drawn eye's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide between the ask and the answer keeps the ask, so one press and its answer show the child; the eye open hides it asking nothing.
 /// Regression: The eye shows the child without the device check, a stray or stale answer shows it, or the Devices sheet's hide dropped the ask so the eye had to be pressed twice.
 /// Owner: app

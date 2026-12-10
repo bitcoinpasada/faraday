@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own (`Left::Own`; F350 says it declares the session pane in Files' mode), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), Home's menu pane of first actions and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -80,6 +80,22 @@ group, one column, never across the card.
 
 A button the gate refuses is drawn from the one gate (04 V11): its `Offered` says whether it is
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
+
+**Just scanned, Just added** (F356, F357 points 1 and 4). After anything comes into the session
+and the person lands (a scan, Add a key, New key, a vault's keys loaded, a stick's import, Load from
+Files, Restore, Create, a Transfer), the row of what came (a key, a wallet, a PSBT waiting, a file
+Faraday holds) is marked: `SessionRow::scanned`, distinct from `selected`, filled by the session
+owner's `present` from the rows the landing names (fingerprints or ids, never what was read) and
+drawn by the organism alone: the row's container in tertiary container (`Role::TertiaryContainer`,
+its text on-tertiary-container) where `selected` draws secondary container, and the trailing text
+"Just scanned" after a scan, "Just added" after any other way (Label Medium). Checked against
+Material 3's Lists (the selected list item) and Color roles (tertiary, for an element given
+heightened attention). One landing's rows at a time (a vault's or a stick's several together); the
+pane scrolls so the first stands whole; it shows in the pane wherever the landing page stands it
+(Home in every layout it draws the session's rows, Tools, Check, Wallets, Vaults' list). After a finished flow or a scan that page is Home (F358). It goes
+at a press on a marked row (whose details then stand open, `selected`), at any change of page, at
+the next landing and at a lock, so the page shows it once. Where no pane is drawn, the landing's
+toast says what came.
 
 **Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
 for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
@@ -168,7 +184,22 @@ while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the 
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.
 
-A key's or a held file's row opens its details in the page's second pane: the row details
+A key's, a held file's or a PSBT's row opens its details in the page's second pane, which offer
+everything Faraday can do with that thing, the one list of it (F357 point 5): for a key, Explore,
+Child seeds and passwords, Convert a seed, Vanity address, Krux code, Silent payments, Lightning
+node key, Sign a message, Make a wallet with it, Add to a vault, Scan my copy, its xpub as a QR
+and as a file, and an Electrum key's Load its Electrum wallet; for a PSBT, Sign and Decode; for a
+held file, what `docs/SCANNING.md` §4.2's way over gives its kind (Decode it, Make a wallet with
+it, Restore from its paperkey, Restore the wallet, Check the signature, Save as a note, Show as QR,
+Write to a stick). Laid out as Tools (F358 point 5): the Tools and Check catalog's own sections,
+rows and order, holding only the tools that take this kind of thing and apply to this one, nothing
+dimmed for not applying; above them one filled button, the one next step for the thing as it
+stands (Make a wallet with this key, Back up, Sign), or none; its facts at the foot. The list is
+worked out from each tool's own statement of what it takes, the statement that also fills that
+tool's pick when the flow is begun from the other side, and one component draws it. Backing out
+of a flow begun from the details returns to them with the thing still picked; finishing it goes
+Home (F358). Tools, Check and a flow's Key card offer a thing's tools from the same list. The row
+details
 organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the session
 pane draws from the session's own state and the pane container places in the tile's place; the page
 gives nothing for them (spec 04 §12.6), the open row
@@ -188,9 +219,8 @@ through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults'
 
 **Open:** no
 Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
-Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
-(Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
-vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
+Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
+(F357 point 5), a PSBT's row opens no details, the list is not Tools' sections nor worked out from each tool's statement of what it takes, there is no next-step button, backing out of a flow begun from them does not return to them, and
 Faraday Demo opens none.
 
 ### The scan in the pane
@@ -220,7 +250,9 @@ Put back takes a press. It grows from its place and goes back in one movement, a
 Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main`'s frozen commit).
 
 **Open:** nothing fills `scan` and nothing sends `Laid::Room` for the pane; the sidebar's Scan
-always stands in the sheet. The enlarged viewfinder is not built.
+always stands in the sheet. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8
+item 4): the pane's own popout, which grows from the pane's place, is not, and no motion that grows a
+frame to the centre exists yet.
 
 ### Where it stands, for the change of page
 

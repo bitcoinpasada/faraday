@@ -60,18 +60,13 @@ pub fn keys(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     let kept = view.vaults.kept_in();
     let mut lines = Vec::new();
     for key in view.session.keys().all() {
-        let fp: String = key
-            .fingerprint
-            .0
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
         // A key with no name of its own goes by "Seed {fingerprint}".
-        let name = if key.label.as_str().is_empty() || key.label.as_str().eq_ignore_ascii_case(&fp)
-        {
-            Text::of(&fill(s.vaults_seed_n, &[&fp]))
-        } else {
-            key.label.clone()
+        let name = match key.own_name() {
+            Some(name) => Text::of(name),
+            None => Text::of(&fill(
+                s.vaults_seed_n,
+                &[faraday_keys::fp_text(key.fingerprint).as_str()],
+            )),
         };
         let vault = vault_of(kept, KeptOf::Key(key.id));
         let (state, nowhere) = match vault {

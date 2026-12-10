@@ -22,8 +22,9 @@
 //! keys is a secret ([`holds_secret`]); only its public keys are read.
 
 use crate::caravan::short;
-use crate::single_key::path_h;
+use crate::single_key::read_path;
 use faraday_bip::json::{self, Value};
+use faraday_bip::origin::{Fingerprint, KeyOrigin, Path};
 use faraday_bip::policy::{Template, WalletPolicy, Wrapper};
 use faraday_bip::slip132::{self, Script};
 use faraday_strings::{EN, fill};
@@ -288,16 +289,10 @@ pub fn text_holds_secret(text: &str) -> bool {
 
 /// A keystore's master fingerprint as eight hex digits: `root_fingerprint`,
 /// or `ckcc_xfp` read little-endian (1130956047 is `0f056943`).
-fn fingerprint(k: &Value) -> Result<Option<String>, String> {
+fn fingerprint(k: &Value) -> Result<Option<Fingerprint>, String> {
     let bad = || fill(EN.wallet_electrum, &[EN.wallet_electrum_fingerprint]);
     let root = match k.get("root_fingerprint").and_then(Value::as_str) {
-        Some(f) => {
-            let f = f.trim();
-            if f.len() != 8 || !f.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(bad());
-            }
-            Some(f.to_ascii_lowercase())
-        }
+        Some(f) => Some(f.trim().parse().map_err(|_| bad())?),
         None => None,
     };
     let xfp = match k.get("ckcc_xfp") {
@@ -307,9 +302,7 @@ fn fingerprint(k: &Value) -> Result<Option<String>, String> {
                 .as_u64()
                 .and_then(|n| u32::try_from(n).ok())
                 .ok_or_else(bad)?;
-            Some(String::from(&*faraday_crypto::hex::encode_string(
-                &n.to_le_bytes(),
-            )))
+            Some(Fingerprint(n.to_le_bytes()))
         }
     };
     // Two fingerprints that disagree are an ambiguous input.
@@ -341,20 +334,16 @@ fn key(k: &Value) -> Result<(slip132::KeyLine, bool), String> {
         (Some(fp), Some(d)) => {
             let d = d.trim();
             let path = if matches!(d, "" | "m" | "m/" | "M" | "M/") {
-                String::new()
+                Path::master()
             } else {
-                path_h(d).ok_or_else(|| bad(EN.wallet_electrum_derivation))?
+                read_path(d).ok_or_else(|| bad(EN.wallet_electrum_derivation))?
             };
-            Some(if path.is_empty() {
-                fp
-            } else {
-                format!("{fp}/{path}")
-            })
+            Some(KeyOrigin::new(fp, path))
         }
         _ => None,
     };
     let line = match &origin {
-        Some(o) => text!("[{o}]{}", xpub.trim()),
+        Some(o) => text!("{o}{}", xpub.trim()),
         None => text!("{}", xpub.trim()),
     };
     let read = slip132::key_line(&line)
@@ -487,14 +476,8 @@ pub fn file(policy: &WalletPolicy) -> Option<String> {
     let (wallet_type, script) = shape(policy)?;
     let mut stores = Vec::new();
     for k in policy.keys() {
-        let fp: String = String::from(&*faraday_crypto::hex::encode_string(&k.fingerprint()?.0));
-        let path = k.path()?.to_string();
-        let path = path.trim_start_matches('m').trim_start_matches('/');
-        let derivation = if path.is_empty() {
-            "m".to_string()
-        } else {
-            format!("m/{}", path.trim_end_matches('/').replace('h', "'"))
-        };
+        let fp = k.fingerprint()?.to_string();
+        let derivation = Path::from(k.path()?).to_string();
         let xpub = slip132::encode(&k.xpub().to_string(), script)?;
         stores.push(format!(
             "{{\n        \"type\": \"bip32\",\n        \"xpub\": {},\n        \"xprv\": null,\n        \"derivation\": {},\n        \"root_fingerprint\": {},\n        \"label\": \"\"\n    }}",

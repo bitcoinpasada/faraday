@@ -1,0 +1,20 @@
+{
+  "faraday-addresses": 2,
+  "faraday-bip85": 6,
+  "faraday-codec": 1,
+  "faraday-convert": 1,
+  "faraday-core-wallet": 1,
+  "faraday-create": 10,
+  "faraday-decode": 1,
+  "faraday-install": 2,
+  "faraday-messages": 1,
+  "faraday-paper": 1,
+  "faraday-restore": 9,
+  "faraday-secure-boot": 1,
+  "faraday-seed-checks": 3,
+  "faraday-seeds": 7,
+  "faraday-session": 2,
+  "faraday-starter-start": 2,
+  "faraday-stick-visit": 1,
+  "faraday-strings": 2
+}

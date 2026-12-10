@@ -100,6 +100,16 @@ pub trait Pressed: Clone + PartialEq + Send + 'static {
 // with `<Self as Feature>::Msg: From<Self::Press>`, checked where `Page` is implemented
 ```
 
+**Decision: the kit takes a typed press only at its edge (F355).** A press a page or template gives
+is put in the frame's press list, and the atoms, molecules, organisms and templates carry its place
+in that list, so their drawing code is compiled once rather than once per feature's press type; a
+press on the screen gives the feature back the typed press at that place. Reason: compiled per press
+type, the kit stood about 51 times in the stick program (10.4 MB of its 22.3 MB of machine code) for
+no speed. Turned down: keeping `Ui<'_, A>` generic, which costs the copies and buys nothing the
+body uses.
+
+**Open:** F355 is not built: every kit function takes `Ui<'_, A>` with `A: Pressed`.
+
 **Decision: `Page::draw` is not written per screen; a page gives its model, and the screen
 template makes one template call for every page.** A page's `present` returns a template's model
 (a menu page's, a step flow's, a sheet's), and `Template::draw` draws it; no page has a drawing
@@ -1382,7 +1392,7 @@ is built and finds none on a screen the walk does not reach.
 | The session pane, and on the small panel and the phone its compact mode, one tinted box of what is loaded | the session owner presents it; the product frame fills it; the session pane organism draws every mode | nothing but `Left::Session(mode)` | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | on every page that declares its panes; the frame fills it; the compact mode is built (§12.4) |
 | A session row's details | the session pane organism, from the session's own state; the open row kept by the frame; the pane container places them in the tile's place | nothing | no page's model has a field for them; `RowDetailsModel` built only by the session owner | the organism; not their path (they still come through the page's `MenuPageModel`, §12.4) |
 | A page's drawing | the screen template: one template call for every page | its model, a template's | `Page` has no `draw` (§2); a `lint-layers` ratchet counts the pages that still define it | no |
-| Destination badges, and the number of flows in progress on a tab of the expanded rail | the product frame: the device composite's `badges` (`NavBadges`) fills both products' navigation from the session, the open vaults, the sticks listed and the flows' `begun()` | nothing | `lint-layers` K8 rule g (01 K8): a `Badge::Count` or `Badge::Dot`, a `NavModel {` or `Dest {` literal outside the two product frames and the device composite's `badges`, ceiling zero | the Files badge (the Inbox's count, else the dot for a stick not visited), Wallets' (the wallets that need a PSBT signed or a key backed up, the session's own rule), Vaults' (the vaults open) and the flows' numbers under Wallets and Tools; not Vaults' flows (Create a vault's `begun()` is false, so it is never listed) and not Spend's "Signatures n of m" as a need |
+| Destination badges, and the number of flows in progress on a tab of the expanded rail | the product frame: the device composite's `badges` (`NavBadges`) fills both products' navigation from the session, the open vaults, the sticks listed and the flows' `begun()` | nothing | `lint-layers` K8 rule g (01 K8): a `Badge::Count` or `Badge::Dot`, a `NavModel {` or `Dest {` literal outside the two product frames and the device composite's `badges`, ceiling zero | the Files badge (the Inbox's count, else the dot for a stick not visited), Wallets' (the wallets that need a PSBT signed, a key backed up or a spend of the wallet finished: `faraday_kernel::session::needs_something`, a spend counting while it lacks signatures and no longer once it has them all), Vaults' (the vaults open) and the flows' numbers under Wallets, Vaults (Create a vault while its form stands) and Tools; a stick seen before a lock wears no dot after it (`device.sticks-seen`, 05 §7.4); not yet Spend's "Signatures n of m" line on the pane's wallet row (the session owner cannot see the spend) |
 | The pane's place | the pane container and the step-flow template report the place, the same on every page (F350: nothing glides) | nothing | `Panes` has no glide field; the place is reported only by `Ui::session_pane_at` | no |
 | A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime; the device composite's `notices` lists the notices that stay, each with its kind | nothing | `FrameModel` is built by the frame alone; a notice's kind (`Stays`) says what closes it | scale and Reduce motion |

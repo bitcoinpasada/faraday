@@ -8,7 +8,7 @@ use faraday_text::{Text, text};
 /// The first of `name`, `stem-2.ext`, `stem-3.ext`... that none of `taken` is called.
 #[must_use]
 pub fn free_name(taken: &[impl AsRef<str>], name: &str) -> Text {
-    let is_taken = |n: &str| taken.iter().any(|t| t.as_ref().eq_ignore_ascii_case(n));
+    let is_taken = |n: &str| taken.iter().any(|t| faraday_fat::same_name(t.as_ref(), n));
     if !is_taken(name) {
         return Text::of(name);
     }

@@ -39,6 +39,21 @@ at `d89dde5de`. GitHub's checkout with `fetch-depth: 0` fetches tags, so the che
 the commit through the tag once no branch holds it. `tools/migration.py` goes with the cut-over
 change; the other two keep reading the tag, because the records keep citing `main`'s paths.
 
+### 1.3 The documents put in order
+
+The last change before the day puts `docs/` in its lasting order, so that after the swap it reads
+as one product's documents rather than a migration's:
+
+- `docs/plan/`, `docs/migration/` and section 10 of `docs/spec/` (the migration method) move to
+  `docs/history/`. Section 10's file keeps its heading and one line naming where it went, as
+  `docs/history/`'s rule asks, so a cited section number still resolves; every other citation of
+  them is rewritten or cites history.
+- The top-level documents are grouped into folders by area. Which folders, and where each
+  document goes, is decided in that change and shown in `docs/README.md`; every link and
+  citation is rewritten in the same change.
+
+`lint-docs` and `docs-index.py check` pass on the result.
+
 ## 2. The steps on the day
 
 1. **The cut-over change, on `next`.** One change, as 10 §12 decides: `docs/plan/` and

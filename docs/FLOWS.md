@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and New key from Tools ends with no result card; the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -51,7 +51,9 @@ that adds or makes a key, opening a seed from Files or a backup. Pressed
 with a stick in, each opens a sheet, "Pull the stick to add a key" (or
 to make a key, …), the stick's label, and **Cancel**. The sheet closes
 the moment the last stick goes, and what was pressed carries on; Cancel
-closes it with nothing done.
+closes it with nothing done. It is the one ask for a stick in the way (F357 point 2):
+Unlock, a scan and a read card's way over to a key or a share ask by it too, and
+nothing is drawn dimmed, or given a line, in its place.
 
 **Every scan waits for the stick to be out** (decision 9). A camera
 frame may picture a seed, so the scanner opens only with no stick
@@ -212,20 +214,22 @@ none.
 for the time first where TOTP codes does (`docs/TOTP.md` §1.3).
 
 **Results end with Done.** A flow or tool that gives a result ends it with
-**Done**, which goes to where it was opened from (as Cancel's end does for
-a flow with steps), with **Another** beside it where the tool can be used
+**Done**, which lands on Home with what the flow made marked (F358; a result that made nothing,
+with nothing marked), with **Another** beside it where the tool can be used
 again: Nonce check (**Another** reads a file by the camera), Decode a
 Lightning invoice (**Another** empties the field) and the Spend tab's last
-page, which has **Done** (the spend ends where it was opened from: the
-wallet's card, Home or Wallets), **Lock**, **Power off** and **Start over**.
+page, which has **Done** (Home, the signed PSBT's row marked), **Lock**, **Power off** and **Start over**.
 **Start over** asks as Cancel does once a step of the spend is done.
 
-**Every way out lands where it began.** Done, Cancel and Back from a flow's
-first step return to the screen the flow was opened from, whichever of them
-was pressed. Add a key records its opener every time it opens, from
-Tools, Silent payments, Decode, Home's Scan or a wallet's page as from
-Restore or the Spend tab, and a key added or left returns there; only an
-Add a key opened with no opener lands on the Spend tab or Wallets. New key
+**Finishing goes Home; backing out goes back** (F358). Done (`Ending::Finished`) lands on Home,
+what the flow made marked there; Cancel and Back from a flow's first step return to the screen
+the flow was opened from. The kernel's navigation decides both, never a flow. A flow called by
+another for something it needs (Add a key from a slot, Make a vault or Unlock with "Then: {flow}",
+New key from Make a new wallet) ends back in the flow that called it, on its step, with what it
+made in place; only the outermost flow's Done goes Home. Add a key records its opener every time
+it opens, from Tools, Silent payments, Decode, Home's Scan or a wallet's page as from Restore or
+the Spend tab: a key left returns there; a key added returns to a calling flow, else Home with
+the key marked. New key
 opened on its own has **Cancel** once something is entered and the key is
 not locked in, with the question a slot's has. New key pressed again over
 one that holds entries asks the same question before they go. A stick in
@@ -234,6 +238,18 @@ once the stick is out. A making's entries and its working count as
 secrets: with a stick in, a making open already takes no entry and draws
 neither the entry just made, the strip, Words so far, the word list nor
 the words made, and they come back once the stick is out.
+
+**What arrives is marked where the person lands** (F357 point 1, F356). A key, a wallet, a PSBT
+or a file that comes into the session, by any way (New key, Add a key, a vault unlocked, a stick's
+import, Load from Files, Restore, Create, a scan, a Transfer), ends on Home (F358), or in the flow
+that called the one it came by, after any result card the flow gives, with its row marked in the
+session pane there: "Just
+scanned" after a scan, "Just added" after any other way (`docs/SESSION-PANE.md` §1).
+
+**A refusal shows where it was pressed** (F357 point 3). A press that does not happen, refused
+before the work or failing after it began, says so on the screen or sheet where it was pressed,
+which stays open; a toast says only that something happened or came while the person was
+elsewhere. No refusal goes to a screen that is not on.
 
 **A tool with nothing to work on opens.** Explore, BIP-85, Vanity and
 Silent payments, pressed with no key loaded, open on their Key card (Explore on
@@ -482,7 +498,7 @@ and Check a signer, which return to the tool. New key keeps nothing when its scr
 has no sidebar row (Flows in progress). Opened from Tools, a key made, typed
 or scanned in ends on a result card, not a toast: the key's name and
 fingerprint, **Make a wallet with this key** (filled), **Another** (New key
-again, from Start) and **Done** (back to Tools); none of the key's secret is on
+again, from Start) and **Done** (Home, the key's row marked, F358); none of the key's secret is on
 it. Opened from Make a new wallet or Add a key it returns there as before.
 
 **A key made on the Keys card** (F282): on a single key with Backup set
@@ -722,13 +738,12 @@ with none open, the read card offers **Unlock {vault}** (the code
 carried through the unlock) or **Make a vault** (the code not kept); none of these goes into Files, from Home's Scan or any
 other scanner (Files', Restore's, Create's, the Spend tab's). Transactions, wallet
 files, account keys, signed messages and GPG keys go to Files and the
-flow waiting for them, as before; where the next step is a press away
-(a transaction to decode, a wallet to load, split
-sheets to restore, a message to check, text to save as a note or, with a
-single-key wallet loaded, to sign as a message), the
-read card shows that press with **Done**, in place of the toast
-(`docs/SCANNING.md` §5.4); a PSBT to sign goes straight to its review, and
-an account key or a GPG public key filed gets **Make a wallet with it** or
+flow waiting for them, as before; from Home's Scan each ends on Home with its row marked, an answer
+(a transaction decoded, a message checked) shown first (F356, `docs/SCANNING.md` §5.4); from
+another scanner, where the next step is a press away (a transaction to decode, a wallet to load,
+split sheets to restore, a message to check, text to save as a note or, with a single-key
+wallet loaded, to sign as a message), the read card shows that press; a PSBT to sign read there
+goes straight to its review, and an account key or a GPG public key filed gets **Make a wallet with it** or
 **Restore from its paperkey** on the card from any scanner. A private key (an xprv, a WIF or a Nostr
 secret key) and words that fail a BIP-39 checksum are named and never
 filed, since Add a key does not take them; 24 words that are an LND
@@ -814,8 +829,8 @@ all** above them →
   attacked without the device anyway);
 - needs more memory than is free → said before the passphrase field;
   choose another vault;
-- a stick is attached → "Remove the stick to unlock", which clears itself
-  when the stick goes.
+- a stick is attached → Unlock opens the Pull sheet, "Pull the stick to unlock",
+  and goes on once the stick is out (F357 point 2).
 
 **Lock** (the top app bar's power button, a vault's page, or 30 minutes idle at first, set in
 Settings, F58; a warning comes up to 5 minutes before an idle lock) →
@@ -2279,7 +2294,7 @@ through public reads. At the end the person chooses:
   behind their reveals, and dropped at a lock or power-off as every
   loaded key is. It leaves with Add a key's toast "Key {fingerprint}
   added" and goes back where the flow was opened. Add a key's refusals
-  hold: dimmed, with "Remove the stick first", while a stick is in; a key
+  hold: with a stick in, its press opens the Pull sheet (F357 point 2); a key
   already loaded is not loaded twice; Practice keeps only a sample key.
 
 Why the choice is the person's: the seed is often the hardware wallet's

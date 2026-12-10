@@ -42,11 +42,12 @@ pub use effects::{
 };
 pub use feature::{End, Feature, Lock, Notice, Top, route, withheld};
 pub use flow::{
-    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, Reach,
-    StepFlow, Steps, Width, withheld_own,
+    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Navigation, Onward,
+    Owed, Reach, StepFlow, Steps, Width, withheld_own,
 };
 pub use handle::{
-    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
+    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WaitingSet,
+    WalletId,
 };
 pub use lock::{
     AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,

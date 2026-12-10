@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Flow, Ticket, Waiting};
+use faraday_kernel::{AtLock, Flow, Ticket, Waiting, WaitingSet};
 use faraday_psbt::Psbt;
 
 use crate::open::Open;
@@ -19,9 +19,10 @@ pub struct Spend {
     /// The signing's answer awaited: its ticket is live while `pending` holds the PSBT asked.
     #[lock(public)]
     pub(crate) signing: Waiting,
-    /// The last ticket given to a file the Outbox is asked for (several wait at once).
-    #[lock(public)]
-    pub(crate) ticket: u32,
+    /// The files the Outbox is asked for, one live ask per piece (several wait at once): a later
+    /// ask of a piece makes the earlier one stale.
+    #[lock(session)]
+    pub(crate) waits: WaitingSet<crate::outbox::Piece>,
     /// The session answered `Moves` to a PSBT offered: what the next build opens again (05 §7.4,
     /// A36). Put at the lock that follows, never at a plain lock.
     #[lock(public)]
@@ -54,7 +55,7 @@ impl Spend {
             pending: None,
             outs: Vec::new(),
             signing: Waiting::default(),
-            ticket: 0,
+            waits: WaitingSet::default(),
             moved: None,
         }
     }
@@ -69,5 +70,19 @@ impl Spend {
     #[must_use]
     pub fn open(&self) -> Option<&Open> {
         self.open.as_ref()
+    }
+
+    /// The spend under way as the session's needs count it: its wallet where one is loaded and
+    /// the signatures it has of those it needs (Collect's count). None with no transaction read,
+    /// and none once it is complete: a spend with every signature needs nothing more.
+    #[must_use]
+    pub fn under_way(&self) -> Option<faraday_kernel::session::SpendUnder> {
+        self.open.as_ref().filter(|o| !o.work.complete).map(|o| {
+            faraday_kernel::session::SpendUnder {
+                wallet: o.work.spend.wallet_id,
+                signed: o.work.signers.len(),
+                of: o.work.needed,
+            }
+        })
     }
 }

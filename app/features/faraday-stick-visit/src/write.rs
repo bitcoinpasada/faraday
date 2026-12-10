@@ -29,7 +29,8 @@ fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
     } else {
         cx.view.session.outbox()
     };
-    list.iter().find(|f| f.name.as_str() == name)
+    list.iter()
+        .find(|f| faraday_fat::same_name(f.name.as_str(), name))
 }
 
 /// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with
@@ -70,7 +71,7 @@ fn taken_rows(state: &State, cx: &Ctx<'_>) -> Vec<Taken> {
         let on = stick
             .files
             .iter()
-            .any(|(n, _)| n.eq_ignore_ascii_case(&f.name));
+            .any(|(n, _)| faraday_fat::same_name(n, &f.name));
         if !on || f.kind == FileKind::Vault {
             continue;
         }
@@ -331,7 +332,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             };
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
-            if wrote_as.eq_ignore_ascii_case(&ask.name) {
+            if faraday_fat::same_name(&wrote_as, &ask.name) {
                 state
                     .same
                     .put(&ask.stick, &wrote_as, flight.size, !flight.inbox);

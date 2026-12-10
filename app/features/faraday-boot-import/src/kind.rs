@@ -7,7 +7,7 @@ const SETTINGS: &str = "faraday-settings.txt";
 
 /// Whether `name` is the settings file, as FAT compares names.
 pub(crate) fn is_settings(name: &str) -> bool {
-    name.eq_ignore_ascii_case(SETTINGS)
+    faraday_fat::same_name(name, SETTINGS)
 }
 
 /// What a file is called by its extension alone.
@@ -97,7 +97,7 @@ fn stem_ext(name: &str) -> (&str, &str) {
 /// The first of `name`, `stem-2.ext`, `stem-3.ext`... none of `taken`, compared without regard
 /// to case as FAT does.
 pub(crate) fn free_name(taken: &[&str], name: &str) -> String {
-    let is_taken = |n: &str| taken.iter().any(|t| t.eq_ignore_ascii_case(n));
+    let is_taken = |n: &str| taken.iter().any(|t| faraday_fat::same_name(t, n));
     if !is_taken(name) {
         return name.to_owned();
     }

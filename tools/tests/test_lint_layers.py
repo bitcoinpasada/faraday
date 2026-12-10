@@ -392,7 +392,7 @@ class Sources(Base):
         """Invariant: A type that implements `StepFlow` implements neither `Present` nor `Page`.
         Regression: A flow writes its own `Present`, so its model is filled twice.
         Owner: tool"""
-        flow = "struct S;\nimpl StepFlow for S {\n    fn allow() {}\n}\n"
+        flow = "struct S;\nimpl StepFlow for S {\n    const NAVIGATION: N = Navigation::Runner(S::go);\n    fn allow() {}\n}\n"
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl<'a> Present for S {}\n"})])
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl faraday_present::Page for S {}\n"})])
         self.clean([app("f", "feature", files={"src/lib.rs": flow + "impl ShowFlow for S {}\n"})])
@@ -582,6 +582,41 @@ class V30(Base):
         self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
+class Nav(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+    OWN = "pub struct F;\nimpl StepFlow for F { type Step = S; }\n"
+    RUNNER = "pub struct G;\nimpl StepFlow for G { const NAVIGATION: Navigation<G> = Navigation::Runner(G::go); }\n"
+
+    def nav(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.NAV_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "NAV"], ll.run.notes
+
+    def test_flow_on_own_navigation_ratchet(self):
+        """Invariant: A step flow that does not name `Navigation::Runner` counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it; a flow on the runner counts nothing.
+        Regression: A new flow wrote its own Back and Open while the ceiling stood, or a flow moved to the runner and the ceiling stayed high.
+        Owner: tool"""
+        src = {"src/update.rs": self.OWN + self.RUNNER}
+        self.assertTrue(self.nav(src, {"crates": {}})[0])
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        items, notes = self.nav(src, {"crates": {"f": 2}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_only_the_flow_body_is_read(self):
+        """Invariant: `Navigation::Runner` named by another impl does not make a flow that leaves `NAVIGATION` out count as on the runner.
+        Regression: The runner's name anywhere in the file hid a flow on Own.
+        Owner: tool"""
+        src = {"src/update.rs": self.RUNNER + self.OWN}
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        self.assertTrue(self.nav(src, {"crates": {"f": 0}})[0])
+
+
 class Anchors(Base):
     KERNEL = app("faraday-kernel", "kernel")
     OK = (
@@ -744,6 +779,66 @@ class Gate(Base):
         self.assertTrue(any("GATE f" in n and "lower it" in n for n in notes))
         tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    fn f(v: V) -> bool { v.facts.stick_in() }\n}\n"}
         self.assertEqual(self.found(tested)[0], [])
+
+
+class Waits(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="feature"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.WAIT_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "WAIT"], ll.run.notes
+
+    def test_a_ticket_kept_by_hand_counts_against_the_crates_ceiling(self):
+        """Invariant: A `wrapping_add(1)` counter, a `ticket` or `*_ticket` number field of type `u32`, `u64` or an `Option` of one, and an `Option<AskId>` field each count against the crate's ceiling: with none they are refused, at it they pass, below it they pass and say to lower it; a parameter, a `let`, the kernel's `Ticket`, a field of another name and code in a test module do not count.
+        Regression: A feature kept its own ticket beside the kernel's `Waiting`, forgot it at a reset, and a late answer landed on the wrong screen; no ratchet counted such a ticket.
+        Owner: tool"""
+        hits = {
+            "a counter": "fn f(s: &mut S) { s.round = s.round.wrapping_add(1); }\n",
+            "a ticket field": "pub struct S { ticket: u32, }\n",
+            "a named ticket field": "pub struct S { pub(crate) write_ticket: u64, }\n",
+            "an optional ticket": "pub struct S { ticket: Option<u32>, }\n",
+            "a variant's ticket": "enum M { Read { ticket: u32, done: bool } }\n",
+            "an ask": "pub struct S { stream: Option<AskId>, }\n",
+        }
+        for what, src in hits.items():
+            files = {"src/state.rs": src}
+            self.assertEqual(len(self.found(files)[0]), 1, what)
+            self.assertEqual(self.found(files, {"crates": {"f": 1}})[0], [], what)
+            items, notes = self.found(files, {"crates": {"f": 2}})
+            self.assertEqual(items, [], what)
+            self.assertTrue(any("WAIT f" in n and "lower it" in n for n in notes), what)
+        misses = {
+            "a parameter": "fn f(ticket: u32) -> u32 { ticket }\n",
+            "a let": "fn f() { let ticket: u32 = 0; let _ = ticket; }\n",
+            "the kernel's ticket": "pub struct S { ticket: Ticket, wait: Waiting, }\n",
+            "another name": "pub struct S { count: u32, stream: AskId, }\n",
+            "another step": "fn f(n: u32) -> u32 { n.wrapping_add(2) }\n",
+            "a test": "#[cfg(test)]\nmod tests {\n    fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n    struct T { ticket: u32, }\n}\n",
+        }
+        for what, src in misses.items():
+            self.assertEqual(self.found({"src/state.rs": src})[0], [], what)
+
+    def test_the_kernels_own_waiting_is_not_counted(self):
+        """Invariant: The kernel's `handle.rs`, where `Waiting` and `WaitingSet` count, is not a hand ticket; another kernel file that counts is.
+        Regression: The ratchet counted the kernel's own `begin`, so the type that replaces hand tickets held a ceiling of its own.
+        Owner: tool"""
+        count = "fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n"
+        kernel = app("faraday-kernel", "kernel", files={"src/handle.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "WAIT"], [])
+        kernel = app("faraday-kernel", "kernel", files={"src/flow.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual(len([i for i in items if i[0] == "WAIT"]), 1)
 
 
 class Allow(Base):
@@ -978,6 +1073,44 @@ class K9(Base):
         self.assertTrue(self.k9(one, {"n": {}})[0])
         self.assertTrue(self.k9(one, {"n": {"f": 1}}, name="g")[0])
         items, _ = self.k9({"src/present.rs": "fn f() {}\n"}, {"n": {"f": 1}})
+        self.assertTrue(any("lower it" in i[2] for i in items))
+
+
+class D5(Base):
+    PATH = 'pub fn p(a: u32) -> String { format!("m/84\'/0\'/{a}\'") }\n'
+    FP = 'pub fn f(fp: u32) -> String { format!("[{fp:08x}]") }\n'
+    WORDING = 'pub const EXPLORE: &str = "m/{}";\n'
+    PLAIN = 'pub const BIP85: &str = "m/83696968\'";\npub fn h(b: u8) -> String { format!("{b:02x}") }\n'
+
+    def d5(self, files, ceiling=None, name="f", layer="domain"):
+        ws = Workspace([Crate(name, layer, files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.D5_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "D5"]
+
+    def test_a_path_or_fingerprint_written_by_hand_is_refused(self):
+        """Invariant: A crate that writes a derivation path as `m/{…}` or a value as `{:08x}` in its library code, in a format call or a wording template, is refused over its ceiling; a fixed path, other hex and test code are not counted.
+        Regression: A new `format!("m/…")` or `{fp:08x}` lands beside `faraday_bip::origin` and writes a path or fingerprint another way than the screens do.
+        Owner: tool"""
+        for src in (self.PATH, self.FP, self.WORDING):
+            self.assertTrue(self.d5({"src/lib.rs": src}), src)
+        self.assertEqual(self.d5({"src/lib.rs": self.PLAIN}), [])
+        in_test = "#[cfg(test)]\nmod tests {\n    fn t() -> String { format!(\"m/{}\", 1) }\n}\n"
+        self.assertEqual(self.d5({"src/lib.rs": in_test}), [])
+        self.assertEqual(self.d5({"src/lib.rs": self.PATH}, layer="tool"), [])
+
+    def test_ratchet_is_per_crate(self):
+        """Invariant: A crate's count of hand-written paths and fingerprints above its ceiling fails, one at it passes, and one below it fails until the ceiling is lowered.
+        Regression: A crate moves its paths onto the owner and another adds one while the total stands, or a moved site leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/lib.rs": self.PATH + self.FP}
+        self.assertEqual(len(self.d5(src, {"f": 1})), 2)
+        self.assertEqual(self.d5(src, {"f": 2}), [])
+        self.assertTrue(self.d5(src, {"g": 2}))
+        items = self.d5(src, {"f": 3})
         self.assertTrue(any("lower it" in i[2] for i in items))
 
 

@@ -21,7 +21,13 @@ enum Input {
 /// The scan asks the camera to come on, its stream named afresh by the answer; a stream it ran or
 /// asked for before (`running`) is turned off first. `Out::Camera(true)` keeps the scan the
 /// holder its parent records.
-fn ask_camera(state: &mut State, running: bool, now_ms: u64) -> Effects<Msg, Out> {
+fn ask_camera(state: &mut State, running: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let now_ms = cx.view.clock.now_ms;
+    // The person's camera, where it is still listed; else the adapter's first.
+    let camera = state
+        .chosen
+        .clone()
+        .filter(|id| cx.view.facts.cameras.iter().any(|c| &c.id == id));
     let fx = if running {
         Effects::none().order(Order::CameraOff)
     } else {
@@ -33,7 +39,7 @@ fn ask_camera(state: &mut State, running: bool, now_ms: u64) -> Effects<Msg, Out
     state.silent = false;
     state.asked_ms = now_ms;
     state.drop_picture();
-    fx.ask(camera::On { camera: None }, 0u8, |_, answer| match answer {
+    fx.ask(camera::On { camera }, 0u8, |_, answer| match answer {
         Ok(started) => Msg::Streaming(started.stream),
         Err(why) => Msg::Unstarted(why),
     })
@@ -44,6 +50,8 @@ fn ask_camera(state: &mut State, running: bool, now_ms: u64) -> Effects<Msg, Out
 /// card shown): the camera it runs or asked for is turned off, and its parent told. Nothing where
 /// it is off already.
 fn camera_off(state: &mut State) -> Effects<Msg, Out> {
+    // The picture the card takes the place of is not enlarged any more.
+    state.enlarged = false;
     if !state.camera_on() {
         return Effects::none();
     }
@@ -67,6 +75,23 @@ fn camera_gone(state: &mut State, why: camera::Failure) -> Effects<Msg, Out> {
     state.silent = false;
     state.drop_picture();
     Effects::none().out(Out::Camera(false))
+}
+
+/// A press on the `i`th camera listed: it is the scan's camera from now until the next lock, and
+/// the camera that ran is turned off before the new one is asked (`docs/spec/02-port.md` §4.4),
+/// so the answer is the new camera's own. A camera not listed (the list changed since it was
+/// drawn) or the one already read changes nothing.
+fn choose_camera(state: &mut State, i: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let cameras = &cx.view.facts.cameras;
+    let Some(info) = cameras.get(i).filter(|_| state.open()) else {
+        return Effects::none();
+    };
+    if state.camera_at(cameras) == i && state.camera_on() {
+        return Effects::none();
+    }
+    state.chosen = Some(info.id.clone());
+    let running = state.camera_on();
+    ask_camera(state, running, cx)
 }
 
 /// Paste: where the shell has a clipboard and the scan is not a copy check, the clipboard is
@@ -124,7 +149,10 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
         | Press::Cancel
         | Press::WordsInstead
         | Press::Paste
-        | Press::Sample(_) => return None,
+        | Press::Sample(_)
+        | Press::Camera(_)
+        | Press::Enlarge
+        | Press::PutBack => return None,
     })
 }
 
@@ -138,7 +166,7 @@ fn sample(state: &mut State, elsewhere: bool, view: &View<'_>) -> Effects<Msg, O
     let off = camera_off(state);
     state.end();
     let read = match core::str::from_utf8(bytes) {
-        Ok(text) => Out::Read(SecretText::of(text.trim())),
+        Ok(text) => Out::Read(faraday_scan_part::Kind::Psbt, SecretText::of(text.trim())),
         Err(_) => Out::Code(faraday_scan_part::Kind::Psbt, Bytes::new(bytes.to_vec())),
     };
     off.out(read)
@@ -158,6 +186,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::WordsInstead
         | Press::Paste
         | Press::Sample(_)
+        | Press::Camera(_)
+        | Press::Enlarge
+        | Press::PutBack
         | Press::QrFormat(_)
         | Press::QrPart(_)
         | Press::QrSpeed(_)
@@ -169,6 +200,18 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     if let Press::Sample(elsewhere) = press {
         return sample(state, elsewhere, &cx.view);
+    }
+    match press {
+        Press::Camera(i) => return choose_camera(state, i, cx),
+        Press::Enlarge => {
+            state.enlarged = state.open() && state.part.card().is_none();
+            return Effects::none();
+        }
+        Press::PutBack => {
+            state.enlarged = false;
+            return Effects::none();
+        }
+        _ => {}
     }
     let Some(own) = own else {
         let fx = camera_off(state);
@@ -191,7 +234,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Scan again: the card is gone, the camera comes on, its stream is named afresh.
         let running = state.camera_on();
         let _ = faraday_scan_part::update(&mut state.part, faraday_scan_part::Msg::Begin, cx);
-        return ask_camera(state, running, cx.view.clock.now_ms);
+        return ask_camera(state, running, cx);
     }
     Effects::none()
 }
@@ -234,12 +277,12 @@ impl Feature for Scan {
                 let running = state.camera_on();
                 state.end();
                 state.ask = Some(ask);
-                ask_camera(state, running, cx.view.clock.now_ms)
+                ask_camera(state, running, cx)
             }
-            Msg::Read(text) => {
+            Msg::Read(kind, text) => {
                 let off = camera_off(state);
                 state.end();
-                off.out(Out::Read(text))
+                off.out(Out::Read(kind, text))
             }
             Msg::Streaming(stream) => {
                 if state.open() && state.starting {
@@ -288,7 +331,7 @@ impl Feature for Scan {
                         module_tenths: (seen.module_px * 10.0) as u16,
                     };
                     let _ = faraday_scan_part::update(&mut state.part, pass, cx);
-                    state.take_seen(seen);
+                    state.take_seen(seen, cx.view.clock.now_ms);
                 }
                 Effects::none()
             }
@@ -335,13 +378,18 @@ impl Feature for Scan {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             Notice::LockStopped if state.open() && state.stream.is_some() => {
-                ask_camera(state, false, cx.view.clock.now_ms)
+                ask_camera(state, false, cx)
             }
             // The camera was asked and has sent no frame for `NO_PICTURE_MS`: the picture's line
             // says so. A new wall second shows nothing else, so this is the one that asks to be
             // drawn.
             Notice::Facts(FactsChanged::Time) if state.goes_silent(cx.view.clock.now_ms) => {
                 state.silent = true;
+                Effects::none().shown()
+            }
+            // A code seen and not read for `POOR_PICTURE_MS`: the line says how to hold it, drawn
+            // once even where no frame comes to draw it.
+            Notice::Facts(FactsChanged::Time) if state.hint_due(cx.view.clock.now_ms) => {
                 Effects::none().shown()
             }
             _ => Effects::none(),
@@ -365,6 +413,9 @@ impl Feature for Scan {
             | Press::WordsInstead
             | Press::Paste
             | Press::Sample(_)
+            | Press::Camera(_)
+            | Press::Enlarge
+            | Press::PutBack
             | Press::QrFormat(_)
             | Press::QrPart(_)
             | Press::QrSpeed(_)
@@ -391,6 +442,14 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             state.part.refuse_stick();
             Effects::none()
         }
+        Some(Fed::Whole(whole)) if ask == ScanFor::Home && !asked(ask, whole.kind()) => {
+            // Home's Scan names a kind it has no destination for on its line, and the camera
+            // stays on for the next code (`docs/SCANNING.md` §4.3).
+            let kind = whole.kind();
+            drop(whole);
+            state.part.refuse_kind(kind);
+            Effects::none()
+        }
         Some(Fed::Whole(whole)) => {
             // Sign a message signs the code's own bytes, not the text filed for it.
             let own = (ask == ScanFor::Message)
@@ -403,9 +462,10 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             .map(SecretText::of);
             match text {
                 Some(text) if asked(ask, whole.kind()) => {
+                    let kind = whole.kind();
                     let off = camera_off(state);
                     state.end();
-                    off.out(Out::Read(text))
+                    off.out(Out::Read(kind, text))
                 }
                 // A code that is no UTF-8 (a raw Krux code, a binary PSBT) goes up as its bytes.
                 None if asked(ask, whole.kind()) => {

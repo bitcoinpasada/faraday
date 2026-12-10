@@ -4,10 +4,10 @@
 
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{self, DialogModel, SheetModel};
-use faraday_organisms::viewfinder::ViewfinderModel;
+use faraday_organisms::viewfinder::{Corner, ViewfinderModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, FieldModel, FlowText,
-    Icon, Offered, QrModel, SegmentedRowModel, Segments, Shown, Style, Ui,
+    Icon, Offered, QrModel, RowModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
 
@@ -104,22 +104,56 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
             m.picture = s.picture;
             m.seen = s.seen;
             m.parts = s.parts;
+            m.enlarged = s.enlarged;
+            m.corner = s.corner.as_ref().map(|(tip, press)| Corner {
+                icon: Icon::Enlarge,
+                tip: Shown::plain(*tip),
+                press: press.clone(),
+            });
             blocks.push(Block::Part(Organism::Viewfinder(m)));
+            // Which camera, where more than one is listed: a pick of rows, the one read chosen.
+            if !s.cameras.is_empty() {
+                blocks.push(Block::Rows(
+                    s.cameras
+                        .iter()
+                        .map(|c| {
+                            let mut row = RowModel::pick(
+                                Shown::plain(&c.name),
+                                Shown::plain(""),
+                                Offered::Yes(c.press.clone()),
+                            );
+                            row.chosen = c.chosen;
+                            row
+                        })
+                        .collect(),
+                ));
+            }
         }
     }
+    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+    // Enlarged, the picture takes the window (Escape and Back put it back); else a dialog over
+    // the page, where a press beside it is its Cancel.
+    let (beside, close) = if s.enlarged {
+        (None, Close::Press(Press::PutBack))
+    } else {
+        (Some(Press::Cancel), Close::Press(Press::Cancel))
+    };
     let dialog = DialogModel {
         sheet: SheetModel {
             head: None,
             body: Content(blocks),
             foot: ButtonsModel::row(buttons(&s.foot)),
-            beside: Some(Press::Cancel),
-            close: Close::Press(Press::Cancel),
+            beside,
+            close,
             scroll: SCROLL,
         },
         want: 0.0,
     };
-    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-    sheet::dialog(&dialog, ui, (0.0, w, h));
+    if s.enlarged {
+        sheet::full_screen_dialog(&dialog, ui, (0.0, w, h));
+    } else {
+        sheet::dialog(&dialog, ui, (0.0, w, h));
+    }
 }
 
 /// The Qr sheet: its title, what the codes are, a caution, whether scanning is safe, the code

@@ -9,7 +9,7 @@ use faraday_scan_part::{Card, Way};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::model::{CardView, ChoiceRow, Foot, QrSheet, Sheet};
+use crate::model::{CameraRow, CardView, ChoiceRow, Foot, QrSheet, Sheet};
 use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, label, way};
 
 impl Worded for Refusal {
@@ -42,7 +42,9 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any | ScanFor::Invoice | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
+        ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
+            EN.scan_scan_a_qr_code
+        }
         ScanFor::ToolText => EN.tools_scan_title,
         ScanFor::OtsHeader => EN.ots_scan_title,
         ScanFor::OtsFileHash => EN.ots_scan_hash_title,
@@ -239,6 +241,9 @@ impl Present for Scan {
                     parts: None,
                     picture: None,
                     seen: None,
+                    corner: None,
+                    enlarged: false,
+                    cameras: Vec::new(),
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: label(kind, &EN),
@@ -268,17 +273,39 @@ impl Present for Scan {
                         Some(why) => crate::words::camera_failed(why, &EN),
                         None if state.silent => Text::of(EN.scan_no_picture),
                         None if state.frame.is_none() => Text::of(EN.scan_starting_the_camera),
+                        None if state.poor(view.clock.now_ms) => Text::of(EN.scan_hold_square_hint),
                         None => Text::of(EN.scan_hold_the_code),
                     },
                 };
+                let cameras = &view.facts.cameras;
                 Model::Scan(Box::new(Sheet {
                     title: title(ask),
                     picture: picture(state),
                     seen: outline(state),
                     state: line,
                     parts: read.parts_read(),
+                    corner: (!state.enlarged).then_some((EN.scan_enlarge, Press::Enlarge)),
+                    enlarged: state.enlarged,
+                    // The choice is drawn where there is more than one camera, in the plain
+                    // sheet; the enlarged picture holds nothing beside it but Put back.
+                    cameras: if cameras.len() > 1 && !state.enlarged {
+                        let at = state.camera_at(cameras);
+                        cameras
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| CameraRow {
+                                name: c.name.clone(),
+                                chosen: i == at,
+                                press: Press::Camera(i),
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
                     card: None,
-                    foot: {
+                    foot: if state.enlarged {
+                        vec![on(EN.scan_put_back, Style::Filled, Press::PutBack)]
+                    } else {
                         let mut foot = Vec::new();
                         // A scan of a seed offers its typed way.
                         if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
@@ -298,7 +325,9 @@ impl Present for Scan {
                     // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
                     samples: [false, true]
                         .into_iter()
-                        .filter(|&elsewhere| state.sample(elsewhere, view).is_some())
+                        .filter(|&elsewhere| {
+                            !state.enlarged && state.sample(elsewhere, view).is_some()
+                        })
                         .collect(),
                 }))
             }

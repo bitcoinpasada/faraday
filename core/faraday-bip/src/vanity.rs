@@ -630,18 +630,10 @@ fn silent_address(c: &Compute, master: &MasterKey, account: u32) -> Option<Addre
 /// The account path `purpose'/coin'/account'` of `script` on `network`,
 /// with the first receive address under it.
 fn account_path(script: ScriptType, network: Network, account: u32) -> DerivationPath {
-    let hardened = |i: u32| ChildNumber::from_hardened_idx(i).expect("below 2^31");
-    let normal = ChildNumber::from_normal_idx(0).expect("0 is a normal index");
-    DerivationPath::from(
-        [
-            hardened(script.purpose()),
-            hardened(network.coin_type()),
-            hardened(account),
-            normal,
-            normal,
-        ]
-        .as_slice(),
-    )
+    crate::origin::Path::hardened(&[script.purpose(), network.coin_type(), account])
+        .and_then(|p| p.and_normal(&[0, 0]))
+        .map(DerivationPath::from)
+        .expect("below 2^31")
 }
 
 /// The address `path` derives below `parent`, in text.

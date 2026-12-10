@@ -31,6 +31,6 @@ pub(crate) fn seed_stick_file_of(fps: &[impl AsRef<str>], name: &str) -> bool {
             What::PassphraseFile(0),
         ]
         .into_iter()
-        .any(|w| seed_stick_name(w, fp).as_deref() == Some(name))
+        .any(|w| seed_stick_name(w, fp).is_some_and(|n| faraday_fat::same_name(&n, name)))
     })
 }

@@ -6,9 +6,9 @@
 //!
 //! What stays outside: `faraday-psbt`'s transaction reader (bitcoin's
 //! `FromHex`, no secret), `faraday-payload`'s direct `base16ct` calls,
-//! paperkey's direct `upper` and `mixed` in `faraday-pgp`, the key origin's
-//! `{fp:08x}` in `faraday-qr`'s registry, and display-only hex (the vault's
-//! error text, the visit-taken line, the examples).
+//! paperkey's direct `upper` and `mixed` in `faraday-pgp`, and display-only
+//! hex (the vault's error text, the visit-taken line, the examples). A key
+//! fingerprint is `faraday_bip::origin::Fingerprint`, written through here.
 //! Output is lower case, with no prefix and no separators; input may be
 //! either case (or a mix) and is refused if its length is odd, if it does
 //! not fit the buffer, or if a character is not a hex digit.

@@ -28,9 +28,10 @@ pub enum Msg {
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
-    /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
+    /// The text the camera's decoder read, and what it is: it goes to the parent, and the camera
+    /// goes off.
     #[withheld]
-    Read(SecretText),
+    Read(Kind, SecretText),
     /// The camera answered the scan's `camera::On`: the stream the scan reads from here on. One
     /// that answers after the scan ended is turned off.
     #[withheld]
@@ -108,9 +109,10 @@ impl From<Press> for Msg {
 pub enum Out {
     /// The camera on or off.
     Camera(bool),
-    /// The text a scan read.
+    /// The text a scan read, and what the one classifier read it as (`docs/SCANNING.md` §4.6),
+    /// so the parent routes Home's Scan by it without reading the code again.
     #[withheld]
-    Read(SecretText),
+    Read(Kind, SecretText),
     /// A whole code the ask takes that is not UTF-8 (a raw Krux code, a binary PSBT), as its
     /// bytes and what it is.
     #[withheld]
@@ -157,4 +159,10 @@ pub enum Press {
     /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
     /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
     Sample(bool),
+    /// The camera listed `n`th is the scan's camera, where more than one is listed.
+    Camera(usize),
+    /// The viewfinder takes the window (the button in its corner).
+    Enlarge,
+    /// The enlarged viewfinder goes back to its place.
+    PutBack,
 }
