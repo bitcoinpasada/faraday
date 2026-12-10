@@ -392,12 +392,7 @@ class Sources(Base):
         """Invariant: A type that implements `StepFlow` implements neither `Present` nor `Page`.
         Regression: A flow writes its own `Present`, so its model is filled twice.
         Owner: tool"""
-        flow = "struct S;
-impl StepFlow for S {
-    const NAVIGATION: N = Navigation::Runner(S::go);
-    fn allow() {}
-}
-"
+        flow = "struct S;\nimpl StepFlow for S {\n    const NAVIGATION: N = Navigation::Runner(S::go);\n    fn allow() {}\n}\n"
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl<'a> Present for S {}\n"})])
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl faraday_present::Page for S {}\n"})])
         self.clean([app("f", "feature", files={"src/lib.rs": flow + "impl ShowFlow for S {}\n"})])
