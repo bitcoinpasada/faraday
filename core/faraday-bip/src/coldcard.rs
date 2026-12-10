@@ -32,6 +32,7 @@ use alloc::vec::Vec;
 
 use crate::json::{self, Value};
 use crate::keys::{MultisigScriptType, Network, ScriptType};
+use crate::origin::{AsRead, KeyOrigin, steps_after_head};
 use crate::policy::{DESCRIPTOR_SUFFIX, Error, PolicyKey, WalletPolicy};
 use crate::slip132::{self, Script};
 use faraday_crypto::work::Compute;
@@ -158,7 +159,7 @@ fn single_of(
 ) -> Result<(WalletPolicy, &'static str), ReadError> {
     let deriv = string_field(account, "deriv").ok_or(ReadError::NoDeriv(name))?;
     let origin = origin(xfp, deriv).ok_or(ReadError::NoDeriv(name))?;
-    let key = text!("[{origin}]{xpub}{DESCRIPTOR_SUFFIX}");
+    let key = text!("{origin}{xpub}{DESCRIPTOR_SUFFIX}");
     let template = match script {
         ScriptType::Legacy => text!("pkh({})", &*key),
         ScriptType::NestedSegwit => text!("sh(wpkh({}))", &*key),
@@ -286,7 +287,7 @@ pub fn cosigner_key(text: &str, account: Cosigner) -> Result<String, Error> {
         }
     };
     let origin = origin(xfp, deriv).ok_or(Error::Key)?;
-    Ok(alloc::format!("[{origin}]{key}"))
+    Ok(alloc::format!("{origin}{key}"))
 }
 
 /// Every account key a Coldcard file offers a cosigner, each as
@@ -306,8 +307,7 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let key = |deriv: &str, xpub: &str, around: Option<Script>| {
-        let line =
-            slip132::key_line(&alloc::format!("[{}]{xpub}", origin(master, deriv)?))?.ok()?;
+        let line = slip132::key_line(&alloc::format!("{}{xpub}", origin(master, deriv)?))?.ok()?;
         if let Some(around) = around
             && !slip132::agrees(line.named, around)
         {
@@ -348,13 +348,16 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
     keys
 }
 
-/// `fingerprint/path` from the file's `xfp` and an account's `deriv`
-/// (`m/84'/0'/0'`), the fingerprint in lower case as a descriptor writes
-/// it; `None` for a `deriv` that names no step, which would claim the
-/// account key is the master.
-fn origin(xfp: &str, deriv: &str) -> Option<String> {
-    let path = deriv.trim_start_matches('m').trim_start_matches('/');
-    (!path.is_empty()).then(|| alloc::format!("{}/{path}", xfp.to_ascii_lowercase()))
+/// The key origin from the file's `xfp` and an account's `deriv`
+/// (`m/84'/0'/0'`, or its steps alone), written with the marks the file
+/// wrote; `None` for a `deriv` that names no step, which would claim the
+/// account key is the master, or for either field not read as one.
+fn origin(xfp: &str, deriv: &str) -> Option<AsRead> {
+    let steps = steps_after_head(deriv);
+    if steps.is_empty() {
+        return None;
+    }
+    KeyOrigin::as_read(xfp, steps).ok()
 }
 
 /// An account key as `xpub` or `tpub`, whichever spelling the file wrote

@@ -6,7 +6,7 @@
 //! part file of the same transaction replaces its earlier pass.
 
 use faraday_kernel::session::{Consent, FileView, PutOutbox, RemoveFile, TakeFile};
-use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
@@ -37,7 +37,6 @@ pub(crate) struct OutNames {
 
 /// A file asked of the session and not yet answered.
 pub(crate) struct OutWait {
-    pub(crate) ticket: u32,
     pub(crate) piece: Piece,
     /// The name it is to go under.
     pub(crate) name: Text,
@@ -274,9 +273,19 @@ fn tx_of(cx: &Ctx<'_>, bytes: &[u8]) -> Option<faraday_bip::bitcoin::Transaction
 }
 
 impl Spend {
-    fn next_ticket(&mut self) -> u32 {
-        self.ticket += 1;
-        self.ticket
+    /// Waits for the file of `piece`: a wait of the piece before is dropped with its ticket.
+    pub(crate) fn begin_out(&mut self, wait: OutWait) -> Ticket {
+        self.outs.retain(|w| w.piece != wait.piece);
+        let ticket = self.waits.begin(wait.piece);
+        self.outs.push(wait);
+        ticket
+    }
+
+    /// The wait of the file whose answer came under `ticket`: `None` once it was dropped or taken.
+    fn end_out(&mut self, ticket: Ticket) -> Option<OutWait> {
+        let piece = self.waits.take(ticket)?;
+        let at = self.outs.iter().position(|w| w.piece == piece)?;
+        Some(self.outs.remove(at))
     }
 
     /// Puts the file under `name` in the Outbox (a file of that name is replaced).
@@ -287,9 +296,7 @@ impl Spend {
         bytes: Vec<u8>,
         recorded: bool,
     ) -> FlowFx<Spend> {
-        let ticket = self.next_ticket();
-        self.outs.push(OutWait {
-            ticket,
+        let ticket = self.begin_out(OutWait {
             piece,
             name: name.clone(),
             bytes: None,
@@ -326,10 +333,8 @@ impl Spend {
         let Some(file) = named(outbox, name.as_str()) else {
             return self.put_out(piece, name, bytes, recorded);
         };
-        let ticket = self.next_ticket();
         let id = file.id;
-        self.outs.push(OutWait {
-            ticket,
+        let ticket = self.begin_out(OutWait {
             piece,
             name,
             bytes: Some(bytes),
@@ -344,12 +349,11 @@ impl Spend {
     /// The answer of a put: the name the file went out under is kept.
     /// A spend the nonce check holds since the put was asked takes the file back at once and
     /// records nothing.
-    pub(crate) fn put_answered(&mut self, ticket: u32, ok: bool, cx: &Ctx<'_>) -> FlowFx<Spend> {
+    pub(crate) fn put_answered(&mut self, ticket: Ticket, ok: bool, cx: &Ctx<'_>) -> FlowFx<Spend> {
         let none = FlowFx::<Spend>::none();
-        let Some(at) = self.outs.iter().position(|w| w.ticket == ticket) else {
+        let Some(w) = self.end_out(ticket) else {
             return none;
         };
-        let w = self.outs.remove(at);
         let (true, Some(o)) = (ok, self.open.as_mut()) else {
             return none;
         };
@@ -363,15 +367,14 @@ impl Spend {
     /// The answer of a read of the file waiting under the name: where the file goes now.
     pub(crate) fn waiting_answered(
         &mut self,
-        ticket: u32,
+        ticket: Ticket,
         got: Result<Bytes, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
     ) -> FlowFx<Spend> {
         let none = FlowFx::<Spend>::none();
-        let Some(at) = self.outs.iter().position(|w| w.ticket == ticket) else {
+        let Some(w) = self.end_out(ticket) else {
             return none;
         };
-        let w = self.outs.remove(at);
         let waiting = got.ok();
         // The answer holds only while the file read still waits under the name, as read; where
         // the Outbox changed under it, what to do is worked out again from what waits now.
@@ -480,8 +483,7 @@ impl Spend {
         let (name, recorded) = o.work.part_name();
         let outbox = cx.view.session.outbox();
         let waiting = named(outbox, name.as_str());
-        let ticket_wait = |piece, name: Text| OutWait {
-            ticket: 0,
+        let out_wait = |piece, name: Text| OutWait {
             piece,
             name,
             bytes: None,
@@ -500,10 +502,7 @@ impl Spend {
             // Not known to be ours: read what waits.
             (Some(file), _, _) => {
                 let id = file.id;
-                let mut w = ticket_wait(Piece::Part, name);
-                w.ticket = self.next_ticket();
-                let ticket = w.ticket;
-                self.outs.push(w);
+                let ticket = self.begin_out(out_wait(Piece::Part, name));
                 FlowFx::<Spend>::none().change(TakeFile(id), ticket, |ticket, got| {
                     FlowMsg::Own(Own::Waiting { ticket, got })
                 })

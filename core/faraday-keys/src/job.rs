@@ -853,7 +853,7 @@ impl KeysJob {
     pub fn check_at(&mut self, policy: &WalletPolicy) {
         for k in policy.keys() {
             if let (Some(fp), Some(path)) = (k.fingerprint(), k.path())
-                && path.len() <= faraday_bip::keys::MAX_PATH_STEPS
+                && faraday_bip::origin::derivable(path)
             {
                 #[expect(clippy::disallowed_methods, reason = "a derivation path is public")]
                 self.checks.push((fp, path.clone()));

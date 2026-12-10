@@ -339,6 +339,10 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        Press::SweepKey(t) if state.sweep().sheet().is_some_and(SweepSheet::typing) => {
+            typed_wif(state, t.key, cx)
+        }
+        Press::SweepKey(_) => Effects::none(),
         Press::SweepScan => match state.sweep_mut().sheet.as_mut() {
             Some(s) => {
                 s.scanning = true;
