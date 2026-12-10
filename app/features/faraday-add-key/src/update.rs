@@ -1,7 +1,5 @@
 use faraday_forms::Form;
-use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
 
 use crate::add::{added, key_in, press_in, scanned_in};
 use crate::state::{Back, Begin, State};
@@ -67,24 +65,11 @@ impl Feature for Feat {
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match notice {
-            // The eye of the passphrase closes; what was typed stays (a page left is hidden by
-            // its area, and keeps it until a lock, A13).
-            Notice::Hide => {
-                use faraday_kernel::AtLock;
-                state.hide();
-            }
-            Notice::Facts(
-                FactsChanged::Sticks
-                | FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+        // The eye of the passphrase closes; what was typed stays (a page left is hidden by its
+        // area, and keeps it until a lock, A13).
+        if let Notice::Hide = notice {
+            use faraday_kernel::AtLock;
+            state.hide();
         }
         Effects::none()
     }

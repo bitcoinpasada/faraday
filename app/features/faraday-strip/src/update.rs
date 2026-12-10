@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, SelfTest, View};
 use faraday_port::Order;
 use faraday_port::values::Medium;
 
@@ -57,12 +57,6 @@ impl Feature for Strip {
             Msg::Ask(ask) if on(&cx.view) => crate::load::asked(ask, cx),
             Msg::Ask(_) | Msg::Filed => Effects::none(),
         }
-    }
-
-    /// Nothing the strip keeps is secret or tied to a page: the menus and the sheet stay open
-    /// as the person left them, and the sheet's rows stand as read when it opened.
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {

@@ -12,6 +12,7 @@ mod run;
 mod side;
 mod words;
 
+use faraday_kernel::Never;
 use faraday_kernel::session::{FileKind, ReadFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
@@ -24,8 +25,8 @@ use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::Out;
 use crate::update::Said;
-use crate::{Out, Refusal};
 use run::Made;
 pub use side::Slot;
 use side::{Origin, Seen, Side};
@@ -389,7 +390,7 @@ impl StepFlow for SignerFlow {
     type Step = SignerStep;
     type Own = SignerOwn;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Chosen;
     const JOBS: &'static [JobKind] = &[];
 
@@ -444,14 +445,14 @@ impl StepFlow for SignerFlow {
 
     /// A card is chosen by its rows or its scan; the Result's Done ends the flow, which stays
     /// kept for the tile to reopen.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         match self.at() {
             SignerStep::Sent | SignerStep::Returned => Onward::Hidden,
             SignerStep::Result => Onward::Ready,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Refusal> {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Never> {
         Ok(match self.at() {
             SignerStep::Sent | SignerStep::Returned => Fx::none(),
             SignerStep::Result => Fx::none().out(Out::Leave(Ending::Finished)),
@@ -565,7 +566,7 @@ impl StepFlow for SignerFlow {
         self.scanning = None;
     }
 
-    fn refuses(&self, _m: &SignerOwn, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &SignerOwn, _view: &View<'_>) -> Option<Never> {
         None
     }
 

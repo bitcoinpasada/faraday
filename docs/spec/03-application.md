@@ -63,12 +63,24 @@ pub trait Feature {
     /// One message: the state changes, effects come back.
     fn update(state: &mut Self::State, msg: Self::Msg, cx: &Ctx<'_>) -> Effects<Self::Msg, Self::Out>;
 
-    /// What every feature is told (§2.4). No default: each feature says
-    /// what it does with each notice.
-    fn notice(state: &mut Self::State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Self::Msg, Self::Out>;
+    /// What every feature is told (§2.4). The default does nothing with any
+    /// notice (A47): at `Left` nothing is dropped, and the runtime's
+    /// `AtLock::hide` after `Hide` takes what was shown off the screen and
+    /// keeps it until a lock (A13). A feature overrides it only where it acts.
+    fn notice(state: &mut Self::State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Self::Msg, Self::Out> { .. }
 
-    /// Whether `msg` is refused now. Called by `route` before `update`, and
-    /// by `present` to draw the control that would send it (§2.2).
+    /// Which of the kernel's own refusals `msg` takes: not in Practice, not
+    /// while busy, or neither (A26, A32). The default takes every message;
+    /// `lint-layers`' ALLOW counts the features that do not say it.
+    fn allow(msg: &Self::Msg) -> Allow { Allow::ALWAYS }
+
+    /// Whether the feature waits now on what it began (A26); read only for a
+    /// message `allow` marks not while busy. A step flow is busy while `running`.
+    fn busy(state: &Self::State) -> bool { false }
+
+    /// Whether `msg` is refused now for the feature's own reasons. Called by
+    /// `route` before `update`, and by `present` to draw the control that
+    /// would send it, each after the kernel's own refusals (§2.2).
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal>;
 
     /// At a lock, after the seal and before `at_lock`: put what the next
@@ -92,7 +104,10 @@ step flow, the flow's own state type, which gets `Feature` from the kernel (§9)
 pub fn route<F: Feature>(state: &mut F::State, msg: F::Msg, cx: &Ctx<'_>) -> Effects<F::Msg, F::Out>;
 ```
 
-`route` calls `F::refuses`; a refused message gives one `Fx::Refused` (the refusal, whose words
+`route` asks the kernel's own refusal first (`withheld`: `Withheld::Practice` where `allow` marks
+the message not in Practice and the mode is Practice, `Withheld::Busy` where it marks it not while
+busy and `busy` says so, each worded by one line of the kernel's), then `F::refuses`; a refused
+message gives one `Fx::Refused` (the refusal, whose words
 stand at the foot of the card, page or sheet pressed until the next press, section 04 §12.6.2) and
 nothing else; otherwise it calls `F::update`.
 
@@ -262,7 +277,12 @@ impl Message for Never { /* no variant to log */ }
   `VaultId` (a number that tells open vaults apart), `StickMake`, the vault file's `Error` and the key
   file's `KeyFileError` (their `Debug` shows no bytes of a decrypted vault), `Argon2FileCost`, the
   keys' `Refusal`, the policy `Error` and `WalletPolicy` (public keys), the plan's `What`, `At` and
-  `Tag`, and the forms' `Form`. `#[derive(Public)]` requires every field's type to be `Public`, and
+  `Tag`, and the forms' `Form`. The kernel's own types (`()`, `bool`, the integers, `char`) are its
+  `public!` list; every type from a domain crate is its `public_domain!` list, the one explicit list
+  a message, a refusal or a reply may carry without a mirror. Adding to it is a security-relevant
+  edit: a type that wipes itself as it drops (`ZeroizeOnDrop`) does not compile there, and
+  `lint-layers`' PUB refuses one that holds a type of `tools/secret-names.txt` (directly or through
+  a type of its crate), derives or implements a wipe, or that it cannot find. `#[derive(Public)]` requires every field's type to be `Public`, and
   names the field that is not. No wiping secret type (`SecretText`, `Secret`, `Bytes`, `EntropyBytes`), no
   `faraday-keys` store and no part holding a typed passphrase is `Public`. Held by the compiler and
   `lint-secrets`. This makes M2 exact.
@@ -1925,10 +1945,20 @@ impl Waiting {
   Reason: the runtime's generation (P9, A23) drops answers of an older build of the scope, and only
   the feature knows that its own flow was cancelled and begun again. Held by an update test of each
   feature that starts a job: a stale answer changes nothing.
-- **Rule A26.** While a feature waits (`live`), its `refuses` takes only the presses that keep the
-  screen live (Back and Cancel to leave the wait, the eye), and refuses the rest; Back and Cancel
-  are refused while a seal or the made-online check runs. This is `main`'s `taken_while_busy`, per
-  feature. Held by A10 and the feature's update tests.
+- **Rule A26.** While a feature waits (`live`), it refuses the presses that do not keep the
+  screen live, and takes Back and Cancel to leave the wait and the eye; Back and Cancel are refused
+  while a seal or the made-online check runs. A press says so with `Allow::NOT_WHILE_BUSY` in the
+  feature's `allow` (a step flow's `StepFlow::allow`), and the feature says when it is busy in
+  `busy` (a step flow is busy while `running`): `route`, `present`'s `offer` and a flow's
+  `own_offer` then refuse it with the kernel's one line (`Withheld::Busy`, "Wait until this step is
+  done") and draw it dimmed, and the feature does not check for itself. This is `main`'s
+  `taken_while_busy`. Held by A10, the kernel's gate tests (`faraday-present` `gate_tests.rs`) and
+  the feature's update tests. **Built:** the kernel's `Allow`, `Withheld`, `withheld`,
+  `withheld_own` and `own_offer`; Read a Core wallet marks its presses. **Open:** the other
+  features still refuse a busy press in their own `refuses`, with their own line (an OTS check, the
+  vault unlock, the Starter's install, start and print templates, the strip); the flows other than
+  Read a Core wallet and Vanity draw their own presses from `refuses` alone, not `own_offer`; and
+  `lint-layers`' ALLOW counts the features with no `allow` (72 today, counts only fall).
 
 ### 8.2 Busy lines and progress
 
@@ -1995,7 +2025,8 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable; default false, written by a flow on Navigation::Own only
     fn row_refusal(&self, s: Self::Step) -> Option<Self::Refusal>; // default None: why a row cannot open, before it is pressed
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self> { .. }  // default: nothing (A47)
+    fn allow(m: &Self::Own) -> Allow { Allow::ALWAYS }  // the kernel's refusals of a press (A26, A32)
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
     fn discard(&mut self);                          // required: the person ended it; empty every typed secret (A13)
     /// What the flow owes others at any ending, a cancel with no page behind it included: only
@@ -2250,16 +2281,22 @@ Turned down: working the list out from `online` in each reader, which writes S9'
 every one of them.
 
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
-  make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
-  gives one `Fx::Refused` and nothing else, and `present` draws the control dimmed, or as usual
-  for an eye or a Show button (`Drawn::AsUsual`). A step flow's onward press (the container's
+  make one marks it `Allow::NOT_IN_PRACTICE` in its `allow` (`NOT_IN_PRACTICE_AS_USUAL` for an eye
+  or a Show button, drawn as usual); in Practice the kernel refuses it before the feature's own
+  gate (`Withheld::Practice`, "Not available in Practice"): `route` gives one `Fx::Refused` and
+  nothing else, and `present` draws the control dimmed or as usual. The feature does not check
+  `view.mode.practice` for itself. A step flow's onward press (the container's
   Continue, `FlowMsg::Forward`) is no feature press, so `refuses` cannot see it: the flow refuses
   it in `onward` and `forward` with the same `Refusal::Practice`, before any state changes (the
   backup flow's Make). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
   out; Silent payments' scan-key and descriptor outputs; Convert's source; a vault opened from
-  those screens (`features/practice-demo.md`). Held by an update test per press.
+  those screens (`features/practice-demo.md`). Held by an update test per press and the kernel's
+  gate tests. **Built:** the kernel's mark and refusal; Vanity's passphrase dial is marked.
+  **Open:** the other presses above are still refused by their features' own `refuses` with their
+  own `Refusal::Practice`, and a flow's onward press is refused in its `onward` and `forward` (no
+  mark reaches `FlowMsg::Forward`).
 - **Rule A33.** The key boundary fails closed behind the gate: in Practice the session's key store
   takes only the published samples the product gives as data (`Mode::samples`), and a Practice given none takes no key; on Mainnet it refuses a sample by every way a key comes
   in (`faraday_keys::Refusal`). A feature that forgot its gate still makes no secret. Held by
@@ -2290,17 +2327,17 @@ hold a secret (P14).
 | A9, A10 | one gate, `refuses`, for update and drawing | `route`; `lint-layers`' module rule; update tests |
 | A11, A12 | every state field says what a lock does; nothing held after `at_lock` | the `AtLock` derive; the runtime's debug assertion; update tests |
 | A13 | a screen left hides its secrets and keeps them until a lock; the person's discard empties them | the runner; the areas' hide after `Left`; `StepFlow::discard` with no default; the device-product leave journeys and the leak flows |
-| A14 | only the derive makes a type `Public` | the derive; the compiler; `lint-secrets` |
+| A14 | only the derive makes a type `Public`; the domain's public types are one explicit list with no secret in it | the derive; the compiler; `lint-secrets`; `lint-layers` (PUB) |
 | A15 | an event settles before the next; no feature names the runtime's orders | the runtime; a runtime test; `lint-layers` (section 05, R6) |
 | A16 | replies hold a `Public` context and `fn`s | private fields; `clippy.toml` on `into_parts` |
 | A17 to A19 | `Ctx` and `View`, abilities, no `Compute` in `View`, the empty readers outside the scope | the types; `costs-lint`; the runtime's dispatch |
 | A20, A21 | composites route, never call a sibling | A9; the derive |
 | A22 to A24 | a change is answered once, by its owner; answers of a dropped scope dropped, `Close`'s delivered | update tests of the owners; the runtime; `lint-layers` (`owner`, `vaults::Close`) |
-| A25, A26 | stale answers dropped by ticket; presses while waiting | update tests |
+| A25, A26 | stale answers dropped by ticket; presses while waiting | update tests; the kernel's `withheld` and its gate tests; `lint-layers` (ALLOW) |
 | A27, A28 | stopping jobs; no job input outlives its scope, a seal runs to its end | the runtime; a runtime test |
 | A29 | Back, Cancel, hide and refusals of every step flow | the blanket impl; the kernel's runner tests |
 | A30, A31 | refusals typed; worded exhaustively in `present` | `lint-layers`; `lint-strings`; clippy |
-| A32, A33 | Practice refuses at the gate and at the key boundary | update tests; `faraday-keys` |
+| A32, A33 | Practice refuses at the gate and at the key boundary | the kernel's `withheld` and its gate tests; update tests; `faraday-keys`; `lint-layers` (ALLOW) |
 | A34 | a secret file written whole or not at all | the port's types; the adapters; an adapter test |
 | A35 | only the owners build `faraday-keys`' jobs and views, sign a message, and call `Job::heavy` and `Job::seal` | `clippy.toml` |
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
@@ -2323,19 +2360,23 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   survives a reset are not in the kernel (`Waiting::at_lock` ends the wait today), and about
   175 hand tickets in features and 150 tests count the wait by hand; no ratchet counts them.
 - **Rule A44. A lock's wipe is derived.** An `AtLock` is derived on a struct (A11); a state that
-  holds nothing says so with `plain_at_lock!`, and a `Holds` with nothing set is `Holds::NONE`,
+  holds nothing says so with `plain_at_lock!` (or `reset_at_lock!(T => value)` where a lock puts
+  it back to one value), and a `Holds` with nothing set is `Holds::NONE`,
   never a literal or an empty hand-written body. A hand `AtLock` is written only for an enum or a
   struct `HAND_WRITTEN_AT_LOCK` names. A fresh state that must keep a count across a lock says so
-  on the field. **Open:** 61 hand `impl AtLock` and 138 `Holds {` literals remain; `#[lock(keep)]`
-  is not built; A11's lint counts only unlisted structs, not enum or macro impls.
+  on the field. `lint-layers`' A11 refuses a hand impl (on a struct or an enum) that holds
+  nothing, a crate's own `macro_rules!` that writes an `impl AtLock`, and a `Holds { .. }` literal
+  that sets nothing. **Open:** 49 hand `impl AtLock` (on enums and on the listed structs) and 109
+  `Holds {` literals that set a flag remain; `#[lock(keep)]` is not built.
 - **Rule A45. A refusal is worded once, by the domain's table.** A refusal whose type is a domain's
   (`faraday_keys::Refusal`, a PSBT reason, a vault put, a time-stamp's) is worded by one words
   table for that domain beside `faraday_present::refused::refusal_words`, and a feature wraps the
   domain's type (A30), never a mirror enum of its own variants, a local `match` that words them,
   or the empty `enum Refusal {}` with a stub `Worded`. A feature with no refusal says so with
-  `Never`. **Open:** `Never` does not implement `Worded` or `Refused`, so 18 features carry an
-  empty enum; only keys' refusals have a table; the sealed `Public` makes a mirror (about 55) where
-  a domain type is not `Public` (A30, by design until the list is opened).
+  `Never` (`type Refusal = Never`), which implements `Worded` and `Refused`. A domain type a
+  feature would mirror is added to the kernel's `public_domain!` list instead (A14, held by PUB).
+  **Open:** only keys' refusals have a table; the mirrors (about 55) remain in their features, each
+  to be replaced by its domain type on the list.
 - **Rule A46. English is the wording crate's.** No `update`, `state` or `msg` module forms text
   (A30), and no crate reads `faraday_strings::EN` outside a `present` module or a `Show`. Plurals,
   joins, units and limits are arguments to the one string, not pieces a feature joins; the word for
@@ -2345,10 +2386,12 @@ the one owner, what is not written beside it, and, in its **Open:** line, what i
   read `EN` outside a `Show`. **Built:** the medium table (`Show::medium`, `faraday_kernel::medium::Words`);
   what is left of it is in 04 §12.6's row for the medium's noun.
 - **Rule A47. Every notice is answered by name.** A feature's `notice` names each arm it handles
-  and says what it does with the rest in one place; a `_ =>` that silently drops a notice is refused
-  in review, and a feature never lists a notice it ignores arm by arm for the sake of listing.
-  The default for `Feature::notice` (§2.1: none) stays the owner's open choice and is not made
-  here. **Open:** `_ =>` arms remain in the session and settings owners.
+  and says what it does with the rest in one place, as the default does (owner, 2026-12-09):
+  `Feature::notice` and `StepFlow::notice` do nothing with any notice, which keeps a page left's
+  secrets until a lock and lets the runtime's hide take them off the screen (A13), so a feature
+  with nothing to do writes no `notice`, and one that acts on some notices answers those and leaves
+  the rest to one `_ => {}` (or an `if let`), never an arm per ignored notice. **Open:** `_ =>` arms
+  remain in the session and settings owners, and features still list ignored notices arm by arm.
 - **Rule A48. A flow's steps are the runner's** (owner, 2026-12-09). The runner keeps which steps
   are done: a step's done mark, the first step not done, Back and Open follow from them, and a flow
   gives only each step's answer, so `back` and `open` become defaults a flow overrides when a

@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, offer};
@@ -6,15 +6,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::state::{Code, Row};
-use crate::{Model, Msg, Press, Refusal, State, Totp};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, Msg, Press, State, Totp};
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, Totp>(state, &Msg::Press(press.clone()), press, view)

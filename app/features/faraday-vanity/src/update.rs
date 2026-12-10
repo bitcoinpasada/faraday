@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
-    Onward, Public, StepFlow, Steps, View,
+    Allow, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId,
+    Notice, Onward, Public, StepFlow, Steps, View,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -681,16 +681,31 @@ impl StepFlow for Vanity {
         self.waiting.begin();
     }
 
+    fn allow(m: &Own) -> Allow {
+        match m {
+            // The passphrase dial makes a new key under a passphrase, which Practice does not.
+            Own::Press(Press::Dial(i))
+                if Dial::ALL.get(usize::from(*i)) == Some(&Dial::Passphrase) =>
+            {
+                Allow::NOT_IN_PRACTICE
+            }
+            Own::Press(_)
+            | Own::Field(_)
+            | Own::Reveal(_)
+            | Own::Searched(..)
+            | Own::KeyAdded(..)
+            | Own::Stopped
+            | Own::Held
+            | Own::Added(..) => Allow::ALWAYS,
+        }
+    }
+
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Press(Press::Dial(i))
                 if Dial::ALL.get(usize::from(*i)) == Some(&Dial::Passphrase) =>
             {
-                if view.mode.practice {
-                    Some(Refusal::Practice)
-                } else {
-                    (!words(view, self.key)).then_some(Refusal::NoWords)
-                }
+                (!words(view, self.key)).then_some(Refusal::NoWords)
             }
             Own::Press(Press::Dial(_)) => None,
             Own::Press(Press::Use) => {

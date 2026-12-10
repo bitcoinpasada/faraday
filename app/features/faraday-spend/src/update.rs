@@ -216,8 +216,6 @@ impl StepFlow for Spend {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Spend> {
         match n {
-            // Leaving the page keeps the spend, a flow in progress, with its round.
-            Notice::Left | Notice::Hide | Notice::LockStopped => {}
             // A stick pulled while Write wrote: what still waits was not written, and Write is
             // offered again once a stick is in.
             Notice::Facts(_) => {
@@ -241,6 +239,9 @@ impl StepFlow for Spend {
                 self.refresh(cx);
                 return self.nonce_sync(cx).and(self.files_out(cx));
             }
+            // Nothing else: leaving the page keeps the spend, a flow in progress, with its round
+            // (A13), as the default `notice` does.
+            _ => {}
         }
         FlowFx::<Spend>::none()
     }

@@ -263,17 +263,38 @@ fn leaving_the_flow_stops_the_search_and_drops_its_find() {
     assert!(!state.inner().suffix_held());
 }
 
-/// Invariant: The passphrase dial is refused in Practice, and Start on it is drawn refused once no key is loaded to have words.
+/// Invariant: In Practice the passphrase dial is drawn refused, and a press on it says it is not available in Practice and leaves the dial card as it was; Start on it is drawn refused once no key is loaded to have words.
 /// Regression: The dial was taken in Practice, and a search began that could not find anything.
 /// Owner: app
 #[test]
 fn the_passphrase_dial_is_refused_without_a_key_with_words() {
     let practice = TestView::demo().with_key(test_seeds()[0]);
-    let state = started(&practice);
-    assert!(matches!(
-        refused(&state, &practice, Own::Press(Press::Dial(0))),
-        Some(Refusal::Practice)
+    let mut state = started(&practice);
+    let cx = practice.ctx();
+    let at = faraday_kernel::StepFlow::at(state.inner());
+    assert_eq!(
+        dial_offered(&state, &practice),
+        Some(false),
+        "the dial is drawn refused"
+    );
+    let fx = seen(faraday_kernel::route::<Vanity>(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Dial(0))),
+        &cx,
     ));
+    let words = fx
+        .refused
+        .first()
+        .map(|n| faraday_app_test::with_show(|show| n.words(show)));
+    assert!(
+        matches!(words, Some(faraday_kernel::Line::Fixed(t)) if t == faraday_strings::EN.practice_refused),
+        "the press says Practice refuses it"
+    );
+    assert_eq!(
+        faraday_kernel::StepFlow::at(state.inner()),
+        at,
+        "the press changed nothing"
+    );
     // A key chosen without words after the dial was chosen: Start is drawn refused.
     let device = TestView::device().with_key(test_seeds()[0]);
     let mut state = started(&device);
@@ -287,6 +308,28 @@ fn the_passphrase_dial_is_refused_without_a_key_with_words() {
         start_refused(&state, &without),
         Some(Refusal::NoWords)
     ));
+}
+
+/// Whether the dial card draws the dial at `i` offered (true) or refused (false); none where it
+/// draws no such button.
+fn dial_offered(state: &State, view: &TestView) -> Option<bool> {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    use faraday_present::{FlowPress, ShowFlow};
+    let cx = view.ctx();
+    faraday_app_test::with_show(|show| {
+        ShowFlow::card(state.inner(), &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Buttons(buttons) => buttons.into_iter().find_map(|b| match b.offered {
+                    Offered::Yes(FlowPress::Own(Press::Dial(0))) => Some(true),
+                    Offered::Refused(FlowPress::Own(Press::Dial(0)), _) => Some(false),
+                    _ => None,
+                }),
+                _ => None,
+            })
+    })
 }
 
 /// The suffix as the search card draws it, and what its Show (or Hide) sends where offered.

@@ -6,7 +6,7 @@ use crate::feature::{Feature, Notice};
 use crate::lock::{AtLock, Carried, Holds, Loss, Losses};
 use crate::message::{Message, Public};
 use crate::shared::HeldFiles;
-use crate::words::{Drawn, Line, Refused, Worded};
+use crate::words::{Allow, Drawn, Line, Refused, Withheld, Worded};
 
 /// A flow of steps that the step-flow template runs and draws.
 pub trait StepFlow: AtLock + Sized + 'static {
@@ -91,8 +91,17 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn begins(_m: &Self::Own) -> bool {
         false
     }
-    /// Takes a notice from the runtime.
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
+    /// Takes a notice from the runtime. The default does nothing with any (A47, as
+    /// `Feature::notice`): the runner hides the flow at `Left` and `Hide` and keeps what it was
+    /// given until a lock (A13).
+    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Self> {
+        FlowFx::<Self>::none()
+    }
+    /// Which of the kernel's own refusals one of the flow's own messages takes (A26, A32), as
+    /// `Feature::allow`; the flow is busy while `running`. The default takes every message.
+    fn allow(_m: &Self::Own) -> Allow {
+        Allow::ALWAYS
+    }
     /// The person ended the flow (a Cancel, or Back from its first step): empty every typed
     /// secret and passphrase field the flow holds, and what it made. Required, with no default, so
     /// a flow cannot forget it; the runner calls it after `owes`, then `hide`. A page left is not
@@ -481,6 +490,12 @@ impl<R: Refused> Refused for FlowRefusal<R> {
     }
 }
 
+/// The kernel's own refusal of one of a flow's own messages (A26, A32), as `withheld` gives it for
+/// the flow's feature: for the flow's `present`, which draws its own presses (`own_offer`).
+pub fn withheld_own<F: StepFlow>(flow: &F, m: &F::Own, view: &View<'_>) -> Option<Withheld> {
+    F::allow(m).withheld(view.mode.practice, || flow.running())
+}
+
 /// A step flow is a feature: the blanket impl whose `update` is the step-flow runner (A29).
 impl<F: StepFlow> Feature for F {
     type State = Flow<F>;
@@ -642,6 +657,27 @@ impl<F: StepFlow> Feature for F {
             }
         }
         fx
+    }
+
+    fn allow(msg: &Self::Msg) -> Allow {
+        match msg {
+            FlowMsg::Own(m) => F::allow(m),
+            // The runner's own presses: it refuses Back, Open and Cancel while a step runs itself,
+            // and Continue by the step's `onward`.
+            FlowMsg::Forward
+            | FlowMsg::Back
+            | FlowMsg::ForwardAgain
+            | FlowMsg::Open(_)
+            | FlowMsg::Cancel
+            | FlowMsg::CancelSure
+            | FlowMsg::CancelNot
+            | FlowMsg::ChoicesOpen
+            | FlowMsg::ChoicesClose => Allow::ALWAYS,
+        }
+    }
+
+    fn busy(state: &Self::State) -> bool {
+        state.inner.running()
     }
 
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal> {
