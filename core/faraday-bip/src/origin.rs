@@ -329,13 +329,87 @@ impl FromStr for KeyOrigin {
     }
 }
 
+impl KeyOrigin {
+    /// The origin written `[fingerprint/path]` with every hardened step
+    /// `'`, as a writer that wrote that mark goes on writing it.
+    pub fn with_apostrophes(&self) -> Apostrophes<'_> {
+        Apostrophes(self)
+    }
+
+    /// The origin a file states in two fields, its master `fingerprint`
+    /// and the `steps` below it (no `m/` head; empty for the master),
+    /// each read by the one grammar and written back with each step's
+    /// mark as the file wrote it ([`AsRead`]).
+    pub fn as_read(fingerprint: &str, steps: &str) -> Result<AsRead, Error> {
+        let fingerprint = fingerprint.parse()?;
+        let path = if steps.is_empty() {
+            Path::master()
+        } else {
+            Path::parse_steps(steps)?
+        };
+        Ok(AsRead {
+            origin: KeyOrigin::new(fingerprint, path),
+            steps: alloc::string::String::from(steps),
+        })
+    }
+}
+
 impl fmt::Display for KeyOrigin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "[{}", self.fingerprint)?;
-        for s in self.path.as_ref() {
-            f.write_str("/")?;
-            write_step(f, *s, true)?;
+        write_origin(f, self, true)
+    }
+}
+
+/// `[fingerprint/path]`, each hardened step `h` (with `h_mark`) or `'`.
+fn write_origin(f: &mut fmt::Formatter<'_>, o: &KeyOrigin, h_mark: bool) -> fmt::Result {
+    write!(f, "[{}", o.fingerprint)?;
+    for s in o.path.as_ref() {
+        f.write_str("/")?;
+        write_step(f, *s, h_mark)?;
+    }
+    f.write_str("]")
+}
+
+/// A key origin written with `'` marks, from [`KeyOrigin::with_apostrophes`].
+#[derive(Debug, Clone, Copy)]
+pub struct Apostrophes<'a>(&'a KeyOrigin);
+
+impl fmt::Display for Apostrophes<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_origin(f, self.0, false)
+    }
+}
+
+/// A key origin read from a file's fields, from [`KeyOrigin::as_read`]:
+/// the origin, and its steps' text, which the grammar has read, so that a
+/// key passes through as its file wrote it. Written `[fingerprint/steps]`,
+/// the fingerprint in lower case, the steps as read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AsRead {
+    /// The origin read.
+    pub origin: KeyOrigin,
+    steps: alloc::string::String,
+}
+
+impl fmt::Display for AsRead {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "[{}", self.origin.fingerprint)?;
+        if !self.steps.is_empty() {
+            write!(f, "/{}", self.steps)?;
         }
         f.write_str("]")
+    }
+}
+
+/// The steps of a path written with BIP-32's `m/` head, or a bare `/`
+/// before them, or none: what a file's derivation field holds once its
+/// head is taken off. A lone `m` or `/` is the master's, no step.
+pub fn steps_after_head(text: &str) -> &str {
+    match text {
+        "m" | "/" => "",
+        _ => text
+            .strip_prefix("m/")
+            .or_else(|| text.strip_prefix('/'))
+            .unwrap_or(text),
     }
 }

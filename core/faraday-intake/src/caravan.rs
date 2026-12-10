@@ -16,7 +16,7 @@
 
 use faraday_bip::json::{self, Value};
 use faraday_bip::keys::Network;
-use faraday_bip::origin::{KeyOrigin, Path};
+use faraday_bip::origin::{Fingerprint, KeyOrigin, Path, steps_after_head};
 use faraday_bip::policy::{Template, WalletPolicy, Wrapper};
 use faraday_bip::slip132::{self, Script};
 use faraday_strings::EN;
@@ -81,14 +81,12 @@ pub fn descriptor(v: &Value) -> Result<Text, Text> {
         let xfp = k.get("xfp").and_then(Value::as_str);
         let origin = match (path, xfp) {
             (Some(p), Some(f)) if !p.eq_ignore_ascii_case("unknown") => {
-                let fingerprint = f.trim().parse().map_err(|_| bad(EN.wallet_caravan_xfp))?;
-                let p = p.trim();
-                let path = match p {
-                    "m" | "m/" | "" => Path::master(),
-                    _ => Path::parse_steps(p.strip_prefix("m/").unwrap_or(p))
-                        .map_err(|_| bad(EN.wallet_caravan_keys))?,
-                };
-                Some(KeyOrigin::new(fingerprint, path))
+                let f = f.trim();
+                f.parse::<Fingerprint>()
+                    .map_err(|_| bad(EN.wallet_caravan_xfp))?;
+                // Written with the marks the file wrote.
+                let steps = steps_after_head(p.trim());
+                Some(KeyOrigin::as_read(f, steps).map_err(|_| bad(EN.wallet_caravan_keys))?)
             }
             _ => None,
         };

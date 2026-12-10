@@ -335,8 +335,10 @@ pub(crate) fn offer(
     let keys: Vec<String> = cosigners
         .iter()
         .map(|k| {
+            // Its hardened steps written `'`, as the registration has
+            // always written them.
             let origin = faraday_bip::origin::KeyOrigin::new(k.fingerprint, k.path.clone());
-            format!("{origin}{}/<0;1>/*", k.xpub)
+            format!("{}{}/<0;1>/*", origin.with_apostrophes(), k.xpub)
         })
         .collect();
     let reading = |sorted: bool| {

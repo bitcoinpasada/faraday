@@ -256,7 +256,8 @@ pub fn signer_record<C: Signing + Verification>(
     }
     let origin =
         crate::origin::KeyOrigin::new(account.master_fingerprint(), account.path().clone());
-    let key = PolicyKey::parse(&text!("{origin}{}", account.xpub())).map_err(|_| Error::Key)?;
+    let key = PolicyKey::parse(&text!("{}{}", origin.with_apostrophes(), account.xpub()))
+        .map_err(|_| Error::Key)?;
     let mut record = SignerRecord {
         token: Text::of(token),
         key_line: key.key_text(),

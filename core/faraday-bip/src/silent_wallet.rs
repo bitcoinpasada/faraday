@@ -31,7 +31,7 @@ use alloc::string::String;
 use bitcoin::secp256k1::PublicKey;
 
 use crate::keys::{ChildNumber, Fingerprint, Network};
-use crate::origin::{KeyOrigin, Path};
+use crate::origin::{KeyOrigin, Path, steps_after_head};
 use crate::silent;
 use faraday_crypto::work::Compute;
 
@@ -251,7 +251,7 @@ pub fn from_scan_key(
     deriv: &str,
 ) -> Result<SilentWallet, ReadError> {
     let deriv = deriv.trim();
-    let origin = Path::parse_steps(deriv.strip_prefix("m/").unwrap_or(deriv))
+    let origin = Path::parse_steps(steps_after_head(deriv))
         .and_then(|path| Ok(KeyOrigin::new(fingerprint.trim().parse()?, path)));
     let read = silent::decode_scan_key(c, key).map_err(ReadError::Key)?;
     wallet_of(

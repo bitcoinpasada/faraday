@@ -489,8 +489,10 @@ impl Receiver {
     pub fn descriptor(&self, origin: Option<(Fingerprint, u32)>) -> Result<DescriptorText, Error> {
         let key = self.scan_key_text()?;
         let mut out = DescriptorText::new();
-        let mut write = |s: &str| fmt::Write::write_str(&mut out, s).map_err(|_| Error::TooLong);
-        write("sp(")?; // not wording: a descriptor's function name
+        let write = |out: &mut DescriptorText, s: &str| {
+            fmt::Write::write_str(out, s).map_err(|_| Error::TooLong)
+        };
+        write(&mut out, "sp(")?; // not wording: a descriptor's function name
         if let Some((fingerprint, account)) = origin {
             // Each step as it stands, as the wallet's record writes it.
             let step = |index| bitcoin::bip32::ChildNumber::Hardened { index };
@@ -499,8 +501,8 @@ impl Receiver {
             fmt::Write::write_fmt(&mut out, format_args!("{origin}"))
                 .map_err(|_| Error::TooLong)?;
         }
-        write(key.as_str())?;
-        write(")")?;
+        write(&mut out, key.as_str())?;
+        write(&mut out, ")")?;
         Ok(out)
     }
 }

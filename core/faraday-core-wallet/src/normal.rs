@@ -379,6 +379,25 @@ mod tests {
         assert_eq!(text, text!("pkh([d34db33f/44h/1h]{x}/0/*)"));
     }
 
+    /// Invariant: A Core descriptor whose origin or key path has an `H` mark, a signed step or a step with a leading zero is not normalised; `'` and `h` are.
+    /// Regression: The normaliser took `H` and any digits a parse took, so a path BIP-380 refuses was given a descriptor id.
+    /// Owner: domain
+    #[test]
+    fn a_step_out_of_the_grammar_is_not_normalised() {
+        let x = master();
+        let x = &*x;
+        assert!(listed(&text!("pkh([d34db33f/44h/1']{x}/0/*)")).is_ok());
+        for bad in ["44H/1'", "+44'/1'", "044'/1'"] {
+            assert!(
+                listed(&text!("pkh([d34db33f/{bad}]{x}/0/*)")).is_err(),
+                "{bad}"
+            );
+        }
+        for bad in ["0H/*", "+0/*", "00/*"] {
+            assert!(listed(&text!("pkh({x}/44h/{bad})")).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn a_cached_key_of_another_depth_is_not_taken() {
         let x = master();

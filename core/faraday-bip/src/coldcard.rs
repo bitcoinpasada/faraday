@@ -32,7 +32,7 @@ use alloc::vec::Vec;
 
 use crate::json::{self, Value};
 use crate::keys::{MultisigScriptType, Network, ScriptType};
-use crate::origin::{KeyOrigin, Path};
+use crate::origin::{AsRead, KeyOrigin, steps_after_head};
 use crate::policy::{DESCRIPTOR_SUFFIX, Error, PolicyKey, WalletPolicy};
 use crate::slip132::{self, Script};
 use faraday_crypto::work::Compute;
@@ -349,15 +349,15 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
 }
 
 /// The key origin from the file's `xfp` and an account's `deriv`
-/// (`m/84'/0'/0'`, or its steps alone); `None` for a `deriv` that names no
-/// step, which would claim the account key is the master, or for either
-/// field not read as one.
-fn origin(xfp: &str, deriv: &str) -> Option<KeyOrigin> {
-    let steps = deriv.strip_prefix("m/").unwrap_or(deriv);
-    Some(KeyOrigin::new(
-        xfp.parse().ok()?,
-        Path::parse_steps(steps).ok()?,
-    ))
+/// (`m/84'/0'/0'`, or its steps alone), written with the marks the file
+/// wrote; `None` for a `deriv` that names no step, which would claim the
+/// account key is the master, or for either field not read as one.
+fn origin(xfp: &str, deriv: &str) -> Option<AsRead> {
+    let steps = steps_after_head(deriv);
+    if steps.is_empty() {
+        return None;
+    }
+    KeyOrigin::as_read(xfp, steps).ok()
 }
 
 /// An account key as `xpub` or `tpub`, whichever spelling the file wrote
@@ -491,7 +491,7 @@ mod tests {
                 Cosigner::Multisig(MultisigScriptType::NativeSegwit)
             )
             .unwrap(),
-            "[73c5da0a/48h/0h/0h/2h]xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf"
+            "[73c5da0a/48'/0'/0'/2']xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf"
         );
         assert_eq!(
             cosigner_key(
@@ -499,11 +499,11 @@ mod tests {
                 Cosigner::Multisig(MultisigScriptType::NestedSegwit)
             )
             .unwrap(),
-            "[73c5da0a/48h/0h/0h/1h]xpub6DkFAXWQ2dHxnMKoSBogHrw1rgNJKR4umdbnNVNTYeCGcduxWnNUHgGptqEQWPKRmeW4Zn4FHSbLMBKEWYaMDYu47Ytg6DdFnPNt8hwn5mE"
+            "[73c5da0a/48'/0'/0'/1']xpub6DkFAXWQ2dHxnMKoSBogHrw1rgNJKR4umdbnNVNTYeCGcduxWnNUHgGptqEQWPKRmeW4Zn4FHSbLMBKEWYaMDYu47Ytg6DdFnPNt8hwn5mE"
         );
         assert_eq!(
             cosigner_key(MULTISIG_EXPORT, Cosigner::Taproot).unwrap(),
-            "[73c5da0a/86h/0h/0h]xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ"
+            "[73c5da0a/86'/0'/0']xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ"
         );
     }
 

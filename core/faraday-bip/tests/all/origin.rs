@@ -35,7 +35,8 @@ fn bip32_vector_paths_read_and_write_as_rust_bitcoin_reads_them() {
             checked += 1;
         }
     }
-    assert!(checked > 20, "the vectors were read");
+    // The vectors list 17 paths.
+    assert_eq!(checked, 17, "the vectors were read");
 }
 
 /// Invariant: A fingerprint reads from eight hex digits of either case and is written as eight lower-case ones, as rust-bitcoin reads and writes BIP-32's key identifiers.
@@ -189,5 +190,38 @@ fn a_path_holds_its_limits() {
     assert_eq!(Path::from_str("m").unwrap(), Path::master());
     for bad in ["", "M/84h", "84h", "m/84h/", "m//84h", "/84h"] {
         assert!(Path::from_str(bad).is_err(), "{bad:?}");
+    }
+}
+
+/// Invariant: A key origin is written with `h` marks, with `'` marks on request, and, read from a file's own fields, with each step's mark as the file wrote it and the fingerprint in lower case; a head of `m/`, a bare `/` or none is taken off a file's path, and only one.
+/// Regression: One writer for every origin writes `h` where a file's `'` used to pass through, so an exported key or wallet changes its text.
+/// Owner: domain
+#[test]
+fn an_origin_is_written_with_the_mark_its_writer_keeps() {
+    let o = KeyOrigin::from_str("[D34DB33F/48'/0h/0'/2h]").unwrap();
+    assert_eq!(o.to_string(), "[d34db33f/48h/0h/0h/2h]");
+    assert_eq!(o.with_apostrophes().to_string(), "[d34db33f/48'/0'/0'/2']");
+    let read = KeyOrigin::as_read("D34DB33F", "48'/0h/0'/2h").unwrap();
+    assert_eq!(read.to_string(), "[d34db33f/48'/0h/0'/2h]");
+    assert_eq!(read.origin, o);
+    assert_eq!(
+        KeyOrigin::as_read("d34db33f", "").unwrap().to_string(),
+        "[d34db33f]"
+    );
+    for bad in ["48'/+0'", "48'/00'", "48H", "m/48'", "48'/"] {
+        assert!(KeyOrigin::as_read("d34db33f", bad).is_err(), "{bad}");
+    }
+    assert!(KeyOrigin::as_read("d34db33", "48'").is_err());
+    for (text, steps) in [
+        ("m/48'/0'", "48'/0'"),
+        ("/48'/0'", "48'/0'"),
+        ("48'/0'", "48'/0'"),
+        ("m", ""),
+        ("m/", ""),
+        ("/", ""),
+        ("mm//48'", "mm//48'"),
+        ("m//48'", "/48'"),
+    ] {
+        assert_eq!(origin::steps_after_head(text), steps, "{text}");
     }
 }
