@@ -129,14 +129,6 @@ fn pane_keys(run: &mut Run) -> Vec<[u8; 4]> {
     for row in rows {
         run.touch(&row);
         rest(run);
-        eprintln!(
-            "DBG hits {:?}",
-            run.runtime
-                .hits()
-                .iter()
-                .map(|h| h.press.kind())
-                .collect::<Vec<_>>()
-        );
         keys.extend(
             run.runtime
                 .hits()
