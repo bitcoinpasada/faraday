@@ -288,3 +288,25 @@ fn the_rail_and_the_bar_carry_no_flows_number() {
         );
     }
 }
+
+/// Invariant: Create a vault is one flow in progress under Vaults on the expanded rail while its form stands, and its number goes with Cancel.
+/// Regression: Make a new vault was never counted, so Vaults showed no flow while its form was open.
+/// Owner: app
+#[test]
+fn a_vault_being_made_is_a_number_on_the_vaults_tab_until_it_is_cancelled() {
+    let mut run = Run::at_new_vault(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
+    run.watch_text();
+    assert_eq!(
+        counts(&run, &vaults()),
+        vec!["1".to_string()],
+        "the form is open: one flow under Vaults"
+    );
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Flow(FlowPress::Cancel),
+    )));
+    run.rest();
+    assert!(
+        counts(&run, &vaults()).is_empty(),
+        "Cancel ended the form: its number is gone"
+    );
+}

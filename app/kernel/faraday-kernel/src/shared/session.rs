@@ -194,18 +194,44 @@ pub fn wallet_need(w: &WalletView, waiting: &[WaitingItem], held: &[Fingerprint]
     }
 }
 
-/// How many of the session's wallets need something now: the Wallets destination's badge. Both
-/// needs rest on what waits, so nothing waiting is no wallet, with no walk over the wallets.
+/// A spend under way: the transaction read in Spend, the wallet it spends from where one is
+/// loaded, and how many signatures it has of those it needs (`docs/HOME.md` section 3,
+/// "Signatures {n} of {m}"). Public data only; the spend's owner works it out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpendUnder {
+    /// The loaded wallet the transaction was read as spending from.
+    pub wallet: Option<WalletId>,
+    /// The signatures it has.
+    pub signed: usize,
+    /// The signatures it needs.
+    pub of: usize,
+}
+
+/// Whether `w` needs something now, by the one rule: a PSBT waiting for it, one of its keys held
+/// until its backup is written ([`wallet_need`]), or a spend of it under way (`spend`).
 #[must_use]
-pub fn wallets_needing(read: &dyn Read) -> usize {
+pub fn needs_something(
+    w: &WalletView,
+    waiting: &[WaitingItem],
+    held: &[Fingerprint],
+    spend: Option<&SpendUnder>,
+) -> bool {
+    spend.is_some_and(|s| s.wallet == Some(w.id)) || wallet_need(w, waiting, held).is_some()
+}
+
+/// How many of the session's wallets need something now: the Wallets destination's badge. Every
+/// need rests on what waits or on the spend under way, so neither is no wallet, with no walk over
+/// the wallets.
+#[must_use]
+pub fn wallets_needing(read: &dyn Read, spend: Option<&SpendUnder>) -> usize {
     let waiting = read.waiting();
-    if waiting.is_empty() {
+    if waiting.is_empty() && spend.and_then(|s| s.wallet).is_none() {
         return 0;
     }
     let held = held_fingerprints(read);
     read.wallets()
         .iter()
-        .filter(|w| wallet_need(w, waiting, &held).is_some())
+        .filter(|w| needs_something(w, waiting, &held, spend))
         .count()
 }
 

@@ -227,6 +227,7 @@ pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
     find: Option<&FindModel<'s, SearchPress>>,
     sheet_up: bool,
+    vault_flows: usize,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -244,7 +245,7 @@ pub fn frame_model<'s, R: Pressed>(
     let small = nav == Nav::Menu;
     // What waits on each destination, filled by the device composite for both products. The
     // flows in progress are the expanded rail's second badge alone.
-    let badges = app.device().badges(view);
+    let badges = app.device().badges(view, vault_flows);
     let wide = nav == Nav::Sidebar;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::Open(dest_page(dest));
