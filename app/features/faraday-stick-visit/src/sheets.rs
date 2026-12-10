@@ -19,7 +19,7 @@ use crate::state::Sheet;
 use crate::{Msg, Press, State, StickVisit, words};
 
 /// The Overwrite hold of the name-taken sheet.
-const HOLD_OVERWRITE: Anchor = Anchor {
+pub(crate) const HOLD_OVERWRITE: Anchor = Anchor {
     scope: "stick_visit.HoldOverwrite",
     n: 4,
 };

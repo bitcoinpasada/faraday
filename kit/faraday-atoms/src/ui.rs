@@ -1028,6 +1028,15 @@ impl<A: Pressed> Ui<'_, A> {
         self.c.set_rows(was);
     }
 
+    /// Fills the whole canvas with the host's surface: the space round a preview's frame
+    /// (`docs/DESKTOP-HOST.md` §2).
+    pub fn host_space(&mut self) {
+        let app = self.theme;
+        self.theme = app.host();
+        self.clear(Role::Surface);
+        self.theme = app;
+    }
+
     /// `f` draws on the whole canvas again where an [`Ui::above_foot`] has cut its foot off.
     pub fn whole_canvas(&mut self, f: impl FnOnce(&mut Self)) {
         let was = self.c.set_rows(self.c.all_rows());

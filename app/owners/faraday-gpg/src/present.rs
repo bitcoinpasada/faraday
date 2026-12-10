@@ -452,7 +452,7 @@ pub const RESTORE_SHEET: Anchor = Anchor {
     n: 0,
 };
 /// Where that sheet's scroll stands.
-const RESTORE_SCROLL: Anchor = Anchor {
+pub(crate) const RESTORE_SCROLL: Anchor = Anchor {
     scope: "gpg.Restore",
     n: 1,
 };
