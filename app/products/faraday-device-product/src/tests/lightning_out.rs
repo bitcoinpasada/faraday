@@ -57,7 +57,7 @@ fn on_the_node_card(mut run: Run) -> Run {
 #[test]
 fn with_no_vault_open_the_node_card_leads_to_the_vaults() {
     let mut run = on_the_node_card(with_the_key_loaded());
-    let is = |which: fn(&LightningPress) -> bool| lightning(move |l| which(l));
+    let is = |which: fn(&LightningPress) -> bool| lightning(which);
     assert!(
         run.draws_where(is(|l| matches!(l, LightningPress::Vault))),
         "the way to a vault is drawn"
