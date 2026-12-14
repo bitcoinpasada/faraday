@@ -195,7 +195,8 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             // On the small panel with a stick in, the files come first and the summary follows
             // them (`main`'s fix that the summary sat ahead of the file rows); elsewhere the
             // summary leads.
-            let summary_last = view.facts.stick_in() && faraday_present::compact_window(view);
+            let stick_in = view.facts.stick_in();
+            let summary_last = stick_in && faraday_present::compact_window(view);
             let mut summary = None;
             if !found.is_empty() {
                 let section = Section {
@@ -240,7 +241,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 label: None,
                 body: Section_::Child(Child::new(content, Press::StickVisit)),
             };
-            if view.facts.stick_in() {
+            if stick_in {
                 faraday.push(card(in_faraday));
                 faraday.extend(summary);
             } else {
