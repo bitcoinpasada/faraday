@@ -81,6 +81,7 @@ pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
                     .map(|s| s.name.clone())
             });
             FileKept {
+                file: f.id,
                 name: remembered.unwrap_or_else(|| f.name.clone()),
                 outbox,
                 on_stick: sha.and_then(|sha| state.on_stick.label(&sha)).cloned(),

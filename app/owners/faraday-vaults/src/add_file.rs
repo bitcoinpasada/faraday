@@ -15,7 +15,7 @@ use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
 use crate::save::Unsaved;
-use crate::update::{put_staged, put_told};
+use crate::update::{put_staged, put_told, target};
 use crate::{Msg, Out, State};
 
 /// What Add to vault says once the file was read.
@@ -29,6 +29,11 @@ pub(crate) enum Added {
     NotASeed(Text),
     /// The file left Files, or could not be read, before it was added.
     Gone,
+    /// The file is a secret a vault does not keep as a file (a secret wallet's file, a part of a
+    /// split seed, a share): Files does not offer it, and the vault owner refuses it if asked.
+    Secret(Text),
+    /// The vault holds a note of this file's text already: nothing is added.
+    Held(Text),
 }
 
 impl Worded for Added {
@@ -46,6 +51,12 @@ impl Worded for Added {
                 Line::Filled(Text::fill(s.vaults_file_not_a_seed, &[name.as_str()]))
             }
             Added::Gone => Line::Fixed(s.decode_file_gone),
+            Added::Secret(name) => {
+                Line::Filled(Text::fill(s.vaults_file_secret_not_added, &[name.as_str()]))
+            }
+            Added::Held(name) => {
+                Line::Filled(Text::fill(s.vaults_file_already_in_vault, &[name.as_str()]))
+            }
         }
     }
 }
@@ -77,6 +88,14 @@ pub(crate) fn read(
     let (Ok(bytes), Some(held)) = (done, held) else {
         return Effects::none().note(Added::Gone);
     };
+    // A secret wallet's file, a part of a split seed or a share: not a file a vault keeps, and
+    // not offered by Files (`faraday-files-area`'s `offers`), refused here if asked all the same.
+    if matches!(
+        held,
+        FileKind::SecretWallet | FileKind::SeedPart | FileKind::Share | FileKind::KeyWithSecret
+    ) {
+        return Effects::none().note(Added::Secret(name));
+    }
     let Ok(body) = core::str::from_utf8(bytes.expose()) else {
         return Effects::none().note(Added::Gone);
     };
@@ -110,6 +129,19 @@ pub(crate) fn read(
         }
         _ => return Effects::none(),
     };
+    // A file already in the vault, by the vault's own record of what it holds (the same fields
+    // and bytes, never the file's name alone), says so and adds nothing. A words file's key is
+    // met by the put's own refusal.
+    if let Some(v) = target(state, None)
+        && state
+            .open
+            .store
+            .records(v)
+            .of(record.kind)
+            .any(|(_, r)| r.same_fields(&record))
+    {
+        return Effects::none().note(Added::Held(name));
+    }
     match put_staged(state, None, Staged::Made(record), false, cx) {
         Ok(v) => put_told(state, Some(v), cx).note(added),
         Err(PutRefusal::Unwritable) if state.seal.sealing() => {

@@ -181,6 +181,8 @@ pub trait Read {
 /// "Unchanged".
 #[derive(Public, PartialEq, Eq)]
 pub struct FileKept {
+    /// The file's handle in Files, which its card on the vault list is pressed by.
+    pub file: crate::FileId,
     /// The vault's name where the app remembers the vault of those bytes (`docs/VAULT.md` §11),
     /// else the file's.
     pub name: Text,
@@ -207,6 +209,9 @@ pub struct Standing {
     pub read_only: bool,
     /// It holds changes a seal would write (an edit, or a new passphrase, memory step or key).
     pub changed: bool,
+    /// How many unsaved changes it holds, as its card says (`main`'s `v.changes`): the edits not
+    /// taken back, and at least one where it only has a new passphrase, memory step or key.
+    pub changes: u32,
     /// The label of the stick the bytes it was opened from were written to or read from
     /// (`main`'s receipt and `vault-from`): with no changes it reads "On {label} · current".
     pub on_stick: Option<Text>,

@@ -18,7 +18,7 @@ use crate::Press;
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn with_files(tag: &str, files: &[(&str, &[u8])]) -> (Run, Kit) {
+pub(super) fn with_files(tag: &str, files: &[(&str, &[u8])]) -> (Run, Kit) {
     let dir = std::env::temp_dir().join(format!(
         "device-product-vault-add-{tag}-{}",
         std::process::id()
@@ -88,7 +88,7 @@ fn menu_offering(run: &mut Run, is: impl Fn(&Offer) -> bool + Copy) -> bool {
 }
 
 /// The test vault unlocked from Files, its Load sheet declined, and the person back on Files.
-fn unlocked(run: &mut Run) {
+pub(super) fn unlocked(run: &mut Run) {
     assert!(menu_offering(run, |o| matches!(o, Offer::Unlock(_))));
     run.touch_where(offer(|o| matches!(o, Offer::Unlock(_))));
     run.rest();
@@ -107,7 +107,7 @@ fn unlocked(run: &mut Run) {
 }
 
 /// Add to vault on the file whose menu offers it, and its sheet's Add to vault.
-fn add(run: &mut Run) {
+pub(super) fn add(run: &mut Run) {
     assert!(menu_offering(run, |o| matches!(o, Offer::AddToVault(_))));
     run.touch_where(offer(|o| matches!(o, Offer::AddToVault(_))));
     run.rest();

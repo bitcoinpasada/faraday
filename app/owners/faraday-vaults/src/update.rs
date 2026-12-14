@@ -912,6 +912,20 @@ fn put_record(
     put_staged(state, put.vault, staged, put.also, cx)
 }
 
+/// Open vault `vault`, else the current one, else the first open; `None` where it is not open
+/// or none is.
+pub(crate) fn target(state: &State, vault: Option<VaultId>) -> Option<VaultId> {
+    let ids: Vec<_> = state.open.store.ids().collect();
+    match vault {
+        Some(v) => ids.contains(&v).then_some(v),
+        None => state
+            .contents
+            .current()
+            .filter(|v| ids.contains(v))
+            .or_else(|| ids.first().copied()),
+    }
+}
+
 /// A record put in open vault `vault`, else the current one, with every check of a put: the vault
 /// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
 pub(crate) fn put_staged(
@@ -923,16 +937,7 @@ pub(crate) fn put_staged(
 ) -> Result<VaultId, vaults::PutRefusal> {
     use faraday_vault_contents::{Edit, EditRefused};
     use vaults::PutRefusal;
-    let ids: Vec<_> = state.open.store.ids().collect();
-    let target = match vault {
-        Some(v) => ids.contains(&v).then_some(v),
-        None => state
-            .contents
-            .current()
-            .filter(|v| ids.contains(v))
-            .or_else(|| ids.first().copied()),
-    };
-    let Some(v) = target else {
+    let Some(v) = target(state, vault) else {
         return Err(PutRefusal::NoVault);
     };
     // A lock under way takes every open vault with it, one nobody changed too: what is written

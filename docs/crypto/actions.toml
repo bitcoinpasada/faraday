@@ -7130,8 +7130,10 @@ standards = ["FIPS 180-4"]
 screens = [
   "faraday-files-area",
   "faraday-stick-visit",
+  "faraday-vaults",
 ]
 functions = [
+  "app/owners/faraday-vaults/src/files_kept.rs::hashed",
   "app/owners/faraday-vaults/src/state.rs::State::vault_copies",
   "core/faraday-files/src/lib.rs::copies_on",
   "core/faraday-files/src/lib.rs::rename",

@@ -148,6 +148,12 @@ macro_rules! words_stick_files {
     vaults_file_added_as_key: "{} is in the vault as a key",
     /// Text in `vault_add_file`. `{}`: `it.name`.
     vaults_file_not_a_seed: "{} is not a valid seed in any list",
+    /// Line of Add to vault, new on next (`main` returned without a word): a file that holds a
+    /// secret a vault does not keep as a file. `{}`: the file's name.
+    vaults_file_secret_not_added: "{} holds a secret that a vault does not keep as a file",
+    /// Line of Add to vault, new on next (`main` added the file again): a note of the file's text
+    /// is in the vault. `{}`: the file's name.
+    vaults_file_already_in_vault: "{} is already in the vault",
     /// Text in `vault_add_file`. `{}`: `it.name`.
     vaults_is_in_the_vault_as: "{} is in the vault as a wallet",
     /// Toast in `key_record`.
