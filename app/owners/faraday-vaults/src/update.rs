@@ -765,6 +765,12 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
+            // What the plans note (a wallet's coins last moved) is read again at once, not at
+            // the next wall second.
+            if !state.seal.sealing() {
+                state.open.warm(cx.compute);
+                state.open.warm_kept(cx.compute, cx.view.session);
+            }
             Effects::none().done(id, Done::Vaults(vaults::Done::Plan(result)))
         }
         // The nonce check's signatures noted (03 §7.5), answered `()` in every case.

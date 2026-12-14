@@ -66,6 +66,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "backups_list.Scroll",
     n: 0,
 };
+/// Where the card in the menu pane scrolls where it is taller than the pair.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "backups_list.Scroll",
+    n: 1,
+};
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
@@ -73,4 +78,5 @@ pub const ANCHORS: &[Anchor] = &[
         n: 0,
     },
     SCROLL,
+    TILE_SCROLL,
 ];

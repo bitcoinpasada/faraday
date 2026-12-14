@@ -28,6 +28,11 @@ pub enum Refusal {
     KeyGone,
     /// The session did not add an Electrum key's wallet: the line said after its answer.
     ElectrumNotLoaded,
+    /// I moved every coin for a wallet whose plan no open vault keeps: nothing would keep the
+    /// date.
+    NoPlan,
+    /// I moved every coin with the clock not checked: no date is kept from it.
+    NoClock,
 }
 
 /// Costs a parse of each wallet record of each open vault. A wallet that came from a vault takes
@@ -290,6 +295,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::Press(Press::Silent(wallet)) => return Effects::none().out(Out::Silent(wallet)),
         Msg::Press(Press::Act { wallet, act }) => return acted(wallet, act, cx),
+        // Refused before it reaches here with no vault open, the clock not checked, or no
+        // relative wait: the date kept is a checked one.
+        Msg::Press(Press::Moved(wallet)) => {
+            let date = chart::today(&cx.view.clock);
+            return Effects::none().out(Out::Notes(wallet, NoteChange::Moved(date)));
+        }
+        Msg::Press(Press::SetTime) => return Effects::none().out(Out::SetTime),
         Msg::Removed => {}
         Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
         // The session answers a press on its pane's rows with nothing (04 §12.4).
@@ -479,6 +491,19 @@ impl Feature for Wallets {
                 .wallet(*wallet)
                 .is_none()
                 .then_some(Refusal::Gone),
+            Msg::Press(Press::Moved(wallet)) => {
+                if view.session.wallet(*wallet).is_none()
+                    || state.waits(*wallet).is_none_or(|w| w.shortest.is_none())
+                {
+                    Some(Refusal::Gone)
+                } else if view.vaults.kept_plan(*wallet).is_none() {
+                    Some(Refusal::NoPlan)
+                } else if view.clock.checked().is_none() {
+                    Some(Refusal::NoClock)
+                } else {
+                    None
+                }
+            }
             Msg::Press(Press::Chart { wallet, .. }) => view
                 .session
                 .wallet(*wallet)
@@ -511,6 +536,7 @@ impl Feature for Wallets {
                 | Press::ChartField
                 | Press::ChartSave
                 | Press::ChartCancel
+                | Press::SetTime
                 | Press::Session(_),
             )
             | Msg::Key(_)

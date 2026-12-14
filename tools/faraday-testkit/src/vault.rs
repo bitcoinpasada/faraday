@@ -114,13 +114,26 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
 /// two keys a cosigner's) and a backup plan kept for it that holds no answers or notes yet, so the
 /// chart's notes are kept in it.
 pub(crate) fn savings_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("savings", "Savings vault")
+}
+
+/// A vault under the test passphrase holding test key 1, the Inheritance wallet (test key 1 any
+/// time, test key 2 alone 52 560 blocks after each coin arrives) and a backup plan kept for it
+/// that holds no notes yet.
+pub(crate) fn inheritance_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("inheritance", "Inheritance vault")
+}
+
+/// A vault under the test passphrase holding test key 1, the test wallet `id` and a backup plan
+/// kept for it with no answers or notes.
+fn plan_vault(id: &str, label: &str) -> Result<Vec<u8>, Text> {
     let c = compute();
     let seed = test_seeds()[0];
     let m = Mnemonic::parse(&c, Language::English, &Text::of(seed.words))
         .map_err(|e| text!("{e:?}"))?;
     let savings = kits()
         .into_iter()
-        .next()
+        .find(|k| k.id == id)
         .ok_or_else(|| Text::of("a test wallet"))?;
     let records = vec![
         Record::new(kind::KEY)
@@ -131,7 +144,7 @@ pub(crate) fn savings_vault() -> Result<Vec<u8>, Text> {
             .with(field::WALLET_NAME, savings.name.as_bytes()),
         Record::new(kind::PLAN).with(field::PLAN_WALLET, savings.descriptor.as_bytes()),
     ];
-    kdbx_vault("Savings vault", VAULT_PASSPHRASE, 0x7b, records)
+    kdbx_vault(label, VAULT_PASSPHRASE, 0x7b, records)
 }
 
 /// The test vault, sealed.

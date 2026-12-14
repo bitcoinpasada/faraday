@@ -167,6 +167,12 @@ pub trait Read {
     fn files_kept(&self) -> &[FileKept] {
         &[]
     }
+    /// The plan an open vault keeps for session wallet `wallet` and what it notes
+    /// (`docs/BACKUP-FLOW.md` §18.4), read when a vault or the session changed (never worked out
+    /// while drawing). `None` where no open vault keeps one, and outside the vault owner.
+    fn kept_plan(&self, _wallet: crate::handle::WalletId) -> Option<&KeptPlan> {
+        None
+    }
 }
 
 /// A vault file of Files no open vault came from (`Read::files_kept`): the name it goes by and
@@ -182,6 +188,14 @@ pub struct FileKept {
     pub outbox: bool,
     /// The label of the stick its bytes are known to be on (`OnStick`).
     pub on_stick: Option<Text>,
+}
+
+/// A plan an open vault keeps for a session wallet, as read (`vaults::Read::kept_plan`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptPlan {
+    /// The date every coin of the wallet was last moved (`moved <date>`, `YYYY-MM-DD`): the
+    /// latest where several plans note one; `None` where none does.
+    pub moved: Option<Text>,
 }
 
 /// Where an open vault stands, for what a Lock or a power-off says of it (`docs/VAULT.md` §6):
@@ -431,6 +445,10 @@ pub enum NoteEdit {
     Holder([u8; 4], Text),
     /// The plan's vault's name; empty takes it away.
     VaultName(usize, Text),
+    /// Every coin of the wallet moved on this date (`YYYY-MM-DD`, from a checked clock): the
+    /// one `moved` note a wallet's plan keeps, replacing an earlier one (`docs/BACKUP-FLOW.md`
+    /// §18.4).
+    Moved(Text),
 }
 
 /// The signatures a nonce check found valid in one transaction, to be noted in the history

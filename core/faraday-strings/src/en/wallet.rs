@@ -388,7 +388,7 @@ macro_rules! words_wallet {
     wallet_after_time: "after time {}",
     /// Text in `paths`.
     wallet_a_secret_preimage: "a secret preimage",
-    // ----- spend paths (faraday-core/src/wallet/paths.rs) -----
+    // ----- spend paths (faraday-plan/src/waits.rs) -----
     /// Value of the small panel's Spend paths row. `{}`: how many paths.
     wallet_paths_count: "{} ways to spend",
     /// Heading in the wallet card, the small panel's row and the chart's wallet sheet.
@@ -411,22 +411,24 @@ macro_rules! words_wallet {
     wallet_paths_after_date: "After {}",
     /// Text in `lock_text`.
     wallet_paths_preimage: "A secret preimage",
-    /// Label in `rows`: the margin of the shortest relative wait.
+    /// Label on the wallet card (`waits`): the margin of the shortest relative wait.
     wallet_paths_move_within: "Move each coin within",
     /// Value in `margin_text`, a wait in blocks. `{}`: whole days.
     wallet_paths_within_about: "about {} days of arriving",
     /// Value in `margin_text`, a wait in 512-second units. `{}`: whole days.
     wallet_paths_within: "{} days of arriving",
-    /// Label in `moved_row`: when the person last moved every coin.
+    /// Label of the wallet card's Coins last moved row: when the person last moved every coin.
     wallet_coins_last_moved: "Coins last moved",
-    /// Value in `moved_row`, a wait in blocks. `{}`: the age, then whole days.
+    /// Value of Coins last moved (`waits::moved`), a wait in blocks. `{}`: the age, then whole days.
     wallet_coins_moved_about: "{} · the wait ends at about {} days",
-    /// Value in `moved_row`, a wait in 512-second units. `{}`: the age, then whole days.
+    /// Value of Coins last moved (`waits::moved`), a wait in 512-second units. `{}`: the age, then whole days.
     wallet_coins_moved: "{} · the wait ends at {} days",
     /// Action on the wallet's card and its chart sheet: every coin moved today.
     wallet_coins_i_moved: "I moved every coin",
-    /// Toast in `chart_moved`.
+    /// Toast once a vault kept I moved every coin's date.
     chart_edit_moved: "Coins moved today",
+    /// Refusal of I moved every coin with the clock not checked: no date is kept.
+    wallet_coins_no_clock: "The clock is not set",
         }
     };
 }
