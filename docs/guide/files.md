@@ -66,13 +66,13 @@ The Raspberry Pi reads sticks alike; its screens say "SD card" for "stick".
 
 **Key:** files.open-vaults
 
-An open vault has a row in the **In Faraday** list, with **Contents**, which opens it in Vaults. Its ⋮ menu holds **Load wallet with keys**, which loads the vault's wallets together with their seeds; with several it reads **Load 2 wallets with keys**, and with none left to load the menu offers nothing. Choosing which wallets, and listing each seed and wallet, are done in Vaults.
+An open vault has a row in the **In Faraday** list, tagged **Not sealed** while it holds changes; pressing the row opens the vault in Vaults. The ⋮ menu of the vault's file holds **Load wallet with keys**, which loads the vault's wallets together with their seeds; with several it reads **Load 2 wallets with keys**, and with none left to load the menu offers nothing. Choosing which wallets, and listing each seed and wallet, are done in Vaults. The settings have a row there too, once a choice in Settings differs from what the boot stick holds.
 
 ## What the Inbox gives
 
 **Key:** files.inbox-gives
 
-**Found in these files** shows above the files when the Inbox holds something that can be loaded: **Wallets**, **Keys with no wallet**, **Xpubs with no wallet**, and backups that are **Not complete or sealed**.
+**Found in these files** shows above the files (below, on a small window with a stick in) when the Inbox holds loadable things: **Wallets**, **Keys with no wallet**, **Xpubs with no wallet**, backups **Not complete or sealed**.
 
 A wallet row names its keys held here, with how many files agree or that they come from split sheets. **Load the wallet** or **Load the wallet with its seeds** loads the chosen ones; their files keep Load in the menu only; **Keys load only with no stick attached** stands in while a stick is attached. **Make it a wallet** makes a wallet of a key, and **Make it a watch-only wallet** of an xpub; an xpub without its origin shows **no origin**.
 

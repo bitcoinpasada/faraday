@@ -25,6 +25,7 @@ fn seed(name: &str, here: bool, passphrase: bool) -> Seed {
         here,
         shares: false,
         passphrase,
+        electrum: false,
     }
 }
 
@@ -147,6 +148,7 @@ fn a_key_kept_as_shares_outside_the_plan_counts_for_no_check() {
             here: false,
             shares: true,
             passphrase: false,
+            electrum: false,
         }],
     );
     let a = Answers::defaults(&as_shares);

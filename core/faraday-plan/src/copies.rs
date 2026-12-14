@@ -170,6 +170,10 @@ impl What {
     pub const fn words(i: usize) -> What {
         what(KeyForm::Words, i, Piece::Whole, W::Words, Paper)
     }
+    /// Seed `i`'s Electrum words, by hand (`docs/KEY-FORMS.md` §8.4).
+    pub const fn electrum_words(i: usize) -> What {
+        what(KeyForm::Electrum, i, Piece::Whole, W::Words, Paper)
+    }
     /// Seed `i`'s SeedQR, by hand.
     pub const fn seed_qr(i: usize) -> What {
         what(KeyForm::Words, i, Piece::Whole, W::SeedQr, Paper)
@@ -234,19 +238,26 @@ impl What {
         Written::new(KeyForm::Words, i, Piece::Whole, writing, Paper).map(What::Written)
     }
 
-    /// The seed it holds a copy of in the words form, on any medium.
+    /// The seed it holds a copy of in the words form, BIP-39's or
+    /// Electrum's, on any medium.
     pub fn words_form_seed(self) -> Option<usize> {
         match self {
-            What::Written(c) if c.form == KeyForm::Words => Some(c.seed),
+            What::Written(c) if matches!(c.form, KeyForm::Words | KeyForm::Electrum) => {
+                Some(c.seed)
+            }
             _ => None,
         }
     }
 
     /// The seed whose words form it holds a copy of on `medium`: its
-    /// words or its SeedQR.
+    /// words or its SeedQR, or Electrum's words.
     pub fn words_seed_on(self, medium: Medium) -> Option<usize> {
         match self {
-            What::Written(c) if c.form == KeyForm::Words && c.medium == medium => Some(c.seed),
+            What::Written(c)
+                if matches!(c.form, KeyForm::Words | KeyForm::Electrum) && c.medium == medium =>
+            {
+                Some(c.seed)
+            }
             _ => None,
         }
     }
@@ -256,9 +267,11 @@ impl What {
         matches!(self, What::Written(c) if c.form == form)
     }
 
-    /// Whether it is a seed's words written by hand.
+    /// Whether it is a seed's words written by hand, BIP-39's or
+    /// Electrum's.
     pub fn is_words(self) -> bool {
-        matches!(self, What::Written(c) if c.is(KeyForm::Words, W::Words, Paper))
+        matches!(self, What::Written(c)
+            if c.is(KeyForm::Words, W::Words, Paper) || c.is(KeyForm::Electrum, W::Words, Paper))
     }
 
     /// Whether it is a seed's SeedQR picture on a stick.
