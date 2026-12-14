@@ -12,6 +12,8 @@ use faraday_port::bytes::Bytes;
 
 use crate::flow::{ChoiceLine, FlowPress, ShowFlow};
 
+mod confirm_checksum;
+
 #[derive(Public, Copy, PartialEq, Eq)]
 enum Step {
     A,

@@ -1,8 +1,8 @@
 use faraday_core_wallet::{Refusal as ReadRefusal, Wallet};
-use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, FileId, Holds, Waiting, Wiped, plain_at_lock};
 use faraday_pass_field as pass;
 use faraday_port::Text;
+use faraday_present::confirm::WalletConfirm;
 
 use crate::Step;
 
@@ -12,9 +12,9 @@ pub struct Done(pub(crate) Result<Wallet, ReadRefusal>);
 
 plain_at_lock!(Done);
 
-/// The wallet of several keys the session held back for its sheet: public text only, shown
-/// until it is confirmed or put away.
-pub struct Sheet(pub(crate) Confirm);
+/// The wallet of several keys the session held back for its sheet, with the sheet's rows worked
+/// out once: public text only, shown until it is confirmed or put away.
+pub struct Sheet(pub(crate) WalletConfirm);
 
 plain_at_lock!(Sheet);
 

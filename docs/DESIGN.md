@@ -1293,7 +1293,10 @@ several wait, one sheet at a time), the wallet's name, the rows Check a
 multisig setup's Result shows (the shape; each cosigner's number,
 fingerprint, path, the whole extended key in groups of four, "Yours" or
 "Yours · your single-key account" or the wrong-key line; the descriptor
-checksum; a tree's key path line), the line to compare them by, and
+checksum, the one the setup gave with "holds" where it gave one that
+held, else the wallet's own with "worked out here, none given"
+(`docs/WALLETS.md` §3.5, `confirm::given_checksum`, `WalletConfirm::with_given`);
+a tree's key path line), the line to compare them by, and
 **Hold to add this wallet**, with **Cancel** the dialog's action. When a
 key not of the wallet spends it alone the head, that line and the hold
 are in the error tone. What is above the actions scrolls, so the hold is
