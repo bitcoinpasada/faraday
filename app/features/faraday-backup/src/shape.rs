@@ -19,15 +19,19 @@ pub(crate) fn seed_fingerprints(policy: &WalletPolicy) -> Vec<Fingerprint> {
     fps
 }
 
-/// Whether the session holds a key of that seed that the backup can place: one with words, or
-/// whose seed is a codex32, Seed XOR or SLIP-39 set it knows.
+/// Whether the session holds a key of that seed that the backup can place: one with words (BIP-39's
+/// or Electrum's), or whose seed is a codex32, Seed XOR or SLIP-39 set it knows.
 pub(crate) fn kept_key<'a>(
     view: &'a View<'_>,
     fp: Fingerprint,
 ) -> Option<&'a faraday_keys::KeyInfo> {
     view.session.keys().all().find(|k| {
         k.fingerprint == fp
-            && (k.has_words() || k.codex32.is_some() || k.xor.is_some() || k.slip39.is_some())
+            && (k.has_words()
+                || k.electrum.is_some()
+                || k.codex32.is_some()
+                || k.xor.is_some()
+                || k.slip39.is_some())
     })
 }
 
@@ -80,11 +84,15 @@ pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
         .iter()
         .map(|&fp| {
             let key = kept_key(view, fp);
+            let keys = view.session.keys();
+            // An Electrum key's extension is its passphrase line (`docs/KEY-FORMS.md` §8.4).
+            let extension = keys.position(fp).is_some_and(|i| keys.has_extension(i));
             Seed {
                 name: Text::from_utf8_lossy(&fp.to_hex()),
                 here: key.is_some(),
-                shares: key.is_none() && view.session.keys().all().any(|k| k.fingerprint == fp),
-                passphrase: key.is_some_and(|k| k.has_passphrase),
+                shares: key.is_none() && keys.all().any(|k| k.fingerprint == fp),
+                passphrase: key.is_some_and(|k| k.has_passphrase) || extension,
+                electrum: key.is_some_and(|k| k.electrum.is_some()),
             }
         })
         .collect();

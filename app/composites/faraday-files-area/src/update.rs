@@ -431,6 +431,13 @@ impl Feature for Files {
                         None
                     }
                 }
+                // The row of a vault open now, from a file still in the lists.
+                FilesPress::Vault(id) => (held(view, *id).is_none()
+                    || !matches!(
+                        view.vaults.file_is(*id),
+                        faraday_kernel::vaults::FileIs::Open { .. }
+                    ))
+                .then_some(Refusal::Gone),
                 FilesPress::DeleteHold => match state.menus.deleting {
                     Some(id) if held(view, id).is_some() => view
                         .vaults
@@ -610,6 +617,9 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             return Effects::none().out(Out::Open(crate::Offer::AddToVault(id)));
+        }
+        FilesPress::Vault(id) => {
+            return Effects::none().out(Out::Open(crate::Offer::ViewContents(id)));
         }
         FilesPress::Offer(offer) | FilesPress::Found(offer) => {
             menus.close();

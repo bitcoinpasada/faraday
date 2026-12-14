@@ -95,7 +95,7 @@ fn converts_check_my_copy_matches_a_compact_seedqr_read_by_the_camera() {
     let to = C::To(Target::CompactSeedQr.place());
     press_where(&mut state, &cx, convert(|c| *c == to));
     for (code, line) in [
-        (ZEBRA_COMPACT, EN.convert_copy_differs),
+        (ZEBRA_COMPACT, EN.read_another_seed),
         (BACON_COMPACT, EN.convert_copy_matches),
     ] {
         press_where(&mut state, &cx, convert(|c| *c == C::Check));

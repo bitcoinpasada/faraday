@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; Restore's slot's Scan, which waits on a scan that fills a slot, and its Not here, a button the flow places beside the component, not one of its ways; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 typed and Other forms on My seed makes my wallet's Seed card, whose Scan reads a codex32 secret already). Of Electrum seed words (§8), Add a key takes them typed and from its own Scan's answer, a vault keeps them (§8.4) with the extension by the secret sheet's **Save with its passphrase**, a key's details offer **Load its Electrum wallet** (`docs/INTEROP.md` §5), and Home's Scan and the scanners that name a secret name them (§8.1); the typed read-back of their words is built as the seed checks' model (the words grid at 12 or 13, the extension in the pass field's Electrum kind where the key has one, and `Keys::electrum_copy_matches`), but no page draws it yet (Check's backup menu, §3.4); not built is a save of a session key into a vault a person can press on next (nothing offers a key to the secret sheet yet, and the Vaults pane's Save does not offer the extension). Faraday Demo loads only its samples, so typing them there is tested as far as the words are read, and no key is made. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; Restore's slot's Scan, which waits on a scan that fills a slot, and its Not here, a button the flow places beside the component, not one of its ways; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 typed and Other forms on My seed makes my wallet's Seed card, whose Scan reads a codex32 secret already). Of Electrum seed words (§8), Add a key takes them typed and from its own Scan's answer, a vault keeps them (§8.4) with the extension by the secret sheet's **Save with its passphrase**, a key's details offer **Load its Electrum wallet** (`docs/INTEROP.md` §5), and Home's Scan and the scanners that name a secret name them (§8.1); the backup plan keeps an Electrum key's words on paper as `ew` (§8.4, never a SeedQR or a file of them), and Back up's copy item shows them behind the device check and checks them typed back (the words grid at 12 or 13, a word that differs named), its passphrase line the extension (the pass field's Electrum kind); the plan's board, under Customize backup, still offers an Electrum seed BIP-39's forms (words, SeedQR, a file) when its chip is placed or its form changed, the backup flow's kept plan does not carry that a seed is Electrum's (`faraday-backup-flow`'s `SeedKept`), and the Blank templates item names the Starter's BIP-39 template, which has no Electrum form; not built is a save of a session key into a vault a person can press on next (nothing offers a key to the secret sheet yet, and the Vaults pane's Save does not offer the extension). Faraday Demo loads only its samples, so typing them there is tested as far as the words are read, and no key is made. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, by F300 an
@@ -165,9 +165,9 @@ else that is no form keeps its row of `docs/SCANNING.md` §4.2.
 - **Create's Backup card.** The forms `made_here` that Create offers
   (words, and codex32 where making codex32 shares is offered), each carried
   by its code.
-- **Check's backup menu.** The copies (§5) Check reads back against a
-  loaded key, each by form and output: an Electrum key's words typed back
-  among them.
+- **Check's backup menu.** The copies (§5) Check reads back, each by
+  form and output. An Electrum key's words are not among them: they are
+  typed back on Back up's copy item (§8.4).
 - **Samples.** A sample is of a form, or an aezeed. A master seed sample
   is of the hex seed form, named by the form's name and read by its
   reader, as Add a key reads one typed.
@@ -228,8 +228,8 @@ Add a key is shown first (Convert's From), every form is taken through it
 as a loaded key, and the opener's forms are only those it takes beyond a
 key: Convert's a SLIP-39 set, typed one share at a time. Every opener that takes every form takes Electrum seed words,
 under its Other forms, so none lists them by hand; New key's Start offers
-them to type only, and Check's backup menu reads back their words on
-paper.
+them to type only, and Back up's copy item reads back their words on
+paper (§8.4).
 
 | Opener | Takes | Up front |
 |---|---|---|
@@ -438,10 +438,15 @@ computes (the seed version, the stretch and the paths of its wallets) is
 
 ### 8.4 What is kept of it
 
-- **In the backup plan** a copy is its words on paper (`ew`, §5), checked
-  by typing them back against the words the key keeps; an extension typed
-  is the plan's passphrase line, as a BIP-39 key's passphrase is, checked
-  by typing it back against the extension the key keeps, both put through
+- **In the backup plan** a copy is its words on paper (`ew`, §5; the
+  plan's seed is marked Electrum's, `faraday_plan::Seed::electrum`, so no
+  SeedQR or file of the words is planned and no passphrase is advised to
+  be added), shown on Back up's copy item as a paper form and checked by
+  typing them back against the words the key keeps
+  (`Keys::electrum_words_match`, which names the first word that
+  differs); an extension typed is the plan's passphrase line, as a BIP-39
+  key's passphrase is, checked by typing it back against the extension
+  the key keeps (`Keys::electrum_extension_matches`), both put through
   Electrum's normalisation first, so a copy in capitals matches.
 - **In a vault** it is saved as its master seed (`docs/VAULT.md` §7, a
   `seed` record's `hex`), never as BIP-39 words (one Electrum seed in

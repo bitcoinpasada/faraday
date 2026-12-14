@@ -118,8 +118,9 @@ pub fn draw<A: Pressed>(
     if off {
         return disabled(m, ui, (x, y, w), h);
     }
+    let focused = ui.live_focus(m.focused, &m.press);
     ui.fill(x, y, w, h, RADIUS_SMALL, Role::SurfaceContainerHighest);
-    let edge = if m.focused {
+    let edge = if focused {
         Role::Primary
     } else {
         Role::OutlineVariant
@@ -128,14 +129,14 @@ pub fn draw<A: Pressed>(
     if let Some(press) = press {
         ui.press_box(x, y, w - h, h, press.clone());
         // The box is a typed field with a route of its own, where its page declares one.
-        if m.keys.routed() && m.focused {
+        if m.keys.routed() && focused {
             ui.typing_here(press.clone(), m.keys.clone());
         }
     }
     let room = w - TYPED_INSET - h;
     let empty = m.view.is_empty();
     match (&m.hint, &m.none) {
-        (Some(hint), _) if empty && !m.focused => {
+        (Some(hint), _) if empty && !focused => {
             ui.showing(hint, |ui| {
                 let line = ui.fit_as(BODY_M.mono(), hint.as_str(), room);
                 ui.text_mid_as(
@@ -149,7 +150,7 @@ pub fn draw<A: Pressed>(
             eye(m, ui, (x, y, w), h);
         }
         (_, Some(none)) if empty => {
-            no_passphrase(ui, (x, y, h), none, m.focused);
+            no_passphrase(ui, (x, y, h), none, focused);
             empty_field(m, ui, press);
         }
         _ => {

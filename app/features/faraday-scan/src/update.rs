@@ -442,9 +442,13 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             state.part.refuse_stick();
             Effects::none()
         }
-        Some(Fed::Whole(whole)) if ask == ScanFor::Home && !asked(ask, whole.kind()) => {
-            // Home's Scan names a kind it has no destination for on its line, and the camera
-            // stays on for the next code (`docs/SCANNING.md` §4.3).
+        Some(Fed::Whole(whole))
+            if matches!(ask, ScanFor::Home | ScanFor::CheckSeedQr { .. })
+                && !asked(ask, whole.kind()) =>
+        {
+            // Home's Scan names a kind it has no destination for on its line, as Convert's
+            // Check my copy names what is not its SeedQR's form, and the camera stays on for the
+            // next code (`docs/SCANNING.md` §4.3).
             let kind = whole.kind();
             drop(whole);
             state.part.refuse_kind(kind);

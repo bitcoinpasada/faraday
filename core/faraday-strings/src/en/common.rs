@@ -1546,6 +1546,13 @@ macro_rules! words_common {
     flow_cancel_krux: "Cancel this Krux key?",
     /// Line on a step flow's Cancel sheet: what the cancel loses. `{}`: the loss's words.
     flow_cancel_loses_line: "Cancelling loses {}.",
+    /// Headline of the dialog a step flow's Back or row of Your choices opens when going there
+    /// would clear work.
+    flow_clears_question: "Go back?",
+    /// Line of that dialog. `{}`: the loss's words.
+    flow_clears_line: "This clears {}.",
+    /// Button of that dialog that goes on and clears.
+    flow_go_back: "Go back",
     /// The note when a step flow's Back, Open or Cancel is pressed while its step is working.
     flow_refused_running: "Wait until this step is done",
     /// The note when a step flow's Back or Open would reach a step it cannot return to.
@@ -1562,6 +1569,10 @@ macro_rules! words_common {
     flow_loss_krux_typed: "what was typed for the Krux key",
     /// A loss: what was typed in Make a wallet.
     flow_loss_create_entries: "the entries typed for this wallet",
+    /// A loss: the dice, words or digits entered for a key made on the Keys step of Make a wallet.
+    flow_loss_create_making: "the entries made for the key on this step",
+    /// A loss: a key made on the Keys step of Make a wallet and not yet taken.
+    flow_loss_create_made_key: "the key made on this step",
     /// A loss: what was answered in Make a wallet.
     flow_loss_create_answers: "the answers given for this wallet",
     /// A loss: the spend in progress.

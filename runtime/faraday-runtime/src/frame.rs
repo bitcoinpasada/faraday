@@ -589,6 +589,7 @@ impl<R: Root> Painted<R> {
                 focused: None,
                 hovered: None,
                 pressed: None,
+                left: None,
             },
             down: None,
             wanted: false,
@@ -764,6 +765,7 @@ impl<R: Root> Painted<R> {
         match target {
             Some(p) => {
                 self.pointer.focused = Some(p);
+                self.pointer.left = None;
                 true
             }
             None => false,
@@ -783,7 +785,8 @@ impl<R: Root> Painted<R> {
             |p| ring == Some(p),
             out.drawn_focus.as_ref(),
         )?;
-        route(press)
+        // The field Escape just left takes nothing until a press or Tab reaches it again.
+        route(press).filter(|k| self.pointer.left.as_ref() != Some(&k.press))
     }
 
     /// What the field typing goes to in the last frame takes, when there is one.
@@ -1634,6 +1637,7 @@ impl<R: Root> Runtime<R> {
                     let top_in = rect.y >= view.y && rect.y < view.bottom();
                     if let (true, Some(press)) = (top_in, press) {
                         self.frame.pointer.focused = Some(press);
+                        self.frame.pointer.left = None;
                         self.frame.brought = Some((page, serial, true));
                         self.frame.want();
                     }
@@ -1999,6 +2003,7 @@ impl<R: Root> Runtime<R> {
                 focused: frame.pointer.focused.clone(),
                 hovered: frame.pointer.hovered.clone(),
                 pressed: frame.pointer.pressed.clone(),
+                left: None,
             };
             let host_out = {
                 let mut hui = Ui::new(&mut wc, theme, f_window, motion, &host_pointer, frame.ink);
@@ -2108,6 +2113,8 @@ impl<R: Root> Runtime<R> {
     }
 
     fn note_press(&mut self, press: &R::Press) {
+        // Any press reaches a field again: the one Escape left is typed in once more.
+        self.frame.pointer.left = None;
         if faraday_atoms::Pressed::hides(press) {
             self.marks.push(Mark::Hides);
         }
@@ -2337,6 +2344,7 @@ impl<R: Root> Runtime<R> {
             return;
         }
         match key {
+            Key::Escape if self.leave_field() => {}
             Key::Tab | Key::BackTab => {
                 // The root first (a page's own fields, a sheet that takes the next input); the
                 // focus moves only where it takes nothing.
@@ -2379,9 +2387,9 @@ impl<R: Root> Runtime<R> {
     /// Sends `key` to the field typing goes to through its route (`typing_field`), if it takes
     /// the key. Enter and Space with the focus ring on a control that is not a field are that
     /// control's (§12.6.7 step 2); Up and Down are only a field's of several lines; Tab only a
-    /// field's that takes it now (a word to finish); Escape is never a field's. Where the ring
-    /// is on a field the page has not drawn focused, the field's own press goes first, so the
-    /// keys follow the ring.
+    /// field's that takes it now (a word to finish); Escape is never sent to a field's route: the
+    /// runtime leaves the field itself (`leave_field`). Where the ring is on a field the page has
+    /// not drawn focused, the field's own press goes first, so the keys follow the ring.
     pub(crate) fn field_takes(&mut self, key: Key) -> bool {
         let Some(field) = self.frame.typing_field().cloned() else {
             return false;
@@ -2468,11 +2476,35 @@ impl<R: Root> Runtime<R> {
             .and_then(|&i| out.hits.get(i))
             .map(|hit| hit.press.clone());
         self.frame.pointer.focused = focus;
+        self.frame.pointer.left = None;
         self.frame.want();
     }
 
-    /// Input the last frame did not take is `Root::input`'s. Back and Escape go first to the top
-    /// layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
+    /// Escape in a field (04 §12.6.7, step 1): with no sheet, dialog or menu up to close first,
+    /// the field typing goes to is left. Its page keeps what it holds (the words typed, the
+    /// passphrase) and its focus; the field is drawn unfocused and takes no key, and the
+    /// on-screen keyboard goes down, until a press or Tab reaches it again. The next Escape finds
+    /// no field and is the page's way back. Whether a field was left.
+    fn leave_field(&mut self) -> bool {
+        if self
+            .frame
+            .out
+            .as_ref()
+            .is_none_or(|out| out.close.is_some())
+        {
+            return false;
+        }
+        let Some(field) = self.frame.typing_field().map(|k| k.press.clone()) else {
+            return false;
+        };
+        self.frame.pointer.focused = None;
+        self.frame.pointer.left = Some(field);
+        self.frame.want();
+        true
+    }
+
+    /// Input the last frame did not take is `Root::input`'s. Back, and Escape where `leave_field`
+    /// found no field to leave, go first to the top layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
     /// layer closes and the page under it stays. A layer that is held (`Close::Held`) takes them
     /// and does nothing; with no layer up they press the page's way back where the frame drew one
     /// (`Ui::back`), and are the root's back where it drew none. The mouse's forward button presses
@@ -3106,6 +3138,7 @@ impl<R: Root> Runtime<R> {
         self.frame.sent.clear();
         self.frame.down = None;
         self.frame.pointer.focused = None;
+        self.frame.pointer.left = None;
         self.frame.pointer.down = false;
     }
 }

@@ -262,3 +262,8 @@ held = "lint: lint-themes.sh (THEMES §11.3): the checksum squares are drawn in 
 [[fix]]
 commit = "988c3cf21"
 held = "gone: next has no Demo only card: Faraday Demo's host strip took its place in the app (F118, docs/LAYOUT.md §16); the codex32 roller in the strip is not built on next yet (docs/CODEX32.md §5.5, its Open line), and its buttons are built with it"
+
+# Check my copy's camera answered when a code arrived after the result had changed.
+[[fix]]
+commit = "10ed8c8f8"
+held = "gone: Convert's Check my copy reads under the scan sheet, which stands over Convert so that none of its presses is drawn while the camera runs (the device's convert_seedqr tests assert it at each scan); a lock ends the scan, and a code that does arrive is answered only on Result with a code held for the key chosen (faraday-convert's entry.rs, scanned), so there is no changed result for a late code to answer"

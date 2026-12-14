@@ -1592,6 +1592,7 @@ fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
                 here: true,
                 shares: false,
                 passphrase: false,
+                electrum: false,
             })
             .collect(),
         splits: true,
