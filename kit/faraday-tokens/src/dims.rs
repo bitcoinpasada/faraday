@@ -518,6 +518,10 @@ pub const VIEWFINDER_BAND_ALPHA: u8 = 180;
 /// The camera's picture's height for its width in the scan sheet, as a
 /// share (4:3, the preview's own).
 pub const VIEWFINDER_RATIO: f32 = 0.75;
+/// The camera's picture's width in the scan sheet where the window holds it with the title and
+/// the ways in in view (`docs/DESIGN.md` §5, Scanner): main's 640 × 480 dp. Narrower where the
+/// window is, to the sheet's content.
+pub const VIEWFINDER_WIDE: f32 = 640.0;
 
 // ---------------------------------------------------------------------
 // Chips and badges

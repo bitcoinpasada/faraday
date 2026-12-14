@@ -44,8 +44,10 @@ fn the_corner_button_enlarges_the_picture_and_every_way_back_puts_it_in_place() 
             run.touch(&scan(faraday_scan::Press::Enlarge));
             run.rest();
             let big = size(&run);
+            // The plain picture is already as large as its sheet and the window hold: the
+            // enlarged one is the larger still, if by a little where the window is short.
             assert!(
-                big.0 * big.1 > plain.0 * plain.1 * 5 / 4,
+                big.0 * big.1 > plain.0 * plain.1,
                 "{w}x{h}: enlarged {big:?} against {plain:?}"
             );
             assert!(
