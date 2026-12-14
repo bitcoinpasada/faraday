@@ -33,6 +33,7 @@ mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
 mod backup_vault_save;
+mod backups_pair;
 mod boot_landing;
 mod codes;
 mod coins_moved;
@@ -46,6 +47,7 @@ mod convert_set;
 #[cfg(test)]
 mod convert_sources;
 // Marked again so the layer lint reads it as test-only: it presses Convert's Save and Check my copy.
+mod codex32_sheets;
 #[cfg(test)]
 mod convert_seedqr;
 mod core_wallet;
@@ -5295,12 +5297,14 @@ fn a_wide_worksheet_is_reached_by_dragging() {
     }
 }
 
-/// Invariant: On the small panel, where the codex32 sheet's worksheet is below the strings, the wheel scrolls the sheet's body until the worksheet's cells are drawn, and a press on one opens its working.
+/// Invariant: On the small panel, where the codex32 sheet's worksheet (the Checksum tile's) is below the done cards, the wheel scrolls the sheet's body until the worksheet's cells are drawn, and a press on one opens its working.
 /// Regression: The sheet's body is drawn with no scrolled region over the page, so the wheel finds none on the sheet's layer and the worksheet stays out of reach.
 /// Owner: app
 #[test]
 fn the_small_panels_codex32_sheet_scrolls_to_its_worksheet() {
     let mut run = at_codex_entry((480, 640, 286));
+    // The worksheet is the Checksum tile's (`docs/CODEX32.md` §6.4.7).
+    sheet_step(&mut run, faraday_codex_shares::Press::Panel(1));
     assert!(
         given_boxes(&run).is_empty(),
         "the worksheet starts below the strings"

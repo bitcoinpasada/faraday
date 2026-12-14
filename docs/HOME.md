@@ -147,9 +147,9 @@ across a lock, so a stick still in after one wears no dot, `device.sticks-seen`)
 the wallets with a PSBT waiting, a key held for its backup or a spend of the wallet under way
 (`faraday_kernel::session::needs_something`, `wallets_needing`); Vaults' count of the vaults open;
 and on the expanded rail the flows in progress under Wallets, Vaults (Create a vault while its form
-stands) and Tools.
-**Open:** the session pane's wallet rows do not yet give the line "Signatures {n} of {m}" for a spend
-under way: the session owner does not hold the spend, so its rows call `wallet_need` alone.
+stands) and Tools. The session pane's wallet rows give "Signatures {n} of {m}" for a spend under
+way: the frame hands the signing area's spend to the session owner (`faraday_session::present_with`),
+which does not hold it.
 
 One card, drawn by the session pane (`docs/SESSION-PANE.md`), 24 dp under the
 search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout the session pane itself: at the left, from just under the top bar to `MARGIN_WIDE` above the window's foot, `SESSION_PANE` wide (F350), where it stands on every page.

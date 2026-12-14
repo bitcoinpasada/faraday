@@ -5,14 +5,12 @@
 //! place's row take no press here (their pages and flows are not reachable from this feature), so
 //! they are drawn dimmed, with no press (the spec's Open line says so).
 
-use faraday_organisms::content::{self, Block, Content, EmptyModel};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
 };
 use faraday_plan::Tag;
-use faraday_templates::menu_page::draw_content;
-use faraday_templates::panes::list_detail;
-use faraday_templates::screen::page_room;
+use faraday_templates::menu_page::{draw_beside_by, draw_content};
 use faraday_text::text;
 
 use crate::entries::Entry;
@@ -75,8 +73,22 @@ fn place_row(l: &Line) -> RowModel<'_, Press> {
 }
 
 /// The wallet shown: its name and shape, its places or that it has no plan, and its buttons.
-fn detail<'a>(e: &'a Entry, w: &'a Words, turn: Option<(usize, usize)>) -> Content<'a, Press> {
-    let mut blocks = vec![Block::Heading(Shown::plain(&e.name))];
+fn detail<'a>(
+    e: &'a Entry,
+    w: &'a Words,
+    turn: Option<(usize, usize)>,
+    back: bool,
+) -> Content<'a, Press> {
+    let mut blocks = Vec::new();
+    // Beside the session pane the detail stands in the list's place: its way back is here.
+    if back {
+        blocks.push(Block::Buttons(vec![button(
+            Shown::plain(w.back),
+            Style::Text,
+            Press::Close,
+        )]));
+    }
+    blocks.push(Block::Heading(Shown::plain(&e.name)));
     if !e.shape.is_empty() {
         blocks.push(Block::Fact {
             label: Shown::plain(w.wallet),
@@ -171,28 +183,28 @@ impl faraday_present::Page for BackupsList {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
         let Some(e) = model.entries.get(model.at) else {
             draw_content(&none_known(&model.words, model.ways), ui, SCROLL);
             return;
         };
-        match list_detail(cw).filter(|_| !ui.compact) {
-            Some(p) => {
-                content::draw(
-                    &list(&model.entries, model.at),
-                    ui,
-                    (p.pane_x, 0.0, p.pane_w),
-                );
-                content::draw(
-                    &detail(e, &model.words, None),
-                    ui,
-                    (p.card_x, 0.0, p.card_w),
-                );
-            }
-            None => {
-                let turn = (model.entries.len() > 1).then_some((model.entries.len(), model.at));
-                draw_content(&detail(e, &model.words, turn), ui, SCROLL);
-            }
-        }
+        // Beside the session pane the menu pane holds the list or, once one is chosen, its
+        // detail, which Back and Escape put away; on one column the detail is turned with
+        // Previous and Next.
+        let close = model.open.then_some(Press::Close);
+        let tile = if model.open {
+            detail(e, &model.words, None, true)
+        } else {
+            list(&model.entries, model.at)
+        };
+        let turn = (model.entries.len() > 1).then_some((model.entries.len(), model.at));
+        let one = detail(e, &model.words, turn, false);
+        draw_beside_by(
+            &model.panes,
+            model.session.as_ref(),
+            (&tile, close),
+            &one,
+            ui,
+            SCROLL,
+        );
     }
 }
