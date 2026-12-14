@@ -549,7 +549,10 @@ pub fn display(
         },
         rotation_offered: None,
         external: false,
-        preview,
+        preview: preview.map(|p| Preview {
+            window: (width, height),
+            ..p
+        }),
     }
 }
 

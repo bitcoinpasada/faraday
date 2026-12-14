@@ -525,6 +525,7 @@ impl Fixtures {
             // the device's screen does not.
             preview: (self.product != Product::Device).then_some(Preview {
                 chosen: self.preview,
+                window: (width, height),
             }),
         }
     }

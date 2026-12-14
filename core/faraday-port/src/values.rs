@@ -47,6 +47,21 @@ pub enum Medium {
 pub struct Preview {
     /// The size chosen, or `None`.
     pub chosen: Option<(u16, u16)>,
+    /// The window's own size in pixels, whatever size is chosen: what the Size menu names for This
+    /// window (`docs/DESKTOP-HOST.md` §10.1). The window's adapter says it in the display it
+    /// hands; zero where it has not.
+    pub window: (u16, u16),
+}
+
+impl Preview {
+    /// A preview of `chosen` with the window's size not yet said.
+    #[must_use]
+    pub const fn of(chosen: Option<(u16, u16)>) -> Self {
+        Self {
+            chosen,
+            window: (0, 0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
