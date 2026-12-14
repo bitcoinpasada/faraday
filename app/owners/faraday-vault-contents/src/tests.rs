@@ -1135,14 +1135,19 @@ fn a_stale_load_answer_reaches_no_session() {
     assert!(fx.changes.is_empty() && !state.sheet_is_up());
 }
 
-/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key, and says another area's name by an `Out`; a key not loaded leads nowhere.
-/// Regression: Open the key opens for a key the session does not hold.
+/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key itself, and says another area's name by an `Out`; a key not loaded leads nowhere and offers Load, also while another key is in the session.
+/// Regression: Open the key opens for a key the session does not hold; a vault key read as loaded because some other key was (main 49e69f7fa).
 /// Owner: app
 #[test]
 fn a_key_page_leads_on_only_once_the_key_is_loaded() {
-    // The loose key (`WORDS`) is the fourth key record of the vault.
-    for (loose_held, leads) in [(false, false), (true, true)] {
-        let h = loadable_with(&[], true, loose_held);
+    // The loose key (`WORDS`) is the fourth key record of the vault; test seed 0 is another key.
+    let other: &[usize] = &[0];
+    for (held, loose_held, leads) in [
+        (&[][..], false, false),
+        (other, false, false),
+        (&[][..], true, true),
+    ] {
+        let h = loadable_with(held, true, loose_held);
         let loose = at(&h, kind::KEY, 3);
         let mut state = open(&h);
         let cx = h.view.ctx();
@@ -1896,6 +1901,92 @@ fn the_seeds_sheet_drops_a_key_pages_passphrase() {
     assert!(!state.holds_a_secret());
 }
 
+/// A vault file a later Faraday made (`faraday.format` 2), sealed under "abc": it opens to be
+/// read only.
+fn read_only_file() -> Vec<u8> {
+    use faraday_vault::kdbx;
+    let mut doc = kdbx::xml::Document::new([0x5a; 16], "Newer");
+    let Ok(()) = doc.custom_mut().set("faraday.format", "2") else {
+        panic!("the format is set")
+    };
+    let random = [9u8; kdbx::RANDOM_LEN];
+    let xml = doc.write(kdbx::inner_key_of(&random));
+    let contents = kdbx::Contents {
+        document: &xml,
+        binaries: kdbx::Binaries::all(&[]),
+        public_custom_data: None,
+    };
+    let cost = Cost {
+        memory_kib: 64 * 1024,
+        passes: 3,
+        lanes: faraday_vault::file::LANES,
+    };
+    let Ok(sealed) = kdbx::seal(
+        test_compute(),
+        "abc",
+        cost,
+        &random,
+        &contents,
+        2 * faraday_vault::file::STEP,
+    ) else {
+        panic!("the file seals")
+    };
+    sealed
+}
+
+/// Whether the page offers an Add of any kind: a button whose press is `Add` or `AddKind`.
+fn offers_add(view: &TestView, state: &State) -> bool {
+    use faraday_organisms::Offered;
+    view.showing(|v, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, v, show);
+        model.0.0.iter().any(|b| {
+            matches!(b, Block::Buttons(bs) if bs.iter().any(|x| matches!(
+                &x.offered,
+                Offered::Yes(Press::Add | Press::AddKind(_))
+                    | Offered::Refused(Press::Add | Press::AddKind(_), _)
+            )))
+        })
+    })
+}
+
+/// Invariant: a vault open to read only offers no Add of any kind, empty or not, and an Add pressed in it opens no form and no Save panel; a vault that may be changed offers them.
+/// Regression: a read-only vault showed Add buttons, and Add opened a form or started a key flow whose save it would refuse (main b41418afc).
+/// Owner: app
+#[test]
+fn a_read_only_vault_offers_no_add() {
+    for (file, writable) in [(read_only_file(), false), (file().clone(), true)] {
+        let mut store = OpenVaults::default();
+        let stretched = StretchJob::open(file, SecretText::of("abc")).run(test_compute());
+        let Ok((id, _)) = store.adopt(stretched) else {
+            panic!("the vault file opens")
+        };
+        assert_eq!(store.read_only(id).is_none(), writable);
+        let h = Held {
+            view: TestView::device()
+                .with_selftest_passed()
+                .with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second: id,
+        };
+        let mut state = open(&h);
+        assert_eq!(offers_add(&h.view, &state), writable, "empty");
+        for k in 0..4 {
+            press(&h, &mut state, Press::AddKind(k));
+            if !writable {
+                assert!(
+                    !state.form_is_up() && !state.place.saving && !state.place.aside,
+                    "kind {k}"
+                );
+                assert!(!offers_add(&h.view, &state), "kind {k}");
+            }
+            press(&h, &mut state, Press::Add);
+            if !writable {
+                assert!(!state.form_is_up() && !state.place.saving, "kind {k}");
+            }
+        }
+    }
+}
+
 fn held_store() -> (OpenVaults, VaultId) {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
@@ -1916,8 +2007,8 @@ fn form_of(k: u8, at: Option<usize>, fields: &[(u8, &str)]) -> Edit {
     }
 }
 
-/// Invariant: an entry with no title, a note with no text, a TOTP field that is no key, and a GPG or Secure Boot record made here are each refused and leave the vault as it was; an entry saved is the record the form described.
-/// Regression: Save wrote an empty entry, a TOTP secret that reads as nothing, or a GPG key no flow had made.
+/// Invariant: an entry with no title, a note with no text, a TOTP field that is no key, and a GPG or Secure Boot record made here are each refused and leave the vault as it was; an entry saved is the record the form described, and a TOTP field left as it was is kept even where it does not read, while a changed one must read.
+/// Regression: Save wrote an empty entry, a TOTP secret that reads as nothing, or a GPG key no flow had made; a TOTP field left as it was that does not read here refused every save, so only blanking it, which lost the key, got out (main 5c3897094).
 /// Owner: app
 #[test]
 fn a_form_is_saved_only_as_vault_form_save_saved_it() {

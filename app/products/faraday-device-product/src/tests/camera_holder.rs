@@ -159,7 +159,7 @@ fn with_no_camera_the_sheet_says_so_and_a_stick_is_not_held_back() {
 }
 
 /// Invariant: An idle lock while the scan's camera is on turns the camera off, and no scan sheet stands after it.
-/// Regression: A lock left the camera running for a scan the lock had dropped.
+/// Regression: A lock left the camera running for a scan the lock had dropped, its sheet and picture still up (main 380acde80).
 /// Owner: app
 #[test]
 fn a_lock_while_the_camera_is_on_turns_it_off() {
