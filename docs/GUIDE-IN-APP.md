@@ -1,7 +1,7 @@
 # The guide: one guide, in the app, opened where the person is
 
 **Kind:** Spec
-**Open:** Not built: the guide beside the menu pane where it keeps 560 dp (1776 dp with the sidebar) and as a side sheet over it below that, in place of the supporting pane from 1600 dp and the strip below it (F350, §4.2). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Not built: the guide beside the menu pane where it keeps 560 dp (1776 dp with the sidebar) and as a side sheet over it below that, in place of the supporting pane from 1600 dp and the strip below it (F350, §4.2). On next also: main's text, not yet checked against next's features beyond §1.2, §1.3 and §4.1 (the step's section, the lint and the button with F1): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The guide replaces Learn. Wherever the person is (a flow and its
 step, a screen and its part), the guide button opens the guide at the
@@ -64,8 +64,8 @@ added: `guide_key` in `app/products/faraday-device-product/src/guide_key.rs`
 the device's areas, Vaults and Settings name their keys in
 `faraday_device::frame` (`page_key`, `vaults_key`, `settings_key`), so the
 two products share them; a flow's step is named by `StepFlow::guide_part`
-of its feature (`create.kind`, `backup-flow.where`). It is a lookup, done when the guide is opened or the step
-changes, never while drawing.
+of its feature (`create.kind`, `backup-flow.where`, `spend.transaction`, `seed-check.result`); the areas hand the open flow's step up, and the backup flow names the section of its kind (wallets, GPG restore, Secure Boot). It is a lookup, done when the guide is opened or the step
+changes, never while drawing. The Guide opens at that section and scrolls to it, in the sheet and in the pane alike (`ViewOrder::Reveal`, carried out by the runtime).
 
 - **The open step.** In a flow, the section is the open step's: card 1
   of Make a new wallet opens `create.kind`, card 5 opens that card's
@@ -86,11 +86,17 @@ changes, never while drawing.
 
 - A test walks every page (`every_page_names_a_section_the_guide_holds`
   in the device product) and fails where the key the app works out has
-  no section; the fallback is held by its own test. The steps' keys
-  are not walked yet: a step with no section falls back to its place.
+  no section; the fallback is held by its own test. The steps' keys are
+  held by the guide lint (`check_part_keys` fails a `guide_part` that
+  names a key no page holds); a step a flow does not name falls back to
+  its place (Add a key's Entry, Randomness, Files, the vault pages, Check,
+  Settings, the backup plan and its items, the wallets list; Choose
+  in the nonce check, Read in Krux, Words in Lightning, Result in
+  Invoice).
 - The guide lint (`tools/lint-guide.py`) fails a key written twice,
-  a key no place reaches (the code's keys are read from the one
-  function), and a `Screen` or Starter page that no page names and the
+  a key no place reaches (read from `guide_key` in
+  `core/faraday-guide/src/guide.rs`, a path next does not have, so that check
+  does not run yet), and a `Screen` or Starter page that no page names and the
   guide's list of places still to write does not list. That list only
   shrinks. A Starter page is a variant of the Starter's `Page` or of a
   feature's `Page` it carries; one of `main`'s Starter not on `next` yet
@@ -235,6 +241,8 @@ button does, at the place's section: it is no destination of its
 own (it has its place in the rail and Home's menu). Its icon is `Icon::Help`.
 
 The button opens the section of the step that is open. Nothing here moves the step rows.
+
+F1, the help key, does what the button does: where the guide is not up it opens it at the open step's section in the window's own room, and where it is up it puts it away (the sheet back to the strip it came from, the strip away, as Done and the button do). It works with a text field focused, over every page but under a frame sheet (a warning, the lock, a sheet of the frame), and in both products.
 
 ### 4.2 The guide's screen
 
