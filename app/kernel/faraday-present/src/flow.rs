@@ -597,7 +597,7 @@ where
 fn ask_dialog<'s, P: Clone>(
     (question, line): (&'static str, Text),
     ((keep, keep_press), (go, go_press)): ((&'static str, P), (&'static str, P)),
-    scroll: &'static str,
+    scroll: u32,
 ) -> DialogModel<'s, P> {
     let button = |label: &'static str, style: Style, press: P| ButtonModel {
         label: Shown::plain(label),
@@ -623,8 +623,8 @@ fn ask_dialog<'s, P: Clone>(
             beside: Some(keep_press.clone()),
             close: faraday_organisms::Close::Press(keep_press),
             scroll: Anchor {
-                scope: scroll,
-                n: 0,
+                scope: "flow asking scroll",
+                n: scroll,
             },
         },
         want: 0.0,
@@ -840,7 +840,7 @@ where
                 (strings.flow_keep_going, FlowPress::CancelNot),
                 (strings.flow_cancel_the_flow, FlowPress::CancelSure),
             ),
-            "flow asking scroll",
+            0,
         )));
     } else if let Some(loss) = flow.clearing() {
         // A Back or a row that would clear work asks first, naming it (F351 point 8).
@@ -853,7 +853,7 @@ where
                 (strings.flow_keep_going, FlowPress::ClearNot),
                 (strings.flow_go_back, FlowPress::ClearSure),
             ),
-            "flow clearing scroll",
+            1,
         )));
     } else if let Some(line) = inner.confirm_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
