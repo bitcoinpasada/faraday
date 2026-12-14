@@ -11,25 +11,67 @@ use faraday_strings::EN;
 
 use crate::{Card, CodexShares, Msg, Press, State};
 
-/// The buttons the screen draws: label, what a press offers.
+/// Each block the screen draws, looking into an info block, the column beside the work and the
+/// context panel shown (the one a small panel stands under its tiles).
+fn walk<'a, 's>(blocks: &'a [Block<'s, Press>], out: &mut Vec<&'a Block<'s, Press>>) {
+    for b in blocks {
+        out.push(b);
+        match b {
+            Block::Info(inner, _) => walk(std::slice::from_ref(&**inner), out),
+            Block::Beside(c) => walk(&c.0, out),
+            Block::Panels(p) => {
+                if let Some((_, c)) = p.panels.iter().find(|(t, _)| t.on) {
+                    walk(&c.0, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The buttons the screen draws, its tabs and its context panels' tiles among them: label, what
+/// a press offers.
 fn buttons(state: &State, view: &TestView) -> Vec<(String, Offered<Press>)> {
     view.showing(|view, show| {
         let model = <CodexShares as Present>::present(state, view, show);
-        model
-            .blocks
-            .0
-            .iter()
-            .filter_map(|b| match b {
-                Block::Buttons(items) => Some(
-                    items
-                        .iter()
-                        .map(|i| (i.label.as_str().to_owned(), i.offered.clone()))
-                        .collect::<Vec<_>>(),
-                ),
-                _ => None,
+        let mut all = Vec::new();
+        walk(&model.blocks.0, &mut all);
+        all.into_iter()
+            .flat_map(|b| match b {
+                Block::Buttons(items) => items
+                    .iter()
+                    .map(|i| (i.label.as_str().to_owned(), i.offered.clone()))
+                    .collect::<Vec<_>>(),
+                Block::Tabs(t) => t
+                    .items
+                    .iter()
+                    .map(|i| (i.label.as_str().to_owned(), i.offered.clone()))
+                    .collect(),
+                Block::Panels(p) => p
+                    .panels
+                    .iter()
+                    .map(|(t, _)| (t.label.as_str().to_owned(), t.offered.clone()))
+                    .collect(),
+                _ => Vec::new(),
             })
-            .flatten()
             .collect()
+    })
+}
+
+/// The first part the screen draws that `pick` takes.
+fn part<R>(
+    state: &State,
+    view: &TestView,
+    pick: impl Fn(&faraday_organisms::content::Organism<'_, Press>) -> Option<R>,
+) -> Option<R> {
+    view.showing(|view, show| {
+        let model = <CodexShares as Present>::present(state, view, show);
+        let mut all = Vec::new();
+        walk(&model.blocks.0, &mut all);
+        all.into_iter().find_map(|b| match b {
+            Block::Part(o) => pick(o),
+            _ => None,
+        })
     })
 }
 
@@ -165,8 +207,8 @@ fn the_sheets_strings_and_made_cards_are_worked_from_their_buttons() {
     assert_eq!(s.make().open(), Some(Card::Sheets));
     let tabs: Vec<String> = buttons(&s, &view)
         .into_iter()
+        .filter(|(_, o)| matches!(o, Offered::Yes(Press::Tab(_))))
         .map(|(l, _)| l)
-        .filter(|l| l.len() == 1 && l.chars().all(|c| c.is_ascii_uppercase()))
         .collect();
     assert!(tabs.len() >= 2);
     assert!(tap(&mut s, &view, &tabs[1]));
@@ -231,18 +273,11 @@ fn the_dice_are_chosen_and_the_dice_sheet_is_opened_from_the_screen() {
     assert_eq!(s.make().dice_choice().faces, 8);
     assert!(tap(&mut s, &view, EN.keygen_continue));
     let toggle = |s: &State| -> Press {
-        view.showing(|view, show| {
-            let model = <CodexShares as Present>::present(s, view, show);
-            model
-                .blocks
-                .0
-                .iter()
-                .find_map(|b| match b {
-                    Block::Part(Organism::DiceSheet(m)) => Some(m.toggle.clone()),
-                    _ => None,
-                })
-                .expect("the entry draws the dice sheet")
+        part(s, &view, |o| match o {
+            Organism::DiceSheet(m) => Some(m.toggle.clone()),
+            _ => None,
         })
+        .expect("the entry draws the dice sheet")
     };
     let was = s.make().dice_sheet_open();
     let head = toggle(&s);
@@ -250,7 +285,7 @@ fn the_dice_are_chosen_and_the_dice_sheet_is_opened_from_the_screen() {
     assert_ne!(s.make().dice_sheet_open(), was);
 }
 
-/// Invariant: A press on a box of the string-box row opens that box's working as a dialog the screen draws, and its Done button closes it.
+/// Invariant: Under the String tile, a press on a box of the string-box row opens that box's working as a dialog the screen draws, and its Done button closes it.
 /// Regression: A cell's working is never shown, or cannot be closed from the screen.
 /// Owner: app
 #[test]
@@ -260,18 +295,13 @@ fn a_box_of_the_string_row_opens_its_working_and_done_closes_it() {
     let view = TestView::device();
     let mut s = dice_entry(&view);
     assert!(tap(&mut s, &view, EN.keygen_continue));
-    let press = view.showing(|view, show| {
-        let model = <CodexShares as Present>::present(&s, view, show);
-        model
-            .blocks
-            .0
-            .iter()
-            .find_map(|b| match b {
-                Block::Part(Organism::StringBoxes(m)) => m.press.map(|p| p(0, Spot::Given(4))),
-                _ => None,
-            })
-            .expect("the entry draws the string boxes")
-    });
+    // While a character is rolled the dice stand first; the String tile shows the string.
+    assert!(tap(&mut s, &view, EN.codex32_tile_string));
+    let press = part(&s, &view, |o| match o {
+        Organism::StringBoxes(m) => m.press.map(|p| p(0, Spot::Given(4))),
+        _ => None,
+    })
+    .expect("the entry draws the string boxes");
     let _ = seen(route::<CodexShares>(&mut s, Msg::from(press), &view.ctx()));
     let shown = view.showing(|view, show| {
         <CodexShares as Present>::present(&s, view, show)

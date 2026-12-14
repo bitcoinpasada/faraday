@@ -107,6 +107,6 @@ pub fn page<'s>(state: &'s State, ways: Ways, view: &View<'s>, _show: &Show<'s>)
             })
             .collect();
         let entries = entries(&facts, area, loaded, Vec::new());
-        Model::of(entries, area.at(), ways)
+        Model::of(entries, area.at(), ways).opened(area.open())
     }
 }

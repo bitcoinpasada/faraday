@@ -1,6 +1,7 @@
-use core::marker::PhantomData;
-
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
 use faraday_strings::EN;
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::entries::Entry;
@@ -15,7 +16,12 @@ pub struct Model<'s> {
     pub words: Words,
     /// Which of the page's ways in have their child built.
     pub ways: crate::Ways,
-    pub(crate) held: PhantomData<&'s ()>,
+    /// Whether the wallet's detail stands in the menu pane in place of the list.
+    pub open: bool,
+    /// The panes the page declares (`docs/HUB-LAYOUT.md` §1).
+    pub(crate) panes: Panes,
+    /// The session pane at the left, in this page's press, which the frame fills in.
+    pub(crate) session: Option<SessionPaneModel<'s, crate::Press>>,
 }
 
 /// The page's words: fixed labels, and the two made from what is shown.
@@ -27,6 +33,8 @@ pub struct Words {
     pub back_up: &'static str,
     pub make: &'static str,
     pub restore: &'static str,
+    /// Back from a wallet's detail to the list.
+    pub back: &'static str,
     pub previous: &'static str,
     pub next: &'static str,
     /// "Wallet 2 of 3".
@@ -47,6 +55,7 @@ impl Model<'_> {
             back_up: EN.backups_back_up,
             make: EN.start_make_a_new_wallet,
             restore: EN.start_restore_an_existing,
+            back: EN.tip_back,
             previous: EN.backups_previous,
             next: EN.backups_next,
             count: Text::fill(
@@ -66,7 +75,30 @@ impl Model<'_> {
             at,
             words,
             ways,
-            held: PhantomData,
+            open: false,
+            panes: Panes {
+                left: Left::Session(Mode::Page),
+                tile: Tile::Card,
+                narrow: Narrow::OneColumn,
+                tile_scroll: crate::TILE_SCROLL,
+            },
+            session: None,
         }
+    }
+}
+
+impl<'s> Model<'s> {
+    /// The same model with the wallet's detail open in the menu pane, or the list.
+    #[must_use]
+    pub(crate) fn opened(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// The frame fills the session pane in: what the session owner built, in this page's press,
+    /// with the rows of the mode the page's panes declare.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        let Left::Session(mode) = self.panes.left;
+        self.session = Some(pane.map(crate::Press::Session).in_mode(mode));
     }
 }

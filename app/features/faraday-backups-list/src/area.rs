@@ -17,6 +17,8 @@ pub type Held = (Text, usize, What, Text, CopyRead);
 #[derive(Default, Public)]
 pub struct Area {
     at: usize,
+    /// Whether the wallet's detail stands in the menu pane in place of the list.
+    open: bool,
     records: Vec<Record>,
     /// Vault sticks read from an older copy of their vault this power-on: the wallet's id, the
     /// place, the stick. RAM only.
@@ -68,6 +70,16 @@ impl Area {
     /// Sets the place of the open wallet in the list.
     pub fn set_at(&mut self, at: usize) {
         self.at = at;
+    }
+
+    /// Whether the wallet's detail stands in the menu pane in place of the list.
+    pub fn open(&self) -> bool {
+        self.open
+    }
+
+    /// Opens the wallet's detail in the menu pane, or returns to the list.
+    pub fn set_open(&mut self, open: bool) {
+        self.open = open;
     }
 
     /// The records kept.
@@ -333,6 +345,7 @@ impl Area {
         let records = crate::kept::decode(&crate::kept::encode(&self.records));
         Area {
             at: 0,
+            open: false,
             records,
             older: Vec::new(),
             undated: Vec::new(),

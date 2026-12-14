@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** F350's pane shape stands on the menu pages (points 1 to 6). Not built: Backups' pair (its page still places its list and detail with `list_detail` and `LIST_PANE`, point 2), a flow's pair for a wide flow (point 11: `at_edge` and the flow's own pane stand as before; a column flow's pair is built, `panes::fixed` with the step's column centred in the menu pane's place and `FLOW_DIVIDER_CLEAR` clear of the divider, point 7), Guide's edge glide and its side sheet (points 8 and 9: Guide beside still glides the menu pane's edge, `glided_card`, and keeps the strip below the threshold), Settings' cards beyond two columns (`draw_cards` is built for two), and the sidebar's first-frame glide anchors, which still report the session pane's place. Guide's pane and the tile's foot still reach the container as closures, Files' session-pane content as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). `Left::Own`, a page's own pane as a `Content`, is built for no page (Your choices, Check an address' scanner frame and a list and detail's list are not drawn through it); Files, its one user, declares the session pane in Files' mode.
+**Open:** F350's pane shape stands on the menu pages (points 1 to 6). Not built: a flow's pair for a wide flow (point 11: `at_edge` and the flow's own pane stand as before; a column flow's pair is built, `panes::fixed` with the step's column centred in the menu pane's place and `FLOW_DIVIDER_CLEAR` clear of the divider, point 7), Guide's edge glide and its side sheet (points 8 and 9: Guide beside still glides the menu pane's edge, `glided_card`, and keeps the strip below the threshold), Settings' cards beyond two columns (`draw_cards` is built for two), and the sidebar's first-frame glide anchors, which still report the session pane's place. Guide's pane and the tile's foot still reach the container as closures, Files' session-pane content as the template's closure over the sections the page declares, and an open row's details through the page's model (§1). `Left::Own`, a page's own pane as a `Content`, is built for no page (Your choices, Check an address' scanner frame and a list and detail's list are not drawn through it); Files, its one user, declares the session pane in Files' mode.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -62,7 +62,7 @@ through Home's, Tools', Check's and Wallets' models). The session pane has no gl
 | Lightning (`faraday-lightning`) | `Session`: the session pane in a supporting role, filtered to the keys Lightning acts on | `Card` | `OneColumn` |
 | Check an address (`faraday-addresses`) | `Own`: the scanner's frame | `Card` | `OneColumn` |
 | Files (`faraday-files-area`, `faraday-stick-visit`) | `Session(Mode::Files)`: In Faraday (F290's list) in the session pane, drawn by the session pane container | `Card`: On the stick | `OneColumn`: primary tabs |
-| Backups (`faraday-backups-list`) | `Session(Mode::Page)` | `Card`: the list, a backup's detail replacing it (a fade), Back returning | `OneColumn`: list and detail |
+| Backups (`faraday-backups-list`) | `Session(Mode::Page)` | `Card`: the list, a backup's detail replacing it (a fade), Back returning | `OneColumn`: the detail, turned with Previous and Next |
 | Wallets and a wallet's page (`faraday-wallets`) | `Session(Mode::Wallets)`: Wallets' mode | `Card` | `OneColumn` |
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | `PaneAtRight`, asking only `pane_beside_work`: the flow template gives a full-width step's content that pane (`Ui::set_pane_beside`) and the board's list stands in it, under the places where none is given |
@@ -82,7 +82,7 @@ without a stick (`in_faraday_lists`), and with one the stick visit's In Faraday 
 (`app/features/faraday-stick-visit/src/present.rs`), are the page's declared sections, which the pane
 container draws in the pane.
 
-Built: Tools, Check, Home, Wallets, Files, Settings and Explore declare theirs (Explore: `Left::Session(Mode::Keys)`, the session pane filtered to the keys, beside a `Card` tile through the menu page template's `draw_beside`; on one column, the compact window included, the keys stand over the card as rows where the session holds more than one key, `supporting_above`); the other pages do not yet. Files' In Faraday is the session pane in Files' mode (`Left::Session(Mode::Files)`), its content declared as sections (`menu_page::FilesPane`: the Found panel, then Files' lists or the stick visit's In Faraday card as a `menu_page::Body::Child`), which the pane container stands, with the pane's heading and scroll, at the session pane's place beside On the stick (the visit's card) and the menu page template draws in it; on one column the template draws Material's primary tabs over the shown card (F328 point 1, DESIGN §5's Files row), Files keeping which is shown.
+Built: Tools, Check, Home, Wallets, Files, Settings, Backups and Explore declare theirs (Backups: `Left::Session(Mode::Page)` beside a `Card` tile through the template's `draw_beside_by`, the tile holding the list of wallets or, once one is chosen, its detail with Back in it, and Back and Escape returning the list; on one column the detail stands alone with Previous and Next; Explore: `Left::Session(Mode::Keys)`, the session pane filtered to the keys, beside a `Card` tile through the menu page template's `draw_beside`; on one column, the compact window included, the keys stand over the card as rows where the session holds more than one key, `supporting_above`); the other pages do not yet. Files' In Faraday is the session pane in Files' mode (`Left::Session(Mode::Files)`), its content declared as sections (`menu_page::FilesPane`: the Found panel, then Files' lists or the stick visit's In Faraday card as a `menu_page::Body::Child`), which the pane container stands, with the pane's heading and scroll, at the session pane's place beside On the stick (the visit's card) and the menu page template draws in it; on one column the template draws Material's primary tabs over the shown card (F328 point 1, DESIGN §5's Files row), Files keeping which is shown.
 
 ## 2. What it answers
 
@@ -118,6 +118,11 @@ with no setting: the one shape is F350's. The room is the window less the naviga
   "The heights").
 - `guide_place(room)`, `guide_room(room)`: where Guide's pane stands at the right edge and the room
   it leaves; the guide's slide and the dice sheet's column read it, no page works it out.
+- `column_stands(cw, compact)`, `draw_column`: whether a page area stands a column at the right of
+  its work (the work keeping `CODEX32_MAIN_MIN` beside Guide's room) and its drawing in Guide's
+  place, scrolling within itself. A page declares the column's content as `Block::Beside` in its
+  body; the menu page template's `draw_content` stands it there and narrows the body by
+  `guide_room()`, or draws it in the body where no column stands (Make codex32 shares' dice sheet).
 - `STEP_MS`: how long a step of a flow takes, half the Speed's time (`docs/MOTION.md` §3.5).
 
 `draw` and `draw_with` draw the panes placed: the session pane through its organism, the page's own
@@ -207,7 +212,7 @@ that to hold, the container's arithmetic is its own: a page names `Panes`, `Left
 `Narrow` and its own pane's `Content`, never `Parts`, a closure, a pane's width, a `Place` or the room a pane
 leaves (`main`'s `pane-own-place`), and never the time of a change of page (`main`'s
 `page-own-time`), which only the runtime and the templates read. Today every answer of `panes`
-is public, and Backups' list asks `list_detail` and places its columns itself.
+is public.
 
 ## 6. A new page
 

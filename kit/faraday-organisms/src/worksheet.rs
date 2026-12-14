@@ -28,7 +28,7 @@ use faraday_tokens::palette::{Paint, Role};
 const PREFIX: &[u8] = b"MS1";
 
 /// What a masked character is drawn as.
-const MASK: &str = "\u{2022}";
+pub(crate) const MASK: &str = "\u{2022}";
 
 /// What drawing reads of a checksum worksheet: its shape, and its cells through the closures the
 /// owner of the worksheet lends (each holds a borrow of it), never copied.
@@ -209,23 +209,23 @@ pub fn letter(n: usize) -> String {
 }
 
 /// One cell as drawn.
-struct Drawn {
-    x: f32,
-    y: f32,
+pub(crate) struct Drawn {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
     /// What it reads, and its colour.
-    text: Option<(String, Paint)>,
+    pub(crate) text: Option<(String, Paint)>,
     /// Bolded: the string's own characters.
-    bold: bool,
+    pub(crate) bold: bool,
     /// In the checksum's columns of an `=` row.
-    pink: bool,
+    pub(crate) pink: bool,
     /// Its box number, top right (the bolded cells).
-    number: Option<usize>,
+    pub(crate) number: Option<usize>,
     /// Its letter, bottom left (an `=` row's leading cells).
-    letter: Option<String>,
+    pub(crate) letter: Option<String>,
     /// A final-row cell that differs from what the row must read.
-    differs: bool,
+    pub(crate) differs: bool,
     /// What a press on it opens.
-    spot: Option<Spot>,
+    pub(crate) spot: Option<Spot>,
 }
 
 struct Lay<'a, 'b, A> {
@@ -425,24 +425,32 @@ pub fn draw<A: Pressed>(
         )
     };
     let max = ((cw - sx - vw).max(0.0), (ch - vh).max(0.0));
-    // Panned across by the person (the region's across entry, the runtime's wheel, finger and
-    // keys); the front box is brought in when it changes, not held there.
-    let mut px = ui.across_of(m.region);
-    if let (true, Some(front), None) = (m.follow, m.front, fit) {
+    // Panned by the person (the region's entries, the runtime's wheel, finger and keys); the
+    // front box is brought in when it changes, not held there: the least move that shows it, in a
+    // timed move (`faraday_atoms::follow`).
+    if let (true, Some(front), None) = (m.follow, m.front, fit)
+        && let Some((left, top, side)) = g.box_spot(p, front)
+    {
         let key = u32::try_from(front).map_or(0, |b| b.saturating_add(1));
-        if ui.followed_of(m.region) != key
-            && let Some((left, _, side)) = g.box_spot(p, front)
-        {
+        ui.follow_view(m.region, key, |(px, py)| {
             // The front box's side stays in the view, a cell of margin round it where it fits.
-            let margin = ((vw - side) / 2.0).max(0.0).min(g.cell);
-            if left - margin < px {
-                px = left - margin;
-            } else if left + side + margin > px + vw {
-                px = (left + side + margin - vw).min(left - margin);
-            }
-            ui.follow_across(m.region, px.clamp(0.0, max.0), key);
-        }
+            let least = |at: f32, from: f32, view: f32| {
+                let margin = ((view - side) / 2.0).max(0.0).min(g.cell);
+                if from - margin < at {
+                    from - margin
+                } else if from + side + margin > at + view {
+                    (from + side + margin - view).min(from - margin)
+                } else {
+                    at
+                }
+            };
+            (
+                least(px, left - sx, vw).clamp(0.0, max.0),
+                least(py, top, vh).clamp(0.0, max.1),
+            )
+        });
     }
+    let px = ui.across_of(m.region);
     let px = px.clamp(0.0, max.0);
     let (ox, oy) = (x - sx - px, y);
     let clip = ui.rect(x, y, vw, vh);
@@ -555,7 +563,7 @@ fn frames<A: Pressed>(
 
 /// The cells' thin rules, on the lines neighbours share: a vertical rule left of each cell, and
 /// for each run of cells side by side the rules over and under it and the one closing it.
-fn thin<A: Pressed>(ui: &mut Ui<'_, A>, shown: &[&Drawn], (ox, oy): (f32, f32), s: f32) {
+pub(crate) fn thin<A: Pressed>(ui: &mut Ui<'_, A>, shown: &[&Drawn], (ox, oy): (f32, f32), s: f32) {
     let px = 1.0 / ui.f;
     let mut start = None;
     for (k, d) in shown.iter().enumerate() {
@@ -576,7 +584,7 @@ fn thin<A: Pressed>(ui: &mut Ui<'_, A>, shown: &[&Drawn], (ox, oy): (f32, f32), 
 }
 
 /// A rule `th` thick round the square at (x, y), centred on its edge.
-fn frame<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, s: f32, th: f32, c: Paint) {
+pub(crate) fn frame<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, s: f32, th: f32, c: Paint) {
     let h = th / 2.0;
     ui.fill(x - h, y - h, s + th, th, 0.0, c);
     ui.fill(x - h, y + s - h, s + th, th, 0.0, c);
@@ -587,7 +595,13 @@ fn frame<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, s: f32, th: f32, c: Pai
 /// A cell's character, its box number top right and its letter bottom left. The character is
 /// centred in what the number leaves of the cell, as the booklet's characters stand left of
 /// their numbers.
-fn one<A: Pressed>(ui: &mut Ui<'_, A>, d: &Drawn, (ox, oy): (f32, f32), s: f32, size: f32) {
+pub(crate) fn one<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    d: &Drawn,
+    (ox, oy): (f32, f32),
+    s: f32,
+    size: f32,
+) {
     let (x, y) = (d.x + ox, d.y + oy);
     let note = CODEX32_CELL_NOTE;
     let inset = CODEX32_CELL_NOTE_INSET;

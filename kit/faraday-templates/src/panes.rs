@@ -14,9 +14,9 @@ use faraday_organisms::row_details::{self, RowDetailsModel};
 pub use faraday_organisms::session_pane::Mode;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
-    CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, PAD, SESSION_PANE, SESSION_PANE_XL, SHAPE_L, SHAPE_M, SPACER, SUPPORT_PANE,
-    SUPPORT_PANE_TOP, TOUCH,
+    CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, CODEX32_MAIN_MIN, COLUMN_MAX,
+    FLOW_CARD_MIN, LIST_PANE, MARGIN_WIDE, PAD, SESSION_PANE, SESSION_PANE_XL, SHAPE_L, SHAPE_M,
+    SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
@@ -185,6 +185,29 @@ pub fn guide_place_at(x: f32, h: f32) -> (f32, f32, f32, f32) {
     )
 }
 
+/// Whether a page area `cw` wide stands a column at the right of its work (Make codex32 shares'
+/// dice sheet, `docs/LAYOUT.md` §16.1): on a window with more than one column, wherever the work
+/// keeps `CODEX32_MAIN_MIN` beside the supporting pane's room. Arithmetic.
+pub fn column_stands(cw: f32, compact: bool) -> bool {
+    !compact && cw - guide_room() - MARGIN_WIDE >= CODEX32_MAIN_MIN
+}
+
+/// Draws `column` in the supporting pane's place at the right of a page area `cw` wide and `h`
+/// tall, where [`column_stands`]: it holds its place while the page scrolls beside it and
+/// scrolls within itself where it is taller than the window, under the anchor `scroll`.
+pub fn draw_column<A: Pressed>(
+    column: &content::Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (cw, h): (f32, f32),
+    scroll: Anchor,
+) {
+    let (x, _, w, _) = guide_place((0.0, cw, h));
+    let clip = ui.rect(x, 0.0, w, h);
+    let open = ui.region_open(Region::new(scroll, clip).moves());
+    let used = content::draw(column, ui, (x, 0.0, w));
+    ui.region_close(open, used + MARGIN_WIDE - h);
+}
+
 /// The side panel beside a step-by-step column: as wide as its share of `cw`, between the
 /// choices pane's least and most.
 pub fn side_panel_w(cw: f32) -> f32 {
@@ -298,23 +321,6 @@ pub fn column(menu_w: f32) -> (f32, f32) {
 /// `MARGIN_WIDE` at each side.
 pub fn wide(menu_w: f32) -> (f32, f32) {
     (MARGIN_WIDE, (menu_w - 2.0 * MARGIN_WIDE).max(0.0))
-}
-
-/// A list pane and its detail: the pane `LIST_PANE` wide at the left margin, one gap, the detail
-/// to the right margin. `None` where the room does not hold the pane and a detail at least as
-/// wide.
-pub fn list_detail(room: f32) -> Option<Place> {
-    if room < 2.0 * (MARGIN_WIDE + LIST_PANE) + SPACER {
-        return None;
-    }
-    let card_x = MARGIN_WIDE + LIST_PANE + SPACER;
-    Some(Place {
-        card_x,
-        card_w: (room - MARGIN_WIDE - card_x).max(0.0),
-        pane_x: MARGIN_WIDE,
-        pane_w: LIST_PANE,
-        gap: SPACER,
-    })
 }
 
 /// A room too narrow for the pair: the card's column, a spacer and the pane at its right,
@@ -791,18 +797,6 @@ mod tests {
         assert!(narrow.card_w < wide.card_w);
         assert!(narrow.pane_w <= wide.pane_w);
         assert!(narrow.pane_w >= wide.pane_w * 0.5);
-    }
-
-    /// Invariant: A list and its detail take the room from margin to margin with the list at the left; a room too small for both has none.
-    /// Regression: A detail drawn over its list pane.
-    /// Owner: kit
-    #[test]
-    fn a_list_and_its_detail_fill_the_room_or_the_detail_stands_alone() {
-        let room = 1600.0;
-        let p = list_detail(room).unwrap();
-        assert!(p.pane_x + p.pane_w + p.gap <= p.card_x + 0.01);
-        assert!((room - (p.card_x + p.card_w) - p.pane_x).abs() < 0.01);
-        assert!(list_detail(600.0).is_none());
     }
 
     /// Invariant: A room too narrow for the pair gives the card its column with the pane at its right, inside the room, where the page asks for it; a page that asks for one column gets none.
