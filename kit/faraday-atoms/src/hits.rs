@@ -670,6 +670,7 @@ mod tests {
             focused: None,
             hovered: None,
             pressed: None,
+            left: None,
         };
         let rest = {
             let mut c = canvas(160);
