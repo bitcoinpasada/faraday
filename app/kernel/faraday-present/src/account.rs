@@ -174,13 +174,11 @@ pub fn dialog<'s, A: Clone>(
         sheet: SheetModel {
             head: None,
             body: Content(body),
-            foot: ButtonsModel::row(vec![ButtonModel {
-                label: Shown::plain(s.wallet_account_cancel),
-                style: Style::Text,
-                offered: Offered::Yes(cancel.clone()),
-                chosen: false,
-                icon: None,
-            }]),
+            foot: ButtonsModel::row(vec![ButtonModel::new(
+                Shown::plain(s.wallet_account_cancel),
+                Style::Text,
+                Offered::Yes(cancel.clone()),
+            )]),
             beside: Some(cancel.clone()),
             close: faraday_organisms::Close::Press(cancel),
             scroll: SCROLL,
