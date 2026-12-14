@@ -194,9 +194,16 @@ fn named_on_the_line(run: &mut Run, code: &[u8], named: &str) {
 fn answered(run: &mut Run, code: &[u8], said: &str) {
     run.fixtures.camera_sees_qr(code);
     run.rest();
-    assert!(!run.fixtures.camera_running(), "the camera closed on the code");
+    assert!(
+        !run.fixtures.camera_running(),
+        "the camera closed on the code"
+    );
     assert!(shows(run, said), "{said} in {:?}", run.texts());
-    for other in [EN.convert_copy_matches, EN.read_another_seed, "differs from the seed"] {
+    for other in [
+        EN.convert_copy_matches,
+        EN.read_another_seed,
+        "differs from the seed",
+    ] {
         if !said.contains(other) {
             assert!(!shows(run, other), "{other} is not said: {:?}", run.texts());
         }
