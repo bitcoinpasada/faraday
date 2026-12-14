@@ -73,7 +73,7 @@ fn pulled(run: &mut Run) {
     run.rest();
 }
 
-fn drawn(run: &Run, text: &str) -> bool {
+pub(super) fn drawn(run: &Run, text: &str) -> bool {
     run.texts().iter().any(|t| t == text)
 }
 
@@ -308,16 +308,16 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
 
 /// Coldcard's export of test seed 1 on mainnet: its BIP-84 account and, where `silent`, its
 /// silent payments account beside it.
-fn export(silent: bool) -> String {
+pub(super) fn export(silent: bool) -> String {
     faraday_testkit::coldcard_export_on(faraday_bip::keys::Network::Mainnet, silent)
 }
 
-fn account(which: faraday_silent::account::Account) -> Press {
+fn account(which: faraday_present::account::Account) -> Press {
     files_press(faraday_files_area::FilesPress::Account(which))
 }
 
 /// The wallets the Wallets page lists, each by its Open: the page opened from Home.
-fn wallets_listed(run: &mut Run) -> usize {
+pub(super) fn wallets_listed(run: &mut Run) -> usize {
     super::open_wallets(run);
     run.rest();
     run.runtime
@@ -336,7 +336,7 @@ fn wallets_listed(run: &mut Run) -> usize {
 
 /// Whether the one wallet's card, opened on the Wallets page, is a silent payments wallet's: its
 /// Silent payments line is drawn.
-fn card_is_silent(run: &mut Run) -> bool {
+pub(super) fn card_is_silent(run: &mut Run) -> bool {
     run.touch_where(|p| {
         matches!(
             p,
@@ -355,7 +355,7 @@ fn card_is_silent(run: &mut Run) -> bool {
 /// Owner: app
 #[test]
 fn a_coldcard_export_of_two_accounts_asks_which_loads() {
-    use faraday_silent::account::Account;
+    use faraday_present::account::Account;
     let both = export(true);
     let single_name = faraday_strings::fill(EN.wallet_account_single, &["BIP-84"]);
     for (way, silent) in [(Account::SingleSig, false), (Account::Silent, true)] {

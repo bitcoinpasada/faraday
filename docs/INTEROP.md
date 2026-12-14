@@ -390,20 +390,31 @@ single-sig account (`faraday_bip::coldcard::silent` reads it on its
 own). An export holding both asks which to load (owner, 2026-10-29):
 **Which account?**, a dialog naming the file, with **Cancel**,
 **Single-sig · BIP-84** (the account read) and **Silent payments ·
-BIP-352**. On `next` the boot import's Inbox loader asks it
-(`faraday-files-area`'s `inbox_load.rs`, the sheet
-`faraday_silent::account::dialog`): both wallets read once by
-`faraday_bip::coldcard::accounts`, each checked as its own reader checks
-it, the export waiting in the loader, and the account chosen added as any
-wallet file's wallet is (its confirmation sheet where the session asks
-for one); an export one of whose two accounts is refused is refused with
-that account's line, where `read` would take the single-sig one. On
+BIP-352**. On `next` two ways in ask it, one sheet for both
+(`faraday_present::account::dialog`, the sheet and the one reader of a
+wallet file's accounts, `account::read`, beside it): the boot import's
+Inbox loader (`faraday-files-area`'s `inbox_load.rs`) and Files' **Load the
+wallet**, which opens Restore (`faraday-restore`, whose step flow declares
+the sheet as `ShowFlow::account_line` and the template places it). Both
+wallets are read once by `faraday_bip::coldcard::accounts`, each checked as
+its own reader checks it, the export waiting where it was met. The loader
+adds the account chosen as any wallet file's wallet is (its confirmation
+sheet where the session asks for one); Restore reads the single-sig one as
+the description its wallet writes (its Seeds card follows) and adds the
+silent payments one, which Restore does not make (it has no seed to
+restore from), as any wallet file's wallet is, and opens its page. Restore
+reads a Coldcard export as the wallet it holds only with no piece of a
+wallet in hand; with a piece that states the format, the export is a
+cosigner's key (BIP-45 or 48) as before, and no account is asked. An
+export one of whose two accounts is refused is refused with that
+account's line, where `read` would take the single-sig one. On
 `main` the export waited on the session (`faraday-core`'s
 `wallet/account.rs`), a load's choice kept for the session and the press
 that asked run again, as the key path sheet's does (F132). Files'
 **Add to vault** asks each time (owner, 2026-11-25) and keeps in the vault
 the account chosen there, loading nothing; that choice does not become the
-one a load uses. It does this even when Files changed under the dialog: it takes the export it
+one a load uses (on `next` no wallet file offers Add to vault yet, so it
+asks nowhere: its confirmation hold for the vault is not built). It does this even when Files changed under the dialog: it takes the export it
 asked about, or says the file is no longer in Files. The item of any
 wallet file holds the wallet as read, in the text Save to vault writes,
 never the file's own text, under the name a load gives it: the one an

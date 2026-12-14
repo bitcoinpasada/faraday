@@ -64,6 +64,46 @@ pub fn read(c: &Compute, text: &str) -> Result<Piece, Unread> {
     }
 }
 
+/// What a Coldcard export read as a wallet came to.
+pub enum Export {
+    /// An export of a single-sig and a silent payments account: the account sheet asks which.
+    Ask(Box<faraday_present::account::AccountAsk>),
+    /// The one wallet it holds, as the description it writes.
+    Wallet(faraday_text::Text),
+}
+
+/// Costs what [`read`] costs, and for a Coldcard export a read of both its accounts. `text` read
+/// as the wallet a Coldcard export gives, `name` the file it came in (none for a scan): an
+/// export of a single-sig and a silent payments account is [`Export::Ask`], any other is
+/// [`Export::Wallet`] of its one wallet, and any other text is `None`, which the caller reads as
+/// it reads any text. For a text with no piece of a wallet in hand: an export is a piece only
+/// where an earlier piece states the format its cosigner key is chosen by ([`Pieces::add`]),
+/// and is otherwise refused as ambiguous, so it is read as the wallet it is. An export one of
+/// whose accounts is refused is refused with that account's line, where [`read`] would take the
+/// single-sig one.
+///
+/// # Errors
+///
+/// [`Unread::NotAWallet`] with the refusal's sentence.
+pub fn export(
+    c: &Compute,
+    name: Option<&faraday_text::Text>,
+    text: &str,
+) -> Result<Option<Export>, Unread> {
+    if !faraday_bip::coldcard::looks_like_export(text) {
+        return Ok(None);
+    }
+    let name = name.cloned().unwrap_or_else(faraday_text::Text::new);
+    match faraday_present::account::read(c, &name, text)
+        .map_err(|why| Unread::NotAWallet(why.text()))?
+    {
+        faraday_present::account::Wallet::Ask(ask) => Ok(Some(Export::Ask(ask))),
+        faraday_present::account::Wallet::One(policy) => {
+            Ok(Some(Export::Wallet(policy.to_descriptor_checksummed())))
+        }
+    }
+}
+
 /// Costs what [`piece`] costs for each text. The pieces of one wallet put together: sheets of a
 /// split backup, key lines, the whole description, in any order.
 ///

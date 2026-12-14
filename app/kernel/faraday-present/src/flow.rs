@@ -110,6 +110,18 @@ where
         None
     }
 
+    /// The Coldcard export of two accounts the flow holds for the account sheet (**Which
+    /// account?**), with the flow's presses for a choice and for Cancel. The template places the
+    /// sheet as the flow's dialog, where Cancel's question does not stand; the flow draws none of
+    /// it ([`crate::account`] is the one that reads such a file and draws the sheet).
+    fn account_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<AccountLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The next things a person would do from the flow's end card (Back up this wallet, Make
     /// another, Wallets), each a label and the flow's own press. The template draws them under the
     /// card's blocks, all secondary, since the container's Done is the step's one primary
@@ -361,6 +373,17 @@ pub struct ConfirmLine<'a, P> {
     pub sheet: &'a crate::confirm::WalletConfirm,
     /// What the hold sends.
     pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
+/// The account sheet a flow declares: the export held and the flow's own presses a choice of an
+/// account and its Cancel (and closing the sheet) send.
+pub struct AccountLine<'a, P> {
+    /// The export of two accounts the flow waits on.
+    pub ask: &'a crate::account::AccountAsk,
+    /// What a choice of an account sends.
+    pub choose: fn(crate::account::Account) -> P,
     /// What Cancel and closing the sheet send.
     pub cancel: P,
 }
@@ -820,6 +843,19 @@ where
             line.sheet,
             strings,
             own(line.hold),
+            FlowPress::Own(line.cancel),
+        )));
+    } else if let Some(line) = inner.account_line(view, show) {
+        // The sheet is modal: the flow refuses every other press while it stands.
+        let enabled = matches!(
+            own((line.choose)(crate::account::Account::SingleSig)),
+            Offered::Yes(_)
+        );
+        let choose = line.choose;
+        model = model.with_asking(Box::new(crate::account::dialog(
+            line.ask,
+            strings,
+            (move |a| FlowPress::Own(choose(a)), enabled),
             FlowPress::Own(line.cancel),
         )));
     } else if let Some(q) = inner.question(view, show) {
