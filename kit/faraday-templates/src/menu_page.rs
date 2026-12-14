@@ -1065,14 +1065,12 @@ pub fn draw_beside<A: Pressed>(
     ui: &mut Ui<'_, A>,
     scroll: Anchor,
 ) {
-    draw_beside_by(panes, session, body, body, ui, scroll);
+    draw_beside_by(panes, session, (body, None), body, ui, scroll);
 }
 
 /// Whether the page's pair stands in the room the screen template left it: not on a compact
-/// window, and with the room [`Panes`] ask for (`docs/HUB-LAYOUT.md` §1). A page whose tile
-/// differs from its one-column layout asks before it draws, to record the way out of what it shows
-/// in the tile alone.
-pub fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
+/// window, and with the room [`Panes`] ask for (`docs/HUB-LAYOUT.md` §1).
+fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
     let (cw, _) = page_room(ui);
     !ui.compact
         && panes
@@ -1082,11 +1080,13 @@ pub fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
 
 /// [`draw_beside`] for a page whose tile and one-column layout differ (Backups: the list or a
 /// backup's detail in the tile, the detail with Previous and Next on one column): `tile` is drawn
-/// where the pair stands, `one` where the room is one column and on a compact window.
+/// where the pair stands, `one` where the room is one column and on a compact window. `tile` is
+/// the content with the press of its way out, if it has one (Back and Escape press it), recorded
+/// where the pair stands: on one column the page's own Back leaves.
 pub fn draw_beside_by<A: Pressed>(
     panes: &Panes,
     session: Option<&SessionPaneModel<'_, A>>,
-    tile: &Content<'_, A>,
+    (tile, tile_close): (&Content<'_, A>, Option<A>),
     one: &Content<'_, A>,
     ui: &mut Ui<'_, A>,
     scroll: Anchor,
@@ -1096,6 +1096,9 @@ pub fn draw_beside_by<A: Pressed>(
     // Where the pair stands the panes are the window's height and fixed, the content scrolling
     // inside the menu pane (F350 point 1): the page has no scroll of its own.
     if pair_stands(panes, ui) {
+        if let Some(press) = tile_close {
+            ui.close(faraday_atoms::Close::Press(press));
+        }
         let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(tile, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),

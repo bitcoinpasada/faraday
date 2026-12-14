@@ -10,7 +10,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
 };
 use faraday_plan::Tag;
-use faraday_templates::menu_page::{draw_beside_by, draw_content, pair_stands};
+use faraday_templates::menu_page::{draw_beside_by, draw_content};
 use faraday_text::text;
 
 use crate::entries::Entry;
@@ -190,11 +190,8 @@ impl faraday_present::Page for BackupsList {
         // Beside the session pane the menu pane holds the list or, once one is chosen, its
         // detail, which Back and Escape put away; on one column the detail is turned with
         // Previous and Next.
-        let paired = pair_stands(&model.panes, ui);
+        let close = model.open.then_some(Press::Close);
         let tile = if model.open {
-            if paired {
-                ui.close(faraday_organisms::Close::Press(Press::Close));
-            }
             detail(e, &model.words, None, true)
         } else {
             list(&model.entries, model.at)
@@ -204,7 +201,7 @@ impl faraday_present::Page for BackupsList {
         draw_beside_by(
             &model.panes,
             model.session.as_ref(),
-            &tile,
+            (&tile, close),
             &one,
             ui,
             SCROLL,

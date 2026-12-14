@@ -430,8 +430,8 @@ template's), what the page puts above the search row, the row full width
   where the session holds more than one. A page whose card differs from its
   one-column layout (Backups: the list of wallets or a chosen one's detail in
   the card, the detail alone with Previous and Next on one column) hands
-  `draw_beside_by` both contents and asks `pair_stands` before it records the
-  way out of what the card shows (the detail's Back, which Back and Escape press).
+  `draw_beside_by` both contents and the press of the card's way out (the detail's
+  Back, which Back and Escape press), which it records where the pair stands.
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (560 dp), the grid sharing the width between them and standing centred. The menu page has no cap and no number of columns (F350 point 4: `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are gone). `PLAIN_PAGE_W` is the width of a plain page that is not a menu page (the codex32 worksheet), where F350 changes nothing and F114's reading and wide widths stand.
 
