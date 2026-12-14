@@ -52,7 +52,7 @@ fn rename_typing(run: &mut Run, name: &str) {
     run.rest();
 }
 
-/// Invariant: Rename on a wallet's card takes the keyboard: Enter closes the field (Rename is drawn again) and the name typed is the wallet's, on its card and on the Wallets list; Escape, which is Back on the device, leaves the card and the name stays as it was.
+/// Invariant: Rename on a wallet's card takes the keyboard: Enter closes the field (Rename is drawn again) and the name typed is the wallet's, on its card and on the Wallets list; Escape leaves the typed line, a second Escape (which is Back on the device) leaves the card and the name stays as it was.
 /// Regression: Rename was drawn dimmed, so a wallet could not be renamed on the device; or Enter left the field open, the typed name drawn in it and kept nowhere.
 /// Owner: app
 #[test]
@@ -62,6 +62,13 @@ fn rename_on_the_card_keeps_the_name_typed() {
     let before = run.texts();
     rename_typing(&mut run, "Pocket money");
     assert!(!drawn(&mut run, EN.compact_rename), "the field is open");
+    // The first Escape leaves the name's line, the card stays; the next leaves the card.
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !drawn(&mut run, EN.compact_rename),
+        "Escape in the line leaves the field open"
+    );
     run.input(Input::Key(Key::Escape));
     run.rest();
     assert!(

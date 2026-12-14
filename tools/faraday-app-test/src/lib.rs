@@ -1138,6 +1138,7 @@ pub fn hits_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
@@ -1160,6 +1161,7 @@ pub fn typed_press_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
@@ -1181,6 +1183,7 @@ pub fn texts_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
