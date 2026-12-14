@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), and Backups' pair are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -333,12 +333,11 @@ or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a 
 seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
 in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** the pick standing inside Your choices under the choices made (F351) is built (the template draws it under the rows, and goes once answered where the flow says so: Make a new wallet's slot); Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
+**Open:** the pick standing inside Your choices under the choices made (F351) is built (the template draws it under the rows, and goes once answered where the flow says so: Make a new wallet's slot); Lightning's source and Core Lightning words steps, Decode's transaction step and Krux codes' Read and Contents steps declare a pick (`ShowFlow::pick`) and keep no list of the session's of their own; the other flows that
 ask for a key, a wallet or a file still build their own rows from the session in their `present`:
 Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Spend from a backup
 (`faraday-spend-backup`), BIP-85 (`faraday-bip85`), Vanity (`faraday-vanity`), Silent payments
-(`faraday-silent`), Sign a message (`faraday-messages`), Decode (`faraday-decode`) and Krux
-(`faraday-krux`). The declaration has no `apart` (the aezeed Convert reads), and a pick of a flow
+(`faraday-silent`) and Sign a message (`faraday-messages`). The declaration has no `apart` (the aezeed Convert reads), and a pick of a flow
 begun from Check stands in the pane's order, not Check's: the fill learns nothing of where a flow
 was begun. The ways-in part has openers for key forms only, none for a pick's wallets or files.
 `lint-layers` K8 rule d counts a call followed at once by `.iter()`, `.all()` or `.into_iter()`
