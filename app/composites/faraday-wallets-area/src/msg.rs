@@ -36,8 +36,9 @@ pub enum Msg {
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
-    /// The vault owner's answer to it.
-    Noted(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The vault owner's answer to it: whether the change was I moved every coin's date, and
+    /// what the owner answered.
+    Noted(bool, Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on a child's page.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
@@ -267,6 +268,9 @@ pub enum Out {
     /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
     /// visit to write (Silent payments' record).
     Write(Vec<faraday_text::Text>),
+    /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
+    /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
+    SetTime,
     /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
     /// guide at this section key.
     Guide(&'static str),
