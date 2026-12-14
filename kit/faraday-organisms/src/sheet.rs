@@ -662,6 +662,7 @@ mod tests {
                         focused: None,
                         hovered: None,
                         pressed: None,
+                        left: None,
                     };
                     let mut ui =
                         Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, false);

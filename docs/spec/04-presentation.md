@@ -1405,7 +1405,7 @@ is built and finds none on a screen the walk does not reach.
 | The medium's noun ("stick", "card", "card or stick") | `Show::medium`, a `faraday_kernel::medium::Words` table (`Words::of` where there is no `Show`), chosen from the medium: a card says "card or stick", a stick and the desktop's disk say "stick", in each form a sentence takes | nothing | a refusal or a toast carries the `Medium`, never a `card: bool`; no site matches `Medium::SdCard` for a noun | partly: the sites that word a stick's refusal with no medium to hand still say "stick" (the passphrase field's stick refusal in Add a key, Core import, Convert, Keygen, Codex32 shares and Lightning), and the backup checklist's `cards` and the strip's boot pill choose by the medium themselves |
 | A search box and its tick list | one part with one matcher | the items and the query | no second matcher: the settings, the codes and the vault contents each have one today | no |
 | A small control, surface, tone, raised box, scroll or progress ring inside an organism | the kit's atoms and molecules (`IconButtonModel`, `ui.card`, the status drawing, the High-contrast outline) | nothing | `lint-tokens` for numbers (not the draw crate or the runtime or tools); a number written in an organism is a token | partly |
-| The typed keys of a field: Enter, Escape, focus and what a screen does with each | the field atom and the runtime's focus (§12.6.7), one policy for every field | `FieldModel::keys` | `lint-layers` refuses a `match` on `Key` in an app crate (V30); the Enter, Escape and focus policy itself is not yet one function | the route and its ratchet; not the policy |
+| The typed keys of a field: Enter, Escape, focus and what a screen does with each | the field atom and the runtime's focus (§12.6.7), one policy for every field | `FieldModel::keys` | `lint-layers` refuses a `match` on `Key` in an app crate (V30); Escape's policy is one function in the runtime (`leave_field`); Enter and focus are not yet | the route and its ratchet; the runtime's Escape test and the device product's drawn tests (`escape_in_field`) |
 | A held value shown and masked (a reveal's value, a hide flag, a local bullet, an eye row) | the reveal part and `Block::Reveal` (the Reveals row above); a value held for a reveal is the part's, not a feature field | one `Reveal` per secret | K9 g and h; Explore still holds its own | partly |
 | Drawing that works a value out | `present`'s model, worked out in `update` or a job (§13) | nothing | the signatures; `costs-lint` | yes in the types; `costs-lint` is not run in the check |
 
@@ -1658,9 +1658,16 @@ update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 
-1. Escape: the top layer's `close` (V29); else, while a field is focused, the focus leaves it;
-   else the page's way back where the top app bar drew one (`FrameOut::back`); else
-   `Root::input`'s Back.
+1. Escape: the top layer's `close` (V29); else, while a field typing goes to is focused, the
+   focus leaves it; else the page's way back where the top app bar drew one (`FrameOut::back`);
+   else `Root::input`'s Back. Built: the field left is the runtime's to name (`Pointer::left`),
+   never the page's: the page keeps what it holds and its own focus, the field is drawn
+   unfocused (`Ui::live_focus`, `Ui::typed` and `Ui::typing_here` read it, so no caret, no
+   focused edge and no on-screen keyboard) and takes no key (`typing_field` skips it), and a
+   press, Tab or a `ViewOrder::Focus` reaches it again; the next Escape finds no field and is
+   the page's way back. The key goes to no field's route, so a page's own Escape arm in a
+   routed field is never called. Back and the mouse's back button are not step 1: they skip
+   the field and leave the page.
 2. Enter or Space on a focused control that is not a field: its press; Up and Down in an open
    menu: its rows.
 3. A character, Backspace, Delete, Left, Right, Home, End, Up and Down in a field of several

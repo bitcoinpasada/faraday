@@ -303,7 +303,8 @@ fn cell_word<A: Pressed>(
             let b = word.char_indices().nth(j).map_or(word.len(), |(b, _)| b);
             ui.measure_as(BODY_M.mono(), &word[..b])
         };
-        if let Some(at) = cell.caret {
+        let left = press.is_some_and(|a| ui.is_left(a));
+        if let Some(at) = cell.caret.filter(|_| !left) {
             let at_x = if at >= word.chars().count() {
                 tw
             } else {
