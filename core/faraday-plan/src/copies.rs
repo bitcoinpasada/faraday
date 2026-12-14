@@ -262,6 +262,17 @@ impl What {
         }
     }
 
+    /// The seed whose BIP-39 words or SeedQR on paper it is: the copies
+    /// Faraday Starter's blank words template is for. Electrum's words
+    /// have no template, since the Starter has no Electrum form
+    /// (`docs/BACKUP-FLOW.md` §10.2, `docs/KEY-FORMS.md` §8.4).
+    pub fn templated_words_seed(self) -> Option<usize> {
+        match self {
+            What::Written(c) if c.form == KeyForm::Words && c.medium == Paper => Some(c.seed),
+            _ => None,
+        }
+    }
+
     /// Whether it is a copy of `form`, however written.
     pub fn is_form(self, form: KeyForm) -> bool {
         matches!(self, What::Written(c) if c.form == form)

@@ -273,6 +273,7 @@ pub fn map_key(key: &WinitKey) -> Option<Key> {
         WinitKey::Named(NamedKey::Home) => Some(Key::Home),
         WinitKey::Named(NamedKey::End) => Some(Key::End),
         WinitKey::Named(NamedKey::Tab) => Some(Key::Tab),
+        WinitKey::Named(NamedKey::F1) => Some(Key::Help),
         WinitKey::Named(NamedKey::Space) => Some(Key::Char(' ')),
         WinitKey::Character(s) => {
             let mut chars = s.chars();
@@ -307,6 +308,14 @@ mod tests {
 
     fn at(x: u16, y: u16, phase: TouchPhase) -> Vec<Input> {
         vec![touch((x, y), phase)]
+    }
+
+    /// Invariant: F1 arrives as the help key, which opens the guide where the person is.
+    /// Regression: F1 was dropped, so no key of the keyboard opened the guide.
+    /// Owner: adapter
+    #[test]
+    fn f1_is_the_help_key() {
+        assert_eq!(map_key(&WinitKey::Named(NamedKey::F1)), Some(Key::Help));
     }
 
     /// Invariant: A finger on a touchscreen presses once as the device's panel does, and a second finger makes nothing.

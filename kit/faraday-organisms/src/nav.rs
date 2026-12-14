@@ -850,6 +850,7 @@ pub fn draw_search<A: Pressed>(
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let h = SEARCH_BAR_H;
+    let focused = m.focused && !ui.is_left(&m.here);
     raise(m.raise, ui, (x, y, w, h));
     ui.fill(x, y, w, h, h / 2.0, Role::SurfaceContainerHigh);
     // The state layer takes the pill's own shape, not the default corner.
@@ -884,7 +885,7 @@ pub fn draw_search<A: Pressed>(
                 keys: m.keys.clone(),
             });
         }
-        if m.focused {
+        if focused {
             ui.typing_here(m.here.clone(), m.keys.clone());
         }
     }
@@ -892,7 +893,7 @@ pub fn draw_search<A: Pressed>(
         if typed.is_empty() {
             let shown = ui.fit_as(BODY_L, m.hint.as_str(), room);
             ui.text_mid_as((tx, y, h), BODY_L, Role::OnSurfaceVariant, &shown);
-            if m.focused {
+            if focused {
                 ui.caret(tx, y + (h - CARET_MIN) / 2.0, CARET_MIN);
             }
         } else {
@@ -916,7 +917,7 @@ pub fn draw_search<A: Pressed>(
                 Role::OnSurface,
                 typed,
                 room,
-                m.focused,
+                focused,
                 m.here.clone(),
             );
             if m.keys.routed() {

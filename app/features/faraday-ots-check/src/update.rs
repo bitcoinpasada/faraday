@@ -441,6 +441,16 @@ impl StepFlow for OtsCheck {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Proof => "ots-check.proof",
+            Step::File => "ots-check.file",
+            Step::Header => "ots-check.header",
+            Step::Result => "ots-check.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::Proof => self

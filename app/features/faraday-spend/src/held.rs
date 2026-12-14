@@ -152,6 +152,11 @@ impl<'a> Held<'a> {
         }
     }
 
+    /// The master fingerprints of the keys held, in the session's order.
+    pub(crate) fn fingerprints(&self) -> Vec<Fingerprint> {
+        self.refs.iter().map(|r| r.fingerprint).collect()
+    }
+
     /// Whether the key `fp` is held in this session.
     pub(crate) fn holds(&self, fp: Fingerprint) -> bool {
         self.keys.position(fp).is_some()

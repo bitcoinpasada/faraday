@@ -10,6 +10,7 @@ pub mod account;
 pub mod aids;
 pub mod confirm;
 pub mod descriptor_row;
+pub mod fee_bump;
 pub mod file_sheet;
 pub mod flow;
 pub mod help;

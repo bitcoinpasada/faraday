@@ -554,8 +554,12 @@ whole where it is read.
 | First actions | Home's four first actions as a row of text pills (`nav::FirstActionsModel`, `draw_first_actions`): tonal, text only, 48 dp tall, raised at level 1 and outlined at High contrast as the bar's were, `MENU_GAP` apart, at the top line of the menu pane's content and wrapping to another row where the column is too narrow; the menu page template places them and a page declares them (`MenuPageModel::with_first_actions`). A pill whose page is not wired is not declared. | Home's menu pane where the pair stands (`docs/HOME.md` §5); a typed search's results and an open row's details take the pane in their place. |
 
 The ? on a page with a Guide page opens the Guide sheet at the section
-that page is about; on an extra-large window, Guide's supporting pane
-beside the page (`docs/LAYOUT.md` §6).
+that page is about, and at the open step's section where the page is a
+flow's step with a section of the guide of its own (scrolled to it), so
+the ? opens the Guide at the card the person is on; on an extra-large
+window, Guide's supporting pane beside the page (`docs/LAYOUT.md` §6).
+F1 does what the ? does, with the same room, and puts the Guide away
+again.
 
 Not built (`docs/CRYPTO-LEARN.md` §8.2, §8.5): on a screen that offers
 a cryptographic action, the Guide sheet and pane carry a first tab,
@@ -627,7 +631,7 @@ shell — takes keys as a desktop app does. Nothing on a screen says so.
 | Typing | Characters, Backspace, Delete and Enter go to the field typing goes to, and to the on-screen keyboard's field where it is up; Left, Right, Home and End move the caret, and Up and Down a line in a field of several lines; Backspace, Delete and a character act at the caret (`edit`, `docs/TEXT-CURSOR.md`). |
 | Enter | Takes what is typed where the field has one action: a word on word entry, a share or a part, a name, a passphrase. |
 | Tab | Finishes a word on a Latin list once only one fits; moves between a passphrase and its repeat. On the backup board, Tab and Shift+Tab move among the chips' ⋮s, ringed in the accent at `FOCUS_STROKE` (§4.17). Everywhere else, Tab and Shift+Tab move the keyboard's place through the controls in the order the frame drew them, round at the ends; the control it is on is ringed (`Ui::focus_ring`), and Enter or Space presses it. A hold is not among them: no key sets one off. A press of the pointer or a finger takes it off. |
-| Escape | Closes the open sheet or ⋮ menu (a sheet's Cancel), leaves a field; with none of these it leaves the page as the top bar's back arrow and the mouse's back button do (one act). |
+| Escape | Closes the open sheet or ⋮ menu (a sheet's Cancel), leaves a field (the field keeps what is typed in it and takes no key until it is pressed or Tab reaches it; the on-screen keyboard goes down); with none of these it leaves the page as the top bar's back arrow and the mouse's back button do (one act). |
 | Up, Down | In a ⋮ menu, move between its rows; elsewhere scroll the region under the pointer, or the page's, by one wheel notch. On a slider the arrows step it (§4.2). |
 | Ctrl+A | In a passphrase field, selects all that is typed (`faraday-pass-field`); nothing elsewhere. |
 | Ctrl+V | The scanner's Paste, and nothing anywhere else. |

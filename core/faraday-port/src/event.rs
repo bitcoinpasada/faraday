@@ -332,6 +332,8 @@ pub enum Key {
     SelectAll,
     /// The paste shortcut.
     Paste,
+    /// The help key (F1): opens the guide where the person is, as the ? on the bar does.
+    Help,
 }
 
 /// What the adapter knows of sticks.

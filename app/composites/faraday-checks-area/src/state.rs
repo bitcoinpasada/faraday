@@ -40,6 +40,16 @@ impl State {
         }
     }
 
+    /// The guide's section of the card the page on show stands at: the seed checks' card, none
+    /// on the Check page, which is no flow.
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::SeedCheck | crate::Page::MultisigCheck => self.seed_checks.guide_part(),
+            _ => None,
+        }
+    }
+
     /// The backup menu as it stands.
     pub(crate) fn menu(&self) -> Menu {
         self.menu

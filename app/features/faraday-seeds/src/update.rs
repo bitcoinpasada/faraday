@@ -796,7 +796,8 @@ fn typed_wif(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Key::PageUp
         | Key::PageDown
         | Key::SelectAll
-        | Key::Paste => return Effects::none(),
+        | Key::Paste
+        | Key::Help => return Effects::none(),
     }
     s.problem = None;
     Effects::none()

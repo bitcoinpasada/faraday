@@ -210,6 +210,14 @@ impl StepFlow for InvoiceFlow {
         self.at
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: InvoiceStep) -> Option<&'static str> {
+        match s {
+            InvoiceStep::Input => Some("invoice.field"),
+            InvoiceStep::Result => None,
+        }
+    }
+
     fn answer(&self, s: InvoiceStep) -> Option<Text> {
         (s == InvoiceStep::Input && self.read.is_some())
             .then(|| Text::of(self.field.secret().as_str()))

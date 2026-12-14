@@ -38,6 +38,9 @@ pub struct Pointer<R> {
     pub hovered: Option<R>,
     /// The press the button or the finger went down on and is still down on.
     pub pressed: Option<R>,
+    /// The field Escape just left (04 §12.6.7, step 1): drawn unfocused and given no key, whatever
+    /// its page still holds, until a press or Tab reaches it again.
+    pub left: Option<R>,
 }
 
 /// A face: text, emphasis, or data.
@@ -102,6 +105,8 @@ pub struct Ui<'f, A: Pressed> {
     /// through every lift between here and the root.
     pub(crate) hover: Box<dyn Fn(&A) -> bool + 'f>,
     pub(crate) press_down: Box<dyn Fn(&A) -> bool + 'f>,
+    /// Whether the press given is the field Escape just left, through every lift.
+    pub(crate) left: Box<dyn Fn(&A) -> bool + 'f>,
     /// The frame's time in milliseconds on the runtime's clock (04 §8.1).
     pub(crate) now_ms: u64,
     /// Reduce motion is on: what would fade or slide is at its end (04 §8.1).
@@ -260,6 +265,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
         let hover: Box<dyn Fn(&A) -> bool + 'f> =
             Box::new(move |a| hovered == Some(a) && pressed != Some(a));
         let press_down: Box<dyn Fn(&A) -> bool + 'f> = Box::new(move |a| pressed == Some(a));
+        let left_by_escape = pointer.left.as_ref();
+        let left: Box<dyn Fn(&A) -> bool + 'f> = Box::new(move |a| left_by_escape == Some(a));
         let s = canvas.scale();
         let tr = s.type_factor() / s.factor();
         canvas.record_ink(ink);
@@ -277,6 +284,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus,
             hover,
             press_down,
+            left,
             now_ms: 0,
             reduce: false,
             over: None,
@@ -393,6 +401,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
     /// the press that places its caret, and how its keys become presses.
     pub fn typing_here(&mut self, action: A, keys: crate::field::KeyFn<A>) {
+        if self.is_left(&action) {
+            return;
+        }
         self.focus_action = Some(action);
         self.focus_keys = Some(keys);
     }
@@ -573,6 +584,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
         let parent_down = &self.press_down;
         let press_down: Box<dyn Fn(&B) -> bool + '_> =
             Box::new(move |b| parent_down(&lift(b.clone())));
+        let parent_left = &self.left;
+        let left: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_left(&lift(b.clone())));
         let mut child: Ui<'_, B> = Ui {
             c: &mut *self.c,
             f: self.f,
@@ -587,6 +600,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus,
             hover,
             press_down,
+            left,
             now_ms: self.now_ms,
             reduce: self.reduce,
             over: None,
@@ -933,6 +947,22 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Whether the press given is the one the keyboard is on.
     pub fn is_focused(&self, press: &A) -> bool {
         (self.focus)(press)
+    }
+
+    /// Whether the press given is the field Escape just left (04 §12.6.7, step 1).
+    pub fn is_left(&self, press: &A) -> bool {
+        (self.left)(press)
+    }
+
+    /// `focused` as a field offered with `offer` draws it: unfocused where it is the field
+    /// Escape just left, whatever its page holds. Every field's drawing takes its focus through
+    /// here, so the one rule in the runtime is the one the person sees.
+    pub fn live_focus(&self, focused: bool, offer: &crate::offered::Offered<A>) -> bool {
+        use crate::offered::Offered;
+        match offer {
+            Offered::Yes(a) | Offered::Refused(a, _) => focused && !self.is_left(a),
+            Offered::No => focused,
+        }
     }
 
     /// Whether the press given is the one under the pointer with no button down on another: what
@@ -1638,6 +1668,7 @@ pub mod testing {
             focused,
             hovered: None,
             pressed: None,
+            left: None,
         }
     }
 

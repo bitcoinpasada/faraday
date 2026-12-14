@@ -727,6 +727,16 @@ impl StepFlow for Silent {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Key => "silent.key",
+            Step::Address => "silent.address",
+            Step::ScanKey => "silent.scan",
+            Step::Check => "silent.check",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::Key => self.key.map(Answer::Key),

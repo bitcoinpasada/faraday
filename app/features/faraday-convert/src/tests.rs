@@ -2279,7 +2279,7 @@ mod entry_cards {
         );
     }
 
-    /// Invariant: With a stick in, the aezeed way is refused and a key typed in an entry card goes nowhere (its words field is a secret field); a stick arriving or Escape closes the card open and forgets what it holds, and a lock empties its boxes.
+    /// Invariant: With a stick in, the aezeed way is refused and a key typed in an entry card goes nowhere (its words field is a secret field); a stick arriving closes the card open and forgets what it holds, and a lock empties its boxes.
     /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in.
     /// Owner: app
     #[test]
@@ -2298,11 +2298,7 @@ mod entry_cards {
         );
         let _ = StepFlow::notice(&mut c, &Notice::Facts(FactsChanged::Sticks), &stick.ctx());
         assert!(c.entry.is_none() && c.words.is_empty());
-        // Escape closes the card and forgets the words; a lock empties both boxes.
-        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
-        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
-        let _ = press(&mut c, &v, Press::WordsKey(hw(Key::Escape)));
-        assert!(c.entry.is_none() && c.words.is_empty());
+        // A lock empties both boxes.
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
         let _ = type_in(&mut c, &v, Press::WordsKey, "above");
         let _ = type_in(&mut c, &v, Press::PassKey, "pw");

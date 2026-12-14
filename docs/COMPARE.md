@@ -1,8 +1,8 @@
 # Comparing two transactions, and the fee bump
 
 **Kind:** Spec
-**Status:** Built on `main` (F233, F270)
-**Open:** on `next`, Sign a transaction's Compare is not ported, and the code this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is read on `main` at d89dde5de until they are (08 section 4.4)
+**Status:** Built (F233, F270): the rules in `core/faraday-psbt` (`diff`, `bump`), the files that count and the judging in the nonce check part (`app/parts/faraday-nonce-check`, `compare.rs`), the words and blocks in `faraday_present::fee_bump`, on Check a signer's Result and on Sign a transaction's review
+**Open:** two of §6.2's tests: the review's "the original brought into Files while the review is open adds the result" by drawn presses (the code is `Spend::others_sync` on the session's file notice), and the budget assertions (drawing, a pointer move and a scroll do no costly work; a press that changes nothing makes no inspection of another file), which wait for next's instruction counts of a message (`docs/SPEED.md` §4)
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**
@@ -54,7 +54,7 @@ Check a signer's (SIGNER-CHECK §11.1, §11.3).
 
 A finished transaction is read as Decode reads one: as a PSBT whose
 inputs are final with its own scriptSigs and witnesses
-(`raw_as_psbt` in `faraday/faraday-core/src/decode/mod.rs`), the amounts
+(`raw_as_psbt` in `app/parts/faraday-nonce-check/src/compare.rs`), the amounts
 it spends taken from the PSBTs of the same unsigned transaction in Files
 (`Faraday::amounts_in`; on `next`, `tx::amounts_in` over every PSBT of Files that holds no secret, read when the transaction is chosen and when Files changes), and, for an input still without one, from the
 other card's PSBT for the same outpoint (§3.2, rule I4).
@@ -391,16 +391,24 @@ and named. With none, the review shows nothing of this section, and
 nothing is worked out for it. With several other transactions (a
 transaction bumped twice), one result each, in Files' order.
 
-What each file spends is read once when it comes in, as its `PsbtSeen`
-is (`docs/SPEED.md` §3.3): `Item` gains its outpoints, sorted, for a
-PSBT and a finished transaction, through `wallet::classify_read`, which
-parses the file already. Finding the files that count is then a lookup
-over Files, with no file read again.
+What each file spends is read once (`docs/SPEED.md` §3): while a spend
+is open, Spend reads each PSBT and finished transaction of Files, none
+that holds a secret, when the spend opens or the file comes in, and keeps
+its unsigned transaction's id and its outpoints, sorted
+(`faraday_nonce_check::spends`; `Others` in
+`app/features/faraday-spend/src/others.rs`). Finding the files that count
+(`faraday_nonce_check::counting`) is then a lookup over what is kept,
+with no file read again. A finished transaction counts only where Files
+holds no PSBT of it, so its amounts come from the PSBT under review
+(§3.2, I4).
 
 ### 4.2 What the review shows
 
-On the Transaction step (`faraday/faraday-core/src/screens/spend.rs`,
-`step_body`), after the fee and before the warnings: the section label
+On the Transaction step (`app/features/faraday-spend/src/present.rs`,
+the Transaction step's card), after the fee, the replacement line and
+the transaction's id and before the warnings, drawn by
+`faraday_present::fee_bump` as Check a signer's Result draws its result:
+the section label
 "Fee bump", then for each other transaction its result line (§3.4, the
 review's wording), its lines, its facts and **Compare**. The step's
 summary line is unchanged. Nothing else on the review changes, and the
@@ -408,13 +416,18 @@ fee bump changes no other warning's level.
 
 ### 4.3 When it is worked out
 
-Beside the spend's inspection, kept on `SpendState` with it: the
-results, already in words, and what they were made from (each other
-file's name and txid). `Faraday::refresh_spend` makes them again when
-it inspects again (the PSBT, the network, the keys or the wallets
-changed: `SpendState::inspected_for`) or when the set of files that
-count (§4.1) is not the one they were made from: a file brought in or
-removed while the review is open. Making them costs an inspection of
+Beside the spend's inspection, kept on the Spend flow (`Others`): the
+results, already in words, and what they were made from (the PSBT and
+session the spend was inspected for, `Work::inspected`, and each file
+that counted with its txid). `Spend::others_sync`, after each of the
+flow's messages and each change of the session, makes them again when
+the spend was inspected again (the PSBT, the network, the keys or the
+wallets changed) or when the set of files that count (§4.1) is not the
+one they were made from: a file brought in or removed while the review
+is open. **Compare** opens Check a signer with the file as Sent and the
+PSBT under review, as the spend would write it out and named as the
+spend names it, as Returned (`faraday_spend::Out::Compare`,
+`faraday_decode::Msg::signer_pair`). Making them costs an inspection of
 each other transaction's file (and, for a finished transaction, what
 Decode's `amounts_in` costs), with the token the press's glue holds.
 Drawing reads the kept lines and works nothing out.
@@ -431,8 +444,7 @@ Drawing reads the kept lines and works nothing out.
   invariant is SIGNER-CHECK §11.4's.
 - The review's results follow §4.3.
 - Drawing reads the kept words and the Inbox items' `PsbtSeen`; it
-  works nothing out. Budget tests hold it
-  (`faraday/faraday-core/src/work/budget/`).
+  works nothing out: `draw` has no token (`docs/SPEED.md` §4).
 
 ## 6. Tests
 
@@ -457,8 +469,9 @@ broadcasts it, and `psbtbumpfee` makes its replacement.
 | bump-core-replacement.psbt | `psbtbumpfee`'s replacement of it | against either original, with "abandon" loaded: Only the fee is raised |
 | bump-core-added.psbt | `psbtbumpfee` at a rate the change cannot pay, so Core adds an input of the wallet's | Only the fee is raised; "Inputs added: 1" |
 
-The rest are written by a fixture writer in the test suite from those,
-one change each, and committed as bump-*.psbt:
+The rest are built in the test from those or from Faraday's own test
+builder, one change each (`core/faraday-psbt/tests/all/bump.rs`), and
+are not committed as files:
 
 | Fixture | From the replacement, | Expect |
 |---|---|---|
@@ -488,22 +501,22 @@ result); the pair swapped (B11, B12).
 
 ### 6.2 The tests
 
-- core/faraday-psbt/tests/all/bump.rs (new): every row of §6.1 gives
+- core/faraday-psbt/tests/all/bump.rs: every row of §6.1 gives
   exactly its result and lines; the Core pairs give Only the fee is
   raised with "abandon" loaded, against the PSBT original and against
   the finished one.
-- core/faraday-psbt/tests/all/diff.rs (new): each difference of §2.5
+- core/faraday-psbt/tests/all/diff.rs: each difference of §2.5
   from a pair built for it, and none for a pair with its maps in another
   order or its outputs reordered; the Core pair lists C10 or C11 for the
   change and nothing for the payment.
-- faraday-core, tests/all/compare.rs: two files compared in Check a
+- `app/products/faraday-device-product/src/tests/signer_check.rs`: two files compared in Check a
   signer: the Tools tile opens it; Files' ⋮ **Check a signer** on the
   replacement opens it with the original as Sent and the result shown;
   a scanned PSBT or transaction reaches its card and not Files; loading
   "abandon" turns U2 into Only the fee is raised; two PSBTs get the
   signer's verdict and a finished transaction on a card gets "The signer
   check needs two PSBTs"; Tools and Files have no Compare.
-- faraday-core, the review: the Core replacement opened on Sign a
+- `app/products/faraday-device-product/src/tests/spend_fee_bump.rs`, the review: the Core replacement opened on Sign a
   transaction with the original in Files shows "Only the fee is raised
   from bump-core-original.psbt"; with no other transaction in Files, no
   "Fee bump" label; a file of the same unsigned transaction does not

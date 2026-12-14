@@ -48,6 +48,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// [`crate::field::draw`] does for one line, for as many as the text needs. Returns the
     /// height it takes.
     pub fn address_field(&mut self, m: &FieldModel<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+        let focused = self.live_focus(m.focused, &m.offered);
         let mut top = y;
         if let Some(label) = &m.label {
             top += self.field_label(x, top, label.as_str());
@@ -66,7 +67,7 @@ impl<A: Pressed> Ui<'_, A> {
         let fh = self.field_h();
         let pad = ((fh - lh) / 2.0).max(0.0);
         let box_h = fh.max(2.0 * pad + rows.len() as f32 * lh);
-        let height = self.field_box_sized((x, top, w), box_h, (m.focused, false), error);
+        let height = self.field_box_sized((x, top, w), box_h, (focused, false), error);
         let (edit_first, host) = match m.edit {
             Some(e) => (
                 e.first,
@@ -76,10 +77,10 @@ impl<A: Pressed> Ui<'_, A> {
                     anchor: e.anchor,
                 },
             ),
-            None if m.focused => (0, self.edit.clone()),
+            None if focused => (0, self.edit.clone()),
             None => (0, crate::field::Edit::default()),
         };
-        let edit = if m.focused { host } else { Default::default() };
+        let edit = if focused { host } else { Default::default() };
         let (caret, selected) = (edit.caret_in(n), edit.selected(n));
         let f = self.f;
         let px = move |v: u32| text::px_from_64(v) as f32 / f;
@@ -135,7 +136,7 @@ impl<A: Pressed> Ui<'_, A> {
         };
         self.showing(&m.text, |ui| {
             ui.hit_drawn(x, top, w, box_h, action.clone());
-            if m.focused {
+            if focused {
                 ui.note_focus(x, top, w, box_h);
             }
             for (k, r) in rows.iter().enumerate() {
@@ -175,7 +176,7 @@ impl<A: Pressed> Ui<'_, A> {
                         ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, W::R, ink, &line);
                     }
                 }
-                if m.focused && selected.is_none() && k == caret_row {
+                if focused && selected.is_none() && k == caret_row {
                     use faraday_tokens::dims::{CARET_MIN, CARET_OVER};
                     let ch = (FIELD_TEXT.size + CARET_OVER).max(CARET_MIN);
                     // At a group's end inside the row, right after its last character.
@@ -200,7 +201,7 @@ impl<A: Pressed> Ui<'_, A> {
             for f in &mut ui.fields[before..] {
                 f.keys = m.keys.clone();
             }
-            if m.focused {
+            if focused {
                 ui.focus_keys = Some(m.keys.clone());
                 ui.focus_action = Some(action);
             }

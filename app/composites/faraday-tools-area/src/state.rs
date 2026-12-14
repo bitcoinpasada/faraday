@@ -25,6 +25,18 @@ pub struct State {
 }
 
 impl State {
+    /// The guide's section of the card the page on show stands at, none where the page is no
+    /// flow or the guide's page has no section for the card.
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::Lightning => self.lightning.lightning_guide_part(),
+            crate::Page::Invoice => self.lightning.invoice_guide_part(),
+            crate::Page::OtsCheck => self.ots_check.guide_part(),
+            _ => None,
+        }
+    }
+
     /// Every child started from what the last build carried; what a child's start tells is
     /// nothing yet.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {

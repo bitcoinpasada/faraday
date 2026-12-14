@@ -873,6 +873,18 @@ impl StepFlow for Restore {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Kind => "restore.kind",
+            Step::Quorum => "restore.quorum",
+            Step::Description => "restore.description",
+            Step::Seeds => "restore.seeds",
+            Step::Check => "restore.check",
+            Step::Done => "restore.done",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         let reached = self.done[s.index()] || self.at == s;
         let (here, all) = self.filled();

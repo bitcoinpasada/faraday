@@ -4328,6 +4328,66 @@ fn back_and_escape_press_the_pages_way_back_where_one_is_drawn() {
     take_log();
 }
 
+/// A routed field drawn focused on a page with a way back, and over it the sheet `CLOSE` asks for.
+fn draw_field_with_way_back(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, false);
+    ui.back(Press(true));
+    if let Some(close) = CLOSE.get() {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.close(close.lifted(Press));
+    }
+    let _ = view;
+}
+
+/// Invariant: Escape closes the open sheet first, then leaves the field typing goes to (it takes no key and the page stays), and with no field left is the page's way back; a press on the field makes it take keys again.
+/// Regression: Escape in a focused field went to the page's way back at once and left the page with what was typed in it.
+/// Owner: runtime
+#[test]
+fn escape_closes_a_sheet_then_leaves_the_field_then_leaves_the_page() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_field_with_way_back);
+    let on_field = port::values::Point { x: 40, y: 38 };
+
+    // A sheet over the focused field: Escape closes the sheet, the field is still the one typed in.
+    CLOSE.set(Some(faraday_atoms::Close::Press(false)));
+    at(&mut runtime, 1_000);
+    take_log();
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 1, "Escape over a sheet presses its close");
+    CLOSE.set(None);
+    at(&mut runtime, 1_300);
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 1, "the field under the sheet still takes keys");
+
+    // No sheet: Escape leaves the field and the page stays.
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 0, "Escape in a field is not the way back");
+    at(&mut runtime, 1_600);
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 0, "the field left takes no key");
+    // The next Escape finds no field: the page's way back.
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 1, "a second Escape is the page's way back");
+
+    // A press on the field reaches it again.
+    let mut runtime = drawing(draw_field_with_way_back);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Escape, true);
+    at(&mut runtime, 1_300);
+    take_log();
+    touch(&mut runtime, on_field, port::event::TouchPhase::Down);
+    touch(&mut runtime, on_field, port::event::TouchPhase::Up);
+    at(&mut runtime, 1_600);
+    take_log();
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 1, "a press on the field takes it back");
+    take_log();
+}
+
 /// The page and its step at first; from the fifth second the flow is on another step; from the
 /// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
 fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
