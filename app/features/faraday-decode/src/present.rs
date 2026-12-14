@@ -1,7 +1,7 @@
 use crate::Press;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content, EmptyModel};
+use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
 };
@@ -10,7 +10,6 @@ use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFl
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
-use crate::flow::holds_transaction;
 use crate::model::{self, Apart, Row, Tone};
 use crate::state::Shown as OnShow;
 use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source, grouped};
@@ -316,10 +315,9 @@ fn line_row(l: &Row) -> RowModel<'static, Of> {
 }
 
 impl DecodeFlow {
-    /// The Transaction card: Type it's field while it is open; otherwise the held transactions
-    /// to choose from and the ways in, or, with none held, the line that says so over the ways
-    /// in (DESIGN §5, Nothing to work on).
-    fn transaction_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+    /// The Transaction card: Type it's field while it is open; otherwise the ways in. The held
+    /// transactions, or the line that says none waits, are the step's pick (`ShowFlow::pick`).
+    fn transaction_card<'s>(&'s self, show: &Show<'s>) -> Vec<Block<'s, Of>> {
         let s = show.strings();
         if let Some(t) = self.typed() {
             let (text, edit) = t.drawn();
@@ -348,25 +346,11 @@ impl DecodeFlow {
                 )]),
             ];
         }
-        // The held transactions are the step's pick (`ShowFlow::pick`); the card keeps the ways in.
-        if holds_transaction(view) {
-            return vec![Block::Buttons(vec![
-                button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
-                button(s.compact_scan, Style::Outlined, DecodePress::Scan),
-                button(s.parts_open_files, Style::Outlined, DecodePress::Files),
-            ])];
-        }
-        vec![Block::List {
-            rows: Vec::new(),
-            empty: EmptyModel {
-                line: Shown::plain(s.decode_no_transaction_waits),
-                ways: vec![
-                    button(s.compact_scan, Style::Filled, DecodePress::Scan),
-                    button(s.parts_open_files, Style::Outlined, DecodePress::Files),
-                    button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
-                ],
-            },
-        }]
+        vec![Block::Buttons(vec![
+            button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
+            button(s.compact_scan, Style::Outlined, DecodePress::Scan),
+            button(s.parts_open_files, Style::Outlined, DecodePress::Files),
+        ])]
     }
 
     /// The Result card: the transaction taken apart, Show the hex and Another.
@@ -444,22 +428,25 @@ impl ShowFlow for DecodeFlow {
     type Press = DecodePress;
 
     /// The Transaction step takes a held transaction (04 §12.6.10): the fill lists each file of
-    /// the Inbox read as one, a press opening it. None while Type it's field is open or where
-    /// the Inbox holds none, and the card says so.
+    /// the Inbox read as one, a press opening it, and with none says that none waits. None while
+    /// Type it's field is open.
     fn pick<'s>(
         &'s self,
         at: DecodeStep,
-        view: &View<'s>,
+        _view: &View<'s>,
         show: &Show<'s>,
     ) -> Option<PickDecl<'s, DecodePress>> {
-        if at != DecodeStep::Transaction || self.typed().is_some() || !holds_transaction(view) {
+        if at != DecodeStep::Transaction || self.typed().is_some() {
             return None;
         }
+        let s = show.strings();
         Some(
-            PickDecl::new(show.strings().decode_choose_transaction).files(|f| {
-                (f.kind == FileKind::Transaction)
-                    .then(|| PickTake::of(false, DecodePress::File(f.id)).opens())
-            }),
+            PickDecl::new(s.decode_choose_transaction)
+                .none(s.decode_no_transaction_waits)
+                .files(|f| {
+                    (f.kind == FileKind::Transaction)
+                        .then(|| PickTake::of(false, DecodePress::File(f.id)).opens())
+                }),
         )
     }
 
@@ -489,7 +476,7 @@ impl ShowFlow for DecodeFlow {
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
         Content(match self.at() {
-            DecodeStep::Transaction => self.transaction_card(view, show),
+            DecodeStep::Transaction => self.transaction_card(show),
             DecodeStep::Result => self.result_card(view, show),
         })
     }
