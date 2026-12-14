@@ -253,7 +253,10 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(w.margin_text().as_deref(), Some("about 328 days of arriving"));
+        assert_eq!(
+            w.margin_text().as_deref(),
+            Some("about 328 days of arriving")
+        );
         assert_eq!(w.shortest.map(|s| (s.days, s.margin)), Some((365, 328)));
     }
 

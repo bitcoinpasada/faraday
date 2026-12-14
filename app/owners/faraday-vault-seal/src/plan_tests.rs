@@ -342,7 +342,10 @@ fn a_later_moved_note_replaces_the_one_kept() {
     let id = vault(&mut store);
     let (policy, _) = wallets();
     let record = Record::new(kind::PLAN)
-        .with(field::PLAN_WALLET, policy.to_descriptor_checksummed().as_bytes())
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
         .with(field::PLAN_NOTE, b"holder 01020304 Alice");
     assert!(store.insert(id, Staged::Made(record)).is_some());
     for date in ["2026-01-02", "2026-03-04"] {

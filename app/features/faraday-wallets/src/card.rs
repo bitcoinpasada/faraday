@@ -453,11 +453,11 @@ pub(crate) fn content<'s>(
     )))];
     blocks.extend(spend_paths(state, view, w, s));
     blocks.push(Block::Part(Organism::Chart(chart(
-            state,
-            view,
-            w,
-            (&held, &loaded, keep),
-            s,
-        ))));
+        state,
+        view,
+        w,
+        (&held, &loaded, keep),
+        s,
+    ))));
     Content(blocks)
 }

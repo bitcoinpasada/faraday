@@ -299,7 +299,10 @@ fn a_recovery_wallets_card_states_its_paths_and_keeps_coins_moved() {
         "about 328 days of arriving",
         EN.wallet_coins_i_moved,
     ] {
-        assert!(texts.iter().any(|t| t == want), "{want} is drawn: {texts:?}");
+        assert!(
+            texts.iter().any(|t| t == want),
+            "{want} is drawn: {texts:?}"
+        );
     }
     assert!(offered, "I moved every coin is drawn");
     assert!(
@@ -370,7 +373,10 @@ fn with_no_plan_kept_the_card_offers_no_i_moved_every_coin() {
                 texts.iter().any(|t| t == "about 328 days of arriving"),
                 "the margin is stated: {texts:?}"
             );
-            assert!(!offered, "no plan is kept, so I moved every coin is not offered");
+            assert!(
+                !offered,
+                "no plan is kept, so I moved every coin is not offered"
+            );
             for absent in [
                 EN.wallet_coins_i_moved,
                 EN.glance_set_the_time,

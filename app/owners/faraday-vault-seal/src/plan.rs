@@ -8,8 +8,8 @@
 
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_keys::fp_text;
 use faraday_kernel::vaults::KeptPlan;
+use faraday_keys::fp_text;
 use faraday_keys::vault::{OpenVaults, Room, Staged, VaultId};
 use faraday_plan::kept::{Described, answers_in_order, reads_for};
 use faraday_plan::{Answers, Note, Shape, place_map, text::with_seals};
@@ -74,7 +74,11 @@ pub fn ours(store: &OpenVaults, c: &Compute, id: VaultId, w: &WalletPolicy) -> V
 /// Costs a parse per plan record of each open vault. For each of `wallets`, whether an open vault
 /// keeps a plan for it and the date its coins were last moved, as those plans note it
 /// (`moved <date>`, `docs/BACKUP-FLOW.md` §18.4): the latest where several do.
-pub fn kept_plans(store: &OpenVaults, c: &Compute, wallets: &[&WalletPolicy]) -> Vec<Option<KeptPlan>> {
+pub fn kept_plans(
+    store: &OpenVaults,
+    c: &Compute,
+    wallets: &[&WalletPolicy],
+) -> Vec<Option<KeptPlan>> {
     let plans: Vec<(Described, Option<Text>)> = store
         .ids()
         .flat_map(|id| kept(store, c, id))

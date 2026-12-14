@@ -476,9 +476,7 @@ impl Feature for Wallets {
                 .then_some(Refusal::Gone),
             Msg::Press(Press::Moved(wallet)) => {
                 if view.session.wallet(*wallet).is_none()
-                    || state
-                        .waits(*wallet)
-                        .is_none_or(|w| w.shortest.is_none())
+                    || state.waits(*wallet).is_none_or(|w| w.shortest.is_none())
                 {
                     Some(Refusal::Gone)
                 } else if view.vaults.kept_plan(*wallet).is_none() {

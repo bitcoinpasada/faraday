@@ -46,7 +46,9 @@ fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
         ))));
     }
     run.rest();
-    let card = Press::Settings(faraday_settings::Press::OpenCard(faraday_settings::Part::Mode));
+    let card = Press::Settings(faraday_settings::Press::OpenCard(
+        faraday_settings::Part::Mode,
+    ));
     if has(&run, &card) {
         run.touch(&card);
     }
@@ -160,7 +162,10 @@ fn i_moved_every_coin_is_kept_by_the_vault_across_a_lock() {
         EN.wallet_paths_move_within,
         "about 328 days of arriving",
     ] {
-        assert!(texts.iter().any(|t| t == want), "{want} is drawn: {texts:?}");
+        assert!(
+            texts.iter().any(|t| t == want),
+            "{want} is drawn: {texts:?}"
+        );
     }
     assert!(offered, "Set the time stands in its place: {texts:?}");
     assert!(
