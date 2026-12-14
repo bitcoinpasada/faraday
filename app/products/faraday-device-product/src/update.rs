@@ -59,6 +59,9 @@ impl Feature for App {
         match msg {
             Msg::Device(m) => <faraday_device::Device as Feature>::refuses(state.device(), m, view)
                 .map(Refusal::Device),
+            Msg::Press(press) if leaves(state, press) => {
+                Some(Refusal::Device(faraday_device::Refusal::Stays))
+            }
             Msg::Press(press) => match Msg::of_press(press.clone()) {
                 Msg::Press(_) => None,
                 other => Self::refuses(state, &other, view),
@@ -66,6 +69,48 @@ impl Feature for App {
             _ => None,
         }
     }
+}
+
+/// Whether a press of the frame would lead away from a step that must not be left (a key being
+/// made): another page, Back with no sheet to put away first, or Forward. The ⋮, the rail, the
+/// sidebar, the bar's destinations, Escape and the hardware Back all reach the app as these.
+fn leaves(state: &DeviceApp, press: &AppPress) -> bool {
+    let Page::Device(page) = state.frame().nav().shown() else {
+        return false;
+    };
+    if !state.device().must_stay(page) {
+        return false;
+    }
+    match press {
+        AppPress::Open(to) => *to != Page::Device(page),
+        AppPress::Back => state.frame().sheets().is_empty(),
+        AppPress::Forward | AppPress::More => true,
+        _ => false,
+    }
+}
+
+/// Where a press on a destination goes (WORKSPACE §16): the flow last left while its tab holds
+/// one in progress and the flow is not on screen, else the tab's own page.
+fn tab_press(state: &DeviceApp, to: Page, view: &View<'_>) -> Page {
+    use faraday_device::{Page as D, Tab};
+    let Page::Device(dest) = to else {
+        return to;
+    };
+    let tab = if dest == D::WALLETS {
+        Tab::Wallets
+    } else if dest == D::TOOLS {
+        Tab::Tools
+    } else {
+        return to;
+    };
+    let shown = match state.frame().nav().shown() {
+        Page::Device(page) => page,
+        _ => D::Home,
+    };
+    state
+        .device()
+        .flow_of(tab, shown, view)
+        .map_or(to, Page::Device)
 }
 
 /// The device composite is told the page shown, so a stick that arrives over the backup flow
@@ -113,6 +158,9 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         Msg::Open(page) => {
             take_out(state.parts().1, FrameSheet::Menu);
             let left = state.parts().1.nav_mut().open(page);
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.left_flow(left);
+            }
             let fx = left_settings(left, state);
             match page {
                 // The vault owner opens its codes screen itself, behind the device check.
@@ -122,6 +170,9 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         Msg::Leave => {
             let left = state.parts().1.nav_mut().leave();
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.ended_flow(left);
+            }
             left_settings(left, state)
         }
         Msg::Camera(on) => {
@@ -194,6 +245,13 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         Msg::Press(AppPress::More) => {
             cover(state.parts().1, Some(FrameSheet::Menu));
             hide_under(Some(FrameSheet::Menu))
+        }
+        // A press on a destination goes to the tab's flow in progress while it has one (the
+        // tab's press cycle, WORKSPACE §16).
+        Msg::Press(AppPress::Open(page)) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            let to = tab_press(state, page, &cx.view);
+            step(state, Msg::Open(to), cx)
         }
         // Any other press puts the menu away first, then does what it says (S17).
         Msg::Press(press) => {
@@ -308,6 +366,9 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
                 && state.device().keys().codex_shares().open();
             let left = state.parts().1.nav_mut().back();
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.left_flow(left);
+            }
             let fx = left_settings(left, state);
             if discard {
                 fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))

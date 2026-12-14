@@ -42,6 +42,7 @@ mod medium_words;
 mod messages_samples;
 mod motion_setting;
 mod nav_badges;
+mod nav_flows;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
