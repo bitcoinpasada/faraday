@@ -2001,7 +2001,7 @@ impl<R: Root> Runtime<R> {
                 pressed: frame.pointer.pressed.clone(),
             };
             let host_out = {
-                let mut hui = Ui::new(&mut wc, theme, f_window, motion, &host_pointer, false);
+                let mut hui = Ui::new(&mut wc, theme, f_window, motion, &host_pointer, frame.ink);
                 hui.set_now_ms(clock.now_ms);
                 hui.set_reduce_motion(still);
                 hui.set_text_size(text_of(settings.appearance.text));

@@ -298,10 +298,12 @@ pub struct Display {
 
 /// Sent by an adapter that can preview. `chosen` is the size shown, in
 /// dp, as `Order::PreviewSize` asks it; `None` is the window's own size.
-pub struct Preview { pub chosen: Option<(u16, u16)> }
+/// `window` is the window's own size in pixels, whatever is chosen: what the
+/// Size menu names for This window (`docs/DESKTOP-HOST.md` §10.1).
+pub struct Preview { pub chosen: Option<(u16, u16)>, pub window: (u16, u16) }
 ```
 
-`Preview` and `Order::PreviewSize` count in dp, as on `main`; every other size in the port is in
+`Preview::chosen` and `Order::PreviewSize` count in dp, as on `main`; every other size in the port is in
 pixels.
 
 **Decision: the display's facts are what some feature reads, and no more.** `main`'s
