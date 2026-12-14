@@ -8,6 +8,7 @@ use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Role, RowModel, Shown, Style,
 };
+use faraday_present::fee_bump::{self, fact_blocks};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_psbt::Level;
 use faraday_strings::Strings;
@@ -15,7 +16,6 @@ use faraday_text::{Text, text};
 
 use super::run::{Made, Tone};
 use super::side::Seen;
-use super::words::Fact;
 use super::{Chosen, SignerFlow, SignerPress, SignerStep, Slot};
 
 /// A press on the flow's card.
@@ -92,21 +92,6 @@ fn seed_row<'s>(s: &Strings, fp: &Fingerprint) -> RowModel<'s, Of> {
     }
 }
 
-/// A fact's blocks: its label over each value, a value of several led by its own label.
-fn fact_blocks<'s>(s: &Strings, f: &'s Fact, blocks: &mut Vec<Block<'s, Of>>) {
-    for (i, (sub, value)) in f.values.iter().enumerate() {
-        let value = match sub {
-            Some(sub) => Shown::made(Text::fill(s.signer_finding_line, &[sub, value.as_str()])),
-            None => Shown::plain(value),
-        };
-        blocks.push(Block::Fact {
-            label: Shown::plain(if i == 0 { f.label } else { "" }),
-            value,
-            mono: false,
-        });
-    }
-}
-
 impl SignerFlow {
     /// The card that chooses a side: the files spending an input of the other card's first, then
     /// "Other transactions" and the rest; **Scan** and **Open Files**. With no file, the empty
@@ -162,14 +147,8 @@ impl SignerFlow {
         let s = show.strings();
         let mut blocks = Vec::new();
         if let Some(b) = &made.bump {
-            blocks.push(Block::Heading(Shown::plain(s.compare_fee_bump_label)));
-            blocks.push(toned(Shown::plain(b.result), b.tone));
-            for l in &b.lines {
-                blocks.push(para(Shown::plain(l)));
-            }
-            for f in &b.facts {
-                fact_blocks(s, f, &mut blocks);
-            }
+            blocks.push(fee_bump::heading(s));
+            fee_bump::blocks(s, b, None, &mut blocks);
         }
         blocks.push(match &made.verdict {
             Some((line, tone)) => toned(Shown::plain(line), *tone),

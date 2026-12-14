@@ -40,6 +40,14 @@ pub enum Msg {
     Left,
     /// Decode opens on this file (the Nonce check's **Decode it**).
     DecodeOpen(faraday_kernel::FileId),
+    /// Check a signer opens on a fee bump's pair (Sign a transaction's **Compare**): this file of
+    /// Files as Sent, the PSBT under review, named, as Returned. Withheld: it carries the PSBT.
+    #[withheld]
+    SignerPair(
+        faraday_kernel::FileId,
+        faraday_port::bytes::Bytes,
+        faraday_text::Text,
+    ),
     /// Sign a message opens begun at this address (Check an address's **Sign a message with this
     /// address**).
     SignAt(faraday_kernel::session::MessageAt),

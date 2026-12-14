@@ -50,6 +50,12 @@ pub enum SignerOwn {
     Open,
     /// Files' ⋮ **Check a signer** on this file: the flow opens afresh with it as Returned.
     File(FileId),
+    /// Sign a transaction's **Compare** on a fee bump result (`docs/COMPARE.md` §3.4): the flow
+    /// opens afresh with this file of Files, the original, as Sent and the PSBT under review, as
+    /// the review holds it and named as the spend names it, as Returned. Withheld: it carries
+    /// the PSBT's bytes.
+    #[withheld]
+    Pair(FileId, Bytes, Text),
     /// A file of Files, read for the lists. Withheld: it carries a file's bytes.
     #[withheld]
     Read(FileId, Result<Bytes, KeysRefusal>),
@@ -125,6 +131,8 @@ enum Then {
     Default,
     /// This file as Returned, and Sent found for it.
     Returned(FileId),
+    /// This file as Sent, Returned already put.
+    Sent(FileId),
 }
 
 /// Check a signer's flow. A lock drops all of it.
@@ -276,6 +284,11 @@ impl SignerFlow {
                 if let Some((a, b)) = side::default_pair(&self.files) {
                     self.put_file(cx, Slot::Sent, a);
                     self.put_file(cx, Slot::Returned, b);
+                }
+            }
+            Then::Sent(id) => {
+                if let Some(a) = self.files.iter().position(|f| f.id == id) {
+                    self.put_file(cx, Slot::Sent, a);
                 }
             }
             Then::Returned(id) => {
@@ -495,6 +508,12 @@ impl StepFlow for SignerFlow {
             SignerOwn::File(id) => {
                 *self = SignerFlow::new();
                 self.read_files(cx, Then::Returned(id))
+            }
+            // The PSBT under review stands on Returned as a scan's does: it is no file of Files.
+            SignerOwn::Pair(id, bytes, name) => {
+                *self = SignerFlow::new();
+                self.returned = Side::of(cx.compute, bytes.expose(), name, Origin::Scanned);
+                self.read_files(cx, Then::Sent(id))
             }
             SignerOwn::Read(id, Ok(bytes)) => self.read(cx, id, Some(bytes.expose())),
             SignerOwn::Read(id, Err(_)) => self.read(cx, id, None),
