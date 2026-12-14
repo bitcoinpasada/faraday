@@ -1,7 +1,7 @@
 # QR transfer and scanning
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features, except §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday has one scanner and one QR sender, shared by the Wallets tab
 and the QR transfer tab. The sender's codes are made by `faraday-qr`'s
@@ -489,7 +489,7 @@ Scanner is the design they meet. The scanner has no torch.
    which the board's `cmdline.txt` does. A camera without the mode gives
    the one it has. The pass on a Pi 3B+ over a 1080p frame is reasoned,
    not measured, at about a second.
-4. **Viewfinder.** Corner brackets over the camera's picture: white
+4. **Viewfinder.** Corner brackets over the camera's picture, which is at 4:3 and, on the wide layout, `VIEWFINDER_WIDE` (640 dp) wide where the window holds that with the sheet's title and ways in in view, else as wide as the window leaves (the sheet is `sheet::dialog_picture`); on the small panel it is the sheet's content's width: white
    (`pal::VIEWFINDER`) while looking, green (`pal::VIEWFINDER_READ`)
    while a read QR is in view (the ten preview frames the outline lasts).
    The outline round a found QR follows its corners as the scanner
