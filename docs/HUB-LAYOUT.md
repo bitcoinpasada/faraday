@@ -118,6 +118,11 @@ with no setting: the one shape is F350's. The room is the window less the naviga
   "The heights").
 - `guide_place(room)`, `guide_room(room)`: where Guide's pane stands at the right edge and the room
   it leaves; the guide's slide and the dice sheet's column read it, no page works it out.
+- `column_stands(cw, compact)`, `draw_column`: whether a page area stands a column at the right of
+  its work (the work keeping `CODEX32_MAIN_MIN` beside Guide's room) and its drawing in Guide's
+  place, scrolling within itself. A page declares the column's content as `Block::Beside` in its
+  body; the menu page template's `draw_content` stands it there and narrows the body by
+  `guide_room()`, or draws it in the body where no column stands (Make codex32 shares' dice sheet).
 - `STEP_MS`: how long a step of a flow takes, half the Speed's time (`docs/MOTION.md` §3.5).
 
 `draw` and `draw_with` draw the panes placed: the session pane through its organism, the page's own

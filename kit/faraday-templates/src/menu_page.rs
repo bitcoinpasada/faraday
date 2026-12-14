@@ -28,7 +28,7 @@ use faraday_tokens::dims::{
     DISABLED_CONTENT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1,
     LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MENU_ROW_DIVIDERS,
     MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
-    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
+    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, SUPPORT_PANE, TAB_H, TILE_H, TITLE_S, shape_full,
 };
 use faraday_tokens::palette::Role;
 
@@ -1045,11 +1045,30 @@ fn search_row<A: Pressed>(
 /// scrolls under the top bar by the wheel and by Tab when it is taller than the room.
 pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scroll: Anchor) {
     let (cw, h) = page_room(ui);
-    let (x, width) = page_span(ui.compact, 0.0, cw);
-    let clip = ui.rect(0.0, 0.0, cw, h);
+    // What the page declares beside its work (`Block::Beside`) stands in a column at the right
+    // where the room keeps the work's least width beside it, and in the page otherwise.
+    let column = body
+        .beside()
+        .filter(|_| crate::panes::column_stands(cw, ui.compact));
+    let room = if column.is_some() {
+        cw - crate::panes::guide_room()
+    } else {
+        cw
+    };
+    let (x, width) = page_span(ui.compact, 0.0, room);
+    let clip = ui.rect(0.0, 0.0, room, h);
     let open = ui.region_open(Region::new(scroll, clip).moves());
+    ui.set_pane_beside(column.map(|_| SUPPORT_PANE));
     let used = content::draw(body, ui, (x, 0.0, width));
+    ui.set_pane_beside(None);
     ui.region_close(open, used + MARGIN_WIDE - h);
+    if let Some(column) = column {
+        let at = Anchor {
+            scope: "menu_page.Beside",
+            n: scroll.n,
+        };
+        crate::panes::draw_column(column, ui, (cw, h), at);
+    }
 }
 
 /// Draws a page of one card of content beside the session pane the page declares in `panes`

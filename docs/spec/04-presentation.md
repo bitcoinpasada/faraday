@@ -1119,6 +1119,9 @@ pub enum Block<'s, A> {
     Refused(Shown<'s>),                 // a field's refusal, in the error role (§12.6)
     Caution(Shown<'s>),
     Part(Organism<'s, A>),              // a bespoke organism (09 §3.3)
+    Tabs(TabsModel<'s, A>),             // secondary tabs that part what one card shows (DESIGN §4.2)
+    Panels(PanelsModel<'s, A>),         // context panels: all in the page, one at a time under a tile row on the small panel
+    Beside(Box<Content<'s, A>>),        // content the menu-page template stands in a column at the right where the room holds one
 }
 
 /// In the kit's organisms. A list's empty state (DESIGN §4.14): its line and the ways that start

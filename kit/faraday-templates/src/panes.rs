@@ -14,9 +14,9 @@ use faraday_organisms::row_details::{self, RowDetailsModel};
 pub use faraday_organisms::session_pane::Mode;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
-    CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, PAD, SESSION_PANE, SESSION_PANE_XL, SHAPE_L, SHAPE_M, SPACER, SUPPORT_PANE,
-    SUPPORT_PANE_TOP, TOUCH,
+    CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, CODEX32_MAIN_MIN, COLUMN_MAX,
+    FLOW_CARD_MIN, LIST_PANE, MARGIN_WIDE, PAD, SESSION_PANE, SESSION_PANE_XL, SHAPE_L, SHAPE_M,
+    SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
@@ -183,6 +183,29 @@ pub fn guide_place_at(x: f32, h: f32) -> (f32, f32, f32, f32) {
         SUPPORT_PANE,
         (h - SUPPORT_PANE_TOP - MARGIN_WIDE).max(TOUCH),
     )
+}
+
+/// Whether a page area `cw` wide stands a column at the right of its work (Make codex32 shares'
+/// dice sheet, `docs/LAYOUT.md` §16.1): on a window with more than one column, wherever the work
+/// keeps `CODEX32_MAIN_MIN` beside the supporting pane's room. Arithmetic.
+pub fn column_stands(cw: f32, compact: bool) -> bool {
+    !compact && cw - guide_room() - MARGIN_WIDE >= CODEX32_MAIN_MIN
+}
+
+/// Draws `column` in the supporting pane's place at the right of a page area `cw` wide and `h`
+/// tall, where [`column_stands`]: it holds its place while the page scrolls beside it and
+/// scrolls within itself where it is taller than the window, under the anchor `scroll`.
+pub fn draw_column<A: Pressed>(
+    column: &content::Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (cw, h): (f32, f32),
+    scroll: Anchor,
+) {
+    let (x, _, w, _) = guide_place((0.0, cw, h));
+    let clip = ui.rect(x, 0.0, w, h);
+    let open = ui.region_open(Region::new(scroll, clip).moves());
+    let used = content::draw(column, ui, (x, 0.0, w));
+    ui.region_close(open, used + MARGIN_WIDE - h);
 }
 
 /// The side panel beside a step-by-step column: as wide as its share of `cw`, between the
