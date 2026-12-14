@@ -45,6 +45,10 @@ fn drawn(run: &Run) -> String {
 
 /// Add a key on `form`, opened from Tools by drawn hits, its Other forms opened first where the
 /// form is not among the first ways.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
 fn on_form(form: Form) -> Run {
     let mut run = Run::start_at(1280, 800, 96);
     run.runtime.record_ink(true);

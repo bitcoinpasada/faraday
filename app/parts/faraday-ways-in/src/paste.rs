@@ -20,29 +20,33 @@ pub fn may_paste(view: &View<'_>) -> bool {
 /// lower case letters and single spaces, a codex32 string as its letters and digits, a key or a
 /// seed as one line (a copy broken over lines joins up). `None` where a character is one the
 /// field would refuse typed, or the text is empty.
-fn taken(state: &State, text: &str) -> Option<String> {
-    let tokens: Vec<&str> = text.split_whitespace().collect();
-    if tokens.is_empty() {
-        return None;
-    }
+fn taken(state: &State, text: &str) -> Option<SecretText> {
     let words = state.aezeed()
         || matches!(
             state.form().typing(),
             Typing::ShareWords | Typing::PartWords
         );
-    if words {
-        let line = tokens.join(" ").to_ascii_lowercase();
-        return line
-            .chars()
-            .all(|c| c.is_ascii_alphabetic() || c == ' ')
-            .then_some(line);
+    let codex32 = matches!(state.form().typing(), Typing::Codex32);
+    let mut line = SecretText::new();
+    for (i, token) in text.split_whitespace().enumerate() {
+        if words && i > 0 {
+            line.push(' ');
+        }
+        for c in token.chars() {
+            let fits = if words {
+                c.is_ascii_alphabetic()
+            } else if codex32 {
+                c.is_ascii_alphanumeric()
+            } else {
+                !c.is_control()
+            };
+            if !fits {
+                return None;
+            }
+            line.push(if words { c.to_ascii_lowercase() } else { c });
+        }
     }
-    let line = tokens.concat();
-    let fits = match state.form().typing() {
-        Typing::Codex32 => line.chars().all(|c| c.is_ascii_alphanumeric()),
-        _ => !line.chars().any(char::is_control),
-    };
-    fits.then_some(line)
+    (!line.as_str().is_empty()).then_some(line)
 }
 
 /// The clipboard's `text` put in the text field in place of what it held, the caret at its end,
@@ -56,7 +60,7 @@ pub fn paste(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> bool {
     let Some(line) = taken(state, text.as_str()) else {
         return false;
     };
-    let fill = field::Msg::Fill(SecretText::of(&line));
+    let fill = field::Msg::Fill(line);
     let _ = field::update(&mut state.field, fill, cx);
     state.field.last() == field::Last::Nothing
 }
