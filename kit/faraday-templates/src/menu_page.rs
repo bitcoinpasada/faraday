@@ -1065,16 +1065,38 @@ pub fn draw_beside<A: Pressed>(
     ui: &mut Ui<'_, A>,
     scroll: Anchor,
 ) {
+    draw_beside_by(panes, session, body, body, ui, scroll);
+}
+
+/// Whether the page's pair stands in the room the screen template left it: not on a compact
+/// window, and with the room [`Panes`] ask for (`docs/HUB-LAYOUT.md` §1). A page whose tile
+/// differs from its one-column layout asks before it draws, to record the way out of what it shows
+/// in the tile alone.
+pub fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
+    let (cw, _) = page_room(ui);
+    !ui.compact
+        && panes
+            .place_by(cw, ui.session_pane_xl(), ui.guide_stands())
+            .is_some()
+}
+
+/// [`draw_beside`] for a page whose tile and one-column layout differ (Backups: the list or a
+/// backup's detail in the tile, the detail with Previous and Next on one column): `tile` is drawn
+/// where the pair stands, `one` where the room is one column and on a compact window.
+pub fn draw_beside_by<A: Pressed>(
+    panes: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
+    tile: &Content<'_, A>,
+    one: &Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+) {
     let (cw, h) = page_room(ui);
     let compact = ui.compact;
     // Where the pair stands the panes are the window's height and fixed, the content scrolling
     // inside the menu pane (F350 point 1): the page has no scroll of its own.
-    if !compact
-        && panes
-            .place_by(cw, ui.session_pane_xl(), ui.guide_stands())
-            .is_some()
-    {
-        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
+    if pair_stands(panes, ui) {
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(tile, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),
             session,
@@ -1088,9 +1110,9 @@ pub fn draw_beside<A: Pressed>(
     let open = ui.region_open(Region::new(scroll, clip).moves());
     let used = if compact {
         let above = crate::panes::supporting_above(panes, session, ui, (x, 0.0, width));
-        above + content::draw(body, ui, (x, above, width))
+        above + content::draw(one, ui, (x, above, width))
     } else {
-        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(one, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),
             session,

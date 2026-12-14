@@ -225,7 +225,7 @@ fn search_of(press: &Press) -> Option<SearchPress> {
 
 /// The press on a row of the session pane, or on an offer of an open row's details, a menu page
 /// carries in its own (the frame fills the pane and the details into every one): a key's, a
-/// wallet's or an offer's. The pages answer none.
+/// wallet's, an offer's or the Backups row's. The pages answer none.
 fn session_of(press: &Press) -> Option<SessionPress> {
     use faraday_present::SessionPress as S;
     let p = match press {
@@ -243,6 +243,7 @@ fn session_of(press: &Press) -> Option<SessionPress> {
             | S::MakeWallet(_)
             | S::ElectrumWallet(_)
             | S::AllKeys
+            | S::Backups
     )
     .then(|| p.clone())
 }

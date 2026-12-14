@@ -31,6 +31,7 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_item_bodies;
 mod backup_list_beside;
+mod backups_pair;
 mod backup_lock_write;
 mod backup_vault_save;
 mod boot_landing;

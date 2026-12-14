@@ -300,23 +300,6 @@ pub fn wide(menu_w: f32) -> (f32, f32) {
     (MARGIN_WIDE, (menu_w - 2.0 * MARGIN_WIDE).max(0.0))
 }
 
-/// A list pane and its detail: the pane `LIST_PANE` wide at the left margin, one gap, the detail
-/// to the right margin. `None` where the room does not hold the pane and a detail at least as
-/// wide.
-pub fn list_detail(room: f32) -> Option<Place> {
-    if room < 2.0 * (MARGIN_WIDE + LIST_PANE) + SPACER {
-        return None;
-    }
-    let card_x = MARGIN_WIDE + LIST_PANE + SPACER;
-    Some(Place {
-        card_x,
-        card_w: (room - MARGIN_WIDE - card_x).max(0.0),
-        pane_x: MARGIN_WIDE,
-        pane_w: LIST_PANE,
-        gap: SPACER,
-    })
-}
-
 /// A room too narrow for the pair: the card's column, a spacer and the pane at its right,
 /// centred in the `room`. With `guide` the card narrows from its widest first, then the pane, as
 /// far as Guide's pane needs, and they stand left of its room.
@@ -791,18 +774,6 @@ mod tests {
         assert!(narrow.card_w < wide.card_w);
         assert!(narrow.pane_w <= wide.pane_w);
         assert!(narrow.pane_w >= wide.pane_w * 0.5);
-    }
-
-    /// Invariant: A list and its detail take the room from margin to margin with the list at the left; a room too small for both has none.
-    /// Regression: A detail drawn over its list pane.
-    /// Owner: kit
-    #[test]
-    fn a_list_and_its_detail_fill_the_room_or_the_detail_stands_alone() {
-        let room = 1600.0;
-        let p = list_detail(room).unwrap();
-        assert!(p.pane_x + p.pane_w + p.gap <= p.card_x + 0.01);
-        assert!((room - (p.card_x + p.card_w) - p.pane_x).abs() < 0.01);
-        assert!(list_detail(600.0).is_none());
     }
 
     /// Invariant: A room too narrow for the pair gives the card its column with the pane at its right, inside the room, where the page asks for it; a page that asks for one column gets none.

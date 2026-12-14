@@ -429,8 +429,11 @@ impl Root for Device {
         // The page declares its session pane; the frame fills it with the session owner's.
         // The open row's details stand in the tile's place, the row marked in the pane.
         if let Some(session) = tops.session() {
-            let mut pane = <faraday_session::Session as faraday_present::Present>::present(
-                session, view, show,
+            let mut pane = faraday_session::present_with(
+                session,
+                view,
+                show,
+                app.device().spend_under_way().as_ref(),
             )
             .into_pane();
             if let Some(key) = app.open_row() {

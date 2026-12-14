@@ -324,12 +324,13 @@ impl Press {
         }
     }
 
-    /// A press on a row of the session pane the Wallets page carries in its own: the frame's,
-    /// as the search is.
+    /// A press on a row of the session pane the Wallets page and Backups carry in their own: the
+    /// frame's, as the search is.
     #[must_use]
     pub fn session(&self) -> Option<&faraday_present::SessionPress> {
         match self {
-            Press::Wallets(faraday_wallets::Press::Session(p)) => Some(p),
+            Press::Wallets(faraday_wallets::Press::Session(p))
+            | Press::BackupsList(faraday_backups_list::Press::Session(p)) => Some(p),
             _ => None,
         }
     }

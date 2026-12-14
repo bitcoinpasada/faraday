@@ -23,8 +23,14 @@ impl Feature for BackupsList {
         match msg {
             Msg::Press(Press::Choose(at)) => {
                 state.area_mut().set_at(at);
+                state.area_mut().set_open(true);
                 Effects::none()
             }
+            Msg::Press(Press::Close) => {
+                state.area_mut().set_open(false);
+                Effects::none()
+            }
+            Msg::Press(Press::Session(_)) => Effects::none(),
             Msg::Press(Press::Make) => Effects::none().out(Out::CreateWallet),
             Msg::Press(Press::Restore) => Effects::none().out(Out::RestoreWallet),
         }

@@ -40,12 +40,13 @@ pub enum Over<'s> {
 }
 
 impl<'s> Body<'s> {
-    /// The frame fills the session pane into Wallets and its start page; a flow's page has its
-    /// own panes.
+    /// The frame fills the session pane into Wallets and its start page, Explore and Backups; a
+    /// flow's page has its own panes.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
         match self {
             Body::WalletsStart(m) | Body::Wallets(m) => m.fill_session(pane),
             Body::Explore(m) => m.fill_session(pane),
+            Body::Backups(m) => m.fill_session(pane),
             _ => {}
         }
     }
