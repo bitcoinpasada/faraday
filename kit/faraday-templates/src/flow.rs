@@ -145,6 +145,12 @@ impl<'s, A> Pick<'s, A> {
     pub fn groups(&self) -> &[PickGroup<'s, A>] {
         &self.groups
     }
+
+    /// The question the pick asks over its rows.
+    #[must_use]
+    pub fn question(&self) -> &Shown<'s> {
+        &self.question
+    }
 }
 
 /// Draws a pick from `y`: its question, its groups and its ways in. Returns the height.

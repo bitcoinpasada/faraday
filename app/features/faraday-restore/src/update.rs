@@ -3,6 +3,7 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
     Steps, View, WalletId, session,
 };
+use faraday_present::vault_first::{Taken, VaultAnswer, VaultWhy};
 use faraday_text::Text;
 use faraday_ways_in::Opening;
 
@@ -16,6 +17,9 @@ use crate::{Kind, NotRead, Out, Own, Restore, Slot};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// The Vault question, asked first as Make a new wallet asks it (F351 point 11): a vault
+    /// already open, or none.
+    Vault,
     /// The step where the kind of wallet is chosen.
     Kind,
     /// A multisig's quorum.
@@ -45,11 +49,17 @@ pub enum Refusal {
     Keys(faraday_keys::Refusal),
     /// A press the card does not draw now: a replayed message.
     NotOffered,
+    /// A press on the Vault question its part refuses now.
+    Vault(VaultWhy),
+    /// The Vault question is not answered: nothing is made before it is.
+    VaultUnanswered,
 }
 
 /// The value an answered step shows in Your choices.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq)]
 pub enum Answer {
+    /// The Vault question's answer: an open vault by its name, or none.
+    Vault(VaultAnswer),
     /// The kind chosen.
     Kind(Kind),
     /// The signatures needed, of the keys, and the account where it is not 0.
@@ -216,6 +226,24 @@ impl Restore {
         self.problem = None;
         self.slot_forms = false;
         FlowFx::<Restore>::none()
+    }
+
+    /// Costs a key derivation at each of the description's paths, and what `took` costs. A key
+    /// the session holds, picked in Your choices for the open slot: a described wallet's slot
+    /// takes it only where its whole key at the slot's path is the slot's, as Add a key checks a
+    /// seed typed; then it is taken as Add a key's answer is.
+    fn loaded(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let keys = cx.view.session.keys();
+        let Some(i) = keys.position(fp) else {
+            return FlowFx::<Restore>::none();
+        };
+        let key_at =
+            |path: &faraday_bip::bitcoin::bip32::DerivationPath| keys.xpub_at(cx.compute, i, path);
+        if let Some(why) = self.wants().refusal(fp, Some(&key_at)) {
+            self.problem = Some(why);
+            return FlowFx::<Restore>::none();
+        }
+        self.took(fp, cx)
     }
 
     /// Costs a key derivation for each seed taken, and one more. The slot a cosigner's key of
@@ -519,6 +547,9 @@ impl Restore {
     /// session; with the wallet waiting for the person's confirmation, the confirmation. The step
     /// runs until the session answers.
     fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
+        if self.vault.answer().is_none() {
+            return Err(Refusal::VaultUnanswered);
+        }
         if let Some(why) = self.slots_open() {
             return Err(why);
         }
@@ -675,6 +706,11 @@ impl Restore {
     /// refused.
     fn not_drawn(&self, m: &Own) -> bool {
         match m {
+            Own::Vault(_) => self.at != Step::Vault,
+            // A key held is picked for the open slot of a wallet not yet made.
+            Own::Loaded(_) => {
+                self.at != Step::Seeds || self.made.is_some() || self.slots_open().is_none()
+            }
             Own::Kind(_) | Own::MoreKinds => self.at != Step::Kind,
             // A described wallet's quorum is its description's.
             Own::Signatures(_) | Own::Keys(_) => {
@@ -792,6 +828,7 @@ impl StepFlow for Restore {
     /// Each step's section of the Guide.
     fn guide_part(&self, s: Step) -> Option<&'static str> {
         Some(match s {
+            Step::Vault => "restore.vault",
             Step::Kind => "restore.kind",
             Step::Quorum => "restore.quorum",
             Step::Description => "restore.description",
@@ -809,6 +846,7 @@ impl StepFlow for Restore {
             u8::try_from(all).unwrap_or(u8::MAX),
         );
         match s {
+            Step::Vault => self.vault.answer().cloned().map(Answer::Vault),
             Step::Kind => self.done[s.index()].then_some(Answer::Kind(self.kind)),
             Step::Quorum => reached.then_some(Answer::Quorum {
                 m: self.m,
@@ -849,8 +887,12 @@ impl StepFlow for Restore {
         self.asking || self.following
     }
 
+    /// The Vault question's answer alone is no work begun: it is given again in a press.
     fn begun(&self) -> bool {
-        self.done.iter().any(|d| *d)
+        self.done
+            .iter()
+            .enumerate()
+            .any(|(i, d)| *d && i != Step::Vault.index())
             || !self.taken.is_empty()
             || !self.xpubs.is_empty()
             || !self.pieces.keys().is_empty()
@@ -883,6 +925,10 @@ impl StepFlow for Restore {
         match self.at {
             Step::Quorum => Onward::Ready,
             Step::Seeds if self.made.is_some() => Onward::Hidden,
+            // A wallet is made only once the Vault question is answered: its row says so.
+            Step::Seeds if self.vault.answer().is_none() => {
+                Onward::Refused(Refusal::VaultUnanswered)
+            }
             // A custom path that is not one says why in Restore's refusal line in place of Make
             // the wallet, which is not offered.
             Step::Seeds => match self.slots_open() {
@@ -891,7 +937,9 @@ impl StepFlow for Restore {
                 Some(why) => Onward::Refused(why),
             },
             Step::Check if self.made.is_some() => Onward::Ready,
-            Step::Kind | Step::Description | Step::Check | Step::Done => Onward::Hidden,
+            Step::Vault | Step::Kind | Step::Description | Step::Check | Step::Done => {
+                Onward::Hidden
+            }
         }
     }
 
@@ -900,6 +948,12 @@ impl StepFlow for Restore {
             return Err(Refusal::NotOffered);
         }
         match self.at {
+            Step::Vault => {
+                if self.vault.answer().is_none() {
+                    return Err(Refusal::VaultUnanswered);
+                }
+                self.next(Step::Vault);
+            }
             Step::Kind | Step::Quorum => {
                 self.account_open = false;
                 self.next(self.at);
@@ -915,6 +969,10 @@ impl StepFlow for Restore {
         // Back over Keys' open field closes it, wiping what was typed, and stays.
         if self.typing.is_some() {
             self.close_field();
+            return Back::Stepped;
+        }
+        // Back from the Vault question's warning returns to the question (F351 point 10).
+        if self.at == Step::Vault && self.vault.unwarn() {
             return Back::Stepped;
         }
         let list = self.steps_list();
@@ -953,10 +1011,75 @@ impl StepFlow for Restore {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let fx = self.own_msg(m, cx);
+        self.vault.settle(&cx.view);
+        fx
+    }
+
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        // A key removed from the session is no seed Restore holds: its slot is open again.
+        if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
+            let keys = cx.view.session.keys();
+            self.taken.retain(|fp| keys.position_of(fp.0).is_some());
+            if let Some(d) = self.described.as_mut() {
+                for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
+                    if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {
+                        *mark = Mark::Empty;
+                    }
+                }
+            }
+        }
+        // A vault chosen that closed takes its answer with it.
+        self.vault.settle(&cx.view);
+        FlowFx::<Restore>::none()
+    }
+
+    /// The person ended the flow: it holds nothing secret (the words go to the keys area at
+    /// once), and Keys' field is closed and wiped.
+    fn discard(&mut self) {
+        self.close_field();
+    }
+
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        let answer = matches!(
+            m,
+            Own::WalletAdded(_)
+                | Own::Confirmed(_)
+                | Own::Marked(_)
+                | Own::FileRead { .. }
+                | Own::Followed(..)
+        );
+        if (self.asking || self.following) && !answer || self.not_drawn(m) {
+            return Some(Refusal::NotOffered);
+        }
+        // The Vault part says which of its answers stand now.
+        match m {
+            Own::Vault(v) => self.vault.refuses(v, view).map(Refusal::Vault),
+            _ => None,
+        }
+    }
+
+    fn cancelled(&mut self) -> Ending {
+        Ending::Cancelled
+    }
+}
+
+impl Restore {
+    /// One of the flow's own messages, a press not drawn now doing nothing.
+    fn own_msg(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Restore> {
         if self.not_drawn(&m) {
             return FlowFx::<Restore>::none();
         }
         match m {
+            // An answer moves on to Kind by itself; the warning keeps the step.
+            Own::Vault(v) => {
+                if self.vault.refuses(&v, &cx.view).is_none()
+                    && self.vault.take(v, &cx.view) == Taken::Answered
+                {
+                    self.next(Step::Vault);
+                }
+            }
+            Own::Loaded(fp) => return self.loaded(fp, cx),
             Own::Kind(i) => self.choose_kind(i),
             Own::MoreKinds => self.more_kinds = true,
             Own::Signatures(by) => self.step_signatures(by),
@@ -1006,44 +1129,5 @@ impl StepFlow for Restore {
             Own::Field(m) => return self.field_msg(m, cx),
         }
         FlowFx::<Restore>::none()
-    }
-
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Restore> {
-        // A key removed from the session is no seed Restore holds: its slot is open again.
-        if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
-            let keys = cx.view.session.keys();
-            self.taken.retain(|fp| keys.position_of(fp.0).is_some());
-            if let Some(d) = self.described.as_mut() {
-                for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
-                    if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {
-                        *mark = Mark::Empty;
-                    }
-                }
-            }
-        }
-        FlowFx::<Restore>::none()
-    }
-
-    /// The person ended the flow: it holds nothing secret (the words go to the keys area at
-    /// once), and Keys' field is closed and wiped.
-    fn discard(&mut self) {
-        self.close_field();
-    }
-
-    fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        let answer = matches!(
-            m,
-            Own::WalletAdded(_)
-                | Own::Confirmed(_)
-                | Own::Marked(_)
-                | Own::FileRead { .. }
-                | Own::Followed(..)
-        );
-        ((self.asking || self.following) && !answer || self.not_drawn(m))
-            .then_some(Refusal::NotOffered)
-    }
-
-    fn cancelled(&mut self) -> Ending {
-        Ending::Cancelled
     }
 }

@@ -19,6 +19,8 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// A press on the Vault question, asked first (F351 point 11): the shared part's own.
+    Vault(faraday_present::vault_first::VaultPress),
     /// A Kind row: its place among the kinds.
     Kind(u8),
     /// More kinds.
@@ -33,6 +35,8 @@ pub enum Own {
     Ways(faraday_ways_in::Press),
     /// Add a key's answer: a key came in for the slot, or was in already.
     Took(Fingerprint),
+    /// A key the session holds, picked in Your choices for the open slot.
+    Loaded(Fingerprint),
     /// The Account row's Change, or a step of its stepper.
     Account(Option<Count>),
     /// I have nothing to compare: Check answered as It matches my record is.
@@ -150,6 +154,10 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Vault question, asked first (F351 point 11): the shared part's own.
+    Vault(faraday_present::vault_first::VaultPress),
+    /// A key the session holds, picked for the open slot.
+    Loaded(Fingerprint),
     /// Pick a kind of wallet by its place in the list.
     Kind(u8),
     /// Show more kinds of wallet.
@@ -195,6 +203,8 @@ pub enum Press {
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
+            Press::Vault(v) => Own::Vault(v),
+            Press::Loaded(fp) => Own::Loaded(fp),
             Press::Kind(i) => Own::Kind(i),
             Press::MoreKinds => Own::MoreKinds,
             Press::Signatures(c) => Own::Signatures(c),

@@ -133,6 +133,8 @@ mod remove_keys;
 mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
+#[cfg(test)]
+mod restore_vault_first;
 mod rotation_turns;
 mod rows_kept;
 mod scan_askers;

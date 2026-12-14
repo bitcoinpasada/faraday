@@ -26,9 +26,20 @@ pub(super) fn words_way() -> Press {
     )))
 }
 
+/// Restore opened as [`opened`] opens it, its Vault question answered No: on Kind.
+fn open_restore(run: &mut Run) {
+    opened(run);
+    let no = restore(faraday_restore::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    ));
+    assert!(has(run, &no), "Restore asks the vault first");
+    run.touch(&no);
+    run.rest();
+}
+
 /// Home's Restore where Home draws it (the wide window's bar), else Restore's tile on the Tools
 /// catalog.
-fn open_restore(run: &mut Run) {
+pub(super) fn opened(run: &mut Run) {
     let home = home_press(faraday_home::Press::Restore);
     if has(run, &home) {
         run.touch(&home);

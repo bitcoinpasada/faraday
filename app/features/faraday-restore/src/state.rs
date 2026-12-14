@@ -3,6 +3,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_codec::pieces::Pieces;
 use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, Flow, Holds, WalletId};
+use faraday_present::vault_first::VaultFirst;
 use faraday_text::Text;
 use faraday_ways_in::{SlotKey, SlotRefusal, Wants};
 
@@ -11,15 +12,18 @@ use crate::{Kind, Step};
 /// The highest account a seed's keys are taken at: a hardened step's index.
 pub(crate) const MOST_ACCOUNT: u32 = u32::MAX >> 1;
 
-/// The steps, in order, with Quorum for a multisig alone.
-const SINGLE: [Step; 5] = [
+/// The steps, in order, with Quorum for a multisig alone: the Vault question first, as Make a
+/// new wallet asks it (F351 point 11).
+const SINGLE: [Step; 6] = [
+    Step::Vault,
     Step::Kind,
     Step::Description,
     Step::Seeds,
     Step::Check,
     Step::Done,
 ];
-const MULTI: [Step; 6] = [
+const MULTI: [Step; 7] = [
+    Step::Vault,
     Step::Kind,
     Step::Quorum,
     Step::Description,
@@ -32,6 +36,8 @@ const MULTI: [Step; 6] = [
 /// typed are Add a key's, and Restore holds the fingerprints of those it took (`main`'s
 /// `RestoreState`, whose seeds are the session's keys).
 pub struct Restore {
+    /// The Vault question, asked first: the shared part's own state.
+    pub(crate) vault: VaultFirst,
     pub(crate) kind: Kind,
     /// Signatures needed.
     pub(crate) m: u8,
@@ -39,7 +45,7 @@ pub struct Restore {
     pub(crate) n: u8,
     pub(crate) at: Step,
     /// Steps closed as done.
-    pub(crate) done: [bool; 6],
+    pub(crate) done: [bool; 7],
     /// The seeds taken, one for each filled slot.
     pub(crate) taken: Vec<Fingerprint>,
     /// Kind's More kinds is expanded.
@@ -263,14 +269,15 @@ pub(crate) struct Made {
 pub type State = Flow<Restore>;
 
 impl Restore {
-    /// A fresh Restore, open on Kind with a single key ticked.
+    /// A fresh Restore, open on the Vault question with nothing answered and a single key ticked.
     pub(crate) fn new() -> Restore {
         Restore {
+            vault: VaultFirst::new(),
             kind: Kind::default(),
             m: 1,
             n: 1,
-            at: Step::Kind,
-            done: [false; 6],
+            at: Step::Vault,
+            done: [false; 7],
             taken: Vec::new(),
             more_kinds: false,
             slot_forms: false,
@@ -293,6 +300,21 @@ impl Restore {
             reading: faraday_kernel::Waiting::default(),
             following: false,
             moved: None,
+        }
+    }
+
+    /// The Vault question answered "None" and closed, the flow on Kind: where a flow begun from a
+    /// description stands before it reads it (a file's, Home's scan, a move's), as Make a new
+    /// wallet begun from a held key does. An answer already given is kept.
+    pub(crate) fn past_vault(&mut self) {
+        if self.vault.answer().is_none() {
+            self.vault = VaultFirst::without();
+        }
+        // The question is past: its warning goes with it.
+        self.vault.unwarn();
+        self.done[Step::Vault.index()] = true;
+        if self.at == Step::Vault {
+            self.at = Step::Kind;
         }
     }
 
@@ -351,12 +373,13 @@ impl Restore {
 impl Step {
     pub(crate) fn index(self) -> usize {
         match self {
-            Step::Kind => 0,
-            Step::Quorum => 1,
-            Step::Description => 2,
-            Step::Seeds => 3,
-            Step::Check => 4,
-            Step::Done => 5,
+            Step::Vault => 0,
+            Step::Kind => 1,
+            Step::Quorum => 2,
+            Step::Description => 3,
+            Step::Seeds => 4,
+            Step::Check => 5,
+            Step::Done => 6,
         }
     }
 }

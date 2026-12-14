@@ -5,7 +5,15 @@
 **Key:** restore
 **Words:** seed, descriptor, quorum, xpub, share, vault, multisig
 
-Restore rebuilds a wallet from its backup, one card per step, from the kind of wallet to what to do with it once it is back. The wallet is made from the seeds when you press **Make the wallet** on the Keys card, and you compare its first addresses on Check; **Restore** on a held seed words or share file opens it with that file taken.
+Restore rebuilds a wallet from its backup, one card per step, from the vault it may use to what to do with it once it is back. The wallet is made from the seeds when you press **Make the wallet** on the Keys card, and you compare its first addresses on Check; **Restore** on a held seed words or share file opens it with that file taken.
+
+## Vault
+
+**Key:** restore.vault
+
+Asked first, as in Make a new wallet, keys loaded or not: **Use a vault you already have on a stick?** A vault has to be in Faraday before seeds are loaded, because a vault on a stick cannot be opened while keys are loaded.
+
+Each vault already open in Faraday is an answer, by its name. **No** goes on with no vault. **Open a vault on a stick** is not built yet in this card. With keys loaded it shows that a vault on a stick cannot be opened now, with **Continue without it** and **Lock and start again** (not built yet); **Back** returns to the question. The answer stands in Your choices as **Vault**. A restore begun from a wallet's description (from Files, or scanned on Home) is past this question, its answer **None**.
 
 ## Kind
 
@@ -37,9 +45,9 @@ The description names every key and the wallet's rules. Without one, the wallet 
 
 **Key:** restore.seeds
 
-One row per key. A filled row reads **Here**, or Key 1 of the wallet and so on for a key of a description; an empty one reads **Empty**. A seed that is not one of the description's keys is refused.
+Each key asks its own question, **Where does Key 1 come from?**, then Key 2 and so on, in Your choices under the choices made. The keys already loaded stand under the question: pressing one fills the key. A key that already fills one reads **Here** and the key it fills, and a seed that is not one of the description's keys is dimmed, with why. Each key filled stands as a row under **Keys** in Your choices, with its fingerprint and name, **Its xpub** for a cosigner, or **Not here**; pressing a **Not here** row asks for that key again.
 
-**Type the words** and **Scan a SeedQR** fill the first empty row; the passphrase is asked for after the seed. A vault you already have on a stick is asked about first, before any seed is loaded. A seed in an open vault, or one already loaded, is offered by name. **Its xpub** takes a cosigner's xpub in place of a seed. **Not here** leaves a key of the description for another signer, and **Change** takes that back. **Make the wallet** appears once every row is filled.
+**Type the words** and **Scan a SeedQR** fill the key asked; the passphrase is asked for after the seed. **Its xpub** takes a cosigner's xpub in place of a seed. **Not here** leaves a key of the description for another signer. **Make the wallet** appears once every key is filled.
 
 ## Check
 
