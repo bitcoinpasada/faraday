@@ -421,7 +421,7 @@ impl Shell {
             look,
             size,
             panel,
-            preview: panel.is_none().then_some(Preview { chosen: None }),
+            preview: panel.is_none().then_some(Preview::of(None)),
             view: None,
             failed: None,
             shown: size,
@@ -689,7 +689,7 @@ impl Shell {
             Order::CameraOff => self.lens.off(),
             Order::PreviewSize(chosen) => {
                 if self.panel.is_none() {
-                    self.preview = Some(Preview { chosen });
+                    self.preview = Some(Preview::of(chosen));
                     self.send_display();
                 }
             }

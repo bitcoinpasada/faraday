@@ -5,7 +5,7 @@ use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
-use faraday_organisms_online::PREVIEW_SIZES;
+use faraday_organisms_online::{PREVIEW_PIXELS, PREVIEW_SIZES};
 use faraday_organisms_online::strip::{AidsModel, Fold, StripModel};
 use faraday_port::Text;
 use faraday_port::storage::StickId;
@@ -58,6 +58,30 @@ fn size_names(s: &Strings) -> [&'static str; 10] {
     ]
 }
 
+/// The Size menu's rows as shown, each its name and the resolution in pixels of the screen it
+/// stands for ([`PREVIEW_PIXELS`]; This window's is the window's own, where the window has said
+/// it), and the Size button's choice among them.
+fn size_rows(s: &Strings, view: &View<'_>) -> Vec<String> {
+    let window = view.facts.display.preview.map_or((0, 0), |p| p.window);
+    let pixels = std::iter::once(window).chain(PREVIEW_PIXELS);
+    size_names(s)
+        .into_iter()
+        .zip(pixels)
+        .map(|(name, (w, h))| {
+            if w == 0 || h == 0 {
+                name.to_owned()
+            } else {
+                Text::fill(
+                    s.host_size_resolution,
+                    &[name, &w.to_string(), &h.to_string()],
+                )
+                .as_str()
+                .to_owned()
+            }
+        })
+        .collect()
+}
+
 fn button<'s>(
     state: &State,
     view: &View<'_>,
@@ -79,7 +103,7 @@ fn button<'s>(
 /// narrow), Samples where it is on and Size, with the open menu's rows; and More, for the aids of
 /// the screen on show, which the frame hosts into the bar ([`Model::host`]).
 fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s, Press> {
-    let names = size_names(s);
+    let names = size_rows(s, view);
     let pills = pills(view, s);
     let sticks: Vec<_> = pills
         .iter()
@@ -135,8 +159,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
     });
     let current = names
         .get(now)
-        .copied()
-        .unwrap_or(s.settings_preview_this_window);
+        .map_or(s.settings_preview_this_window, String::as_str);
     let size = |label: Shown<'s>| {
         button(
             state,
@@ -159,7 +182,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
                 button(
                     state,
                     view,
-                    Shown::plain(*name),
+                    Shown::made(Text::of(name)),
                     Style::Text,
                     Press::Size(size),
                     at == now,

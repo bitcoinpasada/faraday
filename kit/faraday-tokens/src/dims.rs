@@ -963,6 +963,22 @@ pub const PREVIEW_SIZES: [(u16, u16); 9] = [
     (1920, 1080),
 ];
 
+/// The resolution in pixels of the screen each of [`PREVIEW_SIZES`] stands for, in the same
+/// order: what the host's Size menu names (`docs/DESKTOP-HOST.md` §10.1). The Pi panel's 480 × 640
+/// and the panels' 1024 × 600 and 1280 × 800 either way round are the screens' own; the dp
+/// sizes above are what the preview is laid out at.
+pub const PREVIEW_PIXELS: [(u16, u16); 9] = [
+    (480, 640),
+    (400, 800),
+    (760, 1000),
+    (1024, 600),
+    (600, 1024),
+    (1280, 800),
+    (800, 1280),
+    (1280, 800),
+    (1920, 1080),
+];
+
 // Faraday Demo's host (`docs/DESKTOP-HOST.md`): the strip along the
 // window's foot, outside the app, in the host's own look.
 

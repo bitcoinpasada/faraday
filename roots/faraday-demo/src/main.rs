@@ -240,7 +240,7 @@ mod tests {
             orientation: Orientation::Landscape,
             rotation_offered: None,
             external: false,
-            preview: Some(Preview { chosen: None }),
+            preview: Some(Preview::of(None)),
         }
     }
 
@@ -412,7 +412,7 @@ mod tests {
             orientation: Orientation::Landscape,
             rotation_offered: None,
             external: false,
-            preview: Some(Preview { chosen: None }),
+            preview: Some(Preview::of(None)),
         };
         let time = Time {
             now_ms: 0,

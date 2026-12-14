@@ -2,7 +2,7 @@
 //! told back in the display, the window's own size stays the display's size, and a window that
 //! stands for a device's screen (`--panel`) offers no preview.
 
-use faraday_port::values::{Display, Preview};
+use faraday_port::values::Display;
 use faraday_port::{Event, Order};
 
 use super::{Look, Panel, Shell};
@@ -43,17 +43,20 @@ fn a_size_ordered_is_told_back_beside_the_windows_own() {
     let mut shell = window(None);
     let first = shell.display();
     assert_eq!(
-        first.preview,
-        Some(Preview { chosen: None }),
+        first.preview.map(|p| p.chosen),
+        Some(None),
         "the window offers a preview from its start"
     );
     shell.order(Order::PreviewSize(Some((359, 479))));
     let display = told(&mut shell).expect("a display follows the order");
     assert_eq!(
-        display.preview,
-        Some(Preview {
-            chosen: Some((359, 479))
-        })
+        display.preview.map(|p| p.chosen),
+        Some(Some((359, 479)))
+    );
+    assert_eq!(
+        display.preview.map(|p| p.window),
+        Some((display.width, display.height)),
+        "the window's own pixels ride with the choice"
     );
     assert_eq!(
         (display.width, display.height),
@@ -62,7 +65,7 @@ fn a_size_ordered_is_told_back_beside_the_windows_own() {
     );
     shell.order(Order::PreviewSize(None));
     let display = told(&mut shell).expect("a display follows the order");
-    assert_eq!(display.preview, Some(Preview { chosen: None }));
+    assert_eq!(display.preview.map(|p| p.chosen), Some(None));
 }
 
 /// Invariant: A window standing for a device's screen offers no preview and tells nothing when one is ordered.
