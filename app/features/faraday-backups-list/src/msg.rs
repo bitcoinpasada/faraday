@@ -44,11 +44,11 @@ pub enum Press {
 impl core::fmt::Debug for Press {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Press::Choose(k) => f.debug_tuple("Choose").field(k).finish(),
-            Press::Close => f.write_str("Close"),
+            Press::Choose(k) => f.debug_tuple(stringify!(Choose)).field(k).finish(),
+            Press::Close => f.write_str(stringify!(Close)),
             Press::Session(_) => f.write_str("Session(..)"),
-            Press::Make => f.write_str("Make"),
-            Press::Restore => f.write_str("Restore"),
+            Press::Make => f.write_str(stringify!(Make)),
+            Press::Restore => f.write_str(stringify!(Restore)),
         }
     }
 }

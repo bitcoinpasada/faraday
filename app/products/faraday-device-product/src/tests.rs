@@ -31,9 +31,9 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_item_bodies;
 mod backup_list_beside;
-mod backups_pair;
 mod backup_lock_write;
 mod backup_vault_save;
+mod backups_pair;
 mod boot_landing;
 mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
