@@ -2585,7 +2585,9 @@ this wallet**, and only the hold adds it, as every wallet of more than
 one key comes in; Cancel on the sheet leaves the page as it was. Once
 added, the page says "Loaded here as {name}" and the filled button is
 **Open the wallet**, which opens it in Wallets; a wallet already loaded
-(the same descriptor checksum) reads so from the start.
+(the same descriptor, or the same keys in the same template; never the
+8-character checksum alone, which another setup can share) reads so
+from the start.
 The page leaves out the sheet's compare line: comparing is what the page
 is for.
 

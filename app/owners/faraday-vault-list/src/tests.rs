@@ -73,7 +73,7 @@ fn a_vault_stem_is_a_safe_file_name() {
 }
 
 /// Invariant: a name is taken by a file of that name in any case or by its key file's name, and the numbering ends at 100 without a check.
-/// Regression: the Create line showed a name the file would not get (fix f672dc9b3).
+/// Regression: the Create line showed a name the file would not get (main f672dc9b3).
 /// Owner: app
 #[test]
 fn a_free_name_is_numbered_when_taken() {
@@ -177,7 +177,7 @@ fn a_new_form_starts_on_light() {
 }
 
 /// Invariant: a machine ticked or dropped clears the cost answer that no longer fits its memory.
-/// Regression: Your choices rows went forward over answers that no longer held (fix 456e22c51).
+/// Regression: Your choices rows went forward over answers that no longer held (main 456e22c51).
 /// Owner: app
 #[test]
 fn a_cost_that_no_longer_fits_is_asked_again() {

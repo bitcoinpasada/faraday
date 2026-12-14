@@ -426,7 +426,7 @@ fn the_list_follows_only_the_listing_it_knows() {
 }
 
 /// Invariant: A picture's seed as digits comes in as its words under the picture's name, and a code of 16 or 32 bytes of text that reads as a seed too waits for the person to say Load or Leave and loads nothing on Leave.
-/// Regression: A text that was only text was loaded as a key without asking, or Leave still brought its words in.
+/// Regression: A text that was only text was loaded as a key without asking, or Leave still brought its words in (main c3dd3d15d).
 /// Owner: app
 #[test]
 fn a_code_that_reads_as_a_seed_or_as_text_asks_before_it_loads() {

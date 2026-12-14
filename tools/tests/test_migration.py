@@ -327,6 +327,14 @@ class Parity(Base):
         self.assertNotIn("fix def123456", out)
         self.assertIn("ffffffff0 is not a commit", out)
 
+    def test_a_line_ending_in_a_full_stop_or_naming_two_fixes_accounts_for_each(self):
+        """Invariant: A Regression line ending `(main <hash>, <hash>).` accounts for each fix it names, with or without the full stop.
+        Regression: A sentence's full stop after the brackets, or a second fix named in them, leaves the fixes listed though a test guards them.
+        Owner: tool"""
+        r = self.setup_repo(rust="/// Regression: it broke (main abc123456, def123456).\nfn a() {}\n")
+        code, out = self.run_cmd(mg.parity, r)
+        self.assertEqual(code, 0, out)
+
 
 if __name__ == "__main__":
     unittest.main()
