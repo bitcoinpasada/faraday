@@ -16,6 +16,8 @@ use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
+const MAKING: Loss = Loss::new("create.making", |s| s.flow_loss_create_making);
+const MADE_KEY: Loss = Loss::new("create.made_key", |s| s.flow_loss_create_made_key);
 const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
 
 impl MakeWallet {
@@ -695,6 +697,27 @@ impl StepFlow for MakeWallet {
             Step::Keys => self.make(cx),
             Step::Check => self.check(),
         }
+    }
+
+    /// Leaving the Keys step puts away the key being made on its card (its words and entries are
+    /// wiped with it), so Back or a row of Your choices asks first, naming what goes (F351 point
+    /// 8).
+    fn loses(&self, to: Step) -> Option<Loss> {
+        if self.at != Step::Keys || to == Step::Keys {
+            return None;
+        }
+        let card = self.card.as_ref().filter(|c| !c.adding)?;
+        if card.making.locked() {
+            Some(MADE_KEY)
+        } else if card.making.entered_any() {
+            Some(MAKING)
+        } else {
+            None
+        }
+    }
+
+    fn drop_work(&mut self) {
+        self.close_card();
     }
 
     fn back(&mut self) -> Back {

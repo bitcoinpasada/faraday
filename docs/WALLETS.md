@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -1019,7 +1019,7 @@ rule of its flow.
   one up (`docs/BACKUP-FLOW.md` §4.8, §10.2). **Keys** asks for each slot in turn "Where does Key N come
   from?", the loaded keys (with the open vaults' keys) standing in Your choices under the choices made and
   the other answers (Make a new key, Scan its xpub, Type or paste an xpub, Someone else adds it later,
-  the other ways in) on the right. "Backup: Words or Shares" is no main step: it is New key's first
+  the other ways in) on the right; a key taken is a row under Keys, and its press asks again with the key ticked. A Back or a row that would clear what the card holds (a key being made, the entries of a pick) asks first, naming it ("This clears {what}."), and Go back drops it. "Backup: Words or Shares" is no main step: it is New key's first
   question, once Make a new key is chosen, followed one at a time by 12 or 24 words, the source and the
   entry, each a row under the slot. The Account is a row at the head of Keys ("Account: 0"), a press
   changing it. `docs/FLOW-CONTAINER.md` §8.1 lists them. *Not built on next:* the order Kind, Backup,
