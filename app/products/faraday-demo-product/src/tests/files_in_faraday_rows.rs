@@ -47,7 +47,7 @@ fn appearance(motion: Motion) -> Appearance {
 }
 
 /// Invariant: In Faraday Demo, Files' In Faraday has no settings row at a first start's settings, has one once Motion is chosen Off in Settings, and has none again once On is chosen back.
-/// Regression: The settings row showed at default settings. Fixed on main in b007ac257
+/// Regression: The settings row showed at default settings (main b007ac257).
 /// Owner: app
 #[test]
 #[expect(

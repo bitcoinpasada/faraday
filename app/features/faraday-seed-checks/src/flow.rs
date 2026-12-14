@@ -293,8 +293,9 @@ impl Flow {
         }
     }
 
-    /// The wallet of the setup as it is loaded here, if it is: the same descriptor checksum, or
-    /// the same keys in the same template. A lookup over the session's wallets.
+    /// The wallet of the setup as it is loaded here, if it is: the same policy, or the same keys
+    /// in the same template, never the 8-character checksum alone, which another setup can share
+    /// (`main`'s `placed`). A lookup over the session's wallets.
     pub(crate) fn loaded<'v>(
         &self,
         view: &'v faraday_kernel::View<'_>,
@@ -307,7 +308,7 @@ impl Flow {
         };
         let ours = keys(policy);
         view.session.wallets().iter().find(|w| {
-            w.policy.checksum() == policy.checksum()
+            w.policy == *policy
                 || (w.policy.template() == policy.template() && keys(&w.policy) == ours)
         })
     }

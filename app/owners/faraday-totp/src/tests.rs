@@ -221,7 +221,7 @@ fn the_codes_are_the_rfc_6238_vectors() {
 }
 
 /// Invariant: with the clock not known or not checked this power-on no code is worked out or drawn, the row says to set the time, and showing the screen asks for Set the time.
-/// Regression: codes were once worked out at a fixed time and shown as if right (the clock-unknown fix).
+/// Regression: codes were once worked out at a fixed time and shown as if right (the clock-unknown fix) (main 74995c2e2).
 /// Owner: app
 #[test]
 fn no_code_is_worked_out_without_a_checked_clock() {

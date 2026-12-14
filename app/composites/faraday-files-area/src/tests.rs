@@ -742,7 +742,7 @@ fn removing_a_file_no_stick_holds_asks_first() {
 }
 
 /// Invariant: Remove and the Delete hold of the `.keyx` of a made key still pending on a vault whose seal is under way are refused and ask the session for nothing, also for a hold whose sheet was opened before the seal began; any other file's Remove is not refused.
-/// Regression: The key file of a made key could be deleted while its vault was sealing, and the seal then wrote a vault no file could open (`main`'s `outbox_may_remove`).
+/// Regression: The key file of a made key could be deleted while its vault was sealing, and the seal then wrote a vault no file could open (`main`'s `outbox_may_remove`) (main 8025b46cc).
 /// Owner: app
 #[test]
 fn the_key_file_of_a_sealing_vault_is_not_removed() {
@@ -1443,7 +1443,7 @@ fn import_ticks(state: &State, view: &TestView) -> usize {
 }
 
 /// Invariant: Delete files is drawn on the stick visit's card for a usable stick; pressing it asks the stick the visit shows (the first of two) for its space and draws the Delete sheet; with a key held the card draws no Delete files and the press is refused and asks nothing.
-/// Regression: The composite sent no `Msg::Open`, and the press was once offered on a stick the visit calls unusable, or opened the sheet on a stick that was not shown.
+/// Regression: The composite sent no `Msg::Open`, and the press was once offered on a stick the visit calls unusable, or opened the sheet on a stick that was not shown (main d5fd12b64).
 /// Owner: app
 #[test]
 fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one() {
@@ -1630,7 +1630,7 @@ fn a_tap_on_a_vault_chosen_to_delete_is_refused_by_the_composite() {
 }
 
 /// Invariant: while the boot import still reads a file, deleting it (in any case) and zeroing its stick are refused with their reason and nothing asked; a file whose read is answered can be deleted at once, and the one still read stays refused.
-/// Regression: The import's reads were never handed to zeroing, so Delete files deleted a file the import was reading (`main`'s `import_reads`).
+/// Regression: The import's reads were never handed to zeroing, so Delete files deleted a file the import was reading (`main`'s `import_reads`) (main 2b14e801e).
 /// Owner: app
 #[test]
 fn what_the_boot_import_still_reads_is_not_deleted_or_zeroed() {
