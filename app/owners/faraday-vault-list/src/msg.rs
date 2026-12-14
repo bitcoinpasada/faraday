@@ -132,6 +132,10 @@ pub enum Press {
     Create,
     /// Open the vault file `FileId`: it is unlocked, or opens if it is.
     Open(FileId),
+    /// Lock on the card of the vault open from file `FileId`: the app's Lock, which asks first on
+    /// its Lock sheet and seals every open vault, as Files' Lock on that file does. The frame's:
+    /// the root sends it to the power feature; the list does nothing.
+    Lock(FileId),
     /// A press on Make a new vault, a step flow.
     Flow(FlowPress<Step, CreatePress>),
     /// A press on the session pane or the one search beside the list: the frame's, which acts

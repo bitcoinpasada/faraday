@@ -126,7 +126,8 @@ pub(crate) fn key_record(
 /// checks of every put (`main`'s `vault_save_wallet`): its descriptor with its checksum (a silent
 /// payments wallet's record, which no descriptor reads back as) and its name. A vault that holds
 /// the wallet already, its keys in whatever order, is not written again. The person's key ticks
-/// stay the wallet page's: the record takes none. With no vault or several open, or the wallet
+/// are the wallet page's: the watchers are told the wallet was saved (`Changed::WalletSaved`),
+/// and the feature that holds them keeps them in the record (`KeepTicks`). With no vault or several open, or the wallet
 /// gone, nothing is written; a silent payments record a loaded key contradicts is not written and
 /// the note says which key (`main`'s `differs_line`); a put refused writes nothing and says why.
 pub(crate) fn wallet(
@@ -149,7 +150,14 @@ pub(crate) fn wallet(
         false,
         cx,
     );
-    answered(state, written, cx)
+    let saved = written.is_ok();
+    let fx = answered(state, written, cx);
+    if !saved {
+        return fx;
+    }
+    fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+        faraday_kernel::vaults::Changed::WalletSaved(v, wallet),
+    )))
 }
 
 /// Costs what [`wallet`] costs. Session wallet `wallet` as the wallet record open vault `v` takes:

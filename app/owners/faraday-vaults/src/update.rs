@@ -31,6 +31,8 @@ impl Feature for Vaults {
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
+        let fx = fx.and(crate::files_kept::ask(state, cx));
+        crate::files_kept::refresh(state, cx);
         fx
     }
 
@@ -39,6 +41,8 @@ impl Feature for Vaults {
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
+        let fx = fx.and(crate::files_kept::ask(state, cx));
+        crate::files_kept::refresh(state, cx);
         fx
     }
 
@@ -212,6 +216,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
+            Msg::FileHashed(file, done) => {
+                crate::files_kept::hashed(state, file, done, cx);
+                Effects::none()
+            }
             Msg::Contents(m) => {
                 let seen = Seen::of(&m);
                 // The form that Add an entry opened on the codes screen's behalf ends with its

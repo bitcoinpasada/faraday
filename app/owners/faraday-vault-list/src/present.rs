@@ -229,24 +229,36 @@ fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content
     vault_files(view)
         .into_iter()
         .map(|file| {
-            let (line, button) = if open.contains(&file.id) {
+            let is_open = open.contains(&file.id);
+            let (line, button) = if is_open {
                 (s.vault_open_button, s.vault_view_contents)
             } else {
                 (s.vault_locked, s.vault_unlock)
             };
+            let mut buttons = vec![ButtonModel {
+                label: Shown::plain(button),
+                style: Style::Tonal,
+                offered: gate(state, view, Press::Open(file.id)),
+                chosen: false,
+                icon: None,
+            }];
+            // An open vault's Lock: the app's Lock, which asks first on its sheet.
+            if is_open {
+                buttons.push(ButtonModel {
+                    label: Shown::plain(s.vault_lock),
+                    style: Style::Outlined,
+                    offered: gate(state, view, Press::Lock(file.id)),
+                    chosen: false,
+                    icon: None,
+                });
+            }
             Content(vec![
                 Block::Heading(Shown::made(file.name.clone())),
                 Block::Para(FlowText {
                     runs: vec![(Shown::plain(line), false)],
                     role: BODY_M,
                 }),
-                Block::Buttons(vec![ButtonModel {
-                    label: Shown::plain(button),
-                    style: Style::Tonal,
-                    offered: gate(state, view, Press::Open(file.id)),
-                    chosen: false,
-                    icon: None,
-                }]),
+                Block::Buttons(buttons),
             ])
         })
         .collect()

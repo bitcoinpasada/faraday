@@ -1059,6 +1059,13 @@ pub mod vaults {
         /// end of every update and notice of the vault owner: the Lock and Power sheets' Kept
         /// lines (`docs/VAULT.md` §6). Empty outside the vault owner.
         fn standings(&self) -> &[Standing];
+        /// Each vault file of Files no open vault came from (the Outbox's first), by the name
+        /// its vault is remembered by (§11 of `docs/VAULT.md`) else the file's, whether it is in
+        /// the Outbox, and the stick its bytes are on: the owner reads each vault file once as
+        /// it comes (`ReadFile`) for its SHA-256. The Power and Lock sheets' line for a locked
+        /// vault ("On {label} · current", "Never written", "Unchanged"). Empty outside the vault
+        /// owner.
+        fn files_kept(&self) -> &[FileKept];
     }
     /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
     /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified
@@ -1129,8 +1136,10 @@ pub mod vaults {
     /// or Create opened (`kept`), `Closed` where a seal lets one go and at a lock that goes on.
     /// `Nonces`: the nonce history's generation moved (§7.5). `Keys`: the read of a vault's key
     /// records (`Read::vault_keys`) landed; sent by the vault owner when its job answers, so that
-    /// Convert lists the rows again; no other owner acts on it.
-    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces, Keys(VaultId) }
+    /// Convert lists the rows again; no other owner acts on it. `WalletSaved`: Vaults' Save put
+    /// that session wallet's record in the vault (with `Edited`); the wallets feature answers
+    /// with `KeepTicks` for the person's ticks of its keys (`main`'s `vault_save_wallet`).
+    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces, Keys(VaultId), WalletSaved(VaultId, WalletId) }
 }
 pub mod settings {
     /// The person's choices: the settings owner's state, lent to `View` (§5).
@@ -1700,7 +1709,7 @@ field of the composite's state: not secret, carried by no entry, emptied by `at_
 seal (A12). A Lock without sealing loses `pending` with the vaults it lets go.
 
 **What is written at a seal.** At every seal: in `Close` with the setting on, before the seal
-targets are built, and in the vault card's Lock of one vault (`faraday_vaults::lock_one`), before
+targets are built, and in a lock of one vault (a rekey's or a flow's, `faraday_vaults::lock_one`; the vault card's Lock is the app's Lock), before
 that vault's seal, as `main` wrote at each seal; for each vault so sealed that is neither read-only nor of read-only custom data:
 
 - each transaction in `pending` whose entries the vault lacks becomes one nonce record, the union
@@ -1726,7 +1735,7 @@ seal's wait for randomness agree with what the seal writes.
   an update test of the owner for each: a vault opened with the setting on and off, a note on,
   off and with no vault, the setting turned off and on (and the count Settings shows with it
   off), a vault closed, the last vault closed, a lock.
-- **Rule A38.** A sealing `Close`, and the vault card's Lock of one vault, write `pending` into
+- **Rule A38.** A sealing `Close`, and a lock of one vault (`lock_one`), write `pending` into
   every writable vault sealed, as above, before it seals, and a vault that only the history
   changes is sealed. Held by update tests of the owner: the union with the vault's own record,
   the vault's cap, a vault with no other change sealed, and a vault locked alone. **Not held by a
@@ -1816,7 +1825,7 @@ holds locked, and no seal on `next` is known to run outside a lock. **The catch-
 `Changed::Closed` where a seal lets a vault go and where a lock that goes on lets the rest go; silent
 payments sends `RaiseLabels` again at `Opened` for each record with labels counted, the session's wallets as well as what its pages handed out, at the higher count (never lowered; a raise already waiting at that count is not sent twice). `lock_one`
 has no caller outside tests yet: its nonce write still comes before the refusal of a seal under
-way, to be moved below `faraday_vault_seal::is_sealing` when the vault card's Lock calls it. **Not held by a
+way, to be moved below `faraday_vault_seal::is_sealing` when a rekey or a flow calls it (the vault card's Lock is the app's Lock, which seals every open vault). **Not held by a
 test:** `NotSet::Full` becoming `NoRoom` (a made vault cannot be brought to its ceiling), `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made
 from a made vault) and the read-only vault (a read-only document cannot be made without a hand-built
 file); the retry rule above is the feature's.
@@ -1884,7 +1893,7 @@ power-off from running). `at_lock` empties the field after `carry` (A12). A Lock
 carries what waits and loses what the vaults it lets go held.
 
 **What is written at a seal.** At every seal: in `Close` with the setting on, before the seal
-targets are built, and in the vault card's Lock of one vault (`faraday_vaults::lock_one`), before
+targets are built, and in a lock of one vault (a rekey's or a flow's, `faraday_vaults::lock_one`; the vault card's Lock is the app's Lock), before
 that vault's seal; for each vault so sealed that is neither read-only nor of read-only custom data:
 
 - each transaction in `pending` that the vault has no record of becomes one signed-amount record,
@@ -1907,7 +1916,7 @@ A vault that gains a record is changed, and is sealed as any changed vault is; `
   owner: a note read back after a seal when the sealed file is opened again, the setting off
   (compared and noted, not written) and on again, a session with no vault, a vault closed and what
   waits carried across a lock and read back at start.
-- **Rule A41.** A sealing `Close`, and the vault card's Lock of one vault, write what waits into every
+- **Rule A41.** A sealing `Close`, and a lock of one vault (`lock_one`), write what waits into every
   writable vault sealed, as above, before it seals, and a vault that only this changes is sealed; a
   record the vault holds is never replaced. Held by update tests of the owner: a sealing lock, a
   vault locked alone and a transaction the vault holds left as it was. **Not held by a test:** an

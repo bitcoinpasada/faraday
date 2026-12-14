@@ -173,6 +173,16 @@ impl State {
         }
     }
 
+    /// Wallet `id` and the person's ticks of its keys, one per key, where any key is ticked;
+    /// `None` for a wallet not held or with no tick.
+    pub(crate) fn ticked(&self, id: WalletId) -> Option<(&WalletPolicy, &[bool])> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id && h.checks.ticks().contains(&true))
+            .map(|h| (&h.policy, h.checks.ticks()))
+    }
+
     /// The wallet `id` as this feature holds it; `None` for a wallet not held.
     pub(crate) fn policy_of(&self, id: WalletId) -> Option<&WalletPolicy> {
         self.cards

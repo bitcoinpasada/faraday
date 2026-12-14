@@ -215,3 +215,43 @@ fn a_mode_change_names_the_backup_under_way_it_drops() {
     let loses = fill(EN.lock_sheet_loses, &[EN.flow_loss_backup_key]);
     assert!(lines.contains(&loses), "{lines:?}");
 }
+
+/// Invariant: A vault file no open vault came from is named on the Power sheet by where its bytes are: copied in from the stick, it is kept as "test.kdbx · On stick · current"; in the Outbox alone, it is listed under Wiped as "test.kdbx · Never written".
+/// Regression: The sheets named only the open vaults, so a locked vault file was named nowhere, and a power-off lost one never written unannounced (`main`'s `kept_wiped_now` listed every vault file seen).
+/// Owner: app
+#[test]
+fn the_sheets_name_a_vault_file_that_is_not_open() {
+    let kit = Kit::with_the_vault_on_a_stick();
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::FILES,
+    ))));
+    run.rest();
+    run.touch_where(files_press_visit(|p| {
+        matches!(p, faraday_stick_visit::Press::Copy)
+    }));
+    run.rest();
+    run.fixtures.input(&[Scripted::Stick(
+        faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        false,
+    )]);
+    run.rest();
+    press_power(&mut run);
+    let on = format!(
+        "test.kdbx \u{b7} {}",
+        fill(EN.vaults_on_current, &["stick"])
+    );
+    assert!(kept(&run).contains(&on), "{:?}", run.texts());
+
+    let never = format!("test.kdbx \u{b7} {}", EN.vaults_never_written);
+    let mut run = key_typed_on(with_the_vault((480, 640, 286)), ORDINARY);
+    run.watch_text();
+    press_power(&mut run);
+    assert!(!kept(&run).contains(&never), "{:?}", run.texts());
+    assert!(
+        run.texts().join(" ").contains(&never),
+        "the power-off loses it: {:?}",
+        run.texts()
+    );
+}

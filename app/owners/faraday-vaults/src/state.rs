@@ -95,7 +95,7 @@ pub struct Open {
     /// Each open vault by the name it shows, as read with `unsealed`.
     names: Vec<Text>,
     /// The file each open vault was opened from, in the order of `names`.
-    sources: Vec<faraday_kernel::FileId>,
+    pub(crate) sources: Vec<faraday_kernel::FileId>,
     /// Where each open vault stands, in the order of `names` (`vaults::Read::standings`).
     standings: Vec<vaults::Standing>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
@@ -746,6 +746,13 @@ pub struct State {
     /// The sticks vault files' bytes are on: public facts, carried across a lock.
     #[lock(public)]
     pub(crate) on_stick: crate::on_stick::OnSticks,
+    /// The SHA-256 of each vault file of Files, read once as it comes: public facts.
+    #[lock(public)]
+    pub(crate) file_shas: crate::files_kept::FileShas,
+    /// Each vault file of Files no open vault came from, with where its bytes stand
+    /// (`Read::files_kept`), as read when Files, a vault or a stick changed.
+    #[lock(public)]
+    pub(crate) files_kept: Vec<vaults::FileKept>,
     /// The device check's gates asked for the children, by the child that asked.
     #[lock(public)]
     pub(crate) gates: Gates,
@@ -787,6 +794,8 @@ impl State {
                 .take::<Summaries>(crate::summaries::SUMMARIES)
                 .unwrap_or_default(),
             on_stick: crate::on_stick::OnSticks::start(carried),
+            file_shas: crate::files_kept::FileShas::default(),
+            files_kept: Vec::new(),
             gates: Gates::default(),
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
@@ -953,6 +962,10 @@ impl vaults::Read for State {
 
     fn standings(&self) -> &[vaults::Standing] {
         &self.open.standings
+    }
+
+    fn files_kept(&self) -> &[vaults::FileKept] {
+        &self.files_kept
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
