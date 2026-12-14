@@ -74,11 +74,12 @@ impl Place {
     }
 }
 
-/// The fingerprint and word count of each key record of one vault at one version of it.
+/// The fingerprint, word count and master id (`faraday_keys::KeyId`, the passphrase applied) of
+/// each key record of one vault at one version of it.
 #[derive(Default)]
 pub(crate) struct Found {
     pub(crate) vault: Option<(VaultId, u64)>,
-    pub(crate) keys: Vec<(usize, Text, Option<usize>)>,
+    pub(crate) keys: Vec<(usize, Text, Option<usize>, [u8; 32])>,
     /// The key records that are seeds of a wallet of the same vault: they load with the wallet and
     /// have no setting of their own (F62).
     pub(crate) with_wallet: Vec<usize>,
@@ -93,7 +94,7 @@ impl Found {
         vault: VaultId,
         version: u64,
         i: usize,
-    ) -> Option<&(usize, Text, Option<usize>)> {
+    ) -> Option<&(usize, Text, Option<usize>, [u8; 32])> {
         if self.vault != Some((vault, version)) {
             return None;
         }

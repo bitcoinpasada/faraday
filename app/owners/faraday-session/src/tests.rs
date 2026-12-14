@@ -1192,8 +1192,8 @@ fn a_key_held_for_its_backup_puts_backups_last_in_wallets() {
     assert!(wallet.is_some_and(|w| at(&w) < at(&crate::Press::Backups)));
 }
 
-/// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
-/// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own.
+/// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint: refused as it is added, and taken out when the key begins to be held.
+/// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own; one naming the device's own key not yet backed up under another fingerprint showed its addresses as not held (main 89aa14678, be1213326).
 /// Owner: app
 #[test]
 fn a_wallet_with_a_forged_key_is_refused() {
@@ -1218,9 +1218,12 @@ fn a_wallet_with_a_forged_key_is_refused() {
         "wpkh([deadbeef/84'/0'/0']{}/0/*)",
         xpub(&state, "m/84'/0'/0'")
     ));
-    let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 3, renamed.clone())).is_ok());
+    assert_eq!(state.wallets().len(), 1);
+    let _ = give(&mut state, &cx, 4, Change::Hold(session::Hold(key)));
+    assert!(state.wallets().is_empty(), "the hold leaves the wallet in");
     assert!(matches!(
-        wallet_answer(add_wallet(&mut state, &cx, 4, renamed)),
+        wallet_answer(add_wallet(&mut state, &cx, 5, renamed)),
         Err(AddRefusal::Refused(Refusal::NotBackedUp(_)))
     ));
     assert!(state.wallets().is_empty());
@@ -1324,7 +1327,7 @@ fn the_named_way_past_the_sheet_keeps_the_other_refusals() {
 }
 
 /// Invariant: A wallet is taken out when a key loaded after it shows its key forged.
-/// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it.
+/// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it (main 89aa14678).
 /// Owner: app
 #[test]
 fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
@@ -2126,7 +2129,7 @@ fn a_rename_of_a_wallet_not_held_is_refused() {
 }
 
 /// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
-/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept.
+/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept; seed words in a file's name line became the wallet's name (main 8121c90cd).
 /// Owner: app
 #[test]
 fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
@@ -7971,7 +7974,7 @@ fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
 }
 
 /// Invariant: On Mainnet a key a vault says was written online is the key the caution waits on, and the session's answer to the hold (`KeepPublished`) ends the wait and keeps the key.
-/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped.
+/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped (main 4ee099fea).
 /// Owner: app
 #[test]
 fn the_hold_keeps_a_key_written_online() {

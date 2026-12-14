@@ -2119,7 +2119,7 @@ fn the_pull_loads_the_seed_from_the_file_the_inbox_kept_it_as() {
 }
 
 /// Invariant: A file of one hex line is put in the Inbox and never loaded as a key, as Import hands it on and as the stick is pulled.
-/// Regression: A hex file, which may be a hash, was read back and added as a key.
+/// Regression: A hex file, which may be a hash, was read back and added as a key (main 02980ab51).
 /// Owner: app
 #[test]
 fn a_key_line_file_is_put_in_the_inbox_and_never_loaded() {

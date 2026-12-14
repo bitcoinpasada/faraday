@@ -3057,6 +3057,7 @@ dependencies = [
  "faraday-present",
  "faraday-psbt",
  "faraday-secrets",
+ "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

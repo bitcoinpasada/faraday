@@ -121,6 +121,9 @@ pub enum Said {
     Renamed(Text),
     /// The vault's name was taken away.
     NameRemoved,
+    /// Save to a stick wrote nothing for a silent payments record: its key waits for its backup
+    /// (`None`), or the loaded key of this fingerprint contradicts it.
+    SilentWithheld(Option<Fingerprint>),
     /// The record was taken out of the vault.
     Deleted,
     /// The codex32 set (`true`) or the BIP-85 origin (`false`) was taken off a seed.
@@ -267,6 +270,7 @@ impl Worded for Said {
             | Said::Saved { .. }
             | Said::Renamed { .. }
             | Said::NameRemoved
+            | Said::SilentWithheld(_)
             | Said::Deleted
             | Said::Trimmed { .. }
             | Said::TrimRefused
@@ -324,6 +328,11 @@ impl Worded for Said {
             }),
             Said::Renamed(name) => Text::fill(s.vault_renamed_to, &[name]),
             Said::NameRemoved => Text::of(s.vault_name_removed),
+            Said::SilentWithheld(None) => Text::of(s.message_waits_backup),
+            Said::SilentWithheld(Some(fp)) => Text::fill(
+                s.wallet_silent_differs,
+                &[&faraday_organisms::fp_text(fp.0)],
+            ),
             Said::Deleted => Text::of(s.vaults_deleted_toast),
             Said::Trimmed(codex32) => Text::of(if *codex32 {
                 s.vault_trimmed_codex32

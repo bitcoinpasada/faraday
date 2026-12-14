@@ -920,9 +920,11 @@ fn key_actions<'s>(
     s: &'static Strings,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
+    // The same master key with the same passphrase, all 32 bytes of it: a key that only shares the
+    // fingerprint is another key (`main`'s `record_is_key`).
     let found = state.place.found.of(id, view.vaults.open().version(id), i);
     let fp = found.and_then(|k| crate::load::parse_fp(k.1.as_str()));
-    let loaded = fp.is_some_and(|f| view.session.keys().all().any(|k| k.fingerprint == f));
+    let loaded = found.is_some_and(|f| view.session.keys().all().any(|k| k.id.0 == f.3));
     blocks.push(Block::Fact {
         label: Shown::plain(s.vault_in_this_session),
         value: Shown::plain(if loaded {

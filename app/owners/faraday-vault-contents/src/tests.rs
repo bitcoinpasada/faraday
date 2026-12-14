@@ -1035,7 +1035,7 @@ fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
 }
 
 /// Invariant: loading a key is refused until the self-test has passed and while a stick is in the way, and starts no job and sends no change; a wallet the session refuses (two keys of one seed) says why and does not open.
-/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in.
+/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in (main 69e9c543f).
 /// Owner: app
 #[test]
 fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_is_said() {
@@ -1748,7 +1748,7 @@ fn at_last(h: &Held) -> usize {
 }
 
 /// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up gives the form up, so it is never saved half empty over the record.
-/// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came.
+/// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came (main 69e9c543f).
 /// Owner: app
 #[test]
 fn an_entry_form_takes_no_typing_with_a_stick_in() {
@@ -3722,4 +3722,77 @@ mod seedqr {
             );
         }
     }
+}
+
+/// The words of each note `fx` gave.
+fn notes_said(fx: &faraday_app_test::Seen<Msg, Out>) -> Vec<String> {
+    faraday_app_test::with_show(|show| {
+        fx.notes
+            .iter()
+            .map(|n| match n.words(show) {
+                faraday_kernel::Line::Fixed(t) => t.to_owned(),
+                faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+            })
+            .collect()
+    })
+}
+
+/// A vault holding the silent payments record of test seed `points`'s keys under test seed
+/// `named`'s fingerprint, on a device with test seed 0 loaded (`held`: and waiting for its
+/// backup), its Save to a stick pressed on the record's page.
+fn silent_save(
+    named: usize,
+    points: usize,
+    held: bool,
+) -> (State, faraday_app_test::Seen<Msg, Out>) {
+    use faraday_bip::keys::Network;
+    use faraday_keys::Keys;
+    let seeds = faraday_testkit::test_seeds();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    for s in &seeds[..2] {
+        assert!(
+            keys.add_words(test_compute(), s.words, s.name, None)
+                .is_ok()
+        );
+    }
+    let r = keys
+        .silent_receiver(test_compute(), points, 0)
+        .expect("a receiver");
+    let record = faraday_bip::silent_wallet::SilentWallet {
+        network: Network::Mainnet,
+        fingerprint: keys.info(named).expect("a key").fingerprint,
+        account: 0,
+        scan: r.scan_public_key(),
+        spend: r.spend_public_key(),
+        labels: 0,
+    };
+    let wallet = Record::new(kind::WALLET)
+        .with(field::WALLET, record.to_text().as_bytes())
+        .with(field::WALLET_NAME, b"Silent");
+    let mut view = TestView::device().with_selftest_passed().with_key(seeds[0]);
+    if held {
+        view = view.with_held_key();
+    }
+    let h = held_in(view, Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    let fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    (state, fx)
+}
+
+/// Invariant: Save to a stick writes no file of a silent payments record whose key waits for its backup, or that the loaded key of its fingerprint contradicts, and says why; a record the loaded key gives goes out as any wallet does.
+/// Regression: A vault's wallet item let a silent payments record out whose key was not yet backed up, or whose points were not its key's, so a payment could go to a key with no backup or to another key (main 97d73414f, 9f01d737c).
+/// Owner: app
+#[test]
+fn a_silent_record_held_or_contradicted_is_not_saved_to_a_stick() {
+    let (state, fx) = silent_save(0, 0, true);
+    assert!(state.stick.save.is_none(), "a held key's record went out");
+    assert_eq!(notes_said(&fx), [faraday_strings::EN.message_waits_backup]);
+    let (state, fx) = silent_save(0, 1, false);
+    assert!(state.stick.save.is_none(), "a contradicted record went out");
+    assert_eq!(notes_said(&fx).len(), 1);
+    let (state, fx) = silent_save(0, 0, false);
+    assert!(state.stick.save.is_some() && fx.notes.is_empty());
 }

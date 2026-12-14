@@ -113,7 +113,7 @@ fn a_compact_seedqr_is_named_by_the_scan() {
 }
 
 /// Invariant: A UR that can hold a secret is refused whole or in parts (a private key, a share, a type nobody here knows), a seed UR is named, and a UR of a PSBT or of a text with nothing secret in it is shown.
-/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through.
+/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through (main 620d45068).
 /// Owner: app
 #[test]
 fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
@@ -534,9 +534,8 @@ fn a_signed_message_whose_body_holds_a_secret_is_a_secret_file() {
     const SIGNATURE: &str =
         "H9L5yLFjti0QTHhPyFrZCT1V/MMnBtXKmoiKDZ78NDBjERki6ZTQZdSMCtkgoNmp17By9ItJr8o7ChX0XxY91nk=";
     let c = test_compute();
-    let signed = |body: &str| {
-        format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{body}")
-    };
+    let signed =
+        |body: &str| format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{body}");
     assert_eq!(
         classify(c, "message.txt", signed("I own this address.").as_bytes()),
         FileKind::Message

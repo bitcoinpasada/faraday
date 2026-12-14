@@ -242,7 +242,7 @@ mod tests {
     }
 
     /// Invariant: A stick that takes the name of a pulled boot stick, with another disk sequence number, is attached.
-    /// Regression: The boot stick is recorded by its name only, so a new stick given that name is taken for it.
+    /// Regression: The boot stick is recorded by its name only, so a new stick given that name is taken for it (main 90c45fa1d).
     /// Owner: adapter
     #[test]
     fn a_stick_that_takes_the_pulled_boot_sticks_name_is_attached() {
@@ -254,7 +254,7 @@ mod tests {
     }
 
     /// Invariant: The Pi's own boot card is left out, and a stick beside it is attached.
-    /// Regression: The card in the Pi's slot counts as attached, so nothing can ever be typed on a Pi.
+    /// Regression: The card in the Pi's slot counts as attached, so nothing can ever be typed on a Pi (main 0aaa0f66d).
     /// Owner: adapter
     #[test]
     fn the_pis_own_card_is_left_out_and_a_stick_beside_it_is_attached() {
@@ -312,7 +312,7 @@ mod tests {
     }
 
     /// Invariant: A USB card reader with nothing in it is not attached, and one holding a card is.
-    /// Regression: A mass storage interface counts whatever its disks hold, so an empty reader blocks entry.
+    /// Regression: A mass storage interface counts whatever its disks hold, so an empty reader blocks entry (main 90c45fa1d).
     /// Owner: adapter
     #[test]
     fn an_empty_reader_interface_is_not_attached_and_a_card_in_it_is() {
