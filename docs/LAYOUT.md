@@ -547,7 +547,7 @@ In `core/faraday-draw/src/tokens.rs`: the class widths
 `WINDOW_LOW` 600); `RAIL_W` 80, the expanded rail 240 (today's sidebar
 width), `NAV_BAR_H` 80, `APP_BAR_H` 64, `NAV_PILL_W` 56, `NAV_PILL_H`
 32; `MARGIN_COMPACT` 16, `MARGIN_WIDE` 24, `SPACER` 24;
-`LEAD_MAX` 560, `LIST_PANE` 360 (the flow's Your choices and Backups' list, until their pair is built), `SESSION_PANE` 400, `SESSION_PANE_XL` 480, `CATALOG_TILE_MAX` 560, `PLAIN_PAGE_W` (a plain page that is not a menu page), `COLUMN_MAX` 720, `SHEET_MAX`
+`LEAD_MAX` 560, `LIST_PANE` 360 (the flow's Your choices), `SESSION_PANE` 400, `SESSION_PANE_XL` 480, `CATALOG_TILE_MAX` 560, `PLAIN_PAGE_W` (a plain page that is not a menu page), `COLUMN_MAX` 720, `SHEET_MAX`
 560, `SUPPORT_PANE` 400, `SUPPORT_PANE_TOP` 96 (below the top-right
 strip's two 48 dp rows), `MEASURE` 70 characters; the size set and
 the type roles of §8 (`BUTTON_H`, `FIELD_H`, `LIST_1` to `LIST_3`,
@@ -575,11 +575,11 @@ of the card or sheet it is in, at every place the page scrolls to (the
 Tools word lists, thousands of rows each, through their first 80
 steps) (`faraday-host` `pi_panel`, `faraday-samples` `pi_panel`).
 
-Built (L7): `navigation`, `window_class`, `home` and `list_detail` in
+Built (L7): `navigation`, `window_class` and `home` in
 `faraday-core`'s tests hold each of these; a short row of Home's tiles
-at 1920 keeps its column's width (`home`), Wallets at 1280 shows the
-list and the chosen wallet together and at 760 the list alone
-(`list_detail`).
+at 1920 keeps its column's width (`home`). The list and its chosen item
+of Wallets and Backups are the pane container's (the session pane at the left, the page's
+tile at the right, `docs/HUB-LAYOUT.md` §1).
 
 The snapshot tours (`just tours`) take a window of every
 class: 1280x800, 1920x1080, 2000x1090, 2560x1440 and 3840x2160,

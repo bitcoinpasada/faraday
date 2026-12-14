@@ -33,6 +33,7 @@ mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
 mod backup_vault_save;
+mod backups_pair;
 mod boot_landing;
 mod codes;
 mod coins_moved;

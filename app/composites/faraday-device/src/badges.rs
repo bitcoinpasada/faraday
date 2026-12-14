@@ -83,6 +83,13 @@ impl State {
         }
     }
 
+    /// The spend under way, which the session pane's wallet row gives its signatures of (the
+    /// frame hands it to the session owner, which does not hold it).
+    #[must_use]
+    pub fn spend_under_way(&self) -> Option<faraday_kernel::session::SpendUnder> {
+        self.signing.spending()
+    }
+
     /// A stick is attached that the person has not looked at since it arrived.
     fn stick_unvisited(&self, listed: &[StickInfo]) -> bool {
         listed.iter().any(|s| !self.sticks_seen.contains(&s.id))
