@@ -330,3 +330,39 @@ fn a_note_on_a_replaced_part_follows_it_to_the_kept_old_part() {
     );
     assert_eq!(kept, vec![moved.to_text().to_string()]);
 }
+
+/// Invariant: I moved every coin keeps one `moved` note on the wallet's plan: a later press replaces the date kept, and the plan's other notes stay.
+/// Regression: Each press added a note, so the plan read back the first date and Coins last moved never moved on.
+/// Owner: app
+#[test]
+fn a_later_moved_note_replaces_the_one_kept() {
+    use faraday_kernel::vaults::NoteEdit;
+    use faraday_keys::vault::Staged;
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let record = Record::new(kind::PLAN)
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
+        .with(field::PLAN_NOTE, b"holder 01020304 Alice");
+    assert!(store.insert(id, Staged::Made(record)).is_some());
+    for date in ["2026-01-02", "2026-03-04"] {
+        assert_eq!(
+            plan::edit_notes(&mut store, c, id, &policy, &NoteEdit::Moved(Text::of(date))),
+            Ok(Saved::Written)
+        );
+    }
+    let notes: Vec<String> = store
+        .records(id)
+        .of(kind::PLAN)
+        .flat_map(|(_, r)| {
+            r.public_all(field::PLAN_NOTE)
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(notes, vec!["holder 01020304 Alice", "moved 2026-03-04"]);
+}

@@ -28,7 +28,7 @@ use faraday_tokens::dims::{
     DISABLED_CONTENT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1,
     LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MENU_ROW_DIVIDERS,
     MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
-    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
+    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, SUPPORT_PANE, TAB_H, TILE_H, TITLE_S, shape_full,
 };
 use faraday_tokens::palette::Role;
 
@@ -1045,11 +1045,30 @@ fn search_row<A: Pressed>(
 /// scrolls under the top bar by the wheel and by Tab when it is taller than the room.
 pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scroll: Anchor) {
     let (cw, h) = page_room(ui);
-    let (x, width) = page_span(ui.compact, 0.0, cw);
-    let clip = ui.rect(0.0, 0.0, cw, h);
+    // What the page declares beside its work (`Block::Beside`) stands in a column at the right
+    // where the room keeps the work's least width beside it, and in the page otherwise.
+    let column = body
+        .beside()
+        .filter(|_| crate::panes::column_stands(cw, ui.compact));
+    let room = if column.is_some() {
+        cw - crate::panes::guide_room()
+    } else {
+        cw
+    };
+    let (x, width) = page_span(ui.compact, 0.0, room);
+    let clip = ui.rect(0.0, 0.0, room, h);
     let open = ui.region_open(Region::new(scroll, clip).moves());
+    ui.set_pane_beside(column.map(|_| SUPPORT_PANE));
     let used = content::draw(body, ui, (x, 0.0, width));
+    ui.set_pane_beside(None);
     ui.region_close(open, used + MARGIN_WIDE - h);
+    if let Some(column) = column {
+        let at = Anchor {
+            scope: "menu_page.Beside",
+            n: scroll.n,
+        };
+        crate::panes::draw_column(column, ui, (cw, h), at);
+    }
 }
 
 /// Draws a page of one card of content beside the session pane the page declares in `panes`
@@ -1065,16 +1084,41 @@ pub fn draw_beside<A: Pressed>(
     ui: &mut Ui<'_, A>,
     scroll: Anchor,
 ) {
+    draw_beside_by(panes, session, (body, None), body, ui, scroll);
+}
+
+/// Whether the page's pair stands in the room the screen template left it: not on a compact
+/// window, and with the room [`Panes`] ask for (`docs/HUB-LAYOUT.md` §1).
+fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
+    let (cw, _) = page_room(ui);
+    !ui.compact
+        && panes
+            .place_by(cw, ui.session_pane_xl(), ui.guide_stands())
+            .is_some()
+}
+
+/// [`draw_beside`] for a page whose tile and one-column layout differ (Backups: the list or a
+/// backup's detail in the tile, the detail with Previous and Next on one column): `tile` is drawn
+/// where the pair stands, `one` where the room is one column and on a compact window. `tile` is
+/// the content with the press of its way out, if it has one (Back and Escape press it), recorded
+/// where the pair stands: on one column the page's own Back leaves.
+pub fn draw_beside_by<A: Pressed>(
+    panes: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
+    (tile, tile_close): (&Content<'_, A>, Option<A>),
+    one: &Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+) {
     let (cw, h) = page_room(ui);
     let compact = ui.compact;
     // Where the pair stands the panes are the window's height and fixed, the content scrolling
     // inside the menu pane (F350 point 1): the page has no scroll of its own.
-    if !compact
-        && panes
-            .place_by(cw, ui.session_pane_xl(), ui.guide_stands())
-            .is_some()
-    {
-        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
+    if pair_stands(panes, ui) {
+        if let Some(press) = tile_close {
+            ui.close(faraday_atoms::Close::Press(press));
+        }
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(tile, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),
             session,
@@ -1088,9 +1132,9 @@ pub fn draw_beside<A: Pressed>(
     let open = ui.region_open(Region::new(scroll, clip).moves());
     let used = if compact {
         let above = crate::panes::supporting_above(panes, session, ui, (x, 0.0, width));
-        above + content::draw(body, ui, (x, above, width))
+        above + content::draw(one, ui, (x, above, width))
     } else {
-        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(body, ui, at);
+        let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(one, ui, at);
         let parts = Parts {
             scroll: Some(panes.tile_scroll),
             session,

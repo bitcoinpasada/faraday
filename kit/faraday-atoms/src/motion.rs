@@ -87,8 +87,9 @@ impl MotionStore {
         if (moved - offset).abs() < f32::EPSILON {
             return false;
         }
-        // A jump takes the content where it asks: a coast, a stretch or a glide stops.
+        // A jump takes the content where it asks: a coast, a stretch, a glide or a follow stops.
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         self.set(
             id,
             Motion::Region {
@@ -121,6 +122,7 @@ impl MotionStore {
         let target = (offset + left + by).clamp(0.0, max.max(0.0));
         let left = target - offset;
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         if left.abs() < f32::EPSILON {
             return false;
         }
@@ -198,6 +200,7 @@ impl MotionStore {
     /// wheel or a finger moves it: at once, no stretch and no coast. Keeps `now_ms` as the moment
     /// it moved, which shows the bar along its foot. Returns whether the offset changed.
     pub fn pan_across(&mut self, id: ComponentId, by: f32, max: f32, now_ms: u64) -> bool {
+        self.stop_follow(id);
         let key = across_key(id);
         let (offset, followed, _) = self.across_entry(&key);
         let moved = (offset + by).clamp(0.0, max.max(0.0));
@@ -280,6 +283,7 @@ impl MotionStore {
             return self.scroll_region(id, by, max, now_ms);
         }
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         let recent = !began && last > 0 && now_ms.saturating_sub(last) <= PAN_RECENT_MS;
         let dt = if recent {
             now_ms.saturating_sub(last).max(1)
@@ -477,6 +481,34 @@ impl MotionStore {
         true
     }
 
+    /// A person moved the region `id` (a drag, the wheel, a key): a follow under way stops where
+    /// it is.
+    fn stop_follow(&mut self, id: ComponentId) {
+        let key = follow_key(id);
+        self.entries.retain(|(k, _)| *k != key);
+    }
+
+    /// Puts the region `id` down at `offset` units on the view's own account (a follow): no
+    /// glide, coast or stretch, and the bar not shown.
+    pub fn place_region(&mut self, id: ComponentId, offset: f32) {
+        self.glides.retain(|(k, _)| *k != id);
+        let (_, _, _, bar) = self.region_of(&id);
+        let extent = match self.get(&id) {
+            Some(Motion::Region { extent, .. }) => *extent,
+            _ => f32::MAX,
+        };
+        self.set(
+            id,
+            Motion::Region {
+                offset: offset.clamp(0.0, extent.max(0.0)),
+                velocity: 0.0,
+                stretch: 0.0,
+                extent,
+                bar_shown_ms: bar,
+            },
+        );
+    }
+
     /// Drops a component's entry.
     pub fn remove(&mut self, id: &ComponentId) {
         self.glides.retain(|(k, _)| k != id);
@@ -583,6 +615,20 @@ pub enum Motion {
         /// The time it began to move, in milliseconds.
         began_ms: u64,
     },
+    /// A view that follows the work, under way to where it was asked to go: a part of Material's
+    /// standard curve (`crate::follow`), kept beside the region's own entry.
+    Follow {
+        /// Where the curve starts, across and down.
+        from: (f32, f32),
+        /// Where it ends.
+        to: (f32, f32),
+        /// How far along the curve the move entered it, 0 to 1.
+        t0: f32,
+        /// The speed it took over across its way, units a millisecond.
+        carry: (f32, f32),
+        /// When it began.
+        began_ms: u64,
+    },
     /// A last-frame measure of 04 §7.2's table.
     Laid {
         /// The measure taken in the last frame.
@@ -636,6 +682,20 @@ fn across_key(id: ComponentId) -> ComponentId {
 
 /// Marks the anchor a region's across entry is kept under; anchors are small numbers.
 const ACROSS_BIT: u32 = 1 << 31;
+
+/// The key a view's follow is kept under: its own with `FOLLOW_BIT` set.
+pub(crate) fn follow_key(id: ComponentId) -> ComponentId {
+    ComponentId(
+        id.0,
+        Anchor {
+            scope: id.1.scope,
+            n: id.1.n | FOLLOW_BIT,
+        },
+    )
+}
+
+/// Marks the anchor a view's follow is kept under; anchors are small numbers.
+const FOLLOW_BIT: u32 = 1 << 29;
 
 /// How quickly a coast slows: its speed falls by e every this many milliseconds.
 const COAST_TAU_MS: f32 = 325.0;

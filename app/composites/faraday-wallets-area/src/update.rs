@@ -41,6 +41,13 @@ pub enum Refusal {
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
 }
 
+/// What the area says of a change that went through.
+#[derive(Public)]
+pub enum Told {
+    /// I moved every coin's date was kept in the open vaults (`docs/BACKUP-FLOW.md` §18.4).
+    CoinsMoved,
+}
+
 /// What a child that is built does; a child that is not built does nothing.
 fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
     if built { fx() } else { Effects::none() }
@@ -118,8 +125,10 @@ impl Feature for Wallets {
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
-            Msg::Noted(Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
-            Msg::Noted(Ok(())) => Effects::none(),
+            Msg::Noted(_, Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
+            // The coins' date kept: said, as a check's is not.
+            Msg::Noted(true, Ok(())) => Effects::none().note(Told::CoinsMoved),
+            Msg::Noted(false, Ok(())) => Effects::none(),
             Msg::CreateFrom(id) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::From(id),
@@ -392,7 +401,7 @@ impl Feature for Wallets {
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
             | Msg::Notes(..)
-            | Msg::Noted(_)
+            | Msg::Noted(..)
             | Msg::CreateFrom(_)
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
@@ -488,7 +497,9 @@ fn notes(
         N::Check { things, date } => NoteEdit::Check { things, date },
         N::Holder(fp, name) => NoteEdit::Holder(fp, name),
         N::VaultName(v, name) => NoteEdit::VaultName(v, name),
+        N::Moved(date) => NoteEdit::Moved(date),
     };
+    let moved = matches!(edit, NoteEdit::Moved(_));
     // The plan the chart shows, for a wallet no open vault keeps one of: its Backups record's.
     let id = w.policy.id().to_hex();
     let plan = state
@@ -505,7 +516,7 @@ fn notes(
         edit,
         plan,
     }));
-    Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
+    Effects::none().change(Plan(Box::new(change)), moved, Msg::Noted)
 }
 
 /// The device check's answer, given to the child that asked; a child that does not show a secret
@@ -668,6 +679,7 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::BackUp(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
         W::Code(of, text) => Route::Up(Out::Code(of, text)),
+        W::SetTime => Route::Up(Out::SetTime),
     }
 }
 

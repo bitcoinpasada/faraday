@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), and on the Pi panel Home's menu as one column of rows, its floating Scan and its text at the type scale's own sizes (§4, §1; next draws a grid of small tiles, labels broken inside words, and no Scan). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F350's flow pair at the session pane's place and width and Guide's edge glide and side sheet (§5, §6, §14; the menu pages' two fixed panes and their centred content are built), and on the Pi panel Home's menu as one column of rows, its floating Scan and its text at the type scale's own sizes (§4, §1; next draws a grid of small tiles, labels broken inside words, and no Scan). §16.1's table of windows and work widths is re-derived from the joined card's width when the worksheet is built. On next, §16.1's dice column stands (a page's `Block::Beside` content, drawn at the right by `menu_page::draw_content` where `panes::column_stands` holds), but the page scrolls beside it and the worksheet's view is not sized to the height left above an input panel, which next does not draw yet.
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -547,7 +547,7 @@ In `core/faraday-draw/src/tokens.rs`: the class widths
 `WINDOW_LOW` 600); `RAIL_W` 80, the expanded rail 240 (today's sidebar
 width), `NAV_BAR_H` 80, `APP_BAR_H` 64, `NAV_PILL_W` 56, `NAV_PILL_H`
 32; `MARGIN_COMPACT` 16, `MARGIN_WIDE` 24, `SPACER` 24;
-`LEAD_MAX` 560, `LIST_PANE` 360 (the flow's Your choices and Backups' list, until their pair is built), `SESSION_PANE` 400, `SESSION_PANE_XL` 480, `CATALOG_TILE_MAX` 560, `PLAIN_PAGE_W` (a plain page that is not a menu page), `COLUMN_MAX` 720, `SHEET_MAX`
+`LEAD_MAX` 560, `LIST_PANE` 360 (the flow's Your choices), `SESSION_PANE` 400, `SESSION_PANE_XL` 480, `CATALOG_TILE_MAX` 560, `PLAIN_PAGE_W` (a plain page that is not a menu page), `COLUMN_MAX` 720, `SHEET_MAX`
 560, `SUPPORT_PANE` 400, `SUPPORT_PANE_TOP` 96 (below the top-right
 strip's two 48 dp rows), `MEASURE` 70 characters; the size set and
 the type roles of §8 (`BUTTON_H`, `FIELD_H`, `LIST_1` to `LIST_3`,
@@ -575,11 +575,11 @@ of the card or sheet it is in, at every place the page scrolls to (the
 Tools word lists, thousands of rows each, through their first 80
 steps) (`faraday-host` `pi_panel`, `faraday-samples` `pi_panel`).
 
-Built (L7): `navigation`, `window_class`, `home` and `list_detail` in
+Built (L7): `navigation`, `window_class` and `home` in
 `faraday-core`'s tests hold each of these; a short row of Home's tiles
-at 1920 keeps its column's width (`home`), Wallets at 1280 shows the
-list and the chosen wallet together and at 760 the list alone
-(`list_detail`).
+at 1920 keeps its column's width (`home`). The list and its chosen item
+of Wallets and Backups are the pane container's (the session pane at the left, the page's
+tile at the right, `docs/HUB-LAYOUT.md` §1).
 
 The snapshot tours (`just tours`) take a window of every
 class: 1280x800, 1920x1080, 2000x1090, 2560x1440 and 3840x2160,
