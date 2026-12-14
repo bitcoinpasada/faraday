@@ -1,6 +1,7 @@
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, ScanFor};
 use faraday_port::event::Key;
 use faraday_present::{PressOf, Pressed};
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::{
@@ -54,6 +55,13 @@ impl Msg {
     #[must_use]
     pub fn signer_file(id: FileId) -> Msg {
         Msg::Signer(FlowMsg::Own(SignerOwn::File(id)))
+    }
+
+    /// Sign a transaction's **Compare**: Check a signer opens afresh on the pair, this file of
+    /// Files as Sent and the PSBT under review (`bytes`, named `name`) as Returned.
+    #[must_use]
+    pub fn signer_pair(id: FileId, bytes: faraday_port::bytes::Bytes, name: Text) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::Pair(id, bytes, name)))
     }
 
     /// The Nonce check opens: a file on show as it was, else the files to check.

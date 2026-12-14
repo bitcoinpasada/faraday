@@ -22,11 +22,11 @@ fn messages(is: impl Fn(&faraday_messages::Press) -> bool) -> impl Fn(&Press) ->
     }
 }
 
-fn check(is: impl Fn(&CheckPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn check(is: impl Fn(&CheckPress) -> bool) -> impl Fn(&Press) -> bool {
     messages(move |m| matches!(m, faraday_messages::Press::Check(FlowPress::Own(c)) if is(c)))
 }
 
-fn settle(run: &mut Run) {
+pub(super) fn settle(run: &mut Run) {
     for _ in 0..10 {
         run.fixtures.advance(100);
         run.settle();
@@ -52,7 +52,7 @@ fn open_tool(run: &mut Run, words: &str, tool: faraday_kernel::Tool) {
 }
 
 /// The lines of text the last frame drew.
-fn texts(run: &Run) -> Vec<String> {
+pub(super) fn texts(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
@@ -71,7 +71,7 @@ fn valid_drawn(run: &Run) -> bool {
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn on_check() -> Run {
+pub(super) fn on_check() -> Run {
     let mut run = Run::start();
     run.runtime.record_ink(true);
     settle(&mut run);

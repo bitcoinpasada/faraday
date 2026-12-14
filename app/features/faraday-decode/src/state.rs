@@ -66,6 +66,24 @@ pub struct State {
 }
 
 impl State {
+    /// The Guide's section of the card Decode a transaction stands at.
+    #[must_use]
+    pub fn decode_guide_part(&self) -> Option<&'static str> {
+        self.flow.guide_part()
+    }
+
+    /// The Guide's section of the card Check a signer stands at.
+    #[must_use]
+    pub fn signer_guide_part(&self) -> Option<&'static str> {
+        self.signer.guide_part()
+    }
+
+    /// The Guide's section of the card the Nonce check stands at.
+    #[must_use]
+    pub fn nonce_guide_part(&self) -> Option<&'static str> {
+        self.nonce.guide_part()
+    }
+
     /// The flow the page shows.
     #[cfg(test)]
     pub(crate) fn flow(&self) -> &DecodeFlow {

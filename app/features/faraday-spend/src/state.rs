@@ -27,6 +27,10 @@ pub struct Spend {
     /// A36). Put at the lock that follows, never at a plain lock.
     #[lock(public)]
     pub(crate) moved: Option<crate::kept::Offered>,
+    /// The review's other transactions spending the same inputs: what each PSBT and finished
+    /// transaction of Files spends, and each one's fee bump result (`docs/COMPARE.md` §4).
+    #[lock(session)]
+    pub(crate) others: crate::others::Others,
 }
 
 /// A signing out: the ticket and the PSBT it was asked for.
@@ -57,6 +61,7 @@ impl Spend {
             signing: Waiting::default(),
             waits: WaitingSet::default(),
             moved: None,
+            others: crate::others::Others::default(),
         }
     }
 

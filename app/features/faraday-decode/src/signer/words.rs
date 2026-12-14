@@ -1,20 +1,21 @@
-//! Check a signer's words: every finding, stated line, difference, fee bump line and fact of
-//! `faraday_psbt::signer`, `diff` and `bump` as text, in the wording of `docs/SIGNER-CHECK.md` §6
-//! and `docs/COMPARE.md` §2.5, §2.7 and §3.4. Each match is exhaustive, with no `_` arm, so a
+//! Check a signer's words: every finding, stated line, difference and fact of
+//! `faraday_psbt::signer` and `diff` as text, in the wording of `docs/SIGNER-CHECK.md` §6 and
+//! `docs/COMPARE.md` §2.5 and §2.7; a fee bump's are `faraday_present::fee_bump`'s, which the
+//! review says too. Each match is exhaustive, with no `_` arm, so a
 //! kind added to the crate fails to compile here until it has words. Made once with the result,
 //! never while drawing.
 
-use faraday_bip::bitcoin::{Address, Amount, OutPoint, Script, Sequence};
+use faraday_bip::bitcoin::{Address, Script};
 use faraday_bip::keys::Network;
-use faraday_psbt::bump::{Bump, Fee, Line, Outcome};
-use faraday_psbt::diff::{Difference, Differences, OutputRef, Which};
+use faraday_present::fee_bump::{
+    Fact, amount, btc_text, fee_value, lock, n, naming, outpoint, seq,
+};
+use faraday_psbt::diff::{Difference, Differences, Which};
 use faraday_psbt::signer::{FieldName, Finding, Info, Kind, NotChecked, Stated};
 use faraday_psbt::verify::{Field, Unchecked, Where};
-use faraday_psbt::{Level, Locktime, SighashKind};
+use faraday_psbt::{Level, SighashKind};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
-
-use crate::present::{btc_text, locktime_text, sequence_text};
 
 /// A finding's level word: the one that leads its line.
 pub(crate) fn level_word(s: &Strings, level: Level) -> &'static str {
@@ -35,22 +36,12 @@ fn place(s: &Strings, at: Where) -> Text {
     }
 }
 
-fn n(v: usize) -> Text {
-    text!("{v}")
-}
-
 /// A script as its whole address for `network`, or its length where it has none.
 fn script(s: &Strings, sc: &Script, network: Network) -> Text {
     match Address::from_script(sc, faraday_bip::bitcoin::Network::from(network)) {
         Ok(a) => text!("{a}"),
         Err(_) => Text::fill(s.signer_script_bytes, &[n(sc.len()).as_str()]),
     }
-}
-
-/// An outpoint: its transaction's short form and the output's number.
-fn outpoint(o: &OutPoint) -> Text {
-    let id = faraday_organisms::short(text!("{}", o.txid).as_str());
-    text!("{}:{}", id.as_str(), o.vout)
 }
 
 /// A pair's type byte.
@@ -335,42 +326,6 @@ pub(crate) fn stated(s: &Strings, i: &Info) -> Text {
     }
 }
 
-fn amount(s: &Strings, a: Amount) -> Text {
-    btc_text(s, a.to_sat())
-}
-
-fn seq(s: &Strings, q: Sequence) -> Text {
-    sequence_text(s, q.0)
-}
-
-fn lock(s: &Strings, l: Locktime) -> Text {
-    locktime_text(s, l.raw)
-}
-
-/// `line` and then the output it names: its whole address, or its script's length where it has
-/// no address.
-fn naming(s: &Strings, line: Text, o: &OutputRef) -> Text {
-    let what = if o.address.is_empty() {
-        Text::fill(s.compare_script_bytes, &[n(o.script.len()).as_str()])
-    } else {
-        Text::of(o.address.as_str())
-    };
-    text!("{} {}", line.as_str(), what.as_str())
-}
-
-/// A fee rate in whole and tenths of sat/vB.
-fn rate(sat_vb: f64) -> Text {
-    text!("{sat_vb:.1}")
-}
-
-/// A fee and its rate, or "Not known".
-fn fee_value(s: &Strings, fee: Option<(Text, f64)>) -> Text {
-    match fee {
-        Some((sat, r)) => Text::fill(s.compare_fee_value, &[sat.as_str(), rate(r).as_str()]),
-        None => Text::of(s.compare_fee_not_known),
-    }
-}
-
 /// One difference of the comparison as a line, naming the two files sent and returned.
 pub(crate) fn difference(s: &Strings, d: &Difference) -> Text {
     let fill = Text::fill;
@@ -496,185 +451,6 @@ pub(crate) fn differences(s: &Strings, d: &Differences) -> Vec<Text> {
     } else {
         d.list.iter().map(|x| difference(s, x)).collect()
     }
-}
-
-/// A fee bump's result line.
-pub(crate) fn result(s: &Strings, o: Outcome) -> &'static str {
-    match o {
-        Outcome::OnlyFee => s.bump_only_fee,
-        Outcome::MoreChanged => s.bump_more_changed,
-        Outcome::CannotTell => s.bump_cannot_tell,
-    }
-}
-
-/// A whole number of sat per 1,000 vB as sat/vB.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a fee rate shown to a tenth of a sat/vB"
-)]
-fn per_vb(sat_per_kvb: i64) -> f64 {
-    sat_per_kvb as f64 / 1e3
-}
-
-/// One line of a fee bump's result.
-pub(crate) fn line(s: &Strings, l: &Line) -> Text {
-    let fill = Text::fill;
-    match l {
-        Line::InputDropped(o) => fill(s.bump_input_dropped, &[outpoint(o).as_str()]),
-        Line::InputAddedNotYours(o) => fill(s.bump_input_added, &[outpoint(o).as_str()]),
-        Line::Sequence {
-            outpoint: o,
-            original,
-            replacement,
-        } => fill(
-            s.bump_sequence,
-            &[
-                outpoint(o).as_str(),
-                seq(s, *original).as_str(),
-                seq(s, *replacement).as_str(),
-            ],
-        ),
-        Line::Spends {
-            outpoint: o,
-            original,
-            replacement,
-        } => fill(
-            s.bump_spends,
-            &[
-                outpoint(o).as_str(),
-                amount(s, *original).as_str(),
-                amount(s, *replacement).as_str(),
-            ],
-        ),
-        Line::SpentTwice { outpoint: o, side } => fill(
-            match side {
-                Which::First => s.bump_spent_twice_original,
-                Which::Second => s.bump_spent_twice_replacement,
-            },
-            &[outpoint(o).as_str()],
-        ),
-        Line::Version {
-            original,
-            replacement,
-        } => fill(
-            s.bump_version,
-            &[
-                text!("{original}").as_str(),
-                text!("{replacement}").as_str(),
-            ],
-        ),
-        Line::Locktime {
-            original,
-            replacement,
-        } => fill(
-            s.bump_locktime,
-            &[lock(s, *original).as_str(), lock(s, *replacement).as_str()],
-        ),
-        Line::PaysOther {
-            output,
-            original,
-            replacement,
-        } => {
-            let first = naming(
-                s,
-                fill(s.bump_pays_other, &[amount(s, *replacement).as_str()]),
-                output,
-            );
-            text!(
-                "{} {}",
-                first.as_str(),
-                fill(s.bump_pays_other_original, &[amount(s, *original).as_str()]).as_str()
-            )
-        }
-        Line::NoLongerPays { output, original } => naming(
-            s,
-            fill(s.bump_no_longer_pays, &[amount(s, *original).as_str()]),
-            output,
-        ),
-        Line::PaysNew {
-            output,
-            replacement,
-        } => naming(
-            s,
-            fill(s.bump_pays_new, &[amount(s, *replacement).as_str()]),
-            output,
-        ),
-        Line::Fee {
-            original,
-            replacement,
-        } => fill(
-            s.bump_fee,
-            &[
-                text!("{original}").as_str(),
-                text!("{replacement}").as_str(),
-            ],
-        ),
-        Line::FeeRate {
-            original,
-            replacement,
-        } => fill(
-            s.bump_fee_rate,
-            &[
-                rate(per_vb(*original)).as_str(),
-                rate(per_vb(*replacement)).as_str(),
-            ],
-        ),
-        Line::AmountNotStated(o) => fill(s.bump_amount_not_stated, &[outpoint(o).as_str()]),
-        Line::ChangeNotLoaded { output, key } => naming(
-            s,
-            fill(s.bump_change_not_loaded, &[text!("{key}").as_str()]),
-            output,
-        ),
-        Line::InputNotLoaded { outpoint: o, key } => fill(
-            s.bump_input_not_loaded,
-            &[outpoint(o).as_str(), text!("{key}").as_str()],
-        ),
-        Line::NotStatedYours(o) => naming(s, Text::of(s.bump_not_stated_yours), o),
-    }
-}
-
-/// A fact: a label over one value or several, each with its own label where there is more
-/// than one.
-pub(crate) struct Fact {
-    pub label: &'static str,
-    pub values: Vec<(Option<&'static str>, Text)>,
-}
-
-fn bump_fee(s: &Strings, f: Option<Fee>) -> Text {
-    fee_value(s, f.map(|f| (text!("{}", f.sat), per_vb(f.sat_per_kvb))))
-}
-
-/// The facts under a fee bump's lines: the fees, the inputs added where the replacement adds
-/// any, and whether the original signals replace-by-fee.
-pub(crate) fn bump_facts(s: &Strings, b: &Bump) -> Vec<Fact> {
-    let mut facts = vec![Fact {
-        label: s.compare_fact_fee,
-        values: vec![
-            (Some(s.bump_fact_original), bump_fee(s, b.original_fee)),
-            (
-                Some(s.bump_fact_replacement),
-                bump_fee(s, b.replacement_fee),
-            ),
-        ],
-    }];
-    if b.added_inputs > 0 {
-        facts.push(Fact {
-            label: s.bump_fact_inputs_added,
-            values: vec![(None, n(b.added_inputs))],
-        });
-    }
-    facts.push(Fact {
-        label: s.bump_fact_rbf,
-        values: vec![(
-            None,
-            Text::of(if b.signalled {
-                s.bump_signalled
-            } else {
-                s.bump_not_signalled
-            }),
-        )],
-    });
-    facts
 }
 
 fn counted(

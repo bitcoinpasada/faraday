@@ -4,8 +4,9 @@
 //! letters, the digits, space and hyphen for a wallet name, and the
 //! printable set a passphrase is typed from; the table carries the whole
 //! of a US keyboard's printable range, so every one of those arrives
-//! whichever screen asks for it. Enter, Backspace, Escape, Tab and the
-//! four arrows are the rest; every other key is dropped.
+//! whichever screen asks for it. Enter, Backspace, Escape, Tab, the
+//! four arrows and the help key (F1, which opens the guide) are the rest;
+//! every other key is dropped.
 //!
 //! There is no layout file and no XKB: a device with no package manager
 //! has one layout, and a person who needs another types the words with
@@ -59,6 +60,8 @@ const KEY_RIGHTMETA: u16 = 126;
 /// Num Lock is not read: a PIN pad and a passphrase both want the digit
 /// the key is printed with.
 const KEYPAD_DIGITS: [u16; 10] = [82, 79, 80, 81, 75, 76, 77, 71, 72, 73];
+/// `KEY_F1`: the help key.
+const KEY_F1: u16 = 59;
 /// `KEY_UP`.
 const KEY_UP: u16 = 103;
 /// `KEY_LEFT`.
@@ -151,6 +154,7 @@ pub fn map(code: u16, shift: bool) -> Option<Key> {
         KEY_END => Some(Key::End),
         KEY_PAGEUP => Some(Key::PageUp),
         KEY_PAGEDOWN => Some(Key::PageDown),
+        KEY_F1 => Some(Key::Help),
         _ => None,
     }
 }
@@ -387,6 +391,16 @@ mod tests {
         }
     }
 
+    /// Invariant: F1 is the help key, which opens the guide where the person is.
+    /// Regression: F1 was dropped, so no key of the keyboard opened the guide.
+    /// Owner: adapter
+    #[test]
+    fn f1_is_the_help_key() {
+        let mut kb = Keyboard::default();
+        assert_eq!(kb.feed(press(KEY_F1)), Some(Stroke::Down(Key::Help)));
+        assert_eq!(kb.feed(release(KEY_F1)), Some(Stroke::Up(Key::Help)));
+    }
+
     /// Enter coming up ends a hold, so a release is reported as a
     /// release and not as another press, and Shift+Tab is its own key.
     #[test]
@@ -403,8 +417,8 @@ mod tests {
     #[test]
     fn keys_the_app_has_no_use_for_are_dropped() {
         let mut kb = Keyboard::default();
-        // KEY_F1, KEY_CAPSLOCK, KEY_LEFTCTRL.
-        for code in [59, 58, 29] {
+        // KEY_F2, KEY_CAPSLOCK, KEY_LEFTCTRL.
+        for code in [60, 58, 29] {
             assert_eq!(kb.feed(press(code)), None);
         }
         // Caps Lock does not change a letter's case.

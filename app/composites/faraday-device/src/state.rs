@@ -150,6 +150,9 @@ impl State {
         match page {
             crate::Page::Wallets(p) => self.wallets.guide_part(p),
             crate::Page::Keys(p) => self.keys.guide_part(p),
+            crate::Page::Signing(p) => self.signing.guide_part(p),
+            crate::Page::Checks(p) => self.checks.guide_part(p),
+            crate::Page::Tools(p) => self.tools.guide_part(p),
             _ => None,
         }
     }

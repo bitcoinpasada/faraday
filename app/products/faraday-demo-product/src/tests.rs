@@ -31,6 +31,7 @@ mod electrum_words;
 mod explore_keys;
 mod files_in_faraday_rows;
 mod frame_rows;
+mod guide_step;
 mod home_actions;
 mod home_scan;
 mod host;

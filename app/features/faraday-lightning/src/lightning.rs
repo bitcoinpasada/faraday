@@ -542,6 +542,15 @@ impl StepFlow for LightningFlow {
         self.at
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: LightningStep) -> Option<&'static str> {
+        match s {
+            LightningStep::Source => Some("lightning.source"),
+            LightningStep::Node => Some("lightning.node"),
+            LightningStep::Words => None,
+        }
+    }
+
     fn answer(&self, s: LightningStep) -> Option<Text> {
         match s {
             LightningStep::Source => self.chosen.as_ref().map(Text::duplicate),

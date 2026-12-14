@@ -82,6 +82,19 @@ impl StepFlow for Flow {
         Step::of(self.open_card())
     }
 
+    /// Each card's section of the Guide. Check a multisig setup has its own Setup and Result;
+    /// the seed and passphrase it asks for are My seed makes my wallet's cards.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Setup => "multisig-check.setup",
+            Step::Seed => "seed-check.seed",
+            Step::Passphrase => "seed-check.passphrase",
+            Step::Account => "seed-check.account",
+            Step::Result if self.for_check => "multisig-check.result",
+            Step::Result => "seed-check.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         let k = s.number();
         if !self.answered(k) {

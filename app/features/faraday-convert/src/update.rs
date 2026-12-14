@@ -1032,6 +1032,16 @@ impl StepFlow for Convert {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::From => "convert.from",
+            Step::To => "convert.to",
+            Step::Settings => "convert.settings",
+            Step::Result => "convert.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         if !self.done[s.index()] {
             return None;

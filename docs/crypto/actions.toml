@@ -6262,6 +6262,8 @@ functions = [
   "core/faraday-psbt/src/bump.rs::shared_input_lines",
   "app/parts/faraday-nonce-check/src/compare.rs::counting",
   "app/parts/faraday-nonce-check/src/compare.rs::shares",
+  "app/parts/faraday-nonce-check/src/compare.rs::spends",
+  "app/features/faraday-spend/src/others.rs::Others::judge",
 ]
 code = ["core/faraday-psbt/src/bump.rs::judge", "core/faraday-psbt/src/bump.rs::fee_of"]
 
@@ -6547,9 +6549,9 @@ functions = [
   "app/features/faraday-decode/src/tx.rs::script_kind",
   "app/features/faraday-decode/src/signer/side.rs::spent",
   "app/features/faraday-decode/src/signer/words.rs::script",
-  "app/features/faraday-decode/src/signer/words.rs::outpoint",
-  "app/features/faraday-decode/src/signer/words.rs::amount",
-  "app/features/faraday-decode/src/signer/words.rs::seq",
+  "app/kernel/faraday-present/src/fee_bump.rs::outpoint",
+  "app/kernel/faraday-present/src/fee_bump.rs::amount",
+  "app/kernel/faraday-present/src/fee_bump.rs::seq",
   "app/features/faraday-decode/src/signer/words.rs::compare_facts",
   "core/faraday-qr/src/lib.rs::transaction_hex",
   "app/features/faraday-decode/src/state.rs::Shown::new",
