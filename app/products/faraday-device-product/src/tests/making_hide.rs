@@ -93,7 +93,7 @@ fn makings() -> Vec<(&'static str, Run)> {
 }
 
 /// Invariant: A device that can capture the screen arriving takes the entry just made, the word being made, the word and Words so far off the screen of Make a new wallet's Keys card and of New key's Entries; letting it through (Continue anyway, then Let through) brings every one back with no press on the page.
-/// Regression: A hide took the working off for good, or took none of it off, so a capture device saw the rolls and the words a key is made from.
+/// Regression: A hide took the working off for good, or took none of it off, so a capture device saw the rolls and the words a key is made from (main 77ffe1d08).
 /// Owner: app
 #[test]
 fn a_capture_device_arriving_hides_the_making_until_it_is_let_through() {
@@ -132,7 +132,7 @@ fn a_capture_device_arriving_hides_the_making_until_it_is_let_through() {
 }
 
 /// Invariant: The idle warning's hide takes the same off the screen, with a sheet over the page or, where the idle lock holds off, with none; the person's next input brings it back with no press on the page.
-/// Regression: The idle hide took nothing off a making that has no eye to close, or kept it off after the person came back.
+/// Regression: The idle hide took nothing off a making that has no eye to close, or kept it off after the person came back (main 4f273508a).
 /// Owner: app
 #[test]
 fn the_idle_warning_hides_the_making_until_the_person_returns() {

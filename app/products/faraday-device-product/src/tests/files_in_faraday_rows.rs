@@ -151,7 +151,7 @@ fn settings_row_drawn(run: &Run) -> bool {
 }
 
 /// Invariant: Files' In Faraday has no settings row at the settings a first start gives, and has one once a choice made in Settings differs from them; the row is not pressed (its write to a stick is the visit's).
-/// Regression: The settings row showed at default settings, so Files listed a row for a file that held nothing the person had chosen. Fixed on main in b007ac257
+/// Regression: The settings row showed at default settings, so Files listed a row for a file that held nothing the person had chosen (main b007ac257).
 /// Owner: app
 #[test]
 fn the_settings_row_shows_only_once_a_choice_differs() {
@@ -246,7 +246,7 @@ fn top_of(run: &Run, is: impl Fn(&Press) -> bool) -> Option<i32> {
 }
 
 /// Invariant: With a stick in, In Faraday's file rows come before what the Inbox's files give together on the small panel, and the summary comes first on the wide layout.
-/// Regression: At 480 wide with a stick in, the summary sat ahead of the file rows, so the files were pushed off a small panel. Fixed on main in f8df51208
+/// Regression: At 480 wide with a stick in, the summary sat ahead of the file rows, so the files were pushed off a small panel (main f8df51208).
 /// Owner: app
 #[test]
 fn with_a_stick_in_the_summary_follows_the_files_on_the_small_panel_only() {

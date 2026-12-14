@@ -213,7 +213,8 @@ fn a_new_vault_ends_locked() {
   held for its backup is refused for signing", not "`sign` returns `Err`".
 - **Regression:** one sentence naming the plausible change that would break it. Where the
   invariant comes from a fix in `main`'s history, it may end with the fix's commit on `main`
-  in brackets; it names no tracker item.
+  in brackets (`(main 0d9ef7dd7).`), or with the commits of the several fixes it guards
+  (`(main 0d9ef7dd7, 1a2b3c4d5).`); it names no tracker item.
 - **Owner:** one of `domain`, `kit`, `app`, `runtime`, `adapter`, `root`.
 - Further lines of the doc comment are free.
 

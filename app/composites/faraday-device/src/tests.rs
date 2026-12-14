@@ -1591,7 +1591,7 @@ fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_i
 }
 
 /// Invariant: One child holds the camera at a time and its facts reach it alone: a scan asked while Add randomness holds the camera takes it (the camera stays on, so nothing goes up and the stick stays held back), a code of another stream does not reach the scan, the scan's own code does and ends it with the camera off, and a late off from Add randomness changes nothing.
-/// Regression: The composite dropped every camera fact and kept no holder, so nothing the camera read reached the scan, and an off from one child let a stick through while another's camera ran.
+/// Regression: The composite dropped every camera fact and kept no holder, so nothing the camera read reached the scan, and an off from one child let a stick through while another's camera ran (main f175411b3).
 /// Owner: app
 #[test]
 fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
