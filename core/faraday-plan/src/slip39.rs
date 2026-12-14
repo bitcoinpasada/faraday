@@ -410,6 +410,7 @@ mod tests {
                 here: true,
                 shares: false,
                 passphrase: false,
+                electrum: false,
             }],
             splits: false,
             vaults: 0,
@@ -497,6 +498,9 @@ mod tests {
         a
     }
 
+    /// Invariant: A SLIP-39 set at one place that is not the key's own becomes the plan's old set there, still rebuilding the key, and the plan takes the key's own set.
+    /// Regression: A plan whose shares are of another set than the key's drops them or keeps counting them as the current set, so a place that can rebuild the key reads as unable to, or the reverse.
+    /// Owner: domain
     #[test]
     fn another_set_at_one_place_gives_the_key_there_and_the_plan_takes_the_key_set() {
         let mut a = planned(set(5, 2, 3, 3), true);
@@ -512,6 +516,9 @@ mod tests {
         assert_eq!(a.set_needs().rebuilt(&on), vec![0]);
     }
 
+    /// Invariant: Old SLIP-39 shares at two places rebuild the key only together; one destroyed leaves the set rebuilding nothing, and the last destroyed drops the old set from the plan's text.
+    /// Regression: An old share alone is counted as rebuilding the key, or a destroyed old set stays written in the plan.
+    /// Owner: domain
     #[test]
     fn old_shares_at_two_places_give_the_key_only_together() {
         let mut a = planned(set(5, 2, 3, 3), false);
@@ -529,6 +536,9 @@ mod tests {
         assert!(!a.to_text().contains("slip39old"));
     }
 
+    /// Invariant: A kept old SLIP-39 share and a share of the current set never combine to rebuild the key.
+    /// Regression: Shares of two different sets are counted together, so the plan says a key is rebuilt from shares that cannot rebuild it.
+    /// Owner: domain
     #[test]
     fn one_kept_and_one_current_share_rebuild_nothing() {
         let mut a = planned(set(5, 2, 3, 3), false);
@@ -539,6 +549,9 @@ mod tests {
         assert!(needs.counts(0, kept(5, 0), &[kept(5, 0), kept(5, 1)]));
     }
 
+    /// Invariant: A SLIP-39 share placed on the plan that the key's set does not list stays on the map and counts with the set.
+    /// Regression: A share the person placed is dropped from the plan when the key lists fewer members, so a copy that exists is forgotten.
+    /// Owner: domain
     #[test]
     fn a_placed_share_the_key_does_not_list_stays_and_counts() {
         let sh = shape();
@@ -553,6 +566,9 @@ mod tests {
         assert_eq!(a.set_needs().rebuilt(&[share(0), share(2)]), vec![0]);
     }
 
+    /// Invariant: A plan with no kept old SLIP-39 shares writes the same text it read, and one with kept shares reads back as itself.
+    /// Regression: Saving a plan with a SLIP-39 set adds or loses lines, so an old set or its kept shares are not there when the plan is read again.
+    /// Owner: domain
     #[test]
     fn a_plan_without_kept_shares_writes_the_same_text_and_kept_ones_read_back() {
         let sh = shape();
@@ -571,6 +587,9 @@ mod tests {
         assert_eq!(back.to_text(), text);
     }
 
+    /// Invariant: A plan text with a fifth old SLIP-39 set, an old set's identifier twice, a kept share of no old set or of a member not made, or a kept share off a place, is refused.
+    /// Regression: A saved plan with more old SLIP-39 sets than it keeps, or a stray kept share, reads as a plan, so a corrupt note shows copies that do not exist.
+    /// Owner: domain
     #[test]
     fn a_fifth_old_set_a_repeated_identifier_and_stray_kept_shares_are_refused() {
         let sh = shape();
@@ -609,6 +628,9 @@ mod tests {
         assert!(Answers::from_text(&sh, &b.to_text()).is_none());
     }
 
+    /// Invariant: A plan that already keeps as many old SLIP-39 sets as it can keeps its own set when the key's is another, and says so for that set only.
+    /// Regression: A plan full of old sets replaces its own set with the key's and loses track of shares the person still keeps.
+    /// Owner: domain
     #[test]
     fn a_plan_that_cannot_keep_the_old_set_keeps_its_own() {
         let mut a = full();

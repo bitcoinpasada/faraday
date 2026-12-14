@@ -92,6 +92,9 @@ pub(crate) struct Copy {
     /// The copy just matched and known by its place, to be dated in the plan's notes: the place
     /// and the form. Taken by the update that set it.
     dated: Option<(usize, faraday_plan::What)>,
+    /// The typed check open is of an Electrum key's words or extension (`docs/KEY-FORMS.md`
+    /// §8.4), so Clear opens the same kind again.
+    electrum: bool,
 }
 
 impl Default for Copy {
@@ -107,6 +110,7 @@ impl Default for Copy {
             pin: 0,
             which: None,
             dated: None,
+            electrum: false,
         }
     }
 }
@@ -175,11 +179,14 @@ impl Copy {
         let keys = cx.view.session.keys();
         match (k, place) {
             (Shows::Text(of), Some(place)) if open == Some(of) => {
-                let why = match of {
-                    Of::Words(_) => Reveal::CopyByHand,
-                    Of::Passphrase(_) => Reveal::Passphrase,
+                // An Electrum key's words and extension leave only as a paper form, which a copy
+                // by hand is (`docs/KEY-FORMS.md` §8.3).
+                let text = match (of, keys.electrum_type(place).is_some()) {
+                    (Of::Words(_), true) => keys.electrum_words(place, Reveal::PaperForm),
+                    (Of::Passphrase(_), true) => keys.electrum_extension(place, Reveal::PaperForm),
+                    (Of::Words(_), false) => keys.reveal(place, Reveal::CopyByHand),
+                    (Of::Passphrase(_), false) => keys.reveal(place, Reveal::Passphrase),
                 };
-                let text = keys.reveal(place, why);
                 if !text.is_empty() {
                     self.shown = Some((of, SecretText::of(&text)));
                 }
@@ -329,17 +336,22 @@ impl Copy {
             .map(|(_, t)| t.as_str())
     }
 
-    /// Opens the typed check of `of`, for a seed of `count` words: the seed is hidden first.
-    pub(crate) fn open_check(&mut self, of: Of, count: usize, on_keys: bool) {
+    /// Opens the typed check of `of`, for a seed of `count` words, an Electrum key's where
+    /// `electrum` (its words on the English list, its extension in the pass field's Electrum
+    /// kind): the seed is hidden first.
+    pub(crate) fn open_check(&mut self, of: Of, count: usize, on_keys: bool, electrum: bool) {
         self.reveal.forget();
         self.shown = None;
         self.qr = None;
         self.found = None;
         self.which = None;
-        let check = match of {
-            Of::Words(_) => WordCheck::words(count, on_keys),
-            Of::Passphrase(_) => WordCheck::passphrase(),
+        let check = match (of, electrum) {
+            (Of::Words(_), false) => WordCheck::words(count, on_keys),
+            (Of::Words(_), true) => WordCheck::electrum_words(count, on_keys),
+            (Of::Passphrase(_), false) => WordCheck::passphrase(),
+            (Of::Passphrase(_), true) => WordCheck::electrum_extension(),
         };
+        self.electrum = electrum;
         self.check = Some((of, check));
     }
 
@@ -367,7 +379,7 @@ impl Copy {
     pub(crate) fn clear(&mut self, on_keys: bool) {
         if let Some((of, check)) = self.check.take() {
             let count = check.count();
-            self.open_check(of, count, on_keys);
+            self.open_check(of, count, on_keys, self.electrum);
         }
     }
 
@@ -396,6 +408,7 @@ impl Copy {
             return false;
         };
         let keys = cx.view.session.keys();
+        let electrum = self.electrum;
         let Some(check) = self.check_mut(of) else {
             return false;
         };
@@ -404,13 +417,18 @@ impl Copy {
                 if check.taken() < check.count() {
                     return false;
                 }
-                let Some(grid) = check.grid_mut() else {
-                    return false;
+                let read = if electrum {
+                    faraday_copy_check::electrum_words_match(keys, place, check)
+                } else {
+                    let Some(grid) = check.grid_mut() else {
+                        return false;
+                    };
+                    let Ok(typed) = grid.take_indices() else {
+                        return false;
+                    };
+                    keys.words_match(cx.compute, place, typed.as_slice())
                 };
-                let Ok(typed) = grid.take_indices() else {
-                    return false;
-                };
-                match keys.words_match(cx.compute, place, typed.as_slice()) {
+                match read {
                     Some(CopyCheck::Matches) => Found::Matches,
                     Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => {
                         let line =
@@ -427,7 +445,13 @@ impl Copy {
                 if typed.is_empty() {
                     return false;
                 }
-                if keys.passphrase_matches(place, typed.as_str()) {
+                let matches = if electrum {
+                    faraday_copy_check::electrum_extension_matches(keys, place, check)
+                        .unwrap_or(false)
+                } else {
+                    keys.passphrase_matches(place, typed.as_str())
+                };
+                if matches {
                     Found::Matches
                 } else {
                     Found::Differs(Text::of(EN.copy_check_passphrase_differs))
@@ -483,12 +507,24 @@ impl crate::BackUp {
             .and_then(|fp| view.session.keys().position(fp))
     }
 
-    /// How many words the seed of `of` has, none where its key is not loaded or has no words.
+    /// How many words the seed of `of` has, BIP-39's or Electrum's, none where its key is not
+    /// loaded or has no words.
     pub(crate) fn copy_words(&self, of: Of, view: &faraday_kernel::View<'_>) -> usize {
-        self.fingerprint_of(of.seed())
-            .and_then(|fp| view.session.keys().find(fp))
-            .and_then(|k| k.word_count)
-            .map_or(0, usize::from)
+        let keys = view.session.keys();
+        let Some(place) = self.copy_place(of, view) else {
+            return 0;
+        };
+        keys.electrum_word_count(place).unwrap_or_else(|| {
+            keys.info(place)
+                .and_then(|k| k.word_count)
+                .map_or(0, usize::from)
+        })
+    }
+
+    /// Whether the key of `of`'s seed is an Electrum seed's (`docs/KEY-FORMS.md` §8.4).
+    pub(crate) fn copy_electrum(&self, of: Of, view: &faraday_kernel::View<'_>) -> bool {
+        self.copy_place(of, view)
+            .is_some_and(|place| view.session.keys().electrum_type(place).is_some())
     }
 
     /// The open copy item's Continue while it is not done: Check my copy opens the typed check; on
@@ -496,7 +532,8 @@ impl crate::BackUp {
     pub(crate) fn copy_forward(&mut self, of: Of, cx: &Ctx<'_>) {
         if self.copy().check(of).is_none() {
             let count = self.copy_words(of, &cx.view);
-            self.copy_mut().open_check(of, count, false);
+            let electrum = self.copy_electrum(of, &cx.view);
+            self.copy_mut().open_check(of, count, false, electrum);
             return;
         }
         let place = self.copy_place(of, &cx.view);
@@ -521,7 +558,8 @@ impl crate::BackUp {
                 if !marks.typed.contains(&i) {
                     marks.typed.push(i);
                 }
-                self.copy_settle(of, view, faraday_plan::What::words(i));
+                let words = self.shape().words(i);
+                self.copy_settle(of, view, words);
             }
         }
     }

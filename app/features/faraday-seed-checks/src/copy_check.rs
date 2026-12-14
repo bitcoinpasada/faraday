@@ -4,8 +4,8 @@
 use faraday_organisms::qr_grid::copy_blocks;
 
 pub use faraday_copy_check::{
-    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, electrum_copy_matches,
-    seedqr_side,
+    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, electrum_extension_matches,
+    electrum_words_match, seedqr_side,
 };
 
 /// A grid's mark `pin` kept on a SeedQR of side `n`: at most its last row, or its last block.
