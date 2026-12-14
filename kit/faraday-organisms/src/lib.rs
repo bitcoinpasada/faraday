@@ -34,7 +34,6 @@ pub use faraday_atoms::{
 };
 
 pub use crate::table::{TableColumn, TableModel, TableRow};
-pub use faraday_molecules::tabs::{Tab, TabKind, TabsModel};
 pub use faraday_atoms::button::{ButtonModel, Look};
 pub use faraday_atoms::field::{FieldEdit, FieldModel, KeyFn, KeyKind, Place, PublicField, Typing};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
@@ -56,6 +55,7 @@ pub use faraday_molecules::pass::{PassModel, PassView};
 pub use faraday_molecules::qr::QrModel;
 pub use faraday_molecules::row::RowModel;
 pub use faraday_molecules::status::{BusyModel, ProgressLineModel};
+pub use faraday_molecules::tabs::{Tab, TabKind, TabsModel};
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
 pub use faraday_molecules::words::Layout;
 pub use faraday_molecules::words::Pill;
