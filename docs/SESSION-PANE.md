@@ -333,7 +333,7 @@ or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a 
 seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
 in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** the pick standing inside Your choices under the choices made (F351): built, the template draws it in the pane in place of Your choices; Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
+**Open:** the pick standing inside Your choices under the choices made (F351) is built (the template draws it under the rows, and goes once answered where the flow says so: Make a new wallet's slot); Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
 ask for a key, a wallet or a file still build their own rows from the session in their `present`:
 Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Spend from a backup
 (`faraday-spend-backup`), BIP-85 (`faraday-bip85`), Vanity (`faraday-vanity`), Silent payments

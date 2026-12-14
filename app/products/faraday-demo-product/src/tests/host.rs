@@ -388,3 +388,45 @@ fn a_size_too_big_for_the_window_is_scaled_down_and_still_pressed() {
         "a press on the scaled frame reached the app"
     );
 }
+
+/// Invariant: The Size menu names each size with the resolution in pixels of the screen it stands for, This window with the window's own, and the Size button names the one chosen the same way.
+/// Regression: The menu's rows gave a name alone, so a person could not tell a 7-inch panel from a 10-inch one (the owner, 2026-12-10).
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the host drew"
+)]
+fn the_size_menu_names_each_size_with_its_resolution() {
+    let mut run = start_sized(1280, 900);
+    run.runtime.record_ink(true);
+    run.touch(&menu(faraday_strip::Menu::Size));
+    wait(&mut run, 300);
+    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    for row in [
+        "This window · 1280 × 900",
+        "Pi panel · 480 × 640",
+        "7-inch panel · 1024 × 600",
+        "7-inch panel, portrait · 600 × 1024",
+        "10-inch panel · 1280 × 800",
+        "Desktop window · 1280 × 800",
+        "Full monitor · 1920 × 1080",
+    ] {
+        assert!(texts.iter().any(|t| t == row), "{row} is a row: {texts:?}");
+    }
+    run.touch(&size(Some((268, 358))));
+    wait(&mut run, 300);
+    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    assert!(
+        texts.iter().any(|t| t == "Size · Pi panel · 480 × 640"),
+        "the button names the size chosen: {texts:?}"
+    );
+    // The window's own resolution stays the window's while a size is previewed.
+    run.touch(&menu(faraday_strip::Menu::Size));
+    wait(&mut run, 300);
+    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    assert!(
+        texts.iter().any(|t| t == "This window · 1280 × 900"),
+        "This window keeps its own pixels: {texts:?}"
+    );
+}

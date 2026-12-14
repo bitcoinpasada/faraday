@@ -46,6 +46,7 @@ mod new_key_result;
 mod samples_picks;
 mod scan_button;
 mod scan_camera;
+mod scan_stick;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
@@ -1065,7 +1066,13 @@ fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
         .min()
         .expect("the strip is drawn");
     open_remove_every_key_sheet(&mut run);
-    let sheet: Vec<_> = run.runtime.hits().iter().filter(|h| h.layer > 0).collect();
+    // The strip's stick pills stay live over a sheet and are not the sheet's controls.
+    let sheet: Vec<_> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| h.layer > 0 && !matches!(h.press, Press::App(faraday_online::Press::Strip(_))))
+        .collect();
     assert!(!sheet.is_empty(), "the sheet is up");
     assert!(
         sheet.iter().all(|h| h.rect.y + h.rect.h <= top),

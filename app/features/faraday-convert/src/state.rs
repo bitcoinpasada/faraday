@@ -18,6 +18,15 @@ pub enum Failed {
     NotGiven,
 }
 
+/// How a SeedQR scanned back by Check my copy differs from the key's: the line it is said with.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Differs {
+    /// The first word that differs, counting from one.
+    Word(usize),
+    /// It is another seed's SeedQR.
+    AnotherSeed,
+}
+
 /// The entry card open on From: a source typed here rather than loaded as a key.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Entry {
@@ -105,6 +114,9 @@ pub struct Convert {
     pub(crate) found: Option<bool>,
     #[lock(public)]
     pub(crate) found_part: Option<usize>,
+    /// How the last SeedQR scanned back differed, where it did.
+    #[lock(public)]
+    pub(crate) found_scan: Option<Differs>,
     /// The value made.
     #[lock(typed)]
     pub(crate) held: Option<Value>,
@@ -197,6 +209,7 @@ impl Convert {
             n: 1,
             found: None,
             found_part: None,
+            found_scan: None,
             held: None,
             eye: Eye::Shut,
             check: None,

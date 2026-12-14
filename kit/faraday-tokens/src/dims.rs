@@ -967,6 +967,22 @@ pub const PREVIEW_SIZES: [(u16, u16); 9] = [
     (1920, 1080),
 ];
 
+/// The resolution in pixels of the screen each of [`PREVIEW_SIZES`] stands for, in the same
+/// order: what the host's Size menu names (`docs/DESKTOP-HOST.md` §10.1). The Pi panel's 480 × 640
+/// and the panels' 1024 × 600 and 1280 × 800 either way round are the screens' own; the dp
+/// sizes above are what the preview is laid out at.
+pub const PREVIEW_PIXELS: [(u16, u16); 9] = [
+    (480, 640),
+    (400, 800),
+    (760, 1000),
+    (1024, 600),
+    (600, 1024),
+    (1280, 800),
+    (800, 1280),
+    (1280, 800),
+    (1920, 1080),
+];
+
 // Faraday Demo's host (`docs/DESKTOP-HOST.md`): the strip along the
 // window's foot, outside the app, in the host's own look.
 
@@ -1525,6 +1541,9 @@ pub const INPUT_ROLLS_STRUCK: usize = 1;
 pub const CODEX32_COLUMN_FIXED_H: f32 = 158.0;
 /// The room a flow's page keeps under its last row before it scrolls.
 pub const FLOW_END_PAD: f32 = 24.0;
+/// What stands clear of a flow card's divider on each side: the pane's rows and the step's
+/// content (F350 point 7).
+pub const FLOW_DIVIDER_CLEAR: f32 = 24.0;
 /// The height of the pin bar a step flow keeps at the small panel's foot for its forward action.
 pub const FLOW_PIN_H: f32 = 64.0;
 /// The least unit the tracks are drawn at to fit a window's height, for

@@ -1051,6 +1051,10 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
+        // A key taken for a slot is a row of Your choices; its press reopens the slot.
+        for line in faraday_present::ShowFlow::rows_under(f, StepFlow::at(f), &c.view, show) {
+            out.extend(line.press);
+        }
         if let Some(pick) = faraday_present::pick_of(f, StepFlow::at(f), &c.view, show) {
             for row in pick.groups().iter().flat_map(|g| g.rows()) {
                 if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
@@ -1128,7 +1132,7 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     })
 }
 
-/// Invariant: Every slot of a multisig can be reached from what the Keys card draws: a slot left for later is opened again by its Change and filled with a drawn key row, and a card with every slot filled draws no key rows that would replace Key 1 unasked.
+/// Invariant: Every slot of a multisig can be reached from what the Keys card draws: a slot left for later is opened again by its row in Your choices and filled with a drawn key row, and a card with every slot filled draws no key rows that would replace Key 1 unasked.
 /// Regression: A slot left for someone else, or any slot once all are filled, cannot be reached again, or a drawn key row silently replaces Key 1.
 /// Owner: app
 #[test]
@@ -1146,13 +1150,15 @@ fn every_slot_is_reached_from_what_the_keys_card_draws() {
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(!drawn.iter().any(|p| matches!(p, Press::SlotHere(..))));
     assert!(drawn.contains(&Press::SlotPick(1)));
-    assert!(drawn.contains(&Press::SlotClear(0)));
-    // Change on the slot left for later draws the held keys for that slot.
+    assert!(drawn.contains(&Press::SlotPick(0)));
+    // The row of the slot left for later draws the held keys for that slot.
     let _ = press(&mut f, &c, Press::SlotPick(1));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(1, s.fp(2))));
     here(&mut f, &c, 1, s.fp(2));
     assert_eq!(f.draft.filled(), 3);
-    // A filled slot is emptied by its Clear, then offered its keys again.
+    // A filled slot opened again is emptied by its Clear, then offered its keys again.
+    let _ = press(&mut f, &c, Press::SlotPick(0));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotClear(0)));
     let _ = press(&mut f, &c, Press::SlotClear(0));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(0, s.fp(0))));
 }
