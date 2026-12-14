@@ -398,7 +398,7 @@ impl BackUp {
                 }
                 let before = self.board_map();
                 self.board_change(cx, &|a, shape| {
-                    map_edit(a, shape, |m| moved(m, z, t, Zone::List));
+                    map_edit(a, shape, |m| moved(shape, m, z, t, Zone::List));
                 });
                 self.board_edits_made(&before, z, None);
             }
@@ -410,7 +410,8 @@ impl BackUp {
                     // A SeedQR drawn in part is destroyed by its toggle: it goes from the
                     // answers, and the map stays as it was.
                     if let (Zone::Paper(p), Thing::Seed(i)) = (z, t)
-                        && forms_in(Kind::Paper, t).get(usize::from(k)) == Some(&What::seed_qr(i))
+                        && forms_in(shape, Kind::Paper, t).get(usize::from(k))
+                            == Some(&What::seed_qr(i))
                         && faraday_plan::is_part(a, At::Place(p), What::seed_qr(i))
                         && !faraday_plan::holds_at(
                             &faraday_plan::stored_map(shape, a),
@@ -421,7 +422,7 @@ impl BackUp {
                         a.part.retain(|&x| x != (p, i));
                         return;
                     }
-                    map_edit(a, shape, |m| form_toggled(m, z, t, usize::from(k)));
+                    map_edit(a, shape, |m| form_toggled(shape, m, z, t, usize::from(k)));
                 });
             }
             BoardPress::LetGo => self.board_mut().let_go(),
@@ -574,12 +575,14 @@ impl BackUp {
         let before = self.board_map();
         match c {
             Chip::List(_) => {
-                self.board_change(cx, &|a, shape| map_edit(a, shape, |m| added(m, to, t)));
+                self.board_change(cx, &|a, shape| {
+                    map_edit(a, shape, |m| added(shape, m, to, t))
+                });
                 self.board_added(&before, to);
             }
             Chip::Placed(from, _) => {
                 self.board_change(cx, &|a, shape| {
-                    map_edit(a, shape, |m| moved(m, from, t, to))
+                    map_edit(a, shape, |m| moved(shape, m, from, t, to))
                 });
                 self.board_edits_made(&before, from, Some(to));
             }

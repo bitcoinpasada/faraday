@@ -59,6 +59,7 @@ mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod electrum_board;
 mod electrum_copy;
 mod electrum_offer;
 mod empty_states;
@@ -80,6 +81,9 @@ mod gpg_restore;
 mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod guide_step;
 mod held;
 mod home_actions;
 mod home_scan;
@@ -6291,6 +6295,20 @@ fn larger_screen_faults(size: (u16, u16, u16)) -> Vec<String> {
         let before = under(&run);
         run.touch(&word);
         run.rest();
+        // A window too narrow for the pane holds the guide as the strip at the foot, which the
+        // person opens whole.
+        let expand = |p: &Press| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Guide(
+                    faraday_guide_sheet::Press::Expand
+                )))
+            )
+        };
+        if run.draws_where(expand) {
+            run.touch_where(expand);
+            run.rest();
+        }
         assert_eq!(run.sheets(), 1, "the guide is up");
         note_larger_faults(&run, "Learn page", before.as_ref(), &mut faults);
     } else {

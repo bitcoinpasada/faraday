@@ -2984,11 +2984,9 @@ pub fn checklist_on(shape: &Shape, a: &Answers, m: &Mapped) -> Vec<Item> {
         }
     }
     let kef_paper = shape.here().into_iter().any(|i| kef_paper_on(m, i));
-    if kef_paper
-        || paper
-            .iter()
-            .any(|i| matches!(i, Item::Copy(_) | Item::Codex32(_)))
-    {
+    // A copy of an Electrum seed's words has no blank template.
+    let words_paper = at_places(&|w| w.templated_words_seed().is_some());
+    if kef_paper || words_paper || paper.iter().any(|i| matches!(i, Item::Codex32(_))) {
         out.push(Item::Templates);
     }
     out.extend(paper);
@@ -3114,8 +3112,9 @@ pub fn copy_forms_on(m: &Mapped, i: usize) -> CopyForms {
     }
 }
 
-/// Costs what `of` costs. How many blank templates the plan prints: one
-/// per paper copy of a seed, in every place.
+/// Costs what `of` costs. How many blank templates of words the plan
+/// prints: one per paper copy of a seed's BIP-39 words or SeedQR, in every
+/// place (an Electrum seed's words have none).
 pub fn templates(c: &Compute, shape: &Shape, a: &Answers) -> usize {
     templates_on(shape, &Mapped::of(c, shape, a))
 }
@@ -3130,7 +3129,7 @@ pub fn templates_on(shape: &Shape, m: &Mapped) -> usize {
                 .filter(|&i| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| w.words_seed_on(Medium::Paper) == Some(i))
+                        .any(|(w, _)| w.templated_words_seed() == Some(i))
                 })
                 .count()
         })

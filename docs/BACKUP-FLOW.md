@@ -711,8 +711,10 @@ and matched. A write made on the stick visit page does not count
   characters", `docs/CODEX32.md` §9.3, §17.23) and, planned, one for a
   Krux code on Paper ("1 from Blank templates, Krux code, 33 × 33",
   `docs/KEF.md` §15.5), and its foot is **Done**, a press,
-  as Envelopes' is. Both presses are kept with the wallet's backup
-  record, as are the descriptor shown as a code and a passphrase typed
+  as Envelopes' is. An Electrum seed's words have no clause, since the
+  Starter has no Electrum form (`docs/KEY-FORMS.md` §8.4): a plan whose
+  only copy by hand is Electrum's words has no Templates item. Both
+  presses are kept with the wallet's backup record, as are the descriptor shown as a code and a passphrase typed
   back, so Write to sticks' lock and the unlock after it leave them
   done. No template is written to a stick, and
   `blank-template-{words}-words.pdf` is no longer made here.
@@ -1189,6 +1191,14 @@ filled, sealed and written (§10.2), in a round of the flow
   plan keeps there, and the copy goes on (`docs/CODEX32.md` §9.5).
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
+- The plan such a change is read against is the one the flow keeps
+  across the lock: the shape Lock and write handed over (each seed with
+  whether it is here, has a passphrase, is kept as shares, and is
+  Electrum's, `faraday-backup-flow`'s `SeedKept`) and its answers, so an
+  Electrum seed's copy stays its words on paper (`docs/KEY-FORMS.md`
+  §8.4). **Open:** on next nothing after the lock reads the kept shape
+  yet but the check that its answers read for it; a change of the plan
+  there is not taken from the board.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).
@@ -1431,7 +1441,12 @@ checklist read forms as they read everything else.
 | Vault | `Seed(i)` | `SeedPassphrase(i)`, with its seed | `Wallet`, or `Share(j)` |
 | Scanned in (software) | | | `Wallet` at `At::Software`, as today |
 
-A codex32 string's forms per zone are §17.23's.
+A codex32 string's forms per zone are §17.23's. A seed's forms are its
+kind's, read in one place (the board's `forms_in`, which every drop,
+move, toggle and Copy to… reads): an Electrum seed's are its words on
+paper (`ew`) alone, with no toggle to choose, no form on a stick of files
+or the stick of public files, and `Seed(i)` in a vault
+(`docs/KEY-FORMS.md` §8.4).
 
 - New `What`s: `SeedQrFile(i)` and `PassphraseFile(i)` (tag Secret),
   `SoftwareFile` (Public). `WalletFile` and `ShareFile(j)` gain the form

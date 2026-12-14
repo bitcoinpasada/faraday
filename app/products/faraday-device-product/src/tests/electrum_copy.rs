@@ -17,12 +17,12 @@ const LAST: &str = "silver";
 /// An extension of the person's own, typed on Add a key's Electrum form.
 const EXTENSION: &str = "Électrum pass";
 
-fn is(want: fn(&SessionPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn is(want: fn(&SessionPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| session_press(p).is_some_and(want)
 }
 
 /// Whether the drawn press is the wallet card's Back up.
-fn backs_up(p: &Press) -> bool {
+pub(super) fn backs_up(p: &Press) -> bool {
     matches!(
         p,
         Press::App(AppPress::Device(faraday_device::Press::Wallets(
@@ -45,7 +45,7 @@ fn a_row(p: &Press) -> bool {
 }
 
 /// A control anywhere on the page: the wheel up to the top, then down, as a person looks.
-fn seek(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> bool {
+pub(super) fn seek(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> bool {
     run.wheel_until(is, -40);
     run.wheel_until(is, 40);
     run.draws_where(is)

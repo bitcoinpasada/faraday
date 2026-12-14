@@ -24,6 +24,11 @@ pub enum Msg {
     /// A page's own Guide button (New key's strip's info button): opens the guide at this
     /// section key in the window as it stands, or puts it away where it stands beside the page.
     GuideAt(&'static str),
+    /// The help key (F1): opens the guide at the section of the page on show, or puts it away
+    /// where it stands beside the page, as the ? on the bar does. The page is the device's where
+    /// the app is on one (its step's section, else its page's), else the section key the product
+    /// names for the page (a vault page, Settings, the Demo's transfer).
+    GuideHelp(Option<crate::Page>, &'static str),
     /// Home's Tips: opens the guide at its Tips page, the page on show staying Home's.
     GuideTips,
     /// A message for the keys area.

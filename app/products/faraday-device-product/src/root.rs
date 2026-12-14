@@ -166,6 +166,20 @@ impl Root for Device {
         {
             return Some(Addr::App(Msg::Device(msg)));
         }
+        // The help key opens the guide where the ? on the bar does: at the open step's section,
+        // else the page's. Not over the frame's sheets and not on the failed self-test.
+        let help = match app.frame().nav().shown() {
+            Page::Device(page) => Some((Some(page), "")),
+            Page::Vaults(page) => Some((None, faraday_device::frame::vaults_key(page))),
+            Page::Settings(page) => Some((None, faraday_device::frame::settings_key(page))),
+            Page::SelfTestFailed => None,
+        };
+        if let Some((page, key)) = help
+            && let Some(msg) =
+                faraday_device::frame::help_key(app.frame().sheets(), input, page, key)
+        {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         match input {
             Input::Key(Key::Char(c)) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))

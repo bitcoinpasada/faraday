@@ -463,9 +463,9 @@ pub fn build(i: &Input<'_>) -> BoardView {
     };
     // A placed chip of `t` in zone `z`, with the forms of it `held` keeps there.
     let chip = |z: Zone, t: Thing, held: &[What], p: Option<usize>| -> ChipView {
-        let all = codex32::forms_shown(a, z, t);
+        let all = codex32::forms_shown(shape, a, z, t);
         let k = kind(z);
-        let mut on = k.map_or_else(Vec::new, |k| held_forms(held, k, t));
+        let mut on = k.map_or_else(Vec::new, |k| held_forms(shape, held, k, t));
         // A SeedQR drawn in part is the answers' alone, not the map's: its toggle reads on, and
         // turns it off by destroying it. The chip's line says it is drawn in part.
         let part = match (z, t) {

@@ -1007,6 +1007,16 @@ impl StepFlow for SignFlow {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: SignStep) -> Option<&'static str> {
+        Some(match s {
+            SignStep::Address => "message.address",
+            SignStep::Text => "message.text",
+            SignStep::Format => "message.format",
+            SignStep::Signature => "message.sign",
+        })
+    }
+
     fn answer(&self, s: SignStep) -> Option<SignAnswer> {
         match s {
             SignStep::Address => self

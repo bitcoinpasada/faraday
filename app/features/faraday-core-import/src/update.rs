@@ -428,6 +428,14 @@ impl StepFlow for CoreImport {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::File => "core-wallet.file",
+            Step::Result => "core-wallet.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::File => (self.chosen.is_some()).then(|| Answer::File(self.name.clone())),

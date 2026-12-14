@@ -985,6 +985,16 @@ impl StepFlow for Krux {
         self.at
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        match s {
+            Step::Contents => Some("kef-tool.contents"),
+            Step::Make => Some("kef-tool.make"),
+            Step::Code => Some("kef-tool.code"),
+            Step::Read => None,
+        }
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::Contents => match self.source {

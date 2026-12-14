@@ -33,6 +33,21 @@ pub struct State {
 }
 
 impl State {
+    /// The guide's section of the card the page on show stands at: the open flow's step, none
+    /// where the guide's page has no section for it.
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        use crate::Page as P;
+        match page {
+            P::Spend => self.spend.guide_part(),
+            P::Decode => self.decode.decode_guide_part(),
+            P::NonceCheck => self.decode.nonce_guide_part(),
+            P::SignerCheck => self.decode.signer_guide_part(),
+            P::Message => self.messages.sign_guide_part(),
+            P::CheckMessage => self.messages.check_guide_part(),
+        }
+    }
+
     /// Every child started from what the last build carried, and what Spend's start tells: after
     /// a move, its page and the PSBT it carried. The other children's starts tell nothing yet.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, SpendFx) {
