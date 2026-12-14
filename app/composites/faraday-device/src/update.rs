@@ -670,11 +670,21 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
 }
 
 /// Where the guide opens from Home: First start with nothing loaded, else Home's page
-/// (`crate::frame::home_key`), in the window as it stands now: the pane, the strip or the sheet
-/// that fits it, as the ? on the bar opens it. Home leaves the supporting pane's place free.
+/// (`crate::frame::home_key`), in a window this composite knows nothing of. The window's class and what the page leaves free are the root's: its follow
+/// message carries them, and the guide becomes the pane then where the window holds one.
 pub(crate) fn home_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet::Place {
-    let key = crate::frame::guide_resolve(crate::frame::home_key(view));
-    crate::frame::guide_place(view, key, true)
+    faraday_guide_sheet::Place {
+        key: faraday_text::Text::of(crate::frame::home_key(view)),
+        how_screen: None,
+        release: faraday_text::Text::default(),
+        room: faraday_guide_sheet::Room {
+            extra_large: false,
+            compact: false,
+            held: false,
+            place_free: true,
+            narrow: false,
+        },
+    }
 }
 
 /// Where a glossary word found in the bar's search opens: in the window as it stands now, on no

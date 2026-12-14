@@ -220,36 +220,48 @@ fn the_guide_from_the_codes_opens_the_codes_page() {
     );
 }
 
-/// Invariant: A word found in the bar's search opens the Guide at the word where the window holds the pane, and the pane stays on the word after the next frames.
-/// Regression: The word opened the guide in a room the window does not have, or the page replaced the word on the first frame.
+/// Invariant: A word found in the bar's search opens the Guide in the room the window has for it: the strip at the foot where the window is too narrow for the pane (no sheet over the page until the strip is expanded), the pane beside the page where it holds one, and the word's definition is what shows, and stays after the next frames.
+/// Regression: A word from the bar's search opened the guide as a modal sheet over a window that holds it as the strip, and the page's own section replaced the word on the pane's first frame.
 /// Owner: app
 #[test]
-fn a_word_from_the_search_opens_the_pane_at_the_word_and_keeps_it() {
+fn a_word_from_the_search_opens_in_the_windows_room_and_keeps_the_word() {
     use faraday_present::SearchPress as S;
-    let mut run = Run::start_at(1920, 1080, 160);
-    run.watch_text();
-    super::open_tools(&mut run);
-    super::type_words(&mut run, "lock");
-    let word = super::results(&run)
-        .into_iter()
-        .find(|p| matches!(super::search_of(p), Some(S::Word(_))))
-        .expect("a word result");
-    run.touch(&word);
-    run.rest();
-    assert!(guide_is_up(&run), "the pane stands");
-    let first = run.texts();
-    run.rest();
-    run.rest();
-    assert!(guide_is_up(&run), "the pane stands on");
-    assert_eq!(
-        first,
-        run.texts(),
-        "the word stays on show, the page does not replace it"
-    );
+    // The first words of the glossary entry for "Lock".
+    let defines = |run: &Run| {
+        run.texts()
+            .iter()
+            .any(|t| t.starts_with("Ends the session"))
+    };
+    for (size, strip) in [((1280, 800, 160), true), ((1920, 1080, 160), false)] {
+        let mut run = Run::start_at(size.0, size.1, size.2);
+        run.watch_text();
+        super::open_tools(&mut run);
+        super::type_words(&mut run, "lock");
+        let word = super::results(&run)
+            .into_iter()
+            .find(|p| matches!(super::search_of(p), Some(S::Word(_))))
+            .expect("a word result");
+        run.touch(&word);
+        run.rest();
+        assert_eq!(run.sheets(), 0, "{size:?}: no sheet stands over the page");
+        if strip {
+            assert!(
+                run.draws_where(guide(|g| matches!(g, G::Expand))),
+                "{size:?}: the guide is the strip at the foot"
+            );
+            expand(&mut run);
+        } else {
+            assert!(guide_is_up(&run), "{size:?}: the pane stands");
+        }
+        assert!(defines(&run), "{size:?}: the word's definition shows");
+        run.rest();
+        run.rest();
+        assert!(defines(&run), "{size:?}: the word stays on the next frames");
+    }
 }
 
-/// Invariant: Home's Guide row on the Pi's small panel opens the Guide as the sheet, which the panel holds, never as a pane it has no room for.
-/// Regression: The row asked for a room with every room false, so the guide opened in none.
+/// Invariant: Home's Guide row on the Pi's small panel opens the Guide as the sheet over Home, at First start while nothing is loaded, and Done puts it away.
+/// Regression: The row pressed nothing, or opened the guide as a pane or a strip the small panel has no room for.
 /// Owner: app
 #[test]
 fn home_guide_row_on_the_small_panel_opens_the_sheet() {
@@ -264,7 +276,12 @@ fn home_guide_row_on_the_small_panel_opens_the_sheet() {
         )
     });
     run.rest();
-    assert!(guide_is_up(&run), "the sheet is up");
-    assert_eq!(run.sheets(), 1, "a sheet, no pane");
-    assert!(!run.texts().is_empty(), "the sheet draws the guide");
+    assert_eq!(run.sheets(), 1, "a sheet over Home, no pane or strip");
+    assert!(
+        run.texts().iter().any(|t| t == "First start"),
+        "at First start: {:?}",
+        run.texts()
+    );
+    close_guide(&mut run);
+    assert_eq!(run.sheets(), 0, "Done puts it away");
 }
