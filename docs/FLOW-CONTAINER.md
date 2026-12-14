@@ -320,18 +320,23 @@ the node it shows changes or goes: another source, a file, an edit of the words 
 a read, a stick. *Not built on next:* Explore's Path page is a page of `faraday-addresses`, not a
 pair.
 
-A flow may list rows under a step's own (Sign a transaction lists its keys under Signers, or, where
-there is no Signers step (one key, or no wallet known and one key here), under Sign once it is
-reached, each marked "Signs here" or "Signed" where it is one of these); they open that step, and
-take no press while it is the open one. A key row draws its fingerprint in the mono face, whole,
+A flow may list rows under a step's own (Sign a transaction lists its wallet's keys under Signers
+once it is reached, or, where there is no Signers step (one key, or no wallet known and one key
+here), under Sign once it is reached, each marked "Signs here" or "Signed" where it is one of
+these; and under Transaction once it is reached, each output verified as change, its path over its
+address, none where there is no verified change); they open that step, and take no press while it
+is the open one. A key row draws its fingerprint in the mono face, whole,
 then the name in the body face, which is what is cut to fit, then the mark whole in the `Primary`
 role; a key row leaves out a name that could read as a mark. A row whose answer is an address draws
 it whole in the small mono face under the label, in groups of four wrapped only between groups,
 the first two and last two in the full ink and the middle in the quieter one; the row grows in
 height and is never cut to fit. On `next` these are `ShowFlow::rows_under` (`KeyLine`: fingerprint,
 name, mark; the row's press opens the step and the key rows take none while it is open),
-`ChoiceLine::address` and `flow::SubRow`; Sign a transaction gives its keys under Signers, or under
-Sign once reached where there is no Signers step. The narrow address form is the address
+`ShowFlow::addresses_under` (`AddressLine`: what the address is, then the address, drawn as an
+address answer is, before the step's keys), `ChoiceLine::address` and `flow::SubRow` (its
+`address` set for an address row); Sign a transaction gives its keys under Signers, or under Sign
+where there is no Signers step, and its verified change ("Change 1/0") under Transaction, each once
+that step is reached. The narrow address form is the address
 molecule's `draw_narrow` (DESIGN §4.5).
 
 A pane taller than the window scrolls within itself (its own region), so a low window does not drop
@@ -492,7 +497,7 @@ its crate, not on the step-flow template.
 | Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
 | Make a new wallet | `faraday-create` | **Vault** (always asked, first), Kind, Quorum for a multisig, Keys, It matches; the count known once the kind is chosen (03 §9.3); each question one step, §8.1; the backup plan follows, `docs/BACKUP-FLOW.md` §10.2 | none | at a slot's question, the loaded keys (and the open vaults' keys) under the choices made, one standing in another slot dimmed with its slot (F351); the slot's other answers on the right (Make a new key or New words, Scan its xpub, Type or paste an xpub, a key in a vault on a stick, Someone else adds it later); the Inbox's files are answers of the same question; the key made here is more steps of the flow, its rows under the slot (§8.1) |
 | Restore an existing wallet | `faraday-restore` | Vault (first, as Make a new wallet), then its steps, count not known; a typed word is never in a row; Keys' Custom path row and Its xpub typed open one text field (`faraday-text-field`) on the card, Back or Escape closing it on Keys | none | none |
-| Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot; the take-away at Finish (§7) |
+| Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers and the verified change under Transaction; the pinned foot; the take-away at Finish (§7) |
 | Spend from a backup | `faraday-spend-backup` | its steps, count not known; a card's own line at the top of its body | none | none |
 | Make a new key, Make codex32 shares | `faraday-keygen`; codex32 a page of `faraday-codex-shares` | its steps, codex32's cards among them with numbers of their own in its order; the made card is the end and counts | codex32's entry while it is current | none; the dice sheet's column is the step's own |
 | Back up (a wallet's checklist and plan) | `faraday-backup` | the checklist as the first card, an item pressed fades to its card; Your choices lists the items with their state (Done, "After {item}", To do) | the board | the map under the rows, except on the plan card, which is the map; the wallet chip is a press |

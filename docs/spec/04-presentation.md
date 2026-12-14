@@ -306,6 +306,9 @@ where
     fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step>; // default: the step before `at`; the bar's way back is named after it
     /// Rows under a step's own (keys under Signers: fingerprint, name, mark), each opening that step.
     fn rows_under(&self, step: Self::Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> { Vec::new() }
+    /// Addresses under a step's own, before its keys (a verified change output, its path over its
+    /// address), each opening that step.
+    fn addresses_under(&self, step: Self::Step, view: &View<'_>, show: &Show<'_>) -> Vec<AddressLine> { Vec::new() }
     /// What stands pinned at the foot of Your choices' pane, under a hairline.
     fn foot<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
         -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
@@ -425,7 +428,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `heading` | `steps()`, only the steps `counted` (a nested question reads as the main step before it): "Step N of M" when the count is known, else "Step N" (the wording's templates), with the flow's page title before it where `ShowFlow::page_title` gives one |
 | `title` | `title(at())` |
 | `card` | `card()` |
-| `choices` | a `ChoiceRow` for each step of `steps()` whose `row_of` is itself: its title, `answer(step)` worded by `choice` (with its mono or address mark) or "Not chosen yet", its `Offered` from `FlowMsg::Open(step)`, and the `SubRow`s of `rows_under(step)`, each with the `Offered` of that `Open` and none while the step is the open one |
+| `choices` | a `ChoiceRow` for each step of `steps()` whose `row_of` is itself: its title, `answer(step)` worded by `choice` (with its mono or address mark) or "Not chosen yet", its `Offered` from `FlowMsg::Open(step)`, and the `SubRow`s of `addresses_under(step)` (with `address`) then `rows_under(step)`, each with the `Offered` of that `Open` and none while the step is the open one |
 | `under` | `under()` |
 | `foot` | `foot()`: pinned in the pane under a hairline outside the scroll, in the scroll after `under` where under three rows would fit above it, after the card's content where no pane stands; the reason of a refused press and the busy line stand in it while it is pinned |
 | `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on every one-column window and a full-width step |
@@ -470,7 +473,8 @@ pub struct ChoiceRow<'s, A> { pub title: Shown<'s>, pub answer: Shown<'s>, pub o
                               pub current: bool, pub mono: bool, pub address: bool,
                               pub subs: Vec<SubRow<'s, A>> }
 pub struct SubRow<'s, A> { pub fingerprint: Shown<'s>, pub name: Shown<'s>,
-                           pub mark: Option<Shown<'s>>, pub offered: Offered<A> }
+                           pub mark: Option<Shown<'s>>, pub address: Option<Shown<'s>>,
+                           pub offered: Offered<A> }
 pub struct FlowWords<'s> { pub your_choices: Shown<'s>, pub cancel: Shown<'s>, pub close: Shown<'s> }
 pub enum Width { Column, Wide, Full }
 /// A step's pick, filled by the fill alone: the question, the session pane organism's groups of

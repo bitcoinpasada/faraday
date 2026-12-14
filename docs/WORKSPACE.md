@@ -877,6 +877,10 @@ Candidates, with the screen each is on:
    several, in output order, and only for an output the device has verified as
    change: no row where there is none (owner, 2026-11-23, 2026-11-24). Sign
    and Create a wallet list it and the signers at the left once chosen.
+   Built for Sign a transaction: once Transaction is reached, a row under
+   its row in Your choices for each output verified as change, its path on
+   the change chain ("Change 1/0") over its address whole in the narrow
+   form, opening Transaction (`ShowFlow::addresses_under`).
 2. **A multisig's cosigners against the wallet's keys** (Sign, steps 4
    Signers, 5 Sign and 6 Signatures for this transaction: `step_keys`, `step_sign`, `step_collect`).
    Kept, moderate: who signs is split over three steps. The pane holds the
