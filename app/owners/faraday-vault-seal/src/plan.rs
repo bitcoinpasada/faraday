@@ -9,6 +9,7 @@
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_keys::fp_text;
+use faraday_kernel::vaults::KeptPlan;
 use faraday_keys::vault::{OpenVaults, Room, Staged, VaultId};
 use faraday_plan::kept::{Described, answers_in_order, reads_for};
 use faraday_plan::{Answers, Note, Shape, place_map, text::with_seals};
@@ -67,6 +68,40 @@ pub fn ours(store: &OpenVaults, c: &Compute, id: VaultId, w: &WalletPolicy) -> V
         .into_iter()
         .filter(|(_, _, d)| d.is_of(w))
         .map(|(i, _, _)| i)
+        .collect()
+}
+
+/// Costs a parse per plan record of each open vault. For each of `wallets`, whether an open vault
+/// keeps a plan for it and the date its coins were last moved, as those plans note it
+/// (`moved <date>`, `docs/BACKUP-FLOW.md` §18.4): the latest where several do.
+pub fn kept_plans(store: &OpenVaults, c: &Compute, wallets: &[&WalletPolicy]) -> Vec<Option<KeptPlan>> {
+    let plans: Vec<(Described, Option<Text>)> = store
+        .ids()
+        .flat_map(|id| kept(store, c, id))
+        .map(|(_, r, d)| {
+            let date = r
+                .public_all(field::PLAN_NOTE)
+                .filter_map(
+                    |b| match Note::from_text(&Text::from_utf8_lossy(b), usize::MAX) {
+                        Some(Note::Moved(date)) => Some(date),
+                        _ => None,
+                    },
+                )
+                .last();
+            (d, date)
+        })
+        .collect();
+    wallets
+        .iter()
+        .map(|w| {
+            let mut ours = plans.iter().filter(|(d, _)| d.is_of(w)).peekable();
+            ours.peek()?;
+            let moved = ours
+                .filter_map(|(_, date)| date.as_ref())
+                .max_by(|a, b| a.as_str().cmp(b.as_str()))
+                .cloned();
+            Some(KeptPlan { moved })
+        })
         .collect()
 }
 
@@ -443,6 +478,14 @@ pub fn prepare_notes(
                 add.push(Note::VaultName(*v, name.duplicate()));
             }
         }
+        // One `moved` note a wallet: a later date replaces the one kept.
+        NoteEdit::Moved(date) => {
+            if date.is_empty() {
+                return Ok(None);
+            }
+            notes.retain(|(_, n)| !matches!(n, Some(Note::Moved(_))));
+            add.push(Note::Moved(date.duplicate()));
+        }
     }
     for (line, _) in &notes {
         record.push(field::PLAN_NOTE, line.as_bytes());
@@ -487,6 +530,7 @@ pub fn notes_of(edit: &faraday_kernel::vaults::NoteEdit) -> Vec<Note> {
         NoteEdit::VaultName(v, name) if !name.is_empty() => {
             vec![Note::VaultName(*v, name.duplicate())]
         }
-        NoteEdit::Holder(..) | NoteEdit::VaultName(..) => Vec::new(),
+        NoteEdit::Moved(date) if !date.is_empty() => vec![Note::Moved(date.duplicate())],
+        NoteEdit::Holder(..) | NoteEdit::VaultName(..) | NoteEdit::Moved(..) => Vec::new(),
     }
 }

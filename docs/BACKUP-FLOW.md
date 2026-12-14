@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask their vault question first, always, with the warning's actions and the resume after a lock (§10.2, §11, F351), none yet built; the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask their vault question first, always, with the warning's actions and the resume after a lock (§10.2, §11, F351), none yet built; the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §18.4 and §18.5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -2535,7 +2535,7 @@ A backup is only as good as its last check: paper fades, a box is
 moved, a stick stops reading, a share goes missing. And a wallet with a
 timelocked recovery path has a second clock, one Faraday cannot see:
 each coin's wait runs from the block it arrived in. Faraday shows both
-on top of what the plan already holds, all built: each copy's last check
+on top of what the plan already holds: each copy's last check
 as an age and a due mark (the Wallet chart, a place's sheet, the chart's
 fourth line, Backups), a stick read from an older copy of its vault, a
 recovery wallet's spend paths and margin, and the **I moved every coin**
@@ -2575,9 +2575,10 @@ chart's sheets) points here.
   written as above; a seed with copies at more than one place is dated
   only once **Which copy was this?** names the place.
 - **Spend paths.** A wallet with a relative wait shows its paths, their
-  waits and the margin on its card, the chart's wallet sheet and the
-  wallet sheet PDF (`wallet::paths`, `faraday/faraday-core/src/wallet/paths.rs`),
-  and the spend review's **Path** shows the wait.
+  waits and the margin on its card (`faraday_plan::waits`, read once as
+  the wallet comes into the session; `faraday-wallets`' `card.rs`), with
+  **I moved every coin** and **Coins last moved** under them (§18.4), and
+  the spend review's **Path** shows the wait.
 - **Recovery wallets.** Make a new wallet does not offer the kind yet;
   such a wallet arrives by its descriptor, from Liana or the Miniscript
   compiler (a delay counts 144 blocks a day, at most 455 days). Its
@@ -2761,10 +2762,11 @@ Miniscript compiler, Make a new wallet's Recovery kind once built):
   check is, §18.3; it toasts "Coins moved today"). The **Coins last
   moved** row reads "300 days ago · the wait ends at about 365 days"
   (without "about" for a wait in 512-second units), in `WARN` once the
-  age in days reaches the margin. With no vault open the button reads
-  "Open a vault to keep this"; with the clock not checked **Set the
-  time** is offered in its place and the row shows the date alone; a
-  wallet with no relative wait offers neither. The date is the person's
+  age in days reaches the margin. The button and the row are offered
+  only for a wallet whose plan an open vault keeps (none with no vault
+  open); with the clock not checked **Set the time** is offered in its
+  place and the row shows the date alone; a wallet with no relative
+  wait offers neither. The date is the person's
   word: Faraday does not see the chain.
 - **The chart's wallet node sheet**: the same rows.
 - **The wallet sheet** (PDF; and the blank template's wallet sheet, the
@@ -2806,6 +2808,16 @@ keep, on the sheet. Learn says why (below).
   before each wait ends), and that a wait which ends while the owner is
   alive lets the recovery keys spend; and **Checking the copies stays
   dated**: the ages, the 12 months and **Older copy**.
+
+**Open:** of §18.4, the card's group and **I moved every coin** are
+built (the note written by the vault owner, `faraday-vault-seal`'s
+`plan.rs`, and read back as the vaults or the session change, the vault
+owner's `vaults::Read::kept_plan`); not yet built: the small panel's
+**Spend paths** row opening the group as its own page (the card shows the
+group in place on every size), the chart's wallet node sheet (not drawn
+on next), the wallet sheet PDF's block and the split sheets' line (the
+sheet file's lines are `Waits::sheet_lines`, which no sheet writer calls
+yet), and the Starter's blank block.
 
 ### 18.5 Days, blocks and the margin
 

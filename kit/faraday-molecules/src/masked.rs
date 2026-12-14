@@ -109,15 +109,25 @@ impl<'s, A> RevealModel<'s, A> {
 /// A label over its value, each wrapped. Returns the height, without a gap after.
 fn lines<A: Pressed>(
     ui: &mut Ui<'_, A>,
+    at: (f32, f32, f32),
+    row: (&Shown<'_>, &Shown<'_>, bool),
+) -> f32 {
+    toned(ui, at, row, Role::OnSurface)
+}
+
+/// The label over the value, the value in `tone`.
+fn toned<A: Pressed>(
+    ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
     (label, value, mono): (&Shown<'_>, &Shown<'_>, bool),
+    tone: Role,
 ) -> f32 {
     let value_role = if mono { BODY_M.mono() } else { BODY_M };
     ui.showing(label, |ui| {
         ui.showing(value, |ui| {
             let vy =
                 ui.wrap_as((x, y, w), BODY_S, Role::OnSurfaceVariant, label.as_str()) + GAP_SMALL;
-            vy + ui.wrap_as((x, y + vy, w), value_role, Role::OnSurface, value.as_str())
+            vy + ui.wrap_as((x, y + vy, w), value_role, tone, value.as_str())
         })
     })
 }
@@ -130,6 +140,18 @@ pub fn fact<A: Pressed>(
     row: (&Shown<'_>, &Shown<'_>, bool),
 ) -> f32 {
     let h = lines(ui, (x, y, w), row);
+    ui.rule(x, y + h + GAP_SMALL, w, Role::OutlineVariant);
+    h + GAP_SMALL
+}
+
+/// A fact whose value is said in the warning tone: a date that is due (`docs/BACKUP-FLOW.md`
+/// §18.4, Coins last moved past its margin). Drawn as [`fact`] otherwise.
+pub fn fact_warned<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    (label, value): (&Shown<'_>, &Shown<'_>),
+) -> f32 {
+    let h = toned(ui, (x, y, w), (label, value, false), Role::Warning);
     ui.rule(x, y + h + GAP_SMALL, w, Role::OutlineVariant);
     h + GAP_SMALL
 }

@@ -532,7 +532,7 @@ whole where it is read.
 
 | Kind | Rendering | Behaviour |
 |---|---|---|
-| Fact | A label over its value, the value wrapped (`faraday_ui::sheet::kv`), or a label and value on one row in a card's table. | One fact per row. |
+| Fact | A label over its value, the value wrapped (`faraday_ui::sheet::kv`), or a label and value on one row in a card's table. A fact that is due says its value in `WARN` (`Block::Warned`, `faraday-molecules`' `fact_warned`): **Coins last moved** past its margin (`docs/BACKUP-FLOW.md` §18.4). | One fact per row. |
 | Card | A surface set apart by its edge alone, `BORDER`, with `SHAPE_M` corners (`Ui::card`, F39): a wallet's card, a step's summary, Home's tiles. | — |
 | A file's ⋮ (F54) | A list item (Material 3's Lists) with Material's icon button ⋮ at its end, `TOUCH` square and named "More" by its tooltip (`content::Block::MoreRows`, `MoreRow`; the ⋮ is `nav::more_at`, the bar's own ⋮ drawn at the row's middle); the item stands short of the ⋮, and a row with no menu keeps the room empty. The stick visit's rows on Files: a file In Faraday, and every file on the stick but the settings file. | The item's own press ticks the file for the stick; the ⋮ opens its menu: Files' menu of the file In Faraday, and on the stick a dialog of its kind and size with **Cancel** and **Delete from the stick** in the error tone (F332 point 6), which opens Delete files with that file alone ticked. |
 | Result | A line with its icon in its tone: done in `OK` ("Signed with 73c5da0a"), refused in `ERR`, waiting in `WARN`. | — |

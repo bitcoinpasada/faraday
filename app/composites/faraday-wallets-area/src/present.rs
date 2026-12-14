@@ -36,6 +36,14 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl Worded for crate::update::Told {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            crate::update::Told::CoinsMoved => Line::Fixed(show.strings().chart_edit_moved),
+        }
+    }
+}
+
 /// The ways in the Wallets pages offer: each only where the child it opens is built.
 fn ways() -> faraday_wallets::Ways {
     faraday_wallets::Ways {

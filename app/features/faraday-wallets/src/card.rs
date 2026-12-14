@@ -11,7 +11,7 @@ use faraday_organisms::chart::{
 };
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::row_details::OfferModel;
-use faraday_organisms::{Icon, Offered, Role, Shown};
+use faraday_organisms::{ButtonModel, Icon, Offered, Role, Shown, Style};
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -345,6 +345,73 @@ fn chart<'s>(
     }
 }
 
+/// The wallet's Spend paths group under its card, for a wallet with a relative wait
+/// (`docs/BACKUP-FLOW.md` §18.4): a fact per path, the margin to move each coin within, the date
+/// its coins were last moved (in the warning tone once its age reaches the margin) and **I moved
+/// every coin**, with Set the time in its place with the clock not checked; the last two only
+/// where an open vault keeps the wallet's plan. Nothing for a wallet with no relative wait. The
+/// paths were read as the wallet came; the plan and its date as the vaults or the session
+/// changed.
+fn spend_paths<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    w: &WalletView,
+    s: &'s Strings,
+) -> Vec<Block<'s, Press>> {
+    let Some(waits) = state.waits(w.id).filter(|w| w.shortest.is_some()) else {
+        return Vec::new();
+    };
+    let mut blocks = vec![Block::Heading(Shown::plain(s.wallet_paths_heading))];
+    for (keys, when) in waits.rows() {
+        blocks.push(Block::fact(
+            Shown::made(Text::of(&keys)),
+            Shown::made(Text::of(&when)),
+        ));
+    }
+    if let Some(margin) = waits.margin_text() {
+        blocks.push(Block::fact(
+            Shown::plain(s.wallet_paths_move_within),
+            Shown::made(Text::of(&margin)),
+        ));
+    }
+    // I moved every coin and the date it notes are offered only where an open vault keeps the
+    // wallet's plan, as `main` did: there is nothing to note them in otherwise.
+    let Some(plan) = view.vaults.kept_plan(w.id) else {
+        return blocks;
+    };
+    let today = crate::chart::today(&view.clock);
+    if let Some((value, warned)) = plan
+        .moved
+        .as_ref()
+        .and_then(|date| waits.moved(date, &today))
+    {
+        let (label, value) = (
+            Shown::plain(s.wallet_coins_last_moved),
+            Shown::made(Text::of(&value)),
+        );
+        blocks.push(if warned {
+            Block::Warned { label, value }
+        } else {
+            Block::fact(label, value)
+        });
+    }
+    let button = if today.is_empty() {
+        ButtonModel::new(
+            Shown::plain(s.glance_set_the_time),
+            Style::Tonal,
+            gate(state, view, Press::SetTime),
+        )
+    } else {
+        ButtonModel::new(
+            Shown::plain(s.wallet_coins_i_moved),
+            Style::Tonal,
+            gate(state, view, Press::Moved(w.id)),
+        )
+    };
+    blocks.push(Block::Buttons(vec![button]));
+    blocks
+}
+
 /// The card of wallet `w` and its chart, in one column.
 pub(crate) fn content<'s>(
     state: &'s State,
@@ -377,20 +444,20 @@ pub(crate) fn content<'s>(
             .is_some_and(|r| held.contains(&r.fingerprint));
     // A vault open keeps a holder's name.
     let keep = view.vaults.open().ids().next().is_some();
-    Content(vec![
-        Block::Part(Organism::WalletCard(card(
-            state,
-            view,
-            (w, built, waits),
-            &loaded,
-            s,
-        ))),
-        Block::Part(Organism::Chart(chart(
+    let mut blocks = vec![Block::Part(Organism::WalletCard(card(
+        state,
+        view,
+        (w, built, waits),
+        &loaded,
+        s,
+    )))];
+    blocks.extend(spend_paths(state, view, w, s));
+    blocks.push(Block::Part(Organism::Chart(chart(
             state,
             view,
             w,
             (&held, &loaded, keep),
             s,
-        ))),
-    ])
+        ))));
+    Content(blocks)
 }
