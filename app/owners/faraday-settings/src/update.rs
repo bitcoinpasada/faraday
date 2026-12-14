@@ -87,75 +87,22 @@ impl Feature for Settings {
             None => State::new(Default::default(), Look::Waiting, None, in_use),
         };
         let fx = look(&mut state, cx).and(turn(&state, &cx.view));
+        state.mark_differs();
         (state, fx)
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        state.refresh(cx.view.mode.index());
-        match msg {
-            Msg::Press(press) => pressed(state, press, cx),
-            Msg::Typed(c) => key(state, Key::Char(c), cx),
-            Msg::Erase => key(state, Key::Erase, cx),
-            Msg::Tab => key(state, Key::Tab, cx),
-            Msg::Enter => key(state, Key::Enter, cx),
-            Msg::Escape => key(state, Key::Escape, cx),
-            // A move: the mode of a network is the next build's, and no sheet is asked.
-            Msg::Moved(index) => {
-                if (1..=4).contains(&index) {
-                    state.moved(ModeAsked::of_index(index));
-                }
-                Effects::none()
-            }
-            Msg::Read(_, bytes) => {
-                if state.look() != Look::Asked {
-                    return Effects::none();
-                }
-                let before = file::body(state.settings());
-                if let Some(bytes) = bytes {
-                    file::read(state.settings_mut(), &bytes);
-                }
-                // A failed read, like a file ignored whole, leaves what the settings are.
-                state.on_stick_known();
-                if file::body(state.settings()) != before {
-                    Effects::none()
-                        .out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
-                        .and(turn(state, &cx.view))
-                } else {
-                    Effects::none()
-                }
-            }
-            Msg::Given(id, change) => given(state, id, change, &cx.view),
-            Msg::Found(part) => {
-                state.set_found(Some(part));
-                if faraday_present::compact_window(&cx.view) {
-                    state.set_open(Some(part));
-                }
-                Effects::none()
-            }
-        }
+        let fx = step(state, msg, cx);
+        // What the view lends says whether a choice differs from the boot stick's file, as the
+        // message left it.
+        state.mark_differs();
+        fx
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        state.refresh(cx.view.mode.index());
-        match notice {
-            Notice::Facts(FactsChanged::Sticks) => look(state, cx),
-            // The shell offers Rotation (or sends its display) after the settings were kept: the
-            // kept choice turns the screen then, before the passphrase.
-            Notice::Facts(FactsChanged::Display) => turn(state, &cx.view),
-            // The page left by the bar or a menu: Set the time is given up (what was typed goes
-            // with it, the form opens afresh), and a pick left on the mode sheet is given up; one
-            // the Lock sheet is asking about waits for its answer.
-            Notice::Left => {
-                state.show(settings::Page::Settings);
-                state.set_open(None);
-                state.set_found(None);
-                if !state.pending() {
-                    state.ask_mode(None);
-                }
-                Effects::none()
-            }
-            _ => Effects::none(),
-        }
+        let fx = noticed(state, notice, cx);
+        state.mark_differs();
+        fx
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -175,6 +122,76 @@ impl Feature for Settings {
         into.put(SETTINGS, &Kept::of(state.settings(), state.on_stick()));
         into.put(MODE, &state.mode_after_lock());
         state.settle();
+    }
+}
+
+/// One message of the owner.
+fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.refresh(cx.view.mode.index());
+    match msg {
+        Msg::Press(press) => pressed(state, press, cx),
+        Msg::Typed(c) => key(state, Key::Char(c), cx),
+        Msg::Erase => key(state, Key::Erase, cx),
+        Msg::Tab => key(state, Key::Tab, cx),
+        Msg::Enter => key(state, Key::Enter, cx),
+        Msg::Escape => key(state, Key::Escape, cx),
+        // A move: the mode of a network is the next build's, and no sheet is asked.
+        Msg::Moved(index) => {
+            if (1..=4).contains(&index) {
+                state.moved(ModeAsked::of_index(index));
+            }
+            Effects::none()
+        }
+        Msg::Read(_, bytes) => {
+            if state.look() != Look::Asked {
+                return Effects::none();
+            }
+            let before = file::body(state.settings());
+            if let Some(bytes) = bytes {
+                file::read(state.settings_mut(), &bytes);
+            }
+            // A failed read, like a file ignored whole, leaves what the settings are.
+            state.on_stick_known();
+            if file::body(state.settings()) != before {
+                Effects::none()
+                    .out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                    .and(turn(state, &cx.view))
+            } else {
+                Effects::none()
+            }
+        }
+        Msg::Given(id, change) => given(state, id, change, &cx.view),
+        Msg::Found(part) => {
+            state.set_found(Some(part));
+            if faraday_present::compact_window(&cx.view) {
+                state.set_open(Some(part));
+            }
+            Effects::none()
+        }
+    }
+}
+
+/// One notice of the owner.
+fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.refresh(cx.view.mode.index());
+    match notice {
+        Notice::Facts(FactsChanged::Sticks) => look(state, cx),
+        // The shell offers Rotation (or sends its display) after the settings were kept: the
+        // kept choice turns the screen then, before the passphrase.
+        Notice::Facts(FactsChanged::Display) => turn(state, &cx.view),
+        // The page left by the bar or a menu: Set the time is given up (what was typed goes
+        // with it, the form opens afresh), and a pick left on the mode sheet is given up; one
+        // the Lock sheet is asking about waits for its answer.
+        Notice::Left => {
+            state.show(settings::Page::Settings);
+            state.set_open(None);
+            state.set_found(None);
+            if !state.pending() {
+                state.ask_mode(None);
+            }
+            Effects::none()
+        }
+        _ => Effects::none(),
     }
 }
 

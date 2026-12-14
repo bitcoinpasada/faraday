@@ -192,8 +192,13 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             // holds.
             let mut faraday = Vec::new();
             let found = crate::panel::rows(view);
+            // On the small panel with a stick in, the files come first and the summary follows
+            // them (`main`'s fix that the summary sat ahead of the file rows); elsewhere the
+            // summary leads.
+            let summary_last = view.facts.stick_in() && faraday_present::compact_window(view);
+            let mut summary = None;
             if !found.is_empty() {
-                faraday.push(Section {
+                let section = Section {
                     label: Some(Shown::plain(EN.inbox_panel_found)),
                     body: Section_::Tiles(
                         found
@@ -211,8 +216,17 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                             })
                             .collect(),
                     ),
-                });
+                };
+                if summary_last {
+                    summary = Some(section);
+                } else {
+                    faraday.push(section);
+                }
             }
+            // What Faraday holds besides files, in `main`'s order after the Inbox summary: a row
+            // for each open vault, then the settings where a choice differs from the boot stick's.
+            vault_rows(state, view, &mut faraday);
+            settings_row(view, &mut faraday);
             // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
             // each file has its tick for the stick beside its ⋮, and On the stick always: its
             // files, or that it cannot be read, or that none is in.
@@ -228,6 +242,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             };
             if view.facts.stick_in() {
                 faraday.push(card(in_faraday));
+                faraday.extend(summary);
             } else {
                 in_faraday_lists(state, view, &mut faraday);
             }
@@ -245,6 +260,71 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             files_page(state, view, show, faraday, vec![stick], this_session)
         }
     }
+}
+
+/// A row for each open vault (`main`'s `vault_row`): its name, whether it holds changes a seal
+/// would write, and a press that opens its contents in Vaults, the vault owner's View contents on
+/// the file it was opened from. A vault whose file has left the lists has no press: the vault
+/// owner finds a vault by its file.
+fn vault_rows<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    let session = view.session;
+    let rows: Vec<Face<'s, Press>> = view
+        .vaults
+        .open_names()
+        .iter()
+        .zip(view.vaults.open_sources())
+        .enumerate()
+        .map(|(i, (name, source))| {
+            let listed = session
+                .inbox()
+                .iter()
+                .chain(session.outbox())
+                .any(|f| f.id == *source);
+            let changed = view.vaults.standings().get(i).is_some_and(|s| s.changed);
+            Face {
+                mark: Mark::Beside(Icon::Vault.into()),
+                name: Shown::made(name.clone()),
+                line: Shown::plain(EN.vault_open_button),
+                warn: false,
+                tags: if changed {
+                    vec![Shown::plain(EN.vault_not_sealed)]
+                } else {
+                    Vec::new()
+                },
+                offered: if listed {
+                    gate(state, view, FilesPress::Vault(*source))
+                } else {
+                    Offered::No
+                },
+            }
+        })
+        .collect();
+    if !rows.is_empty() {
+        faraday.push(Section {
+            label: None,
+            body: Section_::Tiles(rows),
+        });
+    }
+}
+
+/// The settings, which are not an Outbox file: a row only once a choice differs from what the
+/// boot stick holds (`main`'s fix that the row showed at the default settings). Its write to a
+/// stick is the visit's, not built, so the row has no press.
+fn settings_row<'s>(view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    if !view.settings.differs_from_stick {
+        return;
+    }
+    faraday.push(Section {
+        label: None,
+        body: Section_::Tiles(vec![Face {
+            mark: Mark::Beside(Icon::Settings.into()),
+            name: Shown::plain(faraday_stick_visit::SETTINGS_FILE),
+            line: Shown::plain(EN.visit_settings),
+            warn: false,
+            tags: vec![Shown::plain(EN.visit_public)],
+            offered: Offered::No,
+        }]),
+    });
 }
 
 /// The boot import's list, while it stands in On the stick's place: up, and at its list step.
