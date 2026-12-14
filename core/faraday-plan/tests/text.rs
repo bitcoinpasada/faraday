@@ -13,6 +13,7 @@ fn shape() -> Shape {
             here: true,
             shares: false,
             passphrase: false,
+            electrum: false,
         }],
         splits: false,
         vaults: 0,
@@ -183,6 +184,7 @@ fn many(n: usize) -> Shape {
             here: true,
             shares: false,
             passphrase: false,
+            electrum: false,
         })
         .collect();
     s.m = n;
@@ -212,6 +214,7 @@ fn a_plan_read_is_saved_in_a_form_that_opens_again() {
             here: true,
             shares: false,
             passphrase: true,
+            electrum: false,
         }],
         ..shape()
     };

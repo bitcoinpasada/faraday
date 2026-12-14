@@ -1147,6 +1147,7 @@ pub mod settings {
         pub seal_amounts: bool,           // Remembered: amounts kept with a seal
         pub nonce_history: bool,          // Remembered: the nonce check's history
         pub version: &'static str,        // not a choice: the running Faraday's version, set by the owner from its source
+        pub differs_from_stick: bool,     // not a choice: a choice differs from the boot stick's settings file (or the first start's values with none); worked out by the owner after each change
     }
     /// The kernel's own appearance values; the runtime maps them to the kit's `Theme` and
     /// `TextSize` when it builds the `Ui` (section 04 §12.2), since the kernel names no kit type.

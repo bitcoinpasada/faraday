@@ -226,6 +226,7 @@ pub(crate) fn as_was(settings: &shared::Settings) -> shared::Settings {
         seal_amounts: settings.seal_amounts,
         nonce_history: settings.nonce_history,
         version: settings.version,
+        differs_from_stick: settings.differs_from_stick,
     }
 }
 

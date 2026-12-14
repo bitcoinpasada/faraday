@@ -3,13 +3,12 @@
 //! holds what was read from it, and goes with the card.
 
 use faraday_kernel::{Ctx, FlowFx};
+use faraday_keys::CopyCheck;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::Convert;
-use crate::make;
-use crate::state::{Entry, pass_box, share_box, words_box};
-use crate::target::Target;
+use crate::state::{Differs, Entry, pass_box, share_box, words_box};
 use crate::update::Step;
 use crate::value::Value;
 
@@ -131,6 +130,7 @@ impl Convert {
         }
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
     }
 
     /// A key or a press on the aezeed's passphrase: Enter reads, Escape closes the card.
@@ -208,9 +208,10 @@ impl Convert {
     }
 
     /// Costs a parse of the words. Check my copy's scan read `bytes`: whether they are the
-    /// code made, said as the typed copy's comparison is. Taken only on Result with a code held.
+    /// code made, and where not, the first word that differs or that it is another seed's.
+    /// Taken only on Result with a code held.
     pub(crate) fn scanned(&mut self, bytes: &[u8], cx: &Ctx<'_>) {
-        let (Step::Result, Some(Value::Code(..)), Some(target)) =
+        let (Step::Result, Some(Value::Code(..)), Some(_)) =
             (self.at, self.held.as_ref(), self.target)
         else {
             return;
@@ -219,8 +220,16 @@ impl Convert {
         let Some((i, _)) = self.source(keys) else {
             return;
         };
-        let compact = target == Target::CompactSeedQr;
-        self.found = Some(make::reads_as(keys, cx.compute, i, bytes, compact));
+        // The scanner took only the form of code made (`ScanFor::CheckSeedQr`): the code is
+        // compared word by word in the store, which gives back only the verdict.
+        let found = faraday_copy_check::copy_indices(bytes)
+            .and_then(|copy| keys.words_match(cx.compute, i, copy.as_slice()));
+        self.found = Some(matches!(found, Some(CopyCheck::Matches)));
         self.found_part = None;
+        self.found_scan = match found {
+            Some(CopyCheck::WrongWord(k)) => Some(Differs::Word(k)),
+            Some(CopyCheck::AnotherSeed(_)) => Some(Differs::AnotherSeed),
+            Some(CopyCheck::Matches) | None => None,
+        };
     }
 }

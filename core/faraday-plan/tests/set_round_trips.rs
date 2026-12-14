@@ -35,6 +35,7 @@ fn shape() -> Shape {
             here: true,
             shares: false,
             passphrase: false,
+            electrum: false,
         }],
         splits: false,
         vaults: 0,
@@ -101,8 +102,9 @@ fn slip39() -> impl Strategy<Value = Slip39> {
 proptest! {
     #![proptest_config(config(200))]
 
-    /// A SLIP-39 set of groups within the standard's limits, with any of its
-    /// members made, reads back as the same set.
+    /// Invariant: A SLIP-39 set of groups within the standard's limits, with any of its members made, reads back from the plan's text as the same set.
+    /// Regression: A SLIP-39 set saved in the plan reads back with another threshold, group or member, so the plan names shares that were not made.
+    /// Owner: domain
     #[test]
     fn a_slip39_set_reads_back_as_the_set(set in slip39()) {
         let text = saved(|a, s| a.set_slip39(s, 0, Some(set.clone())));
@@ -112,9 +114,9 @@ proptest! {
         prop_assert_eq!(again.as_str(), text.as_str());
     }
 
-    /// A SLIP-39 set with a threshold over its count, a group threshold over
-    /// its groups, too many groups or an identifier of more than 15 bits is
-    /// refused.
+    /// Invariant: A SLIP-39 set with a threshold over its count, a group threshold over its groups, too many groups or an identifier of more than 15 bits is refused when read.
+    /// Regression: A SLIP-39 set line past the standard's limits reads as a set, so a corrupt plan names shares no wallet can combine.
+    /// Owner: domain
     #[test]
     fn a_slip39_set_over_the_limits_is_refused(
         set in slip39(),
@@ -138,8 +140,9 @@ proptest! {
         prop_assert!(read(&text).is_none(), "{:?}", bad);
     }
 
-    /// A group threshold of 1 with more than one group is not a set Faraday
-    /// makes and is refused; with one group it reads back.
+    /// Invariant: A SLIP-39 group threshold of 1 with more than one group is refused when read; with one group it reads back.
+    /// Regression: A set Faraday never makes, of several groups any one of which rebuilds the key, reads as a plan's set.
+    /// Owner: domain
     #[test]
     fn a_slip39_group_threshold_of_one_is_for_one_group_only(set in slip39()) {
         let mut one = set.clone();
@@ -192,8 +195,9 @@ fn c32() -> impl Strategy<Value = C32> {
 proptest! {
     #![proptest_config(config(200))]
 
-    /// A codex32 set, whole or shared, reads back as the same set, with how
-    /// many strings it needs and has.
+    /// Invariant: A codex32 set, whole or shared, reads back from the plan's text as the same set, with how many strings it needs and has.
+    /// Regression: A codex32 set saved in the plan reads back with another threshold or count of strings.
+    /// Owner: domain
     #[test]
     fn a_codex32_set_reads_back_as_the_set(set in c32()) {
         let text = saved(|a, s| a.set_c32(s, 0, Some(set.clone())));
@@ -205,9 +209,9 @@ proptest! {
         prop_assert_eq!(again.as_str(), text.as_str());
     }
 
-    /// A codex32 set with a threshold of 1 or over 9, a length the standard
-    /// has none of, more than 31 strings, or a secret kept with others is
-    /// refused.
+    /// Invariant: A codex32 set with a threshold of 1 or over 9, a length the standard has none of, more than 31 strings, or a secret kept with others is refused when read.
+    /// Regression: A codex32 set line past the standard's limits reads as a set, so a corrupt plan names strings no wallet can combine.
+    /// Owner: domain
     #[test]
     fn a_codex32_set_over_the_limits_is_refused(
         set in c32(),
@@ -236,8 +240,9 @@ proptest! {
 proptest! {
     #![proptest_config(config(200))]
 
-    /// A Seed XOR set of 2 to 4 parts reads back as the same set, with its
-    /// parts' fingerprints in order.
+    /// Invariant: A Seed XOR set of 2 to 4 parts reads back from the plan's text as the same set, with its parts' fingerprints in order.
+    /// Regression: A Seed XOR set saved in the plan reads back with its parts in another order or another count.
+    /// Owner: domain
     #[test]
     fn a_seed_xor_set_reads_back_as_the_set(
         parts in prop::collection::vec(any::<[u8; 4]>(), 2..=4),
@@ -249,7 +254,9 @@ proptest! {
         prop_assert_eq!(a.xor(0).map(Xor::n), Some(set.n()));
     }
 
-    /// A Seed XOR set of fewer than 2 or more than 4 parts is refused.
+    /// Invariant: A Seed XOR set of fewer than 2 or more than 4 parts is refused when read.
+    /// Regression: A Seed XOR set line of one part, or more than four, reads as a set.
+    /// Owner: domain
     #[test]
     fn a_seed_xor_set_of_too_few_or_too_many_parts_is_refused(
         parts in prop::collection::vec(any::<[u8; 4]>(), 0..=12)

@@ -45,6 +45,11 @@ pub struct Settings {
     /// never holds it. Empty only in a `Settings` no owner has made (the first-start values
     /// below). Empty or `0.0.0` is no version a release can be compared with.
     pub version: &'static str,
+    /// A choice differs from what the boot stick holds (or, with no settings file there, from
+    /// the first-start values): Files' In Faraday lists a Settings row then, and not before
+    /// (`main`'s `settings_changed`). The settings owner works it out after each change; it is
+    /// not a choice, and the file never holds it.
+    pub differs_from_stick: bool,
 }
 
 /// 05 §4.1: the values of a first start, which the settings owner starts from and the runtime
@@ -70,6 +75,7 @@ impl Default for Settings {
             seal_amounts: true,
             nonce_history: false,
             version: "",
+            differs_from_stick: false,
         }
     }
 }

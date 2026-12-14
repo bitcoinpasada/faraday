@@ -27,8 +27,8 @@ fn press(run: &mut Run, p: C) {
     run.rest();
 }
 
-/// Invariant: On the device, Convert's From card offers a SLIP-39 set under Other forms; its card takes a share typed key by key, Tab completes a last word that can become one word only, and Enter gives it to the session; a share the session refuses (a published sample, on Mainnet) is said under the card and stays in its box to be put right.
-/// Regression: Convert's From drew Add a key alone, so a SLIP-39 set could not be the source of a new share or a rotation; or Tab moved the focus off the share box instead of completing the word; or a refused share was wiped with nothing said.
+/// Invariant: On the device, Convert's From card offers a SLIP-39 set under Other forms; its card takes a share typed key by key, Tab completes a last word that can become one word only, and Enter gives it to the session; a share the session refuses (a published sample, on Mainnet) is said under the card with the public-sample line and stays in its box to be put right.
+/// Regression: Convert's From drew Add a key alone, so a SLIP-39 set could not be the source of a new share or a rotation; or Tab moved the focus off the share box instead of completing the word; or a refused share was wiped with nothing said; or a sample's set was refused with another line than the public sample's (main 5ac5643f1)
 /// Owner: app
 #[test]
 fn a_share_typed_on_from_goes_to_the_session() {
@@ -62,10 +62,12 @@ fn a_share_typed_on_from_goes_to_the_session() {
     run.input(Input::Key(Key::Enter));
     run.rest();
     let drawn = run.texts().join(" ");
-    let not_added = faraday_strings::EN.convert_set_not_added.replace("{}", "");
+    let not_added = faraday_strings::EN
+        .convert_set_not_added
+        .replace("{}", faraday_strings::EN.published_sample_line);
     assert!(
-        drawn.contains(not_added.trim()),
-        "the session answered the share: {drawn}"
+        drawn.contains(&not_added),
+        "the session refused the sample's share with the public-sample line: {drawn}"
     );
     assert!(
         drawn.contains("coding armed"),
