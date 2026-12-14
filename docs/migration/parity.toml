@@ -23,6 +23,11 @@ held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79)
 commit = "7501864ae"
 held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's musig.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
 
+# Fee bump and Compare could show "Only the fee" for an out-of-range or unstated fee.
+[[fix]]
+commit = "1611a5498"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's bump.rs and diff.rs (fees summed in 128 bits, Cannot tell for an amount not stated), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
 # A fee bump with a total past 21,000,000 BTC was shown as a fee.
 [[fix]]
 commit = "bd4debdc0"

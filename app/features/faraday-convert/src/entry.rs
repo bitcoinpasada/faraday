@@ -46,7 +46,8 @@ impl Convert {
         self.share = share_box();
     }
 
-    /// A key or a press on the aezeed's words: Enter reads them, Escape closes the card.
+    /// A key or a press on the aezeed's words: Enter reads them. Escape is the runtime's: it
+    /// leaves the field and keeps what is typed.
     pub(crate) fn words_msg(
         &mut self,
         m: faraday_text_field::Msg,
@@ -60,7 +61,6 @@ impl Convert {
         }
         match m {
             faraday_text_field::Msg::Key(Key::Enter) => return self.read(),
-            faraday_text_field::Msg::Key(Key::Escape) => self.close_entry(),
             faraday_text_field::Msg::Press(_) => {
                 self.pass_focus = false;
                 let _ = faraday_text_field::update(&mut self.words, m, cx);
@@ -133,7 +133,7 @@ impl Convert {
         self.found_scan = None;
     }
 
-    /// A key or a press on the aezeed's passphrase: Enter reads, Escape closes the card.
+    /// A key or a press on the aezeed's passphrase: Enter reads.
     pub(crate) fn pass_msg(&mut self, m: faraday_pass_field::Msg, cx: &Ctx<'_>) -> FlowFx<Convert> {
         if self.entry != Some(Entry::Aezeed) {
             return FlowFx::<Convert>::none();
@@ -145,16 +145,14 @@ impl Convert {
             self.pass_focus = true;
         }
         let _ = faraday_pass_field::update(&mut self.pass, m, cx);
-        match self.pass.last() {
-            faraday_pass_field::Last::Enter => return self.read(),
-            faraday_pass_field::Last::Escape => self.close_entry(),
-            _ => {}
+        if self.pass.last() == faraday_pass_field::Last::Enter {
+            return self.read();
         }
         FlowFx::<Convert>::none()
     }
 
     /// A key or a press on the share: Tab completes the word it can only be, Enter gives the
-    /// share, Escape closes the card.
+    /// share.
     pub(crate) fn share_msg(
         &mut self,
         m: faraday_text_field::Msg,
@@ -165,7 +163,6 @@ impl Convert {
         }
         match m {
             faraday_text_field::Msg::Key(Key::Enter) => return self.use_share(),
-            faraday_text_field::Msg::Key(Key::Escape) => self.close_entry(),
             faraday_text_field::Msg::Key(Key::Tab) => {
                 let typed = self.share.secret();
                 if let Some(word) = faraday_word_grid::slip39_completion(typed.as_str()) {

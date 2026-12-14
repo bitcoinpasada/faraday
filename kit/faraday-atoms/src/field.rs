@@ -317,6 +317,7 @@ pub fn draw<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
+    let focused = ui.live_focus(m.focused, &m.offered);
     let mut top = y;
     if let Some(label) = &m.label {
         top += ui.field_label(x, top, label.as_str());
@@ -338,7 +339,7 @@ pub fn draw<A: Pressed>(
             None => fh,
         }
     } else {
-        ui.field_box((x, top, w), m.focused, error)
+        ui.field_box((x, top, w), focused, error)
     };
     ui.showing(&m.text, |ui| {
         ui.offered(&m.offered, |ui, press, off| match press {
@@ -364,13 +365,13 @@ pub fn draw<A: Pressed>(
                     Role::OnSurface,
                     m.text.as_str(),
                     w - 2.0 * FIELD_PAD,
-                    m.focused,
+                    focused,
                     action,
                 );
                 for f in &mut ui.fields[before..] {
                     f.keys = m.keys.clone();
                 }
-                if m.focused {
+                if focused {
                     ui.focus_keys = Some(m.keys.clone());
                 }
                 if let (Some(e), Some(host)) = (m.edit, host) {
@@ -555,6 +556,8 @@ impl<A: Pressed> Ui<'_, A> {
         focused: bool,
         action: A,
     ) -> f32 {
+        // The field Escape just left draws no caret and takes no focus, whatever its owner says.
+        let focused = focused && !self.is_left(&action);
         let color: Paint = color.into();
         // The byte offset of each character's start, and of the end: the
         // text itself is never copied.
