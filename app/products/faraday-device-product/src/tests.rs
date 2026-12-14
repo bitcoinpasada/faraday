@@ -41,8 +41,12 @@ mod convert_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
 #[cfg(test)]
 mod convert_set;
+// Marked again so the layer lint reads it as test-only: it presses Convert's Save and Check my copy.
+#[cfg(test)]
+mod convert_seedqr;
 mod core_wallet;
 mod create_card;
+mod create_choices;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]

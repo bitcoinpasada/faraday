@@ -40,7 +40,7 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Message | ScanFor::CheckMessage => EN.message_scan_title,
         ScanFor::Entries => EN.scan_title_totp,
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
-        ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
+        ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
         ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
             EN.scan_scan_a_qr_code

@@ -252,3 +252,8 @@ held = "gone: the pair's windows draw no pills in the bar (the first actions are
 [[fix]]
 commit = "f98d45234"
 held = "gone: next has no default chosen by the screen: Motion is On from a first start on every machine and screen (F352 replaces F222), `Appearance::motion` is a plain On or Off that nothing reads `Display::external` to set, and a choice in Settings is the only thing that changes it"
+
+# Check my copy's camera answered when a code arrived after the result had changed.
+[[fix]]
+commit = "10ed8c8f8"
+held = "gone: Convert's Check my copy reads under the scan sheet, which stands over Convert so that none of its presses is drawn while the camera runs (the device's convert_seedqr tests assert it at each scan); a lock ends the scan, and a code that does arrive is answered only on Result with a code held for the key chosen (faraday-convert's entry.rs, scanned), so there is no changed result for a late code to answer"

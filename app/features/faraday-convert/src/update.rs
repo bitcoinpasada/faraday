@@ -184,6 +184,7 @@ impl Convert {
         self.check = None;
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
     }
 
     /// Drops the result, as leaving its card does; with `keep_target` the target stays, for
@@ -579,6 +580,7 @@ impl Convert {
         if !matches!(key, Key::Enter | Key::Escape) {
             self.found = None;
             self.found_part = None;
+            self.found_scan = None;
         }
         true
     }
@@ -586,6 +588,7 @@ impl Convert {
     fn toggle_check(&mut self) {
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
         self.check = match (&self.check, &self.held) {
             (None, Some(_)) if self.checkable => Some(Typed::default()),
             _ => None,
@@ -619,6 +622,7 @@ impl Convert {
         check.text.clear();
         self.found = Some(same);
         self.found_part = part;
+        self.found_scan = None;
         if same {
             self.check = None;
         }
@@ -847,17 +851,21 @@ impl Convert {
                     }
                 }
             }
-            // A code's copy is scanned back: the scan's answer is compared in the store.
+            // A code's copy is scanned back: the scanner takes that form of code alone and
+            // names every other kind on its line; the code read is compared in the store.
             Press::Check if self.target.is_some_and(Target::is_code) => {
                 self.found = None;
                 self.found_part = None;
-                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckCopy));
+                self.found_scan = None;
+                let compact = self.target == Some(Target::CompactSeedQr);
+                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckSeedQr { compact }));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
             Press::CheckClear => {
                 self.found = None;
                 self.found_part = None;
+                self.found_scan = None;
                 if let Some(c) = self.check.as_mut() {
                     c.text.clear();
                 }
@@ -1200,6 +1208,7 @@ impl StepFlow for Convert {
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
+                    self.found_scan = None;
                 }
             }
             Notice::Facts(

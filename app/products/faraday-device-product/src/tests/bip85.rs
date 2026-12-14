@@ -208,15 +208,16 @@ fn make_a_wallet_on_the_loaded_child_begins_on_the_child() {
     run.touch_where(own(|p| *p == P::Wallet));
     run.rest();
     assert!(in_make_a_wallet(&mut run), "Make a wallet opens Create");
-    let slot = faraday_strings::EN.create_loaded_here;
+    // The key in the slot is a row under Keys in Your choices, by its fingerprint.
     let here: Vec<String> = run
         .texts()
         .into_iter()
-        .filter(|t| t.ends_with(slot.rsplit("{}").next().unwrap_or_default()))
+        .filter(|t| t.as_str() == child)
         .collect();
     assert!(
-        !here.is_empty() && here.iter().all(|t| t.contains(&child)),
-        "the slot holds the child {child}: {here:?}"
+        !here.is_empty(),
+        "the slot holds the child {child}: {:?}",
+        run.texts()
     );
 }
 
