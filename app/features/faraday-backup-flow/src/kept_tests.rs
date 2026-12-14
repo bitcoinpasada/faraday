@@ -340,12 +340,14 @@ fn wallet_made() -> BackupFlow {
             here: true,
             passphrase: false,
             shares: false,
+            electrum: false,
         },
         SeedKept {
             name: t("4e5f6a7b"),
             here: false,
             passphrase: true,
             shares: true,
+            electrum: false,
         },
     ];
     w.readback = vec![
@@ -427,6 +429,76 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
     assert!(!g.waiting());
     let body = before;
     assert!(!body.contains("ms10secretwish"));
+}
+
+/// Invariant: A backup of an Electrum key handed over at Lock and write and carried across the lock still plans that seed's copy as Electrum's words on paper, with no SeedQR, BIP-39 words or file of them, even where the answers tick those.
+/// Regression: The kept plan's seed line dropped that the seed is Electrum's, so the flow read back after the lock planned it as BIP-39 words, a SeedQR and a words file, none of which restores the key.
+/// Owner: app
+#[test]
+fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
+    use faraday_plan::{At, Seed, Shape, What, seeds, stored_map};
+    let shape = Shape {
+        m: 1,
+        paths: Vec::new(),
+        keys: 1,
+        splits: false,
+        seeds: vec![Seed {
+            name: t("b2e35a7d"),
+            here: true,
+            shares: false,
+            passphrase: true,
+            electrum: true,
+        }],
+        vaults: 0,
+        seed_alone_fails: false,
+        text_files: false,
+        silent: false,
+        said: false,
+    };
+    let mut answers = Answers::defaults(&shape);
+    answers.seeds[seeds::SEEDQR] = true;
+    answers.seeds[seeds::FILE] = true;
+    let mut f = BackupFlow::new(Kind::Wallet);
+    assert!(f.take_wallet(
+        crate::handed::Handed {
+            shape,
+            answers,
+            checksum: t("qwer1234"),
+            id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
+            name: t("Electrum"),
+            held: Vec::new(),
+            marks: crate::Marked::default(),
+        },
+        faraday_app_test::test_compute(),
+    ));
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut f, &mut carried);
+    let kept: Kept = carried.take(KEPT).expect("the flow is carried");
+    let (g, dropped) = kept.flow();
+    assert_eq!(dropped, 0);
+    let g = g.expect("it reads back");
+    let w = g.wallet.as_ref().expect("the wallet part is read");
+    let shape = w.shape.shape();
+    let answers = w.answers().expect("the answers read for the kept shape");
+    let paper: Vec<What> = stored_map(&shape, &answers)
+        .into_iter()
+        .filter(|s| matches!(s.at, At::Place(_)))
+        .flat_map(|s| s.holds.into_iter().map(|(w, _)| w))
+        .collect();
+    assert!(paper.contains(&What::electrum_words(0)), "{paper:?}");
+    assert!(
+        !paper.contains(&What::words(0)) && !paper.contains(&What::seed_qr(0)),
+        "no BIP-39 words or SeedQR: {paper:?}"
+    );
+    let files: Vec<What> = stored_map(&shape, &answers)
+        .into_iter()
+        .filter(|s| !matches!(s.at, At::Place(_)))
+        .flat_map(|s| s.holds.into_iter().map(|(w, _)| w))
+        .collect();
+    assert!(
+        !files.contains(&What::seed_file(0)),
+        "no words file: {files:?}"
+    );
 }
 
 /// Invariant: Every flow in progress is carried, not only the one on screen: after the lock the one that was shown is shown and each other comes back beside it, in the step it was at.
@@ -549,6 +621,7 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
         here: true,
         passphrase: false,
         shares: false,
+        electrum: false,
     });
     let other = Answers::defaults(&part.shape.shape()).to_text();
     let other = other.as_str().replace('\n', "|");

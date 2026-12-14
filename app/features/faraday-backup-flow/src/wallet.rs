@@ -108,6 +108,9 @@ pub struct SeedKept {
     pub(crate) here: bool,
     pub(crate) passphrase: bool,
     pub(crate) shares: bool,
+    /// Loaded from Electrum's seed words: its copy by hand is Electrum's words on paper, never a
+    /// SeedQR or a file of them (`docs/KEY-FORMS.md` §8.4).
+    pub(crate) electrum: bool,
 }
 
 impl ShapeKept {
@@ -138,7 +141,7 @@ impl ShapeKept {
                     here: s.here,
                     shares: s.shares,
                     passphrase: s.passphrase,
-                    electrum: false,
+                    electrum: s.electrum,
                 })
                 .collect(),
             splits: self.splits,
@@ -263,11 +266,13 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     ));
     for sd in &s.seeds {
         out.push_str(&text!(
-            "wseed\t{}\t{}\t{}\t{}\n",
+            "wseed\t{}\t{}\t{}\t{}{}\n",
             &*clean(&sd.name),
             u8::from(sd.here),
             u8::from(sd.passphrase),
-            u8::from(sd.shares)
+            u8::from(sd.shares),
+            // Only an Electrum seed's line has a field more.
+            if sd.electrum { "\t1" } else { "" }
         ));
     }
     if setup {
@@ -393,9 +398,9 @@ pub(crate) fn read_line(
             s.silent = f.get(7) == Some(&"1");
             true
         }
-        // The last field, whether the key is kept as shares, is missing in a flow kept before it
-        // was written.
-        ["wseed", name, here, pass, ref rest @ ..] if rest.len() <= 1 => {
+        // Whether the key is kept as shares is missing in a flow kept before it was written; the
+        // last field, whether the seed is Electrum's, is written for an Electrum seed alone.
+        ["wseed", name, here, pass, ref rest @ ..] if rest.len() <= 2 => {
             let s = &mut part(wallet).shape;
             if s.seeds.len() >= MAX_SEEDS {
                 return Some(false);
@@ -405,6 +410,7 @@ pub(crate) fn read_line(
                 here: here == "1",
                 passphrase: pass == "1",
                 shares: rest.first() == Some(&"1"),
+                electrum: rest.get(1) == Some(&"1"),
             });
             true
         }
