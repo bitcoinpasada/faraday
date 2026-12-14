@@ -94,9 +94,21 @@ fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> 
     }
 }
 
-/// The Inbox's code at `n` read, its passphrase typed, and Open pressed.
-fn open(run: &mut Run, n: u8) {
-    run.touch_where(krux(|k| *k == KruxPress::File(n)));
+/// The Inbox's code at `n` read, its passphrase typed, and Open pressed: the `n`th file the Read
+/// step's pick draws, whose row names it by its id.
+fn open(run: &mut Run, n: usize) {
+    let mut ids: Vec<faraday_kernel::FileId> = Vec::new();
+    for h in run.runtime.hits() {
+        if let Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::Krux(
+            FlowPress::Own(KruxPress::File(id)),
+        )))) = &h.press
+            && !ids.contains(id)
+        {
+            ids.push(*id);
+        }
+    }
+    let id = *ids.get(n).expect("the pick draws the code's row");
+    run.touch_where(krux(|k| *k == KruxPress::File(id)));
     run.rest();
     run.touch_where(krux(|k| {
         matches!(
@@ -135,7 +147,7 @@ fn a_krux_code_of_a_seed_opens_the_seed_sheet() {
     assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");
     assert_eq!(run.page(), page, "the person stays on the Krux tool");
     assert!(
-        run.draws_where(krux(|k| *k == KruxPress::File(0))),
+        run.draws_where(krux(|k| matches!(k, KruxPress::File(_)))),
         "the read ended: the code is offered again"
     );
 }

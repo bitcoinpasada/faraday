@@ -492,8 +492,6 @@ macro_rules! words_sweep {
     kef_read_not_code: "That file is not a Krux code",
     /// The scanner for a Krux code read something that is not one.
     kef_read_scan_not_code: "That is not a Krux code",
-    /// Contents: no loaded key has 12 or 24 English words.
-    kef_tool_no_key: "No loaded key has 12 or 24 English words.",
     /// Contents: why one loaded key is dimmed.
     kef_tool_not_this_key: "Not 12 or 24 English words",
     /// Contents, closed: a key's words. `{}`: the key's name, then its fingerprint.
