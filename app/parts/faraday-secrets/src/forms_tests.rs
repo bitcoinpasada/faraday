@@ -534,9 +534,8 @@ fn a_signed_message_whose_body_holds_a_secret_is_a_secret_file() {
     const SIGNATURE: &str =
         "H9L5yLFjti0QTHhPyFrZCT1V/MMnBtXKmoiKDZ78NDBjERki6ZTQZdSMCtkgoNmp17By9ItJr8o7ChX0XxY91nk=";
     let c = test_compute();
-    let signed = |body: &str| {
-        format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{body}")
-    };
+    let signed =
+        |body: &str| format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{body}");
     assert_eq!(
         classify(c, "message.txt", signed("I own this address.").as_bytes()),
         FileKind::Message

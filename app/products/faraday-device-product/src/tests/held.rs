@@ -782,7 +782,13 @@ fn held_keyboard(run: &mut Run, id: u32) {
 /// Held keyboard `id` types `n` letters that are never in a code.
 fn types_wrong(run: &mut Run, id: u32, n: usize) {
     for _ in 0..n {
-        device_fact(run, F::Typed { id: InputId(id), ch: 'z' });
+        device_fact(
+            run,
+            F::Typed {
+                id: InputId(id),
+                ch: 'z',
+            },
+        );
     }
     run.rest();
 }
