@@ -689,7 +689,8 @@ impl crate::BackUp {
         };
         let num = |n: usize| Text::num(n as u64);
         let mut lines = Vec::new();
-        // The words: one template a place copying a seed, by word count and copy.
+        // The words: one template a place copying a seed's BIP-39 words, by word count and copy.
+        // An Electrum seed's words have no template: the Starter has no Electrum form.
         let mut words: Vec<(usize, Option<&'static str>, usize)> = Vec::new();
         for i in self.shape().here() {
             let places = m
@@ -699,7 +700,7 @@ impl crate::BackUp {
                 .filter(|s| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| w.words_seed_on(faraday_plan::Medium::Paper) == Some(i))
+                        .any(|(w, _)| w.templated_words_seed() == Some(i))
                 })
                 .count();
             if places == 0 {

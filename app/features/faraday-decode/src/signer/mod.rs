@@ -422,6 +422,15 @@ impl StepFlow for SignerFlow {
         }
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: SignerStep) -> Option<&'static str> {
+        Some(match s {
+            SignerStep::Sent => "signer-check.sent",
+            SignerStep::Returned => "signer-check.returned",
+            SignerStep::Result => "signer-check.result",
+        })
+    }
+
     fn answer(&self, s: SignerStep) -> Option<Chosen> {
         let side = match s {
             SignerStep::Sent => self.sent.as_ref(),

@@ -304,6 +304,14 @@ impl StepFlow for DecodeFlow {
         }
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: DecodeStep) -> Option<&'static str> {
+        Some(match s {
+            DecodeStep::Transaction => "decode.opening",
+            DecodeStep::Result => "decode.summary",
+        })
+    }
+
     fn answer(&self, s: DecodeStep) -> Option<Source> {
         match s {
             DecodeStep::Transaction => self.shown.as_ref().map(|on| on.decoded.source.clone()),

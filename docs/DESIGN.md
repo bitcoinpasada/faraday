@@ -556,8 +556,12 @@ whole where it is read.
 | First actions | Home's four first actions as a row of text pills (`nav::FirstActionsModel`, `draw_first_actions`): tonal, text only, 48 dp tall, raised at level 1 and outlined at High contrast as the bar's were, `MENU_GAP` apart, at the top line of the menu pane's content and wrapping to another row where the column is too narrow; the menu page template places them and a page declares them (`MenuPageModel::with_first_actions`). A pill whose page is not wired is not declared. | Home's menu pane where the pair stands (`docs/HOME.md` §5); a typed search's results and an open row's details take the pane in their place. |
 
 The ? on a page with a Guide page opens the Guide sheet at the section
-that page is about; on an extra-large window, Guide's supporting pane
-beside the page (`docs/LAYOUT.md` §6).
+that page is about, and at the open step's section where the page is a
+flow's step with a section of the guide of its own (scrolled to it), so
+the ? opens the Guide at the card the person is on; on an extra-large
+window, Guide's supporting pane beside the page (`docs/LAYOUT.md` §6).
+F1 does what the ? does, with the same room, and puts the Guide away
+again.
 
 Not built (`docs/CRYPTO-LEARN.md` §8.2, §8.5): on a screen that offers
 a cryptographic action, the Guide sheet and pane carry a first tab,

@@ -129,7 +129,8 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
         | Key::PageUp
         | Key::PageDown
         | Key::SelectAll
-        | Key::Paste => {}
+        | Key::Paste
+        | Key::Help => {}
     }
     Effects::none()
 }

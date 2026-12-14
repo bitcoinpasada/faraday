@@ -454,6 +454,16 @@ impl StepFlow for Bip85 {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Key => "bip85.key",
+            Step::App => "bip85.app",
+            Step::Index => "bip85.index",
+            Step::Value => "bip85.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         if !self.done[s.place()] {
             return None;

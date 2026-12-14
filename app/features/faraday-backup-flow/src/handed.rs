@@ -319,6 +319,7 @@ impl BackupFlow {
                     here: s.here,
                     passphrase: s.passphrase,
                     shares: s.shares,
+                    electrum: s.electrum,
                 })
                 .collect(),
         };
