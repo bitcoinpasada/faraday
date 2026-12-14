@@ -312,8 +312,9 @@ to confirm.) The Lightning node key page (`faraday-lightning`'s `LightningFlow`)
 pair on the wide layout with a key loaded: its Source question is the pick, each loaded key's two
 sources (ldk-node and Core Lightning) the rows below the choices made, and the aezeed and
 `hsm_secret` sources are the question's other answers on the right; the words, then the node, are
-the next questions; on a one-column layout or in a room too narrow for the pair the same rows
-stand in the card before those sources. A key with no BIP-39 words has both rows refused and words
+the next questions, Core Lightning's words step taking a file of Files as its pick (Use and the
+file's name, "No hsm_secret in Files" with none); on a one-column layout or in a room too narrow
+for the pair the same rows stand in the card before those sources. A key with no BIP-39 words has both rows refused and words
 not in English Core Lightning's, each dimmed with its reason. The private key is hidden whenever
 the node it shows changes or goes: another source, a file, an edit of the words or the passphrase,
 a read, a stick. *Not built on next:* Explore's Path page is a page of `faraday-addresses`, not a
@@ -548,7 +549,7 @@ questions are still one card each, and Explore, Save to a vault and Add a key ar
 | Krux codes | **Read** (a code from Files, where asked: "File: ..."); **Contents** (what the code holds: a loaded key, a wallet or typed text; "Contents: wallet Savings"); **Make**: its options one question each as `docs/KEF.md` lists them, "Passphrase: none" a default row, the act Make the code; **Code** (a result) | Contents: the keys, then the wallets; Read: the files |
 | Silent payments | **Key** ("Key: 1a2b3c4d"); **Address** (a result: the address and its labels); the DNS record's **Name** and **Domain**, each a question ("Name: ...", "Domain: ..."); **Check a payment** (the held transactions, Scan: "Transaction: scanned") | Key: the loaded keys; Check: the held transactions |
 | Vanity address | **Key**; **Dial** ("Turns: ..."); **Kind of address** ("Kind: Taproot"); **Characters** ("Characters: ..."); **Search** (the act, then the find) | Key: the loaded keys |
-| Lightning node key | **Source** ("Source: Savings · ldk-node"; the aezeed, `hsm_secret` and typed words are the other answers on the right); **Words**, only where the source takes them; **Node** (a result) | Source: each loaded key's two nodes |
+| Lightning node key | **Source** ("Source: Savings · ldk-node"; the aezeed, `hsm_secret` and typed words are the other answers on the right); **Words**, only where the source takes them; **Node** (a result) | Source: each loaded key's two nodes; Core Lightning's Words: the files of Files an `hsm_secret` may be |
 | Decode a transaction | **Transaction** ("Transaction: 3f9c..."; Scan, Open Files and Type it the other answers); **Result** | the held transactions and PSBTs |
 | Check a signer | **Sent** (the PSBT sent); **Returned** (the PSBT returned); **Result** | the held PSBTs each time |
 | Derive with BIP-85 | **Key**; **Application** ("Application: Words"); **Index** ("Index: 0"); **Value** (a result) | Key: the loaded keys |
