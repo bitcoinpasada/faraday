@@ -10,6 +10,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Holds, Underway, WalletId};
 use faraday_keys::Keys;
+use faraday_plan::waits::Waits;
 use faraday_text::Text;
 
 use crate::chart::{Chart, Field};
@@ -23,6 +24,8 @@ struct Held {
     id: WalletId,
     policy: WalletPolicy,
     checks: KeyChecks,
+    /// Its spend paths and their waits, read once as it came (`docs/BACKUP-FLOW.md` §18.4).
+    waits: Waits,
 }
 
 /// A new name being typed for a wallet: lost at a lock, no secret.
@@ -94,8 +97,9 @@ impl State {
         }
     }
 
-    /// Costs a key derivation per key of `policy` under a loaded fingerprint. A wallet came: its
-    /// key states are worked out once, here, and drawing only reads them. A wallet held already
+    /// Costs a key derivation per key of `policy` under a loaded fingerprint, and what
+    /// `Waits::of` costs. A wallet came: its key states and its spend paths are worked out once,
+    /// here, and drawing only reads them. A wallet held already
     /// keeps its ticks.
     /// Whether the wallet is new here.
     pub(crate) fn came(
@@ -112,6 +116,7 @@ impl State {
             id,
             policy: policy.clone(),
             checks: KeyChecks::of(keys, c, policy),
+            waits: Waits::of(policy),
         });
         true
     }
@@ -171,6 +176,15 @@ impl State {
         if let Some(h) = self.cards.held.iter_mut().find(|h| h.id == id) {
             h.checks.merge_ticks(&h.policy, from, ticks);
         }
+    }
+
+    /// The spend paths of wallet `id` and their waits, as read when it came.
+    pub(crate) fn waits(&self, id: WalletId) -> Option<&Waits> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .map(|h| &h.waits)
     }
 
     /// The wallet `id` as this feature holds it; `None` for a wallet not held.

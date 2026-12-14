@@ -97,6 +97,14 @@ pub enum Block<'s, A> {
         /// Whether mono.
         mono: bool,
     },
+    /// A labelled fact whose value is said in the warning tone: a date that is due (Coins last
+    /// moved past its margin, `docs/BACKUP-FLOW.md` §18.4).
+    Warned {
+        /// The text shown.
+        label: Shown<'s>,
+        /// The fact's value.
+        value: Shown<'s>,
+    },
     /// A summary row that opens what it sums up: its label above, its value in the mono face and
     /// wrapped, never cut, a chevron at its end; the whole row takes the press and is a touch
     /// target tall at least (`docs/DESIGN.md` §4.5, the descriptor's row).
@@ -310,6 +318,9 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         }),
         Block::Para(m) => flow_text::draw(m, ui, at),
         Block::Fact { label, value, mono } => fact(ui, at, (label, value, *mono)),
+        Block::Warned { label, value } => {
+            faraday_molecules::masked::fact_warned(ui, at, (label, value))
+        }
         Block::Summary {
             label,
             value,

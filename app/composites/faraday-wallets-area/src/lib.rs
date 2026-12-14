@@ -27,7 +27,7 @@ pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{anchor, body, over};
 pub use state::State;
-pub use update::Refusal;
+pub use update::{Refusal, Told};
 
 /// The feature: `Feature`.
 pub struct Wallets;

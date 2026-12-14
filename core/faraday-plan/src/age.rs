@@ -79,6 +79,12 @@ fn span(date: &str, today: &str) -> Option<(i64, u32)> {
     (d <= t).then(|| (t.number() - d.number(), months(d, t)))
 }
 
+/// How many whole days old `date` is on `today`: `None` with no checked clock (`today` empty), no
+/// date, or a date later than today.
+pub fn age_days(date: &str, today: &str) -> Option<i64> {
+    span(date, today).map(|(days, _)| days)
+}
+
 /// A date as an age: "today", "yesterday", "{n} days ago" under 60 days,
 /// "{n} months ago" under 24 whole months, "{n} years ago" after. `None`
 /// where no age is told: no checked clock, no date, or a date later than
