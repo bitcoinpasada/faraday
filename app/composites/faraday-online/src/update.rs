@@ -313,11 +313,13 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         }
         _ => Effects::none(),
     };
-    // A page left for another: the Secret out sheet it offered goes with it, secret and all.
+    // A page left for another: the Secret out sheet it offered goes off the screen with it, its
+    // secret kept, and is up again when that page is shown again (A13).
     let secrets = match left {
-        Some(page) if page != shown => {
-            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_left()))
-        }
+        Some(page) if page != shown => match state.secrets_page_changed(page) {
+            Some(msg) => Effects::none().then(Msg::Device(msg)),
+            None => Effects::none(),
+        },
         _ => Effects::none(),
     };
     let fx = match left {
