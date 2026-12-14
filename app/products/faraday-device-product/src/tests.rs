@@ -44,6 +44,7 @@ mod convert_codex32;
 mod convert_set;
 mod core_wallet;
 mod create_card;
+mod create_choices;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]

@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done; `lint-layers` counts them per crate, so a new flow cannot choose it); the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
+**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done; `lint-layers` counts them per crate, so a new flow cannot choose it); what a flow gives the pane (the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages; the one Your choices that F351 sets is built in the container (the pick and the take-away stand inside it under the choices made, a key taken is a row under its slot that a press reopens, a Back or a row that would clear work asks first, the pair stands at the session pane's and the menu pane's places with the divider centred and `FLOW_DIVIDER_CLEAR` clear on each side) and used by Make a new wallet's Keys step alone: every other flow still stacks several questions in a card, the scanner does not yet stand inside Your choices, a nested flow's questions are not yet rows under their slot, defaults are not yet rows, and no flow but Make a new wallet declares what going back would clear (`StepFlow::loses`).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -262,7 +262,10 @@ opening them again. A default (Account 0, a path's standard form, a passphrase's
 from the start, a press opening its question; "a vault you already have on a stick" is Make a new wallet's first question (an existing vault must be in Faraday before the keys are loaded, or at the same time, and before a new key is created, §8.1), not a switch in a card. The step count, "Step 3 of 4", counts only
 the flow's main steps. Going back to change an answer that would clear later work the person did
 (12 to 24 words after dice were rolled) asks first and names what is lost ("This clears the 23 rolls
-you made"); otherwise it goes back. Each flow's questions, in order, are in §8.1.
+you made"); otherwise it goes back. A flow names what going to a step would clear (`StepFlow::loses`,
+the words of a `Loss`) and puts it away on a yes (`drop_work`); the runner then holds the Back or the
+row (`FlowMsg::ClearSure`, `ClearNot`) and the fill draws the dialog, Keep going and Go back, naming the
+loss. Built for Make a new wallet's Keys step (the key being made on its card). Each flow's questions, in order, are in §8.1.
 
 **The pick.** A step that asks for a loaded key, wallet or held file is a pick (`FlowModel::with_pick`,
 `flow::Pick`: the question, then groups of the session pane's pick rows, `session_pane::draw_pick`,
@@ -289,12 +292,14 @@ pick, taking several or opening a row. On next the flow declares the pick (`Show
 next: Lightning's source step, Child keys', Convert's, Vanity's, Silent payments' and Make a new
 wallet's key steps, Krux codes' file and key steps, Sign a message's wallets and Decode's
 transaction step (a flow's own aezeed or set Convert is handed stands at the end of Keys,
-`PickDecl::apart`). *Not built on next:* the pick standing inside Your choices under the choices made:
-the template draws it in the pane **in place of** Your choices (`Instead`), a step's card still holds
-several questions (Make a new wallet's Keys card stacks the account, the vault switch, each slot, the
-length and the dice entry), Restore, Spend from a backup, codex32 and Explore (their cards still list
-the session's items), a flow begun from Check keeping Check's order (06 §4.3), and the wallets and
-files openers.
+`PickDecl::apart`). The template draws the pick inside Your choices, under the rows made
+(`FlowModel::with_pick`), and the take-away there too (`with_take`); where no pane stands the pick
+is the card's first block. Make a new wallet's slot is the pick until answered (`MakeWallet::pick_slot`):
+a key pressed fills it, the list goes, and the key is a row under Keys that a press reopens with the key
+ticked. *Not built on next:* a step's card still holds several questions (Make a new wallet's Keys
+card stacks the account, the vault switch, the length and the dice entry), Restore, Spend from a
+backup, codex32 and Explore (their cards still list the session's items), a flow begun from Check
+keeping Check's order (06 §4.3), and the wallets and files openers.
 
 Explore and Derive is not a step flow. Where the pair fits, its Path page stands as the pair with the
 key as its first question: Your choices holds the key and the path as rows, and the loaded keys stand
@@ -364,8 +369,11 @@ and the session pane's place then stay, the menu pane's right edge ends a `SPACE
 top and foot. The edge moves as the pane comes or goes, over the Speed
 setting's time (`docs/MOTION.md` §3.5). Where the menu pane would keep less, the ? opens Guide as the side sheet over its right. The rectangle the fade treats as the card is the step card alone, not the pair. The
 full-width steps and the steps whose card stands at the navigation's edge (wide content) have their
-own pane or none, and Guide is the side sheet there. *Not built on next:* `flow::wide` places the pair
-with `panes::pair`, never beside Guide's pane, and nothing slides.
+own pane or none, and Guide is the side sheet there. `flow::wide` places the pair as the menu does
+(`panes::fixed`, with Guide's room taken off the right where it stands) and glides it as Guide's pane
+comes or goes (`panes::glided_pair`); the step's column is centred in the menu pane's place
+(`panes::column`), and where the pair does not fit the pane stands at the card's right
+(`panes::pane_at_right`).
 
 **The two sizes named:**
 

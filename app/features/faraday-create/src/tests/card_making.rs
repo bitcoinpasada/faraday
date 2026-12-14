@@ -414,9 +414,13 @@ fn run_on(flow: &mut Run, tv: &TestView, s: &Session) {
     send(flow, tv, s, p.into());
 }
 
-/// The container's Back, pressed.
+/// The container's Back, pressed; where it asks first (the key being made would go), answered
+/// with Go back.
 fn run_back(flow: &mut Run, tv: &TestView, s: &Session) {
     send(flow, tv, s, FlowPress::<Step, Press>::Back.into());
+    if flow.clearing().is_some() {
+        send(flow, tv, s, FlowPress::<Step, Press>::ClearSure.into());
+    }
 }
 
 /// A 2-of-3 multisig on Keys, Keys 1 and 2 left for later, the card open on Key 3 with a count
@@ -578,44 +582,37 @@ fn another_backup_form_puts_away_the_card() {
     );
 }
 
-/// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls, and a kind that keeps a single key backed up as words stands a fresh making there, no count chosen and nothing rolled; the kind already ticked, pressed again, keeps the card and its rolls.
-/// Regression: Native SegWit changed to Taproot keeps the rolls entered for the old kind's key, or the default taken by pressing it again drops them.
+/// Invariant: Back from Keys over rolls made for a key asks first, naming them: Keep going stays on Keys with the rolls kept, and Go back puts the making away; another kind chosen then keeps a single key backed up as words standing a fresh making, no count chosen and nothing rolled.
+/// Regression: Back leaves Keys with the rolls held out of sight, or drops them without asking, or the kind changed afterwards leaves the old rolls in the new key's making.
 /// Owner: app
 #[test]
-fn another_kind_puts_away_the_card_and_the_same_kind_keeps_it() {
+fn back_over_rolls_asks_and_another_kind_stands_a_fresh_making() {
     let (tv, s) = (view(), Session::of(&[]));
     let mut flow = single_on_rolls(&tv, &s);
-    run_back(&mut flow, &tv, &s);
-    run_back(&mut flow, &tv, &s);
-    assert_eq!(flow.inner().at, Step::Kind);
-    run_tap(
+    send(&mut flow, &tv, &s, FlowPress::<Step, Press>::Back.into());
+    assert!(flow.clearing().is_some(), "Back asks before the rolls go");
+    assert_eq!(flow.inner().at, Step::Keys, "the step stays while it asks");
+    send(
         &mut flow,
         &tv,
         &s,
-        Press::Kind(NewKind::NativeSegwit.index()),
+        FlowPress::<Step, Press>::ClearNot.into(),
     );
-    run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
-    assert_eq!(flow.inner().at, Step::Keys);
+    assert!(flow.clearing().is_none());
     assert!(
         flow.inner()
             .card
             .as_ref()
             .is_some_and(|k| k.slot == 0 && k.making.entered_any()),
-        "the same kind and form keep the card and its rolls"
+        "Keep going keeps the rolls"
     );
     run_back(&mut flow, &tv, &s);
     run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().card.is_none(), "Go back put the making away");
     run_tap(&mut flow, &tv, &s, Press::MoreKinds);
     run_tap(&mut flow, &tv, &s, Press::Kind(NewKind::Taproot.index()));
     assert_eq!(flow.inner().draft.slots.len(), 1, "the slot stays");
-    assert!(
-        !flow
-            .inner()
-            .card
-            .as_ref()
-            .is_some_and(|k| k.making.entered_any()),
-        "another kind drops the rolls"
-    );
     run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
     assert_eq!(flow.inner().at, Step::Keys);
     assert_eq!(

@@ -269,10 +269,11 @@ impl Draft {
         self.slots.iter().filter(|s| **s == Source::Later).count()
     }
 
-    /// The slot of a multisig whose key is being picked: the one opened again, else the first
-    /// empty one; none once the wallet is made or when every slot is filled and none was opened.
+    /// The slot whose key is being picked: the one opened again (a press on its row in Your
+    /// choices), else the first empty one; none once the wallet is made or when every slot is
+    /// filled and none was opened: the pick is gone once answered (F351 point 5).
     pub(crate) fn pick_open(&self) -> Option<usize> {
-        if self.built() || !self.kind.multi() {
+        if self.built() {
             return None;
         }
         self.pick
