@@ -13,6 +13,7 @@ use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::set::{self, SetAct};
+use crate::state::Differs;
 use crate::target::{NotOffered, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
@@ -871,7 +872,13 @@ impl Convert {
                     None => Text::of(s.convert_copy_matches),
                 }
             }
-            false => Text::of(s.convert_copy_differs),
+            false => match self.found_scan {
+                Some(Differs::Word(k)) => {
+                    Text::fill(s.copy_check_word_differs, &[&Text::num(k as u64)])
+                }
+                Some(Differs::AnotherSeed) => Text::of(s.read_another_seed),
+                None => Text::of(s.convert_copy_differs),
+            },
         };
         let text = Shown::made(line);
         Some(if self.found == Some(true) {
