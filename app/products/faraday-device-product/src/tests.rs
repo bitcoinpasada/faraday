@@ -60,6 +60,9 @@ mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
+// Marked again so the layer lint reads it as test-only: it presses Convert's entry cards.
+#[cfg(test)]
+mod escape_in_field;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;

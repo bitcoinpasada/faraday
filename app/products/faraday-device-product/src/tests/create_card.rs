@@ -69,7 +69,7 @@ fn hex_pressed_on_the_card(mut run: Run) -> Run {
 }
 
 /// The text the last frame drew, as one line.
-fn drawn(run: &Run) -> String {
+pub(super) fn drawn(run: &Run) -> String {
     run.texts().join(" ")
 }
 
@@ -156,7 +156,7 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
 /// Make a new wallet's card on the small panel with the stick of an empty kit pulled out first (a
 /// field takes no key while one is in), the hex pad's key finished, and "zebrapass" typed into
 /// the passphrase opened by Add a passphrase with its eye open.
-fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
+pub(super) fn zebrapass_shown_on_the_card(kit: &super::Kit) -> Run {
     use faraday_fixture_adapters::Scripted;
     use faraday_pass_field::{Press as P, Which};
     let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
