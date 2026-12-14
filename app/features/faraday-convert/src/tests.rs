@@ -1762,6 +1762,8 @@ mod slip39_set {
 mod vault_key {
     use super::*;
     use faraday_app_test::test_compute;
+
+    mod in_the_pick;
     use faraday_kernel::session::{Change, LoadVaultKey, VaultKeyRefusal};
     use faraday_kernel::{AnyChange, Carried, ChangeFor};
     use faraday_keys::vault::{OpenVaults, VaultId};

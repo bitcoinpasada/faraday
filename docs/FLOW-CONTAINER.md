@@ -291,14 +291,15 @@ pick, taking several or opening a row. On next the flow declares the pick (`Show
 §12.6.10) and the fill builds it; the template draws it with `session_pane::draw_pick`. Declared on
 next: Lightning's source step, Child keys', Convert's, Vanity's, Silent payments' and Make a new
 wallet's key steps, Krux codes' file and key steps, Sign a message's wallets and Decode's
-transaction step (a flow's own aezeed or set Convert is handed stands at the end of Keys,
-`PickDecl::apart`). The template draws the pick inside Your choices, under the rows made
+transaction step (a flow's own aezeed or set Convert is handed, and Convert's keys of the open vaults that the session
+does not hold, stand at the end of Keys, `PickDecl::apart`). The template draws the pick inside Your choices, under the rows made
 (`FlowModel::with_pick`), and the take-away there too (`with_take`); where no pane stands the pick
 is the card's first block. Make a new wallet's slot is the pick until answered (`MakeWallet::pick_slot`):
 a key pressed fills it, the list goes, and the key is a row under Keys that a press reopens with the key
 ticked. *Not built on next:* a step's card still holds several questions (Make a new wallet's Keys
-card stacks the account, the length and the dice entry), Restore, Spend from a
-backup, codex32 and Explore (their cards still list the session's items), a flow begun from Check
+card stacks the account, the length and the dice entry), Explore (its keys still stand in the
+pane, since it is not a step flow), codex32's cards (a page, not on the container, which takes no
+key of the session), Restore's pick offering an open vault's keys and the held share files, a flow begun from Check
 keeping Check's order (06 §4.3), and the wallets and files openers.
 
 Explore and Derive is not a step flow. Where the pair fits, its Path page stands as the pair with the
