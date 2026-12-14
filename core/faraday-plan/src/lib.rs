@@ -22,6 +22,7 @@ mod setup_sticks;
 pub mod slip39;
 pub use groups::REACH_STEPS;
 pub mod text;
+pub mod waits;
 pub mod xor;
 use text::fp_code;
 

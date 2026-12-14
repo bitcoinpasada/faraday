@@ -13,7 +13,7 @@ create 3
 decode 5
 explore 9
 forms 24
-glance 139
+glance 138
 gpg 15
 invoice 3
 keygen 116
@@ -51,4 +51,4 @@ transfer 13
 vanity 3
 vault 155
 vm_names 109
-wallet 36
+wallet 18

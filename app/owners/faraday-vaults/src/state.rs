@@ -102,6 +102,9 @@ pub struct Open {
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
     kept_in: Vec<KeptIn>,
+    /// The plan the open vaults keep for each session wallet that has one, and the date its
+    /// coins were last moved as those plans note it, read with `kept_in`.
+    kept_plans: Vec<(faraday_kernel::WalletId, vaults::KeptPlan)>,
     /// How many of each open vault's wallets chosen to load at unlock the session does not hold,
     /// read with `kept_in`: what Load wallet with keys in Files counts.
     unloaded: Vec<(VaultId, u16)>,
@@ -485,7 +488,25 @@ impl Open {
             }
         }
         self.kept_in = held;
+        self.kept_plans = self.read_kept_plans(c, session);
         self.kept_read = Some(now);
+    }
+
+    /// Costs a parse of each plan record of each open vault. Which session wallets an open vault
+    /// keeps a plan for, and the last `moved` note those plans hold (`docs/BACKUP-FLOW.md`
+    /// §18.4): its coins' date.
+    fn read_kept_plans(
+        &self,
+        c: &Compute,
+        session: &dyn faraday_kernel::session::Read,
+    ) -> Vec<(faraday_kernel::WalletId, vaults::KeptPlan)> {
+        let wallets = session.wallets();
+        let policies: Vec<&WalletPolicy> = wallets.iter().map(|w| &w.policy).collect();
+        faraday_vault_seal::plan::kept_plans(&self.store, c, &policies)
+            .into_iter()
+            .zip(wallets)
+            .filter_map(|(plan, w)| Some((w.id, plan?)))
+            .collect()
     }
 
     /// Costs a parse of the words of each key record of the next vault to read, but only for a
@@ -705,6 +726,7 @@ impl AtLock for Open {
         self.standings.clear();
         self.kept_read = None;
         self.kept_in.clear();
+        self.kept_plans.clear();
         self.unloaded.clear();
         self.keys_done.clear();
         self.keys_pass.clear();
@@ -833,6 +855,14 @@ impl vaults::Read for Reader<'_> {
         &self.open.kept_in
     }
 
+    fn kept_plan(&self, wallet: faraday_kernel::WalletId) -> Option<&vaults::KeptPlan> {
+        self.open
+            .kept_plans
+            .iter()
+            .find(|(w, _)| *w == wallet)
+            .map(|(_, plan)| plan)
+    }
+
     fn vault_keys(&self) -> &[VaultKeys] {
         &self.open.keys
     }
@@ -929,6 +959,14 @@ impl vaults::Read for State {
 
     fn kept_in(&self) -> &[KeptIn] {
         &self.open.kept_in
+    }
+
+    fn kept_plan(&self, wallet: faraday_kernel::WalletId) -> Option<&vaults::KeptPlan> {
+        self.open
+            .kept_plans
+            .iter()
+            .find(|(w, _)| *w == wallet)
+            .map(|(_, plan)| plan)
     }
 
     fn vault_keys(&self) -> &[VaultKeys] {
