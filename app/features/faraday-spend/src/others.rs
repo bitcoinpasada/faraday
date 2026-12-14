@@ -7,7 +7,7 @@
 
 use faraday_bip::bitcoin::{OutPoint, Txid};
 use faraday_kernel::session::{FileKind, ReadFile};
-use faraday_kernel::{AtLock, Ctx, Edits, FileId, FlowFx, FlowMsg, Holds};
+use faraday_kernel::{Ctx, Edits, FileId, FlowFx, FlowMsg};
 use faraday_nonce_check::{Held as File, Kind, Review, counting, judge_others};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -60,20 +60,8 @@ struct MadeFrom {
     counted: Vec<(FileId, Txid)>,
 }
 
-/// Public data: a lock counts nothing for it and empties it, as it ends the spend.
-impl AtLock for Others {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Others::default();
-    }
-
-    fn stick_arrived(&mut self) {}
-}
+// Public data: a lock counts nothing for it and empties it, as it ends the spend.
+faraday_kernel::reset_at_lock!(Others => Others::default());
 
 impl Others {
     /// The results, in Files' order.

@@ -34,7 +34,8 @@ pub fn sequence_text(s: &Strings, n: u32) -> Text {
     } else {
         s.decode_replace_by_fee
     };
-    Text::fill(s.decode_sequence_text, &[text!("{n:08x}").as_str(), what])
+    let hex = faraday_crypto::hex::encode_string(&n.to_be_bytes());
+    Text::fill(s.decode_sequence_text, &[hex.as_str(), what])
 }
 
 /// What a locktime says: none, a block height or a time.
@@ -396,13 +397,11 @@ pub fn blocks<'s, A>(
         fact_blocks(s, f, out);
     }
     if let Some(offered) = compare {
-        out.push(Block::Buttons(vec![ButtonModel {
-            label: Shown::plain(s.compare_from_review),
-            style: Style::Text,
+        out.push(Block::Buttons(vec![ButtonModel::new(
+            Shown::plain(s.compare_from_review),
+            Style::Text,
             offered,
-            chosen: false,
-            icon: None,
-        }]));
+        )]));
     }
 }
 
