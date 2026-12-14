@@ -160,12 +160,34 @@ pub trait Read {
     fn standings(&self) -> &[Standing] {
         &[]
     }
+    /// Each vault file of Files that no open vault came from, in the order Files lists them, with
+    /// where its bytes stand, as read when Files, a vault or a stick changed (never worked out
+    /// while drawing): what a Lock or a power-off says of a locked vault (`main`'s
+    /// `kept_wiped_now`, which listed every vault file seen). Empty outside the vault owner.
+    fn files_kept(&self) -> &[FileKept] {
+        &[]
+    }
     /// The plan an open vault keeps for session wallet `wallet` and what it notes
     /// (`docs/BACKUP-FLOW.md` §18.4), read when a vault or the session changed (never worked out
     /// while drawing). `None` where no open vault keeps one, and outside the vault owner.
     fn kept_plan(&self, _wallet: crate::handle::WalletId) -> Option<&KeptPlan> {
         None
     }
+}
+
+/// A vault file of Files no open vault came from (`Read::files_kept`): the name it goes by and
+/// where its bytes stand. Its currency line is "On {label} · current" where a stick is known to
+/// hold its bytes, else "Never written" for a file in the Outbox (a power-off loses it), else
+/// "Unchanged".
+#[derive(Public, PartialEq, Eq)]
+pub struct FileKept {
+    /// The vault's name where the app remembers the vault of those bytes (`docs/VAULT.md` §11),
+    /// else the file's.
+    pub name: Text,
+    /// The file is in the Outbox.
+    pub outbox: bool,
+    /// The label of the stick its bytes are known to be on (`OnStick`).
+    pub on_stick: Option<Text>,
 }
 
 /// A plan an open vault keeps for a session wallet, as read (`vaults::Read::kept_plan`).
@@ -700,6 +722,10 @@ pub enum Changed {
     /// The vault owner's read of the vault's key records landed (`Read::vault_keys`): nothing in
     /// the vault changed, so no owner that acts on `Edited` acts on it.
     Keys(VaultId),
+    /// Vaults' Save put session wallet `WalletId`'s record into the vault (`Edited` is told with
+    /// it): the feature that holds the person's key ticks of the wallet keeps them in the record
+    /// (`KeepTicks`), as `main`'s `vault_save_wallet` wrote the wallet's `key_ticks`.
+    WalletSaved(VaultId, crate::WalletId),
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));

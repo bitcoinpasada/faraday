@@ -1,4 +1,5 @@
 use faraday_kernel::medium::Words;
+use faraday_kernel::vaults::FileKept;
 use faraday_kernel::{SelfTest, Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
@@ -130,6 +131,17 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
                     nowhere: true,
                 });
             }
+        }
+        // So has a locked vault file that is in the Outbox alone.
+        for f in view.vaults.files_kept().iter().filter(|f| never_written(f)) {
+            lines.push(Wiped {
+                line: Text::of(&format!(
+                    "{} \u{b7} {}",
+                    f.name.as_str(),
+                    currency(s, f).as_str()
+                )),
+                nowhere: true,
+            });
         }
     }
     // What a lock that changes the mode drops and a plain one carries: a backup under way
@@ -267,6 +279,21 @@ fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             nowhere: false,
         });
     }
+    // Each vault file no open vault came from, by where its bytes stand (`main`'s
+    // `kept_wiped_now` listed every vault file seen): one never written is the power-off's loss.
+    for f in view.vaults.files_kept() {
+        if leaving == Leaving::Power && never_written(f) {
+            continue;
+        }
+        lines.push(Wiped {
+            line: Text::of(&format!(
+                "{} \u{b7} {}",
+                f.name.as_str(),
+                currency(s, f).as_str()
+            )),
+            nowhere: false,
+        });
+    }
     let n = view.session.outbox().len();
     if leaving == Leaving::LockAsk && n > 0 {
         let noun = if n == 1 {
@@ -283,6 +310,21 @@ fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
         });
     }
     lines
+}
+
+/// A vault file no open vault came from whose bytes are in the Outbox alone: a power-off loses it.
+fn never_written(f: &FileKept) -> bool {
+    f.outbox && f.on_stick.is_none()
+}
+
+/// What a vault file no open vault came from says of its bytes (`main`'s `Currency::line`): on
+/// the stick known to hold them, else never written from the Outbox, else unchanged since read.
+fn currency(s: &Strings, f: &FileKept) -> Text {
+    match &f.on_stick {
+        Some(label) => Text::of(&fill(s.vaults_on_current, &[label.as_str()])),
+        None if f.outbox => Text::of(s.vaults_never_written),
+        None => Text::of(s.vaults_unchanged),
+    }
 }
 
 /// Whole minutes, with their noun (`main`'s `minutes`).

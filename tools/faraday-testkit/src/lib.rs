@@ -368,6 +368,12 @@ pub fn savings_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::savings_vault()?)
 }
 
+/// A vault under the test vault's passphrase, empty, that Faraday opens read-only (a newer
+/// format): no Save is offered for it and a lock closes it as it is.
+pub fn read_only_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::read_only_vault()?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Inheritance wallet (a
 /// recovery path of 52 560 blocks) and a backup plan record kept for it, which holds no notes yet.
 pub fn inheritance_vault() -> Result<Vec<u8>, KitError> {

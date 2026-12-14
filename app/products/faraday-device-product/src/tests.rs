@@ -166,6 +166,7 @@ mod stick_pull;
 mod stick_return;
 mod sweep_left;
 mod take_away;
+mod vault_add_answer;
 mod vault_file_offers;
 mod vault_seedqr;
 mod vaults_marks;

@@ -15,7 +15,7 @@ use faraday_vault_contents::Press as Contents;
 use faraday_vault_list::Press as ListPress;
 
 use super::{
-    KeysPress, ORDINARY, Run, contents, key_typed_on, open_keys_page, open_the_vault,
+    KeysPress, ORDINARY, Run, contents, key_typed_on, open_keys_page, open_the_vault, with_a_vault,
     with_the_vault,
 };
 use crate::{AppPress, Press};
@@ -223,6 +223,55 @@ fn save_under_a_key_not_saved_puts_it_in_the_open_vault() {
         })
         .map(|h| h.press.clone());
     assert!(key.is_some(), "the key's row keeps its press");
+}
+
+fn is_lock(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::Vaults(faraday_vaults::Press::List(ListPress::Lock(_)))
+    )
+}
+
+/// Invariant: An open vault's card on Vaults' list offers Lock beside View contents, and its press asks the app's Lock on the Lock sheet, which names that vault under Kept; a locked vault's card offers no Lock.
+/// Regression: The card drew no Lock, as no press of a vault page reached the app's Lock, so a vault was locked only from Files' menu or the bar.
+/// Owner: app
+#[test]
+fn an_open_vaults_card_locks_through_the_lock_sheet() {
+    let run = vaults_at(WIDE);
+    assert!(!run.draws_where(is_lock), "a locked vault has no Lock");
+    let mut run = key_typed_on(unlocked(run), ORDINARY);
+    to_vaults(&mut run);
+    assert!(run.draws_where(is_lock), "{:?}", run.texts());
+    assert_eq!(run.sheets(), 0);
+    run.touch_where(is_lock);
+    run.rest();
+    assert_eq!(
+        run.sheets(),
+        1,
+        "the Lock sheet asks first: {:?}",
+        run.texts()
+    );
+    assert!(
+        run.texts()
+            .join(" ")
+            .contains(EN.vaults_lock_sealed_already),
+        "the sheet keeps the open vault: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: With one read-only vault open (a newer format), a key loaded after it reads "Not saved" on its row of Vaults' pane with no Save under it: the vault takes no record.
+/// Regression: Save was drawn under a key whose one open vault is read-only, and its press was refused after the gate; nothing held "none on a read-only vault", as no product test could open a read-only vault.
+/// Owner: app
+#[test]
+fn a_read_only_vault_offers_no_save() {
+    let mut run = with_a_vault(faraday_testkit::read_only_vault().unwrap_or_default(), WIDE);
+    to_vaults(&mut run);
+    let mut run = key_typed_on(unlocked(run), ORDINARY);
+    to_vaults(&mut run);
+    assert_eq!(run.page().0, "vaults.Vaults");
+    assert!(shows(&run, EN.session_mark_not_saved), "{:?}", run.texts());
+    assert!(!run.draws_where(is_save), "no Save into a read-only vault");
 }
 
 /// Invariant: With no vault open, Vaults' pane carries no vault marks and no Save, and the locked vault's card offers Unlock, which opens Unlock.

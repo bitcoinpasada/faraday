@@ -73,6 +73,13 @@ impl Root for Device {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
+            // An open vault card's Lock is the app's Lock, which asks first on its Lock sheet and
+            // seals every open vault, as Files' Lock on its file does.
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))) => {
+                Addr::App(Msg::Device(faraday_device::Msg::Power(
+                    faraday_power::Msg::Lock { asks_first: true },
+                )))
+            }
             // Settings' Lock, Remove every key and Power off buttons are the power feature's
             // (06 §4.3).
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
@@ -365,17 +372,22 @@ impl Root for Device {
     }
 
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
-    /// that file as asked.
+    /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
         &self,
         file: faraday_kernel::FileId,
         name: UnlockName,
         ask: faraday_kernel::feature::VaultAsk,
     ) -> Vec<Addr<Self>> {
-        vec![
-            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
-            Addr::Vaults(faraday_vaults::Msg::FileAsked(file, name, ask)),
-        ]
+        let shown = ask
+            .shows_a_vault()
+            .then(|| Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))));
+        shown
+            .into_iter()
+            .chain([Addr::Vaults(faraday_vaults::Msg::FileAsked(
+                file, name, ask,
+            ))])
+            .collect()
     }
 
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
