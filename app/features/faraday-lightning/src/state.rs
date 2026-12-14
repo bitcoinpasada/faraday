@@ -15,6 +15,18 @@ pub struct State {
 }
 
 impl State {
+    /// The Guide's section of the card Lightning node key stands at.
+    #[must_use]
+    pub fn lightning_guide_part(&self) -> Option<&'static str> {
+        self.lightning.guide_part()
+    }
+
+    /// The Guide's section of the card Read an invoice stands at.
+    #[must_use]
+    pub fn invoice_guide_part(&self) -> Option<&'static str> {
+        self.invoice.guide_part()
+    }
+
     /// The card Lightning node key is on: the words card's field has the typing.
     #[must_use]
     pub fn lightning_step(&self) -> crate::LightningStep {

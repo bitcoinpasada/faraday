@@ -124,6 +124,11 @@ impl State {
         match page {
             crate::Page::Create => self.create.guide_part(),
             crate::Page::BackupFlow => self.backup_flow.guide_part(),
+            crate::Page::Restore => self.restore.guide_part(),
+            crate::Page::CoreWallet => self.core_import.guide_part(),
+            crate::Page::CheckAddress => self.check.guide_part(),
+            crate::Page::Silent => self.silent.guide_part(),
+            crate::Page::SpendBackup => self.spend_backup.guide_part(),
             _ => None,
         }
     }

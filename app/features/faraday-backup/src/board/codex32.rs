@@ -187,12 +187,12 @@ pub fn warnings(
 
 /// The forms a placed chip of `t` offers in zone `z`: [`forms_of`], less a codex32 string's
 /// Codex32QR where its strings are not 48 characters, the one length the Codex32QR profile has.
-pub fn forms_shown(a: &Answers, z: Zone, t: Thing) -> Vec<What> {
+pub fn forms_shown(shape: &Shape, a: &Answers, z: Zone, t: Thing) -> Vec<What> {
     let qr = match t {
         Thing::String(i, _) => a.c32(i).is_none_or(|f| f.length == 48),
         _ => true,
     };
-    forms_of(z, t)
+    forms_of(shape, z, t)
         .into_iter()
         .filter(|w| qr || !matches!(w, What::Written(c) if c.writing == Writing::Codex32Qr))
         .collect()

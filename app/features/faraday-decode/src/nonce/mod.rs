@@ -410,6 +410,14 @@ impl StepFlow for NonceFlow {
         }
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: NonceStep) -> Option<&'static str> {
+        match s {
+            NonceStep::Check => Some("nonce-check.result"),
+            NonceStep::Choose => None,
+        }
+    }
+
     fn answer(&self, s: NonceStep) -> Option<Checked> {
         match s {
             NonceStep::Choose => self.shown.as_ref().map(|s| Checked(s.name.duplicate())),

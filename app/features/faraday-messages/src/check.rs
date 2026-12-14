@@ -301,6 +301,14 @@ impl StepFlow for CheckFlow {
     }
 
     /// The pick is answered once a message is on show, by the name it came under.
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: CheckStep) -> Option<&'static str> {
+        Some(match s {
+            CheckStep::Pick => "check-message.opening",
+            CheckStep::Result => "check-message.verdict",
+        })
+    }
+
     fn answer(&self, s: CheckStep) -> Option<Source> {
         let (name, _) = self.shown()?;
         (s == CheckStep::Pick).then(|| name.duplicate())

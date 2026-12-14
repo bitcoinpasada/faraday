@@ -23,7 +23,9 @@ mod refusal_tests;
 mod tests;
 
 pub use check::{Headline, NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
-pub use compare::{Held, Kind, Other, Review, counting, judge_others, raw_as_psbt, shares};
+pub use compare::{
+    Held, Kind, Other, Review, Spends, counting, judge_others, raw_as_psbt, shares, spends,
+};
 pub use entry::{entry_of_partial, entry_of_signature, partial_entries, partial_name};
 pub use make::{Worked, make};
 pub use proof::{check_here, proved_here};

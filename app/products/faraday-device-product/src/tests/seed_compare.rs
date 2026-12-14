@@ -46,7 +46,7 @@ fn seed_page() -> (&'static str, u32) {
 
 /// My seed makes my wallet opened from the Check page, the vectors' phrase typed, No passphrase,
 /// `account` picked, and Compare with the wallet app's opened with its field pressed.
-fn comparing(size: (u16, u16, u16), account: Account) -> Run {
+pub(super) fn comparing(size: (u16, u16, u16), account: Account) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     run.watch_text();
     go_to(

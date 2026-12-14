@@ -167,6 +167,21 @@ impl Root for Demo {
         {
             return Some(Addr::App(Msg::Device(msg)));
         }
+        // The help key opens the guide where the ? on the bar does: at the open step's section,
+        // else the page's.
+        let help = match shown {
+            Page::Device(page) => Some((Some(page), "")),
+            Page::Transfer => Some((None, "transfer")),
+            Page::Vaults(page) => Some((None, faraday_device::frame::vaults_key(page))),
+            Page::Settings(page) => Some((None, faraday_device::frame::settings_key(page))),
+            Page::SelfTestFailed => None,
+        };
+        if let Some((page, key)) = help
+            && let Some(msg) =
+                faraday_device::frame::help_key(app.frame().sheets(), input, page, key)
+        {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         match input {
             // The window gained or lost the keyboard: the focus border follows.
             Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),

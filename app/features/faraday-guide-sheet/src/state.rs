@@ -405,9 +405,14 @@ impl State {
     }
 
     /// The page's key is `now`: where it is not the one the pane last followed, the pane shows
-    /// its page.
+    /// its page. A guide opened on no page of its own (a glossary word from the bar's search,
+    /// whose place has no key) stands at what it shows and follows from this page on.
     pub(crate) fn follow(&mut self, now: &str) -> bool {
         if self.followed.as_str() == now {
+            return false;
+        }
+        if self.followed.as_str().is_empty() {
+            self.followed = Text::of(now);
             return false;
         }
         self.followed = Text::of(now);

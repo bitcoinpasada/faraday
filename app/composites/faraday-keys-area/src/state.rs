@@ -59,6 +59,10 @@ impl State {
     pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
         match page {
             crate::Page::KeyGen => self.keygen.guide_part(),
+            crate::Page::Bip85 => self.bip85.guide_part(),
+            crate::Page::Convert => self.convert.guide_part(),
+            crate::Page::Vanity => self.vanity.guide_part(),
+            crate::Page::KefTool => self.krux.guide_part(),
             _ => None,
         }
     }
