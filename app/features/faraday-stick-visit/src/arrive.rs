@@ -181,6 +181,9 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .and(crate::same_ask::ask(state, cx))
 }
 
+/// The settings file's name on a stick, for the row that says it differs.
+pub const SETTINGS_FILE: &str = faraday_files::SETTINGS_FILE;
+
 /// Faraday's own settings file, which a visit never lists as a file of the person's.
 #[must_use]
 pub fn is_settings(name: &str) -> bool {

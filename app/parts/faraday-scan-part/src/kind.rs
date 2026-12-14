@@ -269,6 +269,15 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A backup copy's check compares whatever it reads and never loads it: every read goes
         // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
         ScanFor::CheckCopy => true,
+        // Convert's Check my copy takes the form of code its result is, and names every other
+        // kind on the line, the other SeedQR form among them (`main`'s `convert_copy_scanned`).
+        ScanFor::CheckSeedQr { compact } => {
+            kind == if compact {
+                Kind::CompactSeedQr
+            } else {
+                Kind::SeedQr
+            }
+        }
         // A tool's field takes any code that is no secret, and judges it as typed text.
         ScanFor::ToolText => !kind.secret(),
         // Decode a Lightning invoice takes an invoice or an offer; the rest is carded.

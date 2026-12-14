@@ -240,6 +240,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
         version: "",
         offset_secs: 90,
         checked: true,
+        differs_from_stick: false,
     };
     let text = file_text(&chosen);
     assert!(text.contains("motion=off\n"));

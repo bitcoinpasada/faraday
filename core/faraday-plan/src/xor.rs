@@ -294,6 +294,7 @@ mod tests {
                 here: true,
                 shares: false,
                 passphrase: false,
+                electrum: false,
             }],
             splits: false,
             vaults: 0,
@@ -335,6 +336,9 @@ mod tests {
         What::XorKept(0, [base, base, base, j])
     }
 
+    /// Invariant: A plan with a Seed XOR set and no kept old parts writes the same text it read.
+    /// Regression: Saving a plan with a Seed XOR set adds old-part lines or loses its parts, so the plan read again differs from the one saved.
+    /// Owner: domain
     #[test]
     fn a_plan_without_kept_parts_writes_the_same_text() {
         let a = planned();
@@ -346,6 +350,9 @@ mod tests {
         assert_eq!(back.to_text(), text);
     }
 
+    /// Invariant: New Seed XOR parts made for a seed keep the old set's parts on the map as kept, and the plan's text with them reads back as itself.
+    /// Regression: Making new parts forgets the old ones on paper, or the kept parts are lost when the plan is read again.
+    /// Owner: domain
     #[test]
     fn kept_old_parts_read_back() {
         let sh = shape();
@@ -365,6 +372,9 @@ mod tests {
         assert_eq!(back.to_text(), text);
     }
 
+    /// Invariant: A plan text with a kept Seed XOR part of no old set, of a fingerprint the old set lacks, or kept off a place, is refused.
+    /// Regression: A saved plan with a stray kept Seed XOR part reads as a plan, so a corrupt note shows a part that does not exist.
+    /// Owner: domain
     #[test]
     fn a_kept_part_off_a_place_or_of_no_old_set_is_refused() {
         let sh = shape();
@@ -397,6 +407,9 @@ mod tests {
         assert!(Answers::from_text(&sh, &b.to_text()).is_none());
     }
 
+    /// Invariant: Every part of a kept old Seed XOR set together rebuilds the seed.
+    /// Regression: An old Seed XOR set kept whole counts for nothing once new parts are made, so the plan says a seed is lost that is not.
+    /// Owner: domain
     #[test]
     fn a_whole_kept_old_set_rebuilds_the_seed() {
         let mut a = planned();
@@ -407,6 +420,9 @@ mod tests {
         assert!(needs.enough(0, &old));
     }
 
+    /// Invariant: An old Seed XOR set with one part destroyed rebuilds nothing, and the destroyed part leaves the map.
+    /// Regression: A destroyed old part stays on the map or the rest of its set still counts as rebuilding the seed.
+    /// Owner: domain
     #[test]
     fn one_old_part_destroyed_and_the_old_set_rebuilds_nothing() {
         let sh = shape();
@@ -422,6 +438,9 @@ mod tests {
         assert!(a.set_needs().rebuilt(&old).is_empty());
     }
 
+    /// Invariant: Old and new Seed XOR parts never combine to rebuild the seed; a whole old set does, whatever new part is beside it.
+    /// Regression: Parts of two different Seed XOR sets are counted together, so the plan says a seed is rebuilt from parts that cannot rebuild it.
+    /// Owner: domain
     #[test]
     fn old_and_new_parts_never_combine() {
         let mut a = planned();
@@ -438,6 +457,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A kept part of an old Seed XOR set that has lost a part counts for no whole set, while the parts of a whole old set count.
+    /// Regression: A part left of a broken old set is counted as if its set were whole.
+    /// Owner: domain
     #[test]
     fn a_kept_part_of_a_broken_old_set_counts_for_no_whole_one() {
         let sh = shape();
@@ -453,6 +475,9 @@ mod tests {
         assert!(!needs.counts(0, kept(2, 1), &held));
     }
 
+    /// Invariant: New Seed XOR parts are refused once the plan keeps four old sets, leaving the plan as it was, and are made again once an old set is gone.
+    /// Regression: A fifth old Seed XOR set is kept past what the plan's text can hold, or the plan changes when making new parts is refused.
+    /// Owner: domain
     #[test]
     fn a_fifth_old_set_is_refused() {
         let sh = shape();
@@ -470,6 +495,9 @@ mod tests {
         assert!(a.make_new_parts(&sh, 0, set(2, 6)).is_some());
     }
 
+    /// Invariant: An old Seed XOR set with no part left on the map is dropped from the plan, and a saved old-set line with no part on the map reads as none.
+    /// Regression: An old set whose parts are all destroyed stays in the plan's text, so the plan names a set nobody keeps.
+    /// Owner: domain
     #[test]
     fn an_old_set_with_no_part_on_the_map_is_dropped() {
         let sh = shape();
@@ -487,6 +515,9 @@ mod tests {
         assert_eq!(read.old_sets(0).count(), 0);
     }
 
+    /// Invariant: A plan whose Seed XOR set is not the key's takes the key's set and keeps the parts already placed as an old set.
+    /// Regression: A plan whose set differs from the key's drops the parts already on paper, so copies that exist are forgotten.
+    /// Owner: domain
     #[test]
     fn a_plan_whose_set_is_not_its_keys_keeps_its_parts_as_old() {
         let sh = shape();
@@ -504,6 +535,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The checklist's Seed XOR parts item is for the new set only: kept old parts make no item of their own.
+    /// Regression: The checklist asks to copy parts of an old set, or keeps the parts item after the new parts are gone.
+    /// Owner: domain
     #[test]
     fn the_parts_item_counts_the_new_set_only() {
         let sh = shape();

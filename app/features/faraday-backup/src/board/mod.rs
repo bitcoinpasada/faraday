@@ -361,6 +361,13 @@ pub fn held_forms(held: &[What], k: Kind, t: Thing) -> Vec<What> {
     {
         out = vec![first];
     }
+    // An Electrum seed's words on paper are its one form there (`docs/KEY-FORMS.md` §8.4).
+    if k == Kind::Paper
+        && let Thing::Seed(i) = t
+        && held.contains(&What::electrum_words(i))
+    {
+        out = vec![What::electrum_words(i)];
+    }
     out
 }
 

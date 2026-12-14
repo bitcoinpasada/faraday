@@ -138,6 +138,7 @@ impl ShapeKept {
                     here: s.here,
                     shares: s.shares,
                     passphrase: s.passphrase,
+                    electrum: false,
                 })
                 .collect(),
             splits: self.splits,

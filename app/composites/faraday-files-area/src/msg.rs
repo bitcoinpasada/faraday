@@ -229,6 +229,9 @@ pub enum FilesPress {
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
     /// give together.
     Found(Offer),
+    /// An open vault's row in In Faraday, by the file the vault was opened from: its contents,
+    /// the vault owner's View contents, whichever list the file is in.
+    Vault(FileId),
     /// One column's tab: On the stick, else In Faraday.
     Tab(bool),
     /// The wallet confirmation sheet's hold, held through: the wallet the loader held back first
