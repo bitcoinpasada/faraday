@@ -6,14 +6,14 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::{Ctx, plain_at_lock};
-use faraday_psbt::bump::{Bump, Outcome};
+use faraday_present::fee_bump::{self, Fact};
 use faraday_psbt::signer::{Report, Verdict};
 use faraday_psbt::{Context, Inspection, Level, OutputKind, Psbt};
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
 
 use super::side::{Seen, Side};
-use super::words::{self, Fact};
+use super::words;
 use crate::tx::{self, Source};
 
 /// A line's tone: the result line's `OK`, `WARN` or `ERR`.
@@ -24,21 +24,13 @@ pub(crate) enum Tone {
     Err,
 }
 
-/// The fee bump result in words (`docs/COMPARE.md` §3.4).
-pub(crate) struct BumpMade {
-    pub tone: Tone,
-    pub result: &'static str,
-    pub lines: Vec<Text>,
-    pub facts: Vec<Fact>,
-}
-
 /// The Result card's words, in the order it draws them (`docs/SIGNER-CHECK.md` §11.5).
 /// Invariant: it is the result for the two sides the flow keeps, against the keys and wallets
 /// loaded; the flow replaces it whenever either side changes and whenever a key or a wallet comes
 /// or goes.
 pub(crate) struct Made {
     /// The fee bump, where `docs/COMPARE.md` §3.1 applies.
-    pub bump: Option<BumpMade>,
+    pub bump: Option<fee_bump::Words>,
     /// The verdict and its tone; `None` where a card holds a finished transaction ("The signer
     /// check needs two PSBTs").
     pub verdict: Option<(Text, Tone)>,
@@ -191,19 +183,6 @@ fn check_facts(s: &Strings, report: &Report, side: &Side, inspection: &Inspectio
     facts
 }
 
-fn bump_made(s: &Strings, b: &Bump) -> BumpMade {
-    BumpMade {
-        tone: match b.result {
-            Outcome::OnlyFee => Tone::Ok,
-            Outcome::MoreChanged => Tone::Err,
-            Outcome::CannotTell => Tone::Warn,
-        },
-        result: words::result(s, b.result),
-        lines: b.lines.iter().map(|l| words::line(s, l)).collect(),
-        facts: words::bump_facts(s, b),
-    }
-}
-
 /// A finished transaction as the PSBT it carries, its amounts filled from the PSBTs of Files of
 /// the same unsigned transaction (none where two state different ones), then, for an input still
 /// without one, from the other side where that is a PSBT (`docs/COMPARE.md` §2.2); `None` for a
@@ -336,7 +315,7 @@ pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side, files: &[Seen]) -
         has_findings = r.verdict != Verdict::NotSameTransaction;
     }
     Made {
-        bump: bump.as_ref().map(|b| bump_made(s, b)),
+        bump: bump.as_ref().map(|b| fee_bump::checked(s, b)),
         verdict: report.as_ref().map(|r| verdict_line(s, r)),
         facts,
         has_findings,
