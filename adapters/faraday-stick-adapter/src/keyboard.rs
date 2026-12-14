@@ -391,7 +391,9 @@ mod tests {
         }
     }
 
-    /// F1 is the help key: it opens the guide where the person is.
+    /// Invariant: F1 is the help key, which opens the guide where the person is.
+    /// Regression: F1 was dropped, so no key of the keyboard opened the guide.
+    /// Owner: adapter
     #[test]
     fn f1_is_the_help_key() {
         let mut kb = Keyboard::default();
