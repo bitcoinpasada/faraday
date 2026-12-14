@@ -162,6 +162,9 @@ mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
 mod wallet_sheet;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod ways_in_field;
 
 struct NoWake;
 

@@ -253,6 +253,23 @@ stick), not a key that loads, so it draws its own ways and the ratchet
 below keeps its count (the owner's call, 2026-12-06). The secret-out
 sheet's form choice is a way out, not in.
 
+### 4.3 The typed way
+
+A form typed as text (a SLIP-39 share's words, a Seed XOR part, a codex32 string, an extended
+private key, a hex seed) and Convert's aezeed are typed in the one text field the component
+holds (`faraday-text-field`, `docs/TEXT-CURSOR.md`), never in a string a screen keeps and edits.
+The component picks the field's rules by form: a share's, a part's or an aezeed's words as lower
+case Latin letters and spaces, a codex32 string as letters and digits, a key or a seed as one
+line, each capped; every one of them is secret, so with a stick in the field takes no key, press
+or paste. The screen draws it through `faraday_present::text_field_model` and declares its key
+route private (`KeyFn::new(Typing::Private, …)`), so the caret, the selection, a press that
+places the caret, Escape leaving the field (04 §12.6.7) and the secret's wipe at a lock are the
+part's, not each screen's. What a screen adds to the field is its own rule for a key: Add a key
+completes a share's word (Tab, or the letters that leave one word) and Enter adds a part or the
+key, Convert's Enter reads the aezeed or gives the share. A paste (`faraday_ways_in::paste`,
+asked of the clipboard where the host has one and the mode takes it, Practice and the test
+networks) puts the clipboard's text in as typing would give it, or takes none of it.
+
 `tools/lint-layers.py` holds both, as K9 (`docs/spec/01-layers.md`): rule b
 counts, in app crates outside `faraday-forms` and the ways-in part, a list of
 two or more forms by hand (an exhaustive `match` is the registry's own map and

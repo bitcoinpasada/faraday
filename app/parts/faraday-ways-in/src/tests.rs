@@ -124,6 +124,104 @@ fn a_lock_leaves_no_word() {
     assert_eq!(s.form(), Form::Words);
 }
 
+fn typed(s: &mut State, text: &str) {
+    let view = TestView::device();
+    for c in text.chars() {
+        let _ = seen(update(
+            s,
+            Msg::Field(faraday_text_field::Msg::Key(Key::Char(c))),
+            &view.ctx(),
+        ));
+    }
+}
+
+/// Invariant: A form typed as text takes its keys in the part's text field, by that form's rules: a share's words as lower case Latin letters and spaces, a codex32 string as letters and digits, a key or a seed as any character; choosing another form starts the field empty.
+/// Regression: The typed way is a string the owner keeps and edits by hand, so it has no caret, no selection and no refusal of a character the form cannot hold, unlike every other field.
+/// Owner: app
+#[test]
+fn a_form_typed_as_text_types_in_the_field_by_its_rules() {
+    let view = TestView::device();
+    let mut s = State::new(false);
+    let choose = |s: &mut State, f: Form| {
+        let _ = seen(update(s, Msg::Press(Press::Form(f.code())), &view.ctx()));
+    };
+    choose(&mut s, Form::Slip39);
+    typed(&mut s, "Shadow 7pistol");
+    assert_eq!(s.field().secret().as_str(), "shadow pistol");
+    choose(&mut s, Form::Codex32);
+    assert!(s.field().is_empty(), "another form starts the field empty");
+    typed(&mut s, "MS10 te5t-");
+    assert_eq!(s.field().secret().as_str(), "ms10te5t");
+    choose(&mut s, Form::Xprv);
+    typed(&mut s, "xprvA-b 9");
+    assert_eq!(s.field().secret().as_str(), "xprvA-b 9");
+    for f in Form::ALL {
+        assert!(crate::field_rules(f).is_secret(), "{f:?}");
+    }
+}
+
+/// Invariant: An extended key typed (or pasted) on the line is capped at the field: a key of more than 256 characters is not typed, so no text of any length reaches the key decoder.
+/// Regression: A very long key or descriptor reached a quadratic base58 decoder, so one crafted key could stall the device (main c2c4c296f).
+/// Owner: app
+#[test]
+fn a_key_longer_than_the_line_takes_is_not_typed() {
+    let view = TestView::device();
+    let mut s = State::new(false);
+    let _ = seen(update(
+        &mut s,
+        Msg::Press(Press::Form(Form::Xprv.code())),
+        &view.ctx(),
+    ));
+    typed(&mut s, &"x".repeat(300));
+    assert_eq!(s.field().secret().as_str().len(), 256);
+    assert_eq!(
+        s.field().last(),
+        faraday_text_field::Last::Refused(faraday_text_field::Refused::TooLong)
+    );
+    let long = faraday_text::secret::SecretText::of(&"y".repeat(300));
+    let _ = seen(update(
+        &mut s,
+        Msg::Field(faraday_text_field::Msg::Fill(long)),
+        &view.ctx(),
+    ));
+    assert_eq!(
+        s.field().secret().as_str().len(),
+        256,
+        "a fill over the cap is not taken"
+    );
+}
+
+/// Invariant: The words forms take no key in the text field: what is typed there goes to the grid.
+/// Regression: A key sent to the part on the words form is kept in a field nothing draws, and comes out when the form is changed back.
+/// Owner: app
+#[test]
+fn the_words_form_takes_no_key_in_the_field() {
+    let mut s = State::new(false);
+    typed(&mut s, "abandon");
+    assert!(s.field().is_empty());
+    assert!(!s.holds().typed);
+}
+
+/// Invariant: What is typed in the text field is held as a secret on its way and a lock wipes it, with the form back to the words.
+/// Regression: A lock leaves a typed extended key in the part, so the next person reads it.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_text_field() {
+    let view = TestView::device();
+    let mut s = State::new(false);
+    let _ = seen(update(
+        &mut s,
+        Msg::Press(Press::Form(Form::Xprv.code())),
+        &view.ctx(),
+    ));
+    typed(&mut s, "xprv9s21");
+    assert!(s.holds().typed);
+    s.at_lock();
+    assert!(s.field().is_empty());
+    assert!(!s.holds().any());
+    assert_eq!(s.form(), Form::Words);
+}
+
 mod slot {
     use core::str::FromStr;
 

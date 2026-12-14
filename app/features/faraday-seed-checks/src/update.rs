@@ -803,6 +803,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             | ways::Press::OtherForms
             | ways::Press::SeedQr
             | ways::Press::AddAKey
+            | ways::Press::Field(_)
             | ways::Press::Aezeed => {}
         },
         Press::Candidate(n) => {

@@ -331,7 +331,7 @@ impl Convert {
         match answer {
             Ok(()) => {
                 // The session holds the share: the box is emptied for the next, the card stays.
-                self.share = crate::state::share_box();
+                self.forget_typed();
                 let Some(f) = cx.view.session.keys().slip39_set_facts() else {
                     return none;
                 };
@@ -768,7 +768,14 @@ impl Convert {
                     self.close_entry();
                     return none().out(Out::AddKey);
                 }
-                faraday_ways_in::Press::OtherForms => self.other_forms = !self.other_forms,
+                // The part keeps whether Other forms is open.
+                open @ faraday_ways_in::Press::OtherForms => {
+                    let _ = faraday_ways_in::update(
+                        &mut self.ways,
+                        faraday_ways_in::Msg::Press(open),
+                        cx,
+                    );
+                }
                 faraday_ways_in::Press::Aezeed => self.open_entry(crate::Entry::Aezeed),
                 // Convert's one form beyond a loaded key: a SLIP-39 set, typed one share at a time.
                 faraday_ways_in::Press::Form(code)
@@ -777,10 +784,12 @@ impl Convert {
                 {
                     self.open_entry(crate::Entry::Set);
                 }
-                // Convert's opener offers no other way.
+                // Convert's opener offers no other way; a press on the field is the field's own
+                // (`Own::from`).
                 faraday_ways_in::Press::Form(_)
                 | faraday_ways_in::Press::Scan
                 | faraday_ways_in::Press::SeedQr
+                | faraday_ways_in::Press::Field(_)
                 | faraday_ways_in::Press::Grid(_) => {}
             },
             Press::To(place) => {
@@ -957,12 +966,7 @@ impl Convert {
             Press::FillWords => self.fill_words(cx),
             Press::UseShare => return self.use_share(),
             // Each becomes its box's own message (`Own::from`).
-            Press::Words(_)
-            | Press::Pass(_)
-            | Press::Share(_)
-            | Press::WordsKey(_)
-            | Press::PassKey(_)
-            | Press::ShareKey(_) => {}
+            Press::Pass(_) | Press::FieldKey(_) | Press::PassKey(_) => {}
         }
         none()
     }
@@ -1168,9 +1172,9 @@ impl StepFlow for Convert {
             Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
             Own::VaultKey { ticket, answer } => self.vault_key_loaded(ticket, answer),
             Own::Forgot => FlowFx::<Convert>::none(),
-            Own::Words(m) => self.words_msg(m, cx),
+            Own::Field(m) => self.field_msg(m, cx),
+            Own::Pasted(ticket, answer) => self.pasted(ticket, answer, cx),
             Own::Pass(m) => self.pass_msg(m, cx),
-            Own::ShareLine(m) => self.share_msg(m, cx),
             Own::Scanned(text) => {
                 self.scanned(text.as_str().as_bytes(), cx);
                 FlowFx::<Convert>::none()
@@ -1296,8 +1300,10 @@ impl StepFlow for Convert {
             // A typed key with a stick in goes nowhere: the words, share and passphrase fields
             // are secret fields and refuse it themselves, and the root sends the page (a
             // `Private` one) no key for the check, under the frame's one notice.
-            Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
-            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) | Own::Typed(_) => None,
+            Own::Field(_) if view.mode.practice && self.entry == Some(crate::Entry::Set) => {
+                Some(Refusal::Practice)
+            }
+            Own::Field(_) | Own::Pass(_) | Own::Typed(_) | Own::Pasted(..) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
             Own::HoldShare(_) => None,
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
@@ -1329,21 +1335,18 @@ impl StepFlow for Convert {
                     Some(Refusal::Practice)
                 }
                 Press::Ways(_) | Press::Another | Press::Held => None,
-                Press::Read => (self.entry != Some(crate::Entry::Aezeed) || self.words.is_empty())
-                    .then_some(Refusal::NotOffered),
-                Press::UseShare => (self.entry != Some(crate::Entry::Set) || self.share.is_empty())
-                    .then_some(Refusal::NotOffered),
+                Press::Read => (self.entry != Some(crate::Entry::Aezeed)
+                    || self.ways.field().is_empty())
+                .then_some(Refusal::NotOffered),
+                Press::UseShare => (self.entry != Some(crate::Entry::Set)
+                    || self.ways.field().is_empty())
+                .then_some(Refusal::NotOffered),
                 Press::Sample => (!self.sample_offered(view)).then_some(Refusal::NotOffered),
                 Press::UseFaraday => (self.entry != Some(crate::Entry::Aezeed)
                     || !view.mode.practice)
                     .then_some(Refusal::NotOffered),
                 Press::FillWords => (!self.fill_offered(view)).then_some(Refusal::NotOffered),
-                Press::Words(_)
-                | Press::Pass(_)
-                | Press::Share(_)
-                | Press::WordsKey(_)
-                | Press::PassKey(_)
-                | Press::ShareKey(_) => None,
+                Press::Pass(_) | Press::FieldKey(_) | Press::PassKey(_) => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
