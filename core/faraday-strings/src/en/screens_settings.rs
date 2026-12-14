@@ -106,8 +106,9 @@ macro_rules! words_screens_settings {
     settings_preview_desktop: "Desktop window",
     /// Preview size's choice: a full monitor, 1920 × 1080 dp.
     settings_preview_monitor: "Full monitor",
-    /// Preview size's value under the choices. `{}`: width, height in dp.
-    settings_preview_dp: "{} × {} dp",
+    /// Faraday Demo's Size menu's row and its button's size: a size's name and the resolution in
+    /// pixels of the screen it stands for. `{}`: the name, the width, the height.
+    host_size_resolution: "{} · {} × {}",
     /// Faraday Demo's host strip (docs/DESKTOP-HOST.md): the preview
     /// size's button. `{}`: the size shown.
     host_size: "Size · {}",

@@ -151,6 +151,9 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
     };
     if s.enlarged {
         sheet::full_screen_dialog(&dialog, ui, (0.0, w, h));
+    } else if s.card.is_none() {
+        // The picture is as large as the window holds with the title and the ways in in view.
+        sheet::dialog_picture(&dialog, ui, (0.0, w, h));
     } else {
         sheet::dialog(&dialog, ui, (0.0, w, h));
     }

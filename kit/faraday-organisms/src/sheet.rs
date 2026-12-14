@@ -13,7 +13,8 @@ use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_molecules::status;
 use faraday_tokens::dims::{
     BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON, ICON_GAP,
-    ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH,
+    ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH, VIEWFINDER_RATIO,
+    VIEWFINDER_WIDE,
 };
 use faraday_tokens::elevation::ELEVATION_SHEET;
 use faraday_tokens::palette::{Paint, Role};
@@ -173,6 +174,47 @@ pub fn dialog<A: Pressed>(m: &DialogModel<'_, A>, ui: &mut Ui<'_, A>, (x0, w, h)
         place,
         frame,
         (end, Role::SurfaceContainerHigh, Tall::Held),
+    );
+}
+
+/// [`dialog`] for one that holds the camera's picture, [`VIEWFINDER_WIDE`] dp wide (the picture
+/// is its content's width and [`VIEWFINDER_RATIO`] of it tall): the dialog grows past [`DIALOG_MAX`] to
+/// hold it where the window has the room, and the picture is made narrower where the dialog,
+/// with its head, what is under the picture and its actions, would be taller than the window less
+/// its margins, so the head and the actions stay in view. Never narrower than the least dialog's
+/// content, and never wider than the window's room. On a small panel it is [`dialog`]: the
+/// panel's width less a margin.
+pub fn dialog_picture<A: Pressed>(
+    m: &DialogModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x0, w, h): (f32, f32, f32),
+) {
+    if ui.compact {
+        return dialog(m, ui, (x0, w, h));
+    }
+    let least = DIALOG_MIN - 2.0 * DIALOG_PAD;
+    let most = (w - 2.0 * PAD - 2.0 * DIALOG_PAD).max(least);
+    let mut iw = VIEWFINDER_WIDE.min(most);
+    // The dialog's height at this width, as `framed_by` stands it: the body and a pad, then the
+    // actions between pads. The picture is the one part whose height follows the width.
+    let sheet = &m.sheet;
+    let body = ui.measured(|ui| body_of(sheet.head.as_ref(), &sheet.body, ui, (0.0, 0.0, iw)));
+    let foot = if sheet.foot.items.is_empty() {
+        0.0
+    } else {
+        buttons::height_as(&sheet.foot, true, ui, iw) + 2.0 * DIALOG_PAD
+    };
+    let over = body + DIALOG_PAD + foot - (h - 2.0 * PAD);
+    if over > 0.0 {
+        iw = (iw - over / VIEWFINDER_RATIO).max(least.min(iw));
+    }
+    let dw = iw + 2.0 * DIALOG_PAD;
+    framed(
+        sheet,
+        ui,
+        (x0 + (w - dw) / 2.0, dw),
+        (h, PAD, DIALOG_PAD),
+        (true, Role::SurfaceContainerHigh, Tall::Held),
     );
 }
 

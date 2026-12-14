@@ -23,8 +23,8 @@ use faraday_organisms::sheet::{self, DialogModel};
 use faraday_organisms::ways_in::{self, WaysInModel};
 use faraday_tokens::dims::{
     BODY_S, CHOICES_FOOT_ROWS, CHOICES_HAIRLINE, CHOICES_INSET, CHOICES_ROW, COLUMN_MAX,
-    FLOW_END_PAD, GAP, GAP_SMALL, GRID, LABEL_L, MARGIN_WIDE, PAD, PAGE_TOP_BAR, SHAPE_L, SHAPE_S,
-    TAG_H, TITLE_M,
+    FLOW_DIVIDER_CLEAR, FLOW_END_PAD, GAP, GAP_SMALL, GRID, LABEL_L, MARGIN_WIDE, PAD,
+    PAGE_TOP_BAR, SHAPE_L, SHAPE_S, TAG_H, TITLE_M,
 };
 use faraday_tokens::palette::Role;
 
@@ -132,6 +132,12 @@ impl<'s, A> Pick<'s, A> {
             groups,
             ways,
         }
+    }
+
+    /// Whether nothing stands under the question: no group and no ways in.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.groups.is_empty() && self.ways.is_none()
     }
 
     /// The groups of pick rows, in the pane's order.
@@ -306,12 +312,6 @@ impl<'s, A> Take<'s, A> {
     }
 }
 
-/// What stands in the pane in place of Your choices.
-enum Instead<'s, A> {
-    Pick(Pick<'s, A>),
-    Take(Shown<'s>, Content<'s, A>),
-}
-
 /// The words the template draws itself: the template names no strings crate, so the fill gives
 /// them.
 pub struct FlowWords<'s> {
@@ -389,7 +389,8 @@ pub struct FlowModel<'s, A> {
     chip: Option<Chip<'s, A>>,
     note: Option<Shown<'s>>,
     forward: Option<Forward<'s, A>>,
-    instead: Option<Instead<'s, A>>,
+    pick: Option<Pick<'s, A>>,
+    take: Option<(Shown<'s>, Content<'s, A>)>,
     foot: Option<Content<'s, A>>,
     sheet: Option<ChoicesSheet<A>>,
     /// Practice's aids the step hands the frame, and its lines: carried, never drawn here.
@@ -400,7 +401,7 @@ impl<'s, A> FlowModel<'s, A> {
     /// Whether the lead row stands in Your choices: it never stands alone, so a flow with no
     /// row yet shows no pane for it.
     fn has_lead(&self) -> bool {
-        self.lead.is_some() && !self.choices.is_empty() && self.instead.is_none()
+        self.lead.is_some() && !self.choices.is_empty()
     }
 
     /// The fields every flow has: the heading, the step's title and card, Back, the flow's reach,
@@ -436,7 +437,8 @@ impl<'s, A> FlowModel<'s, A> {
             chip: None,
             note: None,
             forward: None,
-            instead: None,
+            pick: None,
+            take: None,
             foot: None,
             sheet: None,
             aids: (Vec::new(), Vec::new()),
@@ -507,16 +509,17 @@ impl<'s, A> FlowModel<'s, A> {
         self
     }
 
-    /// The open step's pick, which takes the pane's place where the pair stands.
+    /// The open step's pick: it stands inside Your choices, under the rows made, where the pair
+    /// stands, and in the step's card, before its blocks, where it does not (F351).
     pub fn with_pick(mut self, pick: Pick<'s, A>) -> Self {
-        self.instead = Some(Instead::Pick(pick));
+        self.pick = Some(pick);
         self
     }
 
-    /// The last step's take-away, which takes the pane's place where the pair stands.
+    /// The last step's take-away: it stands inside Your choices, under the rows, where the pair
+    /// stands, and after the step's card where it does not (F351).
     pub fn with_take(mut self, take: Take<'s, A>) -> Self {
-        let (head, body) = take.placed();
-        self.instead = Some(Instead::Take(head, body));
+        self.take = Some(take.placed());
         self
     }
 
@@ -769,14 +772,14 @@ pub(crate) fn column<A: Pressed>(
     cy += chip_and_note(m, ui, (x, cy, w), under);
     cy += heading(m, ui, (x, cy, w));
     // Where no pane stands, the step's pick stands in its card, before the card's own blocks.
-    if let (true, Some(Instead::Pick(p))) = (under, &m.instead) {
+    if let (true, Some(p)) = (under, &m.pick) {
         cy += pick(p, ui, (x, cy, w)) + GAP;
     }
     cy += content::draw(&m.card, ui, (x, cy, w)) + GAP;
     if let (false, Some(forward)) = (pinned, &m.forward) {
         cy += forward.draw(!ui.compact, ui, (x, cy, w)) + GAP;
     }
-    if let (true, Some(Instead::Take(head, body))) = (under, &m.instead) {
+    if let (true, Some((head, body))) = (under, &m.take) {
         ui.showing(head, |ui| {
             ui.text_as(x, cy, LABEL_L, Role::OnSurfaceVariant, head.as_str());
         });
@@ -933,15 +936,15 @@ fn sub_row<A: Pressed>(sub: &SubRow<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32,
     CHOICES_ROW
 }
 
-/// The pane: Your choices (the lead row, the heads, then a row for each step) or, where the flow has one,
-/// the open step's pick or the take-away in their place (`instead`); then, where `with_under`,
-/// what the flow keeps under them, and the foot where it is not pinned (`pinned` false). Returns
-/// the height.
+/// The pane: Your choices (the lead row, the heads, then a row for each step), and inside it,
+/// under the rows made, the open step's pick and the last step's take-away (F351); then, where
+/// `with_under`, what the flow keeps under them, and the foot where it is not pinned (`pinned`
+/// false). Returns the height.
 fn choices<A: Pressed>(
     m: &FlowModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
-    (with_under, instead, pinned): (bool, bool, bool),
+    (with_under, pinned): (bool, bool),
 ) -> f32 {
     let mut cy = y;
     let label = |ui: &mut Ui<'_, A>, y: f32, s: &Shown<'_>| {
@@ -950,28 +953,29 @@ fn choices<A: Pressed>(
         });
         ui.line_as(LABEL_L) + GRID
     };
-    match (&m.instead, instead) {
-        (Some(Instead::Pick(p)), true) => {
+    if !m.choices.is_empty() || m.pick.is_some() || m.take.is_some() {
+        cy += label(ui, cy, &m.words.your_choices);
+        // The lead stands where the pair does; under the card the chip names the wallet.
+        if let (true, Some(lead)) = (with_under, &m.lead) {
+            cy += choice_row(lead, ui, (x, cy, w), true);
+        }
+        for head in &m.heads {
+            cy += head_row(head, ui, (x, cy, w));
+        }
+        for row in &m.choices {
+            cy += choice_row(row, ui, (x, cy, w), false);
+        }
+        // A question with no row and no way in under it is not asked in the pane: the card holds
+        // what answers it.
+        if let Some(p) = m.pick.as_ref().filter(|p| !p.is_empty()) {
+            cy += GAP;
             cy += pick(p, ui, (x, cy, w));
         }
-        (Some(Instead::Take(head, body)), true) => {
+        if let Some((head, body)) = &m.take {
+            cy += GAP;
             cy += label(ui, cy, head);
             cy += content::draw(body, ui, (x, cy, w));
         }
-        _ if !m.choices.is_empty() => {
-            cy += label(ui, cy, &m.words.your_choices);
-            // The lead stands where the pair does; under the card the chip names the wallet.
-            if let (true, Some(lead)) = (with_under, &m.lead) {
-                cy += choice_row(lead, ui, (x, cy, w), true);
-            }
-            for head in &m.heads {
-                cy += head_row(head, ui, (x, cy, w));
-            }
-            for row in &m.choices {
-                cy += choice_row(row, ui, (x, cy, w), false);
-            }
-        }
-        _ => {}
     }
     if let (true, Some(under)) = (with_under, &m.under) {
         cy += GAP + content::draw(under, ui, (x, cy + GAP, w));
@@ -1037,8 +1041,11 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         Reach::Column => (false, false),
         Reach::Wide(w) => (true, w == Width::Full),
     };
-    let wants_pane =
-        !m.choices.is_empty() || m.instead.is_some() || m.under.is_some() || m.foot.is_some();
+    let wants_pane = !m.choices.is_empty()
+        || m.pick.is_some()
+        || m.take.is_some()
+        || m.under.is_some()
+        || m.foot.is_some();
     // A pane stands only where the layout is wide: the pair where the room holds it, else the
     // pane at the card's right; a Wide flow's card stands at the navigation's edge.
     // Beside Guide's pane the pair stands as the pane container places it: Your choices stays
@@ -1049,13 +1056,25 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     } else if is_wide {
         Some(panes::at_edge(cw, guide))
     } else {
-        Some(panes::pair_by(cw, guide).unwrap_or_else(|| panes::pane_at_right(cw, guide)))
+        // The joined card (F350 point 7): Your choices stands where the session pane stands, at
+        // its width, and the step in the menu pane's place; a pane never narrows in a flow, so
+        // where the two do not fit the pane stands at the card's right.
+        Some(
+            panes::fixed(cw, ui.session_pane_xl(), guide)
+                .unwrap_or_else(|| panes::pane_at_right(cw, guide)),
+        )
     };
     // The pair glides as Guide's pane comes or goes, or the window changes (the container keys
     // and times it).
     let pair = pair.map(|p| panes::glided_pair(ui, p));
     let (x, w) = match (&pair, m.reach) {
         (Some(p), Reach::Wide(Width::Column)) => (p.card_x, p.card_w.min(COLUMN_MAX)),
+        // The step's column is the menu content's, centred in the menu pane; a step stands
+        // where the menu's content stood.
+        (Some(p), Reach::Column) if p.pane_left() => {
+            let (offset, w) = panes::column(p.card_w);
+            (p.card_x + offset.max(FLOW_DIVIDER_CLEAR - p.gap / 2.0), w)
+        }
         (Some(p), _) => (p.card_x, p.card_w),
         (None, Reach::Column) => {
             let w = (cw - 2.0 * MARGIN_WIDE).min(COLUMN_MAX);
@@ -1092,7 +1111,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     ui.set_pane_beside(None);
     let pane_need = pair.map_or(0.0, |p| {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
-        let rows = ui.measured(|ui| choices(m, ui, (px, 0.0, pw), (true, true, pinned)));
+        let rows = ui.measured(|ui| choices(m, ui, (px, 0.0, pw), (true, pinned)));
         rows + if pinned { foot_h } else { 0.0 }
     });
     // The card ends level, where the longer side ends, at most a padding above the window's foot.
@@ -1100,7 +1119,8 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     let (left, right) = match (pair, is_wide) {
         (Some(p), true) => (p.card_x, p.pane_x + p.pane_w),
         (None, true) => (MARGIN_WIDE, cw - MARGIN_WIDE),
-        (Some(p), false) => (p.pane_x, x + w),
+        (Some(p), false) if p.pane_left() => (p.pane_x, p.card_x + p.card_w),
+        (Some(p), false) => (p.card_x, p.pane_x + p.pane_w),
         (None, false) => (x, x + w),
     };
     panes::pair_card(ui, (left, right), (content_top, content_top + longer));
@@ -1117,17 +1137,18 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     };
     // The step's side runs from the divider (a padding outside the column where there is none)
     // to the card's right edge.
-    let from = pair.map_or(
-        x - PAD,
-        |p| {
-            if at_right { x - PAD } else { x - p.gap / 2.0 }
-        },
-    );
+    let from = pair.map_or(x - PAD, |p| {
+        if at_right {
+            x - PAD
+        } else {
+            p.card_x - p.gap / 2.0
+        }
+    });
     let to = pair.map_or(right + PAD, |p| {
         if at_right {
             p.pane_x - p.gap / 2.0
         } else {
-            x + w + PAD
+            p.card_x + p.card_w + PAD
         }
     });
     let clip = ui.rect(from, content_top, to - from, view_end - content_top);
@@ -1175,7 +1196,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
             true,
         );
         let open = ui.region_open(on_card(Region::new(id, clip)));
-        let used = choices(m, ui, (px, content_top, pw), (true, true, pinned));
+        let used = choices(m, ui, (px, content_top, pw), (true, pinned));
         ui.region_close(open, content_top + used + CHOICES_INSET - past);
         if pinned {
             ui.fill(
@@ -1482,7 +1503,7 @@ mod tests {
     #[test]
     fn the_raised_card_is_outlined_at_high_contrast_alone() {
         let m = flow(2);
-        let place = panes::pair(1300.0).expect("the pair fits");
+        let place = panes::fixed(1300.0, false, false).expect("the pair fits");
         let x = (place.card_x + 100.0) as i32;
         let edge = 8; // the card's top: a padding above its content
         let (std, _) = wide_frame(&m, false);
@@ -1503,7 +1524,7 @@ mod tests {
     #[test]
     fn the_pair_is_one_card_with_a_shadow_and_a_short_divider() {
         let m = flow(2);
-        let place = panes::pair(1300.0).expect("the pair fits");
+        let place = panes::fixed(1300.0, false, false).expect("the pair fits");
         let (px, _) = wide_frame(&m, false);
         // Just above the card's top, where its shadow falls, against the page far above it.
         assert_ne!(pixel_at(&px, (600, 7)), pixel_at(&px, (600, 0)));
@@ -1528,8 +1549,8 @@ mod tests {
         assert_ne!(tint(true), tint(false));
     }
 
-    /// Invariant: Where the pair stands a take-away takes the pane's place: its press is taken and Your choices' rows are not drawn; the lead row stands first in Your choices where there is no take-away.
-    /// Regression: The pane draws Your choices over a take-away, or drops the lead row.
+    /// Invariant: Where the pair stands a take-away stands inside Your choices, under its rows: its press is taken and the rows stay; the lead row stands first in Your choices.
+    /// Regression: The take-away taking the place of Your choices, or the lead row dropped.
     /// Owner: kit
     #[test]
     fn a_take_away_or_the_lead_row_stands_in_the_pane() {
@@ -1547,6 +1568,7 @@ mod tests {
             hits.iter().find(|h| h.0 == P(n)).map(|h| h.2)
         };
         assert!(y(&led, 5) < y(&led, 2));
+        // The take-away stands inside Your choices, under the rows, which stay.
         let (_, taken) = wide_frame(
             &flow(2)
                 .with_lead(row(5))
@@ -1554,7 +1576,8 @@ mod tests {
             false,
         );
         assert!(y(&taken, 7).is_some());
-        assert!(y(&taken, 2).is_none() && y(&taken, 5).is_none());
+        assert!(y(&taken, 2).is_some() && y(&taken, 5).is_some());
+        assert!(y(&taken, 2) < y(&taken, 7));
     }
 
     /// A step whose card holds one button (press 6) and whose pick lists one key (press 9).
@@ -1582,8 +1605,8 @@ mod tests {
             ))
     }
 
-    /// Invariant: A step's pick stands in the pane in place of Your choices where the pair stands, and in the step's card, before the card's own blocks, where no pane stands (the small panel); its rows take their press in both.
-    /// Regression: A pick lost where no pane stands, drawn after the card's own controls, or Your choices drawn over it.
+    /// Invariant: A step's pick stands inside Your choices, under the rows made, where the pair stands, and in the step's card, before the card's own blocks, where no pane stands (the small panel); its rows take their press in both.
+    /// Regression: A pick lost where no pane stands, drawn after the card's own controls, or taking the place of Your choices.
     /// Owner: kit
     #[test]
     fn a_pick_stands_in_the_pane_or_before_the_cards_blocks() {
@@ -1593,7 +1616,9 @@ mod tests {
         };
         let (row, card) = (at(&wide, 9), at(&wide, 6));
         assert!(row.is_some() && card.is_some());
-        assert!(at(&wide, 2).is_none());
+        // Your choices stays, and the pick stands under its rows.
+        assert!(at(&wide, 2).is_some());
+        assert!(at(&wide, 2).map(|r| r.1) < row.map(|r| r.1));
         // Beside the card: the row's left edge is not the card's.
         assert_ne!(row.map(|r| r.0), card.map(|c| c.0));
         let mut c = canvas(160);
@@ -1917,7 +1942,7 @@ mod tests {
     /// Owner: kit
     #[test]
     fn an_address_row_grows_to_hold_the_whole_address() {
-        const ADDRESS: &str = "bc1q8c6fd6u20r6m5yq9zz4kw2pvf0xtaw8c6fd6u20r6m5y";
+        const ADDRESS: &str = "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3";
         let tall = |address: bool| {
             let mut m = flow(2);
             m.choices[0].answer = Shown::plain(if address { ADDRESS } else { "Single" });

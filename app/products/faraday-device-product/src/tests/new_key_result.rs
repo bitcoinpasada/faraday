@@ -137,11 +137,33 @@ fn make_a_wallet_with_this_key_opens_make_a_new_wallet_on_it() {
         )),
         "Make a new wallet is on show"
     );
+    // The key taken is a row under Keys in Your choices: on the small panel its sheet, opened.
+    if !run.texts().iter().any(|t| t.contains(&fp)) {
+        press(&mut run, &super::create_flow(FlowPress::ChoicesOpen));
+        // The sheet scrolls on the small panel: the person turns it until the key's row shows.
+        for _ in 0..60 {
+            if run.texts().iter().any(|t| t.contains(&fp)) {
+                break;
+            }
+            run.input(Input::Wheel {
+                at: faraday_port::values::Point { x: 240, y: 320 },
+                dx: 0,
+                dy: 40,
+            });
+            for _ in 0..4 {
+                run.fixtures.advance(100);
+                run.settle();
+            }
+        }
+    }
     assert!(
         run.texts().iter().any(|t| t.contains(&fp)),
         "Make a new wallet shows the key {fp}: {:?}",
         run.texts()
     );
+    if has(&run, &super::create_flow(FlowPress::ChoicesClose)) {
+        press(&mut run, &super::create_flow(FlowPress::ChoicesClose));
+    }
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     assert!(
         has(&run, &new_key(FlowPress::Own(P::Start(0)))) && !has(&run, &another()),

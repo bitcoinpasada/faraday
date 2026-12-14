@@ -101,12 +101,24 @@ pub enum Press {
 }
 
 impl Press {
-    /// A press of the strip's own controls (the sticks, Size, Samples), which a sheet up
-    /// shields; More and the aids of what is on show are not the strip's own and take presses
-    /// over a sheet (`docs/DESKTOP-HOST.md` §3).
+    /// A press of the strip's own controls that a sheet up shields (Size and Samples). Not
+    /// shielded: the stick pills, the Sticks menu that holds the ones the strip's width left no
+    /// room for, and the row's panning that reaches them (a stick is put in or pulled whatever the
+    /// app has up, the scanner with its camera on included); More and the aids of what is on show
+    /// take presses over a sheet too (`docs/DESKTOP-HOST.md` §3).
     #[must_use]
     pub fn strip_own(&self) -> bool {
-        let more = faraday_strip::Press::Menu(faraday_strip::Menu::More);
-        matches!(self, Press::Strip(p) if *p != more)
+        use faraday_strip::{Menu, Press as S};
+        let Press::Strip(p) = self else {
+            return false;
+        };
+        match p {
+            S::Size(_) | S::Tick(_) | S::All | S::Load | S::NotNow | S::Sheet => true,
+            S::Menu(menu) => match menu {
+                Menu::Size | Menu::Samples => true,
+                Menu::Sticks | Menu::More => false,
+            },
+            S::Stick(_) | S::Scroll(_) => false,
+        }
     }
 }

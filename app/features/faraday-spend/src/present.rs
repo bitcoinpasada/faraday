@@ -970,7 +970,7 @@ impl ShowFlow for Spend {
     /// The keys that take part, under Signers, or under Sign where there is no Signers step and
     /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
     /// sign here and "Signed" once it has.
-    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> {
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
         };
@@ -1012,6 +1012,7 @@ impl ShowFlow for Spend {
                     fingerprint: Line::Filled(fp_text(fp.0)),
                     name: Line::Filled(name),
                     mark,
+                    press: None,
                 }
             })
             .collect()
