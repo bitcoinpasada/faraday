@@ -572,6 +572,18 @@ impl Make {
         self.panel
     }
 
+    /// The small panel's context shown: the one chosen, or the string where the dice were
+    /// chosen and the characters are typed (no dice panel stands then), so what is typed is in
+    /// view.
+    #[must_use]
+    pub fn panel_shown(&self) -> u8 {
+        if self.panel == 0 && self.way() != Way::Dice {
+            2
+        } else {
+            self.panel.min(2)
+        }
+    }
+
     /// The cell whose working is open, unless the sheets are masked.
     #[must_use]
     pub fn cell(&self) -> Option<Cell> {
@@ -694,14 +706,13 @@ impl Make {
         self.after_rolls(was);
     }
 
-    /// The presses of a locked flow: only a card, a tab and a tab step change what stands, and
+    /// The presses of a locked flow: only a card and a tab change what stands, and
     /// the presses that only change what is shown.
     fn locked_passes(press: &Press) -> bool {
         matches!(
             press,
             Press::Card(_)
                 | Press::Tab(_)
-                | Press::TabStep(_)
                 | Press::Check
                 | Press::Cell(_)
                 | Press::CellClose
@@ -779,7 +790,6 @@ impl Make {
                 }
             }
             Press::Tab(_)
-            | Press::TabStep(_)
             | Press::View(_)
             | Press::Panel(_)
             | Press::Cell(_)
@@ -825,11 +835,6 @@ impl Make {
     fn view_press(&mut self, press: &Press) {
         match press {
             Press::Tab(i) => self.show_tab(usize::from(*i)),
-            Press::TabStep(d) => {
-                let n = i64::try_from(self.seen.len()).unwrap_or(0);
-                let to = (i64::from(self.tab) + i64::from(*d)).clamp(0, (n - 1).max(0));
-                self.show_tab(usize::try_from(to).unwrap_or(0));
-            }
             Press::View(v) => self.view = *v,
             Press::Panel(p) => self.panel = (*p).min(PANEL_MAX),
             Press::Cell(cell) => {

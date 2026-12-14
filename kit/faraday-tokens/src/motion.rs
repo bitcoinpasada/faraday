@@ -10,6 +10,9 @@ pub const MOTION_SHORT4: u64 = 200;
 pub const MOTION_MEDIUM1: u64 = 250;
 /// Medium 2: a step card opening, which moves much of the page.
 pub const MOTION_MEDIUM2: u64 = 300;
+/// How long a codex32 worksheet's view takes to follow the entry to the box filled, on the
+/// standard curve (`docs/CODEX32.md` §7.5): Medium 2.
+pub const SHEET_FOLLOW_MS: u64 = MOTION_MEDIUM2;
 /// Medium 3: a change of theme, which changes every pixel.
 pub const MOTION_MEDIUM3: u64 = 350;
 /// Medium 4.

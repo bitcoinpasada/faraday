@@ -18,6 +18,7 @@ pub mod field;
 mod field_grouped;
 pub mod flow_way;
 pub mod focus;
+pub mod follow;
 pub mod frame_out;
 pub mod frost;
 pub mod hits;

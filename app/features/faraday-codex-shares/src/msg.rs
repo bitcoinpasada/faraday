@@ -124,8 +124,6 @@ pub enum Press {
     Way(u8),
     /// A worksheet tab, by its place.
     Tab(u8),
-    /// The tab before or after.
-    TabStep(i8),
     /// Which worksheet the entry shows beside the dice.
     View(u8),
     /// The small panel's context: 0 the dice, 1 the checksum, 2 the string.

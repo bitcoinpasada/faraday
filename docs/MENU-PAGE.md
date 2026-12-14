@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, and Backups' pair (point 2) are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -121,7 +121,11 @@ A plain page that is not a menu page but stands in the menu page's width
 (Set the time, Add a key's ways in, a vault's list today, Unlock a vault,
 Add randomness, the failed self-test and the scan page) draws one
 `Content` through `menu_page::draw_content`, which scrolls it under the top
-bar in the same span.
+bar in the same span. What such a page declares beside its work
+(`Block::Beside`, Make codex32 shares' dice sheet) `draw_content` stands in
+a column at the right, in Guide's place and scrolling within itself, where
+`panes::column_stands` holds, the body narrowed by Guide's room; elsewhere
+it stands in the body where it is declared.
 
 ## 2. Width and centring
 
@@ -427,7 +431,11 @@ template's), what the page puts above the search row, the row full width
   keys the page acts on (`Left::Session(Mode::Keys)`) at the left and
   the content in the card at the right, raised and padded as a tile is;
   on one column, the compact window too, the keys stand over the content
-  where the session holds more than one.
+  where the session holds more than one. A page whose card differs from its
+  one-column layout (Backups: the list of wallets or a chosen one's detail in
+  the card, the detail alone with Previous and Next on one column) hands
+  `draw_beside_by` both contents and the press of the card's way out (the detail's
+  Back, which Back and Escape press), which it records where the pair stands.
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (560 dp), the grid sharing the width between them and standing centred. The menu page has no cap and no number of columns (F350 point 4: `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are gone). `PLAIN_PAGE_W` is the width of a plain page that is not a menu page (the codex32 worksheet), where F350 changes nothing and F114's reading and wide widths stand.
 

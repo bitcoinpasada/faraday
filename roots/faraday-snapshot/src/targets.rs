@@ -65,7 +65,7 @@ pub fn excepted(message: &str, small: bool) -> bool {
             kind(message),
             "Osk" | "EntryKey" | "EntryKeyBack" | "EntryShift"
         ))
-        || message.starts_with("Codex32(Cell(")
+        || message == "faraday-codex-shares.Cell"
 }
 
 /// The targets of `look` under `floor` at a window `small` or not.

@@ -13,6 +13,10 @@ faraday-text = { path = "../../core/faraday-text" }
 faraday-crypto = { path = "../../core/faraday-crypto" }
 faraday-codec = { path = "../../core/faraday-codec" }
 
+[dev-dependencies]
+# The codex32 booklet's second alphabet, which every text face draws (the glyph test).
+faraday-bip = { path = "../../core/faraday-bip" }
+
 [lints]
 workspace = true
 
