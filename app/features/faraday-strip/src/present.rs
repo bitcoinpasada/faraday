@@ -5,8 +5,8 @@ use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
-use faraday_organisms_online::{PREVIEW_PIXELS, PREVIEW_SIZES};
 use faraday_organisms_online::strip::{AidsModel, Fold, StripModel};
+use faraday_organisms_online::{PREVIEW_PIXELS, PREVIEW_SIZES};
 use faraday_port::Text;
 use faraday_port::storage::StickId;
 use faraday_present::{Present, offer};
