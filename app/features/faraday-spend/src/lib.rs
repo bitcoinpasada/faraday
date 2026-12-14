@@ -18,6 +18,7 @@ mod model;
 mod msg;
 mod nonces;
 mod open;
+mod others;
 mod outbox;
 mod paths;
 mod present;

@@ -131,6 +131,7 @@ mod viewfinder;
 mod viewfinder_aim;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
+mod spend_fee_bump;
 mod spend_finish;
 mod spend_review;
 mod step_flow_runner;
