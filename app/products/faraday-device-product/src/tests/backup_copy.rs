@@ -1,9 +1,11 @@
 //! Back up's copy item on the small panel, from a wallet made by presses: the seed shown behind
 //! the device check, and gone once the item is left.
 
+use faraday_backup::board::{BoardPress, Thing, Zone};
 use faraday_plan::Item;
 use faraday_port::event::Input;
 use faraday_present::FlowPress;
+use faraday_strings::EN;
 
 use super::{Run, back_up, back_up_continue, back_ups_plan_at, has, understood};
 use crate::{AppPress, Press};
@@ -13,7 +15,18 @@ const LAST: &str = "crucial";
 
 /// The small panel, a new wallet's checklist made and walked by its own presses to the copy item.
 fn on_the_copy() -> Run {
+    on_the_copy_with(&[])
+}
+
+/// As [`on_the_copy`], the board's `plan` pressed on the plan before the checklist is made.
+fn on_the_copy_with(plan: &[BoardPress]) -> Run {
     let mut run = back_ups_plan_at((480, 640, 286));
+    for p in plan {
+        let p = back_up(FlowPress::Own(faraday_backup::Press::Board(Box::new(*p))));
+        run.scroll_to(&p);
+        run.touch(&p);
+        run.rest();
+    }
     let forward = back_up_continue();
     let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
     let copy = back_up(FlowPress::Own(faraday_backup::Press::Open(Item::Copy(0))));
@@ -102,5 +115,48 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     assert!(
         !run.texts().iter().any(|t| t == LAST),
         "the seed is not on show after the item was left"
+    );
+}
+
+/// Invariant: On a copy that is a SeedQR as well, Show the SeedQR with the seed's words on show asks the device check, and once it lets the code through the code is on the screen and the words are off it.
+/// Regression: The copy's SeedQR came up beside its words, so a camera pointed at the code read the words as well.
+/// Owner: app
+#[test]
+fn show_the_seedqr_takes_the_shown_words_off_the_screen() {
+    let mut run = on_the_copy_with(&[
+        BoardPress::Customize,
+        BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1),
+    ]);
+    run.watch_text();
+    let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
+    run.scroll_to(&show);
+    run.touch(&show);
+    run.rest();
+    understood(&mut run);
+    run.rest();
+    run.scroll_to(&show);
+    assert!(
+        run.texts().iter().any(|t| t == LAST),
+        "the words show: {:?}",
+        run.texts()
+    );
+    let code = back_up(FlowPress::Own(faraday_backup::Press::CopySeedQr));
+    run.scroll_to(&code);
+    run.touch(&code);
+    run.rest();
+    if run.draws_where(asks) {
+        understood(&mut run);
+    }
+    run.rest();
+    run.scroll_to(&code);
+    assert!(
+        run.texts().iter().any(|t| t == EN.copy_grid_next),
+        "the code is on show: {:?}",
+        run.texts()
+    );
+    assert!(
+        !run.texts().iter().any(|t| t == LAST),
+        "the words are off the screen: {:?}",
+        run.texts()
     );
 }

@@ -2,12 +2,13 @@
 //! **Take off**, and a seed's **Krux code…** (`docs/BACKUP-FLOW.md` §17.20 on `main`), worked
 //! out on the press that opens it, as the plan is (a map read), and read by the drawing.
 
+use faraday_kernel::medium::Words;
 use faraday_plan::{Answers, At, Shape, Spot};
 use faraday_port::values::Medium as Removable;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::lines::{software_name, stick_numbers, stick_word};
+use super::lines::{software_name, stick_numbers};
 use super::view::{place_name, thing_name, vault_title};
 use super::{BoardPress, Chip, Thing, Zone, at_of, takes, target, things_of};
 
@@ -186,7 +187,7 @@ pub fn boxes(c: Chip, i: &Input<'_>) -> Vec<MenuRow> {
         Chip::List(_) => None,
     };
     let ok = |z: Zone| Some(z) != from && takes(shape, target(z, t), t, locked) && !keeps(&m, t, z);
-    let word = stick_word(i.medium);
+    let word = Words::of(&faraday_strings::EN, i.medium).numbered();
     let nums = stick_numbers(&m);
     let stick = |n: usize| Text::fill(word, &[Text::num(n as u64).as_str()]);
     let files = |label: &Text| Text::fill(EN.board_menu_files, &[label.as_str()]);

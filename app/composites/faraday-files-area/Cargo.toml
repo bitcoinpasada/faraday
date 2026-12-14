@@ -16,6 +16,7 @@ faraday-boot-import = { path = "../../features/faraday-boot-import" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
 faraday-zeroing = { path = "../../features/faraday-zeroing" }
 faraday-public-files = { path = "../../features/faraday-public-files" }
+faraday-silent = { path = "../../features/faraday-silent" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-boot = { path = "../../../core/faraday-boot" }
 faraday-codec = { path = "../../../core/faraday-codec" }

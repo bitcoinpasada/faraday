@@ -13,9 +13,9 @@
 //! them, and the file Faraday writes carries a version Wasabi parses.
 
 use faraday_bip::bitcoin::NetworkKind;
-use faraday_bip::bitcoin::bip32::ChildNumber;
 use faraday_bip::json::{self, Value};
 use faraday_bip::keys::ScriptType;
+use faraday_bip::origin::{Fingerprint, KeyOrigin, Path};
 use faraday_bip::policy::{Template, WalletPolicy};
 use faraday_bip::slip132::{self, Script};
 use faraday_strings::{EN, fill};
@@ -71,14 +71,17 @@ pub fn read(v: &Value) -> Option<Result<SingleKey, String>> {
 
 fn read_fields(v: &Value, xpub: &str, fp: &str) -> Result<SingleKey, String> {
     let bad = |why: &str| fill(EN.wallet_single_key_file, &[why]);
-    let mut bytes = hex4(fp).ok_or_else(|| bad(EN.wallet_single_key_fingerprint))?;
+    let Fingerprint(mut bytes) = fp
+        .trim()
+        .parse()
+        .map_err(|_| bad(EN.wallet_single_key_fingerprint))?;
     let decoded = slip132::decode(xpub).map_err(|_| bad(EN.wallet_single_key_xpub))?;
     let test = decoded.plain.starts_with("tpub");
     let (source, path) = match v.get("AccountKeyPath") {
         Some(p) => {
             let p = p
                 .as_str()
-                .and_then(path_h)
+                .and_then(read_path)
                 .ok_or_else(|| bad(EN.wallet_single_key_path))?;
             (Source::Cobo, p)
         }
@@ -92,14 +95,15 @@ fn read_fields(v: &Value, xpub: &str, fp: &str) -> Result<SingleKey, String> {
                 bytes.reverse();
             }
             let coin = if test { 1 } else { 0 };
-            (Source::Wasabi, format!("84h/{coin}h/0h"))
+            let path = Path::hardened(&[84, coin, 0]).expect("below 2^31");
+            (Source::Wasabi, path)
         }
     };
-    let fp: String = String::from(&*faraday_crypto::hex::encode_string(&bytes));
-    let line = slip132::key_line(&format!("[{fp}/{path}]{xpub}"))
+    let origin = KeyOrigin::new(Fingerprint(bytes), path.clone());
+    let line = slip132::key_line(&format!("{origin}{xpub}"))
         .ok_or_else(|| bad(EN.wallet_single_key_xpub))?
         .map_err(|m| String::from(&*crate::wallet::mismatch_text(&m)))?;
-    let script = Script::of_path(&path)
+    let script = Script::of_path(&faraday_text::text!("{:#}", path.written_steps()))
         .or(line.named)
         .ok_or_else(|| bad(EN.wallet_single_key_no_type))?;
     Ok(SingleKey {
@@ -109,39 +113,15 @@ fn read_fields(v: &Value, xpub: &str, fp: &str) -> Result<SingleKey, String> {
     })
 }
 
-/// Eight hex digits as four bytes.
-fn hex4(s: &str) -> Option<[u8; 4]> {
-    let s = s.trim();
-    if s.len() != 8 || !s.is_ascii() {
-        return None;
-    }
-    faraday_crypto::hex::decode_exact(s)
-}
-
-/// A derivation path as an origin writes it, `84h/0h/0h`, from `m/84'/0'/0'`,
-/// `84'/0'/0'` or `84h/0h/0h`; `None` for anything else, or no step.
-pub(crate) fn path_h(p: &str) -> Option<String> {
+/// A derivation path from `m/84'/0'/0'`, `M/84'/0'/0'`, `84'/0'/0'` or `84h/0h/0h`; `None` for
+/// anything else, or no step.
+pub(crate) fn read_path(p: &str) -> Option<Path> {
     let p = p.trim();
     let p = p
         .strip_prefix("m/")
         .or_else(|| p.strip_prefix("M/"))
         .unwrap_or(p);
-    let mut steps = Vec::new();
-    for s in p.split('/') {
-        let (n, hard) = match s.strip_suffix(['h', 'H', '\'']) {
-            Some(n) => (n, true),
-            None => (s, false),
-        };
-        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        let n: u32 = n.parse().ok()?;
-        if n >= 1 << 31 {
-            return None;
-        }
-        steps.push(if hard { format!("{n}h") } else { n.to_string() });
-    }
-    Some(steps.join("/"))
+    Path::parse_steps(p).ok()
 }
 
 /// The wallet's single key, when Wasabi's file can carry it: a `wpkh`
@@ -162,9 +142,8 @@ fn wasabi_key(policy: &WalletPolicy) -> Option<&faraday_bip::policy::PolicyKey> 
         NetworkKind::Main => 0,
         NetworkKind::Test => 1,
     };
-    let path: Vec<ChildNumber> = k.path()?.into_iter().copied().collect();
-    let want = [84, coin, 0].map(|index| ChildNumber::Hardened { index });
-    (path[..] == want[..] && k.fingerprint().is_some()).then_some(k)
+    let want = Path::hardened(&[84, coin, 0]).ok()?;
+    (k.path()? == want.as_derivation_path() && k.fingerprint().is_some()).then_some(k)
 }
 
 /// Whether [`wasabi_file`] writes a file for the wallet.
@@ -177,9 +156,7 @@ pub fn wasabi_writes(policy: &WalletPolicy) -> bool {
 /// ([`wasabi_writes`]).
 pub fn wasabi_file(policy: &WalletPolicy) -> Option<String> {
     let k = wasabi_key(policy)?;
-    let fp = String::from(
-        &*faraday_crypto::hex::encode_string(&k.fingerprint()?.0).to_ascii_uppercase(),
-    );
+    let fp = k.fingerprint()?.to_string().to_ascii_uppercase();
     Some(format!(
         "{{\"ColdCardFirmwareVersion\": {}, \"MasterFingerprint\": {}, \"ExtPubKey\": {}}}\n",
         json::quote(WASABI_FIRMWARE),

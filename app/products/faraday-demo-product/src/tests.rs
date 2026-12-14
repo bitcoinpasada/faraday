@@ -16,7 +16,11 @@ use crate::{Demo, DemoOptions, Press};
 mod backup_copy_gone;
 mod backup_flow_tile;
 mod banded_paint;
+mod boot_landing;
 mod canvas_kept;
+// Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
+#[cfg(test)]
+mod convert_practice;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -25,16 +29,30 @@ mod aids;
 #[cfg(test)]
 mod electrum_words;
 mod explore_keys;
+mod files_in_faraday_rows;
 mod frame_rows;
+mod home_actions;
+mod home_scan;
 mod host;
 mod hover;
+mod idle_warning;
 mod invoice_paste;
+mod medium_words;
 mod messages_samples;
+mod motion_setting;
 mod nav_badges;
 mod nav_flows;
+// Marked again so the layer lint reads it as test-only: it finds New key's Continue.
+#[cfg(test)]
+mod new_key_result;
+mod samples_picks;
+mod scan_button;
 mod scan_camera;
+mod scan_stick;
+mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
+mod viewfinder;
 mod wallet_card;
 
 struct NoWake;
@@ -64,6 +82,15 @@ impl Run {
         Run::start_with(1024, 600, 170, carry)
     }
 
+    /// Started with these cameras on the machine, listed right after the `Start` as the
+    /// window's adapter does.
+    fn start_cameras(width: u16, height: u16, dpi: u16, cameras: &[&str]) -> Run {
+        let mut fixtures = Fixtures::demo(Path::new(""));
+        fixtures.display_of(width, height, dpi);
+        fixtures.camera(cameras);
+        Run::start_fixtures(fixtures)
+    }
+
     fn start_with(
         width: u16,
         height: u16,
@@ -75,6 +102,10 @@ impl Run {
         if let Some(carry) = carry {
             fixtures.carrying(carry);
         }
+        Run::start_fixtures(fixtures)
+    }
+
+    fn start_fixtures(fixtures: Fixtures) -> Run {
         let demo = Demo::new(DemoOptions {
             text: None,
             transfer: false,
@@ -137,6 +168,15 @@ impl Run {
         self.settle();
     }
 
+    /// Opens Load samples, picks every sample with Select all and presses Load ticked.
+    fn load_samples(&mut self) {
+        self.touch(&strip(faraday_strip::Press::Menu(
+            faraday_strip::Menu::Samples,
+        )));
+        self.touch(&strip(faraday_strip::Press::All));
+        self.touch(&strip(faraday_strip::Press::Load));
+    }
+
     /// Whether a control of the top layer sends a press that `is`.
     fn on_screen_where(&self, is: impl Fn(&Press) -> bool) -> bool {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
@@ -167,6 +207,7 @@ fn the_demo_starts_and_loads_a_sample() {
     let samples = strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples));
     assert!(run.on_screen(&samples));
     run.touch(&samples);
+    run.touch(&strip(faraday_strip::Press::All));
     run.touch(&strip(faraday_strip::Press::Load));
     // The first wallet the load added is shown.
     assert_ne!(run.page(), (home.scope, home.n));
@@ -179,10 +220,7 @@ fn the_demo_starts_and_loads_a_sample() {
 #[test]
 fn a_note_in_the_demo_is_drawn_and_goes_when_its_time_is_over() {
     let mut run = Run::start();
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let drawn = run.last.clone();
     assert!(run.runtime.note_shown(), "loading a sample says so");
     // `TOAST_SHOW_MS`: a product names no tokens crate.
@@ -336,8 +374,7 @@ fn the_demos_chosen_mode_colours_the_page() {
         dark: true,
         contrast: faraday_kernel::settings::Contrast::Standard,
         text: faraday_kernel::settings::TextSize::Standard,
-        motion: None,
-        speed: faraday_kernel::settings::MotionSpeed::Relaxed,
+        motion: faraday_kernel::settings::Motion::On,
     };
     a.dark = true;
     let press = Press::Settings(faraday_settings::Press::Choose(
@@ -402,10 +439,7 @@ fn remove_the_stick_shows_in_the_demo() {
     run.settle();
     run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
     run.settle();
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     run.runtime.record_ink(true);
     let line = faraday_port::Text::fill(
         faraday_strings::EN.notices_remove_medium,
@@ -548,10 +582,7 @@ fn the_page_stands_above_the_strip() {
 /// Loads a sample, opens Settings and presses Remove every key; the power feature's sheet is up.
 fn open_remove_every_key_sheet(run: &mut Run) {
     use faraday_port::event::{Event, Input};
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let open = run
         .runtime
         .hits()
@@ -590,6 +621,69 @@ fn open_remove_every_key_sheet(run: &mut Run) {
         run.settle();
     }
     run.touch(&remove);
+}
+
+/// Invariant: The Demo's window (964 dp) is one column, where Settings is its cards alone: with every sample loaded the session's rows stand nowhere on the page, and Remove every key is reached in a few turns of the wheel, not after scrolling past the rows.
+/// Regression: A one-column Settings drew the whole session pane above its cards, so with samples loaded its controls stood under dozens of rows and Remove every key was out of reach.
+/// Owner: app
+#[test]
+fn settings_in_the_demos_one_column_stands_without_the_session_rows() {
+    use faraday_port::event::{Event, Input};
+    let mut run = Run::start();
+    run.load_samples();
+    // Loading the samples may open a page of its own; the rows stand beside Home.
+    run.touch(&Press::App(faraday_online::Press::Open(
+        faraday_online::Page::Device(faraday_device::Page::Home),
+    )));
+    let rows = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .filter(|h| {
+                matches!(
+                    h.press.kind(),
+                    "faraday-present.Key" | "faraday-present.Wallet"
+                )
+            })
+            .count()
+    };
+    assert!(rows(&run) > 0, "the samples' rows are drawn beside Home");
+    let open = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
+                    _
+                )))
+            )
+        })
+        .expect("the way to Settings is drawn");
+    run.touch(&open);
+    let remove = Press::Settings(faraday_settings::Press::RemoveEvery);
+    let mut turns = 0;
+    while !run.on_screen(&remove) && turns < 40 {
+        assert_eq!(rows(&run), 0, "a row of the session stands on Settings");
+        let wheel = Event::Input(Input::Wheel {
+            at: faraday_port::values::Point { x: 512, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for effect in run.runtime.event(wheel) {
+            run.fixtures.carry(effect);
+        }
+        run.fixtures.advance(100);
+        run.settle();
+        turns += 1;
+    }
+    assert!(
+        run.on_screen(&remove),
+        "Remove every key is not within {turns} turns"
+    );
+    assert_eq!(rows(&run), 0, "a row of the session stands on Settings");
 }
 
 /// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
@@ -717,7 +811,7 @@ impl Run {
                 break;
             }
             self.input(faraday_port::event::Input::Wheel {
-                at: faraday_port::values::Point { x: 600, y: 320 },
+                at: faraday_port::values::Point { x: 1000, y: 320 },
                 dx: 0,
                 dy: 40,
             });
@@ -974,7 +1068,13 @@ fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
         .min()
         .expect("the strip is drawn");
     open_remove_every_key_sheet(&mut run);
-    let sheet: Vec<_> = run.runtime.hits().iter().filter(|h| h.layer > 0).collect();
+    // The strip's stick pills stay live over a sheet and are not the sheet's controls.
+    let sheet: Vec<_> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| h.layer > 0 && !matches!(h.press, Press::App(faraday_online::Press::Strip(_))))
+        .collect();
     assert!(!sheet.is_empty(), "the sheet is up");
     assert!(
         sheet.iter().all(|h| h.rect.y + h.rect.h <= top),

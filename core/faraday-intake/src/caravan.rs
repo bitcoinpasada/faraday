@@ -16,6 +16,7 @@
 
 use faraday_bip::json::{self, Value};
 use faraday_bip::keys::Network;
+use faraday_bip::origin::{Fingerprint, KeyOrigin, Path, steps_after_head};
 use faraday_bip::policy::{Template, WalletPolicy, Wrapper};
 use faraday_bip::slip132::{self, Script};
 use faraday_strings::EN;
@@ -81,15 +82,11 @@ pub fn descriptor(v: &Value) -> Result<Text, Text> {
         let origin = match (path, xfp) {
             (Some(p), Some(f)) if !p.eq_ignore_ascii_case("unknown") => {
                 let f = f.trim();
-                if f.len() != 8 || !f.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return Err(bad(EN.wallet_caravan_xfp));
-                }
-                let p = p.trim().trim_start_matches('m').trim_start_matches('/');
-                Some(if p.is_empty() {
-                    Text::of(f)
-                } else {
-                    text!("{f}/{p}")
-                })
+                f.parse::<Fingerprint>()
+                    .map_err(|_| bad(EN.wallet_caravan_xfp))?;
+                // Written with the marks the file wrote.
+                let steps = steps_after_head(p.trim());
+                Some(KeyOrigin::as_read(f, steps).map_err(|_| bad(EN.wallet_caravan_keys))?)
             }
             _ => None,
         };
@@ -99,7 +96,7 @@ pub fn descriptor(v: &Value) -> Result<Text, Text> {
                 &[&short(xpub)],
             )));
         };
-        let line = text!("[{}]{xpub}", o.as_str());
+        let line = text!("{o}{xpub}");
         let read = slip132::key_line(&line)
             .ok_or_else(|| bad(EN.wallet_caravan_keys))?
             .map_err(|m| crate::wallet::mismatch_text(&m))?;
@@ -175,14 +172,8 @@ pub fn file(name: &str, policy: &WalletPolicy, network: Network) -> Option<Text>
     };
     let mut keys = Vec::new();
     for k in policy.keys() {
-        let fp = faraday_crypto::hex::encode_string(&k.fingerprint()?.0);
-        let path = text!("{}", k.path()?);
-        let path = text!("m/{}", path.trim_start_matches('m').trim_start_matches('/'));
-        let path: Text = path
-            .trim_end_matches('/')
-            .chars()
-            .map(|c| if c == 'h' { '\'' } else { c })
-            .collect();
+        let fp = text!("{}", k.fingerprint()?);
+        let path = text!("{}", Path::from(k.path()?));
         keys.push(text!(
             "    {{\n      \"name\": {},\n      \"bip32Path\": {},\n      \"xpub\": {},\n      \"xfp\": {}\n    }}",
             json::quote(&fp),

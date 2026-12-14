@@ -21,8 +21,8 @@ pub enum Refusal {
     MessageHeld,
     /// The last stick went out: said as a note, not a refusal.
     Removed {
-        /// Whether the medium is an SD card, which says "Card or stick".
-        card: bool,
+        /// The medium that was pulled: a card says "Card or stick".
+        medium: faraday_port::values::Medium,
         /// The keys the pull loaded: none says the removal alone.
         keys: usize,
     },
@@ -45,6 +45,12 @@ impl Feature for StickVisit {
             Msg::Visit(origin) => {
                 state.origin = Some(origin);
                 Effects::none().out(Out::Show)
+            }
+            Msg::Pull => {
+                if cx.view.facts.stick_in() {
+                    state.sheet = Some(Sheet::Pull);
+                }
+                Effects::none()
             }
             Msg::Camera(on) => {
                 state.camera = on;
@@ -82,10 +88,10 @@ impl Feature for StickVisit {
                 kept,
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
-            Msg::Removed { keys } => {
-                let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
-                Effects::none().note(Refusal::Removed { card, keys })
-            }
+            Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
+                medium: cx.view.facts.medium,
+                keys,
+            }),
             Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
             Msg::Unprotected {
                 stick,
@@ -137,7 +143,9 @@ impl Feature for StickVisit {
             Notice::Shared(_) => {
                 // A file that went from the Outbox is no longer chosen.
                 let outbox = cx.view.session.outbox();
-                state.out.retain(|n| outbox.iter().any(|f| f.name == *n));
+                state
+                    .out
+                    .retain(|n| outbox.iter().any(|f| faraday_fat::same_name(&f.name, n)));
                 Effects::none()
             }
             Notice::Facts(changed) => match changed {
@@ -177,6 +185,7 @@ impl Feature for StickVisit {
                 }
             }
             Msg::Press(_)
+            | Msg::Pull
             | Msg::Camera(_)
             | Msg::Read { .. }
             | Msg::Codes { .. }
@@ -369,7 +378,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),
-                Some(Sheet::Taken | Sheet::Pull) => {
+                Some(Sheet::Pull) => {
+                    state.taken.clear();
+                    write::give_up(state);
+                    state.sheet = None;
+                    return Effects::none().out(Out::PullGivenUp);
+                }
+                Some(Sheet::Taken) => {
                     state.taken.clear();
                     write::give_up(state);
                     state.sheet = None;

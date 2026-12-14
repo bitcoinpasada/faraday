@@ -38,6 +38,9 @@ pub struct Pointer<R> {
     pub hovered: Option<R>,
     /// The press the button or the finger went down on and is still down on.
     pub pressed: Option<R>,
+    /// The field Escape just left (04 §12.6.7, step 1): drawn unfocused and given no key, whatever
+    /// its page still holds, until a press or Tab reaches it again.
+    pub left: Option<R>,
 }
 
 /// A face: text, emphasis, or data.
@@ -102,6 +105,8 @@ pub struct Ui<'f, A: Pressed> {
     /// through every lift between here and the root.
     pub(crate) hover: Box<dyn Fn(&A) -> bool + 'f>,
     pub(crate) press_down: Box<dyn Fn(&A) -> bool + 'f>,
+    /// Whether the press given is the field Escape just left, through every lift.
+    pub(crate) left: Box<dyn Fn(&A) -> bool + 'f>,
     /// The frame's time in milliseconds on the runtime's clock (04 §8.1).
     pub(crate) now_ms: u64,
     /// Reduce motion is on: what would fade or slide is at its end (04 §8.1).
@@ -260,6 +265,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
         let hover: Box<dyn Fn(&A) -> bool + 'f> =
             Box::new(move |a| hovered == Some(a) && pressed != Some(a));
         let press_down: Box<dyn Fn(&A) -> bool + 'f> = Box::new(move |a| pressed == Some(a));
+        let left_by_escape = pointer.left.as_ref();
+        let left: Box<dyn Fn(&A) -> bool + 'f> = Box::new(move |a| left_by_escape == Some(a));
         let s = canvas.scale();
         let tr = s.type_factor() / s.factor();
         canvas.record_ink(ink);
@@ -277,6 +284,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus,
             hover,
             press_down,
+            left,
             now_ms: 0,
             reduce: false,
             over: None,
@@ -393,6 +401,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
     /// the press that places its caret, and how its keys become presses.
     pub fn typing_here(&mut self, action: A, keys: crate::field::KeyFn<A>) {
+        if self.is_left(&action) {
+            return;
+        }
         self.focus_action = Some(action);
         self.focus_keys = Some(keys);
     }
@@ -431,6 +442,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
                 lines: f.band.is_some(),
             })
             .collect();
+        let mut secret_typed: Vec<A> = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.secret())
+            .map(|f| f.action.clone())
+            .collect();
+        if let (Some(action), Some(keys)) = (&self.focus_action, &self.focus_keys)
+            && keys.secret()
+            && !secret_typed.contains(action)
+        {
+            secret_typed.push(action.clone());
+        }
         let placing = self
             .fields
             .iter()
@@ -477,6 +500,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: self.laid,
             typed,
             keyed,
+            secret_typed,
             placing,
             drawn_focus,
             focus_at,
@@ -518,12 +542,16 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.window().class()
     }
 
-    /// Whether the layout is the wide one: a large window that is not low, where the sidebar
-    /// stands and a pane stands beside a card (the same reading as the screen template's
-    /// sidebar). Every other window has one column.
+    /// Whether the layout is the wide one: a large window that is not low, where a pane stands
+    /// beside a card. Every other window has one column.
     pub fn wide_layout(&self) -> bool {
         let window = self.window();
         window.class() >= faraday_tokens::dims::WindowClass::Large && !window.low()
+    }
+
+    /// Whether the session pane stands at its extra-large width (F350 point 3).
+    pub fn session_pane_xl(&self) -> bool {
+        self.class() == faraday_tokens::dims::WindowClass::ExtraLarge
     }
 
     /// Whether the window is the small panel: compact and short, where the navigation is a menu.
@@ -556,6 +584,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
         let parent_down = &self.press_down;
         let press_down: Box<dyn Fn(&B) -> bool + '_> =
             Box::new(move |b| parent_down(&lift(b.clone())));
+        let parent_left = &self.left;
+        let left: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_left(&lift(b.clone())));
         let mut child: Ui<'_, B> = Ui {
             c: &mut *self.c,
             f: self.f,
@@ -570,6 +600,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus,
             hover,
             press_down,
+            left,
             now_ms: self.now_ms,
             reduce: self.reduce,
             over: None,
@@ -812,12 +843,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Draws what `f` draws of a text shown: a secret on show sets the frame's `secret` flag and
     /// marks the ink it leaves (04 §11).
     pub fn showing<T>(&mut self, text: &crate::Shown<'_>, f: impl FnOnce(&mut Self) -> T) -> T {
-        if text.is_secret() {
+        self.marking(text.is_secret(), f)
+    }
+
+    /// Draws what `f` draws as a secret's where `secret` is set: the frame is marked and the ink
+    /// is, as [`Ui::showing`] does for a text shown. For an organism whose secret is not one
+    /// text (the characters of a share's boxes and worksheet, the modules of a code), which
+    /// holds the mark itself (04 §11, V19).
+    pub fn marking<T>(&mut self, secret: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        if secret {
             self.secret = true;
             self.c.mark_secret(true);
         }
         let drawn = f(self);
-        if text.is_secret() {
+        if secret {
             self.c.mark_secret(false);
         }
         drawn
@@ -908,6 +947,22 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Whether the press given is the one the keyboard is on.
     pub fn is_focused(&self, press: &A) -> bool {
         (self.focus)(press)
+    }
+
+    /// Whether the press given is the field Escape just left (04 §12.6.7, step 1).
+    pub fn is_left(&self, press: &A) -> bool {
+        (self.left)(press)
+    }
+
+    /// `focused` as a field offered with `offer` draws it: unfocused where it is the field
+    /// Escape just left, whatever its page holds. Every field's drawing takes its focus through
+    /// here, so the one rule in the runtime is the one the person sees.
+    pub fn live_focus(&self, focused: bool, offer: &crate::offered::Offered<A>) -> bool {
+        use crate::offered::Offered;
+        match offer {
+            Offered::Yes(a) | Offered::Refused(a, _) => focused && !self.is_left(a),
+            Offered::No => focused,
+        }
     }
 
     /// Whether the press given is the one under the pointer with no button down on another: what
@@ -1001,6 +1056,15 @@ impl<A: Pressed> Ui<'_, A> {
         self.c.set_rows(was - cut);
         f(self);
         self.c.set_rows(was);
+    }
+
+    /// Fills the whole canvas with the host's surface: the space round a preview's frame
+    /// (`docs/DESKTOP-HOST.md` §2).
+    pub fn host_space(&mut self) {
+        let app = self.theme;
+        self.theme = app.host();
+        self.clear(Role::Surface);
+        self.theme = app;
     }
 
     /// `f` draws on the whole canvas again where an [`Ui::above_foot`] has cut its foot off.
@@ -1299,35 +1363,6 @@ impl<A: Pressed> Ui<'_, A> {
         let color: Paint = color.into();
         let width = self.measure(size, w, s);
         self.text_mid(right - width, y, h, size, w, color, s);
-    }
-
-    /// How many lines `s` breaks onto at `max` width: the same
-    /// break-at-a-space rule [`Ui::wrap`] draws, counted rather than
-    /// drawn, so a caller can grow a row before drawing its background.
-    pub fn wrap_lines(&self, size: f32, w: W, s: &str, max: f32) -> usize {
-        let face = self.face(size, w);
-        let space = face.advance_64(' ');
-        let fits = |pen: u32| text::px_from_64(pen) as f32 / self.f <= max;
-        let mut lines = 1usize;
-        // The pen of the line so far, in 1/64 px: advances only add up, so
-        // it is what measuring the whole line would sum.
-        let mut cur: Option<u32> = None;
-        // A no-break space joins what it stands between, as drawing does.
-        for word in s
-            .split(|c: char| c.is_whitespace() && c != '\u{a0}')
-            .filter(|w| !w.is_empty())
-        {
-            let adv: u32 = word.chars().map(|c| face.advance_64(c)).sum();
-            match cur {
-                Some(pen) if fits(pen + space + adv) => cur = Some(pen + space + adv),
-                Some(_) => {
-                    lines += 1;
-                    cur = Some(adv);
-                }
-                None => cur = Some(adv),
-            }
-        }
-        lines
     }
 
     /// `s` cut with an ellipsis to fit `max` units: the longest start of
@@ -1633,6 +1668,7 @@ pub mod testing {
             focused,
             hovered: None,
             pressed: None,
+            left: None,
         }
     }
 
@@ -1752,71 +1788,6 @@ mod tests {
         }
         let [inside, _, page, _] = tinted(crate::Theme::default());
         assert_ne!(inside, page);
-    }
-
-    /// The line count by building each candidate line and measuring it whole: what `wrap_lines`
-    /// did before it summed advances.
-    fn wrap_lines_whole(ui: &Ui<P>, size: f32, w: W, s: &str, max: f32) -> usize {
-        let mut lines = 1usize;
-        let mut cur = String::new();
-        for word in s.split_whitespace() {
-            let candidate = if cur.is_empty() {
-                word.to_string()
-            } else {
-                format!("{cur} {word}")
-            };
-            if cur.is_empty() || ui.measure(size, w, &candidate) <= max {
-                cur = candidate;
-            } else {
-                lines += 1;
-                cur = word.to_string();
-            }
-        }
-        lines
-    }
-
-    /// Invariant: A text breaks onto as many lines as measuring each whole line gives, in every face and size.
-    /// Regression: Counting a line by summed advances drifts from the drawn line for wide, narrow or combining characters.
-    /// Owner: kit
-    #[test]
-    fn wrap_lines_counts_what_measuring_each_whole_line_counts() {
-        let texts = [
-            "",
-            "   ",
-            "one",
-            "The quick brown fox jumps over the lazy dog and keeps running",
-            "  leading   and\ttrailing \n spaces  ",
-            "a supercalifragilisticexpialidocious_word_wider_than_any_line fits not",
-            "Zażółć gęślą jaźń — naïve café façade, 日本語のテキスト と 한국어",
-            "e\u{301} combining a\u{308}\u{323} marks n\u{303} on letters",
-            "iiiiii WWWWWW iiiiii WWWWWW mmm lll . , ; : ! ? 0123456789",
-        ];
-        for dpi in [120, 160, 240] {
-            let mut c = canvas(dpi);
-            let pointer = at_rest(None);
-            let mut motion = MotionStore::new();
-            let ui = Ui::new(
-                &mut c,
-                crate::Theme::default(),
-                1.0,
-                &mut motion,
-                &pointer,
-                false,
-            );
-            for t in texts {
-                for w in [W::R, W::S, W::M] {
-                    for size in [11.0, 14.0, 20.0] {
-                        for max in [1.0, 20.0, 57.5, 90.0, 140.0, 231.0, 480.0, 5000.0] {
-                            assert_eq!(
-                                ui.wrap_lines(size, w, t, max),
-                                wrap_lines_whole(&ui, size, w, t, max),
-                                "{t:?} at {size} {max} {dpi}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.

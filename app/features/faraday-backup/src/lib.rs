@@ -14,6 +14,7 @@ mod checklist;
 mod codex32;
 mod copy;
 mod kef;
+mod lock;
 mod model;
 mod msg;
 mod plan;
@@ -33,6 +34,7 @@ mod tests_names;
 #[cfg(test)]
 mod tests_plan;
 mod update;
+mod vault;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
@@ -42,6 +44,7 @@ pub use codex32::rules::{
     Differs, Found, Mark, Proof, Rotation, check, next_index, prove, rotation, stick_name,
     stick_name_is, stick_names,
 };
+pub use lock::Handover;
 pub use model::Model;
 pub use msg::{From, KefMsg, Msg, Out, Own, Press};
 pub use plan::recorded_plan;

@@ -44,7 +44,7 @@ choices are F85 (2026-10-23).
   (`ROW` 56, `MENU_ROW` 72, `MENU_ROW_SMALL` 52, `FIELD` 52,
   `TEXT_FIELD` 40) or written in place (`wrap_buttons(…, 38.0, …)`).
   Text is placed in them by `text_mid`. Paragraphs wrap (`Ui::wrap`,
-  `wrap_lines`) and their cards grow with them.
+  `wrap_slices`) and their cards grow with them.
 - **The layout.** `self.compact` (one column) is decided from the
   window in dp at its density times the Display scale (F101), divided
   by the text factor (`Faraday::layout_window`, §4).
@@ -92,7 +92,7 @@ Text size (§4): that window is 640 × 400 dp and takes one column
 ## 3. What scales and what does not
 
 The factor is applied in one place, `Ui::font`, so `measure`, `line`,
-`wrap`, `wrap_lines`, `text` and everything built on them see the larger
+`wrap`, `wrap_slices`, `text` and everything built on them see the larger
 size. What must keep its size draws inside `Ui::fixed_text`, which sets
 the factor to 1 for what it draws and puts it back.
 

@@ -24,6 +24,8 @@ mod view;
 #[cfg(test)]
 mod first_frame_tests;
 #[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
 mod surface_tests;
 
 use std::collections::VecDeque;
@@ -284,6 +286,12 @@ impl Adapters for Window {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs()),
             };
+            // The cameras there are, right after the Start, so that Scan is offered before any
+            // scan opened the camera. Not on Windows, where Media Foundation's list is not
+            // ported yet and asking it would end the run at its start.
+            if !self.no_camera && cfg!(not(target_os = "windows")) {
+                self.shell.queue.push_back(Lens::listed());
+            }
             return Some(Event::Start(start::start(
                 self.display(),
                 time,
@@ -413,7 +421,7 @@ impl Shell {
             look,
             size,
             panel,
-            preview: panel.is_none().then_some(Preview { chosen: None }),
+            preview: panel.is_none().then_some(Preview::of(None)),
             view: None,
             failed: None,
             shown: size,
@@ -681,7 +689,7 @@ impl Shell {
             Order::CameraOff => self.lens.off(),
             Order::PreviewSize(chosen) => {
                 if self.panel.is_none() {
-                    self.preview = Some(Preview { chosen });
+                    self.preview = Some(Preview::of(chosen));
                     self.send_display();
                 }
             }

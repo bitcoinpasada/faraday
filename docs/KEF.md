@@ -1,7 +1,7 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
 **Kind:** Spec
-**Open:** On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), the seed's Krux item of the backup checklist with its stick files and the code on Paper (§15.1, which waits for the backup flow's stick writes), and the Krux code forms of Add a key and of My seed makes my wallet.
+**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act, and Contents' keys stand in the pane in place of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), the seed's Krux item of the backup checklist with its stick files and the code on Paper (§15.1, which waits for the backup flow's stick writes), and the Krux code forms of Add a key and of My seed makes my wallet.
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
@@ -767,7 +767,10 @@ does. The `.png` the tool writes is read as any picture of a QR code is, at a st
 
 ### 15.3 The first step
 
-Shared by both. It reads, top to bottom:
+Shared by both. On `next` (F351) its questions are one a step, each answer a row of Your choices: Read
+(the file), Contents (a loaded key, a wallet or typed text), Make, whose options are one question each
+with "Passphrase: none" a default row, and Code (a result); `docs/FLOW-CONTAINER.md` §8.1 lists them.
+The list below is the Make card as `main` draws it, which stacks them. It reads, top to bottom:
 
 - **Generate with dice**, the primary action, opening the entry Create a vault has
   (`docs/FLOWS.md`, Generate with dice), with its list, rolls, words, strength and, on Faraday Demo,

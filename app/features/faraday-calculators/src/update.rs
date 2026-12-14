@@ -1,3 +1,4 @@
+use faraday_kernel::Never;
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
@@ -15,11 +16,6 @@ use faraday_text_field::{Last, Msg as FieldMsg};
 use crate::state::{Card, FILL_MAX, Source, TYPED_MAX, Tool};
 use crate::work::work;
 use crate::{Calculators, Msg, Out, Own, Press, units};
-
-/// Why a message is refused before `update` sees it. None is: what a calculator cannot do it
-/// says with a note (`Said`).
-#[derive(Public)]
-pub enum Refusal {}
 
 /// What a note tells the person.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -57,7 +53,7 @@ impl StepFlow for Calculators {
     type Step = Card;
     type Own = Own;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Source;
     const JOBS: &'static [JobKind] = &[];
 
@@ -102,14 +98,14 @@ impl StepFlow for Calculators {
 
     /// The Input goes on to the Result once something is typed; the Result's Done ends the
     /// calculator. Units' one card goes on by its own presses.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         match self.card() {
             Card::Input if !self.has_result() => Onward::Hidden,
             Card::Input | Card::Result => Onward::Ready,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Calculators>, Refusal> {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Calculators>, Never> {
         match self.card() {
             Card::Input if self.has_result() => self.set_card(Card::Result),
             Card::Input => {}
@@ -173,31 +169,24 @@ impl StepFlow for Calculators {
     }
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Calculators> {
-        match notice {
-            // A key loaded or dropped, or another network: what a policy or a key reads as
-            // changes.
-            Notice::Shared(Changed::Session(
-                session::Changed::KeyCame(_)
-                | session::Changed::KeyGone(_)
-                | session::Changed::Network(_),
-            )) => refresh(self, cx),
-            // The runner calls `left` after a page left.
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+        // A key loaded or dropped, or another network: what a policy or a key reads as changes.
+        if let Notice::Shared(Changed::Session(
+            session::Changed::KeyCame(_)
+            | session::Changed::KeyGone(_)
+            | session::Changed::Network(_),
+        )) = notice
+        {
+            refresh(self, cx);
         }
         Effects::none()
     }
 
-    /// Everything typed and what it worked out goes: a result is the typed text's, which may be
-    /// a mistyped secret, so none is kept for a calculator left before its end.
-    fn left(&mut self) {
+    /// The person ended the calculator: everything typed and what it worked out goes.
+    fn discard(&mut self) {
         Calculators::left(self);
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Never> {
         None
     }
 
@@ -431,7 +420,7 @@ fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calcu
         }
         Press::Scan => {
             if state.tool().takes_codes() {
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::ToolText))
             } else {
                 Effects::none()
             }

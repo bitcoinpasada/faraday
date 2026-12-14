@@ -49,6 +49,21 @@ fn press(state: &mut State, view: &TestView, p: X) -> Seen<Msg, Out> {
     ))
 }
 
+/// The device check's answer to the reveal `seen` asked, as the wallets area routes it, when it
+/// asked one.
+fn answered(state: &mut State, view: &TestView, seen: &Seen<Msg, Out>) {
+    if let [Out::Reveal(gate)] = seen.outs.as_slice() {
+        let answer = faraday_kernel::reveal::Answer::cleared(*gate);
+        let _ = deliver(state, view, Msg::Revealed(answer));
+    }
+}
+
+/// An eye pressed, and the device check's answer to its ask.
+fn eye(state: &mut State, view: &TestView, e: Eye) {
+    let seen = press(state, view, X::Eye(e));
+    answered(state, view, &seen);
+}
+
 fn deliver(state: &mut State, view: &TestView, m: Msg) -> Seen<Msg, Out> {
     seen(Addresses::update(state, m, &view.ctx()))
 }
@@ -265,27 +280,23 @@ fn a_late_chunk_of_a_search_is_dropped() {
     assert!(!s.running() && s.next == 0);
 }
 
-/// Invariant: The xprv eye shows the root's and the account's extended private keys; going to the Addresses page, Hide and a leave each take them off the page, and the key's words are lent for the eye of the secret.
-/// Regression: An opened eye stayed open across a step change, at Hide or after the page was left.
+/// Invariant: The xprv eye shows the root's and the account's extended private keys; going to the Addresses page and Hide (which a page left sends) each take them off the page, and the key's words are lent for the eye of the secret.
+/// Regression: An opened eye stayed open across a step change or at Hide.
 /// Owner: app
 #[test]
-fn an_open_eye_closes_at_a_step_change_hide_and_leaving() {
+fn an_open_eye_closes_at_a_step_change_and_hide() {
     let view = view();
     let mut state = opened(&view);
     assert!(!has(&shown(&view, &state), "xprv"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
+    eye(&mut state, &view, Eye::Xprv);
     assert!(has(&shown(&view, &state), "xprv"));
     let _ = press(&mut state, &view, X::Page(Tab::Addresses));
     let _ = press(&mut state, &view, X::Page(Tab::Path));
     assert!(!has(&shown(&view, &state), "xprv"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    eye(&mut state, &view, Eye::Secret);
     assert!(has(&shown(&view, &state), "abandon abandon"));
     let _ = notice(&mut state, &view, Notice::Hide);
     assert!(!has(&shown(&view, &state), "abandon abandon"));
-    let _ = press(&mut state, &view, X::Eye(Eye::Wif));
-    assert!(state.explore().shown().any());
-    let _ = notice(&mut state, &view, Notice::Left);
-    assert!(!state.explore().shown().any());
 }
 
 /// Invariant: After a lock the typed path and search, the keys on show and the search's answers are gone and the page draws nothing of them.
@@ -296,8 +307,8 @@ fn a_lock_wipes_what_explore_holds() {
     let view = view();
     let mut state = opened(&view);
     typed(&mut state, &view, "1");
-    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
-    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    eye(&mut state, &view, Eye::Xprv);
+    eye(&mut state, &view, Eye::Secret);
     let _ = search_for(
         &mut state,
         &view,
@@ -312,11 +323,11 @@ fn a_lock_wipes_what_explore_holds() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: Leaving the page drops what was typed and shown and stops a search under way, and what the old search answers afterwards is dropped.
-/// Regression: A search's chunk from before a leave went on into the page opened next.
+/// Invariant: Leaving the page stops a search under way, whose later answer is dropped, and keeps what was typed until a lock.
+/// Regression: A search's chunk from before a leave went on into the page opened next, or what was typed was gone on return.
 /// Owner: app
 #[test]
-fn leaving_ends_a_search_and_forgets_what_was_typed() {
+fn leaving_ends_a_search_and_keeps_what_was_typed() {
     let view = view();
     let mut state = opened(&view);
     let mut fx = search_for(&mut state, &view, "zzzz");
@@ -324,7 +335,7 @@ fn leaving_ends_a_search_and_forgets_what_was_typed() {
     typed(&mut state, &view, "1");
     let left = notice(&mut state, &view, Notice::Left);
     assert!(left.stops.contains(&FIND));
-    assert!(state.explore().path_field().is_empty() && state.explore().query_field().is_empty());
+    assert!(!(state.explore().path_field().is_empty() && state.explore().query_field().is_empty()));
     assert!(state.explore().search().is_none());
     let after = deliver(&mut state, &view, chunk);
     assert!(after.jobs.is_empty() && state.explore().search().is_none());
@@ -399,15 +410,19 @@ fn a_wallet_is_made_only_at_a_standard_account() {
     let (made, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
     let _ = deliver(&mut state, &view, made);
     assert!(state.explore().made().is_some_and(|m| m.id == id));
-    // After a leave the answer to the next make belongs to no ask.
+    // A leave keeps what was made for the page shown again; the answer to a make asked before a
+    // leave belongs to no ask, so its refusal is never shown.
     let _ = notice(&mut state, &view, Notice::Left);
+    assert!(state.explore().made().is_some_and(|m| m.id == id));
     let _ = press(&mut state, &view, X::Page(Tab::Path));
     let mut fx = press(&mut state, &view, X::Make);
     let (_, reply) = changed(fx.changes.pop().unwrap());
     let _ = notice(&mut state, &view, Notice::Left);
-    let (late, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+    let (late, _) = reply(Done::Session(session::Done::AddWallet(Err(
+        session::AddRefusal::Refused(faraday_keys::Refusal::Words(faraday_text::Text::of("x"))),
+    ))));
     let _ = deliver(&mut state, &view, late);
-    assert!(state.explore().made().is_none());
+    assert!(state.explore().make_error().is_none());
     // The coin type of the other network is no standard account of this one.
     let other = Msg::PathField(FieldMsg::Fill(SecretText::of("84h/0h/0h/0/0")));
     let _ = deliver(&mut state, &view, other);
@@ -604,7 +619,8 @@ fn an_addresses_key_button_opens_and_closes_its_key() {
     assert!(drawn.contains(FIRST) && drawn.contains(SECOND), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Private key (WIF)"), "{texts:?}");
     let row = drawn_row_press(&view, &state, 0);
-    let _ = deliver(&mut state, &view, Msg::Press(row.clone()));
+    let seen = deliver(&mut state, &view, Msg::Press(row.clone()));
+    answered(&mut state, &view, &seen);
     assert!(
         shown(&view, &state)
             .iter()

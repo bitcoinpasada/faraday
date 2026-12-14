@@ -8,6 +8,7 @@ use faraday_organisms::{
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
+use faraday_present::fee_bump;
 use faraday_present::key_block::{KeyEntry, KeyState};
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take};
 use faraday_strings::Strings;
@@ -20,13 +21,13 @@ use crate::{Answer, NonceIs, NotAged, Own, Press, Refusal, Said, Spend, Step, Tx
 type P = FlowPress<Step, Press>;
 
 /// The hold on Review that holds the holdable dangers.
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "spend hold",
     n: 0,
 };
 
 /// The hold on the register sheet.
-const REGISTER_HOLD: Anchor = Anchor {
+pub(crate) const REGISTER_HOLD: Anchor = Anchor {
     scope: "spend register hold",
     n: 0,
 };
@@ -815,7 +816,10 @@ impl Spend {
             ask.typing,
             self.offered(view, Press::RegisterField),
             |p| FlowPress::Own(Press::RegisterName(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::RegisterKey(t))),
+            faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                |t| FlowPress::Own(Press::RegisterKey(t)),
+            ),
         );
         name.error = ask.refused.as_ref().map(|why| Shown::made(why.words(s)));
         blocks.push(Block::Field(name));
@@ -933,10 +937,7 @@ impl ShowFlow for Spend {
     fn note(&self, view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let w = &self.open.as_ref()?.work;
         let s = show.strings();
-        let noun = match view.facts.medium {
-            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
-            _ => s.medium_stick_inline,
-        };
+        let noun = show.medium(view.facts.medium).noun();
         let key_here = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
         let stick_in = view.facts.sticks.attached || !view.facts.sticks.listed.is_empty();
         let (n, name) = if w.spend.finished.is_some() {
@@ -969,7 +970,7 @@ impl ShowFlow for Spend {
     /// The keys that take part, under Signers, or under Sign where there is no Signers step and
     /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
     /// sign here and "Signed" once it has.
-    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> {
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
         };
@@ -1011,6 +1012,7 @@ impl ShowFlow for Spend {
                     fingerprint: Line::Filled(fp_text(fp.0)),
                     name: Line::Filled(name),
                     mark,
+                    press: None,
                 }
             })
             .collect()
@@ -1190,6 +1192,16 @@ impl ShowFlow for Spend {
                     }),
                 ));
                 blocks.extend(Self::txid_blocks(s, w));
+                // Other transactions of Files spending the same inputs, each with its fee bump
+                // result as kept (`docs/COMPARE.md` §4.2).
+                let others = self.others.made();
+                if !others.is_empty() {
+                    blocks.push(fee_bump::heading(s));
+                    for other in others {
+                        let compare = self.offered(view, Press::Compare(other.id));
+                        fee_bump::blocks(s, &other.words, Some(compare), &mut blocks);
+                    }
+                }
                 blocks.extend(Self::warning_blocks(
                     s,
                     i,

@@ -893,6 +893,66 @@ fn a_coldcard_export_of_its_silent_payments_account_alone_is_that_wallet() {
     assert!(faraday_bip::coldcard::read(&c, &moved).is_err());
 }
 
+/// Coldcard's export of single-sig accounts and no silent payments one,
+/// as Sparrow's test suite carries it.
+const COLDCARD_SINGLE: &str =
+    include_str!("../../../../tools/vectors/interop/sparrow/cc-singlesig-keystore-1.json");
+
+/// Invariant: Coldcard's export of a single-sig and a silent payments account, as Sparrow's tests carry it, offers both: its BIP-84 wallet rooted at 0f056943 and the silent payments wallet Keystone's `sp()` is; an export of single-sig accounts alone offers one, its BIP-84 wallet, as `read` reads it.
+/// Regression: The reader returned only the single-sig account, so the silent payments one could not be offered; or it offered each single-sig standard as an account of its own, so every Coldcard export would ask.
+/// Owner: domain
+#[test]
+fn coldcards_export_offers_its_single_sig_and_its_silent_payments_account() {
+    use faraday_bip::coldcard::{accounts, read};
+    use faraday_bip::silent_wallet::parse_descriptor;
+    let c = Compute::unchecked();
+    let both = accounts(&c, COLDCARD_SP).unwrap();
+    let fields: Vec<&str> = both.iter().map(|(_, f)| *f).collect();
+    assert_eq!(fields, ["bip84", "bip352"]);
+    assert!(
+        both[0]
+            .0
+            .to_descriptor()
+            .starts_with("wpkh([0f056943/84h/1h/0h]tpubDC7jGaaSE66Pn4dgtbAAstde4bCyhSUs4r3P8WhMVvPByvcRrzrwqSvpF9Ghx83Z1LfVugGRrSBko5UEKELCz9HoMv5qKmGq3fqnnbS5E9r/"),
+        "{}",
+        &*both[0].0.to_descriptor()
+    );
+    assert_eq!(both[0].0, read(&c, COLDCARD_SP).unwrap().0);
+    let keystone = parse_descriptor(&c, KEYSTONE_SP).unwrap();
+    assert_eq!(both[1].0.silent(), Some(&keystone));
+
+    let one = accounts(&c, COLDCARD_SINGLE).unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].1, "bip84");
+    assert_eq!(one[0].0, read(&c, COLDCARD_SINGLE).unwrap().0);
+}
+
+/// Invariant: An export one of whose two accounts is damaged offers neither: a single-sig account whose stated first address is not its own is refused naming it, and a silent payments account whose derivation is not BIP-352's path, or whose scan key is damaged, is refused as such, though `read` still reads the single-sig one beside it.
+/// Regression: The damaged account was dropped and the other offered alone, so a file that is not what its writer wrote loaded without a word.
+/// Owner: domain
+#[test]
+fn an_export_with_a_damaged_account_offers_neither() {
+    use faraday_bip::coldcard::{ReadError, accounts, read};
+    let c = Compute::unchecked();
+    let first = COLDCARD_SP.replace(
+        "tb1qupyd58ndsh7lut0et0vtrq432jvu9jtdyws9n9",
+        "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7",
+    );
+    match accounts(&c, &first) {
+        Err(ReadError::FirstAddress { account, .. }) => assert_eq!(account, "bip84"),
+        other => panic!("{other:?}"),
+    }
+    let moved = COLDCARD_SP.replace("m/352'/1'/0'", "m/352'/0'/0'");
+    assert!(
+        matches!(accounts(&c, &moved), Err(ReadError::Silent(_))),
+        "{:?}",
+        accounts(&c, &moved)
+    );
+    assert_eq!(read(&c, &moved).unwrap().1, "bip84");
+    let damaged = COLDCARD_SP.replacen("tspscan1q05", "tspscan1q06", 1);
+    assert!(matches!(accounts(&c, &damaged), Err(ReadError::Silent(_))));
+}
+
 /// Invariant: A silent payments record reads with an account up to 2^31 - 1 and is refused with an account of 2^31 or more.
 /// Regression: A record naming an account at or past 2^31 is read and aborts the derivation.
 /// Owner: domain
@@ -967,4 +1027,38 @@ fn two_silent_records_over_one_wallets_points_are_two_wallets_with_one_checksum(
     assert_eq!(by_text.id(), honest.id());
     assert_eq!(by_descriptor.id(), honest.id());
     assert_eq!(by_key.id(), honest.id());
+}
+
+/// Invariant: A scan key's origin path with a signed step, a step with a leading zero or a doubled `m/` head is refused; one with no head or a bare `/` reads as the same wallet.
+/// Regression: The scan key's path was trimmed of any run of `m` and `/` and its steps read loosely, so `+0h`, `00h` or `mm//` made a wallet.
+/// Owner: domain
+#[test]
+fn a_scan_key_origin_out_of_the_grammar_is_refused() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_bip::silent_wallet::from_scan_key;
+    let c = Compute::unchecked();
+    let r = vector_receiver(Network::Mainnet);
+    let descriptor = r
+        .descriptor(Some((Fingerprint([0xde, 0xad, 0xbe, 0xef]), 0)))
+        .unwrap();
+    let key = descriptor
+        .as_str()
+        .strip_prefix("sp(")
+        .unwrap()
+        .strip_suffix(')')
+        .unwrap()
+        .rsplit(']')
+        .next()
+        .unwrap();
+    let wallet = from_scan_key(&c, key, "deadbeef", "m/352h/0h/0h").unwrap();
+    for bad in ["m/352h/+0h/0h", "m/352h/00h/0h", "mm//352h/0h/0h"] {
+        assert!(from_scan_key(&c, key, "deadbeef", bad).is_err(), "{bad}");
+    }
+    for good in ["352h/0h/0h", "/352h/0h/0h", "m/352'/0'/0'"] {
+        assert_eq!(
+            from_scan_key(&c, key, "deadbeef", good).unwrap(),
+            wallet,
+            "{good}"
+        );
+    }
 }

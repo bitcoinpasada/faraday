@@ -8,8 +8,8 @@ use faraday_atoms::{
     Theme, Ui,
     motion::{
         FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
-        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, lerp_rect, page_turn, pane_glide,
-        turn_ease, turn_surface,
+        STEP_FADE_MS, STEP_FADE_OUT_MS, kept_at, lerp_rect, page_turn, pane_glide, turn_ease,
+        turn_surface,
     },
 };
 use faraday_crypto::Secret;
@@ -90,20 +90,12 @@ fn theme_of(a: &settings::Appearance) -> Theme {
     Theme::from_row(row).unwrap_or_default()
 }
 
-/// The kit's page motion and speed an appearance names, with the style in force where none was
-/// chosen (`Appearance::motion_in_force`).
-fn motion_of(a: &settings::Appearance, external_screen: bool) -> (PageMotion, Speed) {
-    let motion = match a.motion_in_force(external_screen) {
-        settings::MotionStyle::Smooth => PageMotion::Smooth,
-        settings::MotionStyle::Crossfade => PageMotion::Crossfade,
-        settings::MotionStyle::Off => PageMotion::Off,
-    };
-    let speed = match a.speed {
-        settings::MotionSpeed::Quick => Speed::Quick,
-        settings::MotionSpeed::Medium => Speed::Medium,
-        settings::MotionSpeed::Relaxed => Speed::Relaxed,
-    };
-    (motion, speed)
+/// The kit's page motion an appearance names.
+fn motion_of(a: &settings::Appearance) -> PageMotion {
+    match a.motion {
+        settings::Motion::On => PageMotion::On,
+        settings::Motion::Off => PageMotion::Off,
+    }
 }
 
 /// The kit's text size the person's choice names (`docs/TEXT-SIZE.md` §2).
@@ -443,6 +435,19 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) pointer: Pointer<R::Press>,
     /// The press under the pointer when it went down.
     down: Option<R::Press>,
+    /// While a preview is shown: the window made for it, kept as the app's canvas is, where the
+    /// frame stands placed with the host round it (`docs/DESKTOP-HOST.md` §10.2).
+    host_canvas: Option<Canvas>,
+    /// Where the app's frame stood in the window in the last frame, while a preview is shown.
+    pub(crate) placed: Option<crate::host::Placed>,
+    /// Where the host's presses and regions held the window in the last frame.
+    zone: Vec<Target>,
+    /// The presses of the last frame as they stand in the window, while a preview is shown.
+    pub(crate) seen_hits: Option<Vec<faraday_atoms::Hit<R::Press>>>,
+    /// Where the pointer is in the window's own pixels, which the host is drawn at.
+    window_at: Option<Point>,
+    /// The plane the press that is down began in, held to its end.
+    held_plane: Option<crate::host::Plane>,
     /// A frame is wanted by something other than a dispatch: a tick, a note.
     pub(crate) wanted: bool,
     /// The frosted pages kept under the sheets drawn (K16); none outlives its sheet, a lock, a
@@ -584,6 +589,7 @@ impl<R: Root> Painted<R> {
                 focused: None,
                 hovered: None,
                 pressed: None,
+                left: None,
             },
             down: None,
             wanted: false,
@@ -605,6 +611,12 @@ impl<R: Root> Painted<R> {
             lent_room: Vec::new(),
             rows_room: 0,
             canvas: None,
+            host_canvas: None,
+            placed: None,
+            zone: Vec::new(),
+            seen_hits: None,
+            window_at: None,
+            held_plane: None,
             canvases: 0,
             bands: crate::bands::for_machine(),
             records: crate::bands::records(
@@ -753,6 +765,7 @@ impl<R: Root> Painted<R> {
         match target {
             Some(p) => {
                 self.pointer.focused = Some(p);
+                self.pointer.left = None;
                 true
             }
             None => false,
@@ -772,7 +785,8 @@ impl<R: Root> Painted<R> {
             |p| ring == Some(p),
             out.drawn_focus.as_ref(),
         )?;
-        route(press)
+        // The field Escape just left takes nothing until a press or Tab reaches it again.
+        route(press).filter(|k| self.pointer.left.as_ref() != Some(&k.press))
     }
 
     /// What the field typing goes to in the last frame takes, when there is one.
@@ -938,10 +952,10 @@ impl<R: Root> Painted<R> {
     }
 
     /// A change of page, or of the sheets over one, turns from a copy of the frame before (04
-    /// §8.3, `docs/MOTION.md`, V19): a page by the Motion setting, through the surface (Smooth)
-    /// or blended (Crossfade), on Material's emphasized curve over the Speed setting's time,
+    /// §8.3, `docs/MOTION.md`, V19): a page by the Motion setting, through the surface when it is
+    /// On, on Material's emphasized curve over `PAGE_TURN_MS`,
     /// inside the page's area where both frames have the same one and no sheet; a sheet blends in
-    /// or out over `SHEET_FADE_MS`, linear, whatever the Speed. What both frames share is never
+    /// or out over `SHEET_FADE_MS`, linear. What both frames share is never
     /// touched. A frame that showed a secret is never copied, so the change from it is shown at
     /// once; another change, a lock (`keeping` clear) or the Motion setting off ends it and wipes
     /// the copy.
@@ -950,7 +964,7 @@ impl<R: Root> Painted<R> {
         out: &FrameOut<R::Press>,
         canvas: &Canvas,
         now_ms: u64,
-        (motion, speed, keeping): (PageMotion, Speed, bool),
+        (motion, keeping): (PageMotion, bool),
         len: usize,
     ) {
         // What changed since the frame before: the page, or else the sheets over it; and whether
@@ -990,7 +1004,7 @@ impl<R: Root> Painted<R> {
         }
         if let Some((page, may_copy, place, pane)) = began {
             let how = if page {
-                page_turn(motion, speed).map(|(turn, ms)| (turn, ms, true))
+                page_turn(motion).map(|(turn, ms)| (turn, ms, true))
             } else if motion == PageMotion::Off {
                 None
             } else {
@@ -1570,7 +1584,7 @@ impl<R: Root> Runtime<R> {
             self.queue.push(Item::Msg(R::press(press)));
         }
         if let Some(press) = held {
-            self.pressed(press);
+            self.pressed_held(press);
         }
         let before = self.queue.dispatched;
         self.drain();
@@ -1623,6 +1637,7 @@ impl<R: Root> Runtime<R> {
                     let top_in = rect.y >= view.y && rect.y < view.bottom();
                     if let (true, Some(press)) = (top_in, press) {
                         self.frame.pointer.focused = Some(press);
+                        self.frame.pointer.left = None;
                         self.frame.brought = Some((page, serial, true));
                         self.frame.want();
                     }
@@ -1806,7 +1821,17 @@ impl<R: Root> Runtime<R> {
         // of its event and no job's progress is shown.
         let only_motion = send && self.queue.dispatched == 0 && self.running.is_empty();
         // A fade's step nothing else asked for blends the frames kept and draws nothing.
-        if only_motion && keeping && self.frame.fade_only && !self.frame.draw_each_step {
+        let previewed = self
+            .facts
+            .window
+            .preview
+            .is_some_and(|p| p.chosen.is_some());
+        if only_motion
+            && keeping
+            && self.frame.fade_only
+            && !self.frame.draw_each_step
+            && !previewed
+        {
             let display = &self.facts.facts.display;
             let size = (display.width, display.height);
             if self.frame.step_kept(self.clock.now_ms, size) {
@@ -1929,8 +1954,7 @@ impl<R: Root> Runtime<R> {
         ui.set_spare_rows(spare_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
-        let external = facts.facts.display.external;
-        let still = settings.appearance.motion_in_force(external) == settings::MotionStyle::Off;
+        let still = settings.appearance.motion == settings::Motion::Off;
         ui.set_reduce_motion(still);
         // The caret blinks from the last key or press, steady under Reduce motion (MOTION §3.8).
         let caret_on = faraday_atoms::ui::caret_on(clock.now_ms, frame.caret_from);
@@ -1952,20 +1976,63 @@ impl<R: Root> Runtime<R> {
         drop(lent_rows);
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &canvas, clock.now_ms, (still, keeping), size);
-        let (page_motion, speed) = motion_of(&settings.appearance, external);
-        frame.page_turn(
-            &out,
-            &canvas,
-            clock.now_ms,
-            (page_motion, speed, keeping),
-            size,
-        );
+        let page_motion = motion_of(&settings.appearance);
+        frame.page_turn(&out, &canvas, clock.now_ms, (page_motion, keeping), size);
         frame.theme_fade(&out, (clock.now_ms, theme), (still, keeping), size);
         frame.show_fades(&mut out, &mut canvas, (clock.now_ms, theme), at_rest);
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
         frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
         frame.last_hot = frame.pointer.hovered.is_some() || frame.pointer.pressed.is_some();
+        // A preview of another size: the app's frame stands placed in the window and the host is
+        // drawn round it, in the window's pixels (`docs/DESKTOP-HOST.md` §10.2).
+        let mut window_canvas = None;
+        if previewed {
+            let win = facts.window;
+            let f_window = units(&win, settings.scale_pct);
+            let placed = crate::host::Placed::of(
+                (i32::from(win.width), i32::from(win.height)),
+                (canvas.width(), canvas.height()),
+                f_window,
+                scale,
+            );
+            let mut wc = frame.host_canvas_for(&win, settings.scale_pct);
+            let host_pointer = Pointer {
+                at: frame.window_at,
+                down: frame.pointer.down,
+                focused: frame.pointer.focused.clone(),
+                hovered: frame.pointer.hovered.clone(),
+                pressed: frame.pointer.pressed.clone(),
+                left: None,
+            };
+            let host_out = {
+                let mut hui = Ui::new(&mut wc, theme, f_window, motion, &host_pointer, frame.ink);
+                hui.set_now_ms(clock.now_ms);
+                hui.set_reduce_motion(still);
+                hui.set_text_size(text_of(settings.appearance.text));
+                hui.size_class();
+                hui.host_space();
+                let at = placed.at;
+                hui.c
+                    .place_scaled((at.x, at.y, at.w, at.h), &canvas.pixels());
+                // The host stands over everything the app drew, as the strip does in the window.
+                hui.layer = u8::try_from(out.sheets.len()).unwrap_or(u8::MAX);
+                root.host(&lent_tops, &view, &show, &mut hui, placed.told());
+                hui.finish()
+            };
+            let (seen, zone) = placed.merge(&mut out, host_out);
+            frame.placed = Some(placed);
+            frame.zone = zone;
+            frame.seen_hits = Some(seen);
+            // What moved in the app's rows is not what moved in the window.
+            frame.since = Since::Whole;
+            window_canvas = Some(wc);
+        } else {
+            frame.placed = None;
+            frame.zone.clear();
+            frame.seen_hits = None;
+            frame.host_canvas = None;
+        }
         // The content came to rest under the pointer: the next frame shows what it is over.
         let settled = moving && out.pace == Pace::Rest && frame.pointer.at.is_some();
 
@@ -2016,9 +2083,15 @@ impl<R: Root> Runtime<R> {
         }
         frame.number += 1;
         frame.fresh = true;
-        let display = &facts.facts.display;
         frame.painted_in = canvas.painted_in_bands().max(1);
-        frame.paint(display.width, display.height, canvas.pixels().rgba);
+        if let Some(wc) = window_canvas {
+            let win = &facts.window;
+            frame.paint(win.width, win.height, wc.pixels().rgba);
+            frame.host_canvas = Some(wc);
+        } else {
+            let display = &facts.facts.display;
+            frame.paint(display.width, display.height, canvas.pixels().rgba);
+        }
         frame.canvas = Some(canvas);
         self.memo_frame_end();
         if send { pending } else { Vec::new() }
@@ -2028,13 +2101,26 @@ impl<R: Root> Runtime<R> {
     /// is recorded as `Mark::Hides` for the event (04 §11.1, 05 §9). A refusal kept from the press
     /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
-        if faraday_atoms::Pressed::hides(&press) {
+        self.note_press(&press);
+        self.queue.push(Item::Msg(R::press(press)));
+    }
+
+    /// The press of a hold held to its end, sent as any press is, and handled with the person's
+    /// completed hold lent (`Ctx::hold`, 05 R21a).
+    fn pressed_held(&mut self, press: R::Press) {
+        self.note_press(&press);
+        self.queue.push(Item::Held(R::press(press)));
+    }
+
+    fn note_press(&mut self, press: &R::Press) {
+        // Any press reaches a field again: the one Escape left is typed in once more.
+        self.frame.pointer.left = None;
+        if faraday_atoms::Pressed::hides(press) {
             self.marks.push(Mark::Hides);
         }
         if self.notes.clear_refused() {
             self.frame.want();
         }
-        self.queue.push(Item::Msg(R::press(press)));
     }
 
     /// A touch: the press goes down on the hit under it, and is sent when the contact lifts on
@@ -2162,6 +2248,22 @@ impl<R: Root> Runtime<R> {
                     // where the page has not drawn that field focused (the ring moved to it), the
                     // field's own press goes first, as for a key typed on the real keyboard. The
                     // ring stays where it is.
+                    // With a stick in, a key of the on-screen keyboard raised for a field
+                    // declared secret types nothing: the tap is dropped (SECURITY-MODEL).
+                    let stick_in = self.facts.facts.stick_in();
+                    let refused = self.frame.out.as_ref().is_some_and(|out| {
+                        out.keyboard.as_ref().is_some_and(|(to, keys)| {
+                            stick_in
+                                && out.secret_typed.contains(to)
+                                && out
+                                    .hits
+                                    .get(keys.clone())
+                                    .is_some_and(|hits| hits.iter().any(|h| h.press == up))
+                        })
+                    });
+                    if refused {
+                        return;
+                    }
                     let to = self.frame.out.as_ref().and_then(|out| {
                         let (to, keys) = out.keyboard.as_ref()?;
                         let on_key = out.hits.get(keys.clone())?.iter().any(|h| h.press == up);
@@ -2225,7 +2327,24 @@ impl<R: Root> Runtime<R> {
         if self.field_takes(key) {
             return;
         }
+        // A line with no route of its own that the focus ring is on, declared secret, takes no
+        // key with a stick in either: the key that would edit it is dropped, not sent to the root.
+        if self.facts.facts.stick_in()
+            && matches!(
+                key,
+                Key::Char(_) | Key::Backspace | Key::Delete | Key::Paste | Key::SelectAll
+            )
+            && self.frame.ring().is_some_and(|ring| {
+                self.frame
+                    .out
+                    .as_ref()
+                    .is_some_and(|out| out.secret_typed.contains(ring))
+            })
+        {
+            return;
+        }
         match key {
+            Key::Escape if self.leave_field() => {}
             Key::Tab | Key::BackTab => {
                 // The root first (a page's own fields, a sheet that takes the next input); the
                 // focus moves only where it takes nothing.
@@ -2268,9 +2387,9 @@ impl<R: Root> Runtime<R> {
     /// Sends `key` to the field typing goes to through its route (`typing_field`), if it takes
     /// the key. Enter and Space with the focus ring on a control that is not a field are that
     /// control's (§12.6.7 step 2); Up and Down are only a field's of several lines; Tab only a
-    /// field's that takes it now (a word to finish); Escape is never a field's. Where the ring
-    /// is on a field the page has not drawn focused, the field's own press goes first, so the
-    /// keys follow the ring.
+    /// field's that takes it now (a word to finish); Escape is never sent to a field's route: the
+    /// runtime leaves the field itself (`leave_field`). Where the ring is on a field the page has
+    /// not drawn focused, the field's own press goes first, so the keys follow the ring.
     pub(crate) fn field_takes(&mut self, key: Key) -> bool {
         let Some(field) = self.frame.typing_field().cloned() else {
             return false;
@@ -2293,6 +2412,12 @@ impl<R: Root> Runtime<R> {
         let control = self.frame.ring().is_some_and(|f| *f != field.press);
         if !takes || (control && matches!(key, Key::Enter | Key::Char(' '))) {
             return false;
+        }
+        // With a stick in, a field declared secret takes no key: the key is dropped here, the
+        // one route every field's keys go by, whatever the page behind it does (SECURITY-MODEL,
+        // "A stick plugged in while a vault is open"). Tab still walks the focus.
+        if field.keys.secret() && self.facts.facts.stick_in() {
+            return key != Key::Tab;
         }
         let Some(press) = field.keys.press(port::event::Typed {
             key,
@@ -2351,11 +2476,35 @@ impl<R: Root> Runtime<R> {
             .and_then(|&i| out.hits.get(i))
             .map(|hit| hit.press.clone());
         self.frame.pointer.focused = focus;
+        self.frame.pointer.left = None;
         self.frame.want();
     }
 
-    /// Input the last frame did not take is `Root::input`'s. Back and Escape go first to the top
-    /// layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
+    /// Escape in a field (04 §12.6.7, step 1): with no sheet, dialog or menu up to close first,
+    /// the field typing goes to is left. Its page keeps what it holds (the words typed, the
+    /// passphrase) and its focus; the field is drawn unfocused and takes no key, and the
+    /// on-screen keyboard goes down, until a press or Tab reaches it again. The next Escape finds
+    /// no field and is the page's way back. Whether a field was left.
+    fn leave_field(&mut self) -> bool {
+        if self
+            .frame
+            .out
+            .as_ref()
+            .is_none_or(|out| out.close.is_some())
+        {
+            return false;
+        }
+        let Some(field) = self.frame.typing_field().map(|k| k.press.clone()) else {
+            return false;
+        };
+        self.frame.pointer.focused = None;
+        self.frame.pointer.left = Some(field);
+        self.frame.want();
+        true
+    }
+
+    /// Input the last frame did not take is `Root::input`'s. Back, and Escape where `leave_field`
+    /// found no field to leave, go first to the top layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
     /// layer closes and the page under it stays. A layer that is held (`Close::Held`) takes them
     /// and does nothing; with no layer up they press the page's way back where the frame drew one
     /// (`Ui::back`), and are the root's back where it drew none. The mouse's forward button presses
@@ -2500,6 +2649,7 @@ impl<R: Root> Runtime<R> {
         ) {
             self.frame.caret_from = self.clock.now_ms;
         }
+        let input = self.carried(input);
         match input {
             Input::Touch { at, phase } => self.touch(at, phase),
             Input::Hover(at) => {
@@ -2548,6 +2698,45 @@ impl<R: Root> Runtime<R> {
             Input::Key(key) => self.key(key),
             Input::KeyUp(key) => self.key_up(key),
             other => self.root_input(&other),
+        }
+    }
+
+    /// A pointer's input in the plane the frame was drawn in: while a preview is shown, a point
+    /// of the window is in the host's where one of its presses or regions holds it, else in the
+    /// app's frame (`docs/DESKTOP-HOST.md` §10.2); a press begun in the frame follows the pointer
+    /// to the frame's edge.
+    fn carried(&mut self, input: Input) -> Input {
+        let (at, phase) = match &input {
+            Input::Touch { at, phase } => (Some(*at), Some(*phase)),
+            Input::Hover(at) => (*at, None),
+            Input::Scroll { at, .. } | Input::Wheel { at, .. } | Input::ScrollEnd { at } => {
+                (Some(*at), None)
+            }
+            _ => return input,
+        };
+        self.frame.window_at = at;
+        let (Some(placed), Some(at)) = (self.frame.placed, at) else {
+            return input;
+        };
+        let held = match phase {
+            Some(TouchPhase::Move | TouchPhase::Up) if self.frame.pointer.down => {
+                self.frame.held_plane
+            }
+            _ => None,
+        };
+        let (to, plane) = placed.carry(at, &self.frame.zone, held);
+        match phase {
+            Some(TouchPhase::Down) => self.frame.held_plane = Some(plane),
+            Some(TouchPhase::Up) => self.frame.held_plane = None,
+            _ => {}
+        }
+        match input {
+            Input::Touch { phase, .. } => Input::Touch { at: to, phase },
+            Input::Hover(_) => Input::Hover(Some(to)),
+            Input::Scroll { dx, dy, .. } => Input::Scroll { at: to, dx, dy },
+            Input::Wheel { dx, dy, .. } => Input::Wheel { at: to, dx, dy },
+            Input::ScrollEnd { .. } => Input::ScrollEnd { at: to },
+            other => other,
         }
     }
 
@@ -2759,12 +2948,8 @@ impl<R: Root> Runtime<R> {
 
     /// Whether the person's Reduce motion is on, given to the motion store before it moves.
     fn sync_motion(&mut self) {
-        let external = self.facts.facts.display.external;
         let off = self.tops.settings.as_ref().is_some_and(|s| {
-            Borrow::<shared::Settings>::borrow(s)
-                .appearance
-                .motion_in_force(external)
-                == settings::MotionStyle::Off
+            Borrow::<shared::Settings>::borrow(s).appearance.motion == settings::Motion::Off
         });
         self.motion.set_rigid(off);
     }
@@ -2928,6 +3113,10 @@ impl<R: Root> Runtime<R> {
         self.frame.buffer.expose_mut().fill(0);
         // The canvas goes with it: the last frame's pixels and the record of the glyphs drawn.
         self.frame.canvas = None;
+        self.frame.host_canvas = None;
+        self.frame.placed = None;
+        self.frame.seen_hits = None;
+        self.frame.zone.clear();
         self.frame.glyphs_found = 0;
         self.frame.brought = None;
         self.frame.drop_kept();
@@ -2942,17 +3131,31 @@ impl<R: Root> Runtime<R> {
         self.frame.calls = None;
         self.frame.out = None;
         self.facts.facts.flow_shown = false;
+        self.facts.facts.hiding = false;
         self.frame.changed.clear();
         self.frame.whole_next = true;
         self.frame.orders.clear();
         self.frame.sent.clear();
         self.frame.down = None;
         self.frame.pointer.focused = None;
+        self.frame.pointer.left = None;
         self.frame.pointer.down = false;
     }
 }
 
 impl<R: Root> Painted<R> {
+    /// The canvas of the window for the next frame while a preview is shown: the one kept,
+    /// begun again, where it was made for this window; a new one otherwise.
+    fn host_canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {
+        match self.host_canvas.take() {
+            Some(mut kept) if kept.made_for(display, pct) => {
+                kept.begin_again();
+                kept
+            }
+            _ => Canvas::at_pct(display, pct),
+        }
+    }
+
     /// The canvas for the next frame: the one kept, begun again, where it was made for this
     /// display at this scale; a new one otherwise (`Canvas::made_for`).
     fn canvas_for(&mut self, display: &port::values::Display, pct: u16) -> Canvas {

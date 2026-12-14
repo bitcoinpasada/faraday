@@ -125,6 +125,8 @@ def use_test_areas(folder):
     AREAS.clear()
     AREAS.update({k: tuple(v) for k, v in json.loads(
         (pathlib.Path(folder) / "areas.json").read_text()).items()})
+    import schema
+    schema.use(pathlib.Path(folder) / "schema.json")
 
 
 # The areas that run faster under PyPy than under CPython (measured

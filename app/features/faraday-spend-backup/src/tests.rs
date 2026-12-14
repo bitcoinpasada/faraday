@@ -127,7 +127,7 @@ fn wallet_of(keys: &Keys) -> (WalletView, [Fingerprint; 3]) {
     let c = test_compute();
     let seeds = test_seeds();
     let fps = seeds.map(|s| {
-        let mut probe = Keys::on(Network::Mainnet);
+        let mut probe = Keys::on(Network::Mainnet, true);
         probe
             .add_words(c, s.words, s.name, None)
             .unwrap_or(Fingerprint([0; 4]))
@@ -155,7 +155,7 @@ fn wallet_of(keys: &Keys) -> (WalletView, [Fingerprint; 3]) {
 fn a_wallets_keys_are_found_and_counted_toward_its_quorum() {
     let c = test_compute();
     let seeds = test_seeds();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let (wallet, fps) = wallet_of(&keys);
     let none = slots(&wallet, &keys);
     assert_eq!(none.len(), 3);
@@ -1187,7 +1187,7 @@ fn loaded_keys_on(network: Network) -> Keys {
 /// The first `n` test seeds loaded, in order.
 fn loaded_seeds_on(network: Network, n: usize) -> Keys {
     let c = test_compute();
-    let mut keys = Keys::on(network);
+    let mut keys = Keys::on(network, true);
     for seed in test_seeds().into_iter().take(n) {
         assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     }
@@ -1196,7 +1196,7 @@ fn loaded_seeds_on(network: Network, n: usize) -> Keys {
 
 fn held_session() -> (Held, [Fingerprint; 3]) {
     // No key is loaded: the wallet's keys are read from its own policy, and nothing is warned of.
-    let keys = Keys::on(Network::Mainnet);
+    let keys = Keys::on(Network::Mainnet, true);
     let (wallet, fps) = wallet_of(&keys);
     (
         Held {

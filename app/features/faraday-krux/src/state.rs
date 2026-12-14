@@ -268,7 +268,7 @@ impl Krux {
             timing: Waiting::default(),
             rate: None,
             rounds: Rounds::new(),
-            label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
+            label: TextField::new(Rules::public().capped(faraday_keys::kef::ID_MAX)),
             check_pass: Pass::new(Kind::KefMake, Where::KefCheck),
             check: Check::Idle,
             compare: Waiting::default(),

@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{BackLink, WaysModel};
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailButton, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
@@ -43,11 +43,7 @@ pub(crate) fn screen<'s>(
     };
     let (mut body, page) = match shown {
         Page::Device(page) => {
-            let mut body = faraday_device::body(app.device(), page, view, show);
-            // A page stood side by side since Home: Tools and Check stand so too.
-            if app.frame().nav().apart() {
-                body.stand_apart();
-            }
+            let body = faraday_device::body(app.device(), page, view, show);
             (Body::Device(Box::new(body)), faraday_device::anchor(page))
         }
         // The settings owner holds which of its two pages is shown (Settings or Set the time):
@@ -152,9 +148,9 @@ pub(crate) fn screen<'s>(
         frame: frame_model(
             app,
             find.as_ref(),
-            owned,
-            owner_title,
+            (owned, owner_title),
             !over.is_empty(),
+            vaults.map_or(0, faraday_vaults::flows_in_progress),
             view,
             show,
         ),
@@ -398,15 +394,21 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     })
 }
 
+/// The press of the sidebar's and the rail's Scan, while the adapter lists a camera.
+fn scan_press(view: &View<'_>) -> Option<Press> {
+    faraday_device::frame::scan_open(view).map(|p| Press::App(AppPress::Device(p)))
+}
+
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
-    owned: Option<BackLink<'s, Press>>,
-    owner_title: Option<Shown<'s>>,
+    owner: (Option<BackLink<'s, Press>>, Option<Shown<'s>>),
     sheet_up: bool,
+    vault_flows: usize,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
+    let (owned, owner_title) = owner;
     let s = show.strings();
     let shown = app.frame().nav().shown();
     let here = under(shown);
@@ -422,7 +424,7 @@ pub(crate) fn frame_model<'s>(
     let small = nav == Nav::Menu;
     // What waits on each destination, filled by the device composite for both products. The
     // flows in progress are the expanded rail's second badge alone.
-    let badges = app.device().badges(view);
+    let badges = app.device().badges(view, vault_flows);
     let wide = nav == Nav::Sidebar;
     // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
@@ -484,8 +486,12 @@ pub(crate) fn frame_model<'s>(
                     .chain(under.iter().copied().map(dest_of))
                     .collect(),
                 foot: Vec::new(),
-                // Scan has no press in the device app yet.
-                button: None,
+                // Scan, while a camera is listed; with none, no button.
+                button: scan_press(view).map(|press| RailButton {
+                    icon: Icon::Scan,
+                    label: Shown::plain(s.home_scan),
+                    press,
+                }),
                 mark: true,
             };
             (Vec::new(), Side::Rail(rail))
@@ -493,7 +499,6 @@ pub(crate) fn frame_model<'s>(
         Nav::Sidebar => {
             let sidebar = SidebarModel {
                 w: SIDEBAR_W,
-                raised: true,
                 suffix: NameSuffix::Offline,
                 tabs: all
                     .iter()
@@ -502,11 +507,11 @@ pub(crate) fn frame_model<'s>(
                     .chain(std::iter::once(guide_dest()))
                     .collect(),
                 many: many(),
-                // Scan has no press in the device app yet: drawn dimmed, taking none.
+                // Scan, enabled while a camera is listed, dimmed with none.
                 scan: ButtonModel {
                     label: Shown::plain(s.home_scan),
                     style: Style::Tonal,
-                    offered: Offered::No,
+                    offered: scan_press(view).map_or(Offered::No, Offered::Yes),
                     chosen: false,
                     icon: Some(Icon::Scan),
                 },
@@ -600,7 +605,7 @@ pub(crate) fn frame_model<'s>(
         pills: None,
         tip: None,
         // What was plugged in at start, the keyboards held back, a stick in the way.
-        notices: faraday_device::notices(app.device(), view, show, sheet_up)
+        notices: faraday_device::notices(app.device(), device_page(shown), view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),
@@ -621,6 +626,14 @@ pub(crate) fn frame_model<'s>(
             )
         }),
         held: None,
+    }
+}
+
+/// The device page `page` is, if it is one: the frame's stick notice reads its declaration.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(p) => Some(p),
+        _ => None,
     }
 }
 
@@ -659,7 +672,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, None, None, false, view, show);
+            let model = frame_model(&app, None, (None, None), false, 0, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,

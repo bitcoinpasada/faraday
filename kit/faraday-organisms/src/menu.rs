@@ -12,9 +12,9 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Close, Glyph, Icon, Offered, Plain, Pressed, Shown, Ui};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
-    DISABLED_CONTENT, FOCUS_RING, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L,
-    LABEL_M, LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W,
-    MENU_MIN_W, MENU_PAD_V, SHAPE_XS,
+    DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M,
+    LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W, MENU_MIN_W,
+    MENU_PAD_V, SHAPE_XS,
 };
 use faraday_tokens::elevation::ELEVATION_MENU;
 use faraday_tokens::palette::{Paint, Role, on_selected};
@@ -245,16 +245,7 @@ fn item<A: Pressed>(
             on_selected(chosen, look.tone)
         };
         if let Some(a) = press {
-            ui.press_custom((x, y, w, h), a, |ui, a| {
-                ui.state_layer((x, y, w, h, 0.0), fg, a);
-                if keys || ui.is_focused(a) {
-                    // Ringed inside the item: the popup's edge would cut a ring outside it.
-                    let r = FOCUS_RING;
-                    let rect = ui.rect(x + r / 2.0, y + r / 2.0, w - r, h - r);
-                    let color = ui.col(Role::Secondary);
-                    ui.c.stroke_rounded_rect(rect, SHAPE_XS * ui.f, r * ui.f, color);
-                }
-            });
+            ui.press_inset((x, y, w, h), fg, keys, a);
         }
         let mut ix = x + MENU_ITEM_PAD + under;
         if let Some(icon) = look.icon {

@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Show, View, Worded};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
@@ -7,15 +7,7 @@ use crate::look::{Found, Look, Script};
 use crate::model::{Card, Fact};
 use crate::read::Unread;
 use crate::ways::{self, Way};
-use crate::{Refusal, Said, Secret, Why};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Said, Secret, Why};
 
 impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {

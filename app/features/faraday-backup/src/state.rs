@@ -181,6 +181,13 @@ pub struct BackUp {
     /// the copy item's done mark is read against.
     #[lock(session)]
     copies: Lost<Vec<faraday_plan::CopyChecks>>,
+    /// What the plan puts in each of its vaults, by vault: what a vault item's done mark is read
+    /// against and what its Save into writes.
+    #[lock(session)]
+    wants: Lost<Vec<checklist::Want>>,
+    /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
+    #[lock(session)]
+    saving_vault: Lost<Option<(usize, checklist::Want)>>,
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
@@ -220,6 +227,12 @@ pub type State = Flow<BackUp>;
 
 impl BackUp {
     /// The codex32 strings made or typed back are wiped (the page is left, A13).
+    /// A page left: the codex32 strings on show are put away and their ask dropped, so a late
+    /// answer opens nothing; what was typed and made is kept until a lock (A13).
+    pub(crate) fn left_page(&mut self) {
+        self.codex.put_away();
+    }
+
     pub(crate) fn forget_typed(&mut self) {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();
@@ -253,6 +266,8 @@ impl BackUp {
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
             copies: Lost::new(Vec::new),
+            wants: Lost::new(Vec::new),
+            saving_vault: Lost::new(|| None),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
@@ -295,10 +310,7 @@ impl BackUp {
     pub(crate) fn name_open(&mut self, p: usize, cx: &Ctx<'_>) {
         use faraday_text_field::{Msg, Rules, State, update};
         let now = self.names.get(p).cloned().unwrap_or_default();
-        let mut field = State::new(Rules {
-            most: Some(NAME_MOST),
-            ..Rules::any()
-        });
+        let mut field = State::new(Rules::public().capped(NAME_MOST));
         let _ = update(
             &mut field,
             Msg::Fill(faraday_text::secret::SecretText::of(&now)),
@@ -680,11 +692,13 @@ impl BackUp {
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
+        let wants = checklist::wants(&self.shape, &self.answers);
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
             parts: &self.parts,
             paper: &paper,
             copies: &copies,
+            vaults: &wants,
         };
         let rows = checklist::rows(
             &self.shape,
@@ -696,6 +710,7 @@ impl BackUp {
         );
         self.paper.set(paper);
         self.copies.set(copies);
+        self.wants.set(wants);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         self.keep_open();
@@ -759,6 +774,7 @@ impl BackUp {
                 parts: &self.parts,
                 paper: &self.paper,
                 copies: &self.copies,
+                vaults: &self.wants,
             };
             r.done = checklist::done(r.item, &self.marks, asks);
         }
@@ -768,6 +784,20 @@ impl BackUp {
     /// The strings placed on paper for seed `i`'s codex32 set.
     pub(crate) fn paper_of(&self, i: usize) -> &[usize] {
         self.paper.get(i).map_or(&[], Vec::as_slice)
+    }
+
+    /// The vault item whose Save into waits for its answer, with what it sent.
+    pub(crate) fn saving_vault(&self) -> Option<&(usize, checklist::Want)> {
+        self.saving_vault.as_ref()
+    }
+
+    pub(crate) fn set_saving_vault(&mut self, to: Option<(usize, checklist::Want)>) {
+        self.saving_vault.set(to);
+    }
+
+    /// What the plan puts in its vault `v`.
+    pub(crate) fn want(&self, v: usize) -> Option<&checklist::Want> {
+        self.wants.get(v)
     }
 
     /// The fingerprint of seed `i`.

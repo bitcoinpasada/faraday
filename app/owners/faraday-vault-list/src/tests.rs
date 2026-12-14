@@ -31,10 +31,15 @@ fn own_of(m: faraday_kernel::FlowMsg<Step, crate::Own>) -> crate::Own {
     }
 }
 
-/// The page left, as the runner tells the flow (`Notice::Left`, then `left`).
+/// The page left, as the runner tells the flow (`Notice::Left`, then `hide`).
 fn leave(state: &mut NewVault, cx: &Ctx<'_>) {
     let _ = seen(StepFlow::notice(state, &Notice::Left, cx));
-    StepFlow::left(state);
+    faraday_kernel::AtLock::hide(state);
+}
+
+/// The person ended the flow, as the runner tells it at a Cancel (`owes`, then `discard`).
+fn discarded(state: &mut NewVault) {
+    StepFlow::discard(state);
 }
 
 /// Sets the first passphrase and its repeat.
@@ -259,11 +264,11 @@ fn a_refused_create_starts_nothing() {
     assert!(!state.busy());
 }
 
-/// Invariant: a page left gives the form up with its typed passphrase, a vault being made stays.
-/// Regression: a passphrase typed on Create stayed after the person went to another page.
+/// Invariant: a page left keeps the form with its typed passphrase until a lock, which wipes it.
+/// Regression: a passphrase typed on Create was gone when the person came back to the flow, or outlived a lock.
 /// Owner: app
 #[test]
-fn leaving_the_page_gives_the_form_up() {
+fn leaving_the_page_keeps_the_form_until_a_lock() {
     use crate::Own as Msg;
     let view = TestView::device();
     let cx = view.ctx();
@@ -272,7 +277,9 @@ fn leaving_the_page_gives_the_form_up() {
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     assert!(state.holds().typed);
     leave(&mut state, &cx);
-    assert!(!state.creating());
+    assert!(state.creating());
+    assert!(state.holds().typed);
+    faraday_kernel::AtLock::at_lock(&mut state);
     assert!(!state.holds().typed);
 }
 
@@ -316,17 +323,17 @@ fn the_passphrase_checked_is_the_passphrase_used() {
     assert!(state.busy());
 }
 
-/// Invariant: leaving Create gives the form up even while a vault is being made, and the make that then finds no form starts no job and holds no passphrase.
-/// Regression: a Create left during a make kept its passphrase texts in state after every failed make.
+/// Invariant: Create ended by the person gives the form up even while a vault is being made, and the make that then finds no form starts no job and holds no passphrase.
+/// Regression: a Create cancelled during a make kept its passphrase texts in state after every failed make.
 /// Owner: app
 #[test]
-fn a_page_left_in_a_make_keeps_no_passphrase() {
+fn a_create_ended_in_a_make_keeps_no_passphrase() {
     use crate::Own as Msg;
     use faraday_port::bytes::Bytes;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
     let mut state = making_abc(&view);
-    leave(&mut state, &cx);
+    discarded(&mut state);
     assert!(!state.creating());
     assert!(!state.holds().typed);
     let fx = seen(up(&mut state, Msg::Drew(Ok(Bytes::new(vec![7; 200]))), &cx));
@@ -441,7 +448,7 @@ fn a_memory_off_the_file_s_steps_is_refused() {
     assert!(!state.busy() && state.pending.phrase.is_none());
 }
 
-/// Invariant: New vault pressed while an abandoned make runs is refused with a note, not dropped; the press that opens the form is offered again when it ends.
+/// Invariant: New vault pressed while a make runs after its page was left is refused with a note, not dropped; the Create flow is kept across the leave; the press that opens the form is offered again when the make ends.
 /// Regression: after leaving Create during a make, New vault did nothing for tens of seconds and said nothing.
 /// Owner: app
 #[test]
@@ -470,7 +477,7 @@ fn a_new_vault_press_during_a_make_gives_a_note() {
     let _ = seen(VaultList::update(&mut list, checked, &cx));
     assert!(list.inner().busy());
     let _ = seen(VaultList::notice(&mut list, &Notice::Left, &cx));
-    assert!(!list.inner().creating() && list.inner().busy());
+    assert!(list.inner().creating() && list.inner().busy());
     assert!(matches!(
         VaultList::refuses(&list, &Msg::Press(Press::Create), &cx.view),
         Some(Refusal::Making(..))
@@ -584,12 +591,20 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     // The plain press asks nothing and starts nothing.
     let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
-    // The hold starts the make.
+    // The hold's press sent by anything but a hold held to its end starts nothing.
     let fx = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
+    assert!(fx.asks.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // The hold held to its end starts the make.
+    let hold = faraday_app_test::hold_done();
+    let fx = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &view.ctx_holding(&hold),
+    ));
     assert_eq!(fx.asks.len(), 1);
     // Choosing another key afterwards gives the hold up: it is not carried to a later make.
     let _ = seen(up(&mut state, Msg::Press(Press::KeyNone), &cx));
-    assert!(!state.held_go);
+    assert!(state.held_go.is_none());
 
     // Enter on the last passphrase box is the container's Continue, so the same gate: no hold,
     // no draw, no stretch, no ask.
@@ -604,10 +619,14 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
     // A refused hold (no key file drawn) leaves no hold behind.
-    state.held_go = true;
+    let hold = faraday_app_test::hold_done();
     state.create.form.as_mut().unwrap().key = crate::form::KeyChoice::None;
-    let _ = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
-    assert!(!state.held_go);
+    let _ = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &view.ctx_holding(&hold),
+    ));
+    assert!(state.held_go.is_none());
 
     // A make with a drawn key file that began with no hold (an old state): no vault, no key file put.
     let mut state = making_abc(&view);
@@ -637,6 +656,54 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     );
 }
 
+/// Invariant: the hold of Create with a drawn key file is spent by the attempt it was held for: an attempt the session refuses (no randomness yet) leaves no hold behind, so Enter on the last passphrase box afterwards asks nothing, draws nothing and puts no key file until the person holds Create again.
+/// Regression: the hold stayed standing past a refused make, and a later Enter made the vault and put its key file in the Outbox as held with no hold completed for that attempt.
+/// Owner: app
+#[test]
+fn a_refused_make_spends_its_hold() {
+    use crate::{CreatePress as Press, Own as Msg};
+
+    // The session's randomness has not arrived: the make is refused after the memory is asked.
+    let unseeded = TestView::device();
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &unseeded.ctx()));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    let _ = seen(up(&mut state, Msg::Press(Press::KeyMake), &unseeded.ctx()));
+    let hold = faraday_app_test::hold_done();
+    let fx = seen(up(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &unseeded.ctx_holding(&hold),
+    ));
+    assert_eq!(fx.asks.len(), 1);
+    let fx = seen(up(
+        &mut state,
+        Msg::Checked(Some(64 * 1024)),
+        &unseeded.ctx(),
+    ));
+    assert!(fx.changes.is_empty() && !state.busy());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::NoRandomness)
+    );
+
+    // The randomness arrives; Enter on the last box goes through the same gate, with no hold.
+    let seeded = TestView::device().with_seeded();
+    let cx = seeded.ctx();
+    state.create.focus = Some(crate::form::Focus::Phrase(0, true));
+    let fx = seen(up(
+        &mut state,
+        Msg::Key(faraday_port::event::Key::Enter),
+        &cx,
+    ));
+    assert!(matches!(fx.thens[..], [faraday_kernel::FlowMsg::Forward]));
+    let fx = seen(onward(&mut state, &cx));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // Were the memory answered anyway, nothing is drawn and nothing is made.
+    let fx = seen(up(&mut state, Msg::Checked(Some(64 * 1024)), &cx));
+    assert!(fx.changes.is_empty() && state.making.is_none());
+}
+
 /// Invariant: a vault made with a key file puts the key file in the Outbox as a secret first and the vault only once that is kept, and ends as made only when the vault is kept too; a refused key file puts no vault.
 /// Regression: a vault put before its key file, or after a refused one, kept a vault nobody could open, or a key file with no mark as a secret.
 /// Owner: app
@@ -657,6 +724,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let mut making = state.making.clone().unwrap();
     making.key = true;
     making.held = true;
+    state.held_make = faraday_app_test::hold_done().take();
     making.id = [3; 16];
     making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
     making.cost.passes = 1;
@@ -680,9 +748,10 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
         panic!("the first change is not a put in the Outbox");
     };
     assert!(
-        put.secret
-            .covers(&faraday_crypto::sha256(put.bytes.expose()))
-            && put.name.as_str().ends_with(".keyx")
+        matches!(
+            &put.admit,
+            session::Admit::Held(c) if c.covers(&faraday_crypto::sha256(put.bytes.expose()))
+        ) && put.name.as_str().ends_with(".keyx")
     );
     // The vault waits: nothing but the key file went.
     assert!(state.waiting.file.is_some());
@@ -699,7 +768,11 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the second change is not a put in the Outbox");
     };
-    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed)
+            && put.name.as_str().ends_with(".kdbx")
+    );
 
     // The vault is kept: it is made.
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
@@ -917,7 +990,7 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
     assert!(fx.changes.is_empty() && !state.pending.holds().typed && !state.busy());
 }
 
-/// Invariant: a vault made with a key file chosen from Files is written under that key, comes to its one unlock holding that key (moved, never copied), and the file leaves Files only once the vault is kept; the key is gone at a lock and when the page is left.
+/// Invariant: a vault made with a key file chosen from Files is written under that key, comes to its one unlock holding that key (moved, never copied), and the file leaves Files only once the vault is kept; the key is gone at a lock and kept while the page is left.
 /// Regression: a chosen key file was refused, or taken out of Files before the vault was kept, or its key outlived a lock.
 /// Owner: app
 #[test]
@@ -950,7 +1023,8 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     };
     assert_eq!(draw.n, 16 + SEAL_RANDOM_LEN);
 
-    // A lock and a page left wipe the key (a copy of the state at this point is not kept).
+    // A lock wipes the key; a page left keeps it for the make (a copy of the state at this point
+    // is not kept).
     let mut locked = choosing_key_file(&view);
     let fx2 = pressed_go(&mut locked, &view, Some(4000));
     let _ = answered(
@@ -971,7 +1045,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
         took(Ok(Bytes::new(b"key file bytes".to_vec()))),
     );
     leave(&mut left, &cx);
-    assert!(!left.pending.holds().typed);
+    assert!(left.pending.holds().typed);
 
     // The randomness arrives: the job writes the vault under the key.
     let (msg, _) = reply(Done::Session(session::Done::Draw(Ok(Bytes::new(vec![
@@ -989,7 +1063,11 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the change is not a put in the Outbox");
     };
-    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed)
+            && put.name.as_str().ends_with(".kdbx")
+    );
     // The vault is written under the key: its passphrase alone is refused, with the key it opens.
     let file = put.bytes.expose().to_vec();
     let open = |key: Option<&[u8]>| {

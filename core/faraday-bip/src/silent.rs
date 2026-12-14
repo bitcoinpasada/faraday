@@ -36,8 +36,8 @@ use bitcoin::bip32::DerivationPath;
 use bitcoin::hashes::{Hash, hash160};
 use bitcoin::secp256k1::{All, Parity, PublicKey, Scalar, Secp256k1, SecretKey, XOnlyPublicKey};
 use bitcoin::{Amount, Transaction};
-use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
+use faraday_crypto::{Wipe, Zeroize};
 
 use crate::keys::{Fingerprint, MasterKey, Network};
 use crate::musig::{SecretScalar, at_least_order_public, tagged_hash};
@@ -99,6 +99,7 @@ pub const ADDRESS_CHARS: usize = 117;
 /// The addresses are public and the key expressions are not, and both
 /// are written by the same code, so all of it is held to the stricter
 /// rule.
+#[derive(Wipe)]
 pub struct StackText<const N: usize> {
     buf: [u8; N],
     len: u16,
@@ -139,13 +140,6 @@ impl<const N: usize> fmt::Write for StackText<N> {
         self.buf[n..n + bytes.len()].copy_from_slice(bytes);
         self.len += bytes.len() as u16;
         Ok(())
-    }
-}
-
-impl<const N: usize> Drop for StackText<N> {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
     }
 }
 
@@ -383,15 +377,10 @@ pub fn spend_path(network: Network, account: u32) -> DerivationPath {
 
 /// `m/352h/coin_typeh/accounth/changeh/0`, the shape both keys have.
 fn path(network: Network, account: u32, change: u32) -> DerivationPath {
-    use bitcoin::bip32::ChildNumber;
-    let hardened = |i: u32| ChildNumber::from_hardened_idx(i).expect("index below 2^31");
-    DerivationPath::from(alloc::vec![
-        hardened(PURPOSE),
-        hardened(network.coin_type()),
-        hardened(account),
-        hardened(change),
-        ChildNumber::from_normal_idx(0).expect("zero"),
-    ])
+    crate::origin::Path::hardened(&[PURPOSE, network.coin_type(), account, change])
+        .and_then(|p| p.and_normal(&[0]))
+        .map(DerivationPath::from)
+        .expect("index below 2^31")
 }
 
 impl Receiver {
@@ -494,24 +483,20 @@ impl Receiver {
     pub fn descriptor(&self, origin: Option<(Fingerprint, u32)>) -> Result<DescriptorText, Error> {
         let key = self.scan_key_text()?;
         let mut out = DescriptorText::new();
-        let mut write = |s: &str| fmt::Write::write_str(&mut out, s).map_err(|_| Error::TooLong);
-        write("sp(")?; // not wording: a descriptor's function name
+        let write = |out: &mut DescriptorText, s: &str| {
+            fmt::Write::write_str(out, s).map_err(|_| Error::TooLong)
+        };
+        write(&mut out, "sp(")?; // not wording: a descriptor's function name
         if let Some((fingerprint, account)) = origin {
-            write("[")?;
-            let hex = fingerprint.to_hex();
-            write(core::str::from_utf8(&hex).map_err(|_| Error::TooLong)?)?;
-            write("/352h/")?;
-            let mut digits = StackText::<12>::new();
-            fmt::Write::write_fmt(
-                &mut digits,
-                format_args!("{}h/{}h", self.network.coin_type(), account),
-            )
-            .map_err(|_| Error::TooLong)?;
-            write(digits.as_str())?;
-            write("]")?;
+            // Each step as it stands, as the wallet's record writes it.
+            let step = |index| bitcoin::bip32::ChildNumber::Hardened { index };
+            let path = [step(PURPOSE), step(self.network.coin_type()), step(account)];
+            let origin = crate::origin::KeyOrigin::new(fingerprint, path.as_slice());
+            fmt::Write::write_fmt(&mut out, format_args!("{origin}"))
+                .map_err(|_| Error::TooLong)?;
         }
-        write(key.as_str())?;
-        write(")")?;
+        write(&mut out, key.as_str())?;
+        write(&mut out, ")")?;
         Ok(out)
     }
 }

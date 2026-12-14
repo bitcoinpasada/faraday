@@ -1,4 +1,3 @@
-use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
@@ -55,6 +54,8 @@ impl KeyGen {
             Step::Key => self.making.locked(),
             Step::Words => self.passed.words,
             Step::Quiz => self.making.backed_up(),
+            // The result is the end: nothing is answered on it.
+            Step::Made => false,
         }
     }
 
@@ -78,12 +79,19 @@ impl KeyGen {
     /// Lock in: adds the key the words make, once the gate is met. The step moves on when the
     /// session answers.
     fn lock_in(&mut self, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
-        if faraday_key_making::lock_refusal(&self.making, &cx.view).is_some() || self.adding {
+        if StepFlow::refuses(self, &Own::Press(Press::Lock), &cx.view).is_some() || self.adding {
             return FlowFx::<KeyGen>::none();
         }
-        let Some(add) = faraday_key_making::add_key(&self.making) else {
+        // In Practice the sample stands in for the key made (MODES §7).
+        let handout = self.handout(&cx.view);
+        let add = match &handout {
+            Some(h) => Some(Self::handout_key(h)),
+            None => faraday_key_making::add_key(&self.making),
+        };
+        let Some(add) = add else {
             return FlowFx::<KeyGen>::none();
         };
+        self.handed = handout;
         self.adding = true;
         self.failed = None;
         FlowFx::<KeyGen>::none().change(add, false, |_, done| FlowMsg::Own(Own::Added(done)))
@@ -101,12 +109,14 @@ impl KeyGen {
         }
     }
 
-    /// What the reveal opens on this step: the words made, on Key and Words; the words so far,
-    /// on Entries.
+    /// What the reveal opens on this step: the words made, on Key and Words, where they stand
+    /// behind the eye (`words_behind_eye`: the generator's). The working on Entries has no eye,
+    /// and nor have the words of a key made from entries on the screen: its rolls are drawn.
     fn revealable(&self) -> Option<Shows> {
         match self.at {
-            Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
-            Step::Enter if self.making.has_working() => Some(Shows::SoFar),
+            Step::Key | Step::Words if self.making.made() && self.making.words_behind_eye() => {
+                Some(Shows::Words)
+            }
             _ => None,
         }
     }
@@ -131,12 +141,10 @@ impl KeyGen {
                 | Making::WordsPage(_)
                 | Making::Guide
                 | Making::Draw => self.at == Step::Enter,
-                // A word of the key opens in the list only while Words so far shows it.
-                Making::List(Some(_)) => {
-                    self.at == Step::Enter && self.reveal.is_open(Shows::SoFar)
-                }
+                // A word of the key opens in the list at once: the working has no eye.
+                Making::List(Some(_)) => self.at == Step::Enter,
                 Making::List(None) => true,
-                Making::Show => matches!(self.at, Step::Enter | Step::Key | Step::Words),
+                Making::Show => matches!(self.at, Step::Key | Step::Words),
                 Making::Pick(_)
                 | Making::Answer
                 | Making::Retry
@@ -151,7 +159,7 @@ impl KeyGen {
         if !takes {
             return FlowFx::<KeyGen>::none();
         }
-        // The words, or on Entries the words so far, show only once the device check has
+        // The words show only once the device check has
         // answered this press's own ask; Show while they show hides them. The making's own Show
         // is never pressed here: the reveal part alone says whether the words show.
         if let M::Press(Making::Show) = &msg {
@@ -192,7 +200,7 @@ impl KeyGen {
             self.passed.length = true;
             self.at = Step::Source;
         }
-        if seeding && self.making.quiz().is_none() {
+        if seeding && self.making.quiz_stands().is_none() {
             // No randomness for the order: no quiz begins, on whichever step the failure
             // arrives (Back may have left Quiz); Next on Words asks again.
             self.passed.words = false;
@@ -253,7 +261,7 @@ impl StepFlow for KeyGen {
             },
             Step::Key => "keygen.key",
             Step::Words => "keygen.words",
-            Step::Quiz => "keygen.quiz",
+            Step::Quiz | Step::Made => "keygen.quiz",
         })
     }
 
@@ -274,6 +282,7 @@ impl StepFlow for KeyGen {
             Step::Quiz => Answer::Quiz {
                 skipped: self.making.skipped(),
             },
+            Step::Made => return None,
         })
     }
 
@@ -317,13 +326,15 @@ impl StepFlow for KeyGen {
             },
             // Done stands once the quiz is skipped or passed; before it the same button answers
             // the word asked, and Ask again stands where the answer was wrong.
-            Step::Quiz => match making.quiz() {
-                Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
-                Some(q) if q.state() == QuizState::Wrong => Onward::Hidden,
-                Some(q) if q.picked().is_some() => Onward::Ready,
+            Step::Quiz => match making.quiz_stands() {
+                Some((state, _)) if making.skipped() || state == QuizState::Passed => Onward::Ready,
+                Some((QuizState::Wrong, _)) => Onward::Hidden,
+                Some((_, true)) => Onward::Ready,
                 Some(_) => Onward::Refused(Refusal::QuizOpen),
                 None => Onward::Hidden,
             },
+            // Done, once the quiz is passed or skipped.
+            Step::Made => Onward::Ready,
             Step::Start | Step::Length | Step::Key => Onward::Hidden,
         }
     }
@@ -350,9 +361,10 @@ impl StepFlow for KeyGen {
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Enter => {
-                match self.making.finish_entry() {
-                    // A mix's source is taken and the next is entered here.
-                    Finished::Next => {}
+                match self.making.finish_entry(&cx.view) {
+                    // A mix's source is taken and the next is entered here; with a stick in
+                    // nothing is made and the step stays.
+                    Finished::Next | Finished::Stick => {}
                     Finished::Made => self.at = Step::Key,
                     Finished::Short => {
                         let (have, need) = self.making.progress();
@@ -375,7 +387,7 @@ impl StepFlow for KeyGen {
                 self.passed.words = true;
                 self.at = Step::Quiz;
                 // The quiz begins once, with the order the session's randomness gives.
-                if self.making.quiz().is_some() {
+                if self.making.quiz_stands().is_some() {
                     return Ok(FlowFx::<KeyGen>::none());
                 }
                 Ok(faraday_key_making::quiz_seed()
@@ -384,12 +396,20 @@ impl StepFlow for KeyGen {
             Step::Quiz => {
                 if !self.making.backed_up() {
                     // Not yet done: Continue answers the word asked.
-                    let picked = self.making.quiz().is_some_and(|q| q.picked().is_some());
+                    let picked = self.making.quiz_stands().is_some_and(|(_, picked)| picked);
                     if !picked {
                         return Err(Refusal::QuizOpen);
                     }
                     return Ok(self.making_msg(faraday_key_making::Msg::Press(Making::Answer), cx));
                 }
+                // The quiz is done: the result card shows what was made.
+                self.at = Step::Made;
+                Ok(FlowFx::<KeyGen>::none())
+            }
+            // Done: the key stays in the session; what the flow held of it goes, so New key
+            // opened again begins at its first step.
+            Step::Made => {
+                self.discard();
                 Ok(FlowFx::<KeyGen>::none().out(Out::Leave(Ending::Finished)))
             }
         }
@@ -422,6 +442,11 @@ impl StepFlow for KeyGen {
         true
     }
 
+    /// Another begins New key afresh: the pane starts at the top.
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Press(Press::Another))
+    }
+
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match m {
             Own::Press(Press::Start(i)) => {
@@ -449,6 +474,23 @@ impl StepFlow for KeyGen {
                     FlowFx::<KeyGen>::none()
                 }
             }
+            // The result card's next steps: a wallet with the key made, or another key.
+            // The key stays in the session; New key is done with it, so a New key opened later
+            // begins on Start.
+            Own::Press(Press::Wallet) => match self.key.and_then(|key| cx.view.session.key(key)) {
+                Some(k) if self.at == Step::Made => {
+                    let out = Out::MakeWallet(k.fingerprint.0);
+                    self.discard();
+                    FlowFx::<KeyGen>::none().out(out)
+                }
+                _ => FlowFx::<KeyGen>::none(),
+            },
+            Own::Press(Press::Another) => {
+                if self.at == Step::Made {
+                    self.discard();
+                }
+                FlowFx::<KeyGen>::none()
+            }
             // The presses of the making are made into its messages by `From<Press>`.
             Own::Press(Press::Making(p)) => self.making_msg(faraday_key_making::Msg::Press(p), cx),
             Own::Press(Press::EntryKey(t)) => self.typed(t.key, cx),
@@ -461,8 +503,8 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
-            // The words open only on Key and Words, made, and the words so far only on Entries:
-            // an answer on another step, or to the other's ask, opens nothing.
+            // The words open only on Key and Words, made:
+            // an answer on another step opens nothing.
             Own::Reveal(a) => {
                 if let Some(opened) = self.reveal.answer(a)
                     && self.revealable() != Some(opened)
@@ -474,25 +516,23 @@ impl StepFlow for KeyGen {
         }
     }
 
+    /// A page left keeps the words and entries until a lock (A13); the words' ask is dropped, so
+    /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
+    /// answer is never taken for a later ask's.
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+            Notice::Left => self.reveal.forget(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
     }
 
-    /// The screen is left: what only it needed goes, the words and entries too, unless the
-    /// session's answer to the key is still awaited.
-    /// The words' ask is dropped either way, so an answer after Left opens nothing; the reveal's
-    /// count of asks goes on, so a late answer is never taken for a later ask's.
-    fn left(&mut self) {
+    /// The person ended the flow: the words and entries go, unless the session's answer to the
+    /// key is still awaited. The words' ask is dropped either way.
+    fn discard(&mut self) {
         self.reveal.forget();
         if !self.adding {
-            let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+            let reveal = self.reveal.take_forgotten();
             *self = KeyGen {
                 reveal,
                 ..KeyGen::new(false)
@@ -507,7 +547,21 @@ impl StepFlow for KeyGen {
                 (!self.starts().contains(&start)).then_some(Refusal::NotOffered)
             }
             Own::Press(Press::Lock) if self.at == Step::Key => {
-                faraday_key_making::lock_refusal(&self.making, view).map(Refusal::Lock)
+                match faraday_key_making::lock_refusal(&self.making, view) {
+                    // A sample stands in for the key made: the refusal is Practice's own only
+                    // where every sample of the length is loaded; the self-test and a stick
+                    // refuse as they do outside it.
+                    Some(LockRefusal::Practice) if self.handout(view).is_some() => {
+                        if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) {
+                            Some(Refusal::Lock(LockRefusal::SelfTest))
+                        } else if view.facts.stick_in() {
+                            Some(Refusal::Lock(LockRefusal::Stick))
+                        } else {
+                            None
+                        }
+                    }
+                    r => r.map(Refusal::Lock),
+                }
             }
             Own::Press(_)
             | Own::Making(_)

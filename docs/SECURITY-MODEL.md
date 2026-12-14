@@ -130,6 +130,13 @@ internal error rather than carrying on.
   stick only sealed inside a vault, or unencrypted if the person asks
   for that. Faraday warns that anyone with the stick will be able to
   read it, and asks again before writing it.
+- **What counts as secret text** (owner, 2026-12-10). Before a file goes For the stick unsealed, its
+  bytes are read for a secret in every common text form, not only lower-case UTF-8: a byte-order mark is
+  dropped, UTF-16 (either order) and Latin-1 are decoded, and letter case is ignored before the words of
+  every seed list are looked for. Bytes that still do not read as text are never let out as public text:
+  they need the person's hold, as any secret does. A harmless file in an odd encoding asks for a hold; a
+  seed file saved by another tool never leaves unmarked.
+  **Open:** not built; the classifier reads lower-case UTF-8 only, as `main`'s does.
 - **Removable storage behind a boundary.**
   - The kernel parses no filesystem from a stick or card; it has no FAT
     driver. `faraday-disk` reads and writes FAT in Rust, as an
@@ -170,7 +177,30 @@ internal error rather than carrying on.
     the stick is read. While a stick is attached, passphrase fields take
     no typing and no key is loaded; every field of a vault entry or note
     counts as a passphrase field, and an entry or note is not opened for
-    editing, since that puts its secrets in the form.
+    editing, since that puts its secrets in the form. A key's making
+    takes no entry (dice, flips, coins, cards, hex digits, the device's
+    generator) and makes no words, and nothing of it is drawn: not the
+    entry just made, the strip, Words so far, the word list, the words
+    made or the quiz. No reveal opens: everything on show is hidden as
+    the stick arrives, and the device check answers no reveal ask until
+    it is out. Typed seed words and shares take no key either. Typing,
+    entry, reveals and key loads are held where every feature passes: the
+    input route (every typed field declares whether it takes a secret or
+    names the public thing it takes, with no default, and the runtime
+    drops a key, an editing key or an on-screen keyboard's tap meant for
+    a secret one; a page declares the same for the keys the root sends
+    it, and the device and vault roots send a secret page none), the
+    passphrase field (which takes no typing with a stick in, whatever its
+    owner offers), the secret text field and the word grid, the
+    key-making part (whose working and words are lent to a screen only
+    for the proof `Facts::no_stick` mints), the reveal part (which
+    forgets the ask it has out when a stick arrives), the device check
+    (which drops an ask it holds when a stick arrives and lets none
+    through while one is in), the runtime's hide at a stick's arrival
+    and the session's key boundary.
+    What a feature still checks itself (a refusal it words, a job's
+    answer it drops, what it lets go at a stick's arrival) is counted by
+    a lint whose counts only fall.
     This holds for a stick the disk process lists and for storage only
     the kernel shows (a card reader, or a stick not yet listed): either
     closes the Krux passphrase sheet and empties the seed read's
@@ -193,7 +223,8 @@ internal error rather than carrying on.
   never believed; a held keyboard's notice, which says to type any key on it, stays until its × or a key typed on a waiting keyboard, and a pointer's is a timed toast. The code's boxes mark the longest ending of what was typed that is a start of the code. Every keyboard and pointer is read exclusively by Faraday while it runs, a held one too, so
   the kernel's own terminal is given none of what is typed. What is plugged in while Faraday starts is trusted, as
   the person chose it, and one notice lists the external USB devices for
-  10 s, which only its × or Escape from a trusted keyboard dismisses, never a held device (F202). A held device used while the lock notice
+  10 s (never the stick Faraday started from: the notice waits until that
+  stick is known, up to 30 s), which only its × or Escape from a trusted keyboard dismisses, never a held device (F202). A held device used while the lock notice
   after an idle lock shows takes the screen with its sheet, the notice
   waits under it and returns once the device is let in or kept out; the
   device's input does not put the lock or the power-off off, which may come while its sheet is up. A new
@@ -223,14 +254,22 @@ internal error rather than carrying on.
   checked again, or let through; a Lock in between drops them. Every other
   secret on show goes off the screen too, the words, SeedQR and passphrase
   of New key and Back up among them, and stays off until its Show is
-  pressed again; the Seed XOR parts, which cannot be shown again, stay.
+  pressed again; the Seed XOR parts, which cannot be shown again, stay. A
+  key's making is the exception: what is drawn from entries on the screen
+  (the typed rolls, the word being made, Words so far and the words made
+  from rolls, flips, coins, cards or hex) has no eye, goes off the screen
+  at a device that can capture it or at the idle warning, and shows again
+  with no press once the device is let through or the person returns; the
+  words of this device's generator keep their Show.
   On a Pi with an HDMI screen the screen is judged by its EDID as on a
   PC, and again whenever the connector's status or EDID changes: a TV or
   a KVM swapped in mid-session is held and takes the secrets on show off
   the screen as a device does. On a PC the firmware's framebuffer gives no
   such event: Faraday reads the EDID the firmware passed at start, and a
-  swap behind the firmware's framebuffer is not seen unless the kernel's
-  DRM connector reports it.
+  swap behind the firmware's framebuffer is not seen. The PC's image has
+  no DRM driver, so there is no connector to look at again and nothing
+  about the screen is said to be unreadable: a laptop on its own panel
+  starts with no question about it.
 - **Also absent:** swap, suspend, hibernation, core dumps, `/dev/mem`,
   `/proc/kcore`, kexec, debugfs, BPF, kernel probes and tracing,
   io_uring, asynchronous I/O, System V IPC, the kernel keyring, one
@@ -301,9 +340,18 @@ internal error rather than carrying on.
   power-off. Devices held back as new are asked about again.
 
   Seed-word files and other secret files copied in from a stick are
-  removed from RAM at the same time. Files, From the stick and For the
-  stick, which hold only public or encrypted files, are kept for the
-  fresh process, with the receipt of the last stick visit's write.
+  removed from RAM at the same time. Files and From the stick, which
+  hold only public or encrypted files, are kept for the fresh process,
+  with the receipt of the last stick visit's write, and so is For the
+  stick: every file there came in as what its put said, a public file
+  of a named kind that a parse of the whole file reads as that kind
+  (never a header alone: a picture's codes are decoded, an EFI image's
+  signature checked over all its bytes, Secure Boot's lists and
+  certificates read whole, and a wallet's sheet made into its PDF by
+  the session from text it found clean), or a plain secret the person
+  held the button to save (F129). A file Faraday cannot tell is
+  refused there without the hold, and only the session is handed the
+  files a lock carries.
   Nothing can be paged out first: there is no swap, no hibernation and
   no core dumps. How a copy that step 1 leaves behind is found by test
   is `docs/SECRET-LEAKS.md`.
@@ -496,8 +544,8 @@ file goes wrong are absent by construction, not patched after the fact.
   its memory after use, which the device's use (in a secure place,
   powered off afterwards) and cold boot's place above put outside this
   model. What Faraday does is bounded: its own secret types wipe what
-  they hold, a secret leaves the application's state when the screen
-  that needed it is done, the application restarts at every lock and the
+  they hold, a secret leaves the application's state at a lock (a screen
+  left only takes it off the screen, F347), the application restarts at every lock and the
   kernel zeroes freed memory, signing goes through a constant-time
   library, and a comparison that decides access is constant-time. Beyond
   that, a copy of a secret left in freed memory, on the stack or in a

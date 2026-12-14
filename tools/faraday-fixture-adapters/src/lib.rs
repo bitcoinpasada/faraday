@@ -25,11 +25,11 @@ use faraday_port::event::{
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
-    Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk, Unrenamed, Wiped,
-    Written, Zeroing,
+    BootMedium, Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
+    Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
-use faraday_port::values::{Display, Medium, Orientation, Point};
+use faraday_port::values::{Display, Medium, Orientation, Point, Preview};
 use faraday_port::{Adapters, Ask, Effect, Exit, Order};
 use faraday_text::Text;
 
@@ -66,6 +66,8 @@ pub struct Fixtures {
     settings: Option<Text>,
     ended: bool,
     size: Option<(u16, u16, u16)>,
+    /// The size of a device's screen the Demo's window previews, in dp, as the app last chose it.
+    preview: Option<(u16, u16)>,
     root_writable: bool,
     /// The picture goes to an external screen (`Display::external`).
     external: bool,
@@ -85,10 +87,17 @@ pub struct Fixtures {
     cameras: Vec<Text>,
     /// The camera stream running, by the ask that started it, until `Order::CameraOff` or its end.
     stream: Option<faraday_port::AskId>,
+    /// The camera that stream reads, by name: the one `camera::On` named, else the first listed.
+    reading: Option<Text>,
+    /// Why every `camera::On` is answered with a failure, though cameras are listed; `None`: it
+    /// starts.
+    refusal: Option<camera::Failure>,
     /// The panel: the picture as the frames handed to it left it ([`Fixtures::present`]).
     panel: Vec<u8>,
     /// The rows the last frame presented said it changed, top to bottom.
     said: Vec<(usize, usize)>,
+    /// The device boots from an SD card, as the Pi does (`Medium::SdCard`), not from a stick.
+    from_card: bool,
 }
 
 impl Fixtures {
@@ -155,6 +164,7 @@ impl Fixtures {
             settings: None,
             ended: false,
             size: None,
+            preview: None,
             root_writable: false,
             external: false,
             watching: false,
@@ -163,9 +173,12 @@ impl Fixtures {
             clipboard: None,
             unreadable: false,
             cameras: Vec::new(),
+            reading: None,
             stream: None,
+            refusal: None,
             panel: Vec::new(),
             said: Vec::new(),
+            from_card: false,
         }
     }
 
@@ -173,6 +186,12 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// The device boots from an SD card, as the Pi does, so the removable medium is a card where
+    /// it is a stick otherwise. Set before the first `poll`.
+    pub fn boots_from_card(&mut self) {
+        self.from_card = true;
     }
 
     /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
@@ -187,11 +206,57 @@ impl Fixtures {
         self.clipboard = Some(text.to_owned());
     }
 
-    /// The fixture has these cameras, by name: it lists them before every answer to `camera::On`
-    /// (P29) and answers it `Started`, the stream running until `Order::CameraOff` or its end.
-    /// Without it every `camera::On` is answered `Unavailable`.
+    /// The fixture has these cameras, by name: it lists them right after the `Start` (and now,
+    /// if the `Start` went already, as an adapter does when its list changes) and before every
+    /// answer to `camera::On` (P29), and answers it `Started`, the stream running until
+    /// `Order::CameraOff` or its end. Without it every `camera::On` is answered `Unavailable`
+    /// and the `Start` says no camera.
     pub fn camera(&mut self, names: &[&str]) {
         self.cameras = names.iter().map(|n| Text::of(n)).collect();
+        if self.started {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
+    }
+
+    /// The cameras the fixture has, as the fact that lists them.
+    fn camera_list(&self) -> Event {
+        let listed = self
+            .cameras
+            .iter()
+            .map(|name| camera::CameraInfo {
+                id: camera::CameraId(name.clone()),
+                name: name.clone(),
+            })
+            .collect();
+        Event::Camera(CameraFact::Listed(listed))
+    }
+
+    /// Every `camera::On` is answered `why`, the cameras listed all the same (the camera is in
+    /// use, or was refused): no stream runs. `None` puts it right.
+    pub fn camera_refuses(&mut self, why: Option<camera::Failure>) {
+        self.refusal = why;
+    }
+
+    /// The running stream sends a frame of `width` by `height` grey levels, `luma` a byte a pixel
+    /// row by row; nothing while no stream runs.
+    pub fn camera_frame(&mut self, width: u16, height: u16, luma: &[u8]) {
+        self.camera_picture(width, height, luma, None);
+    }
+
+    /// [`Fixtures::camera_frame`] in colour: `chroma` is the NV12 plane of interleaved U and V.
+    pub fn camera_picture(&mut self, width: u16, height: u16, luma: &[u8], chroma: Option<&[u8]>) {
+        if let Some(stream) = self.stream {
+            self.events.push_back(Event::Camera(CameraFact::Frame {
+                stream,
+                frame: camera::CameraFrame {
+                    width,
+                    height,
+                    luma: faraday_port::bytes::Bytes::new(luma.to_vec()),
+                    chroma: chroma.map(|c| faraday_port::bytes::Bytes::new(c.to_vec())),
+                },
+            }));
+        }
     }
 
     /// The running stream's scanner reads a code of these bytes; nothing while no stream runs.
@@ -204,8 +269,41 @@ impl Fixtures {
         }
     }
 
-    /// One scan pass of the running stream saw a code, read or not; nothing while no stream runs.
+    /// The running stream's camera sees a QR code of `payload` held still before it: the frame
+    /// goes to the viewfinder as [`Fixtures::camera_frame`] sends it, and the scanner's own pass
+    /// over it (`faraday_scanner::look`, which the camera adapters run on each frame) reads the
+    /// code, whose bytes come as the stream's code; nothing while no stream runs. Digits are
+    /// drawn in numeric mode, as a SeedQR is, and anything else as bytes.
+    pub fn camera_sees_qr(&mut self, payload: &[u8]) {
+        let (width, height, luma) = qr_frame(payload);
+        self.camera_frame(width, height, &luma);
+        let Some(stream) = self.stream else {
+            return;
+        };
+        let (code, _) = faraday_scanner::look(
+            usize::from(width),
+            usize::from(height),
+            &luma,
+            1,
+            (width, height),
+        );
+        if let Some(bytes) = code {
+            self.events.push_back(Event::Camera(CameraFact::Code {
+                stream,
+                bytes: faraday_port::bytes::Bytes::new(bytes),
+            }));
+        }
+    }
+
+    /// One scan pass of the running stream saw a code, read or not, at eight pixels a module over
+    /// the whole frame; nothing while no stream runs.
     pub fn camera_seen(&mut self, read: bool) {
+        self.camera_seen_at(read, 8.0, true);
+    }
+
+    /// [`Fixtures::camera_seen`] with the module's side in frame pixels, and whether the pass
+    /// looked at the whole frame.
+    pub fn camera_seen_at(&mut self, read: bool, module_px: f32, whole: bool) {
         if let Some(stream) = self.stream {
             self.events.push_back(Event::Camera(CameraFact::Seen {
                 stream,
@@ -213,9 +311,9 @@ impl Fixtures {
                     width: 640,
                     height: 480,
                     corners: [(200, 120), (440, 120), (440, 360), (200, 360)],
-                    module_px: 8.0,
+                    module_px,
                     read,
-                    whole: true,
+                    whole,
                 },
             }));
         }
@@ -229,6 +327,21 @@ impl Fixtures {
         }
     }
 
+    /// The running stream's camera sends a frame, as [`Fixtures::camera_frame`] does, only where
+    /// the stream reads the camera named `name`: one camera of several sees what it sees.
+    pub fn camera_frame_of(&mut self, name: &str, width: u16, height: u16, luma: &[u8]) {
+        if self.reading.as_ref().is_some_and(|r| r.as_str() == name) {
+            self.camera_frame(width, height, luma);
+        }
+    }
+
+    /// The camera the running stream reads, by name; none while no stream runs.
+    #[must_use]
+    pub fn camera_reading(&self) -> Option<&str> {
+        self.stream
+            .and_then(|_| self.reading.as_ref().map(Text::as_str))
+    }
+
     /// Whether a camera stream runs: started and not turned off or ended.
     #[must_use]
     pub fn camera_running(&self) -> bool {
@@ -237,20 +350,22 @@ impl Fixtures {
 
     /// The camera's answer to `camera::On` asked as `id`: with cameras, the list first and the
     /// stream started; without, `Unavailable`.
-    fn camera_on(&mut self, id: faraday_port::AskId) -> Answer {
+    fn camera_on(&mut self, id: faraday_port::AskId, wanted: Option<camera::CameraId>) -> Answer {
         if self.cameras.is_empty() {
             return Answer::Camera(Err(camera::Failure::Unavailable));
         }
-        let listed = self
-            .cameras
-            .iter()
-            .map(|name| camera::CameraInfo {
-                id: camera::CameraId(name.clone()),
-                name: name.clone(),
-            })
-            .collect();
-        self.events
-            .push_back(Event::Camera(CameraFact::Listed(listed)));
+        let listed = self.camera_list();
+        self.events.push_back(listed);
+        if let Some(why) = self.refusal {
+            return Answer::Camera(Err(why));
+        }
+        // The camera named, which must be one listed; none named, the first.
+        let reading = match wanted {
+            Some(camera::CameraId(name)) if self.cameras.contains(&name) => name,
+            Some(_) => return Answer::Camera(Err(camera::Failure::NotFound)),
+            None => self.cameras[0].clone(),
+        };
+        self.reading = Some(reading);
         self.stream = Some(id);
         Answer::Camera(Ok(camera::Started { stream: id }))
     }
@@ -406,7 +521,12 @@ impl Fixtures {
             rotation_offered: (self.product == Product::Device && panel)
                 .then_some(Orientation::Landscape),
             external: self.external,
-            preview: None,
+            // The Demo's and the Starter's windows offer a preview of a device's size (02 §10);
+            // the device's screen does not.
+            preview: (self.product != Product::Device).then_some(Preview {
+                chosen: self.preview,
+                window: (width, height),
+            }),
         }
     }
 
@@ -418,7 +538,7 @@ impl Fixtures {
             print: !device,
             host_files: !device,
             opens: !device,
-            camera: false,
+            camera: !self.cameras.is_empty(),
             names_sticks: device,
             holds_back_input: device,
             restart_computer: device,
@@ -427,9 +547,15 @@ impl Fixtures {
             lock_ends_process: device,
         };
         self.listed();
+        if !self.cameras.is_empty() {
+            let listed = self.camera_list();
+            self.events.push_back(listed);
+        }
         Event::Start(Start {
             display: self.display(),
-            medium: if device {
+            medium: if self.from_card {
+                Medium::SdCard
+            } else if device {
                 Medium::Stick
             } else {
                 Medium::Desktop
@@ -515,6 +641,9 @@ impl Fixtures {
                     self.listed();
                     return self.events.pop_front();
                 }
+                Scripted::BootMedium(medium) => {
+                    return Some(Event::Sticks(SticksFact::BootMedium(medium)));
+                }
                 Scripted::Wait(ms) => {
                     self.pass(ms);
                     return Some(Event::Time(self.time()));
@@ -537,6 +666,29 @@ impl Fixtures {
                 }
                 Scripted::BootUsb(names) => {
                     return Some(Event::Devices(DevicesFact::BootUsb(names)));
+                }
+                Scripted::Cameras(names) => {
+                    let names: Vec<&str> = names.iter().map(Text::as_str).collect();
+                    self.camera(&names);
+                    if let Some(listed) = self.events.pop_front() {
+                        return Some(listed);
+                    }
+                }
+                Scripted::CameraFrame {
+                    width,
+                    height,
+                    luma,
+                } => {
+                    self.camera_frame(width, height, &luma);
+                    if let Some(frame) = self.events.pop_front() {
+                        return Some(frame);
+                    }
+                }
+                Scripted::CameraSeen(read) => {
+                    self.camera_seen(read);
+                    if let Some(seen) = self.events.pop_front() {
+                        return Some(seen);
+                    }
                 }
             }
         }
@@ -775,8 +927,8 @@ impl Adapters for Fixtures {
     /// `poll`; an order is recorded and acted on where it changes what the fixtures report.
     fn carry(&mut self, effect: Effect) {
         match effect {
-            Effect::Ask(id, Ask::Camera(_)) => {
-                let answer = self.camera_on(id);
+            Effect::Ask(id, Ask::Camera(on)) => {
+                let answer = self.camera_on(id, on.camera);
                 self.events.push_back(Event::Answer(id, answer));
             }
             Effect::Ask(id, ask) => {
@@ -790,6 +942,14 @@ impl Adapters for Fixtures {
                             stick.attached = !stick.attached;
                         }
                         self.listed();
+                    }
+                    // A window's preview of a device's size: kept, and the display told with it.
+                    Order::PreviewSize(chosen) => {
+                        if self.product != Product::Device {
+                            self.preview = *chosen;
+                            let display = self.display();
+                            self.events.push_back(Event::Display(display));
+                        }
                     }
                     // A turn the shell offers: the frame's sides swap and the display is told.
                     Order::Turn(chosen) => {
@@ -844,6 +1004,9 @@ pub enum Scripted {
     /// A stick the disk process cannot list (one with no file system it reads) plugged in or
     /// pulled out: the kernel shows storage attached, and nothing more is listed.
     Unreadable(bool),
+    /// The medium Faraday started from, as the device's adapter reads its record: known, two
+    /// sticks of this build, or none found.
+    BootMedium(BootMedium),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
     /// The USB devices attached now, told while the device check watches.
@@ -855,4 +1018,41 @@ pub enum Scripted {
     /// The USB devices present when the start window closed, by name: told whether or not the
     /// device check watches, as the adapter tells it at every start.
     BootUsb(Vec<Text>),
+    /// The machine lists these cameras (by name), told as [`Fixtures::camera`] tells them.
+    Cameras(Vec<Text>),
+    /// The running stream sends a frame of grey levels; nothing while no stream runs.
+    CameraFrame {
+        /// The frame's width in pixels.
+        width: u16,
+        /// The frame's height in pixels.
+        height: u16,
+        /// One luma byte a pixel, row by row.
+        luma: Vec<u8>,
+    },
+    /// One scan pass of the running stream saw a code, read or not.
+    CameraSeen(bool),
+}
+
+/// A camera's grey frame of a QR code of `payload`, four pixels a module inside its quiet zone.
+/// Digits are drawn in numeric mode, as a SeedQR is, and anything else as bytes.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the token that counts nothing, for a fixture's picture (docs/COMPUTE.md §3)"
+)]
+fn qr_frame(payload: &[u8]) -> (u16, u16, Vec<u8>) {
+    use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
+    let c = faraday_crypto::work::Compute::unchecked();
+    let data = if !payload.is_empty() && payload.iter().all(u8::is_ascii_digit) {
+        Payload::Numeric(payload)
+    } else {
+        Payload::Bytes(payload)
+    };
+    let Ok(matrix) = qr::encode(&c, data, Ecc::Low) else {
+        return (0, 0, Vec::new());
+    };
+    let (w, h, luma) = matrix.to_luma(4, QUIET_ZONE);
+    match (u16::try_from(w), u16::try_from(h)) {
+        (Ok(w), Ok(h)) => (w, h, luma),
+        _ => (0, 0, Vec::new()),
+    }
 }

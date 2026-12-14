@@ -316,6 +316,16 @@ fn a_search_or_a_pill_leaves_a_flow_only_by_a_press_on_it() {
     );
     run.touch(&home());
     run.rest();
+    // The typed search holds the menu pane with its results; clearing it brings the pills back.
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Find(
+                faraday_present::SearchPress::Clear
+            )))
+        )
+    });
+    run.rest();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));

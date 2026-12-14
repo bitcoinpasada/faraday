@@ -246,7 +246,7 @@ fn lightning_typed_words_and_loaded_keys_give_core_lightnings_node() {
     use faraday_keys::hsm_node::NodeRefusal;
     let c = compute();
     let abandon = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let node = keys.hsm_words_node(&c, abandon, "").expect("English words");
     assert_eq!(
         id_of(&node),

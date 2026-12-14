@@ -1,7 +1,7 @@
 # Faraday Demo as a simulator: the host
 
 **Kind:** Spec
-**Open:** built: the host scheme (`Theme::host`, the strip's and menus' colours), the strip's menus (280 dp, 48 dp rows, in over medium 1 and out over short 3, at once under Reduce motion, scrolling inside the room above the strip under the wheel and a finger, Escape and a press outside closing them), the strip's row panning under the wheel and a finger beside its two arrows, the focus border round the app's frame in This window (2 dp, over short 4, from the window's `Input::Focus` and the pointer on the strip or a menu) and the accent edge of a file dragged over the window (over the whole app frame above the strip). Not built: Samples' sheet in the host's look, place and fade (it is still the app's own sheet, standing as every sheet does), the border's primary again after a key with the pointer elsewhere and its dimming when the pointer leaves the window (the runtime tells the host neither), a preview's frame, the host's space round it and the border and sheet place that go with it, the drop edge beside the navigation only (it edges the whole frame above the strip) and a drop that Transfer takes (Transfer is not opened by anything in this build); the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. The aids' section is built (`faraday_present::aids`, the section after Size with More and the shedding above): a page or sheet declares its aids (`Present::aids`, none by default; a step flow `ShowFlow::aids`), each composite hands those of every page it holds (`Hands`, an arm with no page handing `Aids::of_no_page`; lint AIDS refuses `Aids::none()` there), and the frame reads the top sheet's, else the page's, each frame; the aids and More take presses over a sheet, the strip's own controls none. Four screens hand aids: Add a key's passphrase (**Use faraday**, `Aids::pass_chip`), Make codex32 shares' entry sheet (**Use a sample**, whose sample set the strip answers), Check a signer's scanners (the two Load sample PSBT) and Spend from a backup's Bring step (Load sample PSBT, whose sample spend the strip puts in Files). Not built: every other screen's aids (§3.1), among them **Use faraday** on every other passphrase field, the roller (§3.2), the lines cut to one line (a line stands whole where it fits, else not), and the aids' own tertiary buttons (they are tonal, the main press filled, on the section's tertiary container). Main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** built: the host scheme (`Theme::host`, the strip's and menus' colours), the strip's menus (280 dp, 48 dp rows, in over medium 1 and out over short 3, at once under Reduce motion, scrolling inside the room above the strip under the wheel and a finger, Escape and a press outside closing them), the strip's row panning under the wheel and a finger beside its two arrows, the focus border round the app's frame in This window (2 dp, over short 4, from the window's `Input::Focus` and the pointer on the strip or a menu) and the accent edge of a file dragged over the window (over the whole app frame above the strip), and the preview (§10: the size chosen from the Size menu lays the app out at that size in its own canvas, placed centred above the strip at its own pixels inside a 24 dp margin or scaled down by `Canvas::place_scaled` where the window is smaller, with the host's surface round it, the focus border just outside it and the strip at the window's width; the pointer is carried into the frame's pixels and a press begun inside follows it to the frame's edge; the size stands across a lock, and the Size menu's rows and the Size button name each size's resolution in pixels (§10.1: `PREVIEW_PIXELS`, This window's from `Preview::window`); `--panel` offers none: `Root::host`, `faraday-runtime`'s `host.rs`). Not built, for the preview: a trackpad's scroll and a finger's drag in a frame scaled down move the content by the window's pixels, not the frame's, and the host's draw is made again with every frame the app draws, where §10.2 has the frame placed alone on a resize. Not built: Samples' sheet in the host's look, place and fade (it is still the app's own sheet, standing as every sheet does), the border's primary again after a key with the pointer elsewhere and its dimming when the pointer leaves the window (the runtime tells the host neither), the drop edge beside the navigation only (it edges the whole frame above the strip) and a drop that Transfer takes (Transfer is not opened by anything in this build); the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. The aids' section is built (`faraday_present::aids`, the section after Size with More and the shedding above): a page or sheet declares its aids (`Present::aids`, none by default; a step flow `ShowFlow::aids`), each composite hands those of every page it holds (`Hands`, an arm with no page handing `Aids::of_no_page`; lint AIDS refuses `Aids::none()` there), and the frame reads the top sheet's, else the page's, each frame; the aids, More and the stick pills (with the Sticks menu and the row's panning that reach them) take presses over a sheet, the scanner and a read card included, Size and Samples none (`Press::strip_own`). Four screens hand aids: Add a key's passphrase (**Use faraday**, `Aids::pass_chip`), Make codex32 shares' entry sheet (**Use a sample**, whose sample set the strip answers), Check a signer's scanners (the two Load sample PSBT) and Spend from a backup's Bring step (Load sample PSBT, whose sample spend the strip puts in Files). Not built: every other screen's aids (§3.1), among them **Use faraday** on every other passphrase field, the roller (§3.2), the lines cut to one line (a line stands whole where it fits, else not), and the aids' own tertiary buttons (they are tonal, the main press filled, on the section's tertiary container). Main's text, not yet checked against next's features (but for the Size menu and button, §5 and §10.1, and the stick pills' press over a sheet, §3 item 1, which are): Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner asked (2026-10-25) that Faraday Demo read as a simulator of
 the device, so it is always clear what is the app and what is Faraday
@@ -81,7 +81,7 @@ the app's text does (4.5:1, 7:1 at High contrast).
 The strip holds two kinds of control. Those always there come first:
 
 1. **The stick pills**: the boot stick first, then every stick with its
-   state ("Stick 2 · out"); a press puts it in or pulls it. Where they
+   state ("Stick 2 · out"); a press puts it in or pulls it, whatever the app has up (a sheet, the scanner with its camera on, a read card), since the strip is the host's and the app's sheets do not cover it: a scanner that asked for the stick out ("Remove the stick") stays on as it was once the pill pulls it (`docs/SCANNING.md` §1). Where they
    do not all fit beside the rest, the boot stick and as many as fit,
    then **Sticks · N** opening a menu of every stick that exists, in or
    out, so a pulled one can be put back. A stick the app asks for (the
@@ -102,9 +102,10 @@ The strip holds two kinds of control. Those always there come first:
    marked, and holds steady under Reduce motion and with fades off; the
    host asks for a frame only while it flashes. The core says when
    (`Facts::asks_stick_out`, which the strip reads into the boot pill's flash): a
-   stick is in the way while the session holds what a lock would lose, which is
-   when the frame shows its "Remove the stick to keep working" warning (a
-   step's own "Remove the stick" line is not told apart from it); the
+   stick is in the way while the session holds what a lock would lose, when
+   the frame shows its "Remove the stick to keep working" warning (which also
+   stands on a page that takes a secret, with nothing held; a step's own
+   "Remove the stick" line is not told apart from it); the
    flash ends as the stick is out, and the pill's press pulls it. The
    same flash marks the **Use a sample** button of the strip's Demo
    section on the empty Vaults page (`Faraday::vaults_offer_pulses`:
@@ -113,7 +114,8 @@ The strip holds two kinds of control. Those always there come first:
 2. **Samples**, in Practice with samples set: opens Load samples' sheet,
    the host's (§6).
 3. **Size · <size shown>**: opens the Size menu (§5), which lists the
-   sizes with their dp, the one shown checked.
+   sizes, each named with its resolution in pixels (§10.1), the one
+   shown checked.
 Then, only on a screen or flow that offers them, its practice aids in a
 section of their own colour (§2), so it is plain they came with the
 screen at hand:
@@ -133,7 +135,7 @@ checked; the aids read their short words ("Sample" for Use a sample
 and Use faraday, as Material shortens a label before it moves an action
 to the overflow); the aids that do not fit go into **More**, the step's main
 press (Next, Roll) keeping its place; the sticks stand as **Sticks · N**
-alone; Samples joins More; narrowest (the Pi panel's 359 dp as a
+alone; Samples joins More; narrowest (the Pi panel's 268 dp as a
 window), the section's head (the mode's name: "Practice", or
 "Testnet" where Paste words is the one aid) and the die go, the
 sticks' pill reads **Sticks** and More reads the mode's name. The controls never shrink below
@@ -245,7 +247,7 @@ A row takes a press while the menu fades in, none while it fades out. A press ou
 else, a press on the menu between its rows does nothing; a choice acts and closes it. A menu taller than the room
 above the strip stands as tall as that room, less the 16 dp margin, its
 rows scrolling inside it under the wheel and a finger. Sticks: every stick with its dot.
-Size: the sizes with their dp, the one shown checked.
+Size: the sizes, each with its resolution in pixels (§10.1), the one shown checked.
 More: the aids with no room (and Samples, narrowest). Rolls per click:
 1, 5, 10, To the end, Number, the chosen checked.
 
@@ -253,8 +255,8 @@ More: the aids with no room (and Samples, narrowest). Rolls per click:
 strip's top, in the host's look (§2): the title, "In Practice, the sample passphrase is
 faraday", where a stick is in the line that it must be pulled, Select
 all (Unselect all while any is ticked), the sample wallets and keys as
-48 dp rows with a tick box, a loaded one ticked and dimmed, taking no
-press, and what each is at the row's end; Not now and Load ticked (the
+48 dp rows with a tick box, none ticked when the sheet opens, a loaded
+one ticked and dimmed, taking no press, and what each is at the row's end; Not now and Load ticked (the
 filled press, dimmed until one is ticked) pinned at its foot, the lists
 scrolling between under the wheel and a finger where the room above
 the strip is short. A tick and Select all keep it open; Not now, Load ticked, Back
@@ -499,23 +501,27 @@ half-screen window or a full monitor. The owner asked for it
 
 **Size · <size shown>** in Faraday Demo's host strip, at the
 window's foot outside the app (F118, §3, §5),
-opens a menu of the sizes, each with its size in dp, the one shown
-checked:
+opens a menu of the sizes, each named with the resolution it shows in pixels ("Pi panel · 480 × 640",
+"Desktop window · 1280 × 800"), the one shown checked (owner, 2026-12-10): the resolution of the screen it stands for, while the
+preview itself is drawn as before, at its size in dp. The Size button reads the same way ("Size · Pi
+panel · 480 × 640"). The pixels are `PREVIEW_PIXELS` beside `PREVIEW_SIZES`, one row for each; This
+window's are the window's own, which the window's adapter says in `Preview::window`
+(`docs/spec/02-port.md` §3.2).
 
-| Choice | Size (dp) | Class (`docs/LAYOUT.md` §2) |
-|---|---|---|
-| This window (the default) | the window's own | by the window |
-| Pi panel | 359 × 479 | compact, short |
-| Narrow window | 400 × 800 | compact |
-| Half screen | 760 × 1000 | medium |
-| 7-inch panel | 964 × 565 | expanded, low |
-| 7-inch panel, portrait | 565 × 964 | compact |
-| 10-inch panel | 1365 × 853 | large |
-| 10-inch panel, portrait | 853 × 1365 | expanded |
-| Desktop window | 1280 × 800 | large |
-| Full monitor | 1920 × 1080 | extra-large |
+| Choice | Resolution named (pixels) | Size (dp) | Class (`docs/LAYOUT.md` §2) |
+|---| --- |---|---|
+| This window (the default) | the window's own | the window's own | by the window |
+| Pi panel | 480 × 640 | 268 × 358 | compact, short |
+| Narrow window | 400 × 800 | 400 × 800 | compact |
+| Half screen | 760 × 1000 | 760 × 1000 | medium |
+| 7-inch panel | 1024 × 600 | 964 × 565 | expanded, low |
+| 7-inch panel, portrait | 600 × 1024 | 565 × 964 | compact |
+| 10-inch panel | 1280 × 800 | 1365 × 853 | large |
+| 10-inch panel, portrait | 800 × 1280 | 853 × 1365 | expanded |
+| Desktop window | 1280 × 800 | 1280 × 800 | large |
+| Full monitor | 1920 × 1080 | 1920 × 1080 | extra-large |
 
-The sizes are `PREVIEW_SIZES` in `core/faraday-draw/src/tokens.rs`. The
+The sizes are `PREVIEW_SIZES` and `PREVIEW_PIXELS` in `kit/faraday-tokens/src/dims.rs`. The
 7-inch and 10-inch panels are the stick's (`docs/ORIENTATION.md` §10):
 1024 × 600 at 170 dpi and 1280 × 800 at 150 dpi, each either way round.
 Out of Settings and out of the app (owner, 2026-10-25): the size is

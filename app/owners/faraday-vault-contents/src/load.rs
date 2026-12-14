@@ -111,17 +111,6 @@ pub(crate) struct Run {
     pub(crate) opened: Option<WalletId>,
 }
 
-/// A key as a line: its fingerprint, then its label when the label is not the fingerprint itself.
-pub(crate) fn key_line(fp: Fingerprint, label: &str) -> Text {
-    let f = faraday_organisms::fp_text(fp.0);
-    let label = label.trim();
-    if label.is_empty() || label.eq_ignore_ascii_case(f.as_str()) {
-        f
-    } else {
-        Text::formatted(format_args!("{} \u{b7} {label}", f.as_str()))
-    }
-}
-
 /// The wallet's name as its record gives it.
 fn wallet_name(r: RecordView<'_>, s: &Strings) -> Text {
     match r.public_text(field::WALLET_NAME) {
@@ -311,7 +300,7 @@ impl Load {
             LoadSeed {
                 record: k.record,
                 line: match k.fp {
-                    Some(f) => key_line(f, k.label.as_str()),
+                    Some(f) => faraday_keys::key_line(f, k.label.as_str()),
                     None => k.label.clone(),
                 },
                 also,

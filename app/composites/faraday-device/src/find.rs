@@ -23,7 +23,7 @@ pub(crate) struct Find(faraday_text_field::State);
 impl Find {
     /// An empty field: any character but a control character.
     pub(crate) fn new() -> Find {
-        Find(faraday_text_field::State::new(Rules::any()))
+        Find(faraday_text_field::State::new(Rules::public()))
     }
 }
 
@@ -130,28 +130,9 @@ fn words(find: &str) -> Vec<u32> {
     faraday_guide::glossary()
         .iter()
         .enumerate()
-        .filter(|(_, word)| holds(word.word, find))
+        .filter(|(_, word)| faraday_text::finds(word.word, find))
         .filter_map(|(at, _)| u32::try_from(at).ok())
         .collect()
-}
-
-/// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
-fn fold(s: &str) -> faraday_text::Text {
-    let mut out = faraday_text::Text::new();
-    for c in s
-        .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .flat_map(char::to_lowercase)
-    {
-        out.push(c);
-    }
-    out
-}
-
-fn holds(text: &str, find: &str) -> bool {
-    let hay = fold(text);
-    find.split_whitespace()
-        .all(|word| hay.contains(&*fold(word)))
 }
 
 /// The one search as the frame fills it into every menu page and the bar: the words, the field's
@@ -199,7 +180,11 @@ pub fn find_model<'s>(
         },
         focus: SearchPress::Focus,
         clear: (SearchPress::Clear, Shown::plain(s.vault_search_clear)),
-        keys: KeyFn::new(SearchPress::Key).placed(|p| {
+        keys: KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Search),
+            SearchPress::Key,
+        )
+        .placed(|p| {
             if p.drag {
                 SearchPress::Drag(p.to)
             } else if p.double {

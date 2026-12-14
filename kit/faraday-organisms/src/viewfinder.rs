@@ -5,10 +5,11 @@
 
 use faraday_atoms::{Pressed, Shown, Ui};
 use faraday_draw::geom::Rect;
+use faraday_draw::icons::Icon;
 use faraday_tokens::dims::{
-    BODY_S, PROGRESS_H, VIEWFINDER_BAND_ALPHA, VIEWFINDER_BAND_PAD, VIEWFINDER_BRACKET_INSET,
-    VIEWFINDER_BRACKET_SHARE, VIEWFINDER_BRACKET_STROKE, VIEWFINDER_OUTLINE_EDGE,
-    VIEWFINDER_OUTLINE_STROKE,
+    BODY_S, ICON_BUTTON, PROGRESS_H, VIEWFINDER_BAND_ALPHA, VIEWFINDER_BAND_PAD,
+    VIEWFINDER_BRACKET_INSET, VIEWFINDER_BRACKET_SHARE, VIEWFINDER_BRACKET_STROKE,
+    VIEWFINDER_OUTLINE_EDGE, VIEWFINDER_OUTLINE_STROKE, VIEWFINDER_RATIO,
 };
 use faraday_tokens::palette::{Role, VIEWFINDER, VIEWFINDER_BAND, VIEWFINDER_READ};
 
@@ -26,6 +27,7 @@ pub struct Seen {
 }
 
 /// The camera's picture: its size, its luma and, where the camera gives one, its NV12 chroma.
+#[derive(Clone, Copy)]
 pub struct Picture<'s> {
     /// The picture's width in pixels.
     pub width: u16,
@@ -35,6 +37,16 @@ pub struct Picture<'s> {
     pub luma: &'s [u8],
     /// The chroma, if any.
     pub chroma: Option<&'s [u8]>,
+}
+
+/// The button in the picture's corner: an icon, its tooltip and what a press sends.
+pub struct Corner<'s, A> {
+    /// The glyph on the button.
+    pub icon: Icon,
+    /// The plain tooltip.
+    pub tip: Shown<'s>,
+    /// What a press sends.
+    pub press: A,
 }
 
 /// The viewfinder to draw. Nothing is kept: the picture is the scan state's, drawn from it each
@@ -49,7 +61,12 @@ pub struct ViewfinderModel<'s, A> {
     pub state: Shown<'s>,
     /// The share of a multi-part code read, where it is read in parts.
     pub parts: Option<f32>,
-    press: core::marker::PhantomData<A>,
+    /// A button in the picture's top corner, where the picture can be enlarged.
+    pub corner: Option<Corner<'s, A>>,
+    /// The picture fills the room a full-screen dialog leaves under its title (the whole window
+    /// less that dialog's title row and actions row), as wide as the camera's own shape allows,
+    /// instead of the width of the column it stands in.
+    pub enlarged: bool,
 }
 
 impl<'s, A> ViewfinderModel<'s, A> {
@@ -60,19 +77,42 @@ impl<'s, A> ViewfinderModel<'s, A> {
             seen: None,
             state,
             parts: None,
-            press: core::marker::PhantomData,
+            corner: None,
+            enlarged: false,
         }
     }
 }
 
-/// Draws the frame in the `(x, y, w, h)` box, on the surface the caller filled: the camera's
-/// picture with the found code's outline while a picture is drawn, then the brackets, the state
-/// line and the parts bar. A QR found and read and still in view turns the brackets green.
+/// The box the viewfinder takes in a column `w` wide at `(x, y)`: `(x, y, w, h)` where the picture
+/// is drawn, and the height the column gives it. Plain, the column's width and
+/// [`VIEWFINDER_RATIO`] of it tall; enlarged, the room a full-screen dialog leaves under its
+/// title, the camera's own shape wide at most and no taller than it is wide (a picture in a
+/// narrower or a taller room fills the width and crops its sides, as the preview crops its
+/// longer side), centred in the column.
+pub fn boxed<A: Pressed>(
+    m: &ViewfinderModel<'_, A>,
+    ui: &Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> (f32, f32, f32, f32) {
+    if !m.enlarged {
+        return (x, y, w, w * VIEWFINDER_RATIO);
+    }
+    let (win_w, win_h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+    let (_, tall) = crate::sheet::full_screen_room_least(win_w, win_h);
+    let wide = w.min(tall / VIEWFINDER_RATIO);
+    (x + (w - wide) / 2.0, y, wide, tall.min(wide))
+}
+
+/// Draws the frame in the `(x, y, w, h)` box: the dark ground the camera's picture comes on (so
+/// the brackets and the state line read before the first frame, whatever the theme), the picture
+/// with the found code's outline while a picture is drawn, then the brackets, the state line and
+/// the parts bar. A QR found and read and still in view turns the brackets green.
 pub fn draw<A: Pressed>(
     m: &ViewfinderModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
 ) {
+    ui.fill(x, y, w, h, 0.0, VIEWFINDER_BAND);
     let rect = ui.rect(x, y, w, h);
     let mut read_in_view = false;
     if let Some(p) = &m.picture {
@@ -134,20 +174,61 @@ fn found_outline<A: Pressed>(ui: &mut Ui<'_, A>, rect: Rect, (fw, fh): (u16, u16
     ui.c.pop_clip();
 }
 
-/// What is drawn over the camera's picture: the corner brackets, white while looking and green
-/// while a QR that read is in view, and at the bottom, on a translucent band, the state line and
-/// the bar of parts read.
+/// What is drawn over the camera's picture: at the bottom, on a translucent band, the state line
+/// and the bar of parts read; above the band the corner brackets, white while looking and green
+/// while a QR that read is in view; and the corner button where there is one.
 fn over<A: Pressed>(
     m: &ViewfinderModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
     read: bool,
 ) {
+    let pad = VIEWFINDER_BAND_PAD;
+    let line_h = ui.line_as(BODY_S);
+    let bar = m.parts.map_or(0.0, |_| pad + PROGRESS_H);
+    // A line that does not fit the picture's width in one line is wrapped, the band growing to
+    // hold it, never cut: the sheet's picture is narrow beside a long reason ("The camera is in
+    // use by another app").
+    let room = w - 2.0 * pad;
+    let wrapped = ui.wrap_height_as(BODY_S, m.state.as_str(), room);
+    let text_h = if wrapped > line_h + 1.0 {
+        wrapped
+    } else {
+        line_h
+    };
+    let band_h = pad + text_h + bar + pad;
+    let band_y = y + h - band_h;
+    ui.fill(
+        x,
+        band_y,
+        w,
+        band_h,
+        0.0,
+        VIEWFINDER_BAND.with_alpha(VIEWFINDER_BAND_ALPHA),
+    );
+    if text_h > line_h {
+        ui.wrap_as(
+            (x + pad, band_y + pad, room),
+            BODY_S,
+            VIEWFINDER,
+            m.state.as_str(),
+        );
+    } else {
+        // A one-line slot: fitted down toward Standard (`docs/TEXT-SIZE.md` §3).
+        let lw = ui.text_fit_width(BODY_S, m.state.as_str(), room);
+        let at = (x + (w - lw) / 2.0, band_y + pad, line_h, room);
+        ui.text_fit_as(at, BODY_S, VIEWFINDER, m.state.as_str());
+    }
+    if let Some(share) = m.parts {
+        let (bx, by, bw) = (x + pad, band_y + pad + text_h + pad, w - 2.0 * pad);
+        ui.progress((bx, by, bw), Some(share), None);
+    }
+    // The bottom pair of brackets stands on the band's top edge, over neither the band nor its text.
     let tone = if read { VIEWFINDER_READ } else { VIEWFINDER };
     let arm = w.min(h) * VIEWFINDER_BRACKET_SHARE;
     let (st, inset) = (VIEWFINDER_BRACKET_STROKE, VIEWFINDER_BRACKET_INSET);
     let (l, t) = (x + inset, y + inset);
-    let (r, b) = (x + w - inset, y + h - inset);
+    let (r, b) = (x + w - inset, band_y - inset);
     for (cx, right) in [(l, false), (r, true)] {
         for (cy, bottom) in [(t, false), (b, true)] {
             let ax = if right { cx - arm } else { cx };
@@ -158,27 +239,12 @@ fn over<A: Pressed>(
             ui.fill(bx, by, st, arm, 0.0, tone);
         }
     }
-    let pad = VIEWFINDER_BAND_PAD;
-    let line_h = ui.line_as(BODY_S);
-    let bar = m.parts.map_or(0.0, |_| pad + PROGRESS_H);
-    let band_h = pad + line_h + bar + pad;
-    let band_y = y + h - band_h;
-    ui.fill(
-        x,
-        band_y,
-        w,
-        band_h,
-        0.0,
-        VIEWFINDER_BAND.with_alpha(VIEWFINDER_BAND_ALPHA),
-    );
-    // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md` §3).
-    let room = w - 2.0 * pad;
-    let lw = ui.text_fit_width(BODY_S, m.state.as_str(), room);
-    let at = (x + (w - lw) / 2.0, band_y + pad, line_h, room);
-    ui.text_fit_as(at, BODY_S, VIEWFINDER, m.state.as_str());
-    if let Some(share) = m.parts {
-        let (bx, by, bw) = (x + pad, band_y + pad + line_h + pad, w - 2.0 * pad);
-        ui.progress((bx, by, bw), Some(share), None);
+    // The corner button sits inside the top right bracket, under its arm, clear of the band.
+    if let Some(c) = &m.corner {
+        let (bx, by) = (r - ICON_BUTTON - inset, t + arm + inset);
+        if by + ICON_BUTTON + inset <= band_y {
+            ui.tonal_icon_button((bx, by), c.icon, c.tip.as_str(), c.press.clone());
+        }
     }
 }
 

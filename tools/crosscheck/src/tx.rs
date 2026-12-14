@@ -13,11 +13,7 @@ use bitcoin::{Amount, EcdsaSighashType, ScriptBuf, TapSighashType, TxOut, consen
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex, num, text};
 
 fn index(req: &Value) -> Result<usize, String> {
     usize::try_from(num(req, "index")).map_err(err)

@@ -45,6 +45,9 @@ pub struct FrameOut<R: Pressed> {
     /// Of those, the ones of the top layer with a route of their own (04 §12.6.7); a line with
     /// no route, or under a sheet, is left out.
     pub keyed: Vec<Keyed<R>>,
+    /// Of the typed lines, routed or not, the ones that declared what they take secret
+    /// (`Typing::Private`): with a stick in the runtime sends them no key (SECURITY-MODEL).
+    pub secret_typed: Vec<R>,
     /// The lines of the fields whose owner keeps the caret, each with the edges it drew its
     /// characters at: what a press on one turns into a place for the caret (`place_at`).
     pub placing: Vec<crate::field::FieldAt<R>>,
@@ -120,25 +123,12 @@ impl<A> Close<A> {
 /// A layout answer, never a coordinate (04 §7.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Laid {
-    /// How the parts are placed.
-    Placed(Placement),
     /// Whether there is room for it.
     Room(bool),
     /// Whether it fits.
     Fits(bool),
     /// How many rows it takes.
     Rows(u16),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-/// How parts stand to each other.
-pub enum Placement {
-    /// One above the other.
-    Stacked,
-    /// Side by side.
-    Beside,
-    /// In a single column.
-    OneColumn,
 }
 
 /// A typed field of the top layer with its route (04 §12.6.7): its press, how a key typed in it

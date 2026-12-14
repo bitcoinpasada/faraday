@@ -20,6 +20,8 @@ pub enum Asker {
     Vanity,
     /// The secure boot feature, as the one that asked.
     SecureBoot,
+    /// The codex32 worksheet, as the one that asked (its Eye).
+    CodexShares,
 }
 
 /// A child's ask, on its way up with the child that made it.

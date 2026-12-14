@@ -13,8 +13,8 @@ use faraday_kernel::session::{self, AezeedRefusal, ForgetAezeed, ReadAezeed, Sto
 use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, plain_at_lock};
 use faraday_keys::lightning::{AEZEED_WORDS, AezeedJob, AezeedRead};
 
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that stretches the aezeed's passphrase and opens the words.
 pub(crate) const AEZEED: JobKind = JobKind("session.aezeed");

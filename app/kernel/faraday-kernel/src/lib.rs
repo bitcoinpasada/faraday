@@ -16,6 +16,7 @@ pub mod feature;
 pub mod flow;
 pub mod handle;
 pub mod lock;
+pub mod medium;
 pub mod message;
 pub mod nav;
 pub mod reveal;
@@ -31,28 +32,29 @@ pub mod __private {
 }
 
 pub use cx::{
-    Clock, ClockLent, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode,
-    Modes, NoteUp, PracticeSamples, Running, SelfTest, Show, SignerSamples, Slot, Started, Sticks,
-    SystemFacts, View,
+    Clock, ClockLent, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, HoldDone,
+    HoldLent, Memo, Mode, Modes, NoStick, NoteUp, PracticeSamples, Running, SAMPLE_AEZEED,
+    SampleText, SelfTest, Show, SignerSamples, Slot, Started, Sticks, SystemFacts, View,
 };
 pub use effects::{
-    AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,
-    ViewOrder,
+    AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, KeptChangeReply,
+    Note, Reply, Route, ViewOrder,
 };
-pub use feature::{End, Feature, Lock, Notice, Top, route};
+pub use feature::{End, Feature, Lock, Notice, Top, route, withheld};
 pub use flow::{
-    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, Reach,
-    StepFlow, Steps, Width,
+    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Navigation, Onward,
+    Owed, Reach, StepFlow, Steps, Width, withheld_own,
 };
 pub use handle::{
-    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
+    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WaitingSet,
+    WalletId,
 };
 pub use lock::{
-    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,
-    Wiped,
+    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED,
+    Moved, Underway, Wiped,
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};
 pub use secret::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};
-pub use words::{Drawn, Line, Refused, Worded};
+pub use words::{Allow, Drawn, Line, Refused, Withheld, Worded};

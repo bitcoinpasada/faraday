@@ -69,7 +69,7 @@ fn the_master_keys_of_vectors_1_to_3_load() {
     let c = compute();
     for (n, fp) in FINGERPRINTS.iter().enumerate() {
         let (_, xprv, _) = vector(n);
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         assert_eq!(expect_read(keys.add_xprv(&c, &xprv, "")), Fingerprint(*fp));
         let info = keys.info(0).unwrap();
         assert_eq!(info.word_count, None);
@@ -89,10 +89,10 @@ fn the_master_keys_of_vectors_1_to_3_load() {
 fn an_origin_is_taken_only_as_the_keys_own_fingerprint() {
     let c = compute();
     let (_, xprv, _) = vector(0);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     expect_read(keys.add_xprv(&c, &format!("[3442193e]{xprv}"), ""));
     let refused = |text: String| {
-        Keys::on(Network::Mainnet)
+        Keys::on(Network::Mainnet, true)
             .add_xprv(&c, &text, "")
             .unwrap_err()
     };
@@ -121,7 +121,7 @@ fn every_key_of_vector_5_is_refused() {
     for line in BIP32_INVALID.lines() {
         let key = line.split(' ').next().unwrap();
         seen += 1;
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         assert!(keys.add_xprv(&c, key, "").is_err(), "{line}");
         assert!(keys.is_empty(), "{line}");
     }
@@ -135,7 +135,7 @@ fn a_key_below_the_master_is_refused_with_where_it_is() {
     let c = compute();
     let (_, _, (path, xprv)) = vector(0);
     assert_eq!(path, "m/0h");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert_eq!(
         keys.add_xprv(&c, &xprv, "").unwrap_err(),
         XprvError::Read(XprvRefusal::NotMaster {
@@ -154,8 +154,8 @@ fn a_key_below_the_master_is_refused_with_where_it_is() {
 fn another_networks_version_and_slip_132_are_refused_by_name() {
     let c = compute();
     let (_, xprv, _) = vector(0);
-    let mut main = Keys::on(Network::Mainnet);
-    let mut test = Keys::on(Network::Testnet);
+    let mut main = Keys::on(Network::Mainnet, true);
+    let mut test = Keys::on(Network::Testnet, true);
     expect_read(test.add_seed(&c, &[7; 16], "").map_err(XprvError::Session));
     let tprv = test
         .master_xprv(&c, 0, Reveal::PaperForm)
@@ -169,7 +169,7 @@ fn another_networks_version_and_slip_132_are_refused_by_name() {
         })
     );
     assert_eq!(
-        Keys::on(Network::Testnet)
+        Keys::on(Network::Testnet, true)
             .add_xprv(&c, &xprv, "")
             .unwrap_err(),
         XprvError::Read(XprvRefusal::WrongNetwork {
@@ -198,7 +198,7 @@ fn another_networks_version_and_slip_132_are_refused_by_name() {
         for (name, version) in versions {
             let text = with_version(&xprv, version);
             assert_eq!(
-                Keys::on(network).add_xprv(&c, &text, "").unwrap_err(),
+                Keys::on(network, true).add_xprv(&c, &text, "").unwrap_err(),
                 XprvError::Read(XprvRefusal::Slip132(name)),
                 "{name} on {network:?}"
             );
@@ -219,7 +219,7 @@ fn another_networks_version_and_slip_132_are_refused_by_name() {
         ),
     ] {
         assert_eq!(
-            Keys::on(Network::Mainnet)
+            Keys::on(Network::Mainnet, true)
                 .add_xprv(&c, text, "")
                 .unwrap_err(),
             XprvError::Read(XprvRefusal::Slip132(name))
@@ -243,7 +243,7 @@ fn the_seeds_of_vectors_1_to_3_load_from_hex() {
             .join(" ");
         for text in [hex.as_str(), spaced.as_str()] {
             let seed = parse_hex_seed(text).unwrap();
-            let mut keys = Keys::on(Network::Mainnet);
+            let mut keys = Keys::on(Network::Mainnet, true);
             assert_eq!(keys.add_seed(&c, &seed, "").unwrap(), Fingerprint(*fp));
             let master = keys
                 .master_xprv(&c, 0, Reveal::PaperForm)

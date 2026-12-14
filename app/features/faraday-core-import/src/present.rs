@@ -18,7 +18,7 @@ use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhol
 type Pressing = FlowPress<Step, Press>;
 
 /// The hold on the sheet that shows a wallet of several keys.
-const CONFIRM_HOLD: Anchor = Anchor {
+pub(crate) const CONFIRM_HOLD: Anchor = Anchor {
     scope: "core_import.Hold",
     n: 0,
 };
@@ -27,13 +27,9 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(card) => Line::Filled(Text::fill(
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
             Refusal::NoFile => Line::Fixed(s.core_wallet_choose_file),
             Refusal::NoneInFiles => Line::Fixed(s.core_wallet_none_in_files),
@@ -80,10 +76,8 @@ fn kind_label(s: &'static Strings, k: Kind) -> &'static str {
 
 impl CoreImport {
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
-        match StepFlow::refuses(self, &crate::Own::from(press.clone()), view) {
-            None => Offered::Yes(FlowPress::Own(press)),
-            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-        }
+        let own = crate::Own::from(press.clone());
+        faraday_present::own_offer(self, &own, FlowPress::Own(press), view)
     }
 
     fn file_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
@@ -116,7 +110,7 @@ impl CoreImport {
         }
         blocks.push(Block::Heading(Said::plain(s.core_wallet_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            self.pass.read(Which::First, !view.facts.stick_in(), view),
+            self.pass.read(Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
         )));
         if self.gone {

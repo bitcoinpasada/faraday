@@ -307,7 +307,7 @@ impl TestView {
     fn on(network: Network, facts: Facts, mode: Mode) -> Self {
         TestView {
             session: Box::new(TestSession {
-                keys: Keys::on(network),
+                keys: Keys::on(network, true),
                 seeded: false,
                 answers: 0,
                 waiting: Vec::new(),
@@ -438,7 +438,7 @@ impl TestView {
         reason = "test support: a test seed the keys refuse is the test's own mistake"
     )]
     fn rebuild_session(&mut self) {
-        let mut keys = Keys::on(self.mode.network);
+        let mut keys = Keys::on(self.mode.network, true);
         for seed in &self.seeds {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
@@ -1008,8 +1008,29 @@ impl TestView {
                 started: self.started,
             },
             compute: test_compute(),
+            hold: faraday_kernel::HoldLent::none(),
         }
     }
+
+    /// With the test `Compute` and `hold` lent, as the runtime lends the press of a hold held to
+    /// its end ([`hold_done`]).
+    #[must_use]
+    pub fn ctx_holding<'a>(
+        &'a self,
+        hold: &'a core::cell::Cell<Option<faraday_kernel::HoldDone>>,
+    ) -> Ctx<'a> {
+        Ctx {
+            hold: faraday_kernel::HoldLent::lent(hold),
+            ..self.ctx()
+        }
+    }
+}
+
+/// A hold held to its end, for a test of an owner or feature alone: what the runtime lends the
+/// dispatch of a completed hold's press (`TestView::ctx_holding`).
+#[must_use]
+pub fn hold_done() -> core::cell::Cell<Option<faraday_kernel::HoldDone>> {
+    core::cell::Cell::new(Some(faraday_kernel::HoldDone::mint()))
 }
 
 impl TestView {
@@ -1117,6 +1138,7 @@ pub fn hits_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
@@ -1139,6 +1161,7 @@ pub fn typed_press_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
@@ -1160,6 +1183,7 @@ pub fn texts_of<A: Pressed>(
         focused: None,
         hovered: None,
         pressed: None,
+        left: None,
     };
     let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
     draw(&mut ui);
@@ -1236,12 +1260,19 @@ pub struct Seen<M, O> {
 }
 
 /// The page of a flow left, as the flow runner does it: the flow's `notice` of `Left`, then its
-/// `owes` and `left`.
+/// `hide`. The flow keeps what it was given until a lock (A13).
 pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_kernel::FlowFx<F> {
-    let fx = flow
-        .notice(&faraday_kernel::Notice::Left, cx)
-        .and(flow.owes().into_effects());
-    flow.left();
+    let fx = flow.notice(&faraday_kernel::Notice::Left, cx);
+    flow.hide();
+    fx
+}
+
+/// A flow the person ended (a Cancel, Back from its first step), as the flow runner does it:
+/// its `owes`, then `discard` and `hide`.
+pub fn discarded<F: faraday_kernel::StepFlow>(flow: &mut F) -> faraday_kernel::FlowFx<F> {
+    let fx = flow.owes().into_effects();
+    flow.discard();
+    flow.hide();
     fx
 }
 

@@ -36,7 +36,6 @@ pub use msg::{Msg, Out, Press};
 pub use path::{DEPTHS, PathError, account_of, implied_script, parse_path, stepped};
 pub use read::{Secret, Unread, address_read, pasted_secret};
 pub use state::State;
-pub use update::Refusal;
 pub use update::Said;
 pub use ways::Way;
 
@@ -95,4 +94,6 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "addresses.CheckAddress",
         n: 1,
     },
+    explore::SCROLL,
+    explore::TILE_SCROLL,
 ];

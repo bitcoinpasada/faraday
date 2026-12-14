@@ -6,7 +6,7 @@
 
 use faraday_codec::qr::QrMatrix;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Consent, PlacedPair, PutOutboxPairBeside};
+use faraday_kernel::session::{Admit, PlacedPair, PublicFile, PutOutboxPairBeside};
 use faraday_kernel::{AtLock, Holds, Line, Public, Show, Wiped, Worded};
 use faraday_keys::kef::Envelope;
 use faraday_organisms::content::{Block, Organism};
@@ -82,7 +82,7 @@ pub fn pair(
             name(EN.kef_code_file_name),
             faraday_port::bytes::Bytes::new(bytes.to_vec()),
         ),
-        secret: Consent::none(),
+        admit: Admit::Public(PublicFile::Sealed),
     }
 }
 

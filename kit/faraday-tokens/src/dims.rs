@@ -125,6 +125,11 @@ impl Window {
         }
     }
 
+    /// Whether the sidebar stands: `WINDOW_SIDEBAR` wide or more and not low. A lookup.
+    pub fn has_sidebar(self) -> bool {
+        self.width >= WINDOW_SIDEBAR && !self.low()
+    }
+
     /// Whether it is short: under `WINDOW_SHORT` tall (the Pi panel),
     /// too short for a navigation bar. A lookup.
     pub fn short(self) -> bool {
@@ -158,6 +163,9 @@ fn sqrt(v: f32) -> f32 {
 pub const GRID: f32 = 8.0;
 /// The ordinary gap between two things that belong together.
 pub const GAP: f32 = GRID;
+/// The room above and below a refused press's line on the band it stands on at a page area's
+/// foot (`status::refused_band_height`).
+pub const REFUSED_BAND_PAD: f32 = GAP;
 /// What a flow's heading block grows by when its chip does not fit
 /// beside the heading and sits on its own line under it.
 pub const CHIP_LINE: f32 = 36.0;
@@ -510,6 +518,10 @@ pub const VIEWFINDER_BAND_ALPHA: u8 = 180;
 /// The camera's picture's height for its width in the scan sheet, as a
 /// share (4:3, the preview's own).
 pub const VIEWFINDER_RATIO: f32 = 0.75;
+/// The camera's picture's width in the scan sheet where the window holds it with the title and
+/// the ways in in view (`docs/DESIGN.md` §5, Scanner): main's 640 × 480 dp. Narrower where the
+/// window is, to the sheet's content.
+pub const VIEWFINDER_WIDE: f32 = 640.0;
 
 // ---------------------------------------------------------------------
 // Chips and badges
@@ -908,6 +920,10 @@ pub const WINDOW_LARGE: f32 = 1200.0;
 /// A window this wide or wider is extra-large.
 pub const WINDOW_EXTRA_LARGE: f32 = 1600.0;
 
+/// A window this wide or wider has the sidebar (F350 point 3): the pair of panes with the sidebar
+/// needs 1272 dp; between `WINDOW_LARGE` and this the navigation is the rail.
+pub const WINDOW_SIDEBAR: f32 = 1280.0;
+
 /// A window less tall than this is short (the Pi panel).
 pub const WINDOW_SHORT: f32 = 480.0;
 
@@ -947,6 +963,22 @@ pub const PREVIEW_SIZES: [(u16, u16); 9] = [
     (565, 964),
     (1365, 853),
     (853, 1365),
+    (1280, 800),
+    (1920, 1080),
+];
+
+/// The resolution in pixels of the screen each of [`PREVIEW_SIZES`] stands for, in the same
+/// order: what the host's Size menu names (`docs/DESKTOP-HOST.md` §10.1). The Pi panel's 480 × 640
+/// and the panels' 1024 × 600 and 1280 × 800 either way round are the screens' own; the dp
+/// sizes above are what the preview is laid out at.
+pub const PREVIEW_PIXELS: [(u16, u16); 9] = [
+    (480, 640),
+    (400, 800),
+    (760, 1000),
+    (1024, 600),
+    (600, 1024),
+    (1280, 800),
+    (800, 1280),
     (1280, 800),
     (1920, 1080),
 ];
@@ -1237,8 +1269,6 @@ pub const MENU_GAP: f32 = 16.0;
 /// Whether thin inset dividers stand between the rows of a section card
 /// (`docs/MENU-PAGE.md` §4); false draws the rows with none.
 pub const MENU_ROW_DIVIDERS: bool = true;
-/// The most section cards a menu page sets side by side.
-pub const MENU_CARD_COLUMNS: usize = 3;
 /// A section card's icon container beside a row's text.
 pub const MENU_ROW_ICON: f32 = 40.0;
 /// The height of a small tag at a section card's row.
@@ -1247,24 +1277,18 @@ pub const MENU_TAG_H: f32 = 18.0;
 pub const MENU_TAG_PAD: f32 = 14.0;
 /// The gap between a row's tags.
 pub const MENU_TAG_GAP: f32 = 6.0;
-/// The widest a menu page is: three tiles at `CATALOG_TILE_MIN` and the two
-/// gaps between them (`docs/MENU-PAGE.md` §2).
-pub const MENU_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
-/// The widest the tile of Tools or Check is in the Fill the window look (F341,
-/// not yet drawn), the pane at the left of the set: the room a 1920 dp window
-/// leaves beside the navigation (1680 dp) less the page margins, the pane and
-/// the gap. A wider window keeps this width and centres the pair, so the
-/// groups do not spread further than the eye follows (`docs/WORKSPACE.md` §4).
-pub const MENU_TILE_WIDE_MAX: f32 = 1680.0 - 2.0 * MARGIN_WIDE - LIST_PANE - SPACER;
-/// The widest the tile of Tools or Check is beside This session's pane in the
-/// Centred and Full height looks (F341): the pane at a flow pair's place in the
-/// room a 1920 dp window leaves beside the navigation (1680 dp, the pair of a
-/// `LIST_PANE`, a `SPACER` and a `COLUMN_MAX` card centred in it), the tile from
-/// the pane's gap to the right page margin: 984 dp, two columns of sections. A
-/// wider window keeps this width (`docs/MENU-PAGE.md`, the tile).
-pub const MENU_TILE_MAX: f32 = 1680.0 / 2.0 - MARGIN_WIDE + (COLUMN_MAX - LIST_PANE - SPACER) / 2.0;
-/// A menu page's area: `MENU_PAGE_W` between two `PAGE_INSET`s.
-pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
+/// The most a tile of a menu page's grid is wide (F350 point 6): the tiles of a grid share the
+/// width of the pane's column equally up to this, so one tile in a menu pane of 568 dp is not
+/// stretched across a wide window.
+pub const CATALOG_TILE_MAX: f32 = 560.0;
+/// The widest a page of plain content is (a worksheet, a table, a page of text blocks) where no
+/// pair stands: three tiles at `CATALOG_TILE_MIN` and the two gaps between them. A menu page has
+/// no such cap (F350 point 4): its content stands in its menu pane.
+pub const PLAIN_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
+/// The session pane's width, below the extra-large class (F350 point 3): the same on every page.
+pub const SESSION_PANE: f32 = 400.0;
+/// The session pane's width from the extra-large class (`WINDOW_EXTRA_LARGE`, 1600 dp).
+pub const SESSION_PANE_XL: f32 = 480.0;
 /// The narrowest a derivation path's field is drawn on a wide window
 /// (`docs/LAYOUT.md` §8): room for `m/86h/1h/0h/1/2147483647` and the
 /// caret at the body size; a longer path widens it, up to the column.
@@ -1408,8 +1432,6 @@ pub const CHECK_TICK: f32 = 11.0;
 pub const SCAN_PANE_ASPECT: f32 = 0.75;
 /// The viewfinder's least height in a short pane.
 pub const SCAN_PANE_MIN_H: f32 = 96.0;
-/// The viewfinder's corners in the session pane.
-pub const SCAN_PANE_RADIUS: f32 = 8.0;
 
 /// A floating action's height on the small panel, and elsewhere.
 pub const FAB_H_COMPACT: f32 = 40.0;
@@ -1519,6 +1541,9 @@ pub const INPUT_ROLLS_STRUCK: usize = 1;
 pub const CODEX32_COLUMN_FIXED_H: f32 = 158.0;
 /// The room a flow's page keeps under its last row before it scrolls.
 pub const FLOW_END_PAD: f32 = 24.0;
+/// What stands clear of a flow card's divider on each side: the pane's rows and the step's
+/// content (F350 point 7).
+pub const FLOW_DIVIDER_CLEAR: f32 = 24.0;
 /// The height of the pin bar a step flow keeps at the small panel's foot for its forward action.
 pub const FLOW_PIN_H: f32 = 64.0;
 /// The least unit the tracks are drawn at to fit a window's height, for

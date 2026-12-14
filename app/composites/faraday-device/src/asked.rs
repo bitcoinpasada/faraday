@@ -18,6 +18,8 @@ pub enum Area {
     Tools,
     /// The files area.
     Files,
+    /// Home's Scan: what it reads goes where its kind goes (`docs/SCANNING.md` §4.2).
+    Home,
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
     Vaults(Ticket),
@@ -58,6 +60,11 @@ impl Waiting {
     /// The area whose scan this text answers, once.
     pub(crate) fn scanned(&mut self) -> Option<Area> {
         self.scan.take()
+    }
+
+    /// Whether the scan in flight is Home's.
+    pub(crate) fn home_scans(&self) -> bool {
+        self.scan == Some(Area::Home)
     }
 
     /// The area whose reveal waits no more, once.

@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, key_identity};
 use faraday_port::event::Key;
@@ -14,20 +14,19 @@ use crate::key_file;
 use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
-use crate::state::{Found, Shown, Waiting};
+use crate::state::{Found, Shown};
 use crate::stick;
 use crate::{Msg, Out, Press, State, VaultContents};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// A stick is attached: keys load with none. True where the medium is a card.
-    Stick(bool),
+    /// A stick is attached: keys load with none; the medium it is.
+    Stick(faraday_port::values::Medium),
     /// The self-test has not passed.
     NoSelfTest,
-    /// A stick is attached: no field of an entry or a note takes typing. True where the medium
-    /// is a card.
-    Fields(bool),
+    /// A stick is attached: no field of an entry or a note takes typing; the medium it is.
+    Fields(faraday_port::values::Medium),
     /// Practice restores no key: Restore from a paperkey is dimmed (`docs/DEMO.md` §4).
     Practice,
 }
@@ -74,8 +73,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => return typed(state, key, cx),
-            Msg::Cleared(gate) => return cleared(state, gate, cx),
-            Msg::Answered(answer) => return crate::seedqr::answered(state, answer, cx),
+            Msg::Answered(answer) => return answered(state, answer, cx),
             Msg::Memory(free) => {
                 if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
                     m.free = free;
@@ -160,11 +158,14 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
         match notice {
-            // The page is no longer shown: nothing of it is kept.
+            // The page is no longer shown: the place goes back to the vault's list; a form and
+            // what was typed in it stay until a lock (A13), and the runtime's Hide that follows
+            // takes them off the screen.
             Notice::Left => leave(state),
             // Secrets come off the screen at once; what was typed stays.
             Notice::Hide => {
                 state.hide_shown();
+                faraday_kernel::AtLock::hide(&mut state.forms);
                 // A sheet over the copy's is its Cancel.
                 state.copy.drop_sheets();
                 state.stick.close();
@@ -207,10 +208,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
             _ => false,
         };
         if fields && !loading::takes_typing(view) {
-            return Some(Refusal::Fields(matches!(
-                view.facts.medium,
-                faraday_port::values::Medium::SdCard
-            )));
+            return Some(Refusal::Fields(view.facts.medium));
         }
         let loads = matches!(
             msg,
@@ -227,36 +225,38 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
             return None;
         }
         if view.facts.stick_in() {
-            Some(Refusal::Stick(matches!(
-                view.facts.medium,
-                faraday_port::values::Medium::SdCard
-            )))
+            Some(Refusal::Stick(view.facts.medium))
         } else {
             Some(Refusal::NoSelfTest)
         }
     }
 }
 
-/// The page is left: no secret on show, nothing chosen, nothing typed.
+/// The page is left: no secret on show, nothing chosen; a form being typed is kept, off the
+/// screen, until a lock (A13).
 fn leave(state: &mut State) {
     state.hide_secrets();
+    // What was asked on the record left goes with it, as at any change of record: the Load
+    // sheet, a passphrase typed for a load (typing goes to it while it stands, so it may not
+    // outlive its page) and a load under way.
     state.loads.drop_all();
-    state.forms.drop_all();
-    // The sheet, the record waiting at its dialog (wiped) and the wait for an unlock or a
-    // creation all go: the person presses the row again.
-    state.copy.drop_sheets();
+    state.forms.trim = None;
+    // The record waiting at its dialog (wiped) and the wait for an unlock or a creation go: the
+    // person presses the row again. The Hide that follows closes the sheets.
     state.copy.wait = None;
     state.copy.sent = None;
-    state.stick.close();
+    // The key file's ⋮ menu and a put asked for: no secret is held there.
     state.key.drop_all();
     state.place.saving = false;
-    state.place.notes_ok = false;
+    state.secrets.notes.hide();
+    // A form kept stays put over the item, so no secret of the record shows beside it on return.
+    let form_kept = state.forms.form.is_some();
     let p = &mut state.place;
     p.up = false;
     p.item = None;
     p.forget_query();
     p.typing = false;
-    p.aside = false;
+    p.aside = form_kept;
 }
 
 /// A vault was kept: its tab, and its page.
@@ -281,7 +281,7 @@ fn shown(state: &mut State, at: usize) {
     state.loads.drop_prompt();
     state.drop_form(None);
     state.forms.trim = None;
-    state.place.notes_ok = false;
+    state.secrets.notes.hide();
     let p = &mut state.place;
     p.at = at;
     p.up = true;
@@ -508,14 +508,14 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// Notes is up: the first line of each note waits for the device check, as the eye does.
 fn ask_notes(state: &mut State) -> Effects<Msg, Out> {
-    let p = &mut state.place;
-    if p.notes_ok || p.waiting_notes.is_some() {
+    let notes = &mut state.secrets.notes;
+    if notes.is_open(()) || notes.asked(()) {
         return Effects::none();
     }
-    p.gates += 1;
-    let gate = Gate::app(p.gates);
-    p.waiting_notes = Some(gate);
-    Effects::none().out(Out::Reveal(gate))
+    match notes.press(()) {
+        Some(gate) => Effects::none().out(Out::Reveal(gate)),
+        None => Effects::none(),
+    }
 }
 
 /// A record's page, only for a record of the kind shown. Returns the vault and record when the
@@ -546,7 +546,8 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, usize)>
 
 /// The eye of one secret: hidden at once where it is on show; otherwise the press waits for the
 /// device check (a capture or remote device held shows nothing, `main`'s `device_holds`), and the
-/// secret comes on `Cleared`. It opens only on the selected record's own page, and never while a
+/// secret comes on the answer to that ask. It opens only on the selected record's own page, and
+/// never while a
 /// form, a prompt, saving or signing is up.
 fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
     let (Some(id), Some(i)) = (state.current(), state.place.item) else {
@@ -555,43 +556,66 @@ fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
     if !state.secrets_allowed(i) {
         return Effects::none();
     }
-    if state.secrets.is_shown(id, i, which) {
-        state
-            .secrets
-            .shown
-            .retain(|s| !(s.vault == id && s.record == i && s.which == which));
+    let k = (id, i, which);
+    if state.secrets.is_shown(id, i, which) || state.secrets.eyes.is_open(k) {
+        state.secrets.shut(k);
         return Effects::none();
     }
-    let p = &mut state.place;
-    p.gates += 1;
-    let gate = Gate::app(p.gates);
-    p.waiting = Some(Waiting {
-        gate,
-        vault: id,
-        record: i,
-        which,
-    });
-    Effects::none().out(Out::Reveal(gate))
+    match state.secrets.eyes.press(k) {
+        Some(gate) => Effects::none().out(Out::Reveal(gate)),
+        None => Effects::none(),
+    }
 }
 
-/// The device check cleared the press: the secret is revealed, if the page is still where the
-/// press was.
-fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if state.place.waiting_form == Some(gate) {
-        state.place.waiting_form = None;
-        let up = state.is_up();
-        if let Some(f) = state.forms.form.as_mut().filter(|f| up && !f.eye_open()) {
-            f.toggle_eye(cx);
+/// The device check's answer, handed to the part whose ask it answers (each mints gates in its
+/// own slot, so at most one opens): an eye, the notes' first lines, the form's eye or Show
+/// SeedQR.
+fn answered(
+    state: &mut State,
+    answer: faraday_kernel::reveal::Answer,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if let Some(k) = state.secrets.eyes.answer(answer) {
+        let fx = revealed(state, k, cx);
+        // Where nothing came on show (the page moved on, the field is gone), the eye shuts again.
+        if !state.secrets.is_shown(k.0, k.1, k.2) {
+            state.secrets.shut(k);
+        }
+        return fx;
+    }
+    if state.secrets.notes.answer(answer).is_some() {
+        if !(state.is_up() && state.place.category == 3) {
+            state.secrets.notes.forget();
         }
         return Effects::none();
     }
-    if state.place.waiting_notes == Some(gate) {
-        state.place.waiting_notes = None;
-        state.place.notes_ok = state.is_up() && state.place.category == 3;
+    if state.secrets.form.answer(answer).is_some() {
+        let up = state.is_up();
+        match state.forms.form.as_mut().filter(|f| up && !f.eye_open()) {
+            Some(f) => f.toggle_eye(cx),
+            None => state.secrets.form.forget(),
+        }
         return Effects::none();
     }
-    let Some(w) = state.place.waiting.take_if(|w| w.gate == gate) else {
-        return Effects::none();
+    crate::seedqr::answered(state, answer, cx)
+}
+
+/// The secret of an eye the device check answered put on show, if the page is still where the
+/// press was.
+fn revealed(
+    state: &mut State,
+    (vault, record, which): (VaultId, usize, Secret),
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    struct Asked {
+        vault: VaultId,
+        record: usize,
+        which: Secret,
+    }
+    let w = Asked {
+        vault,
+        record,
+        which,
     };
     if state.current() != Some(w.vault) || !state.secrets_allowed(w.record) {
         return Effects::none();

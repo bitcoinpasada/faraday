@@ -1,7 +1,7 @@
 # The layers and their dependency rules
 
 **Kind:** Spec
-**Open:** none of this section is unbuilt; its ceilings fall as callers move onto the containers.
+**Open:** the ceilings fall as callers move onto the containers; §2.4's owners marked missing or partly built, and the checks it names as missing, are not built.
 
 This section fixes the layers of `next` named in `docs/plan/ARCHITECTURE-PLAN.md` §2: the
 domain, the port, the application, presentation in its two stages, the UI kit by atomic level,
@@ -138,6 +138,53 @@ typing or wording must not reach it. Turned down: `faraday-keys` depending on th
 After the cuts: `faraday-keys` and `faraday-vault` depend on no input parser and not on the
 registry. Held by `lint-layers`: their metadata names `boundary = true`, and a boundary crate may
 not depend on `faraday-intake`, `faraday-forms` or any crate that depends on either.
+
+### 2.4 One owner for each thing the domain shares
+
+- **Rule D5.** Each thing below has one owner in the domain. New code reads, writes, classifies or
+  words it through the owner and never beside it: a second copy is how two places came to disagree
+  on `main` and in the first port (a hex reader that accepted what another refused, five rules for
+  a key's name). Where the owner does not exist yet, the row says what new code uses now and
+  the **Open:** line below says what is missing. A thing that has no row and is needed by a
+  second crate is a row here before the second crate has it (as 04 K19 asks of a screen).
+
+| Thing | Its one owner (what new code uses) | Not written beside it | Held by | Built |
+|---|---|---|---|---|
+| Hex text | `faraday_crypto::hex` (the outsiders its header names stay) | a local nibble table, a `{:02x}` loop over bytes | review; `lint-crypto.counts` for primitives | yes |
+| A key's fingerprint, origin, derivation path, script type, wallet kind, descriptor text | `faraday_bip::origin` (`Fingerprint`, read from eight hex digits of either case and written lower case; `Path`, its steps read with BIP 380's marks and Faraday's stricter digits (no sign, no leading zero), written `m/84'/0'/0'` and with `{:#}` `m/84h/0h/0h`, its limits `MAX_PATH_STEPS` and 2^31; `KeyOrigin`, `[fingerprint/path]` written with `h`, with `'` by `with_apostrophes` where a writer always wrote it, and with each step's mark as read by `KeyOrigin::as_read`, so a file's key passes through as its file wrote it; `steps_after_head` takes one `m/` or `/` head off a file's path), `faraday_bip::keys` (`Network`, `ScriptType`) and `faraday_bip::policy::WalletPolicy` | `format!("m/{}'/…")`, a `{fp:08x}`, a local step reader, a local script-type enum or descriptor assembly | `lint-layers` D5 (a string `m/{…}` or `{:08x}` in a crate's library code, a ratchet per crate in `tools/lint-layers-d5.json`); review for the rest | partly |
+| Dates, sizes, durations, plurals and joined lists | `faraday_crypto::date` for days; `faraday_text` (`Text::joined`, `Num`) for the rest; formatters for date, size and duration are the missing owner | a copy of `thousands`, `joined` or a civil-date formula | review | partly |
+| What came in (a scan, a paste, a file): its kind, whether it is a secret, a codex32 header, a SeedQR, a key's network | `faraday-intake` alone (`faraday_bip::codex32::Codex32`'s accessors for a share's parts) | an app crate or another domain crate reading a header by offset or deciding "this looks like a seed" | review; a ratchet on parser calls from feature crates is the missing check | partly |
+| A file's name, a free name, a name compare on FAT | `faraday_fat::same_name` (re-exported as `faraday_files::same_name`) for whether two names are the same file, case ignored, on a stick, in the Inbox or Outbox or among the held files; `faraday-files`' free-name search (private today, beside the kernel's `outbox_free_name`); a public free-name search is the missing owner | `eq_ignore_ascii_case`, `to_ascii_lowercase` or `==` on two file names; a feature's own suffix loop | review | partly |
+| A key's name | `faraday_keys::own_name` (the name a person gave, trimmed, none where empty or only the key's own fingerprint in any case), with `KeyInfo::own_name`, `KeyInfo::display_name` (name, else fingerprint) and `key_line` ("fingerprint · name"); a surface says its own stand-in where there is no name ("Seed" for a vault record, "Seed {fingerprint}" in the Remove every key list) | a label tested for empty or compared with the fingerprint by hand | review | yes |
+| A cap, a limit or a Bitcoin fact (word counts, seed lengths, purposes, a network's hrp or chain hash) | a named constant or method on the crate that owns the thing (`faraday_bip::bip39::{MIN_WORDS, MAX_WORDS}`, `Network`) | the same number written as a literal in a second crate | review | partly |
+| Bytes read: cursor, LE/BE fields, CompactSize, TLV | `bitcoin::VarInt` for CompactSize; one cursor type per crate that reads a format | a second hand reader in the same crate | review | no |
+| Base-N codecs, bit regrouping | `faraday_bip::base64`, `faraday_codec`, the `bech32` crate; one regrouping function | a new alphabet table or regroup loop in a format's file | review | partly |
+| A registry (forms, sets, kinds) | one table whose row carries every fact of the entry (`faraday-forms`' `Form`) | parallel `match` functions or arrays kept in step by hand | review | no (forms is itself eight matches) |
+| Text, word and number helpers | `faraday_text` | a helper that rebuilds `Text::fill`, `ascii_lowercase` or digit grouping | review | partly |
+| Costly work | `&Compute`, counted and stoppable (`faraday_crypto::work`) | a function that takes `_c: &Compute` and counts in a thread-local; a prose "costs" line standing for a count | `costs-lint` | partly |
+| Test instrumentation | the test crates and `faraday-alloc-count` | a counter or hook compiled into library code | review | no |
+| Names | one type per name inside the domain (`Refusal` is one per crate, and says which) | the same type name for two different types in two crates a caller imports together | review | no |
+| Arguments | a struct with a constructor, or a builder, for more than a few; an enum for a mode | a positional list over clippy's `too_many_arguments`, a `bool` flag pair, an out-parameter | clippy | no |
+| Verified write | one function that writes, reads back and compares (A34's adapter half) | each caller's own write, read and compare | review | no |
+| A type with invariants | its constructor | a struct literal in another module that skips them | private fields | partly |
+| PSBT findings and input facts | `faraday-psbt`'s typed finding (`reason::Reason`) and one input-facts read (`spent_output`, `finalize::tap_spend`) | a new findings system or a fourth way to ask "is this input final" | review | no |
+| Signing: sign, check, compare | one function that signs, verifies and compares | a caller repeating the ritual | review | no |
+| Entropy sources | one source API in `faraday-entropy` (too few, commit-and-cut, statistics, counts) | a ninth copy of the source's shape | review | no |
+| A plan record: its codec and set kinds | `faraday-plan` with the forms registry (`faraday-forms`) | a per-form branch in the codec | review | no |
+| A vault fact and the store's internals | `faraday-vault`'s codec and `slot_mut` | a seal or a slot written by a second path | review | partly |
+| Jobs | the kernel's `Job` (03 §4.3); one job type per kind in a feature's crate | a job struct per feature with its own ask shape in `faraday-keys` | review | no |
+| The port's contract | the port's types (02); a request is a type, a kind is an enum | a request with `todo!()` in a crate that denies panic | `lint-stubs` (release) | no |
+| PGP armour and paperkey, FAT layout, sqlite and Secure Boot layouts, QR geometry | one reader and one writer over one layout value (`BootSector`, `Layout`, `faraday_codec::qr`) | a layout offset known in the writer, the reader and `open` separately | review | no |
+| A print sheet's numbers | `faraday_tokens::dims` | a literal beside the tokens in `faraday-paper` | `lint-tokens` (scans the kit and the app, not yet `core/`) | partly |
+| Hashing loops, wallet exports as JSON, handwriting numerics | one function per operation in the crate that owns the format | a hand JSON string; a second hashing loop | review | no |
+| Randomness and Faraday's own constructions | the domain (`faraday-crypto`, `faraday-entropy`) | a draw sliced by hand, or a generator or expansion, in an app crate (STANDARDS §0) | `lint-standards`; the crypto inventory | yes |
+
+**Open:** the owners the table calls missing are not built (the formatters, the intake moves, a
+public free-name search, the registry's single table), and the copies on `main` that the table rules
+out for new code are still in the tree: among them the app's paths and fingerprints written by hand,
+which D5 counts, and the domain's script-type copies and descriptor assembly. Only the fingerprint and
+path row has a ratchet (D5); every other row is held by review until a count is added that only
+falls.
 
 ## 3. The port
 
@@ -455,7 +502,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   or to what one of those reads returns. Its ceiling is the true count, lowered as flows move onto the fill. No rule is added: the types hold the pick's model and rows (built by the fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Ten are a "missing component" and one a "not template-owned", read in the app
+  that change. All but (c) are a "missing component" and (c) is a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
@@ -492,7 +539,10 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   fingerprint (`row_of`) and the list only through `blocks`; (k) in an app crate outside the guide's own
   (`faraday-guide-sheet`, `faraday-starter-guide`), a `Block::Para`: a working screen's line is a
   label, a value or an action (DESIGN §2.1), what explains is in the guide, a warning is a
-  `Block::Caution`; the ceilings are today's counts and only fall. A `match`
+  `Block::Caution`; (n) in an app crate, a `ButtonModel { .. }` or `RowModel { .. }` struct literal
+  (under any name the crate gives the type), counted together per crate: a button is
+  `ButtonModel::new` (`faraday_present::button` where the one gate offers it) and a row is
+  `RowModel::info`, `pick` or `opens`; the ceilings are today's counts and only fall. A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models
@@ -615,6 +665,28 @@ where printed sheets are made.
   on `main`), applied to every application, kit and runtime crate.
 - **Rule K-3.** Every secret type is not `Clone`, so a message, a state or a job cannot copy one.
   Held by the compiler.
+- **Rule K-4.** A new secret type takes its wiping, its dropping and its redacting `Debug` from
+  one place: `faraday_crypto::Secret<T>` or faraday-crypto's `#[derive(Wipe)]` (from
+  `faraday-crypto-derive`), which writes the type's `Zeroize` over every field, its `Drop`, the
+  `ZeroizeOnDrop` marker and a `Debug` that prints the name alone (none with `#[wipe(no_debug)]`, as
+  `Secret<T>` takes, so a type holding one cannot derive `Debug`: held by the compiler), and with
+  `#[wipe(duplicate)]` its `duplicate()`; it has no `Clone`. It does not write the `Zeroize`, `Drop` and `ZeroizeOnDrop`
+  trio and a `duplicate()` by hand, as about ninety types on `main` do. A secret held as a plain
+  `Vec`, `String` or array, or copied into one, is a secret type missing. Held by `lint-layers`
+  rule WIPE, a ratchet per crate in `tools/lint-layers-wipe.json` that counts each hand-written
+  `impl Drop` whose body zeroizes (counts only fall), by costs-lint's secret-types check, which
+  takes a type that derives `Wipe` as a secret type (in `lint-carried`, not yet in the check), and by
+  K-3. faraday-keys, faraday-vault, faraday-kef and faraday-pgp write no wipe by hand (their
+  secrets are held in `Secret<T>` and `Zeroizing` buffers; faraday-keys' libsecp256k1 keys are
+  erased with `non_secure_erase`). **Open:** the hand-written holders
+  outside faraday-crypto, faraday-bip, faraday-codec, faraday-entropy and those four are not moved onto the
+  derive (their counts are the ratchet's ceilings); faraday-crypto's `Pinned` keeps its own `Drop`,
+  which also unlocks and frees its pages; three holders of a public value besides the secret keep
+  their hand wipe, since a `Zeroize` on the public type would make it a secret type to costs-lint
+  (faraday-bip's `Mnemonic` and its `Language`, faraday-codec's `QrMatrix` and its `Ecc`,
+  faraday-entropy's `CameraNoise` and its `FrameStats`); and faraday-bip's three holders of a libsecp256k1 key
+  (the silent payments `Receiver`, MuSig2's `SecretScalar`, `DerivedKey`) keep a `Drop` that erases
+  it with `non_secure_erase`, the one wipe that key type has.
 
 ### 8.2 How it crosses
 
@@ -720,6 +792,8 @@ each takes in `next`.
 | R1 to R4 | the runtime is generic; only it mints `Compute`; tours read its frame | `lint-layers`; `clippy.toml`; `costs-lint` |
 | S1 to S4 | adapters and roots | `lint-layers` |
 | T1 | nothing shipped depends on a tool | `lint-layers` over each root's resolved graph |
+| D5 | one owner for each shared domain thing | review; the ratchet each row names where it has one |
+| K-4 | a secret type is wiped, dropped and redacted by the one derive | `lint-layers` rule WIPE (a ratchet per crate, `tools/lint-layers-wipe.json`); `costs-lint`'s secret-types check (in `lint-carried`, not yet in the check); K-3 |
 | K-1 to K-3, M1, M2, R5 | key material and messages | `faraday-keys`' API; `lint-leak-reveals`; `lint-secrets`; the compiler (`!Clone`, `Public`, lifetimes, the memo's bound) |
 | L1, L2 | the model is not `Clone`; every state says what a lock wipes | a compile-time assertion in each product crate; the kernel's bound |
 | U1 to U3 | `unsafe` only on the closed list | the workspace lints; `lint-layers` |

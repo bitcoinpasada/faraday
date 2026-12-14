@@ -6,7 +6,8 @@
 //!
 //! A request is `{"id": n, "op": "area.name", ...}`; the answer is
 //! `{"id": n, "ok": {...}}`, or `{"id": n, "err": "..."}` when Faraday
-//! refuses the input. The cross-check compares refusals as well as
+//! refuses the input. `schema.json` says every op's fields and answer (`schema`): a request or
+//! an answer that does not fit is `{"id": n, "fatal": "schema ..."}`. The cross-check compares refusals as well as
 //! results: a refusal one side makes and the other does not is a
 //! disagreement.
 //!
@@ -43,6 +44,7 @@ mod ots;
 mod parts;
 mod psbt;
 mod review;
+mod schema;
 mod seedqr;
 mod sign;
 mod sign_check;
@@ -131,22 +133,30 @@ fn sabotage(v: &mut Value) -> bool {
     }
 }
 
+/// The answer to one line: `{"id", "ok"}`, `{"id", "err"}`, or `{"id", "fatal"}` when the harness
+/// itself is wrong: a request or an answer the schema (`schema.json`) refuses, or a panic.
 fn answer(line: &str, sabotaged: Option<&str>) -> Value {
     let req: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => return json!({"id": null, "fatal": format!("bad request: {e}")}),
     };
     let id = req.get("id").cloned().unwrap_or(Value::Null);
-    let op = req
-        .get("op")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let result = catch_unwind(AssertUnwindSafe(|| dispatch(&op, &req)));
     let mut out = Map::new();
     out.insert("id".into(), id);
+    let op = match schema::check_request(&req) {
+        Ok(op) => op.to_string(),
+        Err(e) => {
+            out.insert("fatal".into(), Value::String(e.to_string()));
+            return Value::Object(out);
+        }
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| dispatch(&op, &req)));
     match result {
         Ok(Ok(mut v)) => {
+            if let Err(e) = schema::check_answer(&op, &v) {
+                out.insert("fatal".into(), Value::String(e.to_string()));
+                return Value::Object(out);
+            }
             if sabotaged == Some(op.as_str()) {
                 sabotage(&mut v);
             }
@@ -180,6 +190,116 @@ fn main() {
             .is_err()
         {
             break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const G: &str = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    const TWO_G: &str = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
+
+    fn fatal(line: &str) -> String {
+        let out = answer(line, None);
+        out["fatal"]
+            .as_str()
+            .unwrap_or_else(|| panic!("not refused: {out}"))
+            .to_string()
+    }
+
+    /// Invariant: A request that fits the schema is answered by Faraday's own code.
+    /// Regression: The schema check refuses a request every area sends, or stops the answer.
+    /// Owner: domain
+    #[test]
+    fn a_request_that_fits_is_answered() {
+        let line = format!(r#"{{"id": 7, "op": "musig.key_sort", "pubkeys": ["{TWO_G}", "{G}"]}}"#);
+        assert_eq!(
+            answer(&line, None),
+            json!({"id": 7, "ok": {"pubkeys": [G, TWO_G]}})
+        );
+    }
+
+    /// Invariant: A request missing a field of its op is refused by name and never reaches the handler.
+    /// Regression: A handler reads a field by hand and a request without it panics, or reads a default.
+    /// Owner: domain
+    #[test]
+    fn a_request_missing_a_field_is_refused_by_name() {
+        let e = fatal(r#"{"id": 1, "op": "musig.key_sort"}"#);
+        assert!(
+            e.starts_with("schema request missing_field: musig.key_sort $.pubkeys"),
+            "{e}"
+        );
+    }
+
+    /// Invariant: A request with a field of the wrong type is refused by name.
+    /// Regression: A field the schema types as a list is read as one string, or the reverse, unnoticed.
+    /// Owner: domain
+    #[test]
+    fn a_request_with_a_field_of_the_wrong_type_is_refused_by_name() {
+        let e = fatal(&format!(
+            r#"{{"id": 1, "op": "musig.key_sort", "pubkeys": "{G}"}}"#
+        ));
+        assert!(
+            e.starts_with("schema request wrong_type: musig.key_sort $.pubkeys"),
+            "{e}"
+        );
+        let e = fatal(r#"{"id": 1, "op": "musig.key_sort", "pubkeys": ["not hex"]}"#);
+        assert!(
+            e.starts_with("schema request wrong_type: musig.key_sort $.pubkeys[0]"),
+            "{e}"
+        );
+    }
+
+    /// Invariant: A request with a field its op does not have, or an op in no area, is refused by name.
+    /// Regression: A misspelt field or op is ignored and the area compares the wrong request.
+    /// Owner: domain
+    #[test]
+    fn a_request_with_an_unknown_field_or_op_is_refused_by_name() {
+        let e = fatal(&format!(
+            r#"{{"id": 1, "op": "musig.key_sort", "pubkeys": ["{G}"], "extra": 1}}"#
+        ));
+        assert!(
+            e.starts_with("schema request unexpected_field: musig.key_sort $.extra"),
+            "{e}"
+        );
+        let e = fatal(r#"{"id": 1, "op": "musig.nothing"}"#);
+        assert!(
+            e.starts_with("schema request unknown_op: musig.nothing"),
+            "{e}"
+        );
+        let e = fatal(r#"{"id": 1}"#);
+        assert!(e.starts_with("schema request bad_envelope"), "{e}");
+    }
+
+    /// Invariant: An answer that does not fit its op's schema is refused by name, not sent.
+    /// Regression: A handler's answer changes shape and the area compares the new shape without notice.
+    /// Owner: domain
+    #[test]
+    fn an_answer_that_does_not_fit_is_refused_by_name() {
+        let e = schema::check_answer("musig.key_sort", &json!({"pubkeys": "02"})).unwrap_err();
+        assert_eq!((e.side, e.kind), ("answer", "wrong_type"));
+        let e = schema::check_answer("musig.key_sort", &json!({})).unwrap_err();
+        assert_eq!((e.side, e.kind), ("answer", "missing_field"));
+        let e =
+            schema::check_answer("musig.key_sort", &json!({"pubkeys": [], "more": 1})).unwrap_err();
+        assert_eq!((e.side, e.kind), ("answer", "unexpected_field"));
+    }
+
+    /// Invariant: Every op the schema names is one an area dispatches to.
+    /// Regression: An op is renamed in a handler and the schema keeps the old name.
+    /// Owner: domain
+    #[test]
+    fn every_op_of_the_schema_is_dispatched() {
+        for op in schema::op_names() {
+            let refused = catch_unwind(AssertUnwindSafe(|| dispatch(op, &json!({}))));
+            if let Ok(Err(e)) = refused {
+                assert!(
+                    !e.starts_with("unknown") && !e.starts_with("an op is"),
+                    "{op}: {e}"
+                );
+            }
         }
     }
 }

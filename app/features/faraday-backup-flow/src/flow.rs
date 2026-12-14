@@ -372,6 +372,17 @@ impl BackupFlow {
         self.sealing.iter().rev().find(|s| s.vault == v)
     }
 
+    /// Plan vault `v` was sealed with the key: its sealing is known, or it is a wallet's vault
+    /// that Back up's Lock and write handed over, which the lock it asked sealed (the bytes are
+    /// read when its stick is written).
+    pub(crate) fn vault_sealed(&self, v: usize) -> bool {
+        self.sealed_of(v).is_some()
+            || self
+                .wallet
+                .as_ref()
+                .is_some_and(|w| w.sealed.iter().any(|(u, _)| *u == v))
+    }
+
     /// The cards the flow draws: a card a plan skips is not drawn and not counted. A plan with no
     /// stick has no Bring in the sticks, Lock or Write; a plan that uses no vault has no Vaults;
     /// the setup of a wallet's vaults is Bring in the sticks and Vaults.
@@ -413,7 +424,7 @@ impl BackupFlow {
                 .plan
                 .used_vaults()
                 .into_iter()
-                .all(|v| self.sealed_of(v).is_some())
+                .all(|v| self.vault_sealed(v))
         {
             self.step = Step::Vaults;
             self.adding = true;

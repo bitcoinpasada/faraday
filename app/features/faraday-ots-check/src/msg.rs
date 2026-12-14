@@ -33,6 +33,9 @@ pub enum Own {
     /// be a secret.
     #[withheld]
     Scanned(SecretText),
+    /// The scan read a code that is no text: a block header's 80 bytes as read.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// The tool again, empty.
     Another,
     /// The session's answer to a file asked for: what it was for, and its bytes.

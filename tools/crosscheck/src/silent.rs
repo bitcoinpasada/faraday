@@ -6,11 +6,7 @@ use faraday_bip::silent::{self, Receiver, ScanInput, SendKey};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes_list, flag, hex, nums, pubkey, pubkeys, seckey, text, unhex};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes_list, err, flag, hex, nums, pubkey, pubkeys, seckey, text, unhex};
 
 fn network(req: &Value) -> Network {
     if flag(req, "mainnet") {

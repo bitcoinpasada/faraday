@@ -37,10 +37,11 @@ impl State {
 
     /// The flow a press on `tab`'s destination goes to: the one last left while the tab holds a
     /// flow in progress, unless `shown` is a flow of the tab (then the press opens the tab's menu,
-    /// the flow kept, and the next press returns, WORKSPACE §16). None: the tab's own page.
+    /// the flow kept, and the next press returns, WORKSPACE §16). None: the tab's own page. Only Wallets and Tools press this way, so the vault owner's flows
+    /// (the last argument of `badges`) are not asked.
     #[must_use]
     pub fn flow_of(&self, tab: Tab, shown: Page, view: &View<'_>) -> Option<Page> {
-        if shown.flow_tab() == Some(tab) || self.badges(view).of(tab).1 == 0 {
+        if shown.flow_tab() == Some(tab) || self.badges(view, 0).of(tab).1 == 0 {
             return None;
         }
         self.left_flows

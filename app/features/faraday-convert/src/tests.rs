@@ -313,8 +313,8 @@ fn a_copy_of_word_numbers_matches_bare_or_paired() {
     assert!(!copy_is(Some(Target::Words), "a b", "a  b"));
 }
 
-/// Invariant: Comparing a typed copy closes the check on a match, wipes what was typed on a difference, does nothing with nothing typed, and is refused to type or compare while a stick is attached.
-/// Regression: A wrong copy stays typed after Compare, a match leaves the check open, or typing goes on with a stick attached.
+/// Invariant: Comparing a typed copy closes the check on a match, wipes what was typed on a difference, does nothing with nothing typed, and the check is refused while a stick is attached.
+/// Regression: A wrong copy stays typed after Compare, a match leaves the check open, or the check opens with a stick attached.
 /// Owner: app
 #[test]
 fn compare_closes_on_a_match_and_wipes_on_a_difference() {
@@ -334,10 +334,8 @@ fn compare_closes_on_a_match_and_wipes_on_a_difference() {
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Enter), &v.ctx());
     assert_eq!((c.found, c.typed()), (Some(true), None));
     let stuck = view(&[TWELVE]).with_stick_attached();
-    let mut c = made(&stuck, 0, Target::Words);
+    let c = made(&stuck, 0, Target::Words);
     assert_eq!(refused(&c, &stuck, Press::Check), Some(Refusal::Stick));
-    let _ = press(&mut c, &v, Press::Check);
-    assert!(StepFlow::refuses(&c, &Own::Typed(Key::Char('a')), &stuck.ctx().view).is_some());
 }
 
 /// Invariant: Checking a copy is refused while a stick is listed, as while storage is attached, and taken once neither is.
@@ -861,8 +859,7 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
-    StepFlow::left(&mut c);
-    AtLock::hide(&mut c);
+    let _ = faraday_app_test::left(&mut c, &v.ctx());
     let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
     let _ = press(&mut c, &v, Press::To(row(Target::Words)));
     assert!(c.holds_value() && c.at == Step::Result);
@@ -910,11 +907,11 @@ fn the_seedqr_is_drawn_by_the_reveal_only_while_it_shows() {
     assert!(codes(&c, &v).is_empty() && !c.holds_value());
 }
 
-/// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.
-/// Regression: A converted seed stays held or shown after the person leaves Convert, and opens again unasked.
+/// Invariant: Leaving the page (`Notice::Left`) closes the open eye and keeps the converted form and the copy typed to check until a lock; the flow ended by the person drops them all and the card stands on From again.
+/// Regression: A converted seed stays shown after the person leaves Convert and opens again unasked, it was gone when the person came back, or a cancel kept it.
 /// Owner: app
 #[test]
-fn leaving_the_page_drops_every_converted_form() {
+fn leaving_the_page_hides_and_a_discard_drops_every_converted_form() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::Words);
     opened(&mut c, &v);
@@ -923,6 +920,12 @@ fn leaving_the_page_drops_every_converted_form() {
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
     assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
     let _ = faraday_app_test::left(&mut c, &v.ctx());
+    assert!(c.shown().is_none(), "the eye is closed");
+    assert!(
+        c.holds_value() && c.check.is_some(),
+        "kept while the page is left"
+    );
+    let _ = faraday_app_test::discarded(&mut c);
     assert!(!c.holds_value());
     assert!(c.check.is_none() && c.at == Step::From);
     assert!(c.shown().is_none());
@@ -1004,7 +1007,7 @@ mod aezeed {
         reason = "A35: the session owner builds this job; the test holds the source it would hold, to convert from it"
     )]
     pub(super) fn held_keys() -> Keys {
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         let mut idx = [0u16; 24];
         for (slot, w) in idx.iter_mut().zip(LND.split_whitespace()) {
             *slot = faraday_bip::bip39::Language::English
@@ -1079,15 +1082,21 @@ mod aezeed {
         assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
         assert!(forgets(&mut fx));
 
+        // A page left keeps the aezeed for the flow resumed; the flow ended forgets it.
         let mut c = holding(&v, fp);
-        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
-        assert!(forgets(&mut left));
+        assert!(
+            seen(faraday_app_test::left(&mut c, &v.ctx()))
+                .changes
+                .is_empty()
+        );
+        let mut ended = seen(faraday_app_test::discarded(&mut c));
+        assert!(forgets(&mut ended));
 
         // A read asked and not yet answered is forgotten too; a flow with neither asks nothing.
         let mut c = Convert::new(None);
         let _ask = typed(&mut c, &v);
-        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
-        assert!(forgets(&mut left));
+        let mut ended = seen(faraday_app_test::discarded(&mut c));
+        assert!(forgets(&mut ended));
         let mut plain = made(&v, 0, Target::SeedHex);
         assert!(press(&mut plain, &v, Press::Another).changes.is_empty());
     }
@@ -1354,13 +1363,13 @@ mod aezeed {
         holding(v, fp)
     }
 
-    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed when the page is left.
-    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after its screen is gone.
+    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed at the flow's ending.
+    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after the flow is ended.
     /// Owner: app
     #[test]
-    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
+    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_ending() {
         let v = holding_view();
-        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::discarded(c));
 
         // Cancelled after the read: the aezeed is held and the flow was reset.
         let mut c = on_aezeed(&v);
@@ -1687,13 +1696,13 @@ mod slip39_set {
         assert_eq!(c.part_of(), Some((0, 3)));
     }
 
-    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow's page is left and a cancel while a share is out; a flow that holds none asks nothing.
+    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow ends and a cancel while a share is out; a flow that holds none asks nothing.
     /// Regression: The typed shares outlive the flow in the session's key store, or every press asks the session something it need not.
     /// Owner: app
     #[test]
     fn the_flow_forgets_the_set_where_main_did_and_a_cancel_owes_it() {
         let v = base().with_key(seed(TWELVE)).with_slip39_set(&[A, B]);
-        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::discarded(c));
 
         let mut c = on_set(&v);
         assert!(forgets(&mut press(&mut c, &v, Press::SetAgain)));
@@ -1847,7 +1856,7 @@ mod vault_key {
     }
 
     fn about() -> Fingerprint {
-        let mut keys = faraday_keys::Keys::on(Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(Network::Mainnet, true);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
     }
@@ -2270,7 +2279,7 @@ mod entry_cards {
         );
     }
 
-    /// Invariant: With a stick in, the aezeed way and the keys typed in an entry card are refused; a stick arriving or Escape closes the card open and forgets what it holds, and a lock empties its boxes.
+    /// Invariant: With a stick in, the aezeed way is refused and a key typed in an entry card goes nowhere (its words field is a secret field); a stick arriving closes the card open and forgets what it holds, and a lock empties its boxes.
     /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in.
     /// Owner: app
     #[test]
@@ -2280,21 +2289,16 @@ mod entry_cards {
         let mut c = Convert::new(None);
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
         let _ = type_in(&mut c, &v, Press::WordsKey, "above");
-        assert_eq!(
-            refused(&c, &stick, Press::WordsKey(hw(Key::Char('j')))),
-            Some(Refusal::Stick)
-        );
+        let _ = type_in(&mut c, &stick, Press::WordsKey, "j");
+        let _ = press(&mut c, &stick, Press::WordsKey(hw(Key::Backspace)));
+        assert_eq!(c.words.secret().as_str(), "above", "nothing typed goes in");
         assert_eq!(
             refused(&c, &stick, Press::Ways(faraday_ways_in::Press::Aezeed)),
             Some(Refusal::Stick)
         );
         let _ = StepFlow::notice(&mut c, &Notice::Facts(FactsChanged::Sticks), &stick.ctx());
         assert!(c.entry.is_none() && c.words.is_empty());
-        // Escape closes the card and forgets the words; a lock empties both boxes.
-        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
-        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
-        let _ = press(&mut c, &v, Press::WordsKey(hw(Key::Escape)));
-        assert!(c.entry.is_none() && c.words.is_empty());
+        // A lock empties both boxes.
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
         let _ = type_in(&mut c, &v, Press::WordsKey, "above");
         let _ = type_in(&mut c, &v, Press::PassKey, "pw");
@@ -2382,7 +2386,9 @@ mod entry_cards {
         let fx = press(&mut c, &v, Press::Check);
         assert!(matches!(
             fx.outs.as_slice(),
-            [Out::Scan(faraday_kernel::ScanFor::Key)]
+            [Out::Scan(faraday_kernel::ScanFor::CheckSeedQr {
+                compact: false
+            })]
         ));
         let _ = StepFlow::own(&mut c, Own::Scanned(SecretText::of(SEEDQR)), &v.ctx());
         assert_eq!(c.found, Some(true));
@@ -2398,4 +2404,23 @@ mod entry_cards {
         let _ = StepFlow::own(&mut c, Own::ScannedCode(Bytes::new(vec![1; 16])), &v.ctx());
         assert_eq!(c.found, Some(false));
     }
+}
+
+/// Invariant: Showing the converted value works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the value having been made when the card was reached.
+/// Regression: The value was converted again for the answer or for each message while it showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_value_works_nothing_out() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::Words);
+    faraday_app_test::forget_counts();
+    opened(&mut c, &v);
+    assert!(c.shown().is_some(), "the value shows");
+    let _ = StepFlow::notice(
+        &mut c,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &v.ctx(),
+    );
+    assert!(c.shown().is_some(), "the value still shows");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }

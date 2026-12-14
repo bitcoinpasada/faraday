@@ -8,6 +8,8 @@
     reason = "tests and examples mint their own work token and keys; library code does not"
 )]
 
+mod judges;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -117,7 +119,7 @@ impl Drop for Scratch {
 }
 
 /// Seals `doc` as a file and reads it with pykeepass: its lines of output,
-/// or None where pykeepass is not installed (said, not silent).
+/// or None where pykeepass is not installed (said, and a failure when judges are required).
 fn pykeepass_reads(
     name: &str,
     doc: &Document,
@@ -161,12 +163,12 @@ fn pykeepass_reads_with(
         .arg(&path)
         .arg(PASSPHRASE)
         .args(more)
-        .output()
-        .ok()?;
+        .output();
+    let out = judges::started("python3", out)?;
     let err = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
     {
-        eprintln!("pykeepass is not installed: skipped");
+        judges::missing("pykeepass");
         return None;
     }
     assert!(out.status.success(), "pykeepass: {err}");

@@ -36,7 +36,7 @@ pub(crate) fn held(view: &View<'_>, k: &SampleKey) -> bool {
 }
 
 /// Costs a wallet read for each sample wallet, once a wallet is loaded. The wallets' rows, then
-/// the keys': every sample wallet not loaded yet is ticked, the sample keys are not.
+/// the keys': none is ticked when the sheet opens, a person picks each by pressing its row.
 pub(crate) fn sheet_rows(cx: &Ctx<'_>) -> (Vec<Row>, Vec<Row>) {
     let view = &cx.view;
     let have: Vec<Text> = view
@@ -56,7 +56,7 @@ pub(crate) fn sheet_rows(cx: &Ctx<'_>) -> (Vec<Row>, Vec<Row>) {
                     .is_ok_and(|p| have.iter().any(|h| h.as_str() == p.same_text().as_str()));
             Row {
                 sample,
-                ticked: !loaded,
+                ticked: false,
                 loaded,
             }
         })

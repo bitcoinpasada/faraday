@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailButton, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
@@ -249,6 +249,7 @@ pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
     find: Option<&FindModel<'s, SearchPress>>,
     sheet_up: bool,
+    vault_flows: usize,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -270,7 +271,7 @@ pub fn frame_model<'s, R: Pressed>(
     let small = nav == Nav::Menu;
     // What waits on each destination, filled by the device composite for both products. The
     // flows in progress are the expanded rail's second badge alone.
-    let badges = app.device().badges(view);
+    let badges = app.device().badges(view, vault_flows);
     let wide = nav == Nav::Sidebar;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::Open(dest_page(dest));
@@ -310,6 +311,7 @@ pub fn frame_model<'s, R: Pressed>(
         (Dest_::Settings, Icon::Settings, s.compact_settings),
     ];
     let many = || Shown::plain(s.nav_badge_many);
+    let scan_press = || faraday_device::frame::scan_open(view).map(Press::Device);
     // The rail and the sidebar carry the destinations, so the foot's bar has none; the Pi's Home
     // is the menu of places, so no bar there either.
     let (dests, side) = match nav {
@@ -324,7 +326,12 @@ pub fn frame_model<'s, R: Pressed>(
                     .chain(under.iter().copied().map(dest_of))
                     .collect(),
                 foot: Vec::new(),
-                button: None,
+                // Scan, while a camera is listed; with none, no button.
+                button: scan_press().map(|p| RailButton {
+                    icon: Icon::Scan,
+                    label: Shown::plain(s.home_scan),
+                    press: lift(p),
+                }),
                 mark: true,
             };
             (Vec::new(), Side::Rail(rail))
@@ -332,7 +339,6 @@ pub fn frame_model<'s, R: Pressed>(
         Nav::Sidebar => {
             let sidebar = SidebarModel {
                 w: SIDEBAR_W,
-                raised: true,
                 suffix: NameSuffix::Demo,
                 tabs: all
                     .iter()
@@ -341,11 +347,11 @@ pub fn frame_model<'s, R: Pressed>(
                     .chain(std::iter::once(guide_dest()))
                     .collect(),
                 many: many(),
-                // Scan has no press here yet: drawn dimmed, taking none.
+                // Scan, enabled while a camera is listed, dimmed with none.
                 scan: ButtonModel {
                     label: Shown::plain(s.home_scan),
                     style: Style::Tonal,
-                    offered: Offered::No,
+                    offered: scan_press().map_or(Offered::No, |p| Offered::Yes(lift(p))),
                     chosen: false,
                     icon: Some(Icon::Scan),
                 },
@@ -416,7 +422,7 @@ pub fn frame_model<'s, R: Pressed>(
         tip: None,
         // The keyboards held back, a stick in the way (no list of what was plugged in at start is
         // told here).
-        notices: faraday_device::notices(app.device(), view, show, sheet_up)
+        notices: faraday_device::notices(app.device(), device_page(page), view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),
@@ -448,11 +454,7 @@ pub fn frame_model<'s, R: Pressed>(
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
     match shown(app, view) {
         Page::Device(page) => {
-            let mut body = faraday_device::body(app.device(), page, view, show);
-            // A page stood side by side since Home: Tools and Check stand so too.
-            if app.frame().nav().apart() {
-                body.stand_apart();
-            }
+            let body = faraday_device::body(app.device(), page, view, show);
             Some(Body::Device(Box::new(body)))
         }
         Page::SelfTestFailed => {
@@ -532,5 +534,13 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
             }
         }
+    }
+}
+
+/// The device page `page` is, if it is one: the frame's stick notice reads its declaration.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(p) => Some(p),
+        _ => None,
     }
 }

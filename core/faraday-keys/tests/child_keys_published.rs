@@ -51,7 +51,7 @@ fn the_standards_test_keys_wait_on_the_caution_on_mainnet() {
     let codex32 = seeds(BIP93, "secrets");
     assert_eq!((bip32.len(), codex32.len()), (4, 6));
     for seed in bip32.iter().chain(&codex32) {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let fp = keys.add_seed(&c, seed, "").expect("a key");
         assert_eq!(keys.published_pending(), Some(fp), "{seed:02x?}");
     }
@@ -62,7 +62,7 @@ fn the_standards_test_keys_wait_on_the_caution_on_mainnet() {
     assert_eq!(children.len(), 3);
     for child in children {
         let words = child["mnemonic"].as_str().expect("the words");
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let fp = keys.add_words(&c, words, "", None).expect("a key");
         assert_eq!(keys.published_pending(), Some(fp), "{words}");
     }

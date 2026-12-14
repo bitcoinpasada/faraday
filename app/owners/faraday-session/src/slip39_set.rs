@@ -11,13 +11,14 @@ use faraday_kernel::{ChangeId, Ctx, Effects};
 use faraday_keys::slip39_set::SetRefused;
 use faraday_text::Text;
 
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The refusal as `main`'s Convert worded it.
 fn worded(why: &SetRefused) -> Text {
     let s = &faraday_strings::EN;
     match why {
+        SetRefused::SelfTest => Text::of(s.vault_load_after_selftest),
         SetRefused::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
         SetRefused::Practice => Text::of(s.practice_refused),
         SetRefused::Sample => Text::of(s.published_sample_line),

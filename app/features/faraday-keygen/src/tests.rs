@@ -21,6 +21,16 @@ fn view() -> TestView {
     TestView::device().with_selftest_passed()
 }
 
+/// The proof that no stick is in, as the test's view has none.
+fn free() -> faraday_kernel::NoStick<'static> {
+    let v: &'static TestView = Box::leak(Box::new(view()));
+    v.ctx()
+        .view
+        .facts
+        .no_stick()
+        .expect("no stick in the test's view")
+}
+
 type Seen = faraday_app_test::Seen<FlowMsg<Step, Own>, Out>;
 
 fn press(kg: &mut KeyGen, p: Press) -> Seen {
@@ -61,6 +71,19 @@ fn enter(kg: &mut KeyGen) {
         let _ = making(kg, Making::Flip(false));
     }
     let _ = StepFlow::forward(kg, &v.ctx());
+    assert_eq!(kg.at, Step::Key);
+}
+
+/// A flow walked to the Key card with this device's generator: the one way whose words stay
+/// behind Show words (the others are made from entries on the screen).
+fn enter_by_device(kg: &mut KeyGen) {
+    let _ = press(kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(kg, Making::Words(12));
+    let _ = making(kg, Making::Way(Way::Device.index()));
+    let _ = making(kg, Making::Draw);
+    let drawn = MakingMsg::Drawn(Ok(Bytes::new(vec![9; 32])));
+    let _ = StepFlow::own(kg, Own::Making(drawn), &view().ctx());
+    let _ = StepFlow::forward(kg, &view().ctx());
     assert_eq!(kg.at, Step::Key);
 }
 
@@ -320,7 +343,7 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
         Answer::Session(Done::Draw(Ok(Bytes::new(vec![9; 32])))),
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
-    assert!(kg.making().quiz().is_some());
+    assert!(kg.making().quiz_stands().is_some());
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
     assert_eq!(kg.at, Step::Words);
     let again = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Quiz"));
@@ -332,12 +355,12 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     ));
     let _ = making(&mut kg, Making::Skip);
     let _ = making(&mut kg, Making::Skip);
-    let end = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("done"));
-    assert!(matches!(
-        end.outs.as_slice(),
-        [Out::Leave(Ending::Finished)]
-    ));
+    // The quiz done opens the result card; Done on it ends the flow.
+    let on = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("the result"));
+    assert!(on.outs.is_empty());
+    assert_eq!(kg.at, Step::Made);
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    assert_eq!(kg.at, Step::Quiz);
 }
 
 /// The words' block as the card draws it: each row's value as drawn and the press its Show (or
@@ -392,7 +415,8 @@ fn answer(kg: &mut KeyGen, gate: Gate) {
 /// Owner: app
 #[test]
 fn the_words_show_only_after_the_device_check_clears_the_press() {
-    let mut kg = entered(false);
+    let mut kg = KeyGen::new(false);
+    enter_by_device(&mut kg);
     assert!(masked(&kg));
     answer(&mut kg, Gate::app(8));
     assert!(masked(&kg));
@@ -408,7 +432,7 @@ fn the_words_show_only_after_the_device_check_clears_the_press() {
     answer(&mut kg, second);
     let (rows, hide) = drawn_words(&kg);
     let words: Vec<String> = (0..12)
-        .map(|i| kg.making().word(i).unwrap_or_default().to_owned())
+        .map(|i| kg.making().word(i, free()).unwrap_or_default().to_owned())
         .collect();
     assert!(!words[0].is_empty());
     assert_eq!(rows, words);
@@ -433,11 +457,10 @@ fn the_words_show_only_after_the_device_check_clears_the_press() {
     let _ = StepFlow::forward(&mut kg, &view().ctx());
     assert_eq!(kg.at, Step::Key);
     assert!(masked(&kg));
-    // Asked, then the page left and walked to Key again: the late answer opens nothing.
+    // Asked, then the page left and resumed on Key: the late answer opens nothing.
     let gate = show_asked(&mut kg);
-    StepFlow::left(&mut kg);
-    AtLock::hide(&mut kg);
-    enter(&mut kg);
+    let _ = faraday_app_test::left(&mut kg, &TestView::device().ctx());
+    assert_eq!(kg.at, Step::Key);
     answer(&mut kg, gate);
     assert!(masked(&kg));
     // Asked, then a lock: the answer opens nothing, and the flow holds nothing.
@@ -465,15 +488,15 @@ fn a_lock_leaves_nothing_the_flow_held() {
     assert!(!kg.holds().any());
     assert!(!kg.making().made() && kg.making().progress().0 == 0);
     assert!(kg.making().pass().is_empty());
-    assert!(kg.making().phrase().is_none());
+    assert!(kg.making().indices().is_none());
     assert!(matches!(StepFlow::cancel(&kg), CancelOffer::Now));
 }
 
-/// Invariant: Cancelling wipes the entries and ends with Cancelled; leaving the screen drops the flow unless the session's answer to the key is awaited, and what is left of a flow is not offered as in progress.
-/// Regression: Leaving New key keeps the rolls in a state nothing shows.
+/// Invariant: Cancelling wipes the entries and ends with Cancelled; leaving the screen keeps the flow, its entries and its place in progress until a lock; the flow ended by the person drops it unless the session's answer to the key is awaited.
+/// Regression: Leaving New key lost the rolls, so a flow resumed began again, or an ended flow kept them.
 /// Owner: app
 #[test]
-fn cancel_and_leaving_drop_what_was_entered() {
+fn cancel_drops_and_leaving_keeps_what_was_entered() {
     let v = view();
     let mut kg = entered(false);
     assert!(StepFlow::begun(&kg));
@@ -481,10 +504,15 @@ fn cancel_and_leaving_drop_what_was_entered() {
     assert!(!kg.making().made());
     let mut left = entered(false);
     let _ = faraday_app_test::left(&mut left, &v.ctx());
+    assert!(
+        left.making().made() && StepFlow::begun(&left),
+        "kept while the page is left"
+    );
+    let _ = faraday_app_test::discarded(&mut left);
     assert!(!left.making().made() && !StepFlow::begun(&left));
     let mut waiting = entered(false);
     let _ = StepFlow::own(&mut waiting, Own::from(Press::Lock), &v.ctx());
-    let _ = faraday_app_test::left(&mut waiting, &v.ctx());
+    let _ = faraday_app_test::discarded(&mut waiting);
     assert!(waiting.making().made() && waiting.adding());
 }
 
@@ -523,7 +551,7 @@ fn a_quiz_without_randomness_waits_on_words() {
         ))),
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
-    assert!(kg.making().quiz().is_none());
+    assert!(kg.making().quiz_stands().is_none());
     assert_eq!(kg.at, Step::Words);
     assert!(kg.making().note().is_some());
     let retry = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
@@ -830,8 +858,8 @@ fn typed_coins_make_the_words_tapped_coins_make() {
     assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
     assert_eq!((typed.at, tapped.at), (Step::Key, Step::Key));
     for i in 0..12 {
-        assert!(typed.making.word(i).is_some());
-        assert_eq!(typed.making.word(i), tapped.making.word(i));
+        assert!(typed.making.word(i, free()).is_some());
+        assert_eq!(typed.making.word(i, free()), tapped.making.word(i, free()));
     }
 }
 
@@ -871,8 +899,8 @@ fn same_words(way: Way, entry: impl Fn(usize) -> (Key, Making)) {
     assert!(StepFlow::forward(&mut typed, &v.ctx()).is_ok());
     assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
     for w in 0..12 {
-        assert!(typed.making.word(w).is_some());
-        assert_eq!(typed.making.word(w), tapped.making.word(w));
+        assert!(typed.making.word(w, free()).is_some());
+        assert_eq!(typed.making.word(w, free()), tapped.making.word(w, free()));
     }
 }
 
@@ -953,7 +981,7 @@ fn each_step_draws_the_next_main_drew() {
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
-    assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
+    assert_eq!(next_buttons(&kg), [("Continue".to_owned(), true)]);
 }
 
 /// Invariant: On Entries the strip's info button sends the Guide out at "How dice make your words" (`keygen.dice`) for dice and coins, the same section the bar's ? opens there, and each other step names its own section.
@@ -981,4 +1009,72 @@ fn the_dice_step_opens_the_guide_at_how_dice_make_your_words() {
             "{way:?}"
         );
     }
+}
+
+/// Invariant: Showing the made words works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the words having been made before the press.
+/// Regression: The words were made or worked on again for the answer or for each message while they showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_words_works_nothing_out() {
+    let mut kg = KeyGen::new(false);
+    enter_by_device(&mut kg);
+    faraday_app_test::forget_counts();
+    let gate = show_asked(&mut kg);
+    answer(&mut kg, gate);
+    assert!(!masked(&kg), "the words show");
+    let _ = StepFlow::notice(
+        &mut kg,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &view().ctx(),
+    );
+    assert!(!masked(&kg), "the words still show");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
+}
+
+/// Invariant: A mix that takes this device's generator keeps its words behind Show words, the generator's part of them not being made from entries on the screen: they are not shown at once, and Show asks the device check.
+/// Regression: Every mix's words showed at once, though one made with the generator is not made from the rolls on the screen alone.
+/// Owner: app
+#[test]
+fn a_mix_that_takes_the_generator_keeps_its_words_behind_the_eye() {
+    let mut kg = KeyGen::new(false);
+    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(&mut kg, Making::Words(12));
+    let _ = making(&mut kg, Making::Way(Way::Mix.index()));
+    // Coins and the generator.
+    let _ = making(&mut kg, Making::Member(1));
+    let _ = making(&mut kg, Making::Member(3));
+    let _ = StepFlow::forward(&mut kg, &view().ctx());
+    for _ in 0..128 {
+        let _ = making(&mut kg, Making::Flip(false));
+    }
+    let _ = StepFlow::forward(&mut kg, &view().ctx());
+    let _ = making(&mut kg, Making::Draw);
+    let drawn = MakingMsg::Drawn(Ok(Bytes::new(vec![9; 32])));
+    let _ = StepFlow::own(&mut kg, Own::Making(drawn), &view().ctx());
+    let _ = StepFlow::forward(&mut kg, &view().ctx());
+    assert_eq!(kg.at, Step::Key);
+    assert!(kg.making().made());
+    assert!(!kg.words_shown(), "behind the eye");
+    let gate = show_asked(&mut kg);
+    answer(&mut kg, gate);
+    assert!(kg.words_shown(), "shown once the device check answers");
+}
+
+/// Invariant: The words of a key made from entries on the screen (coins here) are shown at once on Key with no Show words to press, and a Show press asks the device check nothing; only the generator's words wait behind the eye.
+/// Regression: New key's Key and Words steps held every key's words behind Show words though the rolls they come from were on the screen.
+/// Owner: app
+#[test]
+fn the_words_made_from_entries_show_with_no_eye() {
+    let mut kg = entered(false);
+    assert!(kg.words_shown(), "shown at once");
+    let tv = view();
+    let words: Vec<_> = (0..12).filter_map(|i| kg.word(i, &tv.ctx().view)).collect();
+    assert_eq!(words.len(), 12, "every word is lent to the drawing");
+    let show = seen(StepFlow::own(
+        &mut kg,
+        Own::Press(Press::Making(Making::Show)),
+        &view().ctx(),
+    ));
+    assert!(show.outs.is_empty(), "Show asks the device check nothing");
+    assert!(kg.words_shown());
 }

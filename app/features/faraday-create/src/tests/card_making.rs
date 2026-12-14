@@ -5,7 +5,7 @@
 
 use super::*;
 use faraday_key_making::{Press as P, Way};
-use faraday_organisms::{Offered, RevealForm};
+use faraday_organisms::Offered;
 use faraday_port::event::Key;
 
 /// A press the open card draws, sent through the flow's gate.
@@ -47,14 +47,12 @@ fn count_row(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(Vec<Press>, 
     })
 }
 
-/// The masked reveal drawn under the pad (Words so far): whether it is open and its values as
-/// drawn.
-fn so_far(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(bool, Vec<String>)> {
+/// The words Words so far draw under the pad, each in its row.
+fn so_far(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<String> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
-        let blocks = f.card(&c.view, show).0;
-        // The words the open working draws, each in its row.
-        let mut words: Vec<String> = blocks
+        f.card(&c.view, show)
+            .0
             .iter()
             .filter_map(|b| match b {
                 Block::Part(faraday_organisms::content::Organism::DiceRows(m)) => Some(
@@ -66,14 +64,18 @@ fn so_far(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(bool, Vec<Strin
                 _ => None,
             })
             .flatten()
-            .collect();
-        blocks.into_iter().find_map(|b| match b {
-            Block::Reveal(r) if matches!(r.form(), RevealForm::Masked { .. }) => {
-                words.extend(r.rows().map(|(_, v)| v.to_string()));
-                Some((r.open(), core::mem::take(&mut words)))
-            }
-            _ => None,
-        })
+            .collect()
+    })
+}
+
+/// Whether the card draws a reveal part (an eye, or Show words) anywhere.
+fn has_eye(f: &MakeWallet, tv: &TestView, s: &Session) -> bool {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        f.card(&c.view, show)
+            .0
+            .iter()
+            .any(|b| matches!(b, Block::Reveal(_)))
     })
 }
 
@@ -93,12 +95,6 @@ fn label_of(f: &MakeWallet, tv: &TestView, s: &Session, p: &Press) -> Option<Str
             _ => None,
         })
     })
-}
-
-/// The drawn Show pressed: the gate it asks the device check under.
-fn show_drawn(f: &mut MakeWallet, tv: &TestView, s: &Session) -> faraday_kernel::Gate {
-    assert!(drawn_presses(f, tv, s).contains(&Press::Making(P::Show)));
-    show_asked(f, &cx(tv, s))
 }
 
 fn progress(f: &MakeWallet) -> (usize, usize) {
@@ -193,11 +189,11 @@ fn another_count_drops_the_rolls_and_the_same_count_keeps_them() {
     assert!(need > at_12);
 }
 
-/// Invariant: Words so far stand under the pad masked; Show asks the device check under its own key and they show only once it answers; the next roll hides them; the words made open only under their own key, never on the answer to a Words-so-far ask.
-/// Regression: Words so far are drawn in the clear on the card, a roll leaves them on screen, or an answer to the Words-so-far ask shows the whole key once its words are made.
+/// Invariant: A key made from rolls on the screen shows its working and its words with no eye: Words so far stand under the pad in the clear with no Show beside them, a roll adds to them, Show is not drawn nor taken, and the words made are drawn at once with no Show words. The generator's words, whose rolls are not on the screen, stay behind Show words.
+/// Regression: Words so far, or the words made from rolls, are drawn masked with an eye the person must press (the working that shows what the person just typed hides it, and the word list opened from a word then has nothing to show), or the generator's words show with no ask.
 /// Owner: app
 #[test]
-fn words_so_far_stand_behind_the_cards_reveal() {
+fn the_working_and_the_words_from_rolls_show_with_no_eye() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
     let mut f = single_card(&tv, &s);
@@ -216,39 +212,42 @@ fn words_so_far_stand_behind_the_cards_reveal() {
         .as_ref()
         .and_then(|k| k.making.words_so_far().first().copied())
         .unwrap_or_default();
-    let (open, values) = so_far(&f, &tv, &s).expect("Words so far are drawn");
-    assert!(!open && !values.iter().any(|v| v == first), "masked");
-    let gate = show_drawn(&mut f, &tv, &s);
+    let words = so_far(&f, &tv, &s);
     assert!(
-        so_far(&f, &tv, &s).is_some_and(|(open, _)| !open),
-        "masked until the device check answers"
+        words.iter().any(|w| w == first),
+        "Words so far draw the word made: {words:?}"
     );
-    cleared(&mut f, &c, gate);
-    let (open, values) = so_far(&f, &tv, &s).expect("Words so far");
-    assert!(open && values.iter().any(|v| v == first), "shown");
+    assert!(!has_eye(&f, &tv, &s), "no eye beside Words so far");
+    assert!(
+        !drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Show)),
+        "no Show is drawn over the working"
+    );
     tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
     assert!(
-        so_far(&f, &tv, &s).is_some_and(|(open, _)| !open),
-        "the next roll hides them"
+        so_far(&f, &tv, &s).iter().any(|w| w == first),
+        "a roll leaves them"
     );
-    // A Words-so-far ask still out when the words are made opens nothing.
-    let gate = show_drawn(&mut f, &tv, &s);
+    // The words made from the rolls show at once, with no Show words.
     while !f.card.as_ref().is_some_and(|k| k.making.ready()) {
         let _ = press(&mut f, &c, Press::Making(P::Roll(2)));
     }
     tap(&mut f, &tv, &s, Press::Making(P::Finish));
-    cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_none(), "the so-far answer shows no word made");
     assert!(
-        !f.reveal.is_open(crate::state::Shows::SoFar),
-        "nor leaves the words so far open over the words made"
+        f.word(0, &tv.ctx().view).is_some(),
+        "the words made show with no ask"
     );
-    let gate = show_asked(&mut f, &c);
-    cleared(&mut f, &c, gate);
+    assert!(!has_eye(&f, &tv, &s), "no Show words is drawn");
     assert!(
-        f.word(0).is_some(),
-        "the words made open under their own key"
+        refused(&f, &c, Press::Making(P::Show)).is_some(),
+        "no Show is taken"
     );
+    // The generator's words stay behind the eye.
+    let g = card_with_words(&c, 7);
+    assert!(
+        g.word(0, &tv.ctx().view).is_none(),
+        "the generator's words are masked"
+    );
+    assert!(has_eye(&g, &tv, &s), "its Show words is drawn");
 }
 
 /// Invariant: Make again over the words made drops the words and the passphrase typed and closes the pair; the count and the way stay, so the pad is back without the count pressed again.
@@ -415,9 +414,13 @@ fn run_on(flow: &mut Run, tv: &TestView, s: &Session) {
     send(flow, tv, s, p.into());
 }
 
-/// The container's Back, pressed.
+/// The container's Back, pressed; where it asks first (the key being made would go), answered
+/// with Go back.
 fn run_back(flow: &mut Run, tv: &TestView, s: &Session) {
     send(flow, tv, s, FlowPress::<Step, Press>::Back.into());
+    if flow.clearing().is_some() {
+        send(flow, tv, s, FlowPress::<Step, Press>::ClearSure.into());
+    }
 }
 
 /// A 2-of-3 multisig on Keys, Keys 1 and 2 left for later, the card open on Key 3 with a count
@@ -579,44 +582,37 @@ fn another_backup_form_puts_away_the_card() {
     );
 }
 
-/// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls, and a kind that keeps a single key backed up as words stands a fresh making there, no count chosen and nothing rolled; the kind already ticked, pressed again, keeps the card and its rolls.
-/// Regression: Native SegWit changed to Taproot keeps the rolls entered for the old kind's key, or the default taken by pressing it again drops them.
+/// Invariant: Back from Keys over rolls made for a key asks first, naming them: Keep going stays on Keys with the rolls kept, and Go back puts the making away; another kind chosen then keeps a single key backed up as words standing a fresh making, no count chosen and nothing rolled.
+/// Regression: Back leaves Keys with the rolls held out of sight, or drops them without asking, or the kind changed afterwards leaves the old rolls in the new key's making.
 /// Owner: app
 #[test]
-fn another_kind_puts_away_the_card_and_the_same_kind_keeps_it() {
+fn back_over_rolls_asks_and_another_kind_stands_a_fresh_making() {
     let (tv, s) = (view(), Session::of(&[]));
     let mut flow = single_on_rolls(&tv, &s);
-    run_back(&mut flow, &tv, &s);
-    run_back(&mut flow, &tv, &s);
-    assert_eq!(flow.inner().at, Step::Kind);
-    run_tap(
+    send(&mut flow, &tv, &s, FlowPress::<Step, Press>::Back.into());
+    assert!(flow.clearing().is_some(), "Back asks before the rolls go");
+    assert_eq!(flow.inner().at, Step::Keys, "the step stays while it asks");
+    send(
         &mut flow,
         &tv,
         &s,
-        Press::Kind(NewKind::NativeSegwit.index()),
+        FlowPress::<Step, Press>::ClearNot.into(),
     );
-    run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
-    assert_eq!(flow.inner().at, Step::Keys);
+    assert!(flow.clearing().is_none());
     assert!(
         flow.inner()
             .card
             .as_ref()
             .is_some_and(|k| k.slot == 0 && k.making.entered_any()),
-        "the same kind and form keep the card and its rolls"
+        "Keep going keeps the rolls"
     );
     run_back(&mut flow, &tv, &s);
     run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().card.is_none(), "Go back put the making away");
     run_tap(&mut flow, &tv, &s, Press::MoreKinds);
     run_tap(&mut flow, &tv, &s, Press::Kind(NewKind::Taproot.index()));
     assert_eq!(flow.inner().draft.slots.len(), 1, "the slot stays");
-    assert!(
-        !flow
-            .inner()
-            .card
-            .as_ref()
-            .is_some_and(|k| k.making.entered_any()),
-        "another kind drops the rolls"
-    );
     run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
     assert_eq!(flow.inner().at, Step::Keys);
     assert_eq!(

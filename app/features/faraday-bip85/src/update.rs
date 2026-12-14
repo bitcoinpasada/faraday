@@ -2,7 +2,6 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
-use faraday_kernel::reveal::Reveal as RevealPart;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
@@ -69,8 +68,6 @@ pub enum Refusal {
     NoVault,
     /// Load as a key before the self-test has passed.
     SelfTest,
-    /// Load as a key with a stick attached (the card, where the medium is the card).
-    Stick(bool),
 }
 
 /// What a toast says.
@@ -256,14 +253,15 @@ impl Bip85 {
                 let key = self.key;
                 let ticket = self.ticket.wrapping_add(1);
                 // The ask out is dropped and the count of asks goes on: a late answer opens nothing.
-                self.reveal.forget();
-                let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
-                *self = Bip85::new();
-                self.key = key;
-                self.ticket = ticket;
-                self.reveal = reveal;
-                self.done[0] = key.is_some();
-                self.at = if key.is_some() { Step::App } else { Step::Key };
+                let reveal = self.reveal.take_forgotten();
+                *self = Bip85 {
+                    key,
+                    ticket,
+                    reveal,
+                    done: [key.is_some(), false, false, false],
+                    at: if key.is_some() { Step::App } else { Step::Key },
+                    ..Bip85::new()
+                };
             }
             Press::Save => return self.save(cx),
             Press::Record(record) => match self.asking.take() {
@@ -613,14 +611,17 @@ impl StepFlow for Bip85 {
                 self.only_key(cx);
             }
             // The page left: a question waiting goes unanswered, so it is not up on the way back.
-            Notice::Left => self.asking = None,
+            Notice::Left => {
+                self.asking = None;
+                self.reveal.forget();
+            }
             Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
     }
 
-    /// Leaving the screen takes the value and every ask in flight away.
-    fn left(&mut self) {
+    /// The person ended the flow: the value and every ask in flight go.
+    fn discard(&mut self) {
         self.changed();
     }
 
@@ -636,9 +637,6 @@ impl StepFlow for Bip85 {
             {
                 Some(Refusal::SelfTest)
             }
-            Own::Press(Press::Load) if !view.facts.may_load_keys() => Some(Refusal::Stick(
-                matches!(view.facts.medium, faraday_port::values::Medium::SdCard),
-            )),
             Own::Press(_)
             | Own::Key(_)
             | Own::Reveal(_)
@@ -659,9 +657,7 @@ impl StepFlow for Bip85 {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
-            Toast::Refused(why, crate::state::vault_label(view))
-        }
         PutRefusal::Short(need) => Toast::Short(need, None),
+        why => Toast::Refused(why, faraday_present::vault_put::vault_label(view)),
     }
 }

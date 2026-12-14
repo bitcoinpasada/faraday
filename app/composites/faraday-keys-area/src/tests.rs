@@ -361,11 +361,12 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
-    let _ = settle(state, making(Making::Way(Way::Coins.index())), cx);
+    // This device's generator: the one way whose words stay behind Show words.
+    let _ = settle(state, making(Making::Way(Way::Device.index())), cx);
     let _ = settle(state, Msg::KeyGen(FlowMsg::Forward), cx);
-    for _ in 0..128 {
-        let _ = settle(state, making(Making::Flip(false)), cx);
-    }
+    let _ = settle(state, making(Making::Draw), cx);
+    let drawn = faraday_key_making::Msg::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![9; 32])));
+    let _ = settle(state, own(Own::Making(drawn)), cx);
     let _ = settle(state, Msg::KeyGen(FlowMsg::Forward), cx);
     assert_eq!(state.keygen.inner().at_step(), Step::Key);
 }
@@ -876,24 +877,6 @@ fn the_device_checks_answer_opens_the_krux_notes_eye() {
     assert!(state.krux.inner().contents_shown());
 }
 
-/// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
-/// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
-/// Owner: app
-#[test]
-fn leaving_a_page_clears_what_was_typed_on_add_a_key() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let _ = Keys::update(
-        &mut state,
-        Msg::AddKey(faraday_add_key::Msg::Key(Key::Char('a'))),
-        &cx,
-    );
-    assert!(state.add_key.typed());
-    let _ = Keys::update(&mut state, Msg::Left, &cx);
-    assert!(!state.add_key.typed());
-}
-
 /// Invariant: A key typed on a page of the keys area reaches the field of that page's feature: Add a key's words, Child keys' index and Vanity's Characters take it, and a page with no field (Key file tool, New key with no worksheet open) takes nothing.
 /// Regression: The area had no arm for a typed key, so a character typed on a keys page reached no field and no field of the area could be typed in on the device.
 /// Owner: app
@@ -978,11 +961,11 @@ fn added_again(
     seen(fx).outs
 }
 
-/// Invariant: Add a key begun for Restore's slot opens its page and sends the key it adds back up for the slot; once its page is left, a key added on it ends the page as Add a key's own and goes to no slot.
-/// Regression: Add a key keeps a slot's begin after it was left, so a key added later for itself is taken into Restore's slot.
+/// Invariant: Add a key begun for Restore's slot opens its page and sends the key it adds back up for the slot, also after its page was left and shown again.
+/// Regression: Leaving the page dropped the slot's begin, so the person coming back added a key that never reached the slot.
 /// Owner: app
 #[test]
-fn add_a_key_for_a_slot_sends_its_key_back_until_it_is_left() {
+fn add_a_key_for_a_slot_sends_its_key_back_after_a_leave() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
@@ -997,7 +980,7 @@ fn add_a_key_for_a_slot_sends_its_key_back_until_it_is_left() {
     let _ = Keys::update(&mut state, Msg::Left, &cx);
     let outs = added_again(&mut state, &cx, loaded);
     assert!(
-        matches!(outs.as_slice(), [Out::Leave(Ending::Finished)]),
-        "after Left the key is Add a key's own"
+        matches!(outs.as_slice(), [Out::Took(a)] if a.fingerprint == loaded),
+        "after Left the key still goes back to the slot"
     );
 }

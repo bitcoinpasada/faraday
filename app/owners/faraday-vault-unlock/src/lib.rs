@@ -41,9 +41,9 @@ pub const JOBS: &[JobKind] = &[UNLOCK];
 /// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where each page and sheet remembers its scroll.
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[SCROLL];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
-    scope: "vaults.Unlock",
+    scope: "vault_unlock.Unlock",
     n: 1,
 };

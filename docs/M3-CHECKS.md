@@ -252,6 +252,11 @@ impl<A: Copy + PartialEq> Ui<'_, A> {
     /// As `press`, a pointer's or a touch's press alone: no place in the Tab
     /// order and no ring, so no key reaches it (a held device's target, F202).
     pub fn press_pointer_only(&mut self, shape: Shape, ink: Paint, action: A);
+    /// As `press`, for an item that fills its box edge to edge (a menu's):
+    /// the layer square over the box, the ring inside it.
+    pub fn press_inset(&mut self, at: (f32, f32, f32, f32), ink: Paint, ringed: bool, action: A);
+    /// A press on a control drawn dimmed that still answers it: no layer, no ring.
+    pub fn press_dimmed(&mut self, at: (f32, f32, f32, f32), action: A);
     /// Today's default, unchanged: on-surface over the box, SHAPE_S corners.
     pub fn press_box(&mut self, x: f32, y: f32, w: f32, h: f32, action: A);
 }
@@ -289,9 +294,11 @@ faraday-ui (the components there are built on them), and the fields
 `Ui::press*` and the mark, rewind, clip, take, drop and cover methods
 are built, with `Ui::hits` and `Ui::reach` private; `hit`, `hit_quiet`,
 `hit_drawn`, `hit_around`, `state_layer` and `focus_ring` are
-`pub(crate)`. A control whose layer is not its box (a switch's handle, a
-menu item's inset ring) lays it in `Ui::press_custom`, crate-private to
-faraday-ui, which still takes the press with it. The keyboard's keys are
+`pub(crate)`. A control whose layer is not its box (a switch's handle)
+lays it in `Ui::press_custom`, crate-private to faraday-atoms, which
+still takes the press with it; a menu item's inset ring is
+`Ui::press_inset`, a dimmed control that still answers a press
+`Ui::press_dimmed`. The keyboard's keys are
 `Ui::key_in`. A plain press is `Ui::press_box`; a press beside an open
 sheet is `Ui::press_plain(.., Plain::Beside, ..)`.
 

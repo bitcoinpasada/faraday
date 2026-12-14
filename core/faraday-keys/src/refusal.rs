@@ -90,6 +90,9 @@ pub enum Refusal {
     SelfTest,
     /// A file read as a secret was put in the Outbox without the person's hold (F129).
     SecretNotHeld,
+    /// The change did not finish: its owner answered with another kind, or the runtime could
+    /// not give it to its owner (`docs/spec/03-application.md` §7.3). Nothing was done.
+    Unfinished,
 }
 
 impl Refusal {
@@ -103,6 +106,7 @@ impl Refusal {
             Refusal::OtherBytes(n) => Text::fill(EN.wallet_file_other_bytes, &[n]),
             Refusal::SigningUnavailable => Text::of(EN.wallet_signing_unavailable),
             Refusal::SecretNotHeld => Text::of(EN.wallet_file_secret_not_held),
+            Refusal::Unfinished => Text::of(EN.wallet_unfinished),
             _ => return None,
         })
     }

@@ -168,14 +168,14 @@ fn a_scan_answers_the_child_that_asked_once() {
     let mut state = started(&cx);
     let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
     assert_eq!(calculator_field(&state, &cx).1, "");
-    let ask = Msg::Asked(Ask::Scan(Asker::Calculators, ScanFor::Text));
+    let ask = Msg::Asked(Ask::Scan(Asker::Calculators, ScanFor::ToolText));
     let outs = seen(Tools::update(&mut state, ask, &cx)).outs;
     assert!(matches!(outs.as_slice(), [Out::Scan(_)]));
     let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
     assert!(state.asked.scanned().is_none());
     let _ = Tools::update(
         &mut state,
-        Msg::Asked(Ask::Scan(Asker::OtsCheck, ScanFor::Text)),
+        Msg::Asked(Ask::Scan(Asker::OtsCheck, ScanFor::OtsHeader)),
         &cx,
     );
     let _ = Tools::update(&mut state, Msg::Left, &cx);

@@ -61,7 +61,7 @@ fn rest(run: &mut Run) {
 /// Owner: app
 #[test]
 fn the_demos_key_being_made_leads_nowhere_and_says_why() {
-    let mut run = Run::start();
+    let mut run = Run::start_at(1280, 800, 96);
     watch_ink(&mut run);
     run.touch(&open(faraday_device::Page::TOOLS));
     run.touch_where(&|p| {

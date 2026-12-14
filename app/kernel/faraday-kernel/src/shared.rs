@@ -126,7 +126,9 @@ impl Empty {
     /// Makes an empty set.
     pub fn new() -> Empty {
         Empty {
-            keys: Keys::on(Network::Mainnet),
+            // It is only ever read, never handed a key: told the self-test has not passed, it
+            // admits none.
+            keys: Keys::on(Network::Mainnet, false),
             open: OpenVaults::default(),
         }
     }

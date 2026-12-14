@@ -44,14 +44,14 @@ pub(crate) fn public_title<'a>(r: RecordView<'a>) -> Option<&'a str> {
     }
 }
 
-/// Whether the record is shown for the query: live, case-insensitive, on the public title. An
+/// Whether the record is shown for the query: live, as every search matches
+/// (`faraday_text::finds`), on the public title. An
 /// empty query, or a kind that is not searched, matches every record.
 fn matches(r: RecordView<'_>, k: usize, query: &str) -> bool {
     if query.is_empty() || !searchable(k) {
         return true;
     }
-    let want = query.to_lowercase();
-    public_title(r).is_some_and(|t| t.to_lowercase().contains(&want))
+    public_title(r).is_some_and(|t| faraday_text::finds(t, query))
 }
 
 /// The records of kind `k` of vault `id`, by index, those the query leaves.

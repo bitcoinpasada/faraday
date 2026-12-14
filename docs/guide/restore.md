@@ -39,7 +39,7 @@ The description names every key and the wallet's rules. Without one, the wallet 
 
 One row per key. A filled row reads **Here**, or Key 1 of the wallet and so on for a key of a description; an empty one reads **Empty**. A seed that is not one of the description's keys is refused.
 
-**Type the words** and **Scan a SeedQR** fill the first empty row; the passphrase is asked for after the seed. **Use a vault I already have on a stick** is off until pressed, and shown only before any seed is typed; it brings in that stick and unlocks its vault. A seed in an open vault, or one already loaded, is offered by name. **Its xpub** takes a cosigner's xpub in place of a seed. **Not here** leaves a key of the description for another signer, and **Change** takes that back. **Make the wallet** appears once every row is filled.
+**Type the words** and **Scan a SeedQR** fill the first empty row; the passphrase is asked for after the seed. A vault you already have on a stick is asked about first, before any seed is loaded. A seed in an open vault, or one already loaded, is offered by name. **Its xpub** takes a cosigner's xpub in place of a seed. **Not here** leaves a key of the description for another signer, and **Change** takes that back. **Make the wallet** appears once every row is filled.
 
 ## Check
 

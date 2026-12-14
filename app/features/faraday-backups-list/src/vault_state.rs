@@ -2,6 +2,7 @@
 //! `summary_fits` and `summary_has_seed`, `backups/mod.rs:334-374`, `2276-2394`). A seed counts
 //! as in a vault only if its 32-byte master id matches; a fingerprint finds a candidate only.
 
+use faraday_kernel::medium::Words;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
@@ -122,7 +123,10 @@ pub fn vault_state(f: &Facts<'_>, r: &Record, seeds: &[[u8; 4]]) -> (Text, Tone)
                 .and_then(|r| r.time);
             (lower_first(&on_stick(label, time, f.tz_min)), Tone::Ok)
         }
-        Some(Currency::NeverWritten) => (Text::of(crate::lines::for_the(f.medium)), Tone::Warn),
+        Some(Currency::NeverWritten) => (
+            Text::of(Words::of(&faraday_strings::EN, f.medium).for_the()),
+            Tone::Warn,
+        ),
         Some(Currency::Changed) => (Text::of(EN.backups_changed_since), Tone::Warn),
         Some(Currency::Unchanged) | None => (Text::of(EN.backups_unchanged), Tone::Ok),
     };

@@ -9,15 +9,14 @@ use faraday_port::Text;
 pub enum Told {
     /// The key is marked revoked.
     MarkedRevoked,
-    /// The key was renewed and its public file waits in the Outbox; true where the medium is a
-    /// card.
-    Renewed(Text, bool),
+    /// The key was renewed and its public file waits in the Outbox; the medium it waits for.
+    Renewed(Text, faraday_port::values::Medium),
     /// A file of that name waits in the Outbox already: the renewed key's was not put there.
     Exists(Text),
     /// A ticked file changed after it was ticked, so it was not signed.
     Changed(Text),
-    /// This many signatures wait in the Outbox; true where the medium is a card.
-    Signed(usize, bool),
+    /// This many signatures wait in the Outbox; the medium they wait for.
+    Signed(usize, faraday_port::values::Medium),
     /// The vault owner did not write.
     Refused(GpgRefusal),
 }
@@ -27,24 +26,13 @@ impl Worded for Told {
         let s = show.strings();
         match self {
             Told::MarkedRevoked => Line::Fixed(s.gpg_marked_revoked),
-            Told::Renewed(name, card) => Line::Filled(Text::fill(
+            Told::Renewed(name, medium) => Line::Filled(Text::fill(
                 s.gpg_renewed_waits,
-                &[
-                    name,
-                    if *card {
-                        s.medium_for_the_card_or_stick_inline
-                    } else {
-                        s.medium_for_the_stick_inline
-                    },
-                ],
+                &[name, show.medium(*medium).for_the()],
             )),
             Told::Changed(name) => Line::Filled(Text::fill(s.gpg_changed, &[name])),
-            Told::Signed(n, card) => {
-                let medium = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
+            Told::Signed(n, medium) => {
+                let medium = show.medium(*medium).for_the();
                 match n {
                     1 => Line::Filled(Text::fill(s.gpg_1_signature_waits, &[medium])),
                     n => Line::Filled(Text::fill(

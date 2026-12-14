@@ -619,7 +619,12 @@ fn one<A: Pressed>(ui: &mut Ui<'_, A>, d: &Drawn, (ox, oy): (f32, f32), s: f32, 
         } else {
             *c
         };
-        ui.text_mid(x + left, y, s, size, W::M, c, text);
+        // The characters of the string and of its working are a secret's, but the prefix and the
+        // masking dots.
+        let secret = d.number.is_none_or(|b| b > 3) && text.as_str() != MASK;
+        ui.marking(secret, |ui| {
+            ui.text_mid(x + left, y, s, size, W::M, c, text)
+        });
     }
     if let Some(l) = &d.letter {
         let lh = ui.line(note, W::R);
@@ -701,5 +706,24 @@ mod tests {
             .map(|&n| letter(n))
             .collect();
         assert_eq!(l, ["a", "b", "z", "aa", "ab", "af", "bf"]);
+    }
+    /// Invariant: A worksheet that draws characters says the frame shows a secret, so the runtime keeps no rows of it; one that draws only dots does not.
+    /// Regression: The characters are drawn as plain text, the frame is kept and its rows sit unwiped until a lock.
+    /// Owner: kit
+    #[test]
+    fn a_worksheet_that_draws_characters_marks_its_frame_a_secret() {
+        let drawn = |hide: bool| {
+            let mut m = model(hide);
+            // Every cell reads what the final row must read, so no cell is drawn in the clear
+            // under the mask.
+            m.paper.target = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(&m, ui, (0.0, 0.0, 600.0));
+            });
+            (out.secret, c.ink().iter().any(|i| i.secret))
+        };
+        assert_eq!(drawn(false), (true, true));
+        assert_eq!(drawn(true), (false, false));
     }
 }

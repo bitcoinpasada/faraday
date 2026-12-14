@@ -3,7 +3,7 @@
 //! changes the vault hands an `Edit` up (`Out::Edit`), the vault composite makes it and counts it,
 //! and the answer is `Msg::Edited` (`edit.rs`).
 
-use faraday_kernel::{Ctx, Effects, Gate};
+use faraday_kernel::{Ctx, Effects};
 use faraday_keys::vault::VaultId;
 use faraday_port::ask::Memory as AskMemory;
 use faraday_port::event::Key;
@@ -111,14 +111,16 @@ fn form_eye(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     if f.eye_open() || f.record.is_none() || !f.holds_secrets() {
         f.toggle_eye(cx);
-        state.place.waiting_form = None;
+        state.secrets.form.forget();
         return Effects::none();
     }
-    let p = &mut state.place;
-    p.gates += 1;
-    let gate = Gate::app(p.gates);
-    p.waiting_form = Some(gate);
-    Effects::none().out(Out::Reveal(gate))
+    // A fresh ask each press (the form's own eye says what is on show, so the part is only asked
+    // here): the new ask replaces one nobody answered.
+    state.secrets.form.forget();
+    match state.secrets.form.press(()) {
+        Some(gate) => Effects::none().out(Out::Reveal(gate)),
+        None => Effects::none(),
+    }
 }
 
 /// Add in the kind shown (`main`'s `V::Add`). An entry or a note opens its form. A key or a wallet

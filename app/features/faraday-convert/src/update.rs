@@ -184,6 +184,7 @@ impl Convert {
         self.check = None;
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
     }
 
     /// Drops the result, as leaving its card does; with `keep_target` the target stays, for
@@ -579,6 +580,7 @@ impl Convert {
         if !matches!(key, Key::Enter | Key::Escape) {
             self.found = None;
             self.found_part = None;
+            self.found_scan = None;
         }
         true
     }
@@ -586,6 +588,7 @@ impl Convert {
     fn toggle_check(&mut self) {
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
         self.check = match (&self.check, &self.held) {
             (None, Some(_)) if self.checkable => Some(Typed::default()),
             _ => None,
@@ -619,6 +622,7 @@ impl Convert {
         check.text.clear();
         self.found = Some(same);
         self.found_part = part;
+        self.found_scan = None;
         if same {
             self.check = None;
         }
@@ -833,23 +837,35 @@ impl Convert {
             // while it shows hides it.
             Press::Show => {
                 if self.held.is_some() {
-                    match self.reveal.press(()) {
+                    // A value drawn as a code (a SeedQR) asks as a code: every other secret goes
+                    // off the screen before it shows.
+                    let code = matches!(self.held, Some(crate::value::Value::Code(..)));
+                    let asked = if code {
+                        self.reveal.press_code(())
+                    } else {
+                        self.reveal.press(())
+                    };
+                    match asked {
                         Some(gate) => return none().out(Out::Reveal(gate)),
                         None => self.eye = Eye::Shut,
                     }
                 }
             }
-            // A code's copy is scanned back: the scan's answer is compared in the store.
+            // A code's copy is scanned back: the scanner takes that form of code alone and
+            // names every other kind on its line; the code read is compared in the store.
             Press::Check if self.target.is_some_and(Target::is_code) => {
                 self.found = None;
                 self.found_part = None;
-                return none().out(Out::Scan(faraday_kernel::ScanFor::Key));
+                self.found_scan = None;
+                let compact = self.target == Some(Target::CompactSeedQr);
+                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckSeedQr { compact }));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
             Press::CheckClear => {
                 self.found = None;
                 self.found_part = None;
+                self.found_scan = None;
                 if let Some(c) = self.check.as_mut() {
                     c.text.clear();
                 }
@@ -929,6 +945,16 @@ impl Convert {
                 return forgot;
             }
             Press::Read => return self.read(),
+            Press::Sample => self.use_sample(cx),
+            Press::UseFaraday => {
+                // The field owns it: only in Practice, and only into what is empty.
+                let _ = faraday_pass_field::update(
+                    &mut self.pass,
+                    faraday_pass_field::Msg::UseFaraday,
+                    cx,
+                );
+            }
+            Press::FillWords => self.fill_words(cx),
             Press::UseShare => return self.use_share(),
             // Each becomes its box's own message (`Own::from`).
             Press::Words(_)
@@ -1171,8 +1197,10 @@ impl StepFlow for Convert {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
         let fx = FlowFx::<Convert>::none();
         match n {
-            // The forget the flow owes is the runner's to ask (`owes`), at this notice too.
-            Notice::Left | Notice::Hide | Notice::LockStopped => {}
+            // A page left keeps what was typed and made, and the aezeed the session holds for
+            // it, until a lock (A13); the ask out is dropped, so a late answer opens nothing.
+            Notice::Left => self.reveal.forget(),
+            Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes, and the entry cards with what they hold.
                 if cx.view.facts.stick_in() {
@@ -1180,6 +1208,7 @@ impl StepFlow for Convert {
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
+                    self.found_scan = None;
                 }
             }
             Notice::Facts(
@@ -1246,8 +1275,9 @@ impl StepFlow for Convert {
         self.forgets()
     }
 
-    /// The page is left (after `notice` ended the aezeed's ask): the typed copy and the keys go.
-    fn left(&mut self) {
+    /// The person ended the flow (after `owes` ended the aezeed's ask): the typed copy and the
+    /// keys go.
+    fn discard(&mut self) {
         self.reset(None);
     }
 
@@ -1263,20 +1293,13 @@ impl StepFlow for Convert {
             | Own::Scanned(_)
             | Own::ScannedCode(_)
             | Own::Forgot => None,
-            // A typed key goes nowhere with a stick in; a press on a box or its eye is no typing.
-            Own::Words(faraday_text_field::Msg::Key(k))
-            | Own::ShareLine(faraday_text_field::Msg::Key(k))
-            | Own::Pass(faraday_pass_field::Msg::Key(k, _))
-                if typing(*k) && view.facts.stick_in() =>
-            {
-                Some(Refusal::Stick)
-            }
+            // A typed key with a stick in goes nowhere: the words, share and passphrase fields
+            // are secret fields and refuse it themselves, and the root sends the page (a
+            // `Private` one) no key for the check, under the frame's one notice.
             Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
-            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
+            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) | Own::Typed(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
             Own::HoldShare(_) => None,
-            Own::Typed(key) => (typing(*key) && self.check.is_some() && view.facts.stick_in())
-                .then_some(Refusal::Stick),
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
             Own::Press(p) => match p {
@@ -1310,6 +1333,11 @@ impl StepFlow for Convert {
                     .then_some(Refusal::NotOffered),
                 Press::UseShare => (self.entry != Some(crate::Entry::Set) || self.share.is_empty())
                     .then_some(Refusal::NotOffered),
+                Press::Sample => (!self.sample_offered(view)).then_some(Refusal::NotOffered),
+                Press::UseFaraday => (self.entry != Some(crate::Entry::Aezeed)
+                    || !view.mode.practice)
+                    .then_some(Refusal::NotOffered),
+                Press::FillWords => (!self.fill_offered(view)).then_some(Refusal::NotOffered),
                 Press::Words(_)
                 | Press::Pass(_)
                 | Press::Share(_)
@@ -1425,12 +1453,4 @@ impl Convert {
             && self.set.is_none()
             && self.target == Some(Target::Codex32)
     }
-}
-
-/// Whether `key` types into a box: refused with a stick in.
-fn typing(key: Key) -> bool {
-    matches!(
-        key,
-        Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
-    )
 }

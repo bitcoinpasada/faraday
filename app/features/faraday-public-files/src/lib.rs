@@ -33,7 +33,6 @@ pub use msg::{Msg, Out, Press};
 pub use pictures::{Codes, Picture, part_line};
 pub use present::Toast;
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct PublicFiles;
@@ -43,7 +42,10 @@ pub const JOBS: &[JobKind] = &[update::MAKE];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// The anchors this feature names.
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "public_files.Sheet",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "public_files.Sheet",
+        n: 0,
+    },
+    present::SCROLL,
+];

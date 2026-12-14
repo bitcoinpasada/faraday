@@ -197,8 +197,13 @@ pub enum Route<M, O> {
 /// What the runtime keeps of an ask: the reply, built only by `new` and `map`.
 pub type Reply<M> = Box<dyn FnOnce(port::Answer) -> (M, Fault) + Send>;
 
-/// What the runtime keeps of a change: the reply, built only by `new` and `map`.
+/// A change's reply as an owner answers it: its `Done` in, the asker's message out.
 pub type ChangeReply<M> = Box<dyn FnOnce(shared::Done) -> (M, Fault) + Send>;
+
+/// What the runtime keeps of a change: the reply, built only by `new` and `map`. `None` is no
+/// answer at all: the runtime could not give the change to its owner, and the reply gives the
+/// change's `fault` (03 §7.3), so the part that sent it never waits for ever.
+pub type KeptChangeReply<M> = Box<dyn FnOnce(Option<shared::Done>) -> (M, Fault) + Send>;
 
 /// P9: the runtime notes `WrongKind`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -207,6 +212,8 @@ pub enum Fault {
     None,
     /// The reply was of another kind.
     WrongKind,
+    /// No reply came: the runtime gave the change its fault answer.
+    Unanswered,
 }
 
 /// A request to an adapter and the message its answer becomes.
@@ -257,7 +264,7 @@ impl<M: Message> AskFor<M> {
 /// A change to a shared owner, answered once as the asker's own message (§7.3).
 pub struct ChangeFor<M> {
     change: shared::AnyChange,
-    reply: ChangeReply<M>,
+    reply: KeptChangeReply<M>,
 }
 
 /// Methods of a change and the message its answer becomes.
@@ -273,9 +280,10 @@ impl<M: Message> ChangeFor<M> {
     {
         ChangeFor {
             change: change.into(),
-            reply: Box::new(move |done| match R::take(done) {
-                Ok(done) => (reply(context, done), Fault::None),
-                Err(_wrong) => (reply(context, R::fault()), Fault::WrongKind),
+            reply: Box::new(move |done| match done.map(R::take) {
+                Some(Ok(done)) => (reply(context, done), Fault::None),
+                Some(Err(_wrong)) => (reply(context, R::fault()), Fault::WrongKind),
+                None => (reply(context, R::fault()), Fault::Unanswered),
             }),
         }
     }
@@ -292,8 +300,16 @@ impl<M: Message> ChangeFor<M> {
         }
     }
 
-    /// The runtime's only: the change to hand to its owner and the reply to keep.
+    /// The change to hand to its owner and the reply its owner's answer goes through, as a
+    /// test answers it.
     pub fn into_parts(self) -> (shared::AnyChange, ChangeReply<M>) {
+        let reply = self.reply;
+        (self.change, Box::new(move |done| reply(Some(done))))
+    }
+
+    /// The runtime's only: the change to hand to its owner and the reply to keep, which also
+    /// answers a change the runtime could not give to its owner (`None`).
+    pub fn into_kept(self) -> (shared::AnyChange, KeptChangeReply<M>) {
         (self.change, self.reply)
     }
 }

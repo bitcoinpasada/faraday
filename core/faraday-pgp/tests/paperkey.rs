@@ -144,13 +144,13 @@ struct Ran {
 }
 
 /// Runs `tool`; a failure when it is missing.
-fn run(tool: &str, cmd: &mut Command) -> Option<Ran> {
+fn run(tool: &str, cmd: &mut Command) -> Ran {
     match cmd.output() {
-        Ok(o) => Some(Ran {
+        Ok(o) => Ran {
             ok: o.status.success(),
             out: o.stdout,
             err: String::from_utf8_lossy(&o.stderr).into_owned(),
-        }),
+        },
         Err(e) => panic!("{tool} is not installed ({e}); see docs/DEVELOPING.md"),
     }
 }
@@ -161,7 +161,7 @@ fn paperkey_cmd() -> Command {
 
 /// paperkey's restore of `secrets` (a file) onto the binary certificate
 /// `pubring`.
-fn paperkey_restore(pubring: &Path, secrets: &Path, extra: &[&str]) -> Option<Ran> {
+fn paperkey_restore(pubring: &Path, secrets: &Path, extra: &[&str]) -> Ran {
     run(
         "paperkey",
         paperkey_cmd()
@@ -174,7 +174,7 @@ fn paperkey_restore(pubring: &Path, secrets: &Path, extra: &[&str]) -> Option<Ra
 }
 
 /// `gpg` in `home` with its clock at `now`.
-fn gpg_at(home: &Path, now: u32, args: &[&str]) -> Option<Ran> {
+fn gpg_at(home: &Path, now: u32, args: &[&str]) -> Ran {
     run(
         "gpg",
         Command::new("gpg")
@@ -187,7 +187,7 @@ fn gpg_at(home: &Path, now: u32, args: &[&str]) -> Option<Ran> {
     )
 }
 
-fn gpg(home: &Path, args: &[&str]) -> Option<Ran> {
+fn gpg(home: &Path, args: &[&str]) -> Ran {
     gpg_at(home, MADE + 3600, args)
 }
 
@@ -258,9 +258,7 @@ fn paperkey_restores_faradays_lines_to_faradays_secret_key() {
     std::fs::write(&cert, k.certificate(MADE)).unwrap();
     let lines = dir.join("lines.txt");
     std::fs::write(&lines, k.paperkey().as_bytes()).unwrap();
-    let Some(ran) = paperkey_restore(&cert, &lines, &[]) else {
-        return;
-    };
+    let ran = paperkey_restore(&cert, &lines, &[]);
     assert!(ran.ok, "{}", ran.err);
     // paperkey writes every packet's header in the old format, where
     // Faraday writes the new: the packets are the same, tag and body.
@@ -341,9 +339,7 @@ fn a_line_paperkey_refuses_faraday_refuses_on_the_same_line() {
         );
         let file = dir.join("bad.txt");
         std::fs::write(&file, &text).unwrap();
-        let Some(ran) = paperkey_restore(&cert, &file, &[]) else {
-            return;
-        };
+        let ran = paperkey_restore(&cert, &file, &[]);
         assert!(!ran.ok);
         assert!(
             ran.err.contains(&format!("CRC on line {n} does not match")),
@@ -358,7 +354,7 @@ fn a_line_paperkey_refuses_faraday_refuses_on_the_same_line() {
     assert_eq!(paperkey::read_text(&text).err(), Some(ReadError::Crc));
     let file = dir.join("bad.txt");
     std::fs::write(&file, &text).unwrap();
-    let ran = paperkey_restore(&cert, &file, &[]).unwrap();
+    let ran = paperkey_restore(&cert, &file, &[]);
     assert!(
         !ran.ok && ran.err.contains("CRC of secret does not match"),
         "{}",
@@ -370,7 +366,7 @@ fn a_line_paperkey_refuses_faraday_refuses_on_the_same_line() {
     assert_eq!(paperkey::read_raw(&raw).err(), Some(ReadError::Crc));
     let file = dir.join("bad.raw");
     std::fs::write(&file, &raw).unwrap();
-    let ran = paperkey_restore(&cert, &file, &["--input-type", "raw"]).unwrap();
+    let ran = paperkey_restore(&cert, &file, &["--input-type", "raw"]);
     assert!(
         !ran.ok && ran.err.contains("CRC of secret does not match"),
         "{}",
@@ -404,14 +400,14 @@ fn a_key_with_no_subkey_reads_as_one_entry_and_is_refused_by_its_shape() {
 // ---- Refusals, with keys made by GnuPG 2.4 ----
 
 /// `gpg --list-keys` of a certificate, in a home of its own.
-fn listing(name: &str, cert: &[u8]) -> Option<String> {
+fn listing(name: &str, cert: &[u8]) -> String {
     let home = scratch(name);
     let file = home.join("cert.asc");
     std::fs::write(&file, cert).unwrap();
-    let ran = gpg(&home, &["--import", file.to_str().unwrap()])?;
+    let ran = gpg(&home, &["--import", file.to_str().unwrap()]);
     assert!(ran.ok, "{}", ran.err);
-    let ran = gpg(&home, &["--list-keys"]).unwrap();
-    Some(String::from_utf8_lossy(&ran.out).into_owned())
+    let ran = gpg(&home, &["--list-keys"]);
+    String::from_utf8_lossy(&ran.out).into_owned()
 }
 
 /// Tests 6 and 7: GnuPG's default key (an Ed25519 primary with a cv25519
@@ -429,9 +425,7 @@ fn a_key_of_another_algorithm_is_refused_by_gnupgs_name_for_it() {
             Some(Refusal::Algorithm(faraday_text::Text::of(name))),
             "{file}"
         );
-        let Some(listed) = listing("algorithm", &cert) else {
-            return;
-        };
+        let listed = listing("algorithm", &cert);
         assert!(listed.contains(line), "{file}:\n{listed}");
     }
 }
@@ -548,22 +542,20 @@ fn a_secret_that_does_not_make_the_public_key_is_refused() {
     std::fs::write(&pubring, k.certificate(MADE)).unwrap();
     let file = dir.join("lines.txt");
     std::fs::write(&file, &lines).unwrap();
-    let Some(ran) = paperkey_restore(&pubring, &file, &[]) else {
-        return;
-    };
+    let ran = paperkey_restore(&pubring, &file, &[]);
     assert!(ran.ok, "paperkey checks only the CRCs: {}", ran.err);
     assert!(!ran.out.is_empty(), "and writes a secret key");
     let secret = dir.join("secret.gpg");
     std::fs::write(&secret, &ran.out).unwrap();
     let home = scratch("mismatch-gpg");
-    let ran = gpg(&home, &["--import", secret.to_str().unwrap()]).unwrap();
+    let ran = gpg(&home, &["--import", secret.to_str().unwrap()]);
     // Recorded: GnuPG 2.4 imports it as the key's secret key, unchecked.
     assert!(
         ran.ok && ran.err.contains("secret key imported"),
         "{}",
         ran.err
     );
-    let listed = gpg(&home, &["--with-colons", "--list-secret-keys"]).unwrap();
+    let listed = gpg(&home, &["--with-colons", "--list-secret-keys"]);
     let listed = String::from_utf8_lossy(&listed.out).into_owned();
     assert!(listed.contains("sec:"), "{listed}");
     // And refuses to sign with it only when asked to: "Bad secret key".
@@ -580,8 +572,7 @@ fn a_secret_that_does_not_make_the_public_key_is_refused() {
             sig.to_str().unwrap(),
             data.to_str().unwrap(),
         ],
-    )
-    .unwrap();
+    );
     assert!(
         !signed.ok && signed.err.contains("signing failed: Bad secret key"),
         "{}",
@@ -614,17 +605,17 @@ fn a_renewed_certificate_restores_with_its_new_expiry() {
 
 /// `certs` imported into one GnuPG home in turn, then the key exported
 /// as armour.
-fn merged(name: &str, now: u32, certs: &[Vec<u8>], fp: &[u8; 20]) -> Option<Vec<u8>> {
+fn merged(name: &str, now: u32, certs: &[Vec<u8>], fp: &[u8; 20]) -> Vec<u8> {
     let home = scratch(name);
     for (i, c) in certs.iter().enumerate() {
         let file = home.join(format!("{i}.asc"));
         std::fs::write(&file, c).unwrap();
-        let ran = gpg_at(&home, now, &["--import", file.to_str().unwrap()])?;
+        let ran = gpg_at(&home, now, &["--import", file.to_str().unwrap()]);
         assert!(ran.ok, "{}", ran.err);
     }
-    let ran = gpg_at(&home, now, &["--armor", "--export", &hex(fp)]).unwrap();
+    let ran = gpg_at(&home, now, &["--armor", "--export", &hex(fp)]);
     assert!(ran.ok, "{}", ran.err);
-    Some(ran.out)
+    ran.out
 }
 
 /// Test 13: the certificates before and after a renewal, merged by GnuPG:
@@ -642,9 +633,7 @@ fn a_certificate_merged_by_gnupg_restores_from_its_newest_self_signature() {
     let second = armor(Armor::PublicKey, &renewed.certificate(at))
         .as_bytes()
         .to_vec();
-    let Some(both) = merged("merged", at + 60, &[first, second], &k.fingerprint()) else {
-        return;
-    };
+    let both = merged("merged", at + 60, &[first, second], &k.fingerprint());
     let cert = Certificate::read(&both).expect("reads");
     assert_eq!(cert.certified_at(), Some(at));
     let r = restore(&cert, &data_of(&k)).expect("restored");
@@ -672,9 +661,7 @@ fn a_revoked_certificate_restores_marked_revoked() {
     )
     .as_bytes()
     .to_vec();
-    let Some(both) = merged("revoked", when + 60, &[cert, rev], &k.fingerprint()) else {
-        return;
-    };
+    let both = merged("revoked", when + 60, &[cert, rev], &k.fingerprint());
     let cert = Certificate::read(&both).expect("reads");
     assert_eq!(cert.revoked_at(), Some(when));
     let r = restore(&cert, &data_of(&k)).expect("restored");
@@ -688,7 +675,7 @@ fn a_revoked_certificate_restores_marked_revoked() {
 fn a_certification_by_another_key_is_set_aside_and_counted() {
     let k = key();
     let home = scratch("certified");
-    let Some(ran) = gpg(
+    let ran = gpg(
         &home,
         &[
             "--passphrase",
@@ -699,9 +686,7 @@ fn a_certification_by_another_key_is_set_aside_and_counted() {
             "cert",
             "never",
         ],
-    ) else {
-        return;
-    };
+    );
     assert!(ran.ok, "{}", ran.err);
     let file = home.join("cert.asc");
     std::fs::write(
@@ -709,7 +694,7 @@ fn a_certification_by_another_key_is_set_aside_and_counted() {
         armor(Armor::PublicKey, &k.certificate(MADE)).as_bytes(),
     )
     .unwrap();
-    let ran = gpg(&home, &["--import", file.to_str().unwrap()]).unwrap();
+    let ran = gpg(&home, &["--import", file.to_str().unwrap()]);
     assert!(ran.ok, "{}", ran.err);
     let ran = gpg(
         &home,
@@ -719,10 +704,9 @@ fn a_certification_by_another_key_is_set_aside_and_counted() {
             "--quick-sign-key",
             &hex(&k.fingerprint()),
         ],
-    )
-    .unwrap();
+    );
     assert!(ran.ok, "{}", ran.err);
-    let ran = gpg(&home, &["--armor", "--export", &hex(&k.fingerprint())]).unwrap();
+    let ran = gpg(&home, &["--armor", "--export", &hex(&k.fingerprint())]);
     let cert = Certificate::read(&ran.out).expect("reads");
     assert_eq!(cert.set_aside(), 1);
     let r = restore(&cert, &data_of(&k)).expect("restored");

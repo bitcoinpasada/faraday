@@ -12,6 +12,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     public: &[],
     nodes: &[],
     signer: None,
+    texts: &[],
 };
 
 fn started(view: &TestView) -> OnlineApp {
@@ -95,7 +96,7 @@ fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
     let line = |view: TestView| {
         let app = started(&view);
         view.showing(|v, show| {
-            crate::frame_model(&app, None, false, v, show, |p| p)
+            crate::frame_model(&app, None, false, 0, v, show, |p| p)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -143,7 +144,7 @@ fn sweep_gone(state: &OnlineApp) -> bool {
 /// Owner: app
 #[test]
 fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
-    let view = TestView::demo();
+    let view = TestView::demo().with_selftest_passed();
     let mut cx = view.ctx();
     // Practice refuses a private key on the Sweep sheet; the Demo's Testnet mode takes one.
     cx.view.mode.practice = false;

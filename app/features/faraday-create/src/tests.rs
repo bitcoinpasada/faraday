@@ -37,7 +37,7 @@ struct Session {
 
 impl Session {
     fn of(seeds: &[usize]) -> Session {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         for &i in seeds {
             let seed = &test_seeds()[i];
             keys.add_words(test_compute(), seed.words, seed.name, None)
@@ -700,11 +700,11 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     <Own as NotClone<_>>::probe();
 }
 
-/// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the making in place stands again fresh, with no count and no entries.
-/// Regression: A flow that kept its key-on-card's entries and passphrase after its page was left would show them again on return; `left` is the one place that empties them, and the runner now calls it.
+/// Invariant: A page left keeps a key being made on the card, its entries and its passphrase pair, until a lock; the creation ended by the person (`discard`, which the runner calls at a Cancel) empties them, the making in place standing again fresh with no count and no entries.
+/// Regression: A creation resumed came back without the entries and passphrase typed before its page was left, or a cancelled one kept them.
 /// Owner: app
 #[test]
-fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
+fn a_page_left_keeps_the_key_on_the_card_and_a_discard_empties_it() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
@@ -727,7 +727,13 @@ fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
     assert!(AtLock::holds(&f).typed);
-    StepFlow::left(&mut f);
+    let _ = faraday_app_test::left(&mut f, &c);
+    assert!(
+        f.card.as_ref().is_some_and(|k| k.making.entered_any()),
+        "the entries are kept while the page is left"
+    );
+    assert!(AtLock::holds(&f).typed, "the passphrase is kept");
+    let _ = faraday_app_test::discarded(&mut f);
     assert!(
         f.card
             .as_ref()
@@ -1045,6 +1051,10 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
+        // A key taken for a slot is a row of Your choices; its press reopens the slot.
+        for line in faraday_present::ShowFlow::rows_under(f, StepFlow::at(f), &c.view, show) {
+            out.extend(line.press);
+        }
         if let Some(pick) = faraday_present::pick_of(f, StepFlow::at(f), &c.view, show) {
             for row in pick.groups().iter().flat_map(|g| g.rows()) {
                 if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
@@ -1122,7 +1132,7 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     })
 }
 
-/// Invariant: Every slot of a multisig can be reached from what the Keys card draws: a slot left for later is opened again by its Change and filled with a drawn key row, and a card with every slot filled draws no key rows that would replace Key 1 unasked.
+/// Invariant: Every slot of a multisig can be reached from what the Keys card draws: a slot left for later is opened again by its row in Your choices and filled with a drawn key row, and a card with every slot filled draws no key rows that would replace Key 1 unasked.
 /// Regression: A slot left for someone else, or any slot once all are filled, cannot be reached again, or a drawn key row silently replaces Key 1.
 /// Owner: app
 #[test]
@@ -1140,13 +1150,15 @@ fn every_slot_is_reached_from_what_the_keys_card_draws() {
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(!drawn.iter().any(|p| matches!(p, Press::SlotHere(..))));
     assert!(drawn.contains(&Press::SlotPick(1)));
-    assert!(drawn.contains(&Press::SlotClear(0)));
-    // Change on the slot left for later draws the held keys for that slot.
+    assert!(drawn.contains(&Press::SlotPick(0)));
+    // The row of the slot left for later draws the held keys for that slot.
     let _ = press(&mut f, &c, Press::SlotPick(1));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(1, s.fp(2))));
     here(&mut f, &c, 1, s.fp(2));
     assert_eq!(f.draft.filled(), 3);
-    // A filled slot is emptied by its Clear, then offered its keys again.
+    // A filled slot opened again is emptied by its Clear, then offered its keys again.
+    let _ = press(&mut f, &c, Press::SlotPick(0));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotClear(0)));
     let _ = press(&mut f, &c, Press::SlotClear(0));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(0, s.fp(0))));
 }
@@ -1273,29 +1285,45 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
     let mut f = card_with_words(&c, 7);
-    assert!(f.word(0).is_none(), "masked before Show");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked before Show"
+    );
     let gate = show_asked(&mut f, &c);
-    assert!(f.word(0).is_none(), "masked until the device check answers");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "masked until the device check answers"
+    );
     cleared(&mut f, &c, faraday_kernel::Gate::app(99));
-    assert!(f.word(0).is_none(), "another gate's answer shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "another gate's answer shows nothing"
+    );
     cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_some(), "shown once the check answered");
-    // Left with an ask waiting: the answer opens nothing on the card opened again.
+    assert!(
+        f.word(0, &view().ctx().view).is_some(),
+        "shown once the check answered"
+    );
+    // Left with an ask waiting: the card and its words are kept for the flow resumed, and the
+    // answer opens nothing on it.
     let gate = {
         // The words shown, Show is their Hide; pressed again, it asks anew.
         let _ = press(&mut f, &c, Press::Making(faraday_key_making::Press::Show));
-        assert!(f.word(0).is_none(), "hidden");
+        assert!(f.word(0, &view().ctx().view).is_none(), "hidden");
         show_asked(&mut f, &c)
     };
-    StepFlow::left(&mut f);
-    make_words(&mut f, &c, 7);
+    let _ = faraday_app_test::left(&mut f, &c);
+    assert!(f.card.is_some(), "the card is kept across a leave");
     cleared(&mut f, &c, gate);
-    assert!(f.word(0).is_none(), "an answer after Left shows nothing");
+    assert!(
+        f.word(0, &view().ctx().view).is_none(),
+        "an answer after Left shows nothing"
+    );
     // A lock with an ask waiting: nothing is shown after it.
     let gate = show_asked(&mut f, &c);
     AtLock::at_lock(&mut f);
     cleared(&mut f, &c, gate);
-    assert!(f.card.is_none() && f.word(0).is_none());
+    assert!(f.card.is_none() && f.word(0, &view().ctx().view).is_none());
 }
 
 /// Invariant: Once the words are made and Add a passphrase pressed, the card draws its passphrase pair, each field with its own key route; a passphrase typed on the on-screen keyboard and repeated locks in, and one typed on a hardware keyboard waits for the eye first.
@@ -2024,7 +2052,7 @@ mod vault_key {
     }
 
     pub(super) fn about() -> Fingerprint {
-        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
         keys.add_words(test_compute(), ABOUT, "", None)
             .expect("the words make a key")
     }
@@ -2679,4 +2707,25 @@ fn the_pad_is_dimmed_after_its_last_entry() {
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(!drawn.contains(&Press::Making(P::Hex('0'))));
     assert!(drawn.contains(&Press::Making(P::Undo)));
+}
+
+/// Invariant: Showing the card's made words works nothing out: the press that asks the device check, its answer and a note of the time count no costly work, the words having been made before the press.
+/// Regression: The words were made or turned to words again for the answer or for each message while they showed, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_cards_words_works_nothing_out() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = card_with_words(&c, 7);
+    faraday_app_test::forget_counts();
+    let gate = show_asked(&mut f, &c);
+    cleared(&mut f, &c, gate);
+    assert!(f.word(0, &view().ctx().view).is_some(), "the words show");
+    let _ = StepFlow::notice(
+        &mut f,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &c,
+    );
+    assert!(f.word(0, &view().ctx().view).is_some(), "they still show");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }

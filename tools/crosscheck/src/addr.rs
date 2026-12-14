@@ -13,11 +13,7 @@ use faraday_crypto::{Secret, SeedBytes};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, flag, hex, num, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, flag, hex, num, text};
 
 fn network(req: &Value) -> Network {
     Network::from_name(text(req, "network")).expect("a network name")

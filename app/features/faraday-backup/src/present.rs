@@ -1,3 +1,4 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
@@ -64,6 +65,11 @@ impl Worded for Refusal {
             Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
+            Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
+            Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
+                EN.backup_vault_not_saved,
+                &[r.vault.as_str(), save_refusal_words(r.why, _show).as_str()],
+            )),
             Refusal::KefStick => Line::Fixed(EN.read_need_no_stick),
             Refusal::KefPassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
             Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
@@ -117,6 +123,7 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(Item::Sticks) => s.backup_flow_lock_and_write,
             Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
                 Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
                 _ => s.item_action_check_my,
@@ -134,6 +141,19 @@ impl ShowFlow for BackUp {
                 _ => s.item_action_continue,
             },
         }
+    }
+
+    /// A vault item's Continue names the vault it saves into, while it is to do.
+    fn onward_text(&self, at: Step, view: &View<'_>, _show: &Show<'_>) -> Option<Text> {
+        let Step::Item(item @ Item::Vault(_)) = at else {
+            return None;
+        };
+        let done = self
+            .index_of(item)
+            .and_then(|n| self.rows().get(n))
+            .is_some_and(|r| r.done);
+        let name = Self::vault_target_name(view).filter(|_| !done)?;
+        Some(Text::fill(EN.item_action_save_into, &[name.as_str()]))
     }
 
     /// **Keep the words only** beside Check my copy, once the open copy item's SeedQR has had
@@ -295,6 +315,7 @@ impl ShowFlow for BackUp {
                     Item::Templates => blocks.extend(self.templates_blocks(view)),
                     Item::Envelopes => blocks.extend(self.envelope_blocks(view)),
                     Item::ShowDescriptor => blocks.extend(self.descriptor_blocks(r.done, view)),
+                    Item::Vault(v) => blocks.extend(self.vault_blocks(v, r.done, view)),
                     _ => {}
                 }
                 Content(blocks)
@@ -304,6 +325,53 @@ impl ShowFlow for BackUp {
 }
 
 impl crate::BackUp {
+    /// A vault item's body (`docs/BACKUP-FLOW.md` §10.2): the vault it saves into, then a row for
+    /// each seed (with its passphrase where the plan keeps it there), the wallet's description
+    /// and the copy of the plan, each Done once Save into wrote it; a vault left out of keeping
+    /// the plan says so. Draws only through the content's heading and rows.
+    fn vault_blocks<'s>(&'s self, v: usize, done: bool, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        let head = match Self::vault_target_name(view) {
+            Some(name) => Shown::made(Text::fill(EN.vault_item_into, &[name.as_str()])),
+            None => Shown::plain(EN.vault_item_into_vault),
+        };
+        let Some(want) = self.want(v) else {
+            return vec![Block::Heading(head)];
+        };
+        let line = |headline: Shown<'s>, saved: bool| RowModel {
+            headline,
+            supporting: Shown::plain(if saved { EN.backup_done } else { "" }),
+            trailing: None,
+            offered: Offered::No,
+            chosen: false,
+            whole: false,
+            chevron: false,
+        };
+        let mut rows: Vec<RowModel<'s, Press2>> = want
+            .seeds
+            .iter()
+            .map(|&(i, with)| {
+                let name = self
+                    .fingerprint_of(i)
+                    .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0));
+                let words = if with {
+                    EN.vault_item_seed_passphrase
+                } else {
+                    EN.vault_item_seed
+                };
+                line(Shown::made(Text::fill(words, &[name.as_str()])), done)
+            })
+            .collect();
+        if want.wallet {
+            rows.push(line(Shown::plain(EN.vault_item_wallet_description), done));
+        }
+        rows.push(if want.plan {
+            line(Shown::plain(EN.board_keeps_plan), done)
+        } else {
+            line(Shown::plain(EN.vault_item_plan_not_kept), false)
+        });
+        vec![Block::Heading(head), Block::Rows(rows)]
+    }
+
     /// An item's own line under its title while it is not done: a Krux code item says whether
     /// its code is made.
     fn status(&self, item: Item) -> Option<&'static str> {
@@ -313,19 +381,27 @@ impl crate::BackUp {
             _ => None,
         }
     }
-
-    /// The noun the plan's map names the medium files move on by, as the vault keeps it.
-    pub(crate) fn medium_noun(&self, medium: faraday_port::values::Medium) -> &'static str {
-        match medium {
-            faraday_port::values::Medium::SdCard => EN.medium_card_or_stick,
-            _ => EN.medium_stick,
-        }
-    }
 }
 
 /// The side of the Krux code's blank template the Templates item names: the Starter's size for
 /// a 12 or 24 word seed at the default version (`docs/KEF.md` §15.5).
 const KEF_TEMPLATE_SIDE: usize = 33;
+
+/// Why a vault item's Save into stopped, as the toast says it after the vault's name.
+fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_>) -> Text {
+    use faraday_kernel::vaults::{BackupRefusal, PutRefusal};
+    match why {
+        BackupRefusal::Put(PutRefusal::NoRoom) => Text::of(EN.vaults_slot_too_small),
+        BackupRefusal::Put(PutRefusal::Short(need)) => {
+            faraday_present::memory_short(show.strings(), need, None)
+        }
+        BackupRefusal::Put(PutRefusal::NoVault) => Text::of(EN.vault_no_vault_is_open),
+        BackupRefusal::Put(PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst) => {
+            Text::of(EN.vaults_cannot_write)
+        }
+        BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
+    }
+}
 
 /// Why the open vaults did not take the plan, as the toast says it.
 fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str {
@@ -382,7 +458,9 @@ impl crate::BackUp {
                     blocks.push(Block::Pass(faraday_present::pass_model_keyed(
                         pass.read(faraday_pass_field::Which::First, true, view),
                         |p| FlowPress::Own(Press::CopyPass(p)),
-                        KeyFn::new(|t| FlowPress::Own(Press::CopyKey(t))),
+                        KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                            FlowPress::Own(Press::CopyKey(t))
+                        }),
                     )));
                 }
             }
@@ -604,8 +682,8 @@ impl crate::BackUp {
     /// count and copy, codex32's by length and copy, and the Krux code's at the Starter's size
     /// for 12 or 24 words at the default version. The device makes none; Done is the press.
     fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use faraday_plan::At;
         use faraday_plan::codex32::PaperCopy;
-        use faraday_plan::{At, What};
         let Some(m) = self.mapped() else {
             return Vec::new();
         };
@@ -621,7 +699,7 @@ impl crate::BackUp {
                 .filter(|s| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| *w == What::words(i) || *w == What::seed_qr(i))
+                        .any(|(w, _)| w.words_seed_on(faraday_plan::Medium::Paper) == Some(i))
                 })
                 .count();
             if places == 0 {
@@ -735,7 +813,7 @@ impl crate::BackUp {
         let Some(m) = self.mapped() else {
             return Vec::new();
         };
-        let cap = self.medium_noun(view.facts.medium);
+        let cap = Words::of(&EN, view.facts.medium).cap();
         m.map
             .iter()
             .filter_map(|s| match s.at {

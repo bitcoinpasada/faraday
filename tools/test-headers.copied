@@ -17,7 +17,6 @@ adapters/faraday-stick-adapter/src/writer.rs
 core/faraday-bip/src/aezeed.rs
 core/faraday-bip/src/base64.rs
 core/faraday-bip/src/codex32/mod.rs
-core/faraday-bip/src/coldcard.rs
 core/faraday-bip/src/compile.rs
 core/faraday-bip/src/hangul.rs
 core/faraday-bip/src/kana.rs
@@ -119,7 +118,6 @@ core/faraday-handwriting/src/tests_order.rs
 core/faraday-handwriting/src/tests_page.rs
 core/faraday-handwriting/src/tests.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-keys/src/operations.rs
 core/faraday-keys/tests/codex32.rs
 core/faraday-keys/tests/core_wallet.rs
 core/faraday-keys/tests/gpg_entry.rs
@@ -171,10 +169,7 @@ core/faraday-intake/tests/all/split_seed.rs
 core/faraday-intake/tests/all/wallet_bare_xpub.rs
 core/faraday-intake/tests/all/wallet_files.rs
 core/faraday-plan/src/sets.rs
-core/faraday-plan/src/slip39.rs
-core/faraday-plan/src/xor.rs
 core/faraday-plan/tests/note_text.rs
-core/faraday-plan/tests/set_round_trips.rs
 core/faraday-samples/tests/all/published.rs
 core/faraday-samples/tests/all/vectors.rs
 kit/faraday-draw/src/ease.rs

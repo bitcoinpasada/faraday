@@ -267,11 +267,11 @@ fn a_chosen_key_file_is_remembered_by_name_until_the_next_lock() {
     assert_eq!(used, ["k.bin", "other.bin"]);
 }
 
-/// Invariant: leaving the page drops the passphrase, its copy, the key file chosen and the pick, and a job's answer after it is dropped with nothing kept.
-/// Regression: a vault opened, or a key kept, after the person left Unlock.
+/// Invariant: leaving the page ends a press under way and drops its copy of the passphrase, keeps the passphrase typed and the pick for the page shown again until a lock, and a job's answer after it is dropped, opening nothing.
+/// Regression: a vault opened after the person left Unlock, or the passphrase typed was gone when they came back, or a lock kept it.
 /// Owner: app
 #[test]
-fn a_page_left_keeps_nothing_and_a_stale_answer_is_dropped() {
+fn a_page_left_keeps_the_passphrase_until_a_lock_and_a_stale_answer_is_dropped() {
     let view = ready_view();
     let mut state = picked(true);
     typed(&mut state, "abc", &view);
@@ -280,8 +280,15 @@ fn a_page_left_keeps_nothing_and_a_stale_answer_is_dropped() {
     state.running = Some((1, FileId::minted(1)));
     state.stage = Stage::Job;
     let _ = seen(VaultUnlock::notice(&mut state, &Notice::Left, &cx));
-    assert!(!state.holds_a_secret());
-    assert!(state.picked().is_none());
+    assert!(
+        state.pending.phrase.is_none(),
+        "the press's copy is dropped"
+    );
+    assert!(
+        AtLock::holds(&state.pass).typed,
+        "the passphrase typed is kept"
+    );
+    assert!(state.picked().is_some());
     let stretched =
         StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute());
     let fx = seen(VaultUnlock::update(
@@ -290,7 +297,9 @@ fn a_page_left_keeps_nothing_and_a_stale_answer_is_dropped() {
         &cx,
     ));
     assert!(fx.outs.is_empty());
-    assert!(!state.holds_a_secret() && !state.busy());
+    assert!(!state.busy());
+    state.at_lock();
+    assert!(!state.holds_a_secret());
 }
 
 /// Invariant: a wrong passphrase says so and keeps the page for another try; the right one goes up to the vault area with the key file to remove.
@@ -806,8 +815,8 @@ fn a_stick_arriving_during_the_imports_unlock_tells_the_import() {
     ));
 }
 
-/// Invariant: leaving the page while the import's unlock is under way tells the import before the page forgets it was the import's.
-/// Regression: the page was left, the flag was cleared and the import stayed on "Unlocking" for a try nobody would answer.
+/// Invariant: leaving the page while the import's unlock is under way tells the import.
+/// Regression: the page was left and the import stayed on "Unlocking" for a try nobody would answer.
 /// Owner: app
 #[test]
 fn leaving_the_page_during_the_imports_unlock_tells_the_import() {
@@ -815,7 +824,6 @@ fn leaving_the_page_during_the_imports_unlock_tells_the_import() {
     let mut state = import_try(&view);
     let fx = seen(VaultUnlock::notice(&mut state, &Notice::Left, &view.ctx()));
     assert!(told_ended(&fx));
-    assert!(!state.imported);
 }
 
 /// Invariant: Back on the page while the import's unlock is under way tells the import and leaves.

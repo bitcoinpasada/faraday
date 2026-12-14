@@ -106,10 +106,13 @@ pub enum Problem {
     Setup(Text),
 }
 
-/// The setup Check a multisig setup's Setup card read from a code: public, the wallet it reads as.
+/// The setup Check a multisig setup's Setup card read from a code: public, the wallet it reads
+/// as and its Result, worked out once as it is read.
 pub(crate) struct Setup {
     /// The wallet it reads as.
     pub(crate) policy: faraday_bip::policy::WalletPolicy,
+    /// What the Result shows of it.
+    pub(crate) worked: crate::multisig_check::Worked,
 }
 
 /// One open flow.
@@ -160,6 +163,16 @@ pub struct Flow {
     pub(crate) comparing: Waiting,
     /// The file From Files asked for: the ask whose answer is waited for.
     pub(crate) taking: Waiting,
+    /// Check a multisig setup: Check a seed against it was pressed, and its Seed and Passphrase
+    /// questions stand after the Result until the answer is worked out.
+    pub(crate) checking: bool,
+    /// Check a multisig setup: what the seed given is to the setup. The seed itself is dropped as
+    /// soon as this is worked out; its public facts stay for its rows.
+    pub(crate) seed_answer: Option<crate::multisig_check::SeedAnswer>,
+    /// Check a multisig setup: Add this wallet, or the sheet's hold, was sent to the session.
+    pub(crate) adding_wallet: Waiting,
+    /// Check a multisig setup: the wallet the session held back for its confirmation sheet.
+    pub(crate) sheet: Option<faraday_present::confirm::WalletConfirm>,
 }
 
 impl Flow {
@@ -193,6 +206,10 @@ impl Flow {
             compare: None,
             comparing: Waiting::default(),
             taking: Waiting::default(),
+            checking: false,
+            seed_answer: None,
+            adding_wallet: Waiting::default(),
+            sheet: None,
         }
     }
 
@@ -218,18 +235,38 @@ impl Flow {
         }
     }
 
-    /// The card open, within the flow's own cards.
-    pub(crate) fn open_card(&self) -> u8 {
-        self.open.clamp(self.first(), self.last())
+    /// The cards the flow has, in the order a person meets them. Check a multisig setup's: the
+    /// Setup card and the Result, then Check a seed against it's Seed and Passphrase questions
+    /// while it is under way or answered; My seed makes my wallet's: the Seed card to the Result.
+    pub(crate) fn order(&self) -> Vec<u8> {
+        if self.for_check {
+            let mut v = vec![step::SETUP, step::RESULT];
+            if self.checking || self.seed_answer.is_some() {
+                v.extend([step::SEED, step::PASSPHRASE]);
+            }
+            v
+        } else {
+            (step::SEED..=step::RESULT).collect()
+        }
     }
 
-    /// The cards the flow has, in order: Check a multisig setup's ends at the Passphrase card.
-    pub(crate) fn last(&self) -> u8 {
-        if self.for_check {
-            step::PASSPHRASE
+    /// Where card `k` stands in [`Flow::order`].
+    pub(crate) fn place(&self, k: u8) -> Option<usize> {
+        self.order().iter().position(|&o| o == k)
+    }
+
+    /// The card open, within the flow's own cards.
+    pub(crate) fn open_card(&self) -> u8 {
+        if self.place(self.open).is_some() {
+            self.open
         } else {
-            step::RESULT
+            self.first()
         }
+    }
+
+    /// The flow's last card: the Result.
+    pub(crate) fn last(&self) -> u8 {
+        step::RESULT
     }
 
     /// Whether card `k` has its answer.
@@ -239,6 +276,7 @@ impl Flow {
             step::SEED => self.typed || self.facts.is_some(),
             step::PASSPHRASE => self.facts.is_some(),
             step::ACCOUNT => self.picked.is_some(),
+            _ if self.for_check => self.setup.is_some(),
             _ => self.made.is_some(),
         }
     }
@@ -250,8 +288,28 @@ impl Flow {
             step::SEED => !self.for_check || self.setup.is_some(),
             step::PASSPHRASE => self.answered(step::SEED),
             step::ACCOUNT => self.facts.is_some(),
+            _ if self.for_check => self.setup.is_some(),
             _ => self.made.is_some(),
         }
+    }
+
+    /// The wallet of the setup as it is loaded here, if it is: the same descriptor checksum, or
+    /// the same keys in the same template. A lookup over the session's wallets.
+    pub(crate) fn loaded<'v>(
+        &self,
+        view: &'v faraday_kernel::View<'_>,
+    ) -> Option<&'v faraday_kernel::session::WalletView> {
+        let policy = &self.setup.as_ref()?.policy;
+        let keys = |p: &faraday_bip::policy::WalletPolicy| {
+            let mut v: Vec<[u8; 78]> = p.keys().iter().map(|k| k.xpub().encode()).collect();
+            v.sort();
+            v
+        };
+        let ours = keys(policy);
+        view.session.wallets().iter().find(|w| {
+            w.policy.checksum() == policy.checksum()
+                || (w.policy.template() == policy.template() && keys(&w.policy) == ours)
+        })
     }
 
     /// The language the typed words are in.
@@ -323,5 +381,9 @@ impl AtLock for Flow {
         self.made = None;
         self.plain = false;
         self.code = None;
+        self.checking = false;
+        self.seed_answer = None;
+        self.adding_wallet.forget();
+        self.sheet = None;
     }
 }

@@ -55,7 +55,7 @@ Read this table, then only the decision you need.
 | [F36](history/decisions/F36.md) | Numbered stick pills on every device | 2026-10-15 | Superseded by F268 | stick |
 | [F37](decisions/F37.md) | The backup plan is a board of places | 2026-10-15 | Active | backup |
 | [F38](history/decisions/F38.md) | Access layers | 2026-10-16 | Withdrawn | backup |
-| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Amended by F324, F339 | design |
+| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Amended by F324, F339, F353 | design |
 | [F40](decisions/F40.md) | The plan is what the places keep | 2026-10-16 | Active | backup |
 | [F41](decisions/F41.md) | A flow in progress is always one press away | 2026-10-16 | Amended by F334 | design |
 | [F42](decisions/F42.md) | Restart beside Power off, with the BIOS key | 2026-10-16 | Active | stick |
@@ -93,7 +93,7 @@ Read this table, then only the decision you need.
 | [F74](decisions/F74.md) | The structure is held by `just` | 2026-10-21 | Amended by F196, F343, F345 | repository |
 | [F75](decisions/F75.md) | A seed can be pasted on the desktop | 2026-10-22 | Active | keys |
 | [F76](decisions/F76.md) | The key explorer lists an account's addresses and finds one | 2026-10-22 | Active | wallets |
-| [F77](decisions/F77.md) | Back lands on the screen seen before, as it was seen | 2026-10-22 | Amended by F104, F128 | design |
+| [F77](decisions/F77.md) | Back lands on the screen seen before, as it was seen | 2026-10-22 | Amended by F104, F128, F358 | design |
 | [F78](history/decisions/F78.md) | A window's layout does not follow the compositor's scale above 1.5 | 2026-10-22 | Replaced by F101 | design |
 | [F79](decisions/F79.md) | Faraday's crypto is cross-checked against Python references, offline, at build time | 2026-10-22 | Amended by F160, F192, F197 | crypto |
 | [F80](decisions/F80.md) | A stick or Pi card has a 64 MiB boot and a 128 MiB FAT32 data partition | 2026-10-22 | Amended by F128, F174, F182 | stick |
@@ -127,10 +127,10 @@ Read this table, then only the decision you need.
 | [F108](decisions/F108.md) | Faraday's tokens, colour roles and components follow Material 3, shape included | 2026-10-23 | Amended by F113, F152, F188 | design |
 | [F109](history/decisions/F109.md) | Out of the app until their standards mature: FROST, and MuSig2 signing across places | 2026-10-23 | Superseded by F234 | wallets |
 | [F110](history/decisions/F110.md) | Faraday Desktop shows its screens at another screen's size | 2026-10-24 | Superseded by F118 | design |
-| [F111](decisions/F111.md) | The Material 3 components and patterns Faraday leaves out | 2026-10-24 | Active | design |
+| [F111](decisions/F111.md) | The Material 3 components and patterns Faraday leaves out | 2026-10-24 | Amended by F354 | design |
 | [F112](decisions/F112.md) | One explanation on a working screen: the tooltip on "codex32" in Make a new wallet's Kind card | 2026-10-24 | Amended by F240, F247 | design |
 | [F113](decisions/F113.md) | Colour follows Material 3's colour system: ten seeded themes, Light and Dark, three contrast levels | 2026-10-24 | Amended by F126, F138, F329 | design |
-| [F114](decisions/F114.md) | Wide content takes the room beside the navigation; reading content keeps its column | 2026-10-24 | Active | design |
+| [F114](decisions/F114.md) | Wide content takes the room beside the navigation; reading content keeps its column | 2026-10-24 | Amended by F350 | design |
 | [F115](decisions/F115.md) | A key flow opened from Make a new wallet has Cancel, back to it; a Keys card with one way on is passed over | 2026-10-24 | Amended by F240, F282 | design |
 | [F116](decisions/F116.md) | Faraday's scope: an offline signer and keeper of keys, Bitcoin first | 2026-10-25 | Active | scope |
 | [F117](decisions/F117.md) | Faraday Demo matches the device; it differs only where the platform or an owner decision forces it | 2026-10-25 | Amended by F119 | design |
@@ -139,7 +139,7 @@ Read this table, then only the decision you need.
 | [F120](decisions/F120.md) | Settings' theme chips are filled in their own theme's colours; the chosen one is ringed | 2026-10-25 | Active | design |
 | [F121](decisions/F121.md) | No codex32 strings for a key of words | 2026-10-26 | Active | backup |
 | [F122](decisions/F122.md) | Make a new wallet: one press takes a stick, and Check opens the backup | 2026-10-26 | Active | backup |
-| [F123](decisions/F123.md) | A secret shows at a press on its eye, never by a hold | 2026-10-26 | Active | keys |
+| [F123](decisions/F123.md) | A secret shows at a press on its eye, never by a hold | 2026-10-26 | Amended by F349 | keys |
 | [F124](decisions/F124.md) | Randomness is never collected passively; pointer and keys are a source one picks | 2026-10-26 | Active | security |
 | [F125](decisions/F125.md) | Explore shows a key's secrets behind eyes | 2026-10-26 | Active | keys |
 | [F126](decisions/F126.md) | Faraday Demo runs inside Faraday Starter; one theme in a session | 2026-10-26 | Active | Starter |
@@ -238,7 +238,7 @@ Read this table, then only the decision you need.
 | [F219](decisions/F219.md) | KEF, Krux's encrypted code, enters Faraday, all twelve versions read and written, checked against Krux's code and not on a device | 2026-11-05 | Amended by F261 | crypto |
 | [F220](decisions/F220.md) | What a cosigner's partial MuSig2 signature proves on the device | 2026-11-05 | Active | security |
 | [F221](decisions/F221.md) | Two more kernel patches of Faraday's own on the Pi: a 32-bit framebuffer with red first, and vc4's output polling stopped on unbind | 2026-11-06 | Active | security |
-| [F222](decisions/F222.md) | On a Pi's HDMI screen, fades start off | 2026-11-07 | Active | design |
+| [F222](history/decisions/F222.md) | On a Pi's HDMI screen, fades start off | 2026-11-07 | Superseded by F352 | design |
 | [F223](history/decisions/F223.md) | On the small panel off mainnet, the mode pill stands on the top bar's second line | 2026-11-08 | Replaced by F246 | design |
 | [F224](decisions/F224.md) | A kernel patch of Faraday's own on the Pi: the bootloader's seed is not credited unless the command line says to | 2026-11-08 | Active | security |
 | [F225](history/decisions/F225.md) | The open checklist card's header at 1024 × 600 is held at eight under the touch-target floor | 2026-11-08 | Withdrawn | design |
@@ -292,7 +292,7 @@ Read this table, then only the decision you need.
 | [F278](decisions/F278.md) | The sidebar no longer holds a session strip | 2026-11-16 | Active | design |
 | [F279](decisions/F279.md) | Ready plans on the backup board: paper only, paper and a vault, two vaults | 2026-11-16 | Active | backup |
 | [F280](decisions/F280.md) | Unlocking a vault from the Vaults list lands in the vault | 2026-11-17 | Active | vault |
-| [F281](decisions/F281.md) | Timing and memory side channels on the offline device are outside the security model: not looked for, not recorded, not fixed | 2026-11-17 | Active | crypto |
+| [F281](decisions/F281.md) | Timing and memory side channels on the offline device are outside the security model: not looked for, not recorded, not fixed | 2026-11-17 | Amended by F347 | crypto |
 | [F282](decisions/F282.md) | A wallet's key is made on Make a new wallet's Keys card, from dice by default | 2026-11-17 | Active | wallets |
 | [F283](decisions/F283.md) | Which of the plan's vaults keep a copy of the backup plan is the person's choice | 2026-11-17 | Active | backup |
 | [F284](decisions/F284.md) | A hand-started run's tests may be split over several runners | 2026-11-17 | Active | repository |
@@ -300,15 +300,15 @@ Read this table, then only the decision you need.
 | [F286](decisions/F286.md) | Each key of a wallet of several keys carries a check: yours, checked by you or not checked, and the descriptor checksum is not proof | 2026-11-17 | Active | wallets |
 | [F287](decisions/F287.md) | A second explanation on a working screen: the info button and tooltip after BIP-48 on Make a new wallet's path row | 2026-11-18 | Active | design |
 | [F288](decisions/F288.md) | While a wallet is being made, every way of making its key opens inside Make a new wallet | 2026-11-18 | Active | wallets |
-| [F290](decisions/F290.md) | One Files page whether a stick is in or not | 2026-11-19 | Active | stick |
+| [F290](decisions/F290.md) | One Files page whether a stick is in or not | 2026-11-19 | Amended by F350 | stick |
 | [F291](decisions/F291.md) | Home shows what is loaded, under its search bar and the first actions; the sidebar no longer lists keys and wallets | 2026-11-19 | Active | design |
 | [F292](decisions/F292.md) | A control Practice refuses answers a press with one toast | 2026-11-19 | Amended by F339 | design |
 | [F293](decisions/F293.md) | A plan whose SLIP-39 set is not its key's keeps that set's placed shares as kept old shares | 2026-11-19 | Active | backup |
 | [F294](decisions/F294.md) | The QR vault is removed from Faraday; a code or file made as one is refused as an unknown code | 2026-11-19 | Active | security |
 | [F295](decisions/F295.md) | No Cryptography button on the top app bar: the Guide's tab is the way in | 2026-11-19 | Active | screens |
-| [F296](decisions/F296.md) | One flow container: one step at a time, at one place, with Your choices beside it | 2026-11-19 | Active | design |
+| [F296](decisions/F296.md) | One flow container: one step at a time, at one place, with Your choices beside it | 2026-11-19 | Amended by F351 | design |
 | [F297](decisions/F297.md) | The Windows programs link with lld and delay-load uxtheme and dwmapi from System32 | 2026-11-20 | Active | starter |
-| [F298](decisions/F298.md) | One menu page container: Home, Tools, Check, Wallets start and Settings in one feed | 2026-11-20 | Active | design |
+| [F298](decisions/F298.md) | One menu page container: Home, Tools, Check, Wallets start and Settings in one feed | 2026-11-20 | Amended by F350 | design |
 | [F299](decisions/F299.md) | One registry of the forms a key comes in: every list of forms reads it | 2026-11-20 | Active | keys |
 | [F300](decisions/F300.md) | Faraday reads back an extended private key and a master seed in hex | 2026-11-20 | Active | keys |
 | [F301](decisions/F301.md) | A vault whose passphrase was just set ends locked and is unlocked once with it | 2026-11-20 | Active | vaults |
@@ -320,38 +320,50 @@ Read this table, then only the decision you need.
 | [F307](decisions/F307.md) | The top app bar names the page on every desktop window, back only below a destination, and the guide is the ? | 2026-11-21 | Active | design |
 | [F308](decisions/F308.md) | The guide shows where the reader is: its scrollbar is always shown, its page's title is pinned under the tabs and the "Guide" heading is gone | 2026-11-21 | Active | design |
 | [F309](decisions/F309.md) | Create a vault starts on 64 MiB everywhere, has a 128 MiB preset, and names the Pi in its rows | 2026-11-21 | Active | vaults |
-| [F310](decisions/F310.md) | A flow's card and Your choices stand as one unit, with Guide's pane beside it | 2026-11-21 | Amended by F341 | design |
+| [F310](decisions/F310.md) | A flow's card and Your choices stand as one unit, with Guide's pane beside it | 2026-11-21 | Amended by F350 | design |
 | [F311](decisions/F311.md) | The navigation's badges are Bitcoin orange with a white count, in every theme | 2026-11-21 | Active | design |
 | [F312](decisions/F312.md) | Scan is the navigation's FAB at the foot of the rail and of the sidebar | 2026-11-21 | Active | design |
 | [F313](decisions/F313.md) | Home's page stays still and only its box scrolls; the rail's Home has no place tiles | 2026-11-21 | Active | design |
 | [F314](decisions/F314.md) | Home's top row: the search bar and three tonal buttons on one 48 dp row, the box at its width | 2026-11-21 | Active | design |
 | [F315](decisions/F315.md) | Home's "This session" card has two columns on wide windows and is raised at the Scan button's level | 2026-11-21 | Active | design |
-| [F316](decisions/F316.md) | This session is Faraday's hub: one pane of what is loaded, in a few forms, its place set by the page | 2026-11-21 | Amended by F341 | design |
+| [F316](decisions/F316.md) | This session is Faraday's hub: one pane of what is loaded, in a few forms, its place set by the page | 2026-11-21 | Amended by F350, F351 | design |
 | [F317](decisions/F317.md) | Menu pages: each section is one flat card holding a list, several to a row on wide windows | 2026-11-21 | Active | design |
-| [F318](decisions/F318.md) | Motion: two settings, a style (Smooth motion, Crossfade, Off) and a speed (600 ms by default), that never change on their own; the session pane glides, the rest fades through | 2026-11-21 | Active | design |
-| [F319](decisions/F319.md) | Your choices stands at the left in every flow; in a flow begun beside the session pane it is the pane's side | 2026-11-21 | Active | design |
-| [F320](decisions/F320.md) | Every flow that produces something ends with one take-away: QRs and ticked files, one Write to stick | 2026-11-21 | Active | design |
-| [F322](decisions/F322.md) | Every page is made of panes: what a page may draw | 2026-11-22 | Active | design |
+| [F318](decisions/F318.md) | Motion: two settings, a style (Smooth motion, Crossfade, Off) and a speed (600 ms by default), that never change on their own; the session pane glides, the rest fades through | 2026-11-21 | Amended by F350, F352 | design |
+| [F319](decisions/F319.md) | Your choices stands at the left in every flow; in a flow begun beside the session pane it is the pane's side | 2026-11-21 | Amended by F351 | design |
+| [F320](decisions/F320.md) | Every flow that produces something ends with one take-away: QRs and ticked files, one Write to stick | 2026-11-21 | Amended by F351 | design |
+| [F322](decisions/F322.md) | Every page is made of panes: what a page may draw | 2026-11-22 | Amended by F350 | design |
 | [F323](decisions/F323.md) | Home's card shows everything in the session, in groups; its box scrolls when too short | 2026-11-22 | Active | design |
-| [F324](decisions/F324.md) | A flow's pair is one card with an inset divider | 2026-11-22 | Active | design |
+| [F324](decisions/F324.md) | A flow's pair is one card with an inset divider | 2026-11-22 | Amended by F350, F351 | design |
 | [F325](decisions/F325.md) | Work kept out of the app may also be held by a build switch that only Faraday Demo's dev build turns on | 2026-11-23 | Active | standards |
 | [F326](decisions/F326.md) | Faraday Demo has a dev build, and only it carries the handwriting reader and ACE | 2026-11-23 | Active | release |
 | [F327](decisions/F327.md) | ACE's implementation and test app live in Faraday, its specification and vectors in their own repository; ACE is offered in Faraday only in Faraday Demo's dev build | 2026-11-23 | Active | standards |
 | [F328](decisions/F328.md) | The boot import's list stands on Files where On the stick stands; its passphrase step stays a sheet | 2026-11-24 | Active | stick |
 | [F329](decisions/F329.md) | The Starter's Appearance and About are rows of Home's Settings, not of the menu | 2026-11-24 | Active | Starter |
-| [F331](decisions/F331.md) | Everything raised rests at one level; in a flow the flow's card alone is raised, and the search and the pills stay | 2026-11-24 | Active | design |
+| [F331](decisions/F331.md) | Everything raised rests at one level; in a flow the flow's card alone is raised, and the search and the pills stay | 2026-11-24 | Amended by F353 | design |
 | [F332](decisions/F332.md) | What can be pressed shows it: a chevron opens, a radio or a box chooses, an icon and a verb act, and a fact looks like none of them | 2026-11-24 | Active | design |
 | [F333](decisions/F333.md) | Settings' Mode is a segmented button in its card, and a press on another asks first in one sheet | 2026-11-24 | Active | design |
 | [F334](decisions/F334.md) | A flow in progress is a number on its sidebar tab, with no row under it | 2026-11-24 | Active | design |
 | [F335](decisions/F335.md) | A silent payments wallet's record is kept in the vault file's `silent` field | 2026-11-25 | Active | vault |
 | [F336](decisions/F336.md) | The leak tests look at live memory, the secret types' own wipe and the screen, never at freed memory in general: the freed scan and its named entries go | 2026-11-27 | Active | keys |
-| [F337](decisions/F337.md) | A step's fade through from or to a card that shows a secret runs; away from one it reads one kept, wiped copy of the last frame, emptied when its fade out ends | 2026-11-27 | Active | design |
+| [F337](decisions/F337.md) | A step's fade through from or to a card that shows a secret runs; away from one it reads one kept, wiped copy of the last frame, emptied when its fade out ends | 2026-11-27 | Amended by F350 | design |
 | [F338](decisions/F338.md) | The flow container draws Continue from the step's state | 2026-12-02 | Active | design |
 | [F339](decisions/F339.md) | Every behaviour many screens share has one owner that a page cannot bypass; a refused press's reason stands at the foot until the next press, Back closes the open sheet first, a press not wired is not drawn, and a flow's card is raised | 2026-12-02 | Active | design |
 | [F340](history/decisions/F340.md) | A press whose feature is not wired is not drawn, and the kernel's `wired` module says which | 2026-12-02 | Withdrawn | design |
-| [F341](decisions/F341.md) | How the panes stand is a setting of three looks, Centred by default; the two sides always end level, content starts at a pane's top, and Guide's pane is always the window's full height | 2026-12-05 | Active | design |
+| [F341](history/decisions/F341.md) | How the panes stand is a setting of three looks, Centred by default; the two sides always end level, content starts at a pane's top, and Guide's pane is always the window's full height | 2026-12-05 | Replaced by F350 | design |
 | [F342](decisions/F342.md) | A display narrower than 360 dp at its own density is laid out at 360 dp across its shorter side; the Pi's panel is 359 × 479 dp | 2026-12-05 | Active | design |
 | [F343](decisions/F343.md) | Features exchange only messages; a composite reads nothing in a child's state | 2026-12-07 | Active | repository |
 | [F344](decisions/F344.md) | The vault features are separate crates under one vault composite; every decrypted vault byte stays in faraday-keys | 2026-12-07 | Active | repository |
 | [F345](decisions/F345.md) | The structure is held by the layers: no field count, no list of files with an impl Faraday, no code map | 2026-12-07 | Active | repository |
 | [F346](decisions/F346.md) | The new-vault flow's container buttons are held under the touch floor until the flow container's own fix | 2026-12-08 | Active | design |
+| [F347](decisions/F347.md) | A secret is kept until a lock: a screen left takes it off the screen and keeps it | 2026-12-09 | Amended by F359 | keys |
+| [F349](decisions/F349.md) | A secret shown stays shown under the menu and the guide; a QR on the screen hides every other secret | 2026-12-09 | Active | keys |
+| [F350](decisions/F350.md) | Two full-height panes, fixed in place, content centred and still: the three looks go, and between pages the screen only fades | 2026-12-09 | Active | design |
+| [F351](decisions/F351.md) | A flow keeps one Your choices from its first step to its end and asks one thing at a time: a pick stands inside Your choices, and a flow inside a flow is more steps of the same flow | 2026-12-09 | Active | design |
+| [F352](decisions/F352.md) | Motion is one setting, On or Off, On by default everywhere: On fades every page change and every step and moves what slides; Off is at once | 2026-12-10 | Active | design |
+| [F353](decisions/F353.md) | The navigation sits flat: the rail and the sidebar rest at level 0, with no shadow | 2026-12-10 | Active | design |
+| [F354](decisions/F354.md) | An address, a transaction id and a key are always shown whole, everywhere: never shortened with an ellipsis, never cut to fit | 2026-12-10 | Active | design |
+| [F355](decisions/F355.md) | The kit takes a feature's typed press only at its edge: the drawing body is compiled once and carries a press as its place in the frame's list | 2026-12-10 | Active | design |
+| [F356](decisions/F356.md) | A scan from Home lands on Home, with what it brought marked "Just scanned" in the session pane | 2026-12-10 | Active | design |
+| [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Amended by F358 | design |
+| [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |
+| [F359](decisions/F359.md) | A flow on the step-flow runner resumes at its first step not done, with everything it was given kept | 2026-12-10 | Active | design |

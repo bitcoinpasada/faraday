@@ -9,8 +9,8 @@
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::session::ReadFile;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
-    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Onward,
+    Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
 };
 use faraday_port::ask::{Clipboard, Failure};
 use faraday_port::bytes::Bytes;
@@ -102,7 +102,7 @@ impl InvoiceFlow {
     pub(crate) fn new() -> InvoiceFlow {
         InvoiceFlow {
             at: InvoiceStep::Input,
-            field: faraday_text_field::State::new(Rules::any().capped(FIELD_MAX)),
+            field: faraday_text_field::State::new(Rules::public().capped(FIELD_MAX)),
             read: None,
             asked: Waiting::default(),
         }
@@ -285,7 +285,7 @@ impl StepFlow for InvoiceFlow {
                 *self = InvoiceFlow::new();
             }
             InvoiceOwn::Scan => {
-                return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Text));
+                return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Invoice));
             }
             InvoiceOwn::Paste if !cx.view.facts.abilities.clipboard => {}
             InvoiceOwn::Paste => {
@@ -320,12 +320,8 @@ impl StepFlow for InvoiceFlow {
         FlowFx::<InvoiceFlow>::none()
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
-        FlowFx::<InvoiceFlow>::none()
-    }
-
-    /// Leaving the page starts it afresh.
-    fn left(&mut self) {
+    /// The person ended the flow: it starts afresh.
+    fn discard(&mut self) {
         *self = InvoiceFlow::new();
     }
 

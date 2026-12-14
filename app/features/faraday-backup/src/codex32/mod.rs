@@ -21,7 +21,8 @@ mod glue;
 pub(crate) mod rules;
 pub(crate) mod set;
 
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::reveal::{Answer, Reveal};
+use faraday_kernel::{AtLock, Gate, Holds};
 use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
@@ -54,10 +55,6 @@ pub(crate) struct Strings {
     set: set::SetStep,
     /// What the set action says.
     note: Option<set::Note>,
-    /// The string made at this index is shown, once the device check cleared the press.
-    shown: Option<usize>,
-    /// A press to show the string made at this index waits for the device check.
-    revealing: Option<usize>,
     /// The strings typed back, put aside while a set action takes strings of its own.
     aside: Vec<SecretText>,
     /// The indices proved among them.
@@ -87,8 +84,6 @@ impl Strings {
             rebuilds: None,
             set: set::SetStep::None,
             note: None,
-            shown: None,
-            revealing: None,
             aside: Vec::new(),
             aside_proven: Vec::new(),
             asked: None,
@@ -144,9 +139,7 @@ impl Strings {
     /// Opens string `j`: typed back afresh.
     pub(crate) fn open(&mut self, j: usize) {
         self.at = Some(j);
-        self.shown = None;
         self.qr = None;
-        self.revealing = None;
         self.typed.clear();
         self.found = None;
         self.skip_ask = false;
@@ -155,9 +148,7 @@ impl Strings {
     /// Back to the list of strings.
     pub(crate) fn list(&mut self) {
         self.at = None;
-        self.shown = None;
         self.qr = None;
-        self.revealing = None;
         self.typed.clear();
         self.found = None;
         self.skip_ask = false;
@@ -227,14 +218,6 @@ impl Strings {
         matches!(found, Found::Holds(_)).then_some((whole, equals_made))
     }
 
-    /// A press to show string `j` made here: it waits for the device check. False where no
-    /// string is made at `j`.
-    pub(crate) fn ask_show(&mut self, j: usize) -> bool {
-        let made = self.made(j).is_some();
-        self.revealing = made.then_some(j);
-        made
-    }
-
     /// Says `note` under the set action, which stays where it is.
     pub(crate) fn say(&mut self, note: set::Note) {
         self.note = Some(note);
@@ -255,26 +238,8 @@ impl Strings {
         self.asked = None;
     }
 
-    /// The device check cleared the press: the string asked for shows.
-    pub(crate) fn cleared(&mut self) {
-        self.shown = self.revealing.take().filter(|&j| self.at == Some(j));
-    }
-
-    /// The string made here that is shown, if the device check cleared it.
-    pub(crate) fn shown(&self) -> Option<&str> {
-        self.made(self.shown?)
-    }
-
-    /// Puts away the string shown, its code and a reveal waiting for the device check.
-    pub(crate) fn put_away(&mut self) {
-        self.shown = None;
-        self.qr = None;
-        self.revealing = None;
-    }
-
-    /// Hides the string shown.
-    pub(crate) fn unshow(&mut self) {
-        self.shown = None;
+    /// The Codex32QR of the string shown goes with it.
+    fn drop_qr(&mut self) {
         self.qr = None;
     }
 
@@ -290,13 +255,13 @@ impl Strings {
         self.rows
     }
 
-    /// The Codex32QR of the string shown: drawn, or put away. Only a string shown (the device
-    /// check cleared it) of 48 characters has one.
-    pub(crate) fn toggle_qr(&mut self, c: &faraday_crypto::work::Compute) {
+    /// The Codex32QR of string `shown`, the one on show: drawn, or put away. Only a string shown
+    /// (the device check cleared it) of 48 characters has one.
+    fn toggle_qr(&mut self, c: &faraday_crypto::work::Compute, shown: Option<usize>) {
         if self.qr.take().is_some() {
             return;
         }
-        if let Some(s) = self.shown() {
+        if let Some(s) = shown.and_then(|j| self.made(j)) {
             self.qr = faraday_codec::qr::codex32qr(c, s);
             self.block = 0;
         }
@@ -378,9 +343,7 @@ impl AtLock for Strings {
 
     /// What is shown goes; what was typed stays.
     fn hide(&mut self) {
-        self.shown = None;
         self.qr = None;
-        self.revealing = None;
         if self.typed.is_empty() {
             self.list();
         }
@@ -392,13 +355,103 @@ impl AtLock for Strings {
 }
 
 /// The codex32 items of the backup, one for each seed that has strings, and the strings checked.
-#[derive(Default, AtLock)]
+/// A string made here shows through the reveal part, keyed by its seed and index: it opens only
+/// on the device check's answer to its own ask, and only while it is the string at hand.
+#[derive(AtLock)]
 pub(crate) struct Codex {
     #[lock(typed)]
     items: Vec<Strings>,
+    #[lock(shown)]
+    reveal: Reveal<(usize, usize)>,
+}
+
+impl Default for Codex {
+    fn default() -> Codex {
+        Codex {
+            items: Vec::new(),
+            // Slot 1: the copy item's reveal part is slot 0, and both take the flow's answers.
+            reveal: Reveal::new(1),
+        }
+    }
 }
 
 impl Codex {
+    /// The reveal part, which the drawing reads.
+    pub(crate) fn reveal(&self) -> &Reveal<(usize, usize)> {
+        &self.reveal
+    }
+
+    /// The index of seed `seed`'s string on show: the string at hand, opened by the device check.
+    fn open_at(&self, seed: usize) -> Option<usize> {
+        let j = self.item(seed)?.at()?;
+        self.reveal.is_open((seed, j)).then_some(j)
+    }
+
+    /// Seed `seed`'s string made here that is on show, which the drawing is lent only while open.
+    pub(crate) fn shown(&self, seed: usize) -> Option<&str> {
+        self.item(seed)?.made(self.open_at(seed)?)
+    }
+
+    /// A press on Show (or Hide) of seed `seed`'s string `j`: on show, it closes; otherwise the
+    /// device check is asked under the gate returned. A string not made here asks nothing.
+    pub(crate) fn press_show(&mut self, seed: usize, j: usize) -> Option<Gate> {
+        if !self.reveal.is_open((seed, j)) && self.item(seed).and_then(|s| s.made(j)).is_none() {
+            return None;
+        }
+        let gate = self.reveal.press((seed, j));
+        self.settle();
+        gate
+    }
+
+    /// The device check answered: the string asked for opens, if the answer is to its own ask and
+    /// it is still the string at hand.
+    pub(crate) fn revealed(&mut self, a: Answer) {
+        let _ = self.reveal.answer(a);
+        self.settle();
+    }
+
+    /// Strings of seed `seed`'s set were made here: kept, and whatever was on show or asked for
+    /// goes, as a string made again is another secret.
+    pub(crate) fn keep(&mut self, seed: usize, strings: Vec<(usize, SecretText)>) {
+        self.reveal.forget();
+        self.item_mut(seed).keep(strings);
+        self.settle();
+    }
+
+    /// Seed `seed`'s item starts over (its old set's strings are gone), and whatever was on show or
+    /// asked for goes with them.
+    pub(crate) fn start_over(&mut self, seed: usize) {
+        self.reveal.forget();
+        *self.item_mut(seed) = Strings::new(seed);
+        self.settle();
+    }
+
+    /// What is on show is only a string made here that is at hand: one no longer at hand (another
+    /// opened, the list) or no longer made closes, and the Codex32QR of an item with nothing on
+    /// show goes.
+    pub(crate) fn settle(&mut self) {
+        let Codex { items, reveal } = self;
+        for st in items.iter_mut() {
+            for j in 0..CHARSET.len() {
+                let gone = st.at != Some(j) || st.made(j).is_none();
+                if gone && reveal.is_open((st.seed, j)) {
+                    let _ = reveal.press((st.seed, j));
+                }
+            }
+            if !st.at.is_some_and(|j| reveal.is_open((st.seed, j))) {
+                st.drop_qr();
+            }
+        }
+    }
+
+    /// Seed `seed`'s Codex32QR of the string on show: drawn, or put away.
+    pub(crate) fn toggle_qr(&mut self, seed: usize, c: &faraday_crypto::work::Compute) {
+        let shown = self.open_at(seed);
+        if let Some(st) = self.existing_mut(seed) {
+            st.toggle_qr(c, shown);
+        }
+    }
+
     pub(crate) fn item(&self, seed: usize) -> Option<&Strings> {
         self.items.iter().find(|s| s.seed == seed)
     }
@@ -417,8 +470,9 @@ impl Codex {
     /// Every item's shown string put away: a string shown comes back only through the device
     /// check, never by opening the item again.
     pub(crate) fn put_away(&mut self) {
+        self.reveal.forget();
         for s in &mut self.items {
-            s.put_away();
+            s.drop_qr();
         }
     }
 

@@ -83,13 +83,8 @@ fn drawn(p: Part, s: &Strings) -> Vec<&'static str> {
             s.settings_text_large,
             s.settings_text_larger,
             s.settings_motion,
-            s.settings_speed,
-            s.settings_motion_smooth,
-            s.settings_motion_crossfade,
+            s.settings_motion_on,
             s.settings_motion_off,
-            s.settings_speed_quick,
-            s.settings_speed_medium,
-            s.settings_speed_relaxed,
         ]),
         Part::Session => words.extend([
             s.settings_keys,
@@ -131,21 +126,6 @@ fn drawn(p: Part, s: &Strings) -> Vec<&'static str> {
     words
 }
 
-/// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
-fn fold(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Whether every word of `find` is among `text`'s, case and punctuation not counting.
-fn words_in(text: &str, find: &str) -> bool {
-    let hay = fold(text);
-    find.split_whitespace()
-        .all(|word| hay.contains(&fold(word)))
-}
-
 /// The cards the typed words found, each by its place in Settings' list and with its title; none
 /// for nothing typed. The one search lists them after the tools.
 pub fn found(find: &str, s: &Strings) -> Vec<(u8, &'static str)> {
@@ -167,7 +147,7 @@ pub fn found(find: &str, s: &Strings) -> Vec<(u8, &'static str)> {
 pub(crate) fn matching(find: &str, s: &Strings) -> Vec<Part> {
     PARTS
         .into_iter()
-        .filter(|&p| words_in(&drawn(p, s).join(" "), find))
+        .filter(|&p| faraday_text::finds(&drawn(p, s).join(" "), find))
         .collect()
 }
 

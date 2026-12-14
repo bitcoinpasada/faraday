@@ -24,10 +24,11 @@ answers.
 
 `run.sh` first checks that every outside tool is there (`judges.py`:
 dosfstools, mtools, `sfdisk`, `sgdisk`, `blkid`, `xz`, 7-Zip (`7zz` or `7z`), QEMU, OVMF's Secure Boot firmware,
-systemd-boot) and stops naming a missing one; their versions go into the
+systemd-boot, GnuPG, paperkey, KeePassXC and pykeepass) and stops naming a missing one; their versions go into the
 stamp. A full run then runs the judged test files (faraday-fat's `judged`,
-`formatted`, faraday-files' `foreign`, faraday-boot's `table`, the Starter's `ids`, `image_finish`,
-`outside` and `stick_layout`) with `FARADAY_JUDGES_REQUIRED=1`, under which a missing
+`formatted`, faraday-files' `foreign` and `head`, faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
+`attachments` (pykeepass and KeePassXC read what Faraday writes), faraday-boot's `table`, the Starter's `ids`,
+`image_finish`, `outside` and `stick_layout`) with `FARADAY_JUDGES_REQUIRED=1`, under which a missing
 tool fails the test instead of skipping it. The OVMF Secure Boot run
 (`tools/sb-ovmf-check.py`) runs beside the areas, and a failure of it
 stops the run; each boot ends once its serial log holds the answer, or fails
@@ -38,6 +39,23 @@ at its timeout. Not with `--area` or `--identity`.
 any interface there but loopback, and refuses when a vendored reference
 does not match `references.sha256`, or when an unlisted `.py` file sits
 in a reference folder.
+
+## The schema
+
+`schema.json` is the one description of the Rust command's requests and answers (07 TS27). Each
+op, `area.name`, has a `request`, the fields it takes, and an `answer`, the shape of its `ok`
+value (`null` where the corpus has not seen it answer). A spec is a scalar kind (`text`, `hex`,
+`int`, `float`, `bool`, `null`, `any`, joined with `|` for more than one), a one-item list (the
+spec of every item), a list of two or more specs (any one of them), or an object of fields, a field named with a trailing `?` being optional;
+an object takes no field it does not list. `src/schema.rs` and `schema.py` read the file and apply
+the same rules: the Python side checks a request before it sends it and an answer after it reads
+it (`Rust.call`), the Rust command checks both again, so a request or an answer that drifts
+stops the area at once as a harness error naming the side (`request` or `answer`), the kind
+(`bad_envelope`, `unknown_op`, `missing_field`, `unexpected_field`, `wrong_type`), the op and
+the field. An answer sabotaged on purpose for the self-test keeps its envelope checked and its
+value not. A new op or field is a line of `schema.json` in the same change as the handler and the
+area; the Rust command's tests check every op of the file is one the command dispatches. The
+areas share one `err` (`src/json.rs`) for a library's refusal.
 
 ## Bitcoin Core
 

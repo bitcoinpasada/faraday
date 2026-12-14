@@ -12,8 +12,8 @@
 //! (the composite's, `faraday-vaults`).
 
 use faraday_crypto::Zeroizing;
-use faraday_kernel::session::{Consent, Draw, NoRandomness, PutOutbox, TakeFile};
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, View};
+use faraday_kernel::session::{Admit, Consent, Draw, NoRandomness, PutOutbox, TakeFile};
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, HoldDone, Holds, View};
 use faraday_keys::Refusal;
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, VaultId};
@@ -155,9 +155,9 @@ struct Wait {
 #[derive(Default)]
 pub(crate) struct KeyFiles {
     pub(crate) more: Option<More>,
-    /// The hold was completed for the key file under way: the one Outbox put it ends in takes
-    /// it, and nothing else does. Not kept past a lock, a cancel or the put.
-    held: bool,
+    /// The hold completed for the key file under way (`Ctx::hold`): the one Outbox put it ends in
+    /// takes it, and nothing else does. Not kept past a lock, a cancel or the put.
+    held: Option<HoldDone>,
     ticket: u32,
     wait: Option<Wait>,
 }
@@ -253,7 +253,7 @@ pub(crate) fn key_ask(state: &mut State, cx: &Ctx<'_>) {
 /// The dialog is given up, whichever way.
 pub(crate) fn cancel(state: &mut State) {
     state.key.more = None;
-    state.key.held = false;
+    state.key.held = None;
 }
 
 /// **Make a key file**: the hold that saves its file without encryption is asked first.
@@ -290,8 +290,12 @@ pub(crate) fn hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.key.busy() {
         return Effects::none();
     }
+    // Only the press of a hold held to its end lends one: any other makes nothing.
+    let Some(held) = cx.hold() else {
+        return Effects::none();
+    };
     state.key.more = None;
-    state.key.held = true;
+    state.key.held = Some(held);
     let ticket = state.key.begin(id, Stage::Draw);
     Effects::none().change(
         Draw {
@@ -319,7 +323,7 @@ pub(crate) fn drew(
     let bytes = match drew {
         Ok(bytes) if bytes.expose().len() == 32 => bytes,
         _ => {
-            state.key.held = false;
+            state.key.held = None;
             return Effects::none().note(Said::NoRandomness);
         }
     };
@@ -430,17 +434,17 @@ pub(crate) fn applied(
             let mut document = document;
             let bytes = Bytes::new(core::mem::take(&mut *document));
             // The hold just completed is for this key file and no other.
-            if !core::mem::take(&mut state.key.held) {
+            let Some(held) = state.key.held.take() else {
                 return undo(state, wait.vault);
-            }
-            let secret = Consent::held(cx.compute, &[bytes.expose().as_slice()]);
+            };
+            let consent = Consent::held(cx.compute, &held, bytes.expose().as_slice());
             let ticket = state.key.begin(wait.vault, Stage::Put);
             Effects::none().change(
                 PutOutbox {
                     name: keyx,
                     bytes,
                     // A key file is a secret let out, held for first (F129).
-                    secret,
+                    admit: Admit::Held(consent),
                 },
                 ticket,
                 Msg::KeyPut,
@@ -461,7 +465,7 @@ pub(crate) fn applied(
 
 /// The key made cannot be kept: it is taken back.
 fn undo(state: &mut State, vault: VaultId) -> Effects<Msg, Out> {
-    state.key.held = false;
+    state.key.held = None;
     let ticket = state.key.begin(vault, Stage::Undo);
     Effects::none().out(Out::KeyFile(ticket, vault, Box::new(KeyEdit::Unmake)))
 }

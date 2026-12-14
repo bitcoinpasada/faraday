@@ -5,7 +5,7 @@ use faraday_sqlite::Database;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex};
+use crate::json::{bytes, err, hex};
 
 /// Handles `sqlite.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {
@@ -13,8 +13,8 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // The table names and the rows of `main`.
         "read" => {
             let image = bytes(req, "db");
-            let db = Database::open(&image).map_err(|e| format!("{e:?}"))?;
-            let rows = db.rows("main").map_err(|e| format!("{e:?}"))?;
+            let db = Database::open(&image).map_err(err)?;
+            let rows = db.rows("main").map_err(err)?;
             let tables: Vec<&str> = db.tables().iter().map(|t| t.name.as_str()).collect();
             Ok(json!({
                 "tables": tables,

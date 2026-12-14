@@ -43,10 +43,13 @@ pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "randomness.Randomness",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "randomness.Randomness",
+        n: 0,
+    },
+    SCROLL,
+];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "randomness.Randomness",

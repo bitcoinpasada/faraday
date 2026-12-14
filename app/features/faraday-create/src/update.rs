@@ -4,17 +4,20 @@ use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, StepFlow, Steps,
     View,
 };
+use faraday_key_making::Way;
 
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::{MakeWallet, OnCard, Shows};
+use crate::state::{MakeWallet, OnCard};
 use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
+const MAKING: Loss = Loss::new("create.making", |s| s.flow_loss_create_making);
+const MADE_KEY: Loss = Loss::new("create.made_key", |s| s.flow_loss_create_made_key);
 const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
 
 impl MakeWallet {
@@ -210,6 +213,8 @@ impl MakeWallet {
             Press::EntryKey(_) => None,
             // The passphrase pair is on the card once Add a passphrase was pressed over the words
             // made, until Lock in.
+            Press::SlotPass(_) | Press::SlotPassKey(_) => self.refuses_slot_pass(),
+            Press::SlotPassAdd => self.refuses_slot_pass_add(),
             Press::Pass(_) | Press::PassKey(_) => {
                 self.card_on_keys().or_else(|| match self.card.as_ref() {
                     Some(c) if c.pair_open() => None,
@@ -293,12 +298,8 @@ impl MakeWallet {
                 },
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
-                // Show the words made, or the words so far while they stand.
-                M::Press(P::Show) if !c.making.made() && !c.making.has_working() => {
-                    Some(Refusal::NotOffered)
-                }
-                // A word of the key opens in the list only while Words so far shows it.
-                M::Press(P::List(Some(_))) if !self.reveal.is_open(Shows::SoFar) => {
+                // Show the words made, where they stand behind the eye.
+                M::Press(P::Show) if !(c.making.made() && c.making.words_behind_eye()) => {
                     Some(Refusal::NotOffered)
                 }
                 // The passphrase pair takes keys once Add a passphrase opened it.
@@ -396,6 +397,9 @@ impl MakeWallet {
             Press::CardAway => self.close_card(),
             Press::Lock => return self.card_lock(cx),
             Press::MakeAgain => self.make_again(),
+            Press::SlotPassAdd => return self.slot_pass_add(),
+            // Turned into the fields' own message (`From<Press>`).
+            Press::SlotPass(_) | Press::SlotPassKey(_) => {}
             Press::AddPassphrase => {
                 if let Some(card) = self.card.as_mut() {
                     card.passphrase = true;
@@ -537,7 +541,24 @@ impl StepFlow for MakeWallet {
             Step::Kind => "create.kind",
             Step::Quorum => "create.quorum",
             Step::BackupForm => "create.backup-form",
-            Step::Keys => "create.keys",
+            // A key being made on the card by dice, flips or coins has the dice's own section,
+            // which the strip's info button opens too.
+            Step::Keys => match self.card.as_ref() {
+                Some(c)
+                    if !c.adding
+                        && matches!(
+                            c.making.pad_way(),
+                            Way::DiceWords
+                                | Way::DiceHashed
+                                | Way::DiceSixAsZero
+                                | Way::DiceFlips
+                                | Way::Coins
+                        ) =>
+                {
+                    "keygen.dice"
+                }
+                _ => "create.keys",
+            },
             Step::Check => "create.check",
         })
     }
@@ -678,6 +699,27 @@ impl StepFlow for MakeWallet {
         }
     }
 
+    /// Leaving the Keys step puts away the key being made on its card (its words and entries are
+    /// wiped with it), so Back or a row of Your choices asks first, naming what goes (F351 point
+    /// 8).
+    fn loses(&self, to: Step) -> Option<Loss> {
+        if self.at != Step::Keys || to == Step::Keys {
+            return None;
+        }
+        let card = self.card.as_ref().filter(|c| !c.adding)?;
+        if card.making.locked() {
+            Some(MADE_KEY)
+        } else if card.making.entered_any() {
+            Some(MAKING)
+        } else {
+            None
+        }
+    }
+
+    fn drop_work(&mut self) {
+        self.close_card();
+    }
+
     fn back(&mut self) -> Back {
         // A step change takes the card's words, and the words so far and their page, off the
         // screen.
@@ -722,11 +764,10 @@ impl StepFlow for MakeWallet {
         self.settle(&cx.view);
         fx
     }
-    /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
-    /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
-    /// away, unless the session's answer to a key is still awaited. A making in place stands
-    /// again fresh, as the page is drawn on return with no message first.
-    fn left(&mut self) {
+    /// The person ended the creation: the key-on-card's entries and passphrase pair empty and
+    /// the words put away, unless the session's answer to a key is still awaited. A making in
+    /// place stands again fresh.
+    fn discard(&mut self) {
         if let Some(card) = self.card.as_mut()
             && !card.adding
         {
@@ -734,7 +775,6 @@ impl StepFlow for MakeWallet {
             let again = card.in_place.then_some(card.slot);
             self.card = again.map(OnCard::placed);
         }
-        // The words' ask is dropped, so an answer after the page was left opens nothing.
         self.reveal.forget();
         self.close_xpub();
     }
@@ -750,6 +790,8 @@ impl StepFlow for MakeWallet {
             | Own::Offered(_)
             | Own::From(_)
             | Own::FromKey(_)
+            | Own::AddPassphrase(_)
+            | Own::SlotPass(_)
             | Own::Key(_) => true,
             _ => false,
         };
@@ -780,12 +822,13 @@ impl StepFlow for MakeWallet {
                 .and_then(|w| NewKind::of(&w.policy))
                 .is_none()
                 .then_some(Refusal::NotOffered),
-            Own::FromKey(fp) => view
+            Own::FromKey(fp) | Own::AddPassphrase(fp) => view
                 .session
                 .keys()
                 .position(*fp)
                 .is_none()
                 .then_some(Refusal::NotOffered),
+            Own::SlotPass(_) => self.refuses_slot_pass(),
             Own::MoveFrom(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
@@ -793,6 +836,7 @@ impl StepFlow for MakeWallet {
             | Own::Added(..)
             | Own::VaultLoaded(..)
             | Own::Held
+            | Own::SlotPassed(_)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
             | Own::Marked(_)
@@ -825,6 +869,15 @@ impl MakeWallet {
             Own::FromKey(fp) => {
                 self.begin_from_key(fp, cx);
                 FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::AddPassphrase(fp) => {
+                self.begin_add_passphrase(fp, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::SlotPass(msg) => self.slot_pass_msg(msg, cx),
+            Own::SlotPassed(done) => {
+                self.slot_passed(done, cx);
+                FlowFx::<MakeWallet>::none()
             }
             Own::MoveFrom(id) => {
                 AtLock::at_lock(self);
@@ -879,11 +932,10 @@ impl MakeWallet {
                     self.taken_back();
                 }
             }
-            Notice::Left
-            | Notice::Facts(_)
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // A page left keeps the creation as it was until a lock (A13); the words' ask is
+            // dropped, so an answer after the page was left opens nothing.
+            Notice::Left => self.reveal.forget(),
+            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<MakeWallet>::none()
     }

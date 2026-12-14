@@ -6,6 +6,7 @@
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::View;
+use faraday_kernel::medium::Words;
 use faraday_plan::kept::{Described, answers_in_order, reads_for};
 use faraday_plan::{Answers, Shape};
 use faraday_vault::records::{field, kind};
@@ -74,10 +75,7 @@ pub fn recorded_plan(
         policy: wallet.policy.clone(),
         held: Vec::new(),
         shape,
-        medium: String::from(match view.facts.medium {
-            faraday_port::values::Medium::SdCard => faraday_strings::EN.medium_card_or_stick,
-            _ => faraday_strings::EN.medium_stick,
-        }),
+        medium: String::from(medium_cap(view.facts.medium)),
         answers: read,
         names: Vec::new(),
         notes: None,
@@ -86,4 +84,9 @@ pub fn recorded_plan(
         flow: Vec::new(),
         left_out: Vec::new(),
     })
+}
+
+/// The medium's name with a capital, as a plan keeps it for a place's name: public text.
+pub(crate) fn medium_cap(medium: faraday_port::values::Medium) -> &'static str {
+    Words::of(&faraday_strings::EN, medium).cap()
 }

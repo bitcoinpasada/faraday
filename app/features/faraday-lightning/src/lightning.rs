@@ -19,7 +19,6 @@ use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
 use faraday_keys::lightning::Node;
 use faraday_keys::{Part, Reveal};
 use faraday_pass_field::Kind;
-use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -159,6 +158,8 @@ pub enum LightningOwn {
     Save,
     /// The node key out as a file, which the secrets sheet asks for first.
     Out,
+    /// The vaults page, to make or unlock a vault where none is open.
+    Vault,
     /// The vault's answer to the save under this ticket.
     Put(Ticket, Result<(), PutRefusal>),
     /// The node id as a code on the QR sheet.
@@ -206,7 +207,7 @@ impl LightningFlow {
             at: LightningStep::Source,
             source: None,
             chosen: None,
-            words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
+            words: faraday_text_field::State::new(Rules::secret().latin().capped(WORDS_MAX)),
             pass: faraday_pass_field::State::new(
                 Kind::Lightning,
                 faraday_pass_field::Where::Lightning,
@@ -714,7 +715,9 @@ impl StepFlow for LightningFlow {
                 if self.saving.take(ticket) {
                     let said = match done {
                         Ok(()) => Said::InVault,
-                        Err(why) => Said::Refused(why, vault_label(&cx.view)),
+                        Err(why) => {
+                            Said::Refused(why, faraday_present::vault_put::vault_label(&cx.view))
+                        }
                     };
                     return FlowFx::<LightningFlow>::none().note(said);
                 }
@@ -741,6 +744,12 @@ impl StepFlow for LightningFlow {
                     EN.lightning_whoever_has,
                 );
                 return FlowFx::<LightningFlow>::none().out(Out::Secret(Box::new(out)));
+            }
+            LightningOwn::Vault => {
+                if cx.view.vaults.current().is_none() {
+                    return FlowFx::<LightningFlow>::none()
+                        .out(Out::Go(faraday_kernel::Tool::Vaults));
+                }
             }
             LightningOwn::Code => {
                 let Some(node) = self.node.as_ref() else {
@@ -781,6 +790,8 @@ impl StepFlow for LightningFlow {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
             Notice::Hide => self.hide_private(),
+            // A page left drops the reveal's ask out.
+            Notice::Left => self.reveal.forget(),
             // A stick arriving: no keys load, and the words, the file and the node go. The
             // passphrase field empties through `AtLock::stick_arrived`, told once by the runtime.
             Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
@@ -798,13 +809,13 @@ impl StepFlow for LightningFlow {
                     LightningStep::Source
                 };
             }
-            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<LightningFlow>::none()
     }
 
-    /// Leaving drops the node, the words and the passphrase (A13).
-    fn left(&mut self) {
+    /// The person ended the flow: the node, the words and the passphrase go.
+    fn discard(&mut self) {
         self.reset();
     }
 
@@ -817,13 +828,6 @@ impl StepFlow for LightningFlow {
             LightningOwn::Save | LightningOwn::Out if view.mode.practice => {
                 Some(LightningRefusal::PracticeKeep)
             }
-            LightningOwn::Words(faraday_text_field::Msg::Key(
-                Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
-            ))
-            | LightningOwn::Pass(faraday_pass_field::Msg::Key(
-                Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
-                _,
-            )) if view.facts.stick_in() => Some(LightningRefusal::Stick),
             LightningOwn::Pick(NodeSource::Key(id) | NodeSource::KeyCln(id))
                 if view.session.keys().position_of(*id).is_none() =>
             {
@@ -844,6 +848,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Node(..)
             | LightningOwn::Save
             | LightningOwn::Out
+            | LightningOwn::Vault
             | LightningOwn::Put(..)
             | LightningOwn::Words(_)
             | LightningOwn::Pass(_)
@@ -864,16 +869,4 @@ impl StepFlow for LightningFlow {
 /// What a press on the private key's own text reveals: only the node key's reason.
 pub(crate) fn private_hex(node: &Node) -> Option<Text> {
     node.private_hex(Reveal::LightningKey)
-}
-
-/// The open vault's label, for a refused save's line; none where it has none.
-pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
-    let id = view.vaults.current()?;
-    view.vaults
-        .open()
-        .records(id)
-        .of(kind::SLOT_LABEL)
-        .find_map(|(_, r)| r.public_text(field::LABEL))
-        .filter(|l| !l.is_empty())
-        .map(Text::of)
 }

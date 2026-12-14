@@ -104,18 +104,22 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// The last thing in the way is gone. `had` is whether something was in the way before.
 fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
-    if state.sheet == Some(Sheet::Pull) {
+    // The Pull sheet waited for this: the press it was raised for carries on.
+    let resume = if state.sheet == Some(Sheet::Pull) {
         state.sheet = None;
-    }
+        Effects::none().out(Out::Resume)
+    } else {
+        Effects::none()
+    };
     if had {
         // The parent closes the Lock sheet the stick raised, goes back to the flow the visit
         // began on, loads what Import and load brought, and says "Stick removed" with the keys
         // the pull loaded (`Msg::Removed`).
         let load = std::mem::take(&mut state.load_after);
         state.load_names.clear();
-        Effects::none().out(Out::Pulled(load))
+        Effects::none().out(Out::Pulled(load)).and(resume)
     } else {
-        Effects::none()
+        resume
     }
 }
 
@@ -177,8 +181,11 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .and(crate::same_ask::ask(state, cx))
 }
 
+/// The settings file's name on a stick, for the row that says it differs.
+pub const SETTINGS_FILE: &str = faraday_files::SETTINGS_FILE;
+
 /// Faraday's own settings file, which a visit never lists as a file of the person's.
 #[must_use]
 pub fn is_settings(name: &str) -> bool {
-    name.eq_ignore_ascii_case(faraday_files::SETTINGS_FILE)
+    faraday_fat::same_name(name, faraday_files::SETTINGS_FILE)
 }

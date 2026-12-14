@@ -36,7 +36,7 @@ impl BackupFlow {
                         && w.serial == from.serial
                         && w.files
                             .iter()
-                            .any(|(n, _)| name.is_none_or(|x| x.eq_ignore_ascii_case(n)))
+                            .any(|(n, _)| name.is_none_or(|x| faraday_fat::same_name(x, n)))
                 })
             })
             .collect();

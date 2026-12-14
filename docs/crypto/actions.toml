@@ -1206,6 +1206,7 @@ screens = [
   "faraday-convert",
   "faraday-backup",
   "faraday-seed-checks",
+  "faraday-seeds",
   "faraday-session",
   "faraday-spend-backup",
 ]
@@ -1561,7 +1562,7 @@ functions = [
   "core/faraday-crypto/src/pinned.rs::Pinned::new",
   "core/faraday-crypto/src/pinned.rs::Pinned::new_with",
   "core/faraday-crypto/src/pinned.rs::Pinned::drop",
-  "core/faraday-crypto/src/secret.rs::Secret::drop",
+  "core/faraday-crypto-derive/src/lib.rs::wipe",
 ]
 code = [
   "core/faraday-bip/src/keys.rs::MasterKey::reblind",
@@ -1920,6 +1921,7 @@ functions = [
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::wif",
   "app/features/faraday-addresses/src/explore/shown.rs::address_path",
   "app/features/faraday-addresses/src/explore/shown.rs::Shown::toggle_wif",
+  "app/features/faraday-addresses/src/explore/update.rs::wif_path",
 ]
 code = [
   "core/faraday-keys/src/session.rs::Keys::wif_at",
@@ -2408,6 +2410,13 @@ functions = [
   "core/faraday-bip/src/descriptor.rs::checksum_facts",
   "core/faraday-bip/src/descriptor.rs::reads_as_descriptor",
   "core/faraday-bip/src/descriptor.rs::origin_fingerprints",
+  "core/faraday-bip/src/origin.rs::derivable",
+  "core/faraday-bip/src/origin.rs::Path::from",
+  "core/faraday-bip/src/origin.rs::Path::derivable",
+  "core/faraday-bip/src/origin.rs::Path::as_derivation_path",
+  "core/faraday-bip/src/origin.rs::Path::written_steps",
+  "core/faraday-bip/src/origin.rs::write_step",
+  "core/faraday-bip/src/origin.rs::KeyOrigin::key_path",
   "core/faraday-bip/src/spend.rs::spend_paths",
   "app/features/faraday-spend/src/paths.rs::sequence_meets",
   "app/features/faraday-spend/src/paths.rs::locktime_meets",
@@ -2492,6 +2501,11 @@ decision = "F132"
 text = "One text is written, with h for hardened."
 kind = "Neutral"
 decision = "F66"
+
+[[action.own]]
+text = "A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31."
+kind = "Conservative"
+decision = "no decision"
 
 [action.review]
 places = [
@@ -2675,6 +2689,7 @@ screens = [
 functions = [
   "core/faraday-bip/src/coldcard.rs::looks_like_export",
   "core/faraday-bip/src/coldcard.rs::read",
+  "core/faraday-bip/src/coldcard.rs::accounts",
   "core/faraday-bip/src/coldcard.rs::parse",
   "core/faraday-bip/src/coldcard.rs::name",
   "core/faraday-bip/src/coldcard.rs::cosigner_key",
@@ -2696,6 +2711,7 @@ functions = [
   "core/faraday-intake/src/single_key.rs::wasabi_file",
   "core/faraday-intake/src/single_key.rs::wasabi_writes",
   "core/faraday-intake/src/wallet.rs::coldcard_export",
+  "core/faraday-intake/src/wallet.rs::coldcard_accounts",
   "core/faraday-intake/src/wallet.rs::first_address",
   "core/faraday-intake/src/wallet.rs::multipath",
   "core/faraday-intake/src/wallet.rs::multipath_wallets",
@@ -2821,6 +2837,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -5025,9 +5042,11 @@ functions = [
   "core/faraday-bip/src/silent.rs::address_of",
   "core/faraday-bip/src/silent.rs::decode_address",
   "core/faraday-bip/src/silent.rs::encode_address",
+  "core/faraday-bip/src/silent.rs::dns_record",
   "core/faraday-bip/src/silent.rs::scan_path",
   "core/faraday-bip/src/silent.rs::spend_path",
   "core/faraday-bip/src/silent.rs::input_public_key",
+  "core/faraday-bip/src/silent.rs::needs_signature_data",
   "core/faraday-bip/src/silent.rs::input_sum_and_hash",
   "core/faraday-bip/src/silent.rs::scan",
   "core/faraday-bip/src/silent.rs::find_payments",
@@ -5200,7 +5219,7 @@ places = [
 ]
 
 [[not_crypto]]
-function = "core/faraday-bip/src/keys.rs::Fingerprint::from"
+function = "core/faraday-bip/src/origin.rs::Fingerprint::from"
 reason = "Converts four fingerprint bytes between Faraday's Fingerprint and bitcoin's; no hash, key or signature."
 
 [[not_crypto]]
@@ -5735,7 +5754,7 @@ fuzz = ["xkey"]
 [action.secrets]
 reveal = "none"
 constant_time = "libsecp256k1 documents its key multiplication as constant time; the base58 decode is not stated to be."
-wiped = "The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, a lock or leaving the Sweep sheet."
+wiped = "The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, the Sweep sheet's Back or a lock."
 
 [action.limits]
 lines = [
@@ -6002,6 +6021,7 @@ functions = [
   "core/faraday-bip/src/musig.rs::nonce_agg",
   "core/faraday-bip/src/musig.rs::PubNonce::from_bytes",
   "core/faraday-bip/src/musig.rs::AggNonce::from_bytes",
+  "core/faraday-bip/src/musig.rs::SecNonce::from_bytes",
   "core/faraday-psbt/src/musig.rs::MusigSession::new",
   "core/faraday-psbt/src/musig.rs::write_input_participants",
   "core/faraday-psbt/src/musig.rs::verified_partials",
@@ -6242,6 +6262,8 @@ functions = [
   "core/faraday-psbt/src/bump.rs::shared_input_lines",
   "app/parts/faraday-nonce-check/src/compare.rs::counting",
   "app/parts/faraday-nonce-check/src/compare.rs::shares",
+  "app/parts/faraday-nonce-check/src/compare.rs::spends",
+  "app/features/faraday-spend/src/others.rs::Others::judge",
 ]
 code = ["core/faraday-psbt/src/bump.rs::judge", "core/faraday-psbt/src/bump.rs::fee_of"]
 
@@ -6527,9 +6549,9 @@ functions = [
   "app/features/faraday-decode/src/tx.rs::script_kind",
   "app/features/faraday-decode/src/signer/side.rs::spent",
   "app/features/faraday-decode/src/signer/words.rs::script",
-  "app/features/faraday-decode/src/signer/words.rs::outpoint",
-  "app/features/faraday-decode/src/signer/words.rs::amount",
-  "app/features/faraday-decode/src/signer/words.rs::seq",
+  "app/kernel/faraday-present/src/fee_bump.rs::outpoint",
+  "app/kernel/faraday-present/src/fee_bump.rs::amount",
+  "app/kernel/faraday-present/src/fee_bump.rs::seq",
   "app/features/faraday-decode/src/signer/words.rs::compare_facts",
   "core/faraday-qr/src/lib.rs::transaction_hex",
   "app/features/faraday-decode/src/state.rs::Shown::new",
@@ -6603,6 +6625,7 @@ screens = [
   "faraday-seeds",
   "faraday-print-templates",
   "faraday-transfer",
+  "faraday-session",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -7412,6 +7435,11 @@ functions = [
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::of",
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::push",
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::finish",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::sum_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::lookup_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::final_cell",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::holds",
+  "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::first_difference",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::of",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::push",
   "core/faraday-bip/src/codex32/worksheet.rs::TranslationWorksheet::result",
@@ -7905,7 +7933,8 @@ functions = [
   "app/owners/faraday-session/src/files.rs::Files::carried",
   "app/owners/faraday-session/src/files.rs::Files::carry",
   "app/owners/faraday-session/src/files.rs::Files::mark_written",
-  "app/owners/faraday-session/src/files.rs::judged",
+  "app/owners/faraday-session/src/files.rs::admitted",
+  "app/owners/faraday-session/src/files.rs::as_said",
 ]
 code = ["app/owners/faraday-vault-contents/src/stick.rs::write", "app/parts/faraday-secrets/src/update.rs::unprotected_now"]
 [action.on_main]
@@ -7992,6 +8021,7 @@ functions = [
   "core/faraday-intake/src/lib.rs::secret_text",
   "core/faraday-intake/src/lib.rs::seed_in_code",
   "core/faraday-intake/src/lib.rs::words_in_any_list",
+  "app/parts/faraday-scan-part/src/public.rs::node_id",
 ]
 code = [
   "app/parts/faraday-scan-part/src/state.rs::pasted_secret",
@@ -9577,6 +9607,7 @@ standards = [
 screens = [
   "faraday-vault-contents",
   "faraday-secure-boot",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-sb/src/lib.rs::make",
@@ -9585,6 +9616,9 @@ functions = [
   "core/faraday-sb/src/x509.rs::CaProfile::get_issuer",
   "core/faraday-sb/src/x509.rs::CaProfile::get_subject",
   "core/faraday-keys/src/secure_boot.rs::create",
+  "core/faraday-sb/src/efi.rs::is_enrolment_file",
+  "core/faraday-sb/src/efi.rs::is_signature_lists",
+  "core/faraday-sb/src/efi.rs::is_auth",
 ]
 code = [
   "core/faraday-sb/src/lib.rs::make",
@@ -10004,7 +10038,9 @@ standards = [
   "Authenticode",
   "RFC 8017",
 ]
-screens = []
+screens = [
+  "faraday-session",
+]
 functions = [
   "core/faraday-sb/src/pe.rs::transplant",
   "core/faraday-sb/src/pe.rs::signer",

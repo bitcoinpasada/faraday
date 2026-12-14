@@ -5,7 +5,7 @@ use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
-    RowModel, Shown, Style,
+    RevealForm, RowModel, Shown, Style,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
@@ -158,7 +158,10 @@ fn revocation_form<'s>(
         blocks.push(Block::Buttons(vec![b]));
     }
     blocks.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(Press::Key),
+        keys: faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Label),
+            Press::Key,
+        ),
         edit: None,
         label: Some(Shown::plain(s.vaults_description)),
         text: Shown::made(Text::of(form.text.as_str())),
@@ -239,27 +242,27 @@ fn key_blocks<'s>(
         .paperkey
         .as_ref()
         .filter(|p| p.vault == vault && p.record == record);
-    if let Some(p) = shown {
-        blocks.push(Block::Fact {
-            label: Shown::plain(s.gpg_paperkey),
-            value: Shown::secret(p.text.as_str()),
-            mono: true,
-        });
-    }
-    blocks.push(Block::Buttons(vec![
-        button(
-            state,
-            view,
-            if shown.is_some() {
-                s.gpg_hide_paperkey
-            } else {
-                s.gpg_show_paperkey
-            },
-            Style::Tonal,
-            Press::Eye,
-        ),
-        button(state, view, s.gpg_sign_a_file, Style::Tonal, Press::Sign),
-    ]));
+    // The paperkey stands masked behind its eye, through the reveal part (DESIGN's Masked
+    // secret): it is lent only while the eye is open on the answer to its own ask.
+    let eye = button(state, view, s.gpg_show_paperkey, Style::Tonal, Press::Eye);
+    blocks.push(faraday_present::reveal::block(
+        &state.reveal,
+        (),
+        vec![(Shown::plain(s.gpg_paperkey), shown.map(|p| p.text.as_str()))],
+        true,
+        RevealForm::Masked {
+            offered: eye.offered,
+            show: Shown::plain(s.gpg_show_paperkey),
+            hide: Shown::plain(s.gpg_hide_paperkey),
+        },
+    ));
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.gpg_sign_a_file,
+        Style::Tonal,
+        Press::Sign,
+    )]));
     let kept = faraday_keys::vault::gpg_revocation_kept_at(r);
     blocks.push(Block::Fact {
         label: Shown::plain(s.vault_revocation_certificate),
@@ -410,7 +413,7 @@ fn restore_blocks<'s>(
             true,
             offer::<Press, Gpg>(state, &Msg::Press(Press::Line), Press::Line, view),
             Press::LineAt,
-            faraday_organisms::KeyFn::new(Press::LineKey),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::LineKey),
         );
         line.error = live
             .error
@@ -449,7 +452,7 @@ pub const RESTORE_SHEET: Anchor = Anchor {
     n: 0,
 };
 /// Where that sheet's scroll stands.
-const RESTORE_SCROLL: Anchor = Anchor {
+pub(crate) const RESTORE_SCROLL: Anchor = Anchor {
     scope: "gpg.Restore",
     n: 1,
 };

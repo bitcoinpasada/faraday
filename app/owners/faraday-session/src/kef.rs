@@ -21,8 +21,8 @@ use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, KeyId, plain_
 use faraday_keys::kef::{Envelope, OpenError, OpenJob, Progress, SealError, SealJob, Sealing};
 use faraday_port::bytes::Bytes;
 
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that opens a code.
 pub(crate) const KEF_OPEN: JobKind = JobKind("session.kef_open");

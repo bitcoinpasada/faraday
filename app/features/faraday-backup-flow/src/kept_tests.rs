@@ -365,6 +365,20 @@ fn wallet_made() -> BackupFlow {
         n: 3,
         backup: 2,
     });
+    // The checklist's marks Back up handed over at its Lock and write.
+    w.marks = crate::Marked {
+        printed: true,
+        shown: false,
+        envelopes: true,
+        typed: vec![0],
+        scanned: vec![0],
+        phrased: vec![1],
+        kef: vec![0],
+        parts: vec![(0, 1), (0, 2)],
+        strings: vec![(1, 0)],
+        skipped: vec![(1, 0)],
+        vaults: vec![0, 1],
+    };
     f.wallet = Some(w);
     f
 }
@@ -396,6 +410,7 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
     assert_eq!((&w.before, &w.others), (&want.before, &want.others));
     assert!(w.shape == want.shape);
     assert!(w.pieces && w.readback == want.readback && w.again == want.again);
+    assert!(w.marks == want.marks, "the checklist's marks are carried");
     assert_eq!(w.answers(), want.answers());
     assert!(w.answers() != Some(Answers::defaults(&w.shape.shape())));
     assert_eq!(w.answers, want.answers);
@@ -449,6 +464,7 @@ fn carry_of(body: &str) -> Carried {
         },
         false,
     )
+    .0
 }
 
 const KEPT_NAME: &str = "backup_flow.kept";
@@ -597,7 +613,8 @@ fn a_hold_line_that_is_not_text_costs_only_itself() {
             kept: vec![(t("backup_flow.holds"), Bytes::new(body))],
         },
         false,
-    );
+    )
+    .0;
     let holds: Holds = carried.take(HOLDS).expect("the entry reads");
     let ids: Vec<&str> = holds.0.iter().map(|h| h.id.as_str()).collect();
     assert!(ids.contains(&"aa") && ids.contains(&"cc"), "{ids:?}");
@@ -802,7 +819,8 @@ fn a_backup_under_way_is_what_a_move_would_lose() {
             )],
         },
         false,
-    );
+    )
+    .0;
     assert!(named(kept(made())));
     assert!(named(kept(beside)));
     assert!(named(hold_only));

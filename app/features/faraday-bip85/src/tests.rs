@@ -101,7 +101,7 @@ impl session::Read for Session {
 /// The published master of BIP-85's vectors, loaded as a key.
 fn session() -> (Session, [u8; 4]) {
     let master = MASTER;
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys
         .add_xprv(test_compute(), master, "vectors")
         .expect("the published master loads");
@@ -407,6 +407,36 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
     });
 }
 
+/// Invariant: Another child starts the flow again on the key already taken and an answer of the device check to an ask made before it shows nothing, whether it comes at once or after the next ask; the next ask is its own and shows the child.
+/// Regression: A flow rebuilt for Another began its count of asks again, so the answer to the earlier ask was taken for the new one's and showed a child nobody asked for.
+/// Owner: app
+#[test]
+fn an_answer_to_an_ask_before_another_shows_nothing() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        let old = eye_asked(&mut flow, cx).expect("the eye asks the device check");
+        let _ = flow.own(Own::Press(Press::Another), cx);
+        assert_eq!(flow.at, Step::App, "Another begins again on the key taken");
+        assert_eq!(flow.key, Some(fp));
+        to_value(&mut flow, fp, 0, 24, cx);
+        answer(&mut flow, old, cx);
+        assert_eq!(drawn_open(&flow, cx), None, "the earlier ask's answer");
+        let fresh = eye_asked(&mut flow, cx).expect("the eye asks again");
+        assert_ne!(fresh, old, "the new ask has a gate of its own");
+        answer(&mut flow, old, cx);
+        assert_eq!(
+            drawn_open(&flow, cx),
+            None,
+            "the earlier ask's answer, late"
+        );
+        answer(&mut flow, fresh, cx);
+        assert!(drawn_open(&flow, cx).is_some(), "the new ask's own answer");
+    });
+}
+
 /// Invariant: The child is drawn masked in its field (eight bullets, never the value nor its length) until the device check answers the drawn eye's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide between the ask and the answer keeps the ask, so one press and its answer show the child; the eye open hides it asking nothing.
 /// Regression: The eye shows the child without the device check, a stray or stale answer shows it, or the Devices sheet's hide dropped the ask so the eye had to be pressed twice.
 /// Owner: app
@@ -517,8 +547,8 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
     });
 }
 
-/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
-/// Regression: Next went on with no key, or Save was offered with no vault open, or its label read "Save into {}" with the placeholder unfilled.
+/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; with no vault open the way to one stands in Save's place, live, and Save is not drawn; with one open Save is live and names the vault.
+/// Regression: Next went on with no key, or Save was drawn refused beside the way with no vault open, or its label read "Save into {}" with the placeholder unfilled.
 /// Owner: app
 #[test]
 fn the_key_is_needed_and_save_names_the_open_vault() {
@@ -530,7 +560,8 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
         assert!(matches!(flow.onward(&cx.view), Onward::Hidden));
         assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
         to_value(&mut flow, fp, 0, 12, cx);
-        assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));
+        assert_eq!(drawn(&flow, cx, EN.vaults_make_a_vault), Some(Drawn::Live));
+        assert_eq!(drawn(&flow, cx, "Save into Vault"), None);
     });
     let tv = with_vault();
     with_cx(&s, &tv, |cx| {
@@ -701,35 +732,39 @@ fn load_as_a_key_asks_then_sends_the_child_to_the_session() {
     });
 }
 
-/// Invariant: Load as a key is refused at the press before the self-test has passed and while a stick is attached, before "Record it as a child seed?" is asked.
-/// Regression: The question was asked and the session refused only after the answer, so a person answered for a key that could not load.
+/// Invariant: Load as a key is refused at the press before the self-test has passed, before "Record it as a child seed?" is asked; with a stick in it is offered, and the device's Pull sheet holds the press until the stick is out.
+/// Regression: The question was asked and the session refused only after the answer, so a person answered for a key that could not load; or Load with a stick in was a refusal where FLOWS opens the Pull sheet.
 /// Owner: app
 #[test]
-fn load_as_a_key_is_refused_where_keys_may_not_load() {
+fn load_as_a_key_is_refused_before_the_self_test_and_offered_with_a_stick_in() {
     let (s, fp) = session();
     let before = TestView::device_on(Network::Mainnet);
     let stick = TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
         .with_stick_attached();
-    for (tv, want) in [(&before, true), (&stick, false)] {
-        with_cx(&s, tv, |cx| {
-            let mut flow = Bip85::new();
-            to_value(&mut flow, fp, 0, 12, cx);
-            assert_eq!(
-                drawn(&flow, cx, EN.bip85_load_as_a_key),
-                Some(Drawn::Refused)
-            );
-            assert!(
-                matches!(
-                    flow.refuses(&Own::Press(Press::Load), &cx.view),
-                    Some(Refusal::SelfTest) if want
-                ) || matches!(
-                    flow.refuses(&Own::Press(Press::Load), &cx.view),
-                    Some(Refusal::Stick(_)) if !want
-                )
-            );
-        });
-    }
+    with_cx(&s, &before, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_eq!(
+            drawn(&flow, cx, EN.bip85_load_as_a_key),
+            Some(Drawn::Refused)
+        );
+        assert!(matches!(
+            flow.refuses(&Own::Press(Press::Load), &cx.view),
+            Some(Refusal::SelfTest)
+        ));
+    });
+    with_cx(&s, &stick, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_ne!(
+            drawn(&flow, cx, EN.bip85_load_as_a_key),
+            Some(Drawn::Refused)
+        );
+        assert!(crate::loads_a_key(&faraday_kernel::FlowMsg::Own(
+            Own::Press(Press::Load)
+        )));
+    });
 }
 
 /// Invariant: The session's answer to Load as a key toasts the key added when it carries the live ticket, and an answer of an older ask says nothing.
@@ -878,7 +913,7 @@ fn the_only_loaded_key_is_the_key() {
     let tv = TestView::device_on(Network::Mainnet);
     let any = Changed::Settings(faraday_kernel::settings::Changed::Choices);
     let none = Session {
-        keys: Keys::on(Network::Mainnet),
+        keys: Keys::on(Network::Mainnet, true),
     };
     let (one, fp) = session();
     let mut flow = with_cx(&none, &tv, |cx| {
@@ -955,6 +990,40 @@ fn the_loaded_keys_offers_ask_for_that_key() {
                 [Out::Explore(1), Out::Go(faraday_kernel::Tool::Explore)]
             ),
             "Explore set on the loaded key"
+        );
+    });
+}
+
+/// Invariant: The press that shows the child works the derivation out once, for the device check's answer: the card on the Value step, the eye's ask, a note of the time and every redraw work nothing out, and the answer derives the one child (KeyDerive, once) that the drawing then lends.
+/// Regression: The child was derived on every frame or every message while it was shown, or again on each part of the press, so a shown secret cost the Pi a derivation a frame.
+/// Owner: app
+#[test]
+fn showing_the_child_derives_it_once_for_the_press() {
+    use faraday_crypto::work::Work;
+    use faraday_kernel::{FactsChanged, Notice};
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        faraday_app_test::forget_counts();
+        let gate = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks"));
+        let _ = flow.notice(&Notice::Facts(FactsChanged::Time), cx);
+        assert_eq!(
+            faraday_app_test::counted(),
+            [],
+            "asking the eye works nothing out"
+        );
+        answer(&mut flow, gate, cx);
+        assert_eq!(faraday_app_test::counted(), [Work::KeyDerive]);
+        assert!(drawn_open(&flow, cx).is_some());
+        faraday_app_test::forget_counts();
+        let _ = flow.notice(&Notice::Facts(FactsChanged::Time), cx);
+        assert!(drawn_open(&flow, cx).is_some());
+        assert_eq!(
+            faraday_app_test::counted(),
+            [],
+            "a shown child costs nothing again"
         );
     });
 }

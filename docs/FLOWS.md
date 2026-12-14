@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands, the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -51,7 +51,9 @@ that adds or makes a key, opening a seed from Files or a backup. Pressed
 with a stick in, each opens a sheet, "Pull the stick to add a key" (or
 to make a key, …), the stick's label, and **Cancel**. The sheet closes
 the moment the last stick goes, and what was pressed carries on; Cancel
-closes it with nothing done.
+closes it with nothing done. It is the one ask for a stick in the way (F357 point 2):
+Unlock, a scan and a read card's way over to a key or a share ask by it too, and
+nothing is drawn dimmed, or given a line, in its place.
 
 **Every scan waits for the stick to be out** (decision 9). A camera
 frame may picture a seed, so the scanner opens only with no stick
@@ -117,10 +119,7 @@ taken into a slot of Restore or the Spend tab with words and no
 passphrase opens the same sheet: a vault may keep a seed apart from its
 passphrase.
 
-**Step cards** (decisions 16 and 34; `docs/FLOW-CONTAINER.md`). Every step flow is drawn by the flow container and shows only its current step's card, at one fixed place: no step past it, no finished step above it, no closed line and no **Change**. A finished step is a row in Your choices (the pane on a wide layout, the top app bar's button and its sheet elsewhere), a press on it opens the step, and a later answer is kept while it still fits an earlier one changed. The card's head reads "Step n of m", or "Step n" while the count is not known (Sign a transaction, Back up, Restore, Spend from a backup). Back up's checklist, a list of independent items, is its first card: each item is a row of Your choices and opens its own card; an item that waits on an earlier one takes no press and reads "After {the item}"; an item that can be done now reads "To do", never "Not chosen yet". A card that asks one thing moves on at the choice (F103). Make a new wallet opens on Kind, open, with nothing
-ticked and no way on until a row is pressed, and only the Kind card
-shows until then (a single key's Backup card, Words and Shares, starts
-the same way: neither ticked, no way on until one is pressed); **It matches** on Check
+**Step cards** (decisions 16 and 34; `docs/FLOW-CONTAINER.md`). Every step flow is drawn by the flow container and shows only its current step's card, at one fixed place: no step past it, no finished step above it, no closed line and no **Change**. A finished step is a row in Your choices (the pane on a wide layout, the top app bar's button and its sheet elsewhere), a press on it opens the step, and a later answer is kept while it still fits an earlier one changed (and asks first where clearing the rest would lose work the person did, F351). Your choices is one list from the first step to the end and nothing replaces it, a pick of a loaded key included, which stands in it under the choices made; each card asks one thing and each answer is a row (F351). The card's head reads "Step n of m", or "Step n" while the count is not known (Sign a transaction, Back up, Restore, Spend from a backup). Back up's checklist, a list of independent items, is its first card: each item is a row of Your choices and opens its own card; an item that waits on an earlier one takes no press and reads "After {the item}"; an item that can be done now reads "To do", never "Not chosen yet". A card that asks one thing moves on at the choice (F103). Make a new wallet opens on its Vault question, "Use a vault you already have on a stick?", always asked, with nothing ticked and no way on until a row is pressed, and only that card shows until then (Kind, and for a single key New key's first question, Words or Shares, start the same way on `main`'s order: neither ticked, no way on until one is pressed); **It matches** on Check
 opens Back up in the same press, except for a wallet made to move
 another's money, which stays on Check, whose foot has the spend of the
 old wallet's coins; a Tools tile that ticks a
@@ -129,7 +128,7 @@ opened it.
 A card that asks one thing (a kind, Yes
 or No, a format, a size) takes the choice and opens the next, and a
 press on the option already chosen does too (F103); **Continue** stays
-under a card of several values (steppers, ticks, typing) and where the
+under a card whose one entry is several values (a pair of steppers, ticks, typing) and where the
 press is the act.
 
 **Back within a flow** (F104). In Restore, Sign a transaction, the Spend
@@ -176,8 +175,8 @@ the copy typed back, as dots, and on **Compare** or Enter says whether it
 matches (word numbers on the 1 to 2048 numbers alone, or every pair as shown, its two numbers agreeing); a difference wipes what was typed. **Save as a file…** opens the Secret
 out sheet (`docs/DESIGN.md` §4.10) with the value alone, and nothing is written
 until the sheet is answered. Both work in Practice, whose keys are public seeds.
-A dimmed row under To takes no press. Leaving Result, or the flow, drops the
-value and what was typed.
+A dimmed row under To takes no press. Cancel drops the value and what was
+typed; a page left keeps them, off the screen, until a lock (A13).
 
 From also has **A SLIP-39 set** (`docs/SEED-CONVERSION.md` §8): an entry for one
 share at a time, held with Enter or **Use this share** (a refusal names its
@@ -215,24 +214,42 @@ none.
 for the time first where TOTP codes does (`docs/TOTP.md` §1.3).
 
 **Results end with Done.** A flow or tool that gives a result ends it with
-**Done**, which goes to where it was opened from (as Cancel's end does for
-a flow with steps), with **Another** beside it where the tool can be used
+**Done**, which lands on Home with what the flow made marked (F358; a result that made nothing,
+with nothing marked), with **Another** beside it where the tool can be used
 again: Nonce check (**Another** reads a file by the camera), Decode a
 Lightning invoice (**Another** empties the field) and the Spend tab's last
-page, which has **Done** (the spend ends where it was opened from: the
-wallet's card, Home or Wallets), **Lock**, **Power off** and **Start over**.
+page, which has **Done** (Home, the signed PSBT's row marked), **Lock**, **Power off** and **Start over**.
 **Start over** asks as Cancel does once a step of the spend is done.
 
-**Every way out lands where it began.** Done, Cancel and Back from a flow's
-first step return to the screen the flow was opened from, whichever of them
-was pressed. Add a key records its opener every time it opens, from
-Tools, Silent payments, Decode, Home's Scan or a wallet's page as from
-Restore or the Spend tab, and a key added or left returns there; only an
-Add a key opened with no opener lands on the Spend tab or Wallets. New key
+**Finishing goes Home; backing out goes back** (F358). Done (`Ending::Finished`) lands on Home,
+what the flow made marked there; Cancel and Back from a flow's first step return to the screen
+the flow was opened from. The kernel's navigation decides both, never a flow. A flow called by
+another for something it needs (Add a key from a slot, Make a vault or Unlock with "Then: {flow}",
+New key from Make a new wallet) ends back in the flow that called it, on its step, with what it
+made in place; only the outermost flow's Done goes Home. Add a key records its opener every time
+it opens, from Tools, Silent payments, Decode, Home's Scan or a wallet's page as from Restore or
+the Spend tab: a key left returns there; a key added returns to a calling flow, else Home with
+the key marked. New key
 opened on its own has **Cancel** once something is entered and the key is
 not locked in, with the question a slot's has. New key pressed again over
 one that holds entries asks the same question before they go. A stick in
-the way of New key opens the Pull sheet, not a toast.
+the way of New key opens the Pull sheet, not a toast, and New key opens
+once the stick is out. A making's entries and its working count as
+secrets: with a stick in, a making open already takes no entry and draws
+neither the entry just made, the strip, Words so far, the word list nor
+the words made, and they come back once the stick is out.
+
+**What arrives is marked where the person lands** (F357 point 1, F356). A key, a wallet, a PSBT
+or a file that comes into the session, by any way (New key, Add a key, a vault unlocked, a stick's
+import, Load from Files, Restore, Create, a scan, a Transfer), ends on Home (F358), or in the flow
+that called the one it came by, after any result card the flow gives, with its row marked in the
+session pane there: "Just
+scanned" after a scan, "Just added" after any other way (`docs/SESSION-PANE.md` §1).
+
+**A refusal shows where it was pressed** (F357 point 3). A press that does not happen, refused
+before the work or failing after it began, says so on the screen or sheet where it was pressed,
+which stays open; a toast says only that something happened or came while the person was
+elsewhere. No refusal goes to a screen that is not on.
 
 **A tool with nothing to work on opens.** Explore, BIP-85, Vanity and
 Silent payments, pressed with no key loaded, open on their Key card (Explore on
@@ -481,8 +498,17 @@ and Check a signer, which return to the tool. New key keeps nothing when its scr
 has no sidebar row (Flows in progress). Opened from Tools, a key made, typed
 or scanned in ends on a result card, not a toast: the key's name and
 fingerprint, **Make a wallet with this key** (filled), **Another** (New key
-again, from Start) and **Done** (back to Tools); none of the key's secret is on
-it. Opened from Make a new wallet or Add a key it returns there as before.
+again, from Start) and **Done** (Home, the key's row marked, F358); none of the key's secret is on
+it. Opened from Make a new wallet or Add a key it returns there as before. *Built on next:* the
+card is New key's last step, after the Quiz (Step 8 of 8, Back returns to the Quiz): a key made
+here (BIP-39 words) shows its fingerprint and, where the key has a name, the name (a key made
+here has none yet); **Make a wallet with this key** opens Make a new wallet with the key picked,
+**Another** begins New key again on Start with nothing of the last held, and **Done** ends the flow (`Ending::Finished`, so it goes where
+the kernel's navigation sends a finished flow, today where the flow was opened from) and drops
+what New key held, as Make a wallet with this key does. *Not built on next:* New key from Tools
+offers no key typed or scanned (Add a key and Home's Scan take those, and end without a card),
+Make codex32 shares ends on its own Made card, and no New key is called by Make a new wallet (it
+makes its key on its own Keys card), so the card has no called case yet.
 
 **A key made on the Keys card** (F282): on a single key with Backup set
 to Words, and on Key 1 of a multisig while no slot holds a key made here,
@@ -497,8 +523,8 @@ and **Add a passphrase**; then **Make the wallet** on a single key or
 **Other ways** opens New key as above (This device, typed words, a SeedQR,
 codex32, SLIP-39, the other procedures), asking first when rolls or words
 are in. The making is New key's own state, so its gates are the same.
-Rolls and words not locked in are dropped when Make a new wallet is left
-(Nav, Lock, Start over, Cancel, which asks first) or its Kind or Backup
+Rolls and words not locked in are dropped when Make a new wallet is ended
+(Lock, Start over, Cancel, which asks first; a page left keeps them until a lock, A13) or its Kind or Backup
 changes. An empty multisig slot with no making (Key 2 on, or Key 1 once
 a key made here holds another slot) offers **Scan its xpub** first and
 **New words** beside it, which opens the same making in that slot; one
@@ -510,13 +536,23 @@ read as Restore's cosigner box reads one and then as a scanned xpub is
 fills the slot, and a bare xpub, a malformed one or one of the other
 network is refused with its reason under the field.
 
+**One question at a time in Make a new wallet (F351; the worked order is the owner's).** The two paragraphs above describe `main`'s Keys card, which stacks the account and its Change, the vault switch, every slot, the length and the dice entry in one card, and in which the loaded keys replace Your choices. On `next` the flow's main steps are **Vault**, **Kind** (with its Quorum for a multisig), **Keys** and **It matches**, then the backup plan, and each asks one thing.
+
+- **Vault comes first and is always asked**, loaded keys or not: "Use a vault you already have on a stick?". The rule: if the person intends to use an existing vault as part of their backup, it must be loaded before any keys are loaded (or at the same time as them) and before a new key is created, because a stick's vault cannot be opened while keys are loaded. The keys can come from anywhere (a plain-text file, a QR code, typed, a vault, any way in); only the vault is bound. With nothing loaded a yes opens the vault there (stick, passphrase) and it stays open for the flow, its row naming it ("Vault: Family"). With keys loaded a yes shows a warning that a vault you already have on a stick cannot be opened now, because keys are loaded, so it cannot back the new wallet up. Its actions: each existing vault already open in Faraday as an answer; **Continue without it** ("Vault: none"); **Lock and start again**, which confirms first ("This clears the loaded keys and ends this flow"), locks, and opens Files with the stick pane waiting ("Waiting for {stick}", its line saying to insert the stick or card with the vault); once the stick is in and its vault unlocked Faraday resumes Make a new wallet by itself, its first row "Vault: <name>", going on from Kind with nothing else loaded. Back returns to the question. Restore asks Vault first in the same way. A new vault is not bound by this: the backup plan sets one up, `docs/BACKUP-FLOW.md` §4.8, and nothing about new vaults moves.
+- **Kind** is the next question ("Kind: Single key", a multisig kind with its Quorum, "Quorum: 2 of 3").
+- **Keys** is one main step in which each slot asks "Where does Key N come from?", the answer a row of the one Your choices ("Key 1: 1a2b3c4d"). The loaded keys (with the open vaults' keys) stand in Your choices under the rows made; the question's other answers are on the right: **Make a new key**, **Scan its xpub**, **Type or paste an xpub**, **Someone else adds it later**, and the other ways in. "Use a vault you already have on a stick" is no answer here: it was asked first. **Account** is a row at the head of Keys ("Account: 0"), a press changing it, and a path's standard form is one too. Once **Make a new key** is chosen the loaded-key list goes for that slot and does not come back for it; a multisig's next slot lists the loaded keys again, less those used.
+- **A key made here** asks its questions one at a time on the right, the next fading in as each is answered: **Words or Shares** (New key's first question; it is no main step, and for a multisig slot Words alone), **Length** (12 or 24 words), **Source** (dice, coins, cards, this device, other ways), **Entry** (the rolls or the typed words), then the words made and **Lock in** (the passphrase "none" a default row); their answers are rows under the slot ("Words: 12", "Source: dice"), and once the key is locked in the slot's rows fold to "Key 1 · 12 words from dice · 1a2b3c4d", a press opening them. Changing Length after rolls were made asks first ("This clears the 23 rolls you made"). The step count counts Keys once.
+
+*Not built on next:* all of it; the Keys card is the stack above and the order is Kind, Backup, Keys.
+
 **A wallet's key stays in Make a new wallet** (owner, 2026-11-18). While a wallet is being made, no press and no event
 leaves Make a new wallet for the separate New key flow. Every way of
 putting a key in a slot that New key offers there (This device, the other
 dice procedures, coins, cards, the camera, a mix, typed words, a SeedQR,
 codex32 strings, SLIP-39 shares, Seed XOR parts, and Make codex32 shares
 for a single key backed up as shares) is a step of Make a new wallet: the
-same cards New key draws, opened on Make a new wallet's own page.
+same questions New key asks, one at a time, opened in Make a new wallet's own flow; their answers
+are rows under the slot in its one Your choices, and they add nothing to its step count (F351).
 
 - **Where it opens.** **Other ways** under a slot's making on the Keys
   card, **New key** on a slot (a single key backed up as shares, a
@@ -538,8 +574,8 @@ same cards New key draws, opened on Make a new wallet's own page.
   cards, and the rolls start on Typed or Buttons as on the Keys card.
   This is Material 3's full-screen step within a flow, under the flow's
   own top app bar; no step list is nested in another.
-- **Nothing asked twice.** Kind and the Backup card answer what New key's
-  Start would: Start stands answered, its row in Your choices opening
+- **Nothing asked twice.** Kind answers what New key's
+  Start would (on `next` New key's first question is Words or Shares, "Backup: Words or Shares" being no main step of Make a new wallet, F351): Start stands answered, its row in Your choices opening
   the list, which offers only the forms the slot may take (BIP-39 words on a multisig
   slot or a single key backed up as words; codex32 shares on a single key
   backed up as shares) beside every way to add a key already held. A
@@ -601,7 +637,7 @@ up for a single key, on Keys otherwise) or, on its own, opens Words,
 whose head shows the fingerprint, the source and the key text; the Key
 card, reopened, shows **Locked in** and the fingerprint to read, with no
 Continue. Length, Randomness and the entry card then open to be read
-only. The Quiz's last button reads **Done**. A key added with a
+only. The Quiz's last button reads **Done**; on `next` it reads **Continue** and opens the result card, whose last button reads **Done**. On `next` (F351) New key's cards are the flow's questions, one a step, each answer a row of Your choices (Start, Length, Randomness, the entry), and the Key card asks one thing: **Lock in**, the passphrase "none" being a default row whose press asks the pair of fields; the words made stand on a card that asks nothing. *Not built on next:* the passphrase as a default row (the Key card holds the pair). A key added with a
 passphrase is a seed with a passphrase to Back up's plan, which asks
 where it goes.
 
@@ -650,6 +686,9 @@ press. Strings made shows the split, length, identifier, fingerprint and
 entropy, **Check on another device** (the fingerprint, the identifier,
 the split and the sets to try), and **Lock in**, which loads the key as
 a key made here and fills a Create slot; **Done** then leaves the flow.
+A masked value's eye asks the device check, as every reveal does, and
+opens nothing while a stick is in; a stick's arrival masks the values
+again.
 
 **Words typed** (decision 58). Add a key's words take a count first,
 **12 · 15 · 18 · 21 · 24** above the boxes, 12 chosen; typing past the
@@ -708,13 +747,12 @@ with none open, the read card offers **Unlock {vault}** (the code
 carried through the unlock) or **Make a vault** (the code not kept); none of these goes into Files, from Home's Scan or any
 other scanner (Files', Restore's, Create's, the Spend tab's). Transactions, wallet
 files, account keys, signed messages and GPG keys go to Files and the
-flow waiting for them, as before; where the next step is a press away
-(a transaction to decode, a wallet to load, split
-sheets to restore, a message to check, text to save as a note or, with a
-single-key wallet loaded, to sign as a message), the
-read card shows that press with **Done**, in place of the toast
-(`docs/SCANNING.md` §5.4); a PSBT to sign goes straight to its review, and
-an account key or a GPG public key filed gets **Make a wallet with it** or
+flow waiting for them, as before; from Home's Scan each ends on Home with its row marked, an answer
+(a transaction decoded, a message checked) shown first (F356, `docs/SCANNING.md` §5.4); from
+another scanner, where the next step is a press away (a transaction to decode, a wallet to load,
+split sheets to restore, a message to check, text to save as a note or, with a single-key
+wallet loaded, to sign as a message), the read card shows that press; a PSBT to sign read there
+goes straight to its review, and an account key or a GPG public key filed gets **Make a wallet with it** or
 **Restore from its paperkey** on the card from any scanner. A private key (an xprv, a WIF or a Nostr
 secret key) and words that fail a BIP-39 checksum are named and never
 filed, since Add a key does not take them; 24 words that are an LND
@@ -800,8 +838,8 @@ all** above them →
   attacked without the device anyway);
 - needs more memory than is free → said before the passphrase field;
   choose another vault;
-- a stick is attached → "Remove the stick to unlock", which clears itself
-  when the stick goes.
+- a stick is attached → Unlock opens the Pull sheet, "Pull the stick to unlock",
+  and goes on once the stick is out (F357 point 2).
 
 **Lock** (the top app bar's power button, a vault's page, or 30 minutes idle at first, set in
 Settings, F58; a warning comes up to 5 minutes before an idle lock) →
@@ -872,6 +910,8 @@ then what happens; decision 28) →
 
 **A stick or card inserted while locked, or with no vault open** → Files
 on the stick directly.
+
+**A flow waiting for its vault** (F351). Make a new wallet and Restore ask first about an existing vault; "Lock and start again" there locks and opens Files with the stick pane waiting ("Waiting for {stick}", its line saying to insert the stick or card with the vault). When the stick is in and its vault unlocked, Faraday resumes the flow by itself at "Vault: <name>", going on from Kind with nothing else loaded. It is a flow that resumes by itself after a lock: a stick's vault opens only with nothing loaded, so the lock is the only way to the question the flow asked, and what it carries is the flow's kind alone (`docs/spec/05-runtime.md` §7.4). *Not built on next.*
 
 **The stick in Files** (F235, F290). Files is one page whether a stick is
 in or not: two cards, **In Faraday** and **On the stick**, side by side
@@ -1387,6 +1427,8 @@ this key** or the Tools tile → the path and the script type → the
 row that opens its code when pressed (the value as printed, whole under
 the code, no PNG) → **Wallets**. With no key loaded the Tools tile opens
 Explore on **Add a key** alone, which returns here with the key chosen.
+Its eyes (the words, the extended private key, an address's private key)
+ask the device check first, and open nothing while a stick is in.
 
 ### Make a wallet at the path
 
@@ -1532,8 +1574,8 @@ holds a private key", "Over 16.4 KB: send it as a file") → **Show as QR**
 fit one, with format, frame rate and part size as Send has them →
 **Done**; **Clear** empties the field. A secret is refused by the
 device's own reading of it, whole or in any part of the text (F236); bare
-hex (a hash, a transaction id) is shown. Leaving Transfer wipes the
-text; nothing is saved.
+hex (a hash, a transaction id) is shown. Leaving Transfer puts its code
+away and keeps the text until a lock (A13); nothing is saved.
 
 **Receive** → the webcam reads anything, routes nothing → each whole
 file saved into `~/Downloads` under its own name (envelope) or
@@ -1655,8 +1697,8 @@ Every screen whose state is kept when it is left, read from the code:
 | Create a vault, on its own | Vaults | `vaults.create` | a card of Customise done (the size is done for the person) | the vault made | **Create a vault** pressed again; a flow's detour dropped on Back | wiped |
 | GPG, Secure Boot keys | Tools | `backup_flows` | past Where it will be kept | Done | the kind's tile resumes one not made; nothing lets one go | kept |
 | A wallet's backup flow, on its own | Wallets | `backup_flows` | past The plan, or the keys made | Done | Back up's plan | kept |
-| New key, Add a key | — | `keygen` | | | dropped when its screen is left | |
-| BIP-85, Convert a seed, Silent payments, Lightning, Explore, the calculators, Vanity, the word list | — | dropped when left | | | | |
+| New key, Add a key | — | `keygen` | | | kept off the screen when its screen is left, until a lock (A13) | |
+| BIP-85, Convert a seed, Silent payments, Lightning, Explore, the calculators, Vanity, the word list | — | kept off the screen when left, until a lock (A13) | | | | |
 | A transaction taken apart, Check a message, a stick visit, Set the time | — | one page, or set afresh each time | | | | |
 
 What the spec did not foresee:
@@ -2261,7 +2303,7 @@ through public reads. At the end the person chooses:
   behind their reveals, and dropped at a lock or power-off as every
   loaded key is. It leaves with Add a key's toast "Key {fingerprint}
   added" and goes back where the flow was opened. Add a key's refusals
-  hold: dimmed, with "Remove the stick first", while a stick is in; a key
+  hold: with a stick in, its press opens the Pull sheet (F357 point 2); a key
   already loaded is not loaded twice; Practice keeps only a sample key.
 
 Why the choice is the person's: the seed is often the hardware wallet's
@@ -2490,7 +2532,7 @@ Then the page's own rows:
 - **Ways to spend**, for a script tree or a miniscript: one line per way
   the script can be satisfied (`WalletPolicy::spend_paths`), the keys it
   needs by number and its wait, as the wallet card's Spend paths read
-  ("Key 1 and key 2 · any time", "Key 3 · 52 560 blocks after each coin
+  ("Key 1 and key 2 · any time", "Key 3 · 52,560 blocks after each coin
   arrives · about 365 days"), the key path first for a `tr()` wallet. A
   script with more ways than the list holds reads "More ways to spend
   than are listed here" and lists none. A wallet that states its quorum
@@ -2512,9 +2554,11 @@ changed. A key matching no cosigner is not named.
 
 **Check a seed against it** (a text button on the Result), for a seed
 not loaded here, such as a hardware wallet's own: the Seed and
-Passphrase steps of My seed makes my wallet open under the rows (**Type
-the words**, **Scan a SeedQR**; **No passphrase** or the passphrase
-typed twice), and the seed is matched as a loaded key is. Its answer is
+Passphrase questions of My seed makes my wallet follow the Result as
+steps of the same flow (F351 point 3; they do not add to its step
+count), their answers rows of Your choices (**Type the words**, **Scan
+a SeedQR**; **No passphrase** or the passphrase typed twice), and the
+seed is matched as a loaded key is and the Result shown again. Its answer is
 one result line: "This seed is key 2 of this wallet" in `OK`, that row
 marked "This seed" (a seed that is several cosigners reads "This seed is
 keys 1, 3 of this wallet", each row marked); "Not a key of this wallet: check the words or the
@@ -2524,9 +2568,10 @@ not given is never searched for), or the warning line above where the
 fingerprint is a cosigner's and its key is not (under the key line, where
 the seed is another cosigner's key). The seed is held in
 `faraday-keys` for the check alone, as My seed makes my wallet holds
-it, and dropped, wiped as any key is (`docs/KEYS.md`), on **Done**,
-**Another setup**, **Check a seed against it** pressed again, the Result
-card closed or the Setup card opened, leaving the screen, the idle lock and a lock; it is never loaded from here, so
+it, and dropped, wiped as any key is (`docs/KEYS.md`), as soon as its
+answer is worked out (only its word count and fingerprint stay, as the
+rows of its questions), and before that on Back to the Result, the
+Setup card opened, Cancel, the idle lock and a lock; it is never loaded from here, so
 the Result has no Keep this key (Add a key loads a seed). Decisions 8 and
 9 hold: with a stick in, Type the words and Scan a SeedQR open the sheet
 that asks for it to be pulled.
@@ -2639,17 +2684,25 @@ Restore's and My seed makes my wallet's are reused):
   not a multisig setup";
 - `mscheck_checksum_fails`: "The descriptor checksum does not hold:
   given {}, the descriptor gives {}";
-- `mscheck_checksum_holds`: "holds"; `mscheck_checksum_worked_out`:
-  "worked out here, none given";
+- `mscheck_checksum`: "Descriptor checksum"; `mscheck_checksum_holds`:
+  "{} · holds"; `mscheck_checksum_worked_out`: "{} · worked out here, none
+  given";
 - `mscheck_quorum`: "Quorum"; `mscheck_quorum_seeds`: "{} of {} seeds";
 - `mscheck_ways`: "Ways to spend"; `mscheck_ways_too_many`: "More ways
-  to spend than are listed here";
+  to spend than are listed here"; `mscheck_keys_and`: "{} and {}";
+  `mscheck_way_any_time`: "{} · any time"; `mscheck_way_wait`: "{} · {}";
+  `mscheck_wait_blocks`: "{} blocks after each coin arrives · about {}
+  days"; `mscheck_wait_seconds`, `mscheck_wait_height`,
+  `mscheck_wait_time`, `mscheck_wait_preimage`;
 - `mscheck_first_receive`: "First receive address";
-  `mscheck_as_record_states`: " · as the record states";
-- `mscheck_key_n`: "Key {}";
-- `mscheck_key_not`: "The fingerprint is {}'s; the key at {} is not";
+  `mscheck_as_record_states`: "{} · as the record states";
+- `mscheck_key`: "Key {}";
+- `mscheck_wrong_key`: "The fingerprint is {}'s; the key at {} is not";
 - `mscheck_check_seed`: "Check a seed against it";
   `mscheck_seed_is_key`: "This seed is key {} of this wallet";
-  `mscheck_this_seed`: "This seed";
+  `mscheck_seed_is_keys`: "This seed is keys {} of this wallet";
+  `mscheck_this_seed`: "This seed"; `app_not_wallet_key` and
+  `seed_check_without_pass` for a seed that is not a key;
 - `mscheck_another`: "Another setup"; `mscheck_add`: "Add this wallet";
-  `mscheck_loaded_as`: "Loaded here as {}"; `mscheck_done`: "Done".
+  `mscheck_loaded_as`: "Loaded here as {}"; `made_wallet_open`: "Open
+  the wallet"; `mscheck_done`: "Done".

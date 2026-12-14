@@ -35,11 +35,10 @@ impl Lens {
         }
     }
 
-    /// The app asked for the camera (`camera::On`, named `id`; `chosen` is
-    /// the camera the person picked on the scan sheet). Which cameras
-    /// there are goes to the app first, as of the moment the sheet opens,
-    /// and then the one answer: the stream started, or why not.
-    pub fn on(&mut self, id: AskId, chosen: Option<CameraId>, out: &mut VecDeque<Event>) {
+    /// The cameras this machine has, as the app is told of them: once after its `Start`, so the
+    /// Scan button and the camera as a source are offered before any scan opened the camera, and
+    /// before each answer to `camera::On`.
+    pub fn listed() -> Event {
         let cameras = camera::list()
             .iter()
             .map(|(link, name)| CameraInfo {
@@ -47,7 +46,15 @@ impl Lens {
                 name: Text::of(name),
             })
             .collect();
-        out.push_back(Event::Camera(CameraFact::Listed(cameras)));
+        Event::Camera(CameraFact::Listed(cameras))
+    }
+
+    /// The app asked for the camera (`camera::On`, named `id`; `chosen` is
+    /// the camera the person picked on the scan sheet). Which cameras
+    /// there are goes to the app first, as of the moment the sheet opens,
+    /// and then the one answer: the stream started, or why not.
+    pub fn on(&mut self, id: AskId, chosen: Option<CameraId>, out: &mut VecDeque<Event>) {
+        out.push_back(Lens::listed());
         if let Some(CameraId(link)) = chosen {
             self.camera.choose(PathBuf::from(link.as_str()));
         }

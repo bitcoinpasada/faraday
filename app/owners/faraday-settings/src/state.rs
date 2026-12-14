@@ -241,6 +241,12 @@ impl State {
         }
     }
 
+    /// Works out [`Settings::differs_from_stick`] again, for the view to lend: after every change
+    /// the owner makes, never while drawing.
+    pub(crate) fn mark_differs(&mut self) {
+        self.settings.differs_from_stick = self.changed();
+    }
+
     /// The settings file's whole text, to write to a stick.
     pub fn file_text(&self) -> String {
         file::file_text(&self.settings)

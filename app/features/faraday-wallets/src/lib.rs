@@ -100,4 +100,7 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "wallets.Chart",
         n: 4,
     },
+    SCROLL,
+    TILE_SCROLL,
+    sheet::SHEET_SCROLL,
 ];

@@ -31,6 +31,6 @@ Choose the account your wallet app uses: **Native SegWit**, **Taproot**, **Neste
 
 **Fingerprint**, **Without the passphrase** where one was given, **Path**, **Script**, **Xpub** with its origin, and the first receive and change addresses, each whole. Where the script has a SLIP-132 spelling, a button over the xpub shows it or the plain xpub. The xpub and the receive address open their code. A multisig account has no addresses: they belong to the whole wallet.
 
-**Another account** and **Another seed** let you choose again. **Done** drops the seed. **Keep this key** loads it as **Add a key** does, and is not offered while a stick is in or for a key already loaded. Cancel, leaving the screen, the idle lock and a lock drop the seed too.
+**Another account** and **Another seed** let you choose again. **Done** drops the seed. **Keep this key** loads it as **Add a key** does, and is not offered while a stick is in or for a key already loaded. Cancel, the idle lock and a lock drop the seed too; leaving the screen keeps it until a lock.
 
 The result shows what the seed makes, not what a wallet app or signer holds: a match means both made the same keys from the same seed.

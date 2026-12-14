@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, offer};
@@ -6,15 +6,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::state::{Code, Row};
-use crate::{Model, Msg, Press, Refusal, State, Totp};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, Msg, Press, State, Totp};
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, Totp>(state, &Msg::Press(press.clone()), press, view)
@@ -166,7 +158,10 @@ impl Present for Totp {
                 p.typing,
                 gate(state, view, Press::Search),
                 Press::SearchAt,
-                faraday_organisms::KeyFn::new(Press::SearchKey),
+                faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Search),
+                    Press::SearchKey,
+                ),
             )));
             if !p.query_text().is_empty() {
                 blocks.push(Block::Buttons(vec![button(
@@ -178,7 +173,7 @@ impl Present for Totp {
                 )]));
             }
         }
-        if !p.cleared {
+        if !state.cleared() {
             blocks.push(Block::Heading(Shown::plain(s.codes_waiting_for_the_check)));
             blocks.push(Block::Buttons(vec![button(
                 state,
@@ -211,7 +206,7 @@ impl Present for Totp {
         }
         // Under the list: Add an entry, once the device check has answered. Scan a setup code is
         // left out until a product draws the scan sheet.
-        if p.cleared {
+        if state.cleared() {
             blocks.push(Block::Buttons(vec![button(
                 state,
                 view,

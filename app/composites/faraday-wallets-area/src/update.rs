@@ -209,7 +209,11 @@ impl Feature for Wallets {
             },
             Msg::Show(page) => shown(state, page, cx),
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 
@@ -504,29 +508,20 @@ fn notes(
     Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
 }
 
-/// The device check's answer, given to the child that asked. A child with no input for it asks
-/// nothing today, so there is none to give it to.
+/// The device check's answer, given to the child that asked; a child that does not show a secret
+/// asks nothing, so there is none to give it to.
 fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
-        // The codex32 item's string answers to its gate; the copy items' reveal part to its own
-        // ask: each takes the answer and opens only on its own.
+        // The copy items' and the codex32 item's reveal parts each open only on their own ask.
         Asker::Backup => when(built::BACKUP, || {
             route::<faraday_backup::BackUp>(
                 &mut state.backup,
-                FlowMsg::Own(faraday_backup::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_backup::Own::Revealed(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Backup, backup_out)
-            .and(
-                route::<faraday_backup::BackUp>(
-                    &mut state.backup,
-                    FlowMsg::Own(faraday_backup::Own::Revealed(
-                        faraday_kernel::reveal::Answer::cleared(gate),
-                    )),
-                    cx,
-                )
-                .lift(Msg::Backup, backup_out),
-            )
         }),
         // The words of the key made on Create's card show once their own ask is answered.
         Asker::Create => when(built::CREATE, || {
@@ -538,6 +533,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
                 cx,
             )
             .lift(Msg::Create, create_out)
+        }),
+        // Explore's eyes open only on their own ask.
+        Asker::Explore => when(built::EXPLORE, || {
+            route::<faraday_addresses::Addresses>(
+                &mut state.addresses,
+                faraday_addresses::Msg::Revealed(faraday_kernel::reveal::Answer::cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Addresses, addresses_out)
         }),
         Asker::Wallets
         | Asker::Restore
@@ -606,7 +610,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow
-        | Asker::SpendBackup => Effects::none(),
+        | Asker::SpendBackup
+        | Asker::Explore => Effects::none(),
     }
 }
 
@@ -692,6 +697,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
         // it for the slot, and carries its key back as `Own::Codex32Made`.
         C::Codex32 => Route::Up(Out::Codex32),
+        // The strip's info button: the guide is the device's.
+        C::Guide(key) => Route::Up(Out::Guide(key)),
     }
 }
 
@@ -729,11 +736,12 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
     match out {
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Seeds, scan))),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
+        // Words none of the session's keys is made of go to Add a key, which loads them.
+        S::Typed { words, passphrase } => Route::Up(Out::Typed { words, passphrase }),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         S::Closed
         | S::Skipped
-        | S::Typed { .. }
         | S::Xor(_)
         | S::Kef(_)
         | S::Chosen(_)
@@ -780,6 +788,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
+        A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
     }
 }
 /// What Silent payments asks of the composite.
@@ -792,6 +801,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
         S::Secret(secret) => Route::Up(Out::Secret(secret)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Write(names) => Route::Up(Out::Write(names)),
+        S::Go(tool) => Route::Up(Out::Go(tool)),
     }
 }
 
@@ -809,6 +819,42 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // The passphrase line's Add a passphrase: Create opens on the key's slot.
+        B::AddPassphrase(fp) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::AddPassphrase(fp)),
+        )),
+        // quiet: Create is not built, so its way in is not offered.
+        B::AddPassphrase(_) => Route::Drop,
+        // Write to sticks' Lock and write: the wallet's backup flow takes the checklist and asks
+        // the lock (`docs/BACKUP-FLOW.md` §10.2).
+        B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
+        ))),
+    }
+}
+
+/// Back up's checklist as the backup flow takes it: the same values, the marks gathered.
+fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
+    faraday_backup_flow::Handed {
+        shape: h.shape,
+        answers: h.answers,
+        checksum: h.checksum,
+        id: h.id,
+        name: h.name,
+        held: h.held,
+        marks: faraday_backup_flow::Marked {
+            printed: h.printed,
+            shown: h.shown,
+            envelopes: h.envelopes,
+            typed: h.typed,
+            scanned: h.scanned,
+            phrased: h.phrased,
+            kef: h.kef,
+            parts: h.parts,
+            strings: h.strings,
+            skipped: h.skipped,
+            vaults: h.vaults,
+        },
     }
 }
 

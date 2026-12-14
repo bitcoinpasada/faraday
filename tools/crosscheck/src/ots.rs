@@ -7,11 +7,7 @@ use faraday_ots::{Attestation, Entry, Header, Network, Node, Op, Outcome, Proof}
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex};
 
 fn op_text(op: &Op) -> String {
     match op {

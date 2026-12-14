@@ -42,15 +42,24 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "zeroing.Zeroing",
         n: 1,
     },
+    HOLD,
+    Anchor {
+        scope: "zeroing.Scroll",
+        n: 0,
+    },
+    Anchor {
+        scope: "zeroing.Scroll",
+        n: 1,
+    },
 ];
 
 /// Where a sheet's scroll stands, keyed beside the sheet's own anchor.
 pub(crate) fn scroll(n: u32) -> Anchor {
-    Anchor {
-        scope: "zeroing.Scroll",
-        n,
-    }
+    ANCHORS[SCROLLS_AT + n as usize]
 }
+
+/// Where the sheets' scrolls start in `ANCHORS`.
+const SCROLLS_AT: usize = 3;
 
 /// The Delete sheet's hold.
 pub(crate) const HOLD: Anchor = Anchor {

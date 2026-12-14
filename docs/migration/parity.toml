@@ -23,6 +23,11 @@ held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79)
 commit = "7501864ae"
 held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's musig.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
 
+# Fee bump and Compare could show "Only the fee" for an out-of-range or unstated fee.
+[[fix]]
+commit = "1611a5498"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's bump.rs and diff.rs (fees summed in 128 bits, Cannot tell for an amount not stated), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
 # A fee bump with a total past 21,000,000 BTC was shown as a fee.
 [[fix]]
 commit = "bd4debdc0"
@@ -237,3 +242,23 @@ held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapte
 [[fix]]
 commit = "f211af7f6"
 held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's cbor.rs (a map whose key comes twice, in any form, is Malformed) and faraday-qr's registry (an hdkey so made is refused as not in its shape), both crates the stamp covers, and no release passes with that code changed since its last cross-check; core/faraday-qr/tests/formats.rs refuses an hdkey that gives its key twice"
+
+# The search and Home's pills moved when the guide opened.
+[[fix]]
+commit = "043eb09c0"
+held = "gone: on the wide layout the first actions are the menu pane's own pills, which the pane container places and moves with the pane's edge (F350 point 10), and the bar holds the search alone; nothing is placed from the bar's room"
+
+# On the narrow rail at 1024 wide the network pill's arrow pushed Home's three pills out of view.
+[[fix]]
+commit = "c3be7fa06"
+held = "gone: the pair's windows draw no pills in the bar (the first actions are the menu pane's, F350 point 10), and the one-column rail windows keep the Start button, whose bar room the mode pill's arrow (the sidebar's only) does not reach"
+
+# On a Pi's HDMI screen the first start drew fades the mode could not draw smoothly.
+[[fix]]
+commit = "f98d45234"
+held = "gone: next has no default chosen by the screen: Motion is On from a first start on every machine and screen (F352 replaces F222), `Appearance::motion` is a plain On or Off that nothing reads `Display::external` to set, and a choice in Settings is the only thing that changes it"
+
+# Check my copy's camera answered when a code arrived after the result had changed.
+[[fix]]
+commit = "10ed8c8f8"
+held = "gone: Convert's Check my copy reads under the scan sheet, which stands over Convert so that none of its presses is drawn while the camera runs (the device's convert_seedqr tests assert it at each scan); a lock ends the scan, and a code that does arrive is answered only on Result with a code held for the key chosen (faraday-convert's entry.rs, scanned), so there is no changed result for a late code to answer"

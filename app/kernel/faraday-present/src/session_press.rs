@@ -5,7 +5,7 @@
 use faraday_kernel::{
     FileId, KeyId, Line, Public, Refused, SelfTest, Show, Tool, View, WalletId, Worded,
 };
-use faraday_organisms::{Laid, Placement, Pressed};
+use faraday_organisms::Pressed;
 use faraday_port::values::Typed;
 use faraday_text::Text;
 
@@ -39,10 +39,6 @@ pub enum SessionPress {
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
-    /// Where the menu page stood beside the pane (the pane container's `Laid::Placed`): the
-    /// frame's navigation keeps a page that stood side by side, and every page after it stands
-    /// so until Home is shown (`docs/HUB-LAYOUT.md` §3).
-    Placed(Laid),
 }
 
 impl SessionPress {
@@ -55,22 +51,13 @@ impl SessionPress {
                 if !matches!(view.facts.selftest, SelfTest::Passed) {
                     Some(SessionRefusal::SelfTest)
                 } else if !view.facts.may_load_keys() {
-                    Some(SessionRefusal::Stick(matches!(
-                        view.facts.medium,
-                        faraday_port::values::Medium::SdCard
-                    )))
+                    Some(SessionRefusal::Stick(view.facts.medium))
                 } else {
                     None
                 }
             }
             _ => None,
         }
-    }
-
-    /// Whether it is a menu page's report that it stood side by side.
-    #[must_use]
-    pub fn stood_beside(&self) -> bool {
-        matches!(self, SessionPress::Placed(Laid::Placed(Placement::Beside)))
     }
 }
 
@@ -106,8 +93,8 @@ pub enum SearchPress {
 pub enum SessionRefusal {
     /// The self-test has not passed: keys load once it has.
     SelfTest,
-    /// A stick is in the way; true where the medium is a card.
-    Stick(bool),
+    /// A stick is in the way; the medium it is.
+    Stick(faraday_port::values::Medium),
 }
 
 impl Worded for SessionRefusal {
@@ -115,13 +102,9 @@ impl Worded for SessionRefusal {
         let s = show.strings();
         match self {
             SessionRefusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            SessionRefusal::Stick(card) => Line::Filled(Text::fill(
+            SessionRefusal::Stick(medium) => Line::Filled(Text::fill(
                 s.stick_keys_keys_load,
-                &[if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                }],
+                &[show.medium(*medium).noun()],
             )),
         }
     }

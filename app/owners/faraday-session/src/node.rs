@@ -16,8 +16,8 @@ use faraday_keys::lightning::{AezeedJob, AezeedRead};
 use faraday_text::secret::SecretText;
 
 use crate::aezeed::Unread;
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that stretches the passphrase and opens the aezeed or the file.
 pub(crate) const NODE: JobKind = JobKind("session.node");

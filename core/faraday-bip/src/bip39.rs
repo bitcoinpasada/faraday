@@ -13,7 +13,7 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
 use faraday_crypto::work::{Compute, Work};
-use faraday_crypto::{Secret, Zeroize, ZeroizeOnDrop, pbkdf2_hmac_sha512, sha256};
+use faraday_crypto::{Secret, Wipe, Zeroize, ZeroizeOnDrop, pbkdf2_hmac_sha512, sha256};
 
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 
@@ -542,6 +542,8 @@ pub const MAX_TYPED: usize = 16;
 /// Japanese list its NFKD kana and marks, the Korean list two-set keys.
 /// The keys are part of a seed word: wiped on drop, compared only by
 /// [`same_keys`](Self::same_keys), never copied and printed only by length.
+#[derive(Wipe)]
+#[wipe(no_debug)]
 pub struct Typed {
     buf: [char; MAX_TYPED],
     len: u8,
@@ -644,21 +646,6 @@ impl Typed {
         self.zeroize();
     }
 }
-
-impl Zeroize for Typed {
-    fn zeroize(&mut self) {
-        self.buf.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for Typed {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for Typed {}
 
 impl core::fmt::Debug for Typed {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -1027,6 +1014,7 @@ pub fn last_word_candidates(first_words: &[u16]) -> Result<LastWordCandidates, E
 
 /// Iterator returned by [`last_word_candidates`]. Holds the entropy prefix
 /// and zeroizes it on drop.
+#[derive(Wipe)]
 pub struct LastWordCandidates {
     bits: [u8; BITS_BUF],
     word_count: usize,
@@ -1062,20 +1050,6 @@ impl Iterator for LastWordCandidates {
 }
 
 impl ExactSizeIterator for LastWordCandidates {}
-
-impl Zeroize for LastWordCandidates {
-    fn zeroize(&mut self) {
-        self.bits.zeroize();
-    }
-}
-
-impl Drop for LastWordCandidates {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for LastWordCandidates {}
 
 /// Checksum length in bits for a word count: `words / 3`.
 fn checksum_bit_count(word_count: usize) -> usize {
@@ -1119,16 +1093,10 @@ const CHUNKS: usize = wordlists::MAX_NFKD_BYTES.div_ceil(8);
 
 /// A word's bytes in a fixed-size slot of 64-bit chunks, zero padded, with
 /// its length, so that two words compare in constant time.
+#[derive(Wipe)]
 struct Padded {
     chunks: [u64; CHUNKS],
     len: usize,
-}
-
-impl Drop for Padded {
-    fn drop(&mut self) {
-        self.chunks.zeroize();
-        self.len.zeroize();
-    }
 }
 
 impl Padded {

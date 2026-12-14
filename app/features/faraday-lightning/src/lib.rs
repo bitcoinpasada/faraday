@@ -27,7 +27,6 @@ pub use lightning::{
 pub use model::Model;
 pub use msg::{InvoicePress, LightningPress, Msg, Out, Press};
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Lightning;

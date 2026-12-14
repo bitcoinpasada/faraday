@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+faraday-fat = { path = "../../../core/faraday-fat" }
 faraday-port = { path = "../../../core/faraday-port" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }

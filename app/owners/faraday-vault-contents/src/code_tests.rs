@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, counted, forget_counts, seen, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Work;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Ctx, Edits, FactsChanged, Feature, Notice, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
@@ -187,7 +188,14 @@ fn eye(r: &Rig, state: &mut State, which: Secret, at: Option<u64>) -> Vec<Out> {
     let mut outs = Vec::new();
     for out in press(r, state, Press::Eye(which), at) {
         if let Out::Reveal(gate) = out {
-            outs.extend(seen(VaultContents::update(state, Msg::Cleared(gate), &cx)).outs);
+            outs.extend(
+                seen(VaultContents::update(
+                    state,
+                    Msg::Answered(Answer::cleared(gate)),
+                    &cx,
+                ))
+                .outs,
+            );
         }
     }
     outs

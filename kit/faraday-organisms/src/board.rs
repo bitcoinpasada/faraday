@@ -242,6 +242,10 @@ pub struct BoardModel<'s, A> {
     pub checks: Vec<(Shown<'s>, Fact)>,
     /// What the plan keeps nowhere, or too much of, or alone.
     pub warnings: Vec<Shown<'s>>,
+    /// A line of advice in the body's tone under the warnings, with its action's label and press
+    /// (`docs/BACKUP-FLOW.md` §10.3, the passphrase line): it blocks nothing. Boxed: the board
+    /// would otherwise size every page's model.
+    pub advice: Option<Box<(Shown<'s>, Shown<'s>, A)>>,
     /// The line saying what a held chip is, to let it go.
     pub let_go: Option<(Shown<'s>, A)>,
 }
@@ -1423,6 +1427,10 @@ pub fn draw<A: Pressed>(
             wn,
         ) + GAP_SMALL;
     }
+    if let Some((said, label, p)) = m.advice.as_deref() {
+        cy += line(ui, (x, cy, w), Role::OnSurface, said) + GAP_SMALL;
+        cy += text_button(ui, (x, cy), label, p) + GAP_SMALL;
+    }
     if wide {
         match beside {
             Some(pane) => {
@@ -1477,6 +1485,7 @@ mod tests {
             narrow: None,
             checks: Vec::new(),
             warnings: Vec::new(),
+            advice: None,
             let_go: None,
         }
     }

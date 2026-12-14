@@ -29,6 +29,66 @@ pub struct RowModel<'s, A> {
     pub chevron: bool,
 }
 
+impl<'s, A> RowModel<'s, A> {
+    /// A row that only states what is there: takes no press, drawn as usual (04 §12.1).
+    pub fn info(headline: Shown<'s>, supporting: Shown<'s>) -> Self {
+        RowModel {
+            headline,
+            supporting,
+            trailing: None,
+            offered: Offered::No,
+            chosen: false,
+            whole: false,
+            chevron: false,
+        }
+    }
+
+    /// A row that takes a press and opens nothing: a choice among rows, or a tick. The press is
+    /// what the page's one gate answered.
+    pub fn pick(headline: Shown<'s>, supporting: Shown<'s>, offered: Offered<A>) -> Self {
+        RowModel {
+            offered,
+            ..RowModel::info(headline, supporting)
+        }
+    }
+
+    /// A row that opens a page: as [`RowModel::pick`], with a chevron at its end.
+    pub fn opens(headline: Shown<'s>, supporting: Shown<'s>, offered: Offered<A>) -> Self {
+        RowModel {
+            chevron: true,
+            ..RowModel::pick(headline, supporting, offered)
+        }
+    }
+
+    /// The trailing text, level with the headline.
+    #[must_use]
+    pub fn trailing(mut self, text: Shown<'s>, paint: Paint) -> Self {
+        self.trailing = Some((text, paint));
+        self
+    }
+
+    /// The trailing text where there is one, none where there is not.
+    #[must_use]
+    pub fn trailing_if(mut self, trailing: Option<(Shown<'s>, Paint)>) -> Self {
+        self.trailing = trailing;
+        self
+    }
+
+    /// Material's selected state.
+    #[must_use]
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    /// The headline is an address already in groups of four (mono, never cut).
+    #[must_use]
+    pub fn whole(mut self, whole: bool) -> Self {
+        self.whole = whole;
+        self
+    }
+}
+
 /// How many lines the item takes `w` wide: one with no supporting text, two where it fits on a
 /// line, three where it takes two.
 fn lines<A: Pressed>(m: &RowModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> usize {
@@ -190,7 +250,7 @@ fn drawn<A: Pressed>(
 mod tests {
     use super::*;
     use faraday_atoms::TextSize;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, pixel};
     use faraday_atoms::{MotionStore, Theme};
     use faraday_draw::Rect;
     use faraday_draw::canvas::InkKind;
@@ -285,5 +345,81 @@ mod tests {
             sup.bottom() as f32 <= 16.0 + h,
             "{sup:?} past the item's foot"
         );
+    }
+
+    /// The colour of a good status.
+    fn good() -> Paint {
+        Role::Ok.paint()
+    }
+
+    /// The pixel inside the row's top left, drawn on the page's ground.
+    fn ground(m: &RowModel<'static, P>) -> (u8, u8, u8) {
+        let mut c = canvas(160);
+        let mut store = MotionStore::new();
+        let pointer = at_rest(None);
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        ui.clear(Role::Surface);
+        draw(m, &mut ui, (16.0, 16.0, 300.0));
+        ui.finish();
+        pixel(&c, 20, 30)
+    }
+
+    /// What a row drew in a frame: how many presses it took and how many marks of ink, which
+    /// takes in the chevron's.
+    fn took(m: &RowModel<'static, P>) -> (usize, usize) {
+        let mut c = canvas(160);
+        let mut store = MotionStore::new();
+        let pointer = at_rest(None);
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        draw(m, &mut ui, (16.0, 16.0, 300.0));
+        let out = ui.finish();
+        (out.hits.len(), out.ink.expect("the record is on").0.len())
+    }
+
+    /// Invariant: A row that states a fact takes no press, one that picks takes one, and one that opens a page takes one and shows the chevron that says so.
+    /// Regression: A row made as a pick or a fact takes the chevron or the press of the other kind, so a row that opens nothing looks as if it opens a page or a row that opens one looks inert.
+    /// Owner: kit
+    #[test]
+    fn each_kind_of_row_draws_its_kind() {
+        let words = |head, sup| (Shown::plain(head), Shown::plain(sup));
+        let (h, s) = words("Make a stick", "Not yet");
+        let (info_hits, info_ink) = took(&RowModel::info(h, s));
+        let (h, s) = words("Make a stick", "Not yet");
+        let (pick_hits, pick_ink) = took(&RowModel::pick(h, s, Offered::Yes(P(1))));
+        let (h, s) = words("Make a stick", "Not yet");
+        let (opens_hits, opens_ink) = took(&RowModel::opens(h, s, Offered::Yes(P(1))));
+        assert_eq!((info_hits, pick_hits, opens_hits), (0, 1, 1));
+        assert_eq!(info_ink, pick_ink, "a pick draws as a fact does");
+        assert!(
+            opens_ink > pick_ink,
+            "{opens_ink} marks, no chevron over {pick_ink}"
+        );
+    }
+
+    /// Invariant: A row's trailing text, chosen state and refusal reach the drawing: the trailing text is drawn, a chosen row is filled, and a row refused as dimmed still takes its press.
+    /// Regression: A constructor drops what a page set after it, so the checklist's next step is not marked or a status is not shown.
+    /// Owner: kit
+    #[test]
+    fn what_a_page_sets_after_the_constructor_is_drawn() {
+        let base = || RowModel::pick(Shown::plain("Start"), Shown::plain(""), Offered::Yes(P(1)));
+        let (_, plain) = drawn(&base(), 300.0, TextSize::Standard);
+        let (_, trailed) = drawn(
+            &base().trailing(Shown::plain("Done"), good()),
+            300.0,
+            TextSize::Standard,
+        );
+        assert!(!plain.iter().any(|(t, _)| t == "Done"));
+        assert!(trailed.iter().any(|(t, _)| t == "Done"), "{trailed:?}");
+        assert_ne!(
+            ground(&base()),
+            ground(&base().chosen(true)),
+            "a chosen row is filled"
+        );
+        let refused = RowModel::pick(
+            Shown::plain("Start"),
+            Shown::plain(""),
+            Offered::Refused(P(1), faraday_atoms::offered::Drawn::Dimmed),
+        );
+        assert_eq!(took(&refused).0, 1, "a refused row still answers its press");
     }
 }

@@ -24,7 +24,9 @@ pub struct DevicesWatch {
     on: bool,
     usb_root: PathBuf,
     drm_root: PathBuf,
-    /// Whether the screen is watched: only on the device, as `main` did.
+    /// Whether the screen is watched: only on the device, as `main` did, and only where the
+    /// kernel has a DRM class at start (the Pi). A PC's image has no DRM driver: its screen is the
+    /// one whose EDID the firmware passed at start, and there is no connector to look at again.
     screen: bool,
     /// The USB list last told; `None` until one is, and again after the watch is turned off.
     usb_told: Option<Vec<UsbDevice>>,
@@ -51,7 +53,9 @@ impl DevicesWatch {
         )
     }
 
+    /// `screen`: the device, which watches its screen where `drm_root` is there now.
     pub fn at(usb_root: PathBuf, drm_root: PathBuf, screen: bool, edid_at_start: &[u8]) -> Self {
+        let screen = screen && drm_root.is_dir();
         DevicesWatch {
             on: false,
             usb_root,
@@ -514,9 +518,9 @@ mod tests {
     #[test]
     fn a_second_watch_order_tells_unread_again() {
         let sys = Sys::new("unreadagain");
+        let mut watch = sys.watch();
         fs::remove_dir_all(&sys.usb).unwrap();
         fs::remove_dir_all(&sys.drm).unwrap();
-        let mut watch = sys.watch();
         watch.set(true);
         assert_eq!(unread_of(&watch.due()), vec![Watched::Usb, Watched::Screen]);
         watch.set(true);
@@ -531,6 +535,44 @@ mod tests {
         let sys = Sys::new("shortstart");
         sys.screen(&[9u8; 100]);
         let mut watch = DevicesWatch::at(sys.usb.clone(), sys.drm.clone(), true, &[9u8; 100]);
+        watch.set(true);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
+    }
+
+    /// Invariant: a PC, whose kernel has no DRM class, starts with no "could not be checked" item for its screen, at the first look or any later one; its USB list is told as on any machine.
+    /// Regression: the missing `/sys/class/drm` taken for a failed look, so every PC, a laptop on its own panel included, opened on the Devices sheet saying the screen could not be checked.
+    /// Owner: adapter
+    #[test]
+    fn a_pc_with_no_drm_class_has_no_unread_screen() {
+        let sys = Sys::new("nodrm");
+        fs::remove_dir_all(&sys.drm).unwrap();
+        let mut watch = sys.watch();
+        watch.set(true);
+        let first = watch.due();
+        assert!(unread_of(&first).is_empty());
+        assert_eq!(usb_of(&first), vec![&Vec::<UsbDevice>::new()]);
+        watch.looked = None;
+        assert!(watch.due().is_empty());
+        assert!(watch.failed.is_none());
+        // A check built again after a lock: still nothing about the screen.
+        watch.set(true);
+        assert!(unread_of(&watch.due()).is_empty());
+    }
+
+    /// Invariant: on a Pi, whose DRM class was there at start, an HDMI screen whose connectors can no longer be listed still says `Unread(Screen)`, and one whose EDID cannot be read does too.
+    /// Regression: the screen left unwatched whenever the class cannot be read, so a capture device behind an unreadable HDMI connector passes unseen.
+    /// Owner: adapter
+    #[test]
+    fn a_pi_whose_hdmi_cannot_be_read_still_asks() {
+        let sys = Sys::new("pidrm");
+        sys.screen(&[7u8; 128]);
+        let mut watch = DevicesWatch::at(sys.usb.clone(), sys.drm.clone(), true, &[7u8; 128]);
+        watch.set(true);
+        assert!(unread_of(&watch.due()).is_empty());
+        fs::remove_file(sys.drm.join("card0-HDMI-A-1").join("edid")).unwrap();
+        watch.looked = None;
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
+        fs::remove_dir_all(&sys.drm).unwrap();
         watch.set(true);
         assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
     }

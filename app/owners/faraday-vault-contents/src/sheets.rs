@@ -64,7 +64,7 @@ pub const KEY_HOLD: Anchor = Anchor {
     n: 10,
 };
 /// Where the sheets' scroll stands.
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
     n: 2,
 };

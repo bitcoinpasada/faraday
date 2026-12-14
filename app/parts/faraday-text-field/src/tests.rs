@@ -34,7 +34,7 @@ fn text(state: &State) -> &str {
 /// Owner: app
 #[test]
 fn a_control_character_is_no_key_of_a_field() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     type_in(&mut s, "ab");
     for c in ['\u{7}', '\r', '\n', '\u{85}', '\u{7f}'] {
         assert_eq!(key(&mut s, Key::Char(c)), Last::Ignored, "{c:?}");
@@ -49,7 +49,7 @@ fn a_control_character_is_no_key_of_a_field() {
 /// Owner: app
 #[test]
 fn the_caret_stays_after_a_fields_fixed_characters() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     send(
         &mut s,
         Msg::Fill(faraday_text::secret::SecretText::of("bc1qx")),
@@ -89,7 +89,7 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
 #[test]
 fn a_press_puts_the_caret_where_it_landed() {
     use crate::Press;
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     send(
         &mut s,
         Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
@@ -115,7 +115,7 @@ fn a_press_puts_the_caret_where_it_landed() {
 #[test]
 fn a_double_press_selects_all_after_the_fixed_characters() {
     use crate::Press;
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     send(
         &mut s,
         Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
@@ -135,7 +135,7 @@ fn a_double_press_selects_all_after_the_fixed_characters() {
 /// Owner: app
 #[test]
 fn a_latin_word_field_takes_ascii_letters_and_space_only() {
-    let mut s = State::new(Rules::latin());
+    let mut s = State::new(Rules::public().latin());
     type_in(&mut s, "Abandon ab");
     assert_eq!(text(&s), "abandon ab");
     for c in ['é', '7', '-', 'ß'] {
@@ -153,7 +153,7 @@ fn a_latin_word_field_takes_ascii_letters_and_space_only() {
 /// Owner: app
 #[test]
 fn a_number_field_takes_digits_only() {
-    let mut s = State::filled(Rules::digits(), "100000");
+    let mut s = State::filled(Rules::public().digits(), "100000");
     assert_eq!(text(&s), "100000");
     for c in ['a', '-', ' ', '.', '٣'] {
         assert_eq!(key(&mut s, Key::Char(c)), Last::Refused(Refused::Digits));
@@ -169,7 +169,7 @@ fn a_number_field_takes_digits_only() {
 /// Owner: app
 #[test]
 fn a_capped_field_that_takes_less_keeps_the_original() {
-    let mut s = State::new(Rules::any().capped(4));
+    let mut s = State::new(Rules::public().capped(4));
     type_in(&mut s, "abcd");
     assert_eq!(key(&mut s, Key::Char('e')), Last::Refused(Refused::TooLong));
     let _ = key(&mut s, Key::Left);
@@ -178,7 +178,7 @@ fn a_capped_field_that_takes_less_keeps_the_original() {
     assert_eq!(key(&mut s, Key::Char('x')), Last::Refused(Refused::TooLong));
     assert_eq!((text(&s), s.edit()), ("abcd", before));
     // A multi-byte character counts in bytes.
-    let mut t = State::new(Rules::any().capped(4));
+    let mut t = State::new(Rules::public().capped(4));
     type_in(&mut t, "abc");
     assert_eq!(key(&mut t, Key::Char('é')), Last::Refused(Refused::TooLong));
     send(
@@ -193,7 +193,7 @@ fn a_capped_field_that_takes_less_keeps_the_original() {
 /// Owner: app
 #[test]
 fn an_edit_inside_the_text_is_made_where_the_caret_is() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     type_in(&mut s, "abcd");
     let _ = key(&mut s, Key::Left);
     let _ = key(&mut s, Key::Left);
@@ -231,8 +231,8 @@ fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
             band: Some((20, 40)),
         },
     ];
-    let mut one = State::new(Rules::any());
-    let mut many = State::new(Rules::any().multiline());
+    let mut one = State::new(Rules::public());
+    let mut many = State::new(Rules::public().multiline());
     for s in [&mut one, &mut many] {
         type_in(s, "abcdef");
         send(s, Msg::Drawn(lines.clone()));
@@ -253,7 +253,7 @@ fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
 /// Owner: app
 #[test]
 fn a_press_a_double_press_and_a_drag_place_the_caret_and_the_selection() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     type_in(&mut s, "abcd");
     let line = Line {
         first: 0,
@@ -310,7 +310,7 @@ fn a_press_a_double_press_and_a_drag_place_the_caret_and_the_selection() {
 /// Owner: app
 #[test]
 fn a_lock_wipes_what_was_typed_and_a_print_shows_none_of_it() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     assert!(!s.holds().typed);
     type_in(&mut s, "hunter2");
     assert!(s.holds().typed);
@@ -355,7 +355,7 @@ fn the_krux_form_is_never_typed() {
 #[test]
 fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
     use crate::WINDOW;
-    let mut s = State::new(Rules::any().capped(1 << 20));
+    let mut s = State::new(Rules::public().capped(1 << 20));
     type_in(&mut s, "abc");
     assert_eq!((s.read(0).window(), s.read(0).first()), ("abc", 0));
     let long = format!(
@@ -398,7 +398,7 @@ fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
 /// Owner: app
 #[test]
 fn a_lock_leaves_no_window_of_what_was_typed() {
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     type_in(&mut s, "hunter2");
     assert_eq!(s.read(0).window(), "hunter2");
     s.at_lock();
@@ -411,7 +411,7 @@ fn a_lock_leaves_no_window_of_what_was_typed() {
 #[test]
 fn a_drag_selects_from_where_it_began_to_where_it_is() {
     use crate::Press;
-    let mut s = State::new(Rules::any());
+    let mut s = State::new(Rules::public());
     send(
         &mut s,
         Msg::Fill(faraday_text::secret::SecretText::of("abcdef")),
@@ -425,4 +425,31 @@ fn a_drag_selects_from_where_it_began_to_where_it_is() {
     send(&mut s, Msg::Press(Press::placed(4, false, true)));
     assert_eq!(key(&mut s, Key::Char('x')), Last::Typed);
     assert_eq!(text(&s), "axef");
+}
+
+/// Invariant: With a stick in, a secret field (seed words, a share) takes no key, no fill and no press, and its text stays as it was; a plain field takes them still, and a clear still empties the secret one.
+/// Regression: Seed words were typed into a field with a stick attached unless each feature remembered to refuse the key.
+/// Owner: app
+#[test]
+fn a_secret_field_takes_nothing_with_a_stick_in() {
+    let stick = TestView::device().with_stick_attached();
+    let to = |state: &mut State, msg: Msg| {
+        let _ = seen(update(state, msg, &stick.ctx()));
+    };
+    let mut secret = State::new(Rules::secret().latin());
+    type_in(&mut secret, "above");
+    let mut plain = State::new(Rules::public().latin());
+    for c in ['j', 'u'] {
+        to(&mut secret, Msg::Key(Key::Char(c)));
+        to(&mut plain, Msg::Key(Key::Char(c)));
+    }
+    to(&mut secret, Msg::Key(Key::Backspace));
+    to(
+        &mut secret,
+        Msg::Fill(faraday_text::secret::SecretText::of("zoo")),
+    );
+    assert_eq!(text(&secret), "above");
+    assert_eq!(text(&plain), "ju");
+    to(&mut secret, Msg::Clear);
+    assert_eq!(text(&secret), "");
 }

@@ -59,4 +59,6 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "seeds.Sweep",
         n: 1,
     },
+    present::SCROLL,
+    present::HOLD,
 ];

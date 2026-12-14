@@ -96,8 +96,8 @@ fn row<A: Pressed>(
     let (names, lines) = if ui.compact {
         let room = if r.tip.is_some() { ICON_BUTTON } else { 0.0 };
         (
-            lines_of(ui, size, name, inner - room),
-            lines_of(ui, BODY_S, line, inner),
+            ui.wrap_slices(size, name, inner - room),
+            ui.wrap_slices(BODY_S, line, inner),
         )
     } else {
         (Vec::new(), Vec::new())
@@ -215,43 +215,6 @@ pub fn info_button<A: Pressed>(
         Role::OnSurfaceVariant,
     );
     (bx, by, side)
-}
-
-/// `s` broken at its spaces into lines no wider than `max` in `size`, a word wider than `max`
-/// on a line of its own: the lines drawn one by one, so where each word lands is known. Slices
-/// of `s`, nothing copied.
-fn lines_of<'s, A: Pressed>(
-    ui: &Ui<'_, A>,
-    size: faraday_tokens::type_roles::TypeRole,
-    s: &'s str,
-    max: f32,
-) -> Vec<&'s str> {
-    let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    let mut end = 0;
-    for (at, word) in s.split(' ').scan(0, |pos, w| {
-        let at = *pos;
-        *pos += w.len() + 1;
-        Some((at, w))
-    }) {
-        if word.is_empty() {
-            continue;
-        }
-        let word_end = at + word.len();
-        match start {
-            None => start = Some(at),
-            Some(from) if ui.measure_as(size, &s[from..word_end]) > max => {
-                out.push(&s[from..end]);
-                start = Some(at);
-            }
-            Some(_) => {}
-        }
-        end = word_end;
-    }
-    if let Some(from) = start {
-        out.push(&s[from..end]);
-    }
-    out
 }
 
 #[cfg(test)]

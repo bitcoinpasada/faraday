@@ -10,11 +10,11 @@ use faraday_port::event::{Input, TouchPhase};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 
-use super::{KeysPress, Run, open_keys_page, understood};
+use super::{KeysPress, Run, open_keys_page};
 use crate::{AppPress, Press};
 
 /// The wide display and the Pi's panel.
-const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 160), (480, 640, 286)];
+pub(super) const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 160), (480, 640, 286)];
 
 /// A press on New key's page.
 fn new_key(p: FlowPress<faraday_keygen::Step, P>) -> Press {
@@ -29,7 +29,7 @@ fn making(m: M) -> Press {
 }
 
 /// New key opened on a display of `size`, twelve words and `way` pressed: on Entries.
-fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
+pub(super) fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     for press in [
@@ -45,7 +45,7 @@ fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
 }
 
 /// Whether a control whose press `is` is drawn anywhere on the page, scrolled to from either end.
-fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
+pub(super) fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
     run.wheel_until(&is, -40);
     run.wheel_until(&is, 40);
     run.draws_where(is)
@@ -97,36 +97,8 @@ fn close_words_page(run: &mut Run) {
     }
 }
 
-/// Words so far's eye pressed (on their page on the Pi's panel) and the device check answered:
-/// the working shows.
-fn show_working(run: &mut Run) {
-    open_words_page(run);
-    let eye = making(M::Show);
-    assert!(
-        drawn(run, |p| *p == eye),
-        "{:?}: Words so far's eye: {:?}",
-        run.size,
-        run.texts()
-    );
-    run.touch(&eye);
-    run.rest();
-    // The device check asks once a session, before the first secret shows.
-    let asked = |p: &Press| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Devices(
-                faraday_devices::Press::Understood
-            )))
-        )
-    };
-    if run.draws_where(asked) {
-        understood(run);
-        run.rest();
-    }
-}
-
 /// The pointer moved over the control whose press is `press` and its button pressed there.
-fn click(run: &mut Run, press: &Press) {
+pub(super) fn click(run: &mut Run, press: &Press) {
     run.scroll_to(press);
     let top = run.runtime.hits().iter().map(|h| h.layer).max();
     let rect = run
@@ -184,7 +156,7 @@ fn dice_start_typed_on_a_wide_display_and_on_buttons_on_the_pi() {
 }
 
 /// Invariant: Typed rolls show the word being made and Words so far: each roll's face over its two bits, the sixth's one bit, the eleven bits as the word's number and the word; all 1s name abandon (= 0, word 1 of the list), all 4s zoo (= 2047), at a wide display and on the Pi's panel.
-/// Regression: The step shows only "Entries 8 of 70" and masked words, with nothing of how the rolls became them.
+/// Regression: The step shows only "Entries 8 of 70" and masked words, with nothing of how the rolls became them, or the working hides behind an eye though the rolls are on the screen.
 /// Owner: app
 #[test]
 fn typed_rolls_show_each_words_working() {
@@ -197,9 +169,13 @@ fn typed_rolls_show_each_words_working() {
                 shows(&mut run, EN.keygen_word_being_made),
                 "{size:?}: the strip"
             );
-            assert!(!shows(&mut run, word), "{size:?}: masked before the eye");
+            assert!(shows(&mut run, word), "{size:?}: the strip's word, no eye");
+            assert!(
+                !drawn(&mut run, |p| *p == making(M::Show)),
+                "{size:?}: no eye to press"
+            );
             assert!(shows(&mut run, "6 of 70 rolls"), "{size:?}: the count");
-            show_working(&mut run);
+            open_words_page(&mut run);
             let texts = all_texts(&mut run);
             let has = |t: &str| texts.iter().any(|x| x == t);
             assert!(has(word), "{size:?}: the word: {texts:?}");
@@ -247,7 +223,7 @@ fn a_five_or_six_is_rolled_again_and_not_counted() {
 }
 
 /// Invariant: All 1s make abandon eleven times and about, the published dice vector; the last word's row shows its kept bits, the dropped bit and, once the words are made, the checksum and the word about (= 3); Undo takes a roll back and Clear every roll.
-/// Regression: The last word's checksum is not shown, or what is shown is not what is made; Undo or Clear leaves the working of the rolls taken back.
+/// Regression: The last word's checksum is not shown, or what is shown is not what is made; Undo or Clear leaves the working of the rolls taken back; Words so far number their rows from 2.
 /// Owner: app
 #[test]
 fn the_last_word_shows_its_checksum_and_undo_and_clear_take_rolls_back() {
@@ -255,7 +231,7 @@ fn the_last_word_shows_its_checksum_and_undo_and_clear_take_rolls_back() {
         let mut run = new_key_way(size, Way::DiceWords);
         run.typed(&"1".repeat(70));
         run.rest();
-        show_working(&mut run);
+        open_words_page(&mut run);
         // The line wraps on the Pi's page: its first line is enough.
         let to_come = &EN.keygen_the_checksum[..20];
         let texts = all_texts(&mut run);
@@ -263,13 +239,17 @@ fn the_last_word_shows_its_checksum_and_undo_and_clear_take_rolls_back() {
             texts.iter().any(|t| t.starts_with(to_come)),
             "{size:?}: the checksum still to come: {texts:?}"
         );
+        assert!(
+            texts.iter().any(|t| t == "12") && !texts.iter().any(|t| t == "13"),
+            "{size:?}: twelve rows, numbered 1 to 12: {texts:?}"
+        );
         close_words_page(&mut run);
         let next = new_key(FlowPress::continue_hit());
         run.touch(&next);
         run.rest();
         run.touch(&new_key(FlowPress::Back));
         run.rest();
-        show_working(&mut run);
+        open_words_page(&mut run);
         let texts = all_texts(&mut run);
         let has = |t: &str| texts.iter().any(|x| x == t);
         assert!(has("about"), "{size:?}: the words made's last: {texts:?}");
@@ -301,7 +281,7 @@ fn dice_flips_and_coins_show_one_bit_an_entry() {
                 shows(&mut run, "11 of 128 flips"),
                 "{size:?} {way:?}: the count"
             );
-            show_working(&mut run);
+            open_words_page(&mut run);
             let texts = all_texts(&mut run);
             let has = |t: &str| texts.iter().any(|x| x == t);
             assert!(has("abandon"), "{size:?} {way:?}: {texts:?}");
@@ -312,8 +292,8 @@ fn dice_flips_and_coins_show_one_bit_an_entry() {
     }
 }
 
-/// Invariant: A word of Words so far, pressed by the pointer or by a touch (the Pi's press), opens the 2048-word BIP-39 list with that word marked; Close puts the list away and the word stays in Words so far.
-/// Regression: A word in Words so far takes no press, so a person cannot check it in the list.
+/// Invariant: A word of Words so far, pressed by the pointer or by a touch (the Pi's press), opens the 2048-word BIP-39 list with that word marked at once, with no eye to press first; Close puts the list away and Words so far stand as they were.
+/// Regression: A word in Words so far takes no press, so a person cannot check it in the list; or the list opens only after an eye and closing it takes Words so far with it.
 /// Owner: app
 #[test]
 fn a_word_pressed_opens_the_word_list_there() {
@@ -322,11 +302,15 @@ fn a_word_pressed_opens_the_word_list_there() {
             let mut run = new_key_way(size, Way::DiceWords);
             run.typed("444444");
             run.rest();
-            show_working(&mut run);
+            open_words_page(&mut run);
             let word = making(M::List(Some(2047)));
             assert!(
                 drawn(&mut run, |p| *p == word),
                 "{size:?}: the word's press"
+            );
+            assert!(
+                !drawn(&mut run, |p| *p == making(M::Show)),
+                "{size:?}: no eye to press first"
             );
             if pointer {
                 click(&mut run, &word);
@@ -365,7 +349,7 @@ fn a_word_pressed_opens_the_word_list_there() {
     }
 }
 
-/// Invariant: On the Pi's panel Words so far stand behind a "Words so far · n" button, n the words made, with no rows in the card; the button opens them as a page whose eye shows each word's working, and Back closes it. A wide display holds them under the pad, with no button.
+/// Invariant: On the Pi's panel Words so far stand behind a "Words so far · n" button, n the words made, with no rows in the card; the button opens them as a page that shows each word's working, and Back closes it. A wide display holds them under the pad, with no button.
 /// Regression: The Pi's card stacks every word's rows under the pad, or offers no way to Words so far at all.
 /// Owner: app
 #[test]
@@ -389,7 +373,7 @@ fn on_the_pi_words_so_far_stand_behind_their_button() {
         if !pi {
             continue;
         }
-        show_working(&mut run);
+        open_words_page(&mut run);
         assert!(shows(&mut run, "= 2047 \u{b7} word 2048 of the list"));
         run.input(Input::Back);
         run.rest();

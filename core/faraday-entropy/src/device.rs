@@ -1,7 +1,7 @@
 //! The device's own generator: the bytes the shell answered the entropy request with.
 
 use crate::{Error, RawEntropy, Strength, Warnings};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// The 32 bytes the shell answered the core's entropy request with
 /// (`faraday_shell_api::Command::RequestEntropy`), taken as a key's
@@ -11,6 +11,7 @@ use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
 /// that the key is not the shell's bytes themselves and one definition
 /// covers both word counts. This source trusts the device: nobody
 /// watching can tell a faulty or a rigged generator from a good one.
+#[derive(Wipe)]
 pub struct DeviceRandom {
     bytes: [u8; 32],
     have: bool,
@@ -21,21 +22,6 @@ impl Default for DeviceRandom {
         Self::new()
     }
 }
-
-impl Zeroize for DeviceRandom {
-    fn zeroize(&mut self) {
-        self.bytes.zeroize();
-        self.have = false;
-    }
-}
-
-impl Drop for DeviceRandom {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for DeviceRandom {}
 
 impl DeviceRandom {
     /// Nothing answered yet.

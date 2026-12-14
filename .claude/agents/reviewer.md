@@ -41,6 +41,12 @@ Read for the area a change is in; no trailer attests it.
 - A release's fuzz run made of two runs reruns every target whose corpus reaches a changed file or a file naming a changed constant, every target compiling in a change that cannot be followed, and every target after a change to a fuzz crate's manifest, lock, toolchain or the fuzz tools; its record names both runs.
 - Before a release: just, just crosscheck --fresh (or runs combined at its seed, F239), the fuzz run and its corpus.
 
+**One owner** (`docs/spec/01-layers.md` §2.4, `03-application.md` §14, `04-presentation.md` §12.6, `07-tests.md` §8.1)
+
+- A thing with an owner in those tables is read, written, worded or classified through the owner: no new hex, fingerprint, path, date or size formatter, parser of what came in (it is `faraday-intake`'s), refusal wording, English read outside a `Show`, hand ticket beside `Waiting`, hand `AtLock` or secret wipe, model literal where a constructor exists, sheet, wrap or search matcher, or test driver of its own.
+- A new secret type takes the one wiping derive (K-4); a key way in, a sweep, an aezeed or a SLIP-39 set checks the self-test and the one stick gate.
+- A rule a change adds says what holds it (a type, a ratchet that only falls, or "review only").
+
 **Carried from `main`** (`docs/spec/08-conventions.md` §2)
 
 - What the app takes in is a published standard checked against another implementation, or Faraday's own rule that fails closed; unpublished or unreviewed work stays in the repository, compiled out of the app.
@@ -110,7 +116,7 @@ Read the area's inventory file in `docs/migration/inventory/features/`, and `mai
 
 1. **Actions.** Each thing a person can press, type or bring in is a message of the feature (03) or an event of the port (02 §3), reached through `route`, and a screen control for it exists in `present` or the page.
 2. **Effects.** Each change the inventory lists, in the app or on a stick, is an effect of the port (02 §4; 02 §11 gives the home of every effect of `main`), served by the runtime or an adapter, or a message to the owner of what it changes (01 §4.3, A8). A write, a print or a reveal goes through a named reveal (01 §8.2).
-3. **State and lock.** Each field the feature holds is in its state, and each thing a lock or a restart clears is in its `AtLock` or its carry (01 §8.4, L2; 05 §7). A secret still reachable after the screen that needed it is done, or after a lock, is a finding (the scope's first ordinary bug).
+3. **State and lock.** Each field the feature holds is in its state, and each thing a lock or a restart clears is in its `AtLock` or its carry (01 §8.4, L2; 05 §7). A secret still reachable after a lock is a finding (the scope's first ordinary bug); a screen left takes its secrets off the screen and keeps them until a lock (F347), so one kept after a leave is not.
 4. **Rules and refusals.** Each rule and refusal of the inventory is held by the layer that owns it: the domain function, the feature's `update` with its `Refusal` variant (A30), or a type. What `main` refuses stays refused (MG7): a refusal not held on `next` accepts more than `main` did and needs a recorded decision. A refusal that moved from a check made while drawing to `update` is read for the order of the checks. The fixes list (`inventory/fixes.md`) rows of the feature are regressions `next` must not bring back (MG8).
 
 Then read the tests of the port: each carries a header, its Regression names a plausible change, and none is carried from `main` by guess (TS4).

@@ -18,14 +18,12 @@ fn n(v: usize) -> Text {
 }
 
 /// The stick's refusal: keys load only with none attached.
-fn stick(card: bool, show: &Show<'_>) -> Line {
+fn stick(medium: faraday_port::values::Medium, show: &Show<'_>) -> Line {
     let s = show.strings();
-    let noun = if card {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    };
-    Line::Filled(Text::fill(s.stick_keys_keys_load, &[noun]))
+    Line::Filled(Text::fill(
+        s.stick_keys_keys_load,
+        &[show.medium(medium).noun()],
+    ))
 }
 
 impl Worded for ReadProblem {
@@ -43,9 +41,9 @@ impl Worded for ReadProblem {
             )),
             ReadProblem::Typing(Typing::Ascii) => Line::Fixed(s.passphrase_ascii_only),
             ReadProblem::Typing(Typing::TooLong) => Line::Fixed(s.passphrase_too_long),
-            ReadProblem::Typing(Typing::Stick) => stick(false, show),
+            ReadProblem::Typing(Typing::Stick) => stick(faraday_port::values::Medium::Stick, show),
             ReadProblem::Taken(t) => taken(t, show),
-            ReadProblem::Stick(card) => stick(*card, show),
+            ReadProblem::Stick(medium) => stick(*medium, show),
         }
     }
 }
@@ -59,7 +57,8 @@ impl Worded for SweepProblem {
                 Line::Filled(Text::fill(s.sweep_mainnet_key, &[net.name()]))
             }
             SweepProblem::TestKey => Line::Fixed(s.sweep_test_key),
-            SweepProblem::Stick(card) => stick(*card, show),
+            SweepProblem::Stick(medium) => stick(*medium, show),
+            SweepProblem::SelfTest => Line::Fixed(s.vault_load_after_selftest),
             SweepProblem::NotPsbt => Line::Fixed(s.sweep_not_psbt),
             SweepProblem::Elsewhere => Line::Fixed(s.sweep_elsewhere),
             SweepProblem::Practice => Line::Fixed(s.practice_refused),
@@ -176,9 +175,34 @@ pub(crate) fn taken(t: &Taken, show: &Show<'_>) -> Line {
     let s = show.strings();
     match t {
         Taken::Words(t) => Line::Filled(t.clone()),
-        Taken::Stick => stick(false, show),
+        Taken::Stick => stick(faraday_port::values::Medium::Stick, show),
         Taken::NotAllowed => Line::Fixed(s.practice_refused),
+        Taken::SelfTest => Line::Fixed(s.vault_load_after_selftest),
         Taken::Other => Line::Fixed(s.seeds_not_taken),
+    }
+}
+
+/// What a key the sheet added says: the note Add a key gives for a key it adds.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub(crate) enum Said {
+    /// The key of this fingerprint is in the session.
+    Added(faraday_bip::keys::Fingerprint),
+}
+
+impl Worded for Said {
+    fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
+        match self {
+            Said::Added(fp) => Some(*fp),
+        }
+    }
+
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::Added(fp) => Line::Filled(Text::fill(
+                show.strings().entry_add_key_added,
+                &[&Text::formatted(format_args!("{fp}"))],
+            )),
+        }
     }
 }
 
@@ -187,7 +211,7 @@ impl Worded for Refusal {
         let s = show.strings();
         match self {
             Refusal::Practice => Line::Fixed(s.practice_refused),
-            Refusal::Stick(card) => stick(*card, show),
+            Refusal::Stick(medium) => stick(*medium, show),
             Refusal::NoFreeSlot => Line::Fixed(s.seeds_no_free_slot),
         }
     }

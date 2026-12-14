@@ -43,7 +43,7 @@ pub(crate) struct Comparing {
 impl Comparing {
     fn new() -> Comparing {
         Comparing {
-            field: faraday_text_field::State::new(Rules::any()),
+            field: faraday_text_field::State::new(Rules::secret()),
             answer: None,
             scan: false,
             files: false,
@@ -187,7 +187,7 @@ pub(crate) fn scan(f: &mut Flow) -> FlowFx<Flow> {
         return FlowFx::<Flow>::none();
     };
     c.scan = true;
-    FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Any))
+    FlowFx::<Flow>::none().out(Out::Scan(ScanFor::SeedCompare))
 }
 
 /// Whether the compare waits for a scan: its answer is the compare's, not the Seed card's.

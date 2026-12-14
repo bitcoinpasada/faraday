@@ -156,14 +156,21 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
         | ScanFor::Krux
-        | ScanFor::Address => Secrets::Named,
-        ScanFor::Message | ScanFor::CheckMessage => Secrets::Message,
-        ScanFor::Any => Secrets::Routed,
+        | ScanFor::Address
+        | ScanFor::Invoice
+        | ScanFor::OtsHeader
+        | ScanFor::OtsFileHash
+        | ScanFor::MultisigSetup
+        | ScanFor::SeedCompare => Secrets::Named,
+        // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
+        ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
+        ScanFor::Any | ScanFor::Home => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
+        | ScanFor::CheckSeedQr { .. }
         | ScanFor::Entries
         | ScanFor::Paperkey => Secrets::Whole,
     }
@@ -258,6 +265,14 @@ impl State {
     pub fn refuse_stick(&mut self) {
         self.single = None;
         let _ = self.refuse(Why::StickIn);
+    }
+
+    /// A whole code of a kind this scan does not take, where the scan names it on its line and
+    /// shows no card (Home's Scan, for a kind with no destination yet): it is dropped, wiped with
+    /// what the scan held of it, and the line names it. The camera stays on.
+    pub fn refuse_kind(&mut self, kind: Kind) {
+        self.single = None;
+        let _ = self.refuse(Why::NotHere(kind));
     }
 
     /// Whether a transfer in parts is part-way through.
@@ -383,7 +398,10 @@ impl State {
                 }
                 Err(()) => return self.refuse(Why::NotAPart),
             };
-            match parts::ur_kept(message, matches!(ask, ScanFor::Message | ScanFor::Text)) {
+            match parts::ur_kept(
+                message,
+                matches!(ask, ScanFor::Message | ScanFor::Text | ScanFor::ToolText),
+            ) {
                 Ok(kept) => item = Some(kept),
                 Err(UrWhy::NotText) => return self.refuse(Why::NotHere(Kind::Unreadable)),
                 Err(UrWhy::Unknown(t)) => return self.refuse(Why::UrUnknown(t)),
@@ -400,12 +418,23 @@ impl State {
                     && faraday_codec::kef::recognize(code).is_some()
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
-                } else if ask == ScanFor::CheckCopy
+                } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })
                     && (core::str::from_utf8(code).is_err()
                         || faraday_codec::classify::is_compact_seedqr(code))
                 {
                     // A copy check compares the code as read: a CompactSeedQR's entropy is
                     // seldom text, and the lossy, trimmed text above would never match it.
+                    (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if matches!(
+                    ask,
+                    ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+                ) && faraday_codec::classify::is_compact_seedqr(code)
+                {
+                    // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
+                    // lossy text above changes each byte that is no UTF-8, and the seed with it.
+                    (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if ask == ScanFor::OtsHeader && core::str::from_utf8(code).is_err() {
+                    // A block header's 80 bytes are seldom text: the check reads them as read.
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if ask == ScanFor::Message && core::str::from_utf8(code).is_err() {
                     // The message is the code's own bytes, which are no text: the lossy text
@@ -502,7 +531,10 @@ impl State {
             self.note = Some(Note::NothingToPaste);
             return Fed::Waiting;
         }
-        let seeds = matches!(ask, ScanFor::Key | ScanFor::AddKey | ScanFor::Any);
+        let seeds = matches!(
+            ask,
+            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+        );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
         }

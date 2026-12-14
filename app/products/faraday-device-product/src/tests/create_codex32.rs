@@ -22,7 +22,7 @@ const SHARES: [&str; 3] = [
 ];
 
 /// A press on the codex32 cards.
-fn sheet(p: S) -> Press {
+pub(super) fn sheet(p: S) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Keys(
         KeysPress::CodexShares(p),
     )))
@@ -80,12 +80,12 @@ fn typing(run: &mut Run, text: &str) {
 
 /// Make a new wallet opened from Home, a native SegWit single key backed up as codex32 shares,
 /// on its Keys card.
-fn on_keys(size: (u16, u16, u16)) -> Run {
+pub(super) fn on_keys(size: (u16, u16, u16)) -> Run {
     on_keys_from(Run::start_at(size.0, size.1, size.2))
 }
 
 /// [`on_keys`] from a run already started.
-fn on_keys_from(mut run: Run) -> Run {
+pub(super) fn on_keys_from(mut run: Run) -> Run {
     run.watch_text();
     tap(
         &mut run,
@@ -112,7 +112,7 @@ fn on_the_way(size: (u16, u16, u16), id: &str, way: u8) -> Run {
 }
 
 /// [`on_the_way`] from the Keys card of a run already started.
-fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
+pub(super) fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
     tap(&mut run, &new_key());
     assert!(has(&run, &sheet(S::Next)), "the codex32 cards are up");
     tap(&mut run, &sheet(S::Next));

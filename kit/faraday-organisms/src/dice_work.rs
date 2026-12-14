@@ -3,8 +3,7 @@
 //! one and its bar; the strip of the word being made (each entry's face over its bits, the eleven
 //! bits, the number and the word); and Words so far, a row a word (its entries' faces over their
 //! bits, the last word's checksum bits, the word and its number in the list). A word takes a press
-//! that opens it in the BIP-39 list. Drawing only: every value is the model's, and what is masked
-//! comes with no value at all.
+//! that opens it in the BIP-39 list. Drawing only: every value is the model's.
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Anchor, Pressed, Shown, Ui};
@@ -16,9 +15,6 @@ use faraday_tokens::dims::{
 use faraday_tokens::motion::{EASE_EMPHASIZED_DECELERATE, MOTION_MEDIUM2};
 use faraday_tokens::palette::Role;
 
-/// What a masked face or bit is drawn as.
-const MASK: &str = "\u{2022}";
-
 /// The count of entries: "25 of 70 rolls", the last entry at its end, and the bar.
 pub struct DiceCountModel<'s> {
     /// The count.
@@ -29,8 +25,7 @@ pub struct DiceCountModel<'s> {
     pub done: f32,
 }
 
-/// One entry: its face, the bits the key keeps of it and the bits it drops. Empty where it is
-/// masked.
+/// One entry: its face, the bits the key keeps of it and the bits it drops.
 pub struct DiceCell<'s> {
     /// The face: a die's digit, or H or T.
     pub face: Shown<'s>,
@@ -78,8 +73,6 @@ pub struct DiceStripModel<'s, A> {
     pub number: Option<Shown<'s>>,
     /// The word, once it is one.
     pub word: Option<DiceWord<'s, A>>,
-    /// The faces and bits are masked.
-    pub masked: bool,
     /// The info button after the head, opening the Guide where the dice's rules are, where the
     /// step offers it, and its tooltip.
     pub guide: Option<(A, Shown<'s>)>,
@@ -121,16 +114,15 @@ fn tint(odd: bool) -> (Role, Role) {
     }
 }
 
-/// `text` centred in the band (x, y, w, h), masked where `masked`.
+/// `text` centred in the band (x, y, w, h).
 fn centred<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
     role: faraday_tokens::type_roles::TypeRole,
     ink: Role,
     text: &Shown<'_>,
-    masked: bool,
 ) {
-    let s = if masked { MASK } else { text.as_str() };
+    let s = text.as_str();
     if s.is_empty() {
         return;
     }
@@ -255,14 +247,13 @@ pub fn draw_strip<A: Pressed>(
             Some(c) => {
                 let (bg, ink) = tint(k % 2 == 1);
                 ui.fill(sx, cy, side, side, SHAPE_S, bg);
-                centred(ui, (sx, cy, side, face_h), TITLE_M, ink, &c.face, m.masked);
+                centred(ui, (sx, cy, side, face_h), TITLE_M, ink, &c.face);
                 centred(
                     ui,
                     (sx, cy + face_h, side, side - face_h),
                     BODY_S.mono(),
                     ink,
                     &c.bits,
-                    m.masked,
                 );
             }
             None => ui.stroke(sx, cy, side, side, SHAPE_S, Role::OutlineVariant),
@@ -272,14 +263,7 @@ pub fn draw_strip<A: Pressed>(
     if let Some((face, caption)) = &m.struck {
         let sx = ix + m.per as f32 * (side + GRID);
         ui.stroke(sx, cy, side, side, SHAPE_S, Role::Error);
-        centred(
-            ui,
-            (sx, cy, side, side),
-            TITLE_M,
-            Role::Error,
-            face,
-            m.masked,
-        );
+        centred(ui, (sx, cy, side, side), TITLE_M, Role::Error, face);
         // The face struck through.
         ui.fill(
             sx + GRID,
@@ -312,14 +296,7 @@ pub fn draw_strip<A: Pressed>(
             DiceBit::Given(b, entry) => {
                 let (bg, ink) = tint(entry % 2 == 1);
                 ui.fill(bx, cy, bw, DICE_STRIP_BIT_H, SHAPE_XS, bg);
-                centred(
-                    ui,
-                    (bx, cy, bw, DICE_STRIP_BIT_H),
-                    BODY_S.mono(),
-                    ink,
-                    b,
-                    m.masked,
-                );
+                centred(ui, (bx, cy, bw, DICE_STRIP_BIT_H), BODY_S.mono(), ink, b);
             }
             DiceBit::Checksum(b) => {
                 ui.fill(
@@ -336,15 +313,12 @@ pub fn draw_strip<A: Pressed>(
                     BODY_S.mono(),
                     Role::OnChecksumContainer,
                     b,
-                    m.masked,
                 );
             }
         }
     }
     let mut nx = ix + m.bits.len() as f32 * (bw + GAP_SMALL / 2.0) + GRID;
-    if let Some(n) = &m.number
-        && !m.masked
-    {
+    if let Some(n) = &m.number {
         nx += GRID
             + ui.showing(&Shown::secret(""), |ui| {
                 ui.text_mid_as(
@@ -356,9 +330,7 @@ pub fn draw_strip<A: Pressed>(
             });
     }
     cy += DICE_STRIP_BIT_H + GRID;
-    if let Some(wd) = &m.word
-        && !m.masked
-    {
+    if let Some(wd) = &m.word {
         // On a narrow strip the word goes under the bits; else after the number.
         let room = ix + iw - nx;
         let need = ui.measure_as(BODY_M.mono(), wd.word.as_str())
@@ -410,14 +382,7 @@ pub fn draw_rows<A: Pressed>(
         for k in 0..row.per {
             match row.cells.get(k) {
                 Some(c) => {
-                    centred(
-                        ui,
-                        (cx, cy, cell, line),
-                        mono,
-                        Role::OnSurface,
-                        &c.face,
-                        false,
-                    );
+                    centred(ui, (cx, cy, cell, line), mono, Role::OnSurface, &c.face);
                     let both = c.bits.as_str().len() + c.dropped.as_str().len();
                     let bw = ui.measure_as(mono, &"0".repeat(both.max(1)));
                     let bx = cx + (cell - bw) / 2.0;
@@ -447,7 +412,7 @@ pub fn draw_rows<A: Pressed>(
                 }
                 None => {
                     let dot = Shown::plain("\u{00b7}");
-                    centred(ui, (cx, cy, cell, line), mono, muted, &dot, false);
+                    centred(ui, (cx, cy, cell, line), mono, muted, &dot);
                 }
             }
             cx += cell;

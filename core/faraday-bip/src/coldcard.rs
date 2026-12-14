@@ -32,6 +32,7 @@ use alloc::vec::Vec;
 
 use crate::json::{self, Value};
 use crate::keys::{MultisigScriptType, Network, ScriptType};
+use crate::origin::{AsRead, KeyOrigin, steps_after_head};
 use crate::policy::{DESCRIPTOR_SUFFIX, Error, PolicyKey, WalletPolicy};
 use crate::slip132::{self, Script};
 use faraday_crypto::work::Compute;
@@ -92,46 +93,94 @@ pub enum ReadError {
 pub fn read(c: &Compute, text: &str) -> Result<(WalletPolicy, &'static str), ReadError> {
     let file = read_json(text).ok_or(ReadError::NoXfp)?;
     let xfp = string_field(&file, "xfp").ok_or(ReadError::NoXfp)?;
-    for (name, script) in ACCOUNTS {
-        let Some(account) = object(&file, name) else {
-            continue;
-        };
-        let Some(xpub) = string_field(account, "xpub") else {
-            continue;
-        };
-        let deriv = string_field(account, "deriv").ok_or(ReadError::NoDeriv(name))?;
-        let origin = origin(xfp, deriv).ok_or(ReadError::NoDeriv(name))?;
-        let key = text!("[{origin}]{xpub}{DESCRIPTOR_SUFFIX}");
-        let template = match script {
-            ScriptType::Legacy => text!("pkh({})", &*key),
-            ScriptType::NestedSegwit => text!("sh(wpkh({}))", &*key),
-            ScriptType::NativeSegwit => text!("wpkh({})", &*key),
-            ScriptType::Taproot => text!("tr({})", &*key),
-        };
-        let policy = WalletPolicy::from_descriptor(c, &template).map_err(ReadError::Policy)?;
-        if let Some(first) = string_field(account, "first") {
-            let found = Network::ALL.iter().any(|&net| {
-                policy
-                    .address_at(c, net, false, 0)
-                    .is_ok_and(|a| alloc::format!("{a}") == first)
-            });
-            if !found {
-                return Err(ReadError::FirstAddress {
-                    account: name,
-                    first: String::from(first),
-                });
-            }
-        }
-        return Ok((policy, name));
+    if let Some(single) = single(c, &file, xfp) {
+        return single;
     }
     // An export of no single-sig account but the silent payments one:
     // that wallet. Where a single-sig account is there too, it is the one
     // read, as before silent payments were exported.
-    if let Some(silent) = silent(c, text) {
+    if let Some(silent) = silent_of(c, &file) {
         let wallet = silent.map_err(ReadError::Silent)?;
         return Ok((WalletPolicy::of_silent(wallet), SILENT));
     }
     Err(ReadError::NoAccount)
+}
+
+/// Costs what [`read`] costs, and an elliptic-curve multiplication for
+/// a silent payments account. Every account of the export a person
+/// chooses between, each with its field: the single-sig one [`read`]
+/// takes (the first of `bip84`, `bip86`, `bip49`, `bip44` with an
+/// `xpub`, its stated first address checked), then the silent payments
+/// one (`bip352`, rooted at the top-level `xfp`, its `deriv` BIP-352's
+/// path). Either refused refuses the export: a file one of whose
+/// accounts is damaged gives neither, where [`read`] takes the
+/// single-sig one and never reads the other.
+pub fn accounts(c: &Compute, text: &str) -> Result<Vec<(WalletPolicy, &'static str)>, ReadError> {
+    let file = read_json(text).ok_or(ReadError::NoXfp)?;
+    let xfp = string_field(&file, "xfp").ok_or(ReadError::NoXfp)?;
+    let mut out = Vec::new();
+    if let Some(single) = single(c, &file, xfp) {
+        out.push(single?);
+    }
+    if let Some(silent) = silent_of(c, &file) {
+        let wallet = silent.map_err(ReadError::Silent)?;
+        out.push((WalletPolicy::of_silent(wallet), SILENT));
+    }
+    if out.is_empty() {
+        return Err(ReadError::NoAccount);
+    }
+    Ok(out)
+}
+
+/// Costs a policy parse and an address derivation per network until
+/// the stated first address is found. The single-sig account of the
+/// parsed export `file` rooted at `xfp`: the first of [`ACCOUNTS`] with
+/// an `xpub`, checked; `None` where none has one.
+fn single(
+    c: &Compute,
+    file: &Value,
+    xfp: &str,
+) -> Option<Result<(WalletPolicy, &'static str), ReadError>> {
+    let (name, script, account, xpub) = ACCOUNTS.iter().find_map(|(name, script)| {
+        let account = object(file, name)?;
+        Some((*name, *script, account, string_field(account, "xpub")?))
+    })?;
+    Some(single_of(c, (name, script), account, xfp, xpub))
+}
+
+/// The single-sig wallet of `account`, written under `name` for
+/// `script`, with its stated first address checked.
+fn single_of(
+    c: &Compute,
+    (name, script): (&'static str, ScriptType),
+    account: &Value,
+    xfp: &str,
+    xpub: &str,
+) -> Result<(WalletPolicy, &'static str), ReadError> {
+    let deriv = string_field(account, "deriv").ok_or(ReadError::NoDeriv(name))?;
+    let origin = origin(xfp, deriv).ok_or(ReadError::NoDeriv(name))?;
+    let key = text!("{origin}{xpub}{DESCRIPTOR_SUFFIX}");
+    let template = match script {
+        ScriptType::Legacy => text!("pkh({})", &*key),
+        ScriptType::NestedSegwit => text!("sh(wpkh({}))", &*key),
+        ScriptType::NativeSegwit => text!("wpkh({})", &*key),
+        ScriptType::Taproot => text!("tr({})", &*key),
+    };
+    let policy = WalletPolicy::from_descriptor(c, &template).map_err(ReadError::Policy)?;
+    if let Some(first) = string_field(account, "first") {
+        let found = Network::ALL.iter().any(|&net| {
+            policy
+                .address_at(c, net, false, 0)
+                .is_ok_and(|a| alloc::format!("{a}") == first)
+        });
+        if !found {
+            return Err(ReadError::FirstAddress {
+                account: name,
+                first: String::from(first),
+            });
+        }
+    }
+    Ok((policy, name))
 }
 
 /// Costs a JSON parse and an elliptic-curve multiplication. The silent
@@ -144,11 +193,18 @@ pub fn silent(
     c: &Compute,
     text: &str,
 ) -> Option<Result<crate::silent_wallet::SilentWallet, crate::silent_wallet::ReadError>> {
+    silent_of(c, &read_json(text)?)
+}
+
+/// [`silent`] of the parsed export `file`.
+fn silent_of(
+    c: &Compute,
+    file: &Value,
+) -> Option<Result<crate::silent_wallet::SilentWallet, crate::silent_wallet::ReadError>> {
     use crate::silent_wallet::{ReadError as R, from_scan_key};
-    let file = read_json(text)?;
-    let account = object(&file, SILENT)?;
+    let account = object(file, SILENT)?;
     let key = string_field(account, "spscan")?;
-    let (Some(xfp), Some(deriv)) = (string_field(&file, "xfp"), string_field(account, "deriv"))
+    let (Some(xfp), Some(deriv)) = (string_field(file, "xfp"), string_field(account, "deriv"))
     else {
         return Some(Err(R::NoOrigin));
     };
@@ -231,7 +287,7 @@ pub fn cosigner_key(text: &str, account: Cosigner) -> Result<String, Error> {
         }
     };
     let origin = origin(xfp, deriv).ok_or(Error::Key)?;
-    Ok(alloc::format!("[{origin}]{key}"))
+    Ok(alloc::format!("{origin}{key}"))
 }
 
 /// Every account key a Coldcard file offers a cosigner, each as
@@ -251,8 +307,7 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let key = |deriv: &str, xpub: &str, around: Option<Script>| {
-        let line =
-            slip132::key_line(&alloc::format!("[{}]{xpub}", origin(master, deriv)?))?.ok()?;
+        let line = slip132::key_line(&alloc::format!("{}{xpub}", origin(master, deriv)?))?.ok()?;
         if let Some(around) = around
             && !slip132::agrees(line.named, around)
         {
@@ -293,13 +348,16 @@ pub fn cosigner_keys(text: &str) -> Vec<String> {
     keys
 }
 
-/// `fingerprint/path` from the file's `xfp` and an account's `deriv`
-/// (`m/84'/0'/0'`), the fingerprint in lower case as a descriptor writes
-/// it; `None` for a `deriv` that names no step, which would claim the
-/// account key is the master.
-fn origin(xfp: &str, deriv: &str) -> Option<String> {
-    let path = deriv.trim_start_matches('m').trim_start_matches('/');
-    (!path.is_empty()).then(|| alloc::format!("{}/{path}", xfp.to_ascii_lowercase()))
+/// The key origin from the file's `xfp` and an account's `deriv`
+/// (`m/84'/0'/0'`, or its steps alone), written with the marks the file
+/// wrote; `None` for a `deriv` that names no step, which would claim the
+/// account key is the master, or for either field not read as one.
+fn origin(xfp: &str, deriv: &str) -> Option<AsRead> {
+    let steps = steps_after_head(deriv);
+    if steps.is_empty() {
+        return None;
+    }
+    KeyOrigin::as_read(xfp, steps).ok()
 }
 
 /// An account key as `xpub` or `tpub`, whichever spelling the file wrote
@@ -366,9 +424,9 @@ mod tests {
   "p2wsh": "Zpub74Jru6aftwwHxCUCWEvP6DgrfFsdA4U6ZRtQ5i8qJpMcC39yZGv3egBhQfV3MS9pZtH5z8iV5qWkJsK6ESs6mSzt4qvGhzJxPeeVS2e1zUG"
 }"#;
 
-    /// The file names the master and the derivation of every account, so
-    /// the wallet it makes states both. SegWit is the account a person
-    /// means by "my wallet", so it is the one built.
+    /// Invariant: A Coldcard export reads as its BIP-84 wallet, rooted at the export's top-level master fingerprint at the account's own derivation.
+    /// Regression: Another account than the native SegWit one is read, or the wallet is rooted at the account key's own fingerprint and matches no seed.
+    /// Owner: domain
     #[test]
     fn a_coldcard_export_is_the_segwit_account_of_its_master() {
         let c = Compute::unchecked();
@@ -388,7 +446,9 @@ mod tests {
         );
     }
 
-    /// A file with only a legacy account is that account's wallet.
+    /// Invariant: An export holding only its legacy account reads as that account's wallet.
+    /// Regression: An export with no native SegWit account is refused though it holds another single-sig account.
+    /// Owner: domain
     #[test]
     fn an_export_of_one_account_is_that_account() {
         let c = Compute::unchecked();
@@ -420,9 +480,9 @@ mod tests {
   "p2sh_p2wsh": "Ypub6jUbbRukkGPp4DgJDD4HL2NKkSZ1UPk111mg59XtJRQZHvJ6XqvJzrntik9U4jCFQkgrBqevdKLPMdYZXU9KAGhKpMhW5XujwqiQ7Csmm4Z"
 }"#;
 
-    /// A cosigner's contribution is the account key with the origin the
-    /// file states, and the SLIP-132 spelling Coldcard writes a multisig
-    /// key in is the same key as its `xpub` form.
+    /// Invariant: A cosigner key read from an export is the account key with the origin the file states, its SLIP-132 multisig spelling read as the same key in its `xpub` form.
+    /// Regression: The cosigner key loses its origin, or the Zpub or Ypub spelling reads as another key.
+    /// Owner: domain
     #[test]
     fn a_cosigner_key_carries_the_origin_the_export_states() {
         assert_eq!(
@@ -447,7 +507,9 @@ mod tests {
         );
     }
 
-    /// An export with no multisig account has no cosigner key to give.
+    /// Invariant: An export without the multisig or taproot account asked for gives no cosigner key for it.
+    /// Regression: A missing account gives a key of another account in its place.
+    /// Owner: domain
     #[test]
     fn an_export_without_the_account_offers_no_key() {
         assert_eq!(
@@ -462,7 +524,9 @@ mod tests {
         );
     }
 
-    /// Other JSON is not this file.
+    /// Invariant: JSON without a master fingerprint and an account, and text that is not JSON, is no Coldcard export.
+    /// Regression: Any JSON naming `xfp` or an account field is taken for an export.
+    /// Owner: domain
     #[test]
     fn other_text_is_not_an_export() {
         assert!(!looks_like_export("{\"hello\": \"world\"}"));

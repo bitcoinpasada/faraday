@@ -131,9 +131,8 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         texts.iter().any(|t| t.contains('\u{2022}')),
         "the words are masked while shut: {texts:?}"
     );
-    // The codex32 item's answer, or another gate's, opens nothing.
-    let _ =
-        faraday_kernel::route::<crate::BackUp>(&mut state, FlowMsg::Own(Own::Cleared(gate)), &cx);
+    // The codex32 item's part's answer, or another gate's, opens nothing.
+    answer(&mut state, &cx, faraday_kernel::Gate::app(gate.get() | 1));
     answer(
         &mut state,
         &cx,
@@ -438,7 +437,7 @@ fn with_passphrase() -> crate::tests::Held {
     use faraday_bip::bitcoin::bip32::DerivationPath;
     use faraday_kernel::session::{WalletSource, WalletView};
     let c = faraday_app_test::test_compute();
-    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seeds = faraday_testkit::test_seeds();
     let fp0 = keys
         .add_words_with(c, seeds[0].words, PASS, seeds[0].name, None)
@@ -766,4 +765,19 @@ fn a_match_with_two_copies_asks_which_copy_it_was() {
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyWhich(1)));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
+}
+
+/// Invariant: Showing the seed to copy works nothing out: the press that asks the device check and its answer, both routed as the wallets area routes them, count no costly work, the words being lent from the key the session holds.
+/// Regression: The seed's words were made again from the key at the press or the answer, a costly call on the path of a press that shows a secret.
+/// Owner: app
+#[test]
+fn showing_the_seed_to_copy_works_nothing_out() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy(&cx);
+    faraday_app_test::forget_counts();
+    show(&mut state, &cx);
+    assert!(seed_drawn(&state, &cx), "the seed shows");
+    assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }

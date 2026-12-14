@@ -10,6 +10,20 @@ use crate::steps::Step;
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Whether `msg` begins a key's making on the Keys card: New key on a slot, Other ways, or the
+/// count chosen on the card a slot holds. With a stick in, the parent holds it under the Pull
+/// sheet and sends it again once the stick is out (FLOWS, Make a new wallet's "Where it opens");
+/// it carries no entry.
+#[must_use]
+pub fn begins_a_making(msg: &Msg) -> bool {
+    use faraday_key_making::{Msg as M, Press as P};
+    matches!(
+        msg,
+        FlowMsg::Own(Own::Press(Press::KeyOnCard(_) | Press::OtherWays))
+            | FlowMsg::Own(Own::Making(M::Press(P::Words(_))))
+    )
+}
+
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
@@ -33,6 +47,15 @@ pub enum Own {
     /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
     /// on Keys; the flow's page opens.
     FromKey(Fingerprint),
+    /// Add a passphrase to this key (Back up's passphrase line, `docs/BACKUP-FLOW.md` §10.3): a
+    /// single key's wallet with the key in its slot, opened on Keys with the passphrase's two
+    /// fields open; the flow's page opens.
+    AddPassphrase(Fingerprint),
+    /// A key or a press on the slot's passphrase fields. Withheld: it carries typed characters.
+    #[withheld]
+    SlotPass(faraday_pass_field::Msg),
+    /// The session's answer to the slot's key with the passphrase: the key it made, or why not.
+    SlotPassed(Result<Fingerprint, faraday_keys::Refusal>),
     /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
     /// facts.
     Codex32Made(SharesMade),
@@ -96,6 +119,8 @@ pub enum Out {
     /// New key on a single key backed up as codex32 shares: the parent opens the worksheet's
     /// cards for the slot, and answers with `Own::Codex32Made`.
     Codex32,
+    /// The strip's info button: the Guide opens at this section key.
+    Guide(&'static str),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -163,6 +188,12 @@ pub enum Press {
     Making(faraday_key_making::Press),
     /// A press on the passphrase pair of the key made on the card.
     Pass(faraday_pass_field::Press),
+    /// A press on the slot's passphrase fields.
+    SlotPass(faraday_pass_field::Press),
+    /// A key typed while the slot's passphrase fields are open.
+    SlotPassKey(faraday_port::event::Typed),
+    /// The slot's key with the passphrase typed: it takes the slot.
+    SlotPassAdd,
     /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
     /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
     PassKey(faraday_port::event::Typed),
@@ -197,6 +228,10 @@ impl core::convert::From<Press> for Own {
                 faraday_pass_field::Msg::Key(t.key, t.by.into()),
             )),
             Press::EntryKey(t) => Own::Key(t.key),
+            Press::SlotPass(p) => Own::SlotPass(faraday_pass_field::Msg::Press(p)),
+            Press::SlotPassKey(t) => {
+                Own::SlotPass(faraday_pass_field::Msg::Key(t.key, t.by.into()))
+            }
             other => Own::Press(other),
         }
     }

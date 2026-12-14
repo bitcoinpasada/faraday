@@ -19,7 +19,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let c = Compute::unchecked();
     for network in [Network::Mainnet, Network::Testnet] {
-        let mut keys = Keys::on(network);
+        let mut keys = Keys::on(network, true);
         let read = keys.add_xprv(&c, text, "");
         assert_eq!(keys.is_empty(), read.is_err());
         // A key that reads names its fingerprint: written before the key it
@@ -32,20 +32,20 @@ fuzz_target!(|data: &[u8]| {
             let own = format!("[{a:02x}{b:02x}{c1:02x}{d:02x}]{text}");
             let other = format!("[{:02x}{b:02x}{c1:02x}{d:02x}]{text}", a ^ 1);
             let path = format!("[{a:02x}{b:02x}{c1:02x}{d:02x}/0h]{text}");
-            assert!(Keys::on(network).add_xprv(&c, &own, "").is_ok());
+            assert!(Keys::on(network, true).add_xprv(&c, &own, "").is_ok());
             assert!(matches!(
-                Keys::on(network).add_xprv(&c, &other, ""),
+                Keys::on(network, true).add_xprv(&c, &other, ""),
                 Err(XprvError::Read(XprvRefusal::OriginDiffers { .. }))
             ));
             assert!(matches!(
-                Keys::on(network).add_xprv(&c, &path, ""),
+                Keys::on(network, true).add_xprv(&c, &path, ""),
                 Err(XprvError::Read(XprvRefusal::OriginPath))
             ));
         }
     }
     if let Ok(seed) = parse_hex_seed(text) {
         assert!((16..=64).contains(&seed.len()));
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let _ = keys.add_seed(&c, &seed, "");
     }
 });

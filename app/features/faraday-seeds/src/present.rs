@@ -1,4 +1,5 @@
 use faraday_kernel::{Line, Show, View, Worded};
+use faraday_organisms::PassModel;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
@@ -7,7 +8,7 @@ use faraday_organisms::{
 };
 use faraday_pass_field::Which;
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -15,13 +16,13 @@ use crate::read::{ReadAs, Sheet as ReadSheet};
 use crate::sweep::{Sheet as SweepSheet, Stop};
 use crate::{Model, Msg, Press, Seeds, State};
 
-const SCROLL: Anchor = Anchor {
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "seeds.Scroll",
     n: 0,
 };
 
 /// The Sweep sheet's Hold to sign.
-const HOLD: Anchor = Anchor {
+pub(crate) const HOLD: Anchor = Anchor {
     scope: "seeds.Hold",
     n: 2,
 };
@@ -133,17 +134,25 @@ fn read<'s>(
     if let Some(id) = s.code_id() {
         blocks.push(Block::Heading(Shown::made(code_id_line(id, s.plain()))));
     }
-    let typing = view.facts.may_load_keys() && !s.busy();
+    let typing = !s.busy();
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
-        blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::First, typing, view),
-            Press::Pass,
+        blocks.push(Block::Pass(asked(
+            s.typing(),
+            pass_model_keyed(
+                s.pass().read(Which::First, typing, view),
+                Press::Pass,
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+            ),
         )));
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase)));
-        blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::Again, typing, view),
-            Press::Pass,
+        blocks.push(Block::Pass(asked(
+            s.typing(),
+            pass_model_keyed(
+                s.pass().read(Which::Again, typing, view),
+                Press::Pass,
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
+            ),
         )));
         if let Some(fp) = s.with() {
             blocks.push(Block::Fact {
@@ -204,7 +213,10 @@ fn sweep<'s>(
     match s.name() {
         None => {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Private,
+                    Press::SweepKey,
+                ),
                 edit: None,
                 label: Some(Shown::plain(EN.sweep_field)),
                 text: Shown::made(Text::repeated("•", s.typed_count())),
@@ -380,4 +392,11 @@ impl Present for Seeds {
         };
         Model { sheet }
     }
+}
+
+/// A passphrase field drawn focused only while typing was asked for: one carried in fills the
+/// fields and asks for no typing, so no keyboard rises over the sheet until a field is pressed.
+fn asked(typing: bool, mut m: PassModel<'_, Press>) -> PassModel<'_, Press> {
+    m.focused &= typing;
+    m
 }

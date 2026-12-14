@@ -24,6 +24,8 @@ pub enum Msg {
     /// A page's own Guide button (New key's strip's info button): opens the guide at this
     /// section key in the window as it stands, or puts it away where it stands beside the page.
     GuideAt(&'static str),
+    /// Home's Tips: opens the guide at its Tips page, the page on show staying Home's.
+    GuideTips,
     /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
     /// A message for the wallets area.
@@ -40,8 +42,8 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
-    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
-    /// a Krux note carried to the next seed sheet.
+    /// The Krux tool was left: the keys area is told, and the wallets area, whose seed sheet a
+    /// Krux code opens over the tool, hides it; a note carried on is kept until a lock (A13).
     KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
@@ -54,11 +56,15 @@ pub enum Msg {
     /// A press on a row of the session pane, or on an offer of an open row's details, from any
     /// menu page: the frame's, as the search is.
     Session(SessionPress),
-    /// Tools or Check stood side by side (the pane container's report): it goes up to the
-    /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
-    StoodBeside,
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
+    /// in.
+    NewKey,
+    /// The Pull sheet stood when the last stick went: the press it held carries on.
+    Resume,
+    /// The Pull sheet was cancelled: the press it held is dropped.
+    PullGivenUp,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -84,6 +90,15 @@ pub enum Msg {
     /// The device check cleared a gate: the area that asked under it is told; any other gate
     /// goes up to the root.
     Cleared(faraday_kernel::Gate),
+    /// The scan feature read this text, of this kind: Home's Scan routes it by its kind, and
+    /// any other ask's area is told as `Scanned`.
+    #[withheld]
+    Read(faraday_scan::Kind, SecretText),
+    /// The scan feature read a whole code that is no UTF-8, of this kind (a CompactSeedQR, a
+    /// binary PSBT): Home's Scan routes it by its kind, and any other ask's area is told as
+    /// `ScannedCode`.
+    #[withheld]
+    ReadCode(faraday_scan::Kind, faraday_port::bytes::Bytes),
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
@@ -163,6 +178,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
     }
 
+    /// Back from New key's worksheet on its first card: the worksheet is discarded (A13).
+    #[must_use]
+    pub fn sheet_discard() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::sheet_discard())
+    }
+
     /// The codex32 sample New key's worksheet asked for (`SampleAsk::Codex32`), answered.
     #[must_use]
     pub fn codex32_sample(set: Vec<faraday_bip::codex32::Codex32>) -> Msg {
@@ -226,23 +247,10 @@ fn session_of(press: &Press) -> Option<SessionPress> {
     .then(|| p.clone())
 }
 
-/// Whether the press is a menu page's report that it stood side by side: the frame's, as the
-/// search is; the pages answer none.
-fn stood_beside(press: &Press) -> bool {
-    match press {
-        Press::Tools(faraday_tools_area::Press::Session(s))
-        | Press::Checks(faraday_checks_area::Press::Session(s)) => s.stood_beside(),
-        _ => false,
-    }
-}
-
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         if let Some(p) = search_of(&press) {
             return Msg::Find(p);
-        }
-        if stood_beside(&press) {
-            return Msg::StoodBeside;
         }
         if let Some(p) = session_of(&press) {
             return Msg::Session(p);
@@ -253,6 +261,9 @@ impl From<Press> for Msg {
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            // Home's Scan asks as an area does, so its read comes back to Home's routing and a
+            // flow's ask before it is forgotten.
+            Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
@@ -287,8 +298,6 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
-    /// A page stood side by side: the navigation holds every page after it so until Home.
-    StoodBeside,
     /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
     /// or closes them where they stand open.
     Row(faraday_kernel::KeyId),
@@ -315,6 +324,9 @@ pub enum Press {
     Devices(faraday_devices::Press),
     /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
+    /// whatever page stands.
+    OpenScan,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the keys area.

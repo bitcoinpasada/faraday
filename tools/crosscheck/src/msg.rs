@@ -14,11 +14,7 @@ use faraday_psbt::{Aux, Nonce};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{b32, hex, num, opt_bytes, text};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{b32, err, hex, num, opt_bytes, text};
 
 fn address(req: &Value) -> Result<Address, String> {
     Address::<NetworkUnchecked>::from_str(text(req, "address"))

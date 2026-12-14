@@ -37,10 +37,11 @@ macro_rules! words_wallet {
     /// Refusal in `faraday_keys::Refusal::file_text`. `{}`: the file's name.
     wallet_file_other_bytes: "{} is not what was written",
     /// Refusal in `faraday_keys::Refusal::file_text`.
-    /// Refusal in `faraday_keys::Refusal::file_text`.
     wallet_file_secret_not_held: "This file holds a secret and was not held to be saved",
     /// Refusal in `faraday_keys::Refusal::file_text`.
     wallet_signing_unavailable: "Signing is not available yet",
+    /// Refusal in `faraday_keys::Refusal::file_text`: a change that did not finish (a fault).
+    wallet_unfinished: "Not done: this did not finish",
     /// Text in `text`. `{}`: `network_name(*offered)`, `network_name(*loaded)`.
     wallet_is_not_the_network: "{} is not {}, the network of the loaded wallets",
     /// Refusal in `core_wallet::Refusal::message`. `{}`: the application id in hex.
@@ -145,8 +146,8 @@ macro_rules! words_wallet {
     wallet_musig_one_seed: "Two keys of this wallet come from one seed. This device cannot sign for both.",
     /// The account dialog's title.
     wallet_account_head: "Which account?",
-    /// The account dialog's line. `{}`: the wallet's name.
-    wallet_account_line: "{} holds a single-sig account and a silent payments account",
+    /// The account dialog's label of the file's name.
+    wallet_account_line: "Wallet file",
     /// The account dialog's single-sig choice. `{}`: its BIP, "BIP-84".
     wallet_account_single: "Single-sig · {}",
     /// The account dialog's silent payments choice.

@@ -11,7 +11,7 @@
 //! come from the backups list's receipts, which no feature reads; they are not here.
 
 use faraday_kernel::View;
-use faraday_port::values::Medium;
+use faraday_kernel::medium::Words;
 use faraday_present::lock_read::{Wiped, keys_and_wallets, seal_waits};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -23,14 +23,6 @@ use crate::BackupFlow;
 pub(crate) struct LockList {
     pub kept: Vec<Text>,
     pub wiped: Vec<Wiped>,
-}
-
-/// Where a file waits to go, mid-sentence, by the medium the device boots from.
-fn for_the(medium: Medium, s: &Strings) -> &'static str {
-    match medium {
-        Medium::SdCard => s.medium_for_the_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_for_the_stick_inline,
-    }
 }
 
 impl BackupFlow {
@@ -63,7 +55,7 @@ impl BackupFlow {
             };
             out.kept.push(Text::of(&format!(
                 "{files} {noun} {}",
-                for_the(view.facts.medium, s)
+                Words::of(s, view.facts.medium).for_the()
             )));
         }
         // A vault a sealing lock cannot seal loses its changes; one short of memory is tried

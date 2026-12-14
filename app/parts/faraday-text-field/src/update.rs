@@ -92,8 +92,15 @@ const DRAG_PX: i32 = 12;
 const DRAG_LEAST_PX: i32 = 3;
 
 /// Handles one message and gives the effects.
-pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
+pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
+        // A secret field takes no key and moves no caret with a stick in: what is typed in it
+        // stays as it was until the stick is out.
+        Msg::Press(_) | Msg::Key(_) | Msg::Placed { .. } | Msg::Focus | Msg::Fill(_)
+            if state.rules.secret && cx.view.facts.stick_in() =>
+        {
+            state.last = Last::Ignored;
+        }
         Msg::Press(Press::Field) => {}
         Msg::Press(Press::At(to)) => {
             place_at(state, to);

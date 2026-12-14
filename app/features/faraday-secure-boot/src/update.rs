@@ -1,11 +1,10 @@
-use faraday_kernel::session::{self, Consent, Draw, FileKind, PutOutbox, TakeFile};
+use faraday_kernel::session::{self, Admit, Draw, FileKind, PublicFile, PutOutbox, TakeFile};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::vault::sb_field as f;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 use faraday_sb::Policy;
 use faraday_vault::records::kind;
 
@@ -171,10 +170,6 @@ fn open(state: &mut State, subject: Subject, waits: bool, view: &View<'_>) -> Fx
     Effects::none()
 }
 
-fn card(view: &View<'_>) -> bool {
-    matches!(view.facts.medium, Medium::SdCard)
-}
-
 fn policy(state: &State) -> Policy {
     if state.own_only {
         Policy::OwnKeysOnly
@@ -194,7 +189,7 @@ fn named(view: &View<'_>, name: &str) -> Option<FileId> {
     view.session
         .inbox()
         .iter()
-        .find(|f| f.name.as_str().eq_ignore_ascii_case(name))
+        .find(|f| faraday_fat::same_name(f.name.as_str(), name))
         .map(|f| f.id)
 }
 
@@ -419,6 +414,11 @@ fn put_all(state: &mut State, files: Vec<(Text, Vec<u8>)>, what: Put) -> Fx {
     if asked == 0 {
         return Effects::none();
     }
+    // Public files: the enrolment's certificates and lists, or the image signed.
+    let kind = match what {
+        Put::Enrolment => PublicFile::Enrolment,
+        Put::Signed(_) => PublicFile::EfiImage,
+    };
     let ticket = state.begin(Stage::Putting {
         asked,
         answered: 0,
@@ -431,7 +431,7 @@ fn put_all(state: &mut State, files: Vec<(Text, Vec<u8>)>, what: Put) -> Fx {
             PutOutbox {
                 name,
                 bytes: Bytes::new(bytes),
-                secret: Consent::none(),
+                admit: Admit::Public(kind),
             },
             ticket,
             Msg::Put,
@@ -609,12 +609,17 @@ fn put_for(
     if put == 0 {
         return Effects::none();
     }
-    let card = card(view);
     match what {
-        Put::Enrolment => Effects::none().note(Said::Enrolled { n: put, card }),
+        Put::Enrolment => Effects::none().note(Said::Enrolled {
+            n: put,
+            medium: view.facts.medium,
+        }),
         Put::Signed(name) => {
             state.reset();
-            Effects::none().note(Said::Signed { name, card })
+            Effects::none().note(Said::Signed {
+                name,
+                medium: view.facts.medium,
+            })
         }
     }
 }

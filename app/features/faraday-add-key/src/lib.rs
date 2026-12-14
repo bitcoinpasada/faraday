@@ -13,6 +13,7 @@ mod msg;
 mod page;
 mod parts;
 mod present;
+mod sample;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -43,7 +44,10 @@ pub(crate) const SCROLL: Anchor = Anchor {
 };
 
 /// The anchors of this feature's scopes.
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "add_key.Entry",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "add_key.Entry",
+        n: 0,
+    },
+    SCROLL,
+];

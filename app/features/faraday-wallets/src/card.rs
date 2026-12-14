@@ -163,7 +163,10 @@ fn card<'s>(
         Some((id, typed)) if id == w.id => CardName::Typing {
             typed: Shown::made(Text::of(typed)),
             press: Press::Rename(w.id),
-            keys: faraday_organisms::KeyFn::new(Press::RenameKey),
+            keys: faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                Press::RenameKey,
+            ),
         },
         _ => CardName::Shown {
             name: Shown::made(w.name.clone()),

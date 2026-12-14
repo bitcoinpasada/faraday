@@ -1,4 +1,4 @@
-use faraday_kernel::vaults::{PutRefusal, Unraised};
+use faraday_kernel::vaults::Unraised;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
@@ -51,7 +51,8 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         | R::NoSuchFile
         | R::OtherBytes(_)
         | R::SigningUnavailable
-        | R::SecretNotHeld => why
+        | R::SecretNotHeld
+        | R::Unfinished => why
             .file_text()
             .unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
     }
@@ -79,20 +80,11 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::Refused(why, name) => Line::Filled(match why {
-                PutRefusal::Holds => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_key, &[&name])
-                }
-                PutRefusal::AsksFirst => {
-                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                    Text::fill(s.vault_holds_share, &[&name])
-                }
-                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
-            }),
+            Toast::Refused(why, name) => Line::Filled(faraday_present::vault_put::put_words(
+                s,
+                *why,
+                name.as_ref(),
+            )),
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
@@ -130,14 +122,10 @@ impl Worded for Toast {
                     .collect();
                 Line::Filled(Text::joined(&lines, " · "))
             }
-            Toast::Waits(name, card) => {
-                let on = if *card {
-                    s.medium_for_the_card_or_stick_inline
-                } else {
-                    s.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
-            }
+            Toast::Waits(name, medium) => Line::Filled(Text::fill(
+                s.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
         }
     }
 }
@@ -175,13 +163,7 @@ impl Silent {
         label: Said<'s>,
         press: Press,
     ) -> ButtonModel<'s, Pressing> {
-        ButtonModel {
-            label,
-            style: Style::Text,
-            offered: self.offered(view, press),
-            chosen: false,
-            icon: None,
-        }
+        ButtonModel::new(label, Style::Text, self.offered(view, press))
     }
 
     fn address_card<'s>(
@@ -313,12 +295,14 @@ impl Silent {
             let edit = read.window_edit();
             blocks.push(Block::Field(FieldModel {
                 keys: match field {
-                    DnsField::Name => faraday_organisms::KeyFn::new(|t| {
-                        FlowPress::Own(Press::Typing(DnsField::Name, t))
-                    }),
-                    DnsField::Domain => faraday_organisms::KeyFn::new(|t| {
-                        FlowPress::Own(Press::Typing(DnsField::Domain, t))
-                    }),
+                    DnsField::Name => faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                        |t| FlowPress::Own(Press::Typing(DnsField::Name, t)),
+                    ),
+                    DnsField::Domain => faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+                        |t| FlowPress::Own(Press::Typing(DnsField::Domain, t)),
+                    ),
                 }
                 .placed(move |p| {
                     let press = faraday_text_field::Press::placed(p.to, p.double, p.drag);
@@ -432,15 +416,26 @@ impl Silent {
                 value: Said::plain(s.silent_a_secret_shows),
                 mono: false,
             },
-            Block::Buttons(vec![
-                self.button(view, Said::plain(s.silent_scan_key), Press::ScanVault),
-                self.button(view, Said::plain(s.silent_scan_key_out), Press::ScanOut),
-                self.button(
-                    view,
-                    Said::plain(s.silent_descriptor_out),
-                    Press::DescriptorOut,
-                ),
-            ]),
+            // Into the open vault, or the way to one where none is open (decision 10), and out:
+            // the scan key, and the descriptor that carries it.
+            Block::Buttons(faraday_present::vault_put::save_out(
+                view,
+                s,
+                faraday_present::vault_put::SaveOut {
+                    save: self.offered(view, Press::ScanVault),
+                    way: self.offered(view, Press::Vault),
+                    outs: vec![
+                        (
+                            faraday_present::vault_put::out_unprotected(s),
+                            self.offered(view, Press::ScanOut),
+                        ),
+                        (
+                            Said::plain(s.silent_descriptor_out),
+                            self.offered(view, Press::DescriptorOut),
+                        ),
+                    ],
+                },
+            )),
         ]
     }
 }

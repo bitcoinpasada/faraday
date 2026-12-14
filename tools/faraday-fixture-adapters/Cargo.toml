@@ -12,6 +12,10 @@ faraday-crypto = { path = "../../core/faraday-crypto" }
 faraday-text = { path = "../../core/faraday-text" }
 faraday-files = { path = "../../core/faraday-files" }
 faraday-fat = { path = "../../core/faraday-fat" }
+# A QR code drawn into a camera frame, and read by the scanner's own pass, as the camera
+# adapters read one.
+faraday-codec = { path = "../../core/faraday-codec" }
+faraday-scanner = { path = "../../adapters/faraday-scanner" }
 
 [lints]
 workspace = true

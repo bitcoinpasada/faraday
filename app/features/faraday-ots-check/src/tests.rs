@@ -303,16 +303,19 @@ fn a_file_that_cannot_be_read_leaves_nothing() {
     assert!(f.file.is_none() && f.result().is_none());
 }
 
-/// Invariant: Leaving the tool ends what was checked, and Another starts empty at the proof.
-/// Regression: A proof stayed held after the tool was left and opened again.
+/// Invariant: Leaving the tool keeps what was checked for the tool shown again; Cancel ends it, and Another starts empty at the proof.
+/// Regression: A proof was gone when the person came back to the tool, or stayed held after Cancel.
 /// Owner: app
 #[test]
-fn leaving_the_tool_ends_it() {
+fn leaving_the_tool_keeps_it_and_cancel_ends_it() {
     let v = view();
     let cx = v.ctx();
     let mut f = OtsCheck::new();
     all_three(&mut f, &cx, FILE);
+    let at = f.at();
     let _ = faraday_app_test::left(&mut f, &cx);
+    assert!(f.begun() && f.at() == at);
+    let _ = faraday_app_test::discarded(&mut f);
     assert!(!f.begun() && f.at() == Step::Proof);
     all_three(&mut f, &cx, FILE);
     let _ = f.own(Own::Another, &cx);
@@ -719,4 +722,24 @@ fn the_fill_draws_hashing_the_file_while_a_hash_runs() {
         assert_eq!(busy(&v).as_deref(), Some(strings.working_hashing), "{kind}");
     }
     assert_eq!(busy(&view()), None);
+}
+
+/// Invariant: A block header the camera read as its 80 bytes, no text, is taken as the header; bytes read for the file's hash are refused as no hash, and nothing is taken.
+/// Regression: The header's scan turned its 80 bytes into lossy text, which was never a header.
+/// Owner: app
+#[test]
+fn a_header_scanned_as_its_80_bytes_is_taken() {
+    let v = view();
+    let cx = v.ctx();
+    let text = std::str::from_utf8(HEADER).unwrap_or("").trim();
+    let raw = unhex(text, 80).expect("the vector is hex");
+    assert_eq!(raw.len(), 80);
+    let mut f = OtsCheck::new();
+    give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
+    let _ = f.own(Own::ScanHash, &cx);
+    let _ = f.own(Own::ScannedCode(Bytes::new(raw.clone())), &cx);
+    assert!(!f.filled(Step::File), "bytes are no file hash");
+    let _ = f.own(Own::Scan, &cx);
+    let _ = f.own(Own::ScannedCode(Bytes::new(raw)), &cx);
+    assert!(f.filled(Step::Header), "the 80 bytes are the header");
 }

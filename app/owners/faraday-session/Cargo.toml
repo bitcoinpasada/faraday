@@ -20,6 +20,8 @@ faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-paper = { path = "../../../core/faraday-paper" }
+faraday-files = { path = "../../../core/faraday-files" }
+faraday-sb = { path = "../../../core/faraday-sb" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
@@ -27,6 +29,7 @@ faraday-secrets = { path = "../../parts/faraday-secrets" }
 [dev-dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 
 [lints]
 workspace = true

@@ -1,7 +1,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Onward, Public,
-    ScanFor, StepFlow, Steps, Ticket, View,
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Onward, Public, ScanFor,
+    StepFlow, Steps, Ticket, View,
     session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
@@ -669,11 +669,11 @@ impl StepFlow for OtsCheck {
             Own::Use(f) => self.take_typed(cx, f),
             Own::Scan => {
                 self.scanning = Some(Field::Header);
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::OtsHeader))
             }
             Own::ScanHash => {
                 self.scanning = Some(Field::Hash);
-                Effects::none().out(Out::Scan(ScanFor::Text))
+                Effects::none().out(Out::Scan(ScanFor::OtsFileHash))
             }
             Own::Scanned(text) => {
                 let Some(field) = self.scanning.take() else {
@@ -693,6 +693,19 @@ impl StepFlow for OtsCheck {
                     Field::Hash => self.refuse_scanned(1, Why::NotAHash),
                 }
             }
+            Own::ScannedCode(code) => {
+                let Some(field) = self.scanning.take() else {
+                    return Effects::none();
+                };
+                self.set_field(cx, field, "");
+                match field {
+                    // The header's 80 bytes are taken as read; the file's hash is hex text.
+                    Field::Header => {
+                        self.take_header(cx, (Named::Scanned, None), code.expose(), true)
+                    }
+                    Field::Hash => self.refuse_scanned(1, Why::NotAHash),
+                }
+            }
             Own::Another => {
                 self.reset();
                 Effects::none()
@@ -700,26 +713,19 @@ impl StepFlow for OtsCheck {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
-        match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
-        }
-        FlowFx::<OtsCheck>::none()
-    }
-
-    /// The tool ends once it is not on show.
-    fn left(&mut self) {
+    /// The person ended the check: the tool starts afresh.
+    fn discard(&mut self) {
         self.reset();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             // Answers are matched to their ticket instead.
-            Own::Taken { .. } | Own::Hashed { .. } | Own::Matched { .. } | Own::Scanned(_) => None,
+            Own::Taken { .. }
+            | Own::Hashed { .. }
+            | Own::Matched { .. }
+            | Own::Scanned(_)
+            | Own::ScannedCode(_) => None,
             _ if self.waiting.live() => Some(Refusal::Busy),
             Own::Pick(which, id) => match view.session.inbox().iter().find(|f| f.id == *id) {
                 None => Some(Refusal::FileGone),

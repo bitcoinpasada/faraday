@@ -1,4 +1,4 @@
-use faraday_kernel::{Clock, Line, Refused, Show, View, Worded};
+use faraday_kernel::{Clock, Show, View};
 use faraday_present::Present;
 use faraday_text::Text;
 
@@ -6,15 +6,7 @@ use crate::area::Area;
 use crate::entries::{Known, entries};
 use crate::facts::{Facts, Waiting};
 use crate::lines::record_lines;
-use crate::{BackupsList, Model, Refusal, State, Ways};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{BackupsList, Model, State, Ways};
 
 /// The record of a loaded wallet's backup: its own, by id; else a record kept before ids were
 /// written, where the wallet is the only loaded one of its checksum.

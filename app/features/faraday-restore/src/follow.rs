@@ -92,6 +92,13 @@ impl Restore {
         })
     }
 
+    /// Home's Scan read a wallet description: the flow begins again and reads it as Scan it's
+    /// description is read.
+    pub(crate) fn described(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        self.begin_again();
+        self.scanned(text, cx)
+    }
+
     /// The file's bytes came: read as a scanned description is. A late answer is dropped; a file
     /// gone, or bytes that are no text, are no description.
     pub(crate) fn file_read(

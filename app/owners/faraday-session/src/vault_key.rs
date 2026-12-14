@@ -20,8 +20,8 @@ use faraday_keys::Refusal;
 use faraday_keys::job::{KeysJob, KeysLoaded};
 use faraday_keys::vault::VaultId;
 
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that stretches the record's words and makes the key's master key.
 pub(crate) const VAULT_KEY: JobKind = JobKind("session.vault_key");

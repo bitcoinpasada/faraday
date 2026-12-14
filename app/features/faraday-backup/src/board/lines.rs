@@ -5,7 +5,6 @@
 use faraday_bip::policy::{Template, WalletPolicy};
 use faraday_forms::Form as KeyForm;
 use faraday_plan::{Answers, At, Medium, Shape, Spot, What, Writing, Written, form, software};
-use faraday_port::values::Medium as Removable;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -313,21 +312,5 @@ pub fn stick_numbers(m: &[Spot]) -> StickNumbers {
         at,
         files: number(files_key),
         next: 1 + order.len() + 1,
-    }
-}
-
-/// "Stick {}", or "Card or stick {}" where the medium is a card or stick.
-pub fn stick_word(medium: Removable) -> &'static str {
-    match medium {
-        Removable::Stick | Removable::Desktop => EN.board_stick,
-        Removable::SdCard => EN.board_card_or_stick,
-    }
-}
-
-/// The medium's noun mid-sentence: "stick", "card or stick".
-pub fn noun(medium: Removable) -> &'static str {
-    match medium {
-        Removable::Stick | Removable::Desktop => EN.medium_stick_inline,
-        Removable::SdCard => EN.medium_card_or_stick_inline,
     }
 }

@@ -6,12 +6,8 @@ use serde_json::{Value, json};
 
 use crate::Answer;
 use crate::json::{
-    b32, bytes, bytes_list, flag, hex, num, opt_bytes, pubkey, pubkeys, seckey, text, tweaks,
+    b32, bytes, bytes_list, err, flag, hex, num, opt_bytes, pubkey, pubkeys, seckey, text, tweaks,
 };
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
 
 fn pubnonces(req: &Value, key: &str) -> Result<Vec<PubNonce>, String> {
     bytes_list(req, key)

@@ -40,6 +40,7 @@ faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-krux = { path = "../../features/faraday-krux" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-restore = { path = "../../features/faraday-restore" }
+faraday-calculators = { path = "../../features/faraday-calculators" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-forms = { path = "../../../core/faraday-forms" }
@@ -50,6 +51,8 @@ faraday-backup = { path = "../../features/faraday-backup" }
 faraday-plan = { path = "../../../core/faraday-plan" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-files-area = { path = "../../composites/faraday-files-area" }
+faraday-files = { path = "../../../core/faraday-files" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
 faraday-zeroing = { path = "../../features/faraday-zeroing" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }

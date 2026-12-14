@@ -19,7 +19,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Msg, Out, Own, Press, loads_a_key};
 pub use state::{App, Bip85, State, To};
 pub use update::{Answer, Refusal, Step, Toast};
 

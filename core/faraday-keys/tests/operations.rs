@@ -254,7 +254,7 @@ fn a_silent_wallet_comes_from_the_paths_the_bip_names() {
     let c = compute();
     let m = words(ABANDON);
     let master = master(&c, &m);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words(&c, ABANDON, "abandon", None)
         .expect("the words");
     let receiver = keys.silent_receiver(&c, 0, 0).expect("a receiver");
@@ -310,7 +310,7 @@ fn totp_codes_are_the_ones_rfc_6238_publishes() {
 fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
     use faraday_keys::{Keys, Part, Reveal};
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let fp = keys
         .add_words(&c, ABANDON, "", None)
         .expect("the key loads");
@@ -371,7 +371,7 @@ fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
 fn a_key_from_a_master_seed_has_no_words_to_show() {
     use faraday_keys::{Keys, Reveal};
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let seed = [7u8; 32];
     let fp = keys.add_seed(&c, &seed, "A seed").expect("the seed loads");
     let info = keys.info(0).expect("the key is held");
@@ -390,7 +390,7 @@ fn a_key_from_a_master_seed_has_no_words_to_show() {
 fn a_copy_of_the_words_is_compared_by_their_numbers() {
     use faraday_keys::{CopyCheck, Keys};
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.add_words(&c, ABANDON, "", None)
         .expect("the key loads");
     let right: Vec<u16> = words(ABANDON).indices().to_vec();
@@ -432,7 +432,7 @@ fn the_vault_record_of_a_key_holds_its_words_and_passphrase_when_asked() {
     use faraday_keys::{Keys, Part, Reveal};
     use faraday_vault::records::{field, kind};
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.add_words_with(&c, ABANDON, "TREZOR", "Key", None)
         .expect("the key loads");
     let plain = keys
@@ -503,7 +503,7 @@ mod explore {
     ];
 
     fn abandon(c: &Compute) -> Keys {
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(c, ABANDON, "", "abandon", None)
             .expect("the abandon words");
         keys
@@ -515,7 +515,7 @@ mod explore {
     #[test]
     fn the_root_extended_private_key_is_bip32s_vector_1() {
         let c = compute();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_seed(&c, &unhex("000102030405060708090a0b0c0d0e0f"), "")
             .unwrap();
         let root = keys
@@ -591,7 +591,7 @@ mod explore {
             .iter()
             .find(|s| s["vector"] == "2")
             .unwrap();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_seed(&c, &unhex(set["seed"].as_str().unwrap()), "")
             .unwrap();
         // No set known: the seed itself, in hex.
@@ -662,7 +662,7 @@ mod explore {
             .iter()
             .find(|s| s["vector"] == "2")
             .unwrap();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_seed(c, &unhex(set["seed"].as_str().unwrap()), "")
             .unwrap();
         assert!(keys.set_codex32(
@@ -801,7 +801,7 @@ fn seed_vectors(set: &str) -> Vec<(Vec<u8>, Option<String>)> {
 }
 
 fn seed_key(c: &Compute, network: Network, seed: &[u8]) -> Keys {
-    let mut keys = Keys::on(network);
+    let mut keys = Keys::on(network, true);
     keys.add_seed(c, seed, "").unwrap();
     keys
 }
@@ -830,7 +830,7 @@ fn a_key_of_words_gives_its_seed_and_xprv_and_no_slip39_or_codex32() {
     let c = compute();
     let v: Value = serde_json::from_str(BIP39).unwrap();
     let row = &v["english"][0];
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, row[1].as_str().unwrap(), "TREZOR", "", None)
         .unwrap();
     let [hex, xprv, slip, codex] = all(&c, &keys, Reveal::PaperForm);
@@ -1049,7 +1049,7 @@ fn seed_xor_is_not_given_for_a_key_on_another_list() {
     ))
     .unwrap();
     let words = jp[0]["mnemonic"].as_str().unwrap();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, words, "", "", None).unwrap();
     assert_eq!(
         keys.seed_xor_converted(&c, 0, 3, &[7u8; 96], Reveal::PaperForm)
@@ -1203,7 +1203,7 @@ fn a_slip39_set_is_refused_for_the_wrong_key_reason_shape_or_randomness() {
             Some(Convert::NotGiven)
         );
     }
-    let mut words = Keys::on(Network::Mainnet);
+    let mut words = Keys::on(Network::Mainnet, true);
     words
         .add_words(&c, "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about", "", None)
         .unwrap();
@@ -1262,7 +1262,7 @@ fn another_reason_gives_nothing() {
             assert_eq!(r, Err(Convert::NotGiven));
         }
     }
-    let mut words = Keys::on(Network::Mainnet);
+    let mut words = Keys::on(Network::Mainnet, true);
     words
         .add_words(&c, "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about", "", None)
         .unwrap();
@@ -1288,7 +1288,7 @@ fn a_key_of_words_is_written_as_the_words_the_entropy_the_numbers_and_the_starts
     for at in [0, 8, 3, 11] {
         let row = &v["english"][at];
         let words = row[1].as_str().unwrap();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(&c, words, "", "", None).unwrap();
         assert_eq!(written(&keys, &c, WordsForm::Words).unwrap(), words);
         assert_eq!(
@@ -1329,7 +1329,7 @@ fn a_key_of_words_is_written_as_a_seedqr_and_a_compact_seedqr() {
     let v: Value = serde_json::from_str(BIP39).unwrap();
     for at in [0, 8] {
         let words = v["english"][at][1].as_str().unwrap();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(&c, words, "", "", None).unwrap();
         let m = Mnemonic::parse(&c, Language::English, words).unwrap();
         for compact in [false, true] {
@@ -1371,7 +1371,7 @@ fn a_key_of_another_length_than_12_or_24_words_has_no_seedqr() {
         let m = Mnemonic::from_entropy(Language::English, &vec![7u8; bytes]).unwrap();
         let list = Language::English.words();
         let words: Vec<&str> = m.indices().iter().map(|&n| list[usize::from(n)]).collect();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(&c, &words.join(" "), "", "", None)
             .unwrap();
         for compact in [false, true] {
@@ -1399,7 +1399,7 @@ fn another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_gi
     .unwrap();
     let row = &jp[0];
     let words = row["mnemonic"].as_str().unwrap();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, words, "", "", None).unwrap();
     let spaced: Vec<&str> = words.split('\u{3000}').collect();
     let m = Mnemonic::parse(&c, Language::Japanese, &spaced.join(" ")).unwrap();
@@ -1431,7 +1431,7 @@ fn another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_gi
             Err(Convert::NotGiven)
         ));
     }
-    let mut bytes = Keys::on(Network::Mainnet);
+    let mut bytes = Keys::on(Network::Mainnet, true);
     bytes.add_seed(&c, &[7; 16], "").unwrap();
     for form in [
         WordsForm::Words,
@@ -1470,7 +1470,7 @@ fn seed_xor_gives_coldcards_published_parts() {
         for p in &parts[..parts.len() - 1] {
             random.extend_from_slice(words(p).entropy().expose().as_bytes());
         }
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(&c, e["seed"].as_str().unwrap(), "", "", None)
             .unwrap();
         let made = keys
@@ -1490,7 +1490,7 @@ fn seed_xor_gives_coldcards_published_parts() {
 #[test]
 fn seed_xor_is_refused_for_the_wrong_reason() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
     let random = [7u8; 96];
     let xor = |keys: &Keys, parts, random: &[u8], why| {
@@ -1527,7 +1527,7 @@ fn seed_xor_is_refused_for_the_wrong_reason() {
 #[test]
 fn a_key_knows_how_long_its_seed_is() {
     let c = compute();
-    let mut words_key = Keys::on(Network::Mainnet);
+    let mut words_key = Keys::on(Network::Mainnet, true);
     words_key.add_words_with(&c, ABANDON, "", "", None).unwrap();
     assert_eq!(words_key.info(0).unwrap().seed_len, None);
     for n in [16usize, 20, 32, 64] {
@@ -1575,7 +1575,7 @@ mod aezeed_source {
     #[test]
     fn the_entropy_is_the_bip_32_seed_and_each_target_reads_back_to_it() {
         let c = compute();
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         hold(&mut keys, WORDS, "").unwrap();
         assert_eq!(keys.len(), 0);
         let i = Keys::AEZEED_SOURCE;
@@ -1642,7 +1642,7 @@ mod aezeed_source {
     /// Owner: domain
     #[test]
     fn the_birthday_is_the_one_the_vector_carries() {
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         hold(&mut keys, WITH_PASSPHRASE, "!very_safe_55345_password*").unwrap();
         assert_eq!(keys.aezeed_birthday(), Some((2018, 3, 22)));
     }
@@ -1652,7 +1652,7 @@ mod aezeed_source {
     /// Owner: domain
     #[test]
     fn a_wrong_passphrase_or_a_bad_checksum_holds_nothing() {
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         assert!(hold(&mut keys, WORDS, "wrong").is_err());
         let mut words: Vec<&str> = WORDS.split(' ').collect();
         words[23] = "abandon";
@@ -1666,7 +1666,7 @@ mod aezeed_source {
     /// Owner: domain
     #[test]
     fn a_stick_attached_holds_nothing() {
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         keys.set_stick_attached(Some("stick"));
         assert!(hold(&mut keys, WORDS, "").is_err());
         assert!(keys.aezeed_birthday().is_none());
@@ -1680,7 +1680,7 @@ mod aezeed_source {
     #[test]
     fn only_the_conversions_reach_it() {
         let c = compute();
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         hold(&mut keys, WORDS, "").unwrap();
         let path = "m/84'/0'/0'".parse().unwrap();
         assert!(keys.xpub_at(&c, Keys::AEZEED_SOURCE, &path).is_none());
@@ -1696,7 +1696,7 @@ mod aezeed_source {
     #[test]
     fn forgetting_or_clearing_drops_it() {
         let c = compute();
-        let mut keys = Keys::on(Network::Testnet);
+        let mut keys = Keys::on(Network::Testnet, true);
         hold(&mut keys, WORDS, "").unwrap();
         assert!(keys.holds_secret());
         keys.aezeed_forget();
@@ -1747,7 +1747,7 @@ mod kef_entropy {
 
     fn with(words: &str) -> Keys {
         let c = compute();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_words_with(&c, words, "", "seed", None)
             .expect("a valid seed");
         keys
@@ -1784,7 +1784,7 @@ mod kef_entropy {
     #[test]
     fn a_key_with_no_words_or_no_such_key_gives_nothing() {
         let c = compute();
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_seed(&c, &unhex("000102030405060708090a0b0c0d0e0f"), "")
             .unwrap();
         assert!(keys.kef_entropy(&c, 0, Reveal::KefCode).is_none());
@@ -1816,7 +1816,7 @@ mod kef_entropy {
 #[test]
 fn a_job_view_holds_the_masters_and_no_words() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     keys.add_words_with(&c, ABANDON, "TREZOR", "With a passphrase", None)
         .expect("the words");
     let view = keys.job_view();
@@ -1840,7 +1840,7 @@ fn a_job_view_holds_the_masters_and_no_words() {
 #[test]
 fn a_key_with_a_passphrase_gives_the_fingerprint_of_its_words_alone() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let plain = keys.add_words(&c, ABANDON, "Plain", None).unwrap();
     let with = keys
         .add_words_with(&c, ABANDON, "TREZOR", "With", None)
@@ -1860,7 +1860,7 @@ fn a_key_with_a_passphrase_gives_the_fingerprint_of_its_words_alone() {
 #[test]
 fn a_key_is_found_by_its_id_until_it_is_removed() {
     let c = compute();
-    let mut keys = Keys::on(Network::Testnet);
+    let mut keys = Keys::on(Network::Testnet, true);
     let about = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let above = "letter advice cage absurd amount doctor acoustic avoid letter advice cage above";
     let first = keys.add_words(&c, about, "", None).expect("a key");
@@ -1888,7 +1888,7 @@ fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
     use faraday_keys::Dial;
     let c = compute();
     let kind = Kind::Script(ScriptType::NativeSegwit);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, ABANDON, "TREZOR", "", None)
         .expect("the key loads");
     let view = keys.search_view(0).expect("the key is held");
@@ -1897,7 +1897,7 @@ fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
         .and_then(|r| r.find)
         .expect("a find");
     // The key the words make with the passphrase and the suffix has that address first.
-    let mut own = Keys::on(Network::Mainnet);
+    let mut own = Keys::on(Network::Mainnet, true);
     let appended = format!("TREZOR{}", found.suffix.as_str());
     own.add_words_with(&c, ABANDON, &appended, "", None)
         .expect("the key loads");
@@ -1914,11 +1914,185 @@ fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
         .expect("a find");
     assert_ne!(other.address.as_str(), found.address.as_str());
     // A key with no words has nothing to grind.
-    let mut seeded = Keys::on(Network::Mainnet);
+    let mut seeded = Keys::on(Network::Mainnet, true);
     seeded.add_seed(&c, &[7u8; 32], "").expect("the key loads");
     let none = seeded.search_view(0).expect("the key is held");
     assert!(
         none.vanity_grind(&c, 0, Dial::Passphrase, kind, "bc1qq", 0, 10)
             .is_none()
     );
+}
+
+/// Every reason a secret leaves the store, each kind of part of the four that carry one. A new
+/// reason or part does not compile in the matches here until it is listed below as well.
+fn every_reason() -> Vec<Reveal> {
+    let _ = |r: Reveal, p: Part| {
+        match r {
+            Reveal::Words
+            | Reveal::Passphrase
+            | Reveal::SeedQr
+            | Reveal::CopyByHand
+            | Reveal::PaperForm
+            | Reveal::Bip85Child
+            | Reveal::LightningKey
+            | Reveal::GpgPaperkey
+            | Reveal::SeedShown
+            | Reveal::ExtendedPrivateKey
+            | Reveal::AddressKey
+            | Reveal::KefCode
+            | Reveal::VaultEntry(_)
+            | Reveal::VaultLent(_)
+            | Reveal::OutboxFile(_)
+            | Reveal::BackupStick(_) => {}
+        }
+        match p {
+            Part::Words
+            | Part::Passphrase
+            | Part::SeedQr
+            | Part::Password
+            | Part::Totp
+            | Part::Note
+            | Part::EntryNotes
+            | Part::Revocation
+            | Part::ScanKey
+            | Part::NodeKey
+            | Part::Codex32
+            | Part::KeyFile => {}
+        }
+    };
+    let parts = [
+        Part::Words,
+        Part::Passphrase,
+        Part::SeedQr,
+        Part::Password,
+        Part::Totp,
+        Part::Note,
+        Part::EntryNotes,
+        Part::Revocation,
+        Part::ScanKey,
+        Part::NodeKey,
+        Part::Codex32,
+        Part::KeyFile,
+    ];
+    let mut all = vec![
+        Reveal::Words,
+        Reveal::Passphrase,
+        Reveal::SeedQr,
+        Reveal::CopyByHand,
+        Reveal::PaperForm,
+        Reveal::Bip85Child,
+        Reveal::LightningKey,
+        Reveal::GpgPaperkey,
+        Reveal::SeedShown,
+        Reveal::ExtendedPrivateKey,
+        Reveal::AddressKey,
+        Reveal::KefCode,
+    ];
+    for p in parts {
+        all.extend([
+            Reveal::VaultEntry(p),
+            Reveal::VaultLent(p),
+            Reveal::OutboxFile(p),
+            Reveal::BackupStick(p),
+        ]);
+    }
+    all
+}
+
+/// Invariant: A key's SeedQR picture is made only for the SeedQR shown on screen or for the picture a stick or a file carries; any other reason gets none.
+/// Regression: The SeedQR reveal took its reason and ignored it, so a screen asking for any reason got the words' picture.
+/// Owner: domain
+#[test]
+fn a_seedqr_picture_is_made_only_for_a_seedqr_reason() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    let fits = [
+        Reveal::SeedQr,
+        Reveal::BackupStick(Part::SeedQr),
+        Reveal::OutboxFile(Part::SeedQr),
+    ];
+    for why in every_reason() {
+        let made = keys.seedqr_matrix(&c, 0, false, why).map(|(_, n)| n);
+        if fits.contains(&why) {
+            assert_eq!(made, Some(12), "{why:?}");
+        } else {
+            assert_eq!(made, None, "{why:?}");
+        }
+    }
+}
+
+/// Invariant: A key's vault record (its words, and its passphrase when asked) is made only for a vault entry's words; any other reason gets none.
+/// Regression: The key record reveal took its reason and ignored it, so a screen asking for any reason got the words in a record.
+/// Owner: domain
+#[test]
+fn a_key_record_is_made_only_for_a_vault_entrys_words() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_words_with(&c, ABANDON, "x", "", None).unwrap();
+    for why in every_reason() {
+        let made = keys.key_record(&c, 0, None, true, &[], why).is_some();
+        assert_eq!(made, why == Reveal::VaultEntry(Part::Words), "{why:?}");
+    }
+}
+
+/// Invariant: A BIP-85 child is derived only for the BIP-85 child's reason; any other reason gets none.
+/// Regression: The BIP-85 reveal took its reason and ignored it, so a screen asking for any reason got a child of the key.
+/// Owner: domain
+#[test]
+fn a_bip85_child_is_derived_only_for_its_own_reason() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    for why in every_reason() {
+        let made = keys
+            .bip85_child(&c, 0, bip85::App::Words(12), 0, why)
+            .is_some();
+        assert_eq!(made, why == Reveal::Bip85Child, "{why:?}");
+    }
+}
+
+/// Invariant: A key's words are split into Seed XOR parts only for the paper form; any other reason is refused.
+/// Regression: The Seed XOR reveal took its reason and ignored it, so a screen asking for any reason got the parts.
+/// Owner: domain
+#[test]
+fn seed_xor_parts_are_made_only_for_the_paper_form() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_words_with(&c, ABANDON, "", "", None).unwrap();
+    let random = vec![7u8; faraday_keys::seed_xor_random_len(3)];
+    for why in every_reason() {
+        let made = keys
+            .seed_xor(&c, 0, 3, &random, why)
+            .map(|h| h.release().len());
+        if why == Reveal::PaperForm {
+            assert_eq!(made, Ok(3), "{why:?}");
+        } else {
+            assert_eq!(made, Err(faraday_keys::Paper::Failed), "{why:?}");
+        }
+    }
+}
+
+/// Invariant: A seed key's codex32 shares are made only for the paper form, whichever identifiers are taken; any other reason is refused.
+/// Regression: The codex32 shares reveal with identifiers to avoid took its reason and ignored it, so a screen asking for any reason got the shares.
+/// Owner: domain
+#[test]
+fn codex32_shares_avoiding_taken_ids_are_made_only_for_the_paper_form() {
+    let c = compute();
+    let keys = seed_key(
+        &c,
+        Network::Mainnet,
+        &unhex("000102030405060708090a0b0c0d0e0f"),
+    );
+    let random = vec![3u8; faraday_keys::codex32_random_len(2)];
+    for why in every_reason() {
+        let made = keys
+            .codex32_shares_avoiding(0, 2, 3, &random, &[*b"abcd"], why)
+            .map(|h| h.release().len());
+        if why == Reveal::PaperForm {
+            assert_eq!(made, Ok(3), "{why:?}");
+        } else {
+            assert_eq!(made, Err(faraday_keys::Paper::Failed), "{why:?}");
+        }
+    }
 }

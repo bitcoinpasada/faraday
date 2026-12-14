@@ -3,7 +3,8 @@
 //! every file of a vault's length (`docs/VAULT.md` §1.1).
 //!
 //! The volume is made by `mkfs.fat`, found as `foreign.rs` finds it; a
-//! machine without it says so and skips.
+//! machine without it says so and skips under plain `just`, and the test fails under `just
+//! crosscheck` (`FARADAY_JUDGES_REQUIRED`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -41,6 +42,15 @@ fn mkfs() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("mkfs.fat"))
 }
 
+/// `mkfs.fat` did not make the volume: where judges are required (`FARADAY_JUDGES_REQUIRED`, set
+/// by `just crosscheck`) the test fails, and otherwise it says so and the caller skips.
+fn missing_mkfs() {
+    eprintln!("mkfs.fat is not installed: the FAT check is skipped");
+    if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
+        panic!("FARADAY_JUDGES_REQUIRED is set and mkfs.fat is not installed");
+    }
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
@@ -65,7 +75,7 @@ fn a_listing_reads_twelve_bytes_of_a_vault_on_a_fat_stick_and_not_the_file() {
         .arg("131072")
         .status();
     if !made.is_ok_and(|s| s.success()) {
-        eprintln!("mkfs.fat is not installed: the FAT check is skipped");
+        missing_mkfs();
         let _ = std::fs::remove_dir_all(&dir);
         return;
     }
@@ -106,7 +116,7 @@ fn writing_a_vault_back_does_not_read_the_files_that_are_not_vaults() {
         .arg("131072")
         .status();
     if !made.is_ok_and(|s| s.success()) {
-        eprintln!("mkfs.fat is not installed: the FAT check is skipped");
+        missing_mkfs();
         let _ = std::fs::remove_dir_all(&dir);
         return;
     }
@@ -164,7 +174,7 @@ fn telling_forty_vaults_apart_reads_the_directory_once_and_each_file_about_once(
         .arg("131072")
         .status();
     if !made.is_ok_and(|s| s.success()) {
-        eprintln!("mkfs.fat is not installed: the FAT check is skipped");
+        missing_mkfs();
         let _ = std::fs::remove_dir_all(&dir);
         return;
     }

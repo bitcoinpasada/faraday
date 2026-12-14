@@ -1,3 +1,4 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Holds};
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
@@ -112,12 +113,6 @@ pub struct Place {
     /// titles searched are public: nothing typed is a secret.
     pub(crate) query: faraday_text_field::State,
     pub(crate) typing: bool,
-    /// The device check cleared the Show: until then no code is made.
-    pub(crate) cleared: bool,
-    /// The gate the Show asked for, waiting for the device check.
-    pub(crate) waiting: Option<faraday_kernel::Gate>,
-    /// The gates asked for so far.
-    pub(crate) gates: u32,
 }
 
 impl Default for Place {
@@ -125,11 +120,8 @@ impl Default for Place {
         Place {
             each: Vec::new(),
             up: false,
-            query: faraday_text_field::State::new(faraday_text_field::Rules::any()),
+            query: faraday_text_field::State::new(faraday_text_field::Rules::public()),
             typing: false,
-            cleared: false,
-            waiting: None,
-            gates: 0,
         }
     }
 }
@@ -142,24 +134,11 @@ impl Place {
 
     /// The search box emptied.
     pub(crate) fn forget_query(&mut self) {
-        self.query = faraday_text_field::State::new(faraday_text_field::Rules::any());
+        self.query = faraday_text_field::State::new(faraday_text_field::Rules::public());
     }
 }
 
-impl AtLock for Place {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Place::default();
-    }
-}
+faraday_kernel::reset_at_lock!(Place => Place::default());
 
 /// What the feature holds.
 #[derive(AtLock)]
@@ -168,6 +147,11 @@ pub struct State {
     pub(crate) place: Place,
     #[lock(shown)]
     pub(crate) held: Held,
+    /// The codes' one reveal (04 §12.6.6): Show the codes asks the device check, and no code is
+    /// made until it opens on the answer to that ask. Apart from `place`, which a lock builds
+    /// anew, so its count of asks goes on and an answer to an ask made before a lock opens nothing.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
 }
 
 impl State {
@@ -175,7 +159,13 @@ impl State {
         State {
             place: Place::default(),
             held: Held::default(),
+            reveal: Reveal::new(0),
         }
+    }
+
+    /// The device check answered the Show: the codes may be made.
+    pub(crate) fn cleared(&self) -> bool {
+        self.reveal.is_open(())
     }
 
     /// The codes screen is up: what the vault composite reads to draw it.
@@ -183,24 +173,22 @@ impl State {
         self.place.up
     }
 
-    /// The rows the search leaves, by place in the list: those whose public title holds the query
-    /// (live, case-insensitive); every row for an empty query.
+    /// The rows the search leaves, by place in the list: those whose public title holds every word of
+    /// the query (live, as every search matches, `faraday_text::finds`); every row for an empty query.
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let want = faraday_text::Text::lowercase(self.place.query_text());
+        let want = self.place.query_text();
         self.held
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
-                want.is_empty() || faraday_text::Text::lowercase(r.title.as_str()).contains(&*want)
-            })
+            .filter(|(_, r)| faraday_text::finds(r.title.as_str(), want))
             .map(|(i, _)| i)
             .collect()
     }
 
-    /// The gate the screen's Show waits on, for the device check to answer.
-    pub fn asked(&self) -> Option<faraday_kernel::Gate> {
-        self.place.waiting
+    /// Whether the screen's Show waits on the device check's answer.
+    pub fn asked(&self) -> bool {
+        self.reveal.asked(())
     }
 
     /// A code is held in clear.

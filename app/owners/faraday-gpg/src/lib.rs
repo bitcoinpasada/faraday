@@ -42,18 +42,24 @@ pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
-    scope: "vaults.Gpg",
+    scope: "gpg.Gpg",
     n: 1,
 };
 /// The hold that marks the key revoked.
 pub(crate) const HOLD: Anchor = Anchor {
-    scope: "vaults.Gpg",
+    scope: "gpg.Gpg",
     n: 2,
 };
 /// The hold that signs the ticked files.
 pub(crate) const SIGN_HOLD: Anchor = Anchor {
-    scope: "vaults.Gpg",
+    scope: "gpg.Gpg",
     n: 3,
 };
 /// Where each page and sheet remembers its scroll.
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[
+    SCROLL,
+    HOLD,
+    SIGN_HOLD,
+    present::RESTORE_SHEET,
+    present::RESTORE_SCROLL,
+];

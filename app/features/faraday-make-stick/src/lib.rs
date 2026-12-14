@@ -20,7 +20,7 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use state::{MakeStick, State};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, Step};
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]

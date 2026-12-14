@@ -7,11 +7,7 @@ use faraday_crypto::work::Compute;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text, texts};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex, num, text, texts};
 
 fn strings(req: &Value, key: &str) -> Result<Vec<Codex32>, String> {
     texts(req, key)

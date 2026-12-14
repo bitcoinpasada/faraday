@@ -111,7 +111,9 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
    asked for stops the lock where it stands: nothing is carried, wiped or kept.
 4. **Wait** for the seals and every job of the scope to return.
 5. **Carry.** `Feature::carry` puts what the next scope needs into `Carried`, by name (05 §7.3,
-   §7.4).
+   §7.4): `Public` entries only. The Inbox's and Outbox's files are `CarriedFiles`, which the
+   runtime hands to the session owner alone (`FilesOwner`, R21); the Outbox holds only files let
+   in held or as a public file of a named kind (R21a).
 6. **Wipe.** `AtLock::at_lock` on every top state; in a debug build the runtime asserts every
    `holds()` is now all false (rule A12, `runtime/faraday-runtime/src/lock.rs`).
 7. **Drop.** The replies waiting, the memo, the log, the frame's output and the scope's states are
@@ -122,16 +124,21 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
 
 The model is never `Clone` (rule L1), so the drop at step 7 is the only copy there was.
 
+Two flows resume by themselves after a lock (F351): Make a new wallet and Restore ask first about an existing vault, a stick's vault opens only with nothing loaded, and "Lock and start again" is the way to it, so step 5 carries the flow's kind alone under `create.vault_wait` (`docs/spec/05-runtime.md` §7.4); no key, no draft and no answer is carried, step 6 wipes the rest, and Faraday resumes the flow once the vault is unlocked. The backup flow keeps its plan across locks by its own carry (§7.4).
+
 ## 6. What holds the rule
 
 - **The compiler and the derive** hold that every field of every state says what a lock does:
   the marks, the `Public` bound on a public field, the `State: AtLock` bound on `Feature`.
 - **`lint-layers`** (rule A11) holds that a struct's impl is derived unless it is named in
-  `HAND_WRITTEN_AT_LOCK`.
+  `HAND_WRITTEN_AT_LOCK`, and refuses a hand impl (on a struct or an enum) that holds nothing, which
+  the kernel's `plain_at_lock!` or `reset_at_lock!` declares, a crate's own macro that writes an
+  impl, and a `Holds { .. }` literal that sets nothing (`Holds::NONE`).
 - **The runtime** asserts A12 in debug builds at every lock, so every test that locks checks each
   state's `at_lock` against its `holds`. Its own tests hold the order of the steps (R19), that a
   typed secret then `at_lock` stays not clean (R14), and that the buffer is cleared (R20).
 - **The update tests** of each feature that holds a secret hold that nothing is held after
-  `at_lock` (A12) and that a screen left drops what it held (A13).
+  `at_lock` (A12) and that a screen left takes its secrets off the screen and keeps them until a
+  lock (A13).
 - **The leak flows** (`docs/SECRET-LEAKS.md` §4) hold that no copy outside the marked fields stays
   live after a lock: a model a memo kept, a part's buffer.

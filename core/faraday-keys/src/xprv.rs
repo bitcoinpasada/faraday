@@ -86,9 +86,8 @@ fn split_origin(text: &str) -> Result<(Option<Fingerprint>, &str), XprvRefusal> 
     if origin.contains('/') {
         return Err(XprvRefusal::OriginPath);
     }
-    let fp: [u8; 4] =
-        faraday_crypto::hex::decode_exact(origin).ok_or(XprvRefusal::OriginUnreadable)?;
-    Ok((Some(Fingerprint(fp)), key.trim_start()))
+    let fp = origin.parse().map_err(|_| XprvRefusal::OriginUnreadable)?;
+    Ok((Some(fp), key.trim_start()))
 }
 
 /// Costs two base58 checks (the text is decoded twice) and an elliptic-curve

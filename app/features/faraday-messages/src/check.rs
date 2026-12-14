@@ -148,10 +148,10 @@ pub struct CheckFlow {
     /// What the check made of the text on show: public, and gone at a lock.
     #[lock(session)]
     outcome: Option<Outcome>,
-    /// The live read's ticket: taken anew at every read, Another and leaving, so only the
-    /// answer of the last file pressed is checked.
+    /// The read under way: begun at every file pressed and let go by Another and leaving, so only
+    /// the answer of the last file pressed is checked.
     #[lock(public)]
-    ticket: u32,
+    read: Waiting,
     /// The file of the Inbox being read, until the session answers.
     #[lock(public)]
     reading: Option<FileId>,
@@ -208,7 +208,7 @@ pub enum CheckOwn {
     /// The session's answer to a file's read, for the ticket that asked. Withheld from the log:
     /// it carries the file's bytes.
     #[withheld]
-    Read(u32, FileId, Result<Bytes, KeysRefusal>),
+    Read(Ticket, FileId, Result<Bytes, KeysRefusal>),
     /// Another message: back to the pick.
     Another,
     /// Open the wallet the signing address matched.
@@ -248,7 +248,7 @@ impl CheckFlow {
             at: CheckStep::Pick,
             name: None,
             outcome: None,
-            ticket: 0,
+            read: Waiting::default(),
             reading: None,
             problem: None,
             paste: Waiting::default(),
@@ -398,16 +398,19 @@ impl StepFlow for CheckFlow {
         }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
+    /// A page left keeps the check as it is; a read still out is let go, so its answer is
+    /// dropped.
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
+        if matches!(n, Notice::Left) {
+            self.let_go();
+        }
         FlowFx::<CheckFlow>::none()
     }
 
-    /// The page is left: the flow holds no typed field (the name and outcome are public, the text
-    /// checked is the Files area's); a read still out is let go, so its answer is dropped.
-    fn left(&mut self) {
-        self.reading = None;
-        self.ticket = self.ticket.wrapping_add(1);
-        self.paste.forget();
+    /// The person ended the flow: it holds no typed field (the name and outcome are public, the
+    /// text checked is the Files area's); a read still out is let go.
+    fn discard(&mut self) {
+        self.let_go();
     }
 
     fn refuses(&self, m: &CheckOwn, view: &View<'_>) -> Option<CheckRefusal> {
@@ -434,6 +437,13 @@ impl StepFlow for CheckFlow {
 }
 
 impl CheckFlow {
+    /// A read still out is let go, so its answer is dropped.
+    fn let_go(&mut self) {
+        self.reading = None;
+        self.read.forget();
+        self.paste.forget();
+    }
+
     /// A message came in under a name: checked, and its result on show.
     fn bring(&mut self, cx: &Ctx<'_>, name: Source, text: &Text) -> FlowFx<CheckFlow> {
         self.outcome = Some(match check_message(cx, text) {
@@ -446,14 +456,13 @@ impl CheckFlow {
         FlowFx::<CheckFlow>::none()
     }
 
-    /// Back to the pick, with nothing on show; the tickets move on, so a read or a paste still
-    /// out is dropped.
+    /// Back to the pick, with nothing on show; the waits are carried over the rebuild, so a read
+    /// or a paste still out is dropped and the next one never has its number.
     fn again(&mut self) {
-        let ticket = self.ticket;
-        let mut paste = std::mem::take(&mut self.paste);
-        paste.forget();
+        let read = self.read.carry();
+        let paste = self.paste.carry();
         *self = CheckFlow::new();
-        self.ticket = ticket.wrapping_add(1);
+        self.read = read;
         self.paste = paste;
     }
 
@@ -481,10 +490,10 @@ impl CheckFlow {
 
     /// Asks the session for the file's bytes under a new ticket; the pick waits for the answer.
     fn ask_file(&mut self, id: FileId) -> FlowFx<CheckFlow> {
-        self.ticket = self.ticket.wrapping_add(1);
+        let ticket = self.read.begin();
         self.reading = Some(id);
         self.problem = None;
-        FlowFx::<CheckFlow>::none().change(ReadFile(id), (self.ticket, id), |(ticket, id), done| {
+        FlowFx::<CheckFlow>::none().change(ReadFile(id), (ticket, id), |(ticket, id), done| {
             FlowMsg::Own(CheckOwn::Read(ticket, id, done))
         })
     }
@@ -494,11 +503,11 @@ impl CheckFlow {
     fn read(
         &mut self,
         cx: &Ctx<'_>,
-        ticket: u32,
+        ticket: Ticket,
         id: FileId,
         done: Result<Bytes, KeysRefusal>,
     ) -> FlowFx<CheckFlow> {
-        if ticket != self.ticket || self.reading != Some(id) {
+        if self.reading != Some(id) || !self.read.take(ticket) {
             return FlowFx::<CheckFlow>::none();
         }
         self.reading = None;

@@ -1,20 +1,12 @@
 //! What the feature tells the person in a toast.
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Public, Show, Worded};
 use faraday_port::Text;
-use faraday_strings::{EN, Strings};
+use faraday_strings::EN;
 
 use crate::facts::Failure;
 use crate::release::Judged;
-
-/// Where a file waits to go, mid-sentence, by the medium the device boots from.
-pub(crate) fn for_the(card: bool, s: &Strings) -> &'static str {
-    if card {
-        s.medium_for_the_card_or_stick_inline
-    } else {
-        s.medium_for_the_stick_inline
-    }
-}
 
 /// What the person is told.
 #[derive(Public)]
@@ -25,19 +17,19 @@ pub enum Said {
     NoRandomness,
     /// The keys' crate refused.
     Failed(Failure),
-    /// This many enrolment files wait for the stick (`card`: the card or stick).
+    /// This many enrolment files wait for the stick (a card's say the card or stick).
     Enrolled {
         /// The number of enrolment files.
         n: u32,
-        /// Whether they wait for the card rather than the stick.
-        card: bool,
+        /// The medium they wait for.
+        medium: faraday_port::values::Medium,
     },
     /// The signed image waits for the stick under its own name.
     Signed {
         /// The signed image's name.
         name: Text,
-        /// Whether it waits for the card rather than the stick.
-        card: bool,
+        /// The medium it waits for.
+        medium: faraday_port::values::Medium,
     },
     /// The release check refused the image.
     Refused(Judged),
@@ -80,13 +72,13 @@ impl Worded for Said {
             Said::Clock => Line::Fixed(s.secureboot_this_computer),
             Said::NoRandomness => Line::Fixed(s.no_randomness),
             Said::Failed(f) => Line::Fixed(failure_text(*f)),
-            Said::Enrolled { n, card } => Line::Filled(Text::fill(
+            Said::Enrolled { n, medium } => Line::Filled(Text::fill(
                 s.secureboot_enrolment,
-                &[&n.to_string(), for_the(*card, s)],
+                &[&n.to_string(), Words::of(s, *medium).for_the()],
             )),
-            Said::Signed { name, card } => Line::Filled(Text::fill(
+            Said::Signed { name, medium } => Line::Filled(Text::fill(
                 s.secureboot_signed,
-                &[name.as_str(), for_the(*card, s)],
+                &[name.as_str(), Words::of(s, *medium).for_the()],
             )),
             Said::Refused(j) => judged_line(j),
             Said::Checked(line) => Line::Filled(line.clone()),

@@ -50,14 +50,18 @@ just dev=1 faraday-pi-image               out/pi/faraday-pi3-any-dev.img
 `faraday-pi-bin` builds the same three programs for the board the `board`
 variable names (`pi3`, the default: the Pi 3B, 3B+ and Zero 2 W), for armv7
 and static against glibc, in the same container of `build/device/`, from the
-same root; `build/image/boards/pi3/board.conf` names the Rust target and the C
-compiler. The binaries are checked as the stick's are. `faraday-pi-image`
-builds one card image for every screen the Pi lists, since a boot script finds
-the screen at start (`docs/IMAGES.md` §3). Flash it to a microSD card and boot
-the Pi from it. `dev=1` adds a console and a root login on the board's serial
-port; `release=1` and `version=X.Y.Z` work as for the stick image. Nobody has
-built these recipes from this tree yet, so `build/builds.toml` marks the Pi
-image `untried`.
+same root; `build/image/boards/pi3/board.conf` names the Rust target, the C
+compiler and the linker (lld, which the Rust toolchain carries: GNU ld drops
+the Thumb bit from glibc's IFUNC resolvers in a binary this large). The
+binaries are checked as the stick's are, and the app is started under the
+container's qemu-user as the board's CPU (`QEMU_CPU`), which refuses a build
+that does not start there. `faraday-pi-image` builds one card image for every
+screen the Pi lists, since a boot script finds the screen at start
+(`docs/IMAGES.md` §3). Flash it to a microSD card and boot the Pi from it.
+`dev=1` adds a console and a root login on the board's serial port;
+`release=1` and `version=X.Y.Z` work as for the stick image. Nobody has built
+these recipes from this tree yet, so `build/builds.toml` marks the Pi image
+`untried`.
 
 ## Faraday Demo for Linux
 
@@ -141,9 +145,12 @@ guide, standards and builds lints, the crypto manifest's checks of next's
 code (`docs/crypto/verified.py`, `check.py` and `gen.py`). A STANDARDS row whose code is
 still on main is checked by the tests its actions name on main, which
 `check.py` finds at main's frozen commit (MG10); `lint-release` refuses any
-such row. `lint-carried` holds the checks of next's tree that fail until what
-they read is ported or the code is changed, such as `lint-secrets` (its rule on heap
-text where a secret type is named fails over many files) and the fuzz crates (each fuzz folder has only its
+such row. `lint-secrets`, `lint-strings` and `costs-lint` run in `lint`; what next's tree still
+breaks is held at a count, which only falls: heap text where a secret type is named for each crate
+(`tools/lint-secrets.json`), the compute tokens two adapters mint for each crate
+(`tools/costs-lint.json`) and the strings no code reads for each strings file
+(`tools/strings-unused.counts`). `lint-carried` holds the checks of next's tree that fail until what
+they read is ported or the code is changed, such as the fuzz crates (each fuzz folder has only its
 corpus yet).
 
 ## Fuzzing
@@ -239,7 +246,12 @@ just crosscheck-test                                the harness's own tests, no 
 just crosscheck-identity                            the same report under 1 and 4 workers, at a small scale
 ```
 
-`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
+`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The run
+needs every outside program the tests judge with (GnuPG, paperkey, dosfstools,
+mtools, KeePassXC, pykeepass, OpenSSL, sbverify and the rest `judges.py` names)
+and stops naming one that is missing; its judged tests (faraday-fat, -files,
+-sb, -boot, -vault, the Starter's stick tests) run with `FARADAY_JUDGES_REQUIRED=1`,
+under which one whose program is missing fails, where plain `just` skips it. The
 recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
 
 ## The test kit's sticks

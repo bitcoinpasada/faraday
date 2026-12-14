@@ -43,6 +43,9 @@ pub enum Out {
     AddKey(u8),
     /// The strip's info button: the Guide opens at this section key.
     Guide(&'static str),
+    /// Make a wallet with the key made, by its master fingerprint: Make a new wallet opens with
+    /// it picked.
+    MakeWallet([u8; 4]),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -60,6 +63,10 @@ pub enum Press {
     Others,
     /// Lock in, on the Key card: adds the key the words make.
     Lock,
+    /// Make a wallet with this key, on the result card.
+    Wallet,
+    /// Another key, on the result card: New key begins again at its first step.
+    Another,
     /// A press on the making: an entry, an option, the words, the quiz. A press that carries an
     /// entry prints its name only.
     Making(faraday_key_making::Press),

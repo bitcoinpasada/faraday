@@ -58,6 +58,7 @@ pub struct Held<'a> {
 impl std::fmt::Debug for Held<'_> {
     /// Never prints bytes.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // not shown: the type's own name in a developer Debug
         f.debug_struct("Held")
             .field("name", &self.name)
             .field("kind", &self.kind)
@@ -114,6 +115,33 @@ pub fn counting(files: &[Held<'_>], txid: Txid, outpoints: &[OutPoint]) -> Vec<(
     }
     chosen.sort_by_key(|(place, _)| *place);
     chosen
+}
+
+/// What a file of Files spends, read once when it comes in (`docs/COMPARE.md` §4.1): its
+/// unsigned transaction's id and the outpoints it spends, sorted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spends {
+    /// Its unsigned transaction's id.
+    pub txid: Txid,
+    /// The outpoints it spends, sorted.
+    pub outpoints: Vec<OutPoint>,
+}
+
+/// Costs a PSBT read, or a transaction read. What the file `kind` says spends: `None` where it
+/// does not read as that kind, or is neither kind Compare reads.
+#[must_use]
+pub fn spends(c: &Compute, kind: Kind<'_>) -> Option<Spends> {
+    let tx = match kind {
+        Kind::Psbt(bytes) => Psbt::read_kept(c, bytes)?.0.unsigned_tx().clone(),
+        Kind::Transaction(bytes) => faraday_psbt::transaction::read_raw(bytes)?,
+        Kind::Other => return None,
+    };
+    let mut outpoints: Vec<OutPoint> = tx.input.iter().map(|i| i.previous_output).collect();
+    outpoints.sort();
+    Some(Spends {
+        txid: tx.compute_txid(),
+        outpoints,
+    })
 }
 
 /// Whether two sorted lists of outpoints have one in common.

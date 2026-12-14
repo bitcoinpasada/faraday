@@ -11,7 +11,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Consent, Draw, NoRandomness, PutOutbox};
+use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, Job, JobKind};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KdbxJob, StretchJob, Stretched};
@@ -501,7 +501,7 @@ pub(crate) fn made(state: &mut State, ticket: u32, made: ExportMade) -> Effects<
                 PutOutbox {
                     name,
                     bytes: Bytes::new(file),
-                    secret: Consent::none(),
+                    admit: Admit::Public(PublicFile::Sealed),
                 },
                 ticket,
                 Msg::ExportPut,
@@ -530,7 +530,7 @@ pub(crate) fn put(
     match done {
         Ok(_) => Effects::none().note(Said::Exported {
             name,
-            card: matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard),
+            medium: cx.view.facts.medium,
         }),
         Err(_) => {
             state.export.prompt = None;

@@ -202,8 +202,8 @@ for prog in "rust-codex32-ref tools/reference/rust-codex32 rust-codex32-answers"
 done
 
 # The judged test files and the OVMF Secure Boot run (ESTABLISHED §9.2,
-# rule 4): the tests that skip without an outside tool under plain `just`
-# fail without it here, and QEMU boots OVMF's Secure Boot firmware over
+# rule 4; docs/spec/07-tests.md TS27): the tests that skip without an outside tool under
+# plain `just` fail without it here, and QEMU boots OVMF's Secure Boot firmware over
 # faraday-sb's keys. Not for one area or the identity run. The judged tests
 # run first; the OVMF run starts beside the areas (below) and the run waits
 # for it before it ends.
@@ -211,10 +211,10 @@ ovmf=
 case " $* " in
     *" --area "*|*" --area="*|*" --identity "*) ;;
     *)
-        say "judges: the judged tests (FARADAY_JUDGES_REQUIRED=1: faraday-fat, faraday-files, faraday-sb, faraday-boot's tables, the Starter's stick tests)"
+        say "judges: the judged tests (FARADAY_JUDGES_REQUIRED=1: faraday-fat, faraday-files, faraday-sb, faraday-boot's tables, faraday-vault's outside readers, the Starter's stick tests)"
         if ! FARADAY_JUDGES_REQUIRED=1 cargo nextest run --frozen --no-fail-fast \
-                -p faraday-fat -p faraday-files -p faraday-sb -p faraday-boot -p faraday-starter-shell \
-                -E 'binary(judged) | binary(formatted) | binary(foreign) | (package(faraday-boot) & binary(table)) | (package(faraday-starter-shell) & test(/^(ids|image_finish|outside|stick_layout)::/))' \
+                -p faraday-fat -p faraday-files -p faraday-sb -p faraday-boot -p faraday-vault -p faraday-starter-shell \
+                -E 'binary(judged) | binary(formatted) | binary(foreign) | (package(faraday-files) & binary(head)) | (package(faraday-boot) & binary(table)) | (package(faraday-vault) & (binary(open_py) | binary(kdbx_xml) | binary(file) | binary(keyed) | binary(attachments))) | (package(faraday-starter-shell) & test(/^(ids|image_finish|outside|stick_layout)::/))' \
                 >"$progress/judged-tests.log" 2>&1; then
             tail -n 40 "$progress/judged-tests.log" >&2
             say "judges: FAILED: a judged test failed or its tool is missing (out/crosscheck/judged-tests.log)"

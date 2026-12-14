@@ -66,8 +66,18 @@ impl From<Press> for Msg {
 }
 
 /// Handles one message and gives the effects.
-pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
+pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
+        // The words are a secret: with a stick in no word, letter or erase goes in, and nothing
+        // is filled or put (SECURITY-MODEL, "A stick plugged in while a vault is open"). The grid
+        // holds that gate, not its owner; a clear, a reset and the count still go.
+        Msg::Letter(_)
+        | Msg::Pick(_)
+        | Msg::Key(..)
+        | Msg::Fill(_)
+        | Msg::Put(..)
+        | Msg::Press(Press::Back)
+            if cx.view.facts.stick_in() => {}
         Msg::Press(press) => press_in(state, press),
         Msg::Letter(c) => {
             state.last = None;

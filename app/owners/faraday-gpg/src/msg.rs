@@ -14,8 +14,9 @@ pub enum Msg {
     /// A GPG key of an open vault is shown: its page, by vault and place in it.
     #[withheld]
     Show(VaultId, usize),
-    /// The device check cleared the gate the paperkey's eye asked (06 §7).
-    Cleared(Gate),
+    /// The device check's answer to the paperkey's eye (06 §7), for the page's reveal part, which
+    /// opens only on the answer to its own ask.
+    Revealed(faraday_kernel::reveal::Answer),
     /// A key typed while a paperkey line takes typing.
     #[withheld]
     Key(Key),
@@ -71,8 +72,8 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// The paperkey's eye would show a secret: the device check answers `Cleared`; the paperkey
-    /// is not made before.
+    /// The paperkey's eye would show a secret: the device check answers with `Msg::Revealed`; the
+    /// paperkey is not made before.
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,

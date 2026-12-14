@@ -15,11 +15,14 @@ use faraday_bip::slip39::{self, Ems, GroupSpec, Share};
 use subtle::ConstantTimeEq;
 
 use crate::operations::{self, SecretLine};
+use crate::session::Closed;
 use crate::{Held, Keys, Reveal};
 
 /// Why a typed share was not held, or a share or a set was not made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetRefused {
+    /// The self-test has not passed, and no secret is typed in before it has.
+    SelfTest,
     /// A stick is attached, named here, and no secret is typed in while one
     /// is.
     Stick(&'static str),
@@ -44,6 +47,16 @@ pub enum SetRefused {
     /// What was made did not read back as the same EMS and parameters:
     /// nothing is returned.
     NotSameSet,
+}
+
+impl SetRefused {
+    /// The closed gate ([`Keys::gate`]) as the set's refusal.
+    fn closed(closed: Closed) -> Self {
+        match closed {
+            Closed::SelfTest => Self::SelfTest,
+            Closed::Stick(noun) => Self::Stick(noun),
+        }
+    }
 }
 
 /// One group of the held set, as far as it has been typed.
@@ -189,17 +202,15 @@ impl Keys {
     }
 
     /// Holds one more share of a SLIP-39 set, typed as `text`, and says
-    /// what is now held. Refused while a stick is attached, as every way a
-    /// key is added is, in Practice, and for a sample's set on Mainnet; refused as SLIP-39 refuses it: a
+    /// what is now held. Refused before the self-test has passed and while a
+    /// stick is attached, as every way a key is added is ([`Keys::gate`]), in Practice, and for a sample's set on Mainnet; refused as SLIP-39 refuses it: a
     /// share that does not parse, of another set (identifier, flag,
     /// exponent, group threshold, group count, length), a member typed
     /// already or one more than its group's threshold. What was held before
     /// stays. The first share held drops an aezeed held as a source. It is
     /// not a key: [`Keys::len`] and the lists do not change.
     pub fn slip39_set_hold(&mut self, text: &str) -> Result<&SetFacts, SetRefused> {
-        if let Some(noun) = self.stick_attached() {
-            return Err(SetRefused::Stick(noun));
-        }
+        self.gate().map_err(SetRefused::closed)?;
         if self.demo() {
             return Err(SetRefused::Practice);
         }
@@ -263,9 +274,7 @@ impl Keys {
         if why != Reveal::PaperForm {
             return Err(SetRefused::NotGiven);
         }
-        if let Some(noun) = self.stick_attached() {
-            return Err(SetRefused::Stick(noun));
-        }
+        self.gate().map_err(SetRefused::closed)?;
         let held = self.slip39_set.as_ref().ok_or(SetRefused::NotGiven)?;
         let quorum: Vec<Share> = held
             .shares
@@ -319,7 +328,8 @@ impl Keys {
     ///
     /// Read back: every share parses, and every member of every group takes
     /// part in a qualifying subset that recovers the same EMS and
-    /// parameters. Refused while a stick is attached, as holding is. The
+    /// parameters. Refused before the self-test has passed and while a stick
+    /// is attached, as holding is. The
     /// shares are in group, then member order.
     pub fn slip39_set_rotated(
         &self,
@@ -331,9 +341,7 @@ impl Keys {
         if why != Reveal::PaperForm {
             return Err(SetRefused::NotGiven);
         }
-        if let Some(noun) = self.stick_attached() {
-            return Err(SetRefused::Stick(noun));
-        }
+        self.gate().map_err(SetRefused::closed)?;
         let held = self.slip39_set.as_ref().ok_or(SetRefused::NotGiven)?;
         let quorum = held.whole_quorum(None).ok_or_else(|| {
             SetRefused::Share(slip39::Error::WrongGroupCount {

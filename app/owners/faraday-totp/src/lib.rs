@@ -22,7 +22,6 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::{Place, State};
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Totp;
@@ -33,8 +32,8 @@ pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
-    scope: "vaults.Codes",
+    scope: "totp.Codes",
     n: 1,
 };
 /// Where each page and sheet remembers its scroll.
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[SCROLL];

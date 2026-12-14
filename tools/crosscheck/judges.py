@@ -40,6 +40,8 @@ TOOLS = [
     ("zbarimg", "zbar-tools", ["--version"]),
     ("sq", "sq", ["version"]),
     ("keepassxc-cli", "keepassxc", ["--version"]),
+    ("gpg", "gnupg", ["--version"]),
+    ("paperkey", "paperkey", ["--version"]),
 ]
 # OVMF's Secure Boot firmware, as tools/sb-ovmf-check.py looks.
 OVMF_DIRS = ["/usr/share/edk2/x64", "/usr/share/edk2-ovmf/x64", "/usr/share/OVMF"]
@@ -155,6 +157,17 @@ def pyotp_version():
     return got.stdout.strip() if got.returncode == 0 and got.stdout.strip() else "unknown"
 
 
+def pykeepass_version():
+    """python3-pykeepass's package version, or None when Python cannot import it
+    (the vault file's outside reader: faraday-vault's pykeepass tests)."""
+    run = subprocess.run([sys.executable, "-I", "-c", "import pykeepass"], capture_output=True)
+    if run.returncode != 0:
+        return None
+    got = subprocess.run(["dpkg-query", "-W", "-f", "${Version}", "python3-pykeepass"],
+                         capture_output=True, text=True)
+    return got.stdout.strip() if got.returncode == 0 and got.stdout.strip() else "unknown"
+
+
 def pyca_version():
     """PyCA cryptography's version and the OpenSSL under it (the kdbx area's
     primitive judge), or None when Python cannot import it."""
@@ -180,6 +193,8 @@ def missing():
         out.append("cbor2 for Python (package python3-cbor2)")
     if not pyotp_version():
         out.append("pyotp for Python (package python3-pyotp)")
+    if not pykeepass_version():
+        out.append("pykeepass for Python (package python3-pykeepass)")
     if subprocess.run([sys.executable, "-I", "-c", "import ecdsa"], capture_output=True).returncode:
         out.append("ecdsa for Python (package python3-ecdsa)")
     if not ovmf():
@@ -204,6 +219,7 @@ def versions():
     lines.append(f"python3-zxing-cpp {zxingcpp_version() or 'missing'}")
     lines.append(f"python3-cbor2 {cbor2_version() or 'missing'}")
     lines.append(f"python3-pyotp {pyotp_version() or 'missing'}")
+    lines.append(f"python3-pykeepass {pykeepass_version() or 'missing'}")
     lines.append(f"python3-cryptography {pyca_version() or 'missing'}")
     code = ovmf()
     if code:

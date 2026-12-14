@@ -86,6 +86,11 @@ pub enum Msg {
     /// Sets the repeat only; withheld.
     #[withheld]
     FillAgain(SecretText),
+    /// Practice's **Use faraday**, from the host strip (`docs/MODES.md` §6.2): `faraday` in the
+    /// field and its repeat where they are empty, drawn plain while it stands as the sample
+    /// filled it; anything typed after is masked and the person's. Only in Practice and never on
+    /// a field that has no chip (`Read::chip`'s kinds); nothing otherwise.
+    UseFaraday,
     /// Wipes both texts, puts typing on the first and closes the eye: the screen is left, a stick
     /// arrived, the entry is given up or done.
     Clear,
@@ -102,6 +107,13 @@ impl From<Press> for Msg {
 /// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let stick = cx.view.facts.stick_in();
+    // What the sample filled is masked again by anything but a press or a move of the typing.
+    if !matches!(
+        msg,
+        Msg::Press(_) | Msg::Focus(_) | Msg::Settled | Msg::UseFaraday
+    ) {
+        state.sampled = false;
+    }
     match msg {
         // A field that takes no typing has no press (it is drawn off).
         Msg::Press(_) if stick => {}
@@ -161,6 +173,20 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.edit = Edit::default();
             if let Some(again) = state.again.as_mut() {
                 again.set(text.as_str());
+            }
+        }
+        Msg::UseFaraday => {
+            if cx.view.mode.practice && !matches!(state.kind, Kind::Kdbx | Kind::Item) {
+                state.edit = Edit::default();
+                if state.text.is_empty() {
+                    state.text.set(crate::SAMPLE);
+                }
+                if let Some(again) = state.again.as_mut()
+                    && again.is_empty()
+                {
+                    again.set(crate::SAMPLE);
+                }
+                state.sampled = true;
             }
         }
         Msg::Clear => state.clear(),

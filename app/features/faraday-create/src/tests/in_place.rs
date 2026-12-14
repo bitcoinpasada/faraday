@@ -210,7 +210,9 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
         let tv = view();
         let mut f = multi_on_keys(&tv, &s);
         assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1's making");
-        let _ = tap(&mut f, &tv, &s, Press::SlotPick(1));
+        // Key 2 has no row while it is empty: its key is taken as the first empty slot's would
+        // be, by opening it.
+        let _ = press(&mut f, &cx(&tv, &s), Press::SlotPick(1));
         let _ = tap(&mut f, &tv, &s, Press::SlotHere(1, s.fp(0)));
         assert_eq!(f.draft.pick_open(), Some(0));
         let drawn = drawn_presses(&f, &tv, &s);
@@ -226,6 +228,7 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
             assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1 makes in place");
             assert!(!drawn.contains(&Press::KeyOnCard(0)));
         }
+        let _ = tap(&mut f, &tv, &s, Press::SlotPick(1));
         let _ = tap(&mut f, &tv, &s, Press::SlotClear(1));
         assert_eq!(count_row(&f, &tv, &s), Some(None), "the making is back");
     }
@@ -247,6 +250,7 @@ fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
         let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
     }
     assert!(entered(&f), "Key 2's making holds the rolls");
+    let _ = tap(&mut f, &tv, &s, Press::SlotPick(0));
     let _ = tap(&mut f, &tv, &s, Press::SlotClear(0));
     assert_eq!(f.draft.pick_open(), Some(0), "Key 1 is the slot drawn");
     assert_eq!(
@@ -285,6 +289,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(2)));
     let _ = tap(&mut f, &tv, &s, Press::SlotLater(0));
     assert!(f.card.is_none(), "the making is put away");
+    let _ = tap(&mut f, &tv, &s, Press::SlotPick(0));
     let _ = tap(&mut f, &tv, &s, Press::SlotClear(0));
     assert_eq!(count_row(&f, &tv, &s), Some(None), "a fresh making");
     assert!(!entered(&f));
@@ -339,7 +344,7 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     }
 }
 
-/// Invariant: The making placed before Keys takes no press off Keys: at Quorum a count, a roll and Other ways are refused; on Keys the count is offered; a card kept over Back to Quorum takes no roll, count or Other ways there.
+/// Invariant: The making placed before Keys takes no press off Keys: at Quorum a count, a roll and Other ways are refused; on Keys the count is offered; Back over rolls asks, and once Go back is answered no card stands and no roll, count or Other ways is taken at Quorum.
 /// Regression: A roll or a count sent at Quorum changes a making the person cannot see.
 /// Owner: app
 #[test]
@@ -374,13 +379,10 @@ fn the_card_takes_presses_only_at_keys() {
         "Other ways at Keys"
     );
     let _ = super::run::send(&mut r, &c, FlowPress::Back);
+    assert!(r.clearing().is_some(), "Back asks before the rolls go");
+    let _ = super::run::send(&mut r, &c, FlowPress::ClearSure);
     assert_eq!(r.inner().at, Step::Quorum);
-    assert!(
-        r.inner()
-            .card
-            .as_ref()
-            .is_some_and(|k| k.making.entered_any())
-    );
+    assert!(r.inner().card.is_none(), "Go back put the making away");
     for (i, p) in [
         Press::Making(P::Roll(2)),
         Press::Making(P::Words(24)),
@@ -448,11 +450,11 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     );
 }
 
-/// Invariant: A page left with a count and rolls on the making in place stands a fresh making on slot 0 again: no count, no entries and nothing typed held.
-/// Regression: The making in place is gone on return, so the slot has nothing to make its key, or it comes back with the rolls the person left.
+/// Invariant: A page left with a count and rolls on the making in place keeps them until a lock; the creation ended by the person stands a fresh making on slot 0 again: no count, no entries and nothing typed held.
+/// Regression: The rolls were gone when the person came back to the creation, or a cancelled creation left the slot with nothing to make its key or with the rolls the person gave up.
 /// Owner: app
 #[test]
-fn a_page_left_leaves_a_fresh_making_in_place() {
+fn a_page_left_keeps_the_making_in_place_and_a_discard_leaves_it_fresh() {
     let (tv, s) = (view(), Session::of(&[]));
     let mut f = MakeWallet::new();
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
@@ -461,7 +463,12 @@ fn a_page_left_leaves_a_fresh_making_in_place() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(3)));
     assert!(entered(&f) && AtLock::holds(&f).typed);
-    StepFlow::left(&mut f);
+    let _ = faraday_app_test::left(&mut f, &tv.ctx());
+    assert!(
+        entered(&f) && AtLock::holds(&f).typed,
+        "kept while the page is left"
+    );
+    let _ = faraday_app_test::discarded(&mut f);
     assert!(
         f.card
             .as_ref()

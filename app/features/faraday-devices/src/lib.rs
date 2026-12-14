@@ -49,11 +49,11 @@ pub const CARRY: &[CarryName] = &[COUNTS];
 
 /// Where a sheet's scroll stands, keyed beside the sheet's own anchor.
 pub(crate) fn scroll(n: u32) -> Anchor {
-    Anchor {
-        scope: "devices.Scroll",
-        n,
-    }
+    ANCHORS[SCROLLS_AT + n as usize]
 }
+
+/// Where the sheets' scrolls start in `ANCHORS`.
+const SCROLLS_AT: usize = 3;
 
 /// The Devices sheet's Hold to continue.
 pub(crate) const HOLD: Anchor = Anchor {
@@ -69,5 +69,19 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "devices.NewInput",
         n: 1,
+    },
+    HOLD,
+    Anchor {
+        scope: "devices.Scroll",
+        n: 0,
+    },
+    Anchor {
+        scope: "devices.Scroll",
+        n: 1,
+    },
+    // The aimed spot of each device is kept under this scope, numbered by the device's id.
+    Anchor {
+        scope: "devices.Aimed",
+        n: 0,
     },
 ];

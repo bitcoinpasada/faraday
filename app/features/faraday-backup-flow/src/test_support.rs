@@ -18,7 +18,7 @@ pub fn kept_secure_boot_at_lock() -> (Text, Bytes) {
     f.made_in = vec![0];
     f.subject = Some(Subject {
         id: Text::of("ab12"),
-        name: Text::of("Owner"),
+        name: Text::of("Owner"), // not wording: a test subject's name
     });
     f.plan.vaults[0].salt = Some([9; 32]);
     f.plan.vaults[0].file = Some(Text::of("vault.fvault"));
@@ -42,7 +42,7 @@ pub fn kept_secure_boot_done_on(label: &str, files: &[&str]) -> (Text, Bytes) {
     f.made_in = vec![0];
     f.subject = Some(Subject {
         id: Text::of("ab12"),
-        name: Text::of("Owner"),
+        name: Text::of("Owner"), // not wording: a test subject's name
     });
     f.plan.vaults[0].salt = Some([9; 32]);
     f.plan.vaults[0].file = Some(Text::of("vault.fvault"));

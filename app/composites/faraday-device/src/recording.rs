@@ -3,7 +3,6 @@
 //! other way, or a lock, drops them. They are no secret and no share or part.
 
 use faraday_kernel::session::RecordSet;
-use faraday_kernel::{AtLock, Holds};
 
 /// The facts waiting for the files to be written.
 pub(crate) enum Recording {
@@ -23,17 +22,4 @@ impl Recording {
     }
 }
 
-impl AtLock for Recording {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Recording::Nothing;
-    }
-}
+faraday_kernel::reset_at_lock!(Recording => Recording::Nothing);

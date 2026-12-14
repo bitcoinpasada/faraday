@@ -65,6 +65,9 @@ pub enum Out {
     /// The take-away's Write: the record file that waits in the Outbox, by name, for the stick's
     /// visit to write.
     Write(Vec<Text>),
+    /// Open a tool's page: the vaults, to make or unlock one; the flow keeps its place for the
+    /// way back.
+    Go(faraday_kernel::Tool),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -100,6 +103,8 @@ pub enum Press {
     ScanOut,
     /// The `sp()` descriptor, which carries the scan key, through the Secret out sheet.
     DescriptorOut,
+    /// The vaults page, to make or unlock a vault where none is open.
+    Vault,
     /// Add the address as a wallet of the session.
     AddWallet,
     /// Check the transaction in this Inbox file.
@@ -143,8 +148,8 @@ pub enum Toast {
     NotAdded(Box<faraday_keys::Refusal>),
     /// The file is no transaction.
     NotATransaction,
-    /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).
-    Waits(Text, bool),
+    /// The record file waits in the Outbox: its name, and the medium the device boots from.
+    Waits(Text, faraday_port::values::Medium),
     /// A vault did not take the label count: its name (none where it has none) and why. Each
     /// refusal is told once.
     NotSaved(Vec<(Option<Text>, Unraised)>),

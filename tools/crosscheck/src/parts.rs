@@ -9,7 +9,7 @@ use faraday_qr::{bbqr, specter};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text, texts};
+use crate::json::{bytes, err, hex, num, text, texts};
 
 /// Handles `bbqr.<name>`.
 pub fn handle_bbqr(name: &str, req: &Value) -> Answer {
@@ -24,7 +24,7 @@ pub fn handle_bbqr(name: &str, req: &Value) -> Answer {
             let mut c = bbqr::Collector::default();
             let mut last = Value::Null;
             for p in texts(req, "parts") {
-                last = match c.add(p).map_err(|e| format!("{e:?}"))? {
+                last = match c.add(p).map_err(err)? {
                     bbqr::Got::Part {
                         have,
                         total,

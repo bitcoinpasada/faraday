@@ -50,7 +50,7 @@ fn a_dropped_node_wipes_its_private_key() {
 /// Owner: domain
 #[test]
 fn a_dropped_aezeed_job_wipes_its_words() {
-    let keys = Keys::on(Network::Mainnet);
+    let keys = Keys::on(Network::Mainnet, true);
     let mut words = [0u16; 24];
     for (i, w) in words.iter_mut().enumerate() {
         *w = u16::try_from(1000 + i * 71).unwrap_or(0);
@@ -64,7 +64,7 @@ fn a_dropped_aezeed_job_wipes_its_words() {
 /// Owner: domain
 #[test]
 fn a_dropped_hsm_job_wipes_its_file() {
-    let keys = Keys::on(Network::Mainnet);
+    let keys = Keys::on(Network::Mainnet, true);
     let file = bytes(73);
     assert!(Leak::wiped(&file[8..40], || keys
         .hsm_job(Zeroizing::new(file.clone()), SecretText::of("pass"))));

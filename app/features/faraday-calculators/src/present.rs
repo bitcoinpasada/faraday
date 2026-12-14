@@ -1,5 +1,5 @@
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line as Said_, Refused, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line as Said_, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RowModel, Shown, Style,
@@ -10,18 +10,10 @@ use faraday_text::Text;
 
 use crate::state::{Card, Head, MAX_AMOUNTS, Note, Read, Script, Source, Tool, Word};
 use crate::units::{self, UNITS};
-use crate::{Calculators, Press, Refusal, Said};
+use crate::{Calculators, Press, Said};
 
 /// A press on a card: the calculators' own, under the flow's.
 type Of = FlowPress<Card, Press>;
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Said_ {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 /// The names of what a scanned secret can be, in the order `update::secret_index` counts them.
 fn secret_name(s: &Strings, i: u8) -> &'static str {
@@ -292,7 +284,7 @@ impl Calculators {
             None => ("", FieldEdit::default()),
         };
         b.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root().placed(|p| {
+            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private).placed(|p| {
                 FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
                     p.to, p.double, p.drag,
                 )))

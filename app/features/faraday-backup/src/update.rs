@@ -65,6 +65,10 @@ pub enum Refusal {
     OtherKeyOrder,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
+    /// A vault item's Save into with no vault open.
+    NoVaultOpen,
+    /// A vault item's Save into stopped: the vault's name and why.
+    VaultNotSaved(faraday_kernel::vaults::BackupRefused),
     /// Make the code, or Check my code's Check, with a stick or card in.
     KefStick,
     /// Make the code with the two passphrases typed differently.
@@ -209,6 +213,16 @@ impl StepFlow for BackUp {
                     }
                     return Ok(self.kef_forward(cx));
                 }
+                // Write to sticks' Continue (and Enter) is Lock and write.
+                if let Some(Item::Sticks) = item {
+                    return self.lock_and_write(cx);
+                }
+                // Save into is a vault item's Continue (and Enter) until it is done.
+                if let Some(Item::Vault(v)) = item
+                    && !self.rows().get(n).is_some_and(|r| r.done)
+                {
+                    return self.vault_save(v, cx);
+                }
                 // Check my copy, and a passphrase's Compare, are a copy item's Continue (and
                 // Enter) until it is done.
                 if let Some(of) = self.open_copy()
@@ -239,6 +253,16 @@ impl StepFlow for BackUp {
                     Onward::of(self.kef_refusal(view))
                 }
                 Some(item) if self.copy_onward(item) => Onward::Ready,
+                // Lock and write waits for every other item.
+                Some(Item::Sticks) => Onward::of(self.lock_refusal()),
+                // Save into waits for a vault to be open, and for the answer to the last.
+                Some(Item::Vault(_)) if !self.rows().get(n).is_some_and(|r| r.done) => {
+                    if self.vault_saving() {
+                        Onward::Hidden
+                    } else {
+                        Onward::of(self.vault_refusal(view))
+                    }
+                }
                 // The words are compared as the last is typed: the check has no Continue.
                 Some(Item::Copy(i)) if self.copy().check(crate::copy::Of::Words(i)).is_some() => {
                     Onward::Hidden
@@ -291,6 +315,8 @@ impl StepFlow for BackUp {
         let before = self.answers().clone();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
+        // A codex32 string on show is only the one at hand.
+        self.codex_mut().settle();
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed.
         if self.begun()
@@ -348,13 +374,16 @@ impl StepFlow for BackUp {
                 self.kef_stick();
                 FlowFx::<BackUp>::none()
             }
-            Notice::Left => self.kef_left(),
+            Notice::Left => {
+                self.left_page();
+                FlowFx::<BackUp>::none()
+            }
             Notice::Hide | Notice::Facts(_) | Notice::LockStopped => FlowFx::<BackUp>::none(),
         }
     }
 
-    /// The page is left: the codex32 strings typed back or made go.
-    fn left(&mut self) {
+    /// The person ended the flow: the codex32 strings typed back or made go.
+    fn discard(&mut self) {
         self.forget_typed();
     }
 
@@ -393,8 +422,6 @@ impl StepFlow for BackUp {
             | Own::SetDestroyed(_)
             | Own::SetLeave
             | Own::ShowString(_)
-            | Own::HideString
-            | Own::Cleared(_)
             | Own::ScanCopy
             | Own::SetK(_)
             | Own::SetN(_)
@@ -406,6 +433,8 @@ impl StepFlow for BackUp {
             | Own::Copied { .. }
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
+            | Own::VaultSaved(_)
+            | Own::AddPassphrase
             | Own::Dated(_)
             | Own::PartChecked { .. }
             | Own::Kef(_)
@@ -494,6 +523,14 @@ impl BackUp {
                 }
                 fx
             }
+            Own::VaultSaved(done) => self.vault_saved(done),
+            // The line stands only for a single key loaded here with no passphrase.
+            Own::AddPassphrase => match self.fingerprint_of(0) {
+                Some(fp) if self.shape().seeds.len() == 1 => {
+                    FlowFx::<BackUp>::none().out(Out::AddPassphrase(fp))
+                }
+                _ => FlowFx::<BackUp>::none(),
+            },
             Own::Board(press) => {
                 // A press elsewhere on the board leaves the name as typed.
                 self.name_close(true);
@@ -615,9 +652,12 @@ impl BackUp {
                 self.copy_scanned(text.as_str().as_bytes(), cx);
                 FlowFx::<BackUp>::none()
             }
-            // A code that is no text (a Compact SeedQR's entropy) is the open copy item's alone.
+            // A code that is no text: a Compact SeedQR's entropy for the open copy item, or a
+            // Krux code read as its raw bytes for the open Krux code item.
             Own::CodeScanned(code) => {
-                if self.open_copy().is_some() {
+                if self.open_kef().is_some() {
+                    self.kef_scanned(code.expose());
+                } else if self.open_copy().is_some() {
                     self.copy_scanned(code.expose(), cx);
                 }
                 FlowFx::<BackUp>::none()
@@ -645,25 +685,16 @@ impl BackUp {
             Own::SetCounted => self.set_action(SetAction::Counted),
             Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j)),
             Own::SetLeave => self.set_action(SetAction::Leave),
-            // The string shows only once the device check has cleared the press.
-            Own::ShowString(j) => {
-                if self.c32_ask_show(j) {
-                    FlowFx::<BackUp>::none().out(Out::Reveal(BackUp::c32_gate()))
-                } else {
-                    FlowFx::<BackUp>::none()
-                }
-            }
-            Own::HideString => {
-                self.c32_hide();
-                FlowFx::<BackUp>::none()
-            }
-            Own::Cleared(gate) => {
-                self.c32_cleared(gate);
-                FlowFx::<BackUp>::none()
-            }
-            // The device check's answer to the reveal part's own ask: the copy item's seed,
-            // passphrase or SeedQR opens only on it.
+            // The string shows only once the device check has answered the press's own ask; a
+            // press while it shows hides it.
+            Own::ShowString(j) => match self.c32_show(j) {
+                Some(gate) => FlowFx::<BackUp>::none().out(Out::Reveal(gate)),
+                None => FlowFx::<BackUp>::none(),
+            },
+            // The device check's answer to a reveal part's own ask: the copy item's seed,
+            // passphrase or SeedQR, or the codex32 item's string, opens only on it.
             Own::Revealed(answer) => {
+                self.c32_revealed(answer);
                 let open = self.open_copy();
                 let place = open.and_then(|of| self.copy_place(of, &cx.view));
                 let seedqr = open.is_some_and(|of| self.copy_seedqr(of, &cx.view));
@@ -820,7 +851,7 @@ impl BackUp {
     /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
     /// own to write or to leave out, so nothing is deleted.
     pub(crate) fn plan_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
-        use faraday_kernel::vaults::{Plan, PlanChange, PlanSave};
+        use faraday_kernel::vaults::{Plan, PlanChange};
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };
@@ -828,12 +859,24 @@ impl BackUp {
         if !self.sending_begins() {
             return FlowFx::<BackUp>::none();
         }
-        let change = PlanChange::Save(Box::new(PlanSave {
+        let change = PlanChange::Save(Box::new(self.plan_save(wallet, cx)));
+        FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::PlanSaved(done))
+        })
+    }
+
+    /// The plan as the vault owner saves it, with the places' names as typed.
+    pub(crate) fn plan_save(
+        &self,
+        wallet: &faraday_kernel::session::WalletView,
+        cx: &Ctx<'_>,
+    ) -> faraday_kernel::vaults::PlanSave {
+        faraday_kernel::vaults::PlanSave {
             wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()), // public text: a place's name and the plan's public text
             policy: wallet.policy.clone(),
             held: Vec::new(),
             shape: self.shape().clone(),
-            medium: String::from(self.medium_noun(cx.view.facts.medium)), // public text: a place's name and the plan's public text
+            medium: String::from(crate::plan::medium_cap(cx.view.facts.medium)), // public text: a place's name and the plan's public text
             answers: self.answers().clone(),
             names: self.names().to_vec(),
             notes: None,
@@ -841,10 +884,7 @@ impl BackUp {
             replaced: self.replaced().to_vec(),
             flow: Vec::new(),
             left_out: Vec::new(),
-        }));
-        FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
-            faraday_kernel::FlowMsg::Own(Own::PlanSaved(done))
-        })
+        }
     }
 
     /// The copy just matched, known by its place, dated in the notes of the plan each open vault

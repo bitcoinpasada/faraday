@@ -156,6 +156,10 @@ pub fn nothing_loaded(view: &View<'_>) -> bool {
         && view.vaults.current().is_none()
 }
 
+/// The guide key of the Tips page, which Home's fourth first action opens (`docs/guide/tips.md`).
+/// It is no page's place: a press names it.
+pub const TIPS_KEY: &str = "tips";
+
 /// The guide key of Home: First start while nothing is loaded and no flow is under way, else
 /// Home's own page. The one place both Home's own Guide row and the products' key functions read.
 #[must_use]
@@ -332,6 +336,22 @@ pub fn guide_keys(
     Some(crate::Msg::Guide(msg))
 }
 
+/// What the idle warning does with an input where it stands on top of the frame's stack: it takes
+/// every key and Back and Forward and puts itself away, and the input does nothing else. The
+/// sheet is the top layer, so no press behind it is met. Both products ask this first.
+#[must_use]
+pub fn warning_keys(
+    sheets: &[FrameSheet],
+    input: &faraday_port::event::Input,
+) -> Option<crate::Msg> {
+    use faraday_port::event::Input;
+    (sheets.first() == Some(&FrameSheet::IdleWarn)
+        && matches!(input, Input::Key(_) | Input::Back | Input::Forward))
+    .then_some(crate::Msg::Power(faraday_power::Msg::Press(
+        faraday_power::Press::Away,
+    )))
+}
+
 /// The press that opens the guide at `key` (or puts it away where it stands beside the page): the
 /// ? on the bar, the rail's and the sidebar's Guide, the ⋮'s row. It names the window as it
 /// stands now, so the guide opens as the pane, the strip or the sheet that fits it.
@@ -343,6 +363,14 @@ pub fn guide_open(view: &View<'_>, key: &'static str, place_free: bool) -> crate
             room: guide_place(view, key, place_free).room,
         },
     ))
+}
+
+/// The press behind the sidebar's and the rail's Scan: the scan sheet on anything the camera
+/// reads, offered while the adapter lists a camera and not otherwise (none found, or
+/// `--no-camera`).
+#[must_use]
+pub fn scan_open(view: &View<'_>) -> Option<crate::Press> {
+    (!view.facts.cameras.is_empty()).then_some(crate::Press::OpenScan)
 }
 
 /// The ? on the top app bar: opens the guide at `key`, or puts it away where it stands beside

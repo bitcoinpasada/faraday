@@ -25,7 +25,9 @@ pub enum Refused {
     TooLong,
 }
 
-/// A field's rules.
+/// A field's rules. Every field declares whether what is typed in it is secret
+/// ([`Rules::public`] or [`Rules::secret`]), with no default, so a new field cannot be public by
+/// omission.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Rules {
     /// Which characters the field takes.
@@ -34,31 +36,53 @@ pub struct Rules {
     pub most: Option<usize>,
     /// The field is of several lines: Up and Down move the caret a line.
     pub lines: bool,
+    /// What is typed in it is secret (seed words, a share, a vault's entry): with a stick in, the
+    /// field takes no key, press, fill or focus (SECURITY-MODEL, "A stick plugged in while a
+    /// vault is open"); the field holds that gate, not its owner. Set only by the constructor.
+    pub(crate) secret: bool,
 }
 
 impl Rules {
-    /// Any non-control character, no cap, one line.
-    pub const fn any() -> Rules {
+    /// A field whose text is no secret (a search, a name, a label, an address, a path, a
+    /// message): any non-control character, no cap, one line.
+    pub const fn public() -> Rules {
         Rules {
             chars: Chars::Any,
             most: None,
             lines: false,
+            secret: false,
         }
     }
 
+    /// A field whose text is secret: with a stick in it takes no key or press. Any non-control
+    /// character, no cap, one line.
+    pub const fn secret() -> Rules {
+        Rules {
+            secret: true,
+            ..Rules::public()
+        }
+    }
+
+    /// Whether what is typed in the field is secret, as it declared.
+    pub const fn is_secret(&self) -> bool {
+        self.secret
+    }
+
     /// Latin word letters and space.
-    pub const fn latin() -> Rules {
+    #[must_use]
+    pub const fn latin(self) -> Rules {
         Rules {
             chars: Chars::Latin,
-            ..Rules::any()
+            ..self
         }
     }
 
     /// The digits 0 to 9.
-    pub const fn digits() -> Rules {
+    #[must_use]
+    pub const fn digits(self) -> Rules {
         Rules {
             chars: Chars::Digits,
-            ..Rules::any()
+            ..self
         }
     }
 

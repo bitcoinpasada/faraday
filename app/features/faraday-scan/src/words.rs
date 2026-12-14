@@ -12,6 +12,18 @@ use faraday_scan_part::{Fact, Kind, Note, Pasted, Progress, Way, Which, Why};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
+/// The line in the picture's place for why the camera gives none: the three the camera says by
+/// name, and the one line for a camera that is not there or gives nothing the scan reads.
+pub fn camera_failed(why: faraday_port::camera::Failure, s: &'static Strings) -> Text {
+    use faraday_port::camera::Failure;
+    Text::of(match why {
+        Failure::Refused => s.scan_camera_refused,
+        Failure::InUse => s.scan_camera_in_use,
+        Failure::NotFound => s.scan_no_camera_found,
+        Failure::Unavailable | Failure::Unsupported | Failure::Adapter => s.event_no_camera,
+    })
+}
+
 /// The line under the picture for what the scan part last said.
 pub fn note(note: &Note, s: &'static Strings) -> Text {
     match note {

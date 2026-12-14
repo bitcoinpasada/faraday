@@ -138,6 +138,7 @@ const ICONS: &[u32] = &[
     0xF024, // flag
     0xF03A, // list
     0xF059, // circle-question
+    0xF065, // expand
     0xF066, // compress
     0xF067, // plus
     0xF068, // minus

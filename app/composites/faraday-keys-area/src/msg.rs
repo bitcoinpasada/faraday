@@ -34,8 +34,11 @@ pub enum Msg {
     /// and Add a key opens on its codex32 form for the slot, its key going back as
     /// `Out::SlotTyped`.
     Codex32ByHand,
-    /// New key's page was left (Back, Escape or another page): the worksheet is dropped.
+    /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
+    /// Back from the worksheet's first card left New key's page: the person's discard, so what
+    /// the worksheet held goes.
+    SheetDiscard,
     /// This page of the area was left for another: as `Left`, but Add a key, whose page is Entry
     /// alone, is told only when Entry is the page left. Entry opened from another page of the
     /// area was begun for it (a slot's form, the worksheet's shares made by hand) before this
@@ -93,10 +96,29 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Whether this loads a key that waits under the Pull sheet while a stick is in: BIP-85's
+    /// Load as a key (`faraday_bip85::loads_a_key`).
+    #[must_use]
+    pub fn waits_for_the_stick(&self) -> bool {
+        match self {
+            Msg::Bip85(m) => faraday_bip85::loads_a_key(m),
+            Msg::Press(Press::Bip85(p)) => {
+                faraday_bip85::loads_a_key(&faraday_bip85::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// Back on the worksheet: one card back.
     #[must_use]
     pub fn sheet_back() -> Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
+    }
+
+    /// Back from the worksheet's first card: what it held goes.
+    #[must_use]
+    pub fn sheet_discard() -> Msg {
+        Msg::SheetDiscard
     }
 
     /// The codex32 sample the worksheet asked for (`SampleAsk::Codex32`), answered.

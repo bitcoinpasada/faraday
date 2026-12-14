@@ -153,7 +153,7 @@ fn edges<A: Pressed>(
         first,
         edges,
         band: Some(band),
-        keys: faraday_atoms::KeyFn::root(),
+        keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
     });
 }
 
@@ -303,7 +303,8 @@ fn cell_word<A: Pressed>(
             let b = word.char_indices().nth(j).map_or(word.len(), |(b, _)| b);
             ui.measure_as(BODY_M.mono(), &word[..b])
         };
-        if let Some(at) = cell.caret {
+        let left = press.is_some_and(|a| ui.is_left(a));
+        if let Some(at) = cell.caret.filter(|_| !left) {
             let at_x = if at >= word.chars().count() {
                 tw
             } else {
@@ -433,7 +434,7 @@ mod tests {
             never: Shown::plain(""),
             candidates: Shown::plain(""),
             none_match: false,
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
         }
     }
 

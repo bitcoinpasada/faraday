@@ -1,0 +1,353 @@
+//! Back up's **Lock and write** (`docs/BACKUP-FLOW.md` §10.2, §4.5): the wallet's checklist (its
+//! shape, the answers, what the person marked done and the keys held for the backup) is handed to
+//! a backup flow of the wallet, which the lock carries (`backup_flow.kept`, spec 05 §7.4) and
+//! which comes back on its Write card. Nothing secret is handed: fingerprints, the wallet's id and
+//! checksum, the plan's answers and the marks.
+
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletId;
+use faraday_crypto::work::Compute;
+use faraday_kernel::Public;
+use faraday_plan::{Answers, At, Mapped, Shape, Spot, What};
+use faraday_text::{Text, text};
+
+use crate::flow::BackupFlow;
+use crate::kind::{Kind, Step};
+use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
+use crate::wallet::{SeedKept, ShapeKept, WalletPart};
+
+/// The wallet's checklist as Back up hands it over at its Lock and write.
+pub struct Handed {
+    /// What the plan is for.
+    pub shape: Shape,
+    /// The plan's answers.
+    pub answers: Answers,
+    /// The wallet's descriptor checksum.
+    pub checksum: Text,
+    /// The wallet's id.
+    pub id: WalletId,
+    /// The wallet's name.
+    pub name: Text,
+    /// The keys the session holds for their backup, of this wallet's seeds kept on a stick.
+    pub held: Vec<Fingerprint>,
+    /// What the person marked done on the checklist.
+    pub marks: Marked,
+}
+
+impl core::fmt::Debug for Handed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct(stringify!(Handed))
+            .field("name", &self.name)
+            .field("marks", &self.marks)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the person marked done on a wallet's checklist, which the lock keeps so that the unlock
+/// after it leaves those items done (§10.2): the presses, each seed's checks, the vaults saved.
+#[derive(Public, Default, PartialEq, Eq)]
+pub struct Marked {
+    /// The blank templates are printed.
+    pub printed: bool,
+    /// The descriptor was shown as a code.
+    pub shown: bool,
+    /// One envelope per place is ready.
+    pub envelopes: bool,
+    /// The seeds whose words were typed back and matched.
+    pub typed: Vec<usize>,
+    /// The seeds whose SeedQR was scanned and matched.
+    pub scanned: Vec<usize>,
+    /// The seeds whose passphrase on paper was checked.
+    pub phrased: Vec<usize>,
+    /// The seeds whose Krux code was checked.
+    pub kef: Vec<usize>,
+    /// Each Seed XOR part typed back: the seed and the part.
+    pub parts: Vec<(usize, usize)>,
+    /// Each codex32 string checked or skipped past: the seed and the string.
+    pub strings: Vec<(usize, usize)>,
+    /// Those of them skipped past.
+    pub skipped: Vec<(usize, usize)>,
+    /// The plan vaults Save into wrote.
+    pub vaults: Vec<usize>,
+}
+
+fn nums(l: &[usize]) -> Text {
+    let items: Vec<Text> = l.iter().map(|n| text!("{n}")).collect();
+    Text::joined(&items, ",")
+}
+
+fn pairs(l: &[(usize, usize)]) -> Text {
+    let items: Vec<Text> = l.iter().map(|(a, b)| text!("{a}.{b}")).collect();
+    Text::joined(&items, ",")
+}
+
+fn read_nums(s: &str) -> Option<Vec<usize>> {
+    s.split(',')
+        .filter(|x| !x.is_empty())
+        .map(|x| x.parse().ok())
+        .collect()
+}
+
+fn read_pairs(s: &str) -> Option<Vec<(usize, usize)>> {
+    s.split(',')
+        .filter(|x| !x.is_empty())
+        .map(|x| {
+            let (a, b) = x.split_once('.')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        })
+        .collect()
+}
+
+impl Marked {
+    /// The kept line's fields, after its `wmarks` tag.
+    pub(crate) fn encode(&self) -> Text {
+        text!(
+            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            u8::from(self.printed),
+            u8::from(self.shown),
+            u8::from(self.envelopes),
+            &*nums(&self.typed),
+            &*nums(&self.scanned),
+            &*nums(&self.phrased),
+            &*nums(&self.kef),
+            &*pairs(&self.parts),
+            &*pairs(&self.strings),
+            &*pairs(&self.skipped),
+            &*nums(&self.vaults)
+        )
+    }
+
+    /// The marks a kept line's fields hold; `None` for fields that do not read.
+    pub(crate) fn read(f: &[&str]) -> Option<Marked> {
+        let [
+            presses,
+            typed,
+            scanned,
+            phrased,
+            kef,
+            parts,
+            strings,
+            skipped,
+            vaults,
+        ] = *f
+        else {
+            return None;
+        };
+        let p = presses.as_bytes();
+        if p.len() != 3 || p.iter().any(|b| !matches!(b, b'0' | b'1')) {
+            return None;
+        }
+        Some(Marked {
+            printed: p[0] == b'1',
+            shown: p[1] == b'1',
+            envelopes: p[2] == b'1',
+            typed: read_nums(typed)?,
+            scanned: read_nums(scanned)?,
+            phrased: read_nums(phrased)?,
+            kef: read_nums(kef)?,
+            parts: read_pairs(parts)?,
+            strings: read_pairs(strings)?,
+            skipped: read_pairs(skipped)?,
+            vaults: read_nums(vaults)?,
+        })
+    }
+}
+
+/// A secret's file: a seed's words or SeedQR, or a codex32 string, as a file.
+fn is_secret_file(w: What) -> bool {
+    w.seed_stick_file_seed().is_some()
+        || matches!(w, What::Written(c)
+            if c.form == faraday_plan::KeyForm::Codex32 && c.medium == faraday_plan::Medium::File)
+}
+
+/// The stick of place `p` that carries the public files: its first that keeps no secret file.
+fn public_stick_at(sticks: &[Spot], p: usize) -> Option<Target> {
+    (0..faraday_plan::sticks_at(sticks, p))
+        .filter(|&k| {
+            !faraday_plan::holds_at(sticks, At::Stick(p, k))
+                .into_iter()
+                .any(is_secret_file)
+        })
+        .filter_map(|k| stick_target(sticks, p, k))
+        .min_by_key(|t| t.key())
+}
+
+/// The flow's plan that a wallet's map `m` draws (`main`'s `plan_of_on`): each place's sticks by
+/// their first vault, the vaults a stick carries beside it, the places with a stick of files, and
+/// which stick carries the public files (never one with a secret file, §10.2).
+pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
+    let sticks = &m.map;
+    let mut places: Vec<(usize, Vec<usize>)> = Vec::new();
+    let mut place_files: Vec<usize> = Vec::new();
+    let mut nv = 0usize;
+    let mut joined: Vec<(usize, usize, usize)> = Vec::new();
+    let mut with_wallet: Option<usize> = None;
+    for s in &m.places {
+        match s.at {
+            At::Place(p) => {
+                let mut vs: Vec<usize> = Vec::new();
+                for k in 0..faraday_plan::sticks_at(sticks, p) {
+                    let on = faraday_plan::stick_vaults(sticks, p, k);
+                    match on.split_first() {
+                        Some((&v, rest)) => {
+                            vs.push(v);
+                            joined.extend(rest.iter().map(|&u| (p, vs.len() - 1, u)));
+                            nv = nv.max(on.iter().map(|u| u + 1).max().unwrap_or(0));
+                        }
+                        None => place_files.push(p),
+                    }
+                }
+                nv = nv.max(vs.iter().map(|v| v + 1).max().unwrap_or(0));
+                if !vs.is_empty()
+                    && with_wallet.is_none()
+                    && s.holds.iter().any(|(w, _)| *w == What::Wallet)
+                {
+                    with_wallet = Some(p);
+                }
+                places.push((p, vs));
+            }
+            At::Vault(v) => nv = nv.max(v + 1),
+            _ => {}
+        }
+    }
+    places.sort_by_key(|(p, _)| *p);
+    let places: Vec<Vec<usize>> = places.into_iter().map(|(_, v)| v).collect();
+    let files_spot = m.places.iter().find(|s| s.at == At::Files);
+    let seed_files =
+        files_spot.is_some_and(|s| s.holds.iter().any(|(w, _)| w.words_file_seed().is_some()));
+    let wallet_files = files_spot.is_some_and(|s| s.holds.iter().any(|(w, _)| *w == What::Wallet));
+    let public_any = faraday_plan::public_stick_on(a, m);
+    let clean_stick = with_wallet.and_then(|p| public_stick_at(sticks, p).map(|t| (p, t)));
+    let (public_on, public_at, public_stick) = match clean_stick {
+        Some((p, t)) if public_any => (PublicOn::Place, p, Some(t)),
+        _ if wallet_files && !seed_files => (PublicOn::Files, 0, None),
+        _ => (PublicOn::Own, 0, None),
+    };
+    Plan {
+        places,
+        vaults: vec![VaultPlan::default(); nv],
+        together: Vec::new(),
+        joined,
+        public_at,
+        files: seed_files || (public_on == PublicOn::Files && public_any),
+        public: public_on == PublicOn::Own && public_any,
+        place_files,
+        public_on,
+        public_stick,
+    }
+}
+
+impl BackupFlow {
+    /// Whether this flow is a backup of the wallet with this checksum.
+    fn of_wallet(&self, checksum: &str) -> bool {
+        self.kind.is_wallet()
+            && self
+                .wallet
+                .as_ref()
+                .and_then(|w| w.checksum.as_ref())
+                .is_some_and(|c| c.as_str() == checksum)
+    }
+
+    /// A backup of this wallet is past its lock and not done.
+    fn past_lock(&self) -> bool {
+        self.made && matches!(self.step, Step::Write) && !self.all_written()
+    }
+
+    /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
+    /// progress, else a new one in place of one done) takes the checklist, its plan drawn from
+    /// the answers and every vault of the plan holding what Save into put there, and stands
+    /// shown on its Lock step, for the lock that follows at once. A backup of the wallet past
+    /// its lock keeps its plan: nothing is taken, and `false` says so (BACKUP-FLOW §15.8).
+    pub(crate) fn take_wallet(&mut self, h: Handed, c: &Compute) -> bool {
+        let checksum = h.checksum.clone();
+        let all = core::iter::once(&*self).chain(self.beside.iter());
+        if all
+            .filter(|f| f.of_wallet(&checksum))
+            .any(BackupFlow::past_lock)
+        {
+            return false;
+        }
+        // The wallet's own flow comes to the front; a done one is dropped, as a new backup writes
+        // everything its plan names.
+        self.beside
+            .retain(|f| !(f.of_wallet(&checksum) && f.step == Step::Done));
+        if !self.of_wallet(&checksum) {
+            let fresh = match self.beside.iter().position(|f| f.of_wallet(&checksum)) {
+                Some(at) => self.beside.remove(at),
+                None => BackupFlow::new(Kind::Wallet),
+            };
+            let mut shown = core::mem::replace(self, fresh);
+            self.beside = core::mem::take(&mut shown.beside);
+            self.holds = core::mem::take(&mut shown.holds);
+            if faraday_kernel::StepFlow::begun(&shown) {
+                shown.on_screen = false;
+                self.beside.push(shown);
+            }
+        } else if self.step == Step::Done {
+            let beside = core::mem::take(&mut self.beside);
+            let holds = core::mem::take(&mut self.holds);
+            *self = BackupFlow::new(Kind::Wallet);
+            self.beside = beside;
+            self.holds = holds;
+        }
+        let m = Mapped::of(c, &h.shape, &h.answers);
+        let mut plan = plan_of(&h.answers, &m);
+        // What the flow knows of each vault (its file, its salt) stays.
+        for (v, vp) in plan.vaults.iter_mut().enumerate() {
+            if let Some(old) = self.plan.vaults.get(v) {
+                *vp = old.clone();
+            }
+        }
+        self.plan = plan;
+        self.sync_slots();
+        let used = h.answers.vaults_made(&h.shape);
+        let part = self.wallet.get_or_insert_with(WalletPart::blank);
+        part.shape = ShapeKept {
+            m: h.shape.m,
+            keys: h.shape.keys,
+            splits: h.shape.splits,
+            vaults: h.shape.vaults,
+            seed_alone_fails: h.shape.seed_alone_fails,
+            text_files: h.shape.text_files,
+            silent: h.shape.silent,
+            seeds: h
+                .shape
+                .seeds
+                .iter()
+                .map(|s| SeedKept {
+                    name: s.name.clone(),
+                    here: s.here,
+                    passphrase: s.passphrase,
+                    shares: s.shares,
+                })
+                .collect(),
+        };
+        part.answers = h.answers.to_text();
+        part.checksum = Some(checksum.clone());
+        part.id = Some(h.id.to_hex());
+        part.name = h.name.clone();
+        for fp in &h.held {
+            let t = Text::of(&fp.to_string());
+            if !part.held.contains(&t) {
+                part.held.push(t);
+            }
+        }
+        part.sealed = used
+            .iter()
+            .map(|&v| (v, h.answers.vault_seeds(&h.shape, v)))
+            .collect();
+        part.marks = h.marks;
+        self.subject = Some(crate::sticks::Subject {
+            id: checksum,
+            name: h.name,
+        });
+        self.made = true;
+        self.made_in = used;
+        self.adding = false;
+        self.sealing.clear();
+        self.step = Step::Lock;
+        self.live.open = None;
+        self.on_screen = true;
+        true
+    }
+}

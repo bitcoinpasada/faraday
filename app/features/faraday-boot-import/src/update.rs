@@ -19,8 +19,8 @@ type Fx = Effects<Msg, Out>;
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// The boot stick is out: Import reads it; true where the medium is a card.
-    StickOut(bool),
+    /// The boot stick is out: Import reads it; the medium the machine started from.
+    StickOut(Medium),
     /// A secret was held or typed since the start: Import is off.
     NotClean,
     /// Import was pressed already: the ticks are fixed and the files are the import's.
@@ -35,14 +35,10 @@ pub enum Refusal {
     NoVault,
     /// The self-test has not passed: a vault's keys load once it has.
     SelfTest,
-    /// A stick is in: the vault is unlocked once it is pulled; true where the medium is a card.
-    PullStick(bool),
+    /// A stick is in: the vault is unlocked once it is pulled; the medium the machine started from.
+    PullStick(Medium),
     /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
     Eye,
-}
-
-fn card(view: &View<'_>) -> bool {
-    matches!(view.facts.medium, Medium::SdCard)
 }
 
 /// The listing of the import's stick, while it is in.
@@ -62,7 +58,7 @@ fn go_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
         return Some(Refusal::NothingTicked);
     };
     let Some(stick) = listing(import, view) else {
-        return Some(Refusal::StickOut(card(view)));
+        return Some(Refusal::StickOut(view.facts.medium));
     };
     if !view.facts.clean {
         return Some(Refusal::NotClean);
@@ -86,7 +82,7 @@ fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
         return Some(Refusal::SelfTest);
     }
     if !view.facts.may_load_keys() {
-        return Some(Refusal::PullStick(card(view)));
+        return Some(Refusal::PullStick(view.facts.medium));
     }
     state.pass.waits().then_some(Refusal::Eye)
 }
@@ -118,11 +114,10 @@ impl Feature for BootImport {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
-            // The list and the offered vault stay; what was typed for it does not, and the codes
-            // that waited for Load or Leave are given up, as `main` gives them up when the
+            // The list, the offered vault and what was typed for it stay until a lock (A13); the
+            // codes that waited for Load or Leave are given up, as `main` gives them up when the
             // sheet is not the one shown: no words, the picture left as a file.
             Notice::Left => {
-                clear_pass(state, cx);
                 if state.asks.is_empty() {
                     Effects::none()
                 } else {
@@ -130,7 +125,11 @@ impl Feature for BootImport {
                     finish(state, cx)
                 }
             }
-            Notice::Hide | Notice::Shared(_) | Notice::LockStopped => Effects::none(),
+            Notice::Hide => {
+                faraday_kernel::AtLock::hide(&mut state.pass);
+                Effects::none()
+            }
+            Notice::Shared(_) | Notice::LockStopped => Effects::none(),
             Notice::Facts(FactsChanged::Sticks) => sticks(state, cx),
             // The self-test's outcome comes with no notice of its own: the names kept for the
             // pull go out with the first fact after keys may load, the clock's tick at the latest.

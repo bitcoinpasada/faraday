@@ -394,13 +394,7 @@ impl fmt::Display for SighashKind {
 }
 
 /// A key origin as stated in the PSBT: master fingerprint and path.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeyOrigin {
-    /// Master fingerprint.
-    pub fingerprint: Fingerprint,
-    /// Derivation path from that master.
-    pub path: DerivationPath,
-}
+pub use faraday_bip::origin::KeyOrigin;
 
 /// Which of a wallet's ways to spend its coins an input takes.
 #[derive(Debug, Clone, PartialEq, Eq)]

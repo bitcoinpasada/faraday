@@ -18,6 +18,15 @@ pub enum Failed {
     NotGiven,
 }
 
+/// How a SeedQR scanned back by Check my copy differs from the key's: the line it is said with.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Differs {
+    /// The first word that differs, counting from one.
+    Word(usize),
+    /// It is another seed's SeedQR.
+    AnotherSeed,
+}
+
 /// The entry card open on From: a source typed here rather than loaded as a key.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Entry {
@@ -34,12 +43,20 @@ const SHARE_MAX: usize = 400;
 
 /// An empty box for the aezeed's words.
 pub(crate) fn words_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(WORDS_MAX))
+    faraday_text_field::State::new(
+        faraday_text_field::Rules::secret()
+            .latin()
+            .capped(WORDS_MAX),
+    )
 }
 
 /// An empty box for one share.
 pub(crate) fn share_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(SHARE_MAX))
+    faraday_text_field::State::new(
+        faraday_text_field::Rules::secret()
+            .latin()
+            .capped(SHARE_MAX),
+    )
 }
 
 /// An empty box for the aezeed's passphrase.
@@ -97,6 +114,9 @@ pub struct Convert {
     pub(crate) found: Option<bool>,
     #[lock(public)]
     pub(crate) found_part: Option<usize>,
+    /// How the last SeedQR scanned back differed, where it did.
+    #[lock(public)]
+    pub(crate) found_scan: Option<Differs>,
     /// The value made.
     #[lock(typed)]
     pub(crate) held: Option<Value>,
@@ -155,6 +175,9 @@ pub struct Convert {
     /// Typing goes to the passphrase, not the words: the last box pressed.
     #[lock(public)]
     pub(crate) pass_focus: bool,
+    /// The person typed in the aezeed's box this visit: Use a sample is gone for it.
+    #[lock(public)]
+    pub(crate) typed_words: bool,
     /// The share being typed: kept until the session holds it.
     #[lock(typed)]
     pub(crate) share: faraday_text_field::State,
@@ -186,6 +209,7 @@ impl Convert {
             n: 1,
             found: None,
             found_part: None,
+            found_scan: None,
             held: None,
             eye: Eye::Shut,
             check: None,
@@ -203,6 +227,7 @@ impl Convert {
             words: words_box(),
             pass: pass_box(),
             pass_focus: false,
+            typed_words: false,
             share: share_box(),
         }
     }

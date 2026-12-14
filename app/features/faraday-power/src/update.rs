@@ -1,16 +1,12 @@
+use faraday_kernel::Never;
 use faraday_kernel::session::RemoveAll;
 use faraday_kernel::{
-    Carried, Ctx, Effects, End, FactsChanged, Feature, Lock, Notice, Public, Started, Top, View,
+    Carried, Ctx, Effects, End, FactsChanged, Feature, Lock, Notice, Started, Top, View,
 };
 
 use crate::idle;
 use crate::rules::{lock_loses, lock_short};
 use crate::{LOCKED, Locked, Msg, Out, Power, Press, State, Which};
-
-/// Why a message is refused before `update` sees it. The feature refuses nothing: every press
-/// on its sheets is an answer to what the sheet says.
-#[derive(Public)]
-pub enum Refusal {}
 
 /// The highest number a mode asked for has (`Top::ModeLock`).
 const MODES: u8 = 4;
@@ -163,7 +159,7 @@ impl Feature for Power {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     /// After the idle timer's lock the next app opens on the Locked sheet, and the idle time the
     /// lock carried counts on toward the power-off. After a lock the person asked for, a mode
@@ -244,7 +240,7 @@ impl Feature for Power {
         }
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }
@@ -608,7 +604,7 @@ mod tests {
         assert_eq!(state.carried_ms(), 0);
         assert!(seen(fx).outs.is_empty());
 
-        #[derive(Public)]
+        #[derive(faraday_kernel::Public)]
         struct Garbage(Vec<u8>);
         impl faraday_kernel::CarryValue for Garbage {
             fn encode(&self) -> faraday_port::bytes::Bytes {

@@ -2,6 +2,7 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{CHOICES, COUNTS, LockRefusal, Press as Making, QuizState};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
+use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -150,8 +151,8 @@ impl KeyGen {
         faraday_present::making::ways(&self.making, s, |p| FlowPress::Own(Press::Making(p)))
     }
 
-    /// The pad of the way chosen, as the key-making part draws it, with Words so far behind the
-    /// words' reveal.
+    /// The pad of the way chosen, as the key-making part draws it, with the working and Words so far
+    /// in the clear: the entries are on the screen.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         faraday_present::making::pad_with(
             &self.making,
@@ -159,20 +160,33 @@ impl KeyGen {
             &|p| self.offered(view, Press::Making(p)),
             faraday_present::making::PadAt::on(
                 view,
-                Some((&self.reveal, crate::state::Shows::SoFar)),
-                true,
-                faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::EntryKey(t))),
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::EntryKey(t))
+                }),
             ),
         )
     }
 
-    /// The words through the reveal part: one row per word, masked until the device check
-    /// answered Show's own ask, then the Show (or Hide) button.
-    fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
+    /// The words of a key made from entries on the screen, one row per word with no eye (and
+    /// none while a hide stands); the generator's through the reveal part: masked until the
+    /// device check answered Show's own ask, then the Show (or Hide) button.
+    fn words_blocks<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
         let rows = (0..self.making.words())
-            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
+            .map(|i| {
+                (
+                    Shown::made(Text::of(&(i + 1).to_string())),
+                    self.word(i, view),
+                )
+            })
             .collect();
-        faraday_present::reveal::block(
+        if !self.making.words_behind_eye() {
+            return faraday_present::making::words_made(view, rows);
+        }
+        vec![faraday_present::reveal::block(
             &self.reveal,
             crate::state::Shows::Words,
             rows,
@@ -182,13 +196,13 @@ impl KeyGen {
                 show: Shown::plain(s.keygen_show_words),
                 hide: Shown::plain(s.keygen_hide_words),
             },
-        )
+        )]
     }
 
     fn key_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         if self.making.made() {
-            blocks.push(self.words_block(view, s));
+            blocks.extend(self.words_blocks(view, s));
         }
         if let Some(key) = self.key
             && let Some(k) = view.session.key(key)
@@ -214,7 +228,7 @@ impl KeyGen {
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = vec![self.words_block(view, s)];
+        let mut blocks = self.words_blocks(view, s);
         if let Some(note) = self.making.note() {
             blocks.push(Block::Refused(Shown::made(
                 faraday_present::making::note_line(s, note),
@@ -223,9 +237,46 @@ impl KeyGen {
         blocks
     }
 
+    /// The result: the key's name and fingerprint (nothing of its secret), and the next steps.
+    /// Done is the container's own button.
+    fn made_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let Some(k) = self.key.and_then(|key| view.session.key(key)) else {
+            return blocks;
+        };
+        // The key's name where it has one; a key with none is called by its fingerprint below.
+        if let Some(name) = faraday_keys::own_name(k.fingerprint, k.name.as_str()) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.details_name),
+                value: Shown::made(Text::of(name)),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.keygen_fingerprint),
+            value: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
+            mono: true,
+        });
+        blocks.push(Block::Buttons(vec![
+            self.button(
+                view,
+                Shown::plain(s.keygen_result_wallet),
+                Style::Filled,
+                Press::Wallet,
+            ),
+            self.button(
+                view,
+                Shown::plain(s.keygen_another),
+                Style::Tonal,
+                Press::Another,
+            ),
+        ]));
+        blocks
+    }
+
     fn quiz_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let making = &self.making;
-        let Some(q) = making.quiz() else {
+        let Some(q) = making.quiz_on_screen(view) else {
             return Vec::new();
         };
         let mut blocks = Vec::new();
@@ -282,6 +333,32 @@ impl KeyGen {
 }
 
 impl ShowFlow for KeyGen {
+    /// Practice's lines on the Key card, handed to the host strip and never drawn in the card:
+    /// what Lock in adds in place of the words made, and after it the sample added (`docs/MODES.md`
+    /// §7).
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if let Some(h) = &self.handed {
+            let (name, fp) = Self::handout_names(h, s);
+            aids.line(Shown::made(Text::fill(
+                s.keygen_added_sample,
+                &[&name, &fp],
+            )));
+        } else if self.at == Step::Key
+            && self.making.made()
+            && !self.making.locked()
+            && let Some(h) = self.handout(view)
+        {
+            let (name, fp) = Self::handout_names(&h, s);
+            aids.line(Shown::made(Text::fill(
+                s.keygen_lock_in_adds,
+                &[&name, &fp],
+            )));
+        }
+        aids
+    }
+
     type Press = Press;
 
     fn cancel_question(&self, show: &Show<'_>) -> &'static str {
@@ -295,7 +372,7 @@ impl ShowFlow for KeyGen {
             Step::Enter if self.making.made() => s.keygen_continue,
             Step::Enter => s.keygen_make_the_words,
             Step::Words => s.keygen_i_wrote_them,
-            Step::Quiz if self.making.backed_up() => s.keygen_done,
+            Step::Made => s.keygen_done,
             Step::Quiz => s.keygen_continue,
             _ => s.keygen_continue,
         }
@@ -311,6 +388,7 @@ impl ShowFlow for KeyGen {
             Step::Key => w.keygen_key,
             Step::Words => w.keygen_words,
             Step::Quiz => w.keygen_quiz,
+            Step::Made => w.keygen_result_made,
         })
     }
 
@@ -357,8 +435,7 @@ impl ShowFlow for KeyGen {
             &self.making,
             show.strings(),
             &|p| self.offered(view, Press::Making(p)),
-            (&self.reveal, crate::state::Shows::SoFar),
-            faraday_present::help::small_panel(view),
+            view,
         )?;
         Some(faraday_present::FlowSheet {
             head: sheet.head,
@@ -378,6 +455,7 @@ impl ShowFlow for KeyGen {
             Step::Key => self.key_card(view, s),
             Step::Words => self.words_card(view, s),
             Step::Quiz => self.quiz_card(view, s),
+            Step::Made => self.made_card(view, s),
         })
     }
 }

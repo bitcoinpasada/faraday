@@ -17,20 +17,10 @@ use faraday_text::Text;
 
 use crate::{
     InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, LightningFlow,
-    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, Said,
-    State,
+    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Said, State,
 };
-use faraday_kernel::vaults::PutRefusal;
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Worded for InvoiceRefusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -456,7 +446,9 @@ impl InvoiceFlow {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
+                faraday_organisms::PublicField::Message,
+            )),
             label: Some(Shown::plain(s.invoice_field)),
             text: Shown::made(Text::of(r.window())),
             focused: true,
@@ -548,17 +540,11 @@ impl Worded for Said {
         let s = show.strings();
         match self {
             Said::InVault => Line::Fixed(s.lightning_the_node),
-            Said::Refused(why, name) => {
-                let name = || name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
-                Line::Filled(match why {
-                    PutRefusal::Holds => Text::fill(s.vault_holds_key, &[&name()]),
-                    PutRefusal::AsksFirst => Text::fill(s.vault_holds_share, &[&name()]),
-                    PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
-                    PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                    PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
-                    PutRefusal::NoVault => Text::of(s.lightning_no_vault),
-                })
-            }
+            Said::Refused(why, name) => Line::Filled(faraday_present::vault_put::put_words(
+                s,
+                *why,
+                name.as_ref(),
+            )),
         }
     }
 }
@@ -584,17 +570,19 @@ fn node_button<'s>(
     style: Style,
     press: LightningPress,
 ) -> ButtonModel<'s, LightningOf> {
+    ButtonModel::new(label, style, node_offer(flow, view, press))
+}
+
+/// A press as the flow's one gate offers it.
+fn node_offer(
+    flow: &LightningFlow,
+    view: &View<'_>,
+    press: LightningPress,
+) -> Offered<LightningOf> {
     let own = crate::LightningOwn::from(press.clone());
-    let offered = match <LightningFlow as StepFlow>::refuses(flow, &own, view) {
+    match <LightningFlow as StepFlow>::refuses(flow, &own, view) {
         None => Offered::Yes(FlowPress::Own(press)),
         Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-    };
-    ButtonModel {
-        label,
-        style,
-        offered,
-        chosen: false,
-        icon: None,
     }
 }
 
@@ -645,12 +633,13 @@ impl LightningFlow {
 
     /// The passphrase's field.
     fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
-        let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view),
+                .read(faraday_pass_field::Which::First, true, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
-            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(LightningPress::PassKey(t))
+            }),
         );
         pass.focused &= self.pass_focus();
         Block::Pass(pass)
@@ -663,7 +652,7 @@ impl LightningFlow {
         let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| {
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
                 })
                 .placed(words_placed),
@@ -737,24 +726,19 @@ impl LightningFlow {
                     size: CautionSize::Body,
                 }));
             }
-            let vault =
-                crate::lightning::vault_label(view).unwrap_or_else(|| Text::of(s.vaults_vault));
-            blocks.push(Block::Buttons(vec![
-                node_button(
-                    self,
-                    view,
-                    Shown::made(Text::fill(s.lightning_save_into, &[vault.as_str()])),
-                    Style::Filled,
-                    LightningPress::Save,
-                ),
-                node_button(
-                    self,
-                    view,
-                    Shown::plain(s.lightning_out_unprotected),
-                    Style::Text,
-                    LightningPress::Out,
-                ),
-            ]));
+            // Into the open vault, or the way to one where none is open (decision 10), and out.
+            blocks.push(Block::Buttons(faraday_present::vault_put::save_out(
+                view,
+                s,
+                faraday_present::vault_put::SaveOut {
+                    save: node_offer(self, view, LightningPress::Save),
+                    way: node_offer(self, view, LightningPress::Vault),
+                    outs: vec![(
+                        faraday_present::vault_put::out_unprotected(s),
+                        node_offer(self, view, LightningPress::Out),
+                    )],
+                },
+            )));
         }
         blocks.push(Block::Buttons(vec![node_button(
             self,

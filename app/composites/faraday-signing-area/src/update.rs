@@ -16,8 +16,8 @@ pub enum Refusal {
 }
 
 /// What Spend asks of the composite: Collect's scan is remembered as Spend's, the take-away's
-/// Write goes up as Sign a message's does, and Decode it opens Decode on the finished
-/// transaction's file.
+/// Write goes up as Sign a message's does, Decode it opens Decode on the finished transaction's
+/// file, and the review's Compare opens Check a signer on the fee bump's pair.
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
@@ -27,6 +27,7 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::SpendAsked(scan)),
         S::Write(name) => Route::Up(Out::Write(name)),
         S::Decode(id) => Route::To(Msg::DecodeOpen(id)),
+        S::Compare(id, bytes, name) => Route::To(Msg::SignerPair(id, bytes, name)),
     }
 }
 
@@ -191,6 +192,13 @@ impl Feature for Signing {
             Msg::DecodeOpen(id) => {
                 Self::update(state, Msg::decode_file(id), cx).out(Out::Open(Page::Decode))
             }
+            // The review's Compare: Check a signer opens on the pair.
+            Msg::SignerPair(id, bytes, name) => Self::update(
+                state,
+                Msg::Decode(faraday_decode::Msg::signer_pair(id, bytes, name)),
+                cx,
+            )
+            .out(Out::Open(Page::SignerCheck)),
             // Sign a message begun at an address a check found, and its page opened.
             Msg::SignAt(at) => {
                 Self::update(state, Msg::Messages(faraday_messages::Msg::sign_at(at)), cx)
@@ -233,7 +241,11 @@ impl Feature for Signing {
                 Page::Spend | Page::Decode => Effects::none(),
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 
@@ -268,6 +280,7 @@ impl Feature for Signing {
             Msg::Press(_)
             | Msg::DecodeAsked(_)
             | Msg::DecodeOpen(_)
+            | Msg::SignerPair(..)
             | Msg::SignAt(_)
             | Msg::Asked(_)
             | Msg::SpendAsked(_)

@@ -328,6 +328,12 @@ impl<P: Place> Feature for Probe<P> {
         match msg {
             Msg::Fan => {
                 log(format!("{name}:Fan"));
+                // What the update is lent of a completed hold: asked twice, as a careless feature
+                // might.
+                LENT.with(|l| {
+                    l.borrow_mut()
+                        .extend([("Fan", cx.hold().is_some()), ("again", cx.hold().is_some())]);
+                });
                 Effects::none()
                     .then(Msg::Chain(1))
                     .change(
@@ -340,6 +346,7 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Ask => Effects::none().ask(AskMem, P::INDEX, Msg::Mem),
             Msg::Chain(n) => {
                 log(format!("{name}:Chain({n})"));
+                LENT.with(|l| l.borrow_mut().push(("Chain", cx.hold().is_some())));
                 if n < 3 {
                     Effects::none().then(Msg::Chain(n + 1))
                 } else {
@@ -522,16 +529,26 @@ impl<P: Place> Feature for Probe<P> {
         (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
-    fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
+    fn carry(_state: &mut ProbeState<P>, into: &mut Carried) {
         log(format!("{}:carry", P::NAME));
         if P::NAME == "app" {
             if into.idle() {
                 log("app:carry idle".to_string());
             }
             into.put(TOKEN, &Token(7));
-            if state.only_copy {
-                into.mark_only_copy();
-            }
+        }
+    }
+}
+
+impl<P: Place> faraday_kernel::session::FilesOwner for Probe<P> {
+    fn carry_with_files(
+        state: &mut ProbeState<P>,
+        into: &mut Carried,
+        files: &mut faraday_kernel::CarriedFiles,
+    ) {
+        Self::carry(state, into);
+        if state.only_copy {
+            files.mark_only_copy();
         }
     }
 }
@@ -665,6 +682,9 @@ thread_local! {
 
     /// What `Tops::pressed_at` gave the test root for each held device's press.
     static PRESSED: RefCell<Vec<Option<Press>>> = const { RefCell::new(Vec::new()) };
+
+    /// Whether each update the test probes was lent a completed hold, by the message's name.
+    static LENT: RefCell<Vec<(&'static str, bool)>> = const { RefCell::new(Vec::new()) };
 
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -807,11 +827,38 @@ fn a_change_reaches_its_owner_and_the_answer_reaches_the_feature() {
         "app:Served session Ok(())",
         "app:Served vaults Ok(())",
         "app:Served settings ()",
-        "app:Served wrong kind Err(NoSuchFile)",
+        "app:Served wrong kind Err(Unfinished)",
     ] {
         assert!(log.contains(&line.to_string()), "{line} in {log:?}");
     }
     assert!(!runtime.faults.is_empty());
+}
+
+/// Invariant: A change to an owner that is not built is answered at once with the change's fault, a refusal that says it did not finish, and is noted; a change to an owner that is built is served as ever.
+/// Regression: The runtime dropped such a change unanswered, so the screen that sent it waited for ever; and the fault answer said "No such file", untrue for a key or a wallet.
+/// Owner: runtime
+#[test]
+fn a_change_to_an_owner_not_built_is_answered_with_its_fault() {
+    let mut runtime = started(Starter::new());
+    assert_eq!(runtime.phase(), Phase::Closed);
+    send(&mut runtime, Addr::Outside(Msg::Serve));
+    let log = take_log();
+    for line in [
+        "outside:Served session Err(Unfinished)",
+        "outside:Served vaults Err(NoVault)",
+        "outside:Served settings ()",
+        "outside:Served wrong kind Err(Unfinished)",
+    ] {
+        assert!(log.contains(&line.to_string()), "{line} in {log:?}");
+    }
+    assert!(
+        runtime
+            .faults
+            .iter()
+            .any(|f| f.contains("a change to an owner not built")),
+        "{:?}",
+        runtime.faults
+    );
 }
 
 /// Invariant: The settings owner is lent the settings as they were before the message, and every other top state sees what the owner then holds.
@@ -1710,7 +1757,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(matches!(exit_of(&effects), Some(port::Exit::Lock)));
 
     let mut held = device_that_ends_its_process();
-    send(&mut held, Addr::App(Msg::Hold1));
+    send(&mut held, Addr::Session(Msg::Hold1));
     take_log();
     let effects = fails(&mut held);
     assert!(matches!(exit_of(&effects), Some(port::Exit::Reset(1))));
@@ -1719,7 +1766,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     assert!(take_log().contains(&"app:carried 7".to_string()));
 
     let mut lost = device_that_ends_its_process();
-    send(&mut lost, Addr::App(Msg::Hold1));
+    send(&mut lost, Addr::Session(Msg::Hold1));
     let effects = send(
         &mut lost,
         Addr::App(Msg::Lock(Lock {
@@ -1835,8 +1882,8 @@ fn draw_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// Two controls on the page, one a hiding press.
 fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
 }
 
 /// A control on the page, and from the fifth second a sheet over it that takes it out of reach.
@@ -1847,7 +1894,7 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 
@@ -1858,8 +1905,8 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     if view.clock.now_ms >= 5_000 {
         ui.clear_hits();
         ui.layer += 1;
-        ui.hit(10.0, 300.0, 100.0, 48.0, Press(true));
-        ui.hit(10.0, 348.0, 100.0, 48.0, Press(false));
+        ui.press_box(10.0, 300.0, 100.0, 48.0, Press(true));
+        ui.press_box(10.0, 348.0, 100.0, 48.0, Press(false));
         ui.menu_close(faraday_atoms::Close::Press(Press(false)));
     }
 }
@@ -1867,7 +1914,7 @@ fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A button, then a hold under it.
 fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_hold(view, ui);
-    ui.hit(10.0, 400.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 400.0, 100.0, 60.0, Press(true));
 }
 
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
@@ -2131,6 +2178,66 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
+/// Regression: A hold was lent to every press, to none, or to the messages a held press set off, so a consent to save a secret came from a tap or was lost before the save.
+/// Owner: runtime
+#[test]
+fn a_completed_hold_is_lent_only_to_its_own_press() {
+    use port::event::TouchPhase::{Down, Up};
+    let mut runtime = drawing(draw_button_and_hold);
+    at(&mut runtime, 1_000);
+    let hits = runtime.hits();
+    let [hold, button] = [true, false].map(|upper| {
+        let rect = hits
+            .iter()
+            .find(|h| (h.rect.y < 300) == upper)
+            .expect("the hold above, the button below")
+            .rect;
+        port::values::Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        }
+    });
+    let lent = || LENT.with(|l| l.borrow_mut().split_off(0));
+    let _ = lent();
+
+    // A tap on the plain control.
+    touch(&mut runtime, button, Down);
+    at(&mut runtime, 1_050);
+    touch(&mut runtime, button, Up);
+    at(&mut runtime, 1_100);
+    let seen = lent();
+    assert!(seen.iter().any(|(m, _)| *m == "Fan"), "the tap pressed");
+    assert!(seen.iter().all(|(_, held)| !held), "a tap is lent no hold");
+
+    // The hold let go early.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 2_050);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 20_000);
+    assert!(lent().iter().all(|(_, held)| !held), "let go early");
+
+    // Held to its end: its press alone is lent the hold, once.
+    touch(&mut runtime, hold, Down);
+    at(&mut runtime, 20_050);
+    at(&mut runtime, 30_000);
+    at(&mut runtime, 30_020);
+    touch(&mut runtime, hold, Up);
+    at(&mut runtime, 30_100);
+    let seen = lent();
+    assert_eq!(
+        seen.iter().filter(|(m, _)| *m == "Fan").count(),
+        1,
+        "the hold pressed once"
+    );
+    assert_eq!(
+        seen.iter().filter(|(_, held)| *held).collect::<Vec<_>>(),
+        vec![&("Fan", true)],
+        "only the hold's own press, asked first, is lent it: {seen:?}"
+    );
+    assert!(seen.iter().any(|(m, _)| *m == "Chain"), "the press sent on");
 }
 
 /// Invariant: A hold held to its end is drawn full in a frame of its own before its press is sent, so the person sees it complete; the press goes with the next frame, once.
@@ -2446,7 +2553,7 @@ fn draw_sheet_without_a_control(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.region(
         faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 200)),
         |ui| {
-            ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+            ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
             600.0_f32
         },
     );
@@ -2549,7 +2656,7 @@ fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
                 .expect("settings")
                 .settings
                 .appearance
-                .motion = Some(settings::MotionStyle::Off);
+                .motion = settings::Motion::Off;
         }
         DRAW.set(Some(draw_shown));
         at(&mut runtime, 1_000);
@@ -2629,7 +2736,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
-            keys: faraday_atoms::KeyFn::root(),
+            keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
@@ -2704,7 +2811,7 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
         .expect("settings")
         .settings
         .appearance
-        .motion = Some(settings::MotionStyle::Off);
+        .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     let _ = runtime.frame();
     for now_ms in (1_050..4_000).step_by(50) {
@@ -2718,7 +2825,7 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
 /// A routed field drawn focused, of one line or of several (`lines`).
 fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::new(|_| Press(true));
+    let keys = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, |_| Press(true));
     ui.press_box(10.0, 10.0, 150.0, 40.0, Press(false));
     ui.fields.push(faraday_atoms::field::FieldAt {
         action: Press(false),
@@ -2741,7 +2848,7 @@ fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 /// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
 fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
     ui.set_page(PAGE);
-    let keys = faraday_atoms::KeyFn::root();
+    let keys = faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private);
     let m = faraday_atoms::field::FieldModel {
         keys: if placed {
             keys.placed(|_| Press(false))
@@ -2798,7 +2905,7 @@ fn noted(place: faraday_atoms::Place) -> Press {
 fn draw_noted_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let m = faraday_atoms::field::FieldModel {
-        keys: faraday_atoms::KeyFn::root().placed(noted),
+        keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private).placed(noted),
         label: None,
         text: faraday_atoms::Shown::plain("abcde"),
         focused: true,
@@ -2883,7 +2990,7 @@ fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
         .expect("settings")
         .settings
         .appearance
-        .motion = Some(settings::MotionStyle::Off);
+        .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     wheel(&mut runtime, 48);
     assert_eq!(region_state(&runtime).0, notch, "at once");
@@ -3000,7 +3107,7 @@ fn kept_secret(runtime: &Runtime<Device>) -> (usize, usize) {
 }
 
 /// Invariant: A step change away from a card that shows a secret fades through: for the first 48 ms the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the 48th the picture is empty and the live card fades in, and at 300 ms the card is shown whole.
-/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by the Speed setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
+/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
 /// Owner: runtime
 #[test]
 fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
@@ -3228,7 +3335,7 @@ fn draw_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 
 /// A runtime on `PAGE`, drawn at 1 000 ms, with the pages in `secret` showing a secret, under
 /// `motion`.
-fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Device> {
+fn on_a_page(secret: u32, motion: settings::Motion) -> Runtime<Device> {
     TURNED.set(false);
     TURN_SHEET.set(false);
     TURN_SECRET.set(secret);
@@ -3245,12 +3352,12 @@ fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Devi
     runtime
 }
 
-/// Invariant: A change of page under Smooth motion turns from a copy of the page before over the Speed setting's time (Relaxed, 600 ms, by default): the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Invariant: A change of page under Motion On turns from a copy of the page before over 600 ms: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
 /// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
 /// Owner: runtime
 #[test]
 fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     TURNED.set(true);
     at(&mut runtime, 2_000);
@@ -3268,7 +3375,7 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     assert_eq!(kept_secret(&runtime), (0, 0), "no copy past the turn");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
 
-    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    let mut runtime = on_a_page(0, settings::Motion::Off);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     let at_once = pixels(&mut runtime);
@@ -3338,7 +3445,7 @@ fn the_session_pane_glides_into_a_flow_and_not_between_menu_pages() {
     // The pane is between its places, by the eased turn, at 300 of 600 ms.
     let e = faraday_atoms::motion::turn_ease(0.5);
     let between = (20.0 + 180.0 * e) as usize + 50;
-    let (ink, part) = mid((false, true), None);
+    let (ink, part) = mid((false, true), settings::Motion::On);
     assert_eq!(
         pixel_at(&part, between, 90),
         ink,
@@ -3347,17 +3454,17 @@ fn the_session_pane_glides_into_a_flow_and_not_between_menu_pages() {
     assert_ne!(pixel_at(&part, 25, 90), ink, "not at its old place");
     assert_ne!(pixel_at(&part, 295, 90), ink, "nor at its new one");
     // Out of a flow it glides as well.
-    let (ink, part) = mid((true, false), None);
+    let (ink, part) = mid((true, false), settings::Motion::On);
     assert_eq!(pixel_at(&part, between, 90), ink, "out of a flow");
     // Between two menu pages it stands still: nothing is drawn between the places.
-    let (ink, part) = mid((false, false), None);
+    let (ink, part) = mid((false, false), settings::Motion::On);
     assert_ne!(
         pixel_at(&part, between, 90),
         ink,
         "no glide between menu pages"
     );
     // Motion Off: the new page at once, the pane at its new place.
-    let (ink, part) = mid((false, true), Some(settings::MotionStyle::Off));
+    let (ink, part) = mid((false, true), settings::Motion::Off);
     assert_eq!(pixel_at(&part, 250, 90), ink, "at once under Off");
     assert_ne!(pixel_at(&part, 25, 90), ink);
 }
@@ -3379,7 +3486,7 @@ fn go_dark(runtime: &mut Runtime<Device>) {
 /// Owner: runtime
 #[test]
 fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
@@ -3395,13 +3502,13 @@ fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
     assert!(runtime.frame.shade.is_none(), "no copy past the fade");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
 
-    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    let mut runtime = on_a_page(0, settings::Motion::Off);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), new, "at once under Off");
     assert!(runtime.frame.shade.is_none());
 
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
     assert!(runtime.frame.shade.is_none(), "no copy of a secret frame");
@@ -3413,7 +3520,7 @@ fn a_change_of_mode_cross_fades_unless_motion_is_off_or_a_secret_shows() {
 /// Owner: runtime
 #[test]
 fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let light = pixels(&mut runtime);
     go_dark(&mut runtime);
     at(&mut runtime, 2_000);
@@ -3447,13 +3554,13 @@ fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
 /// Owner: runtime
 #[test]
 fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(kept_secret(&runtime), (0, 0), "from a secret page");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
 
-    let mut runtime = on_a_page(2, None);
+    let mut runtime = on_a_page(2, settings::Motion::On);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(kept_secret(&runtime), (0, 1), "to a secret page");
@@ -3468,12 +3575,12 @@ fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
     assert_eq!(kept_secret(&runtime), (0, 0), "a lock wipes the copy");
 }
 
-/// Invariant: A sheet blends in over 200 ms, linear, whatever the Speed: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
-/// Regression: A sheet opens at once though motion is on, or takes the page's Speed; or the frame under a secret is copied to blend the sheet out.
+/// Invariant: A sheet blends in over 200 ms, linear, whatever the page's time: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
+/// Regression: A sheet opens at once though motion is on, or takes the page's time; or the frame under a secret is copied to blend the sheet out.
 /// Owner: runtime
 #[test]
 fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
-    let mut runtime = on_a_page(0, None);
+    let mut runtime = on_a_page(0, settings::Motion::On);
     let page = pixels(&mut runtime);
     TURN_SHEET.set(true);
     at(&mut runtime, 2_000);
@@ -3489,7 +3596,7 @@ fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
         "over at 200 ms"
     );
 
-    let mut runtime = on_a_page(1, None);
+    let mut runtime = on_a_page(1, settings::Motion::On);
     TURN_SHEET.set(true);
     at(&mut runtime, 2_000);
     at(&mut runtime, 3_000);
@@ -3516,7 +3623,7 @@ fn draw_rows(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             for i in 0..40_u8 {
                 let y = 8.0 + f32::from(i) * 41.0;
                 ui.shadow(12.0, y, 150.0, 28.0, 8.0, 2 + i % 3);
-                ui.hit(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
+                ui.press_box(12.0, y, 150.0, 28.0, Press(i % 2 == 0));
             }
             1700.0_f32
         },
@@ -3769,7 +3876,7 @@ fn a_move_past_the_cascade_bound_still_gives_its_mode_before_the_lock() {
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
 }
 
-/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and no other part.
+/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and then `Notice::Hide`, and no other part.
 /// Regression: The runtime's step from the product's note that the vault pages were left to the vault owner's notice was held by no test, so a shown secret could stay in the vault owner's state while Home was up.
 /// Owner: runtime
 #[test]
@@ -3778,8 +3885,14 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     take_log();
     send(&mut runtime, Addr::App(Msg::LeaveVaults));
     let log = take_log();
-    assert!(log.contains(&"vaults:notice Left".to_string()));
+    let at = |what: &str| log.iter().position(|line| line == what);
+    assert!(at("vaults:notice Left").is_some());
+    assert!(
+        at("vaults:notice Hide") > at("vaults:notice Left"),
+        "the vault part hides after it is told it was left: {log:?}"
+    );
     assert!(!log.contains(&"settings:notice Left".to_string()));
+    assert!(!log.contains(&"settings:notice Hide".to_string()));
 }
 
 /// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.
@@ -4108,7 +4221,7 @@ fn draw_closing_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
         ui.close(close.lifted(Press));
     }
 }
@@ -4215,6 +4328,66 @@ fn back_and_escape_press_the_pages_way_back_where_one_is_drawn() {
     take_log();
 }
 
+/// A routed field drawn focused on a page with a way back, and over it the sheet `CLOSE` asks for.
+fn draw_field_with_way_back(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, false);
+    ui.back(Press(true));
+    if let Some(close) = CLOSE.get() {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.close(close.lifted(Press));
+    }
+    let _ = view;
+}
+
+/// Invariant: Escape closes the open sheet first, then leaves the field typing goes to (it takes no key and the page stays), and with no field left is the page's way back; a press on the field makes it take keys again.
+/// Regression: Escape in a focused field went to the page's way back at once and left the page with what was typed in it.
+/// Owner: runtime
+#[test]
+fn escape_closes_a_sheet_then_leaves_the_field_then_leaves_the_page() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_field_with_way_back);
+    let on_field = port::values::Point { x: 40, y: 38 };
+
+    // A sheet over the focused field: Escape closes the sheet, the field is still the one typed in.
+    CLOSE.set(Some(faraday_atoms::Close::Press(false)));
+    at(&mut runtime, 1_000);
+    take_log();
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 1, "Escape over a sheet presses its close");
+    CLOSE.set(None);
+    at(&mut runtime, 1_300);
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 1, "the field under the sheet still takes keys");
+
+    // No sheet: Escape leaves the field and the page stays.
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 0, "Escape in a field is not the way back");
+    at(&mut runtime, 1_600);
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 0, "the field left takes no key");
+    // The next Escape finds no field: the page's way back.
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(presses(), 1, "a second Escape is the page's way back");
+
+    // A press on the field reaches it again.
+    let mut runtime = drawing(draw_field_with_way_back);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Escape, true);
+    at(&mut runtime, 1_300);
+    take_log();
+    touch(&mut runtime, on_field, port::event::TouchPhase::Down);
+    touch(&mut runtime, on_field, port::event::TouchPhase::Up);
+    at(&mut runtime, 1_600);
+    take_log();
+    key(&mut runtime, Key::Char('a'), true);
+    assert_eq!(presses(), 1, "a press on the field takes it back");
+    take_log();
+}
+
 /// The page and its step at first; from the fifth second the flow is on another step; from the
 /// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
 fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
@@ -4239,14 +4412,14 @@ fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
         return;
     }
     ui.set_page(OTHER);
-    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
-    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    ui.press_box(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.press_box(10.0, 200.0, 100.0, 60.0, Press(false));
     if now < 13_000 {
         ui.clear_hits();
         ui.backdrop(SHEET);
         ui.add_sheet(SHEET);
         ui.layer += 1;
-        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(false));
     }
 }
 

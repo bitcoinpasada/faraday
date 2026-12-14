@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
 use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_port::Text;
 use faraday_port::ask::PrintJob;
@@ -129,10 +129,6 @@ impl Feature for PrintTemplates {
                 Effects::none()
             }
         }
-    }
-
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
     }
 
     fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {

@@ -50,6 +50,7 @@
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
 use bitcoin::secp256k1::{All, PublicKey, Secp256k1, SecretKey};
 use bitcoin::{Address, CompressedPublicKey, XOnlyPublicKey};
+use faraday_crypto::Wipe;
 use faraday_crypto::work::Compute;
 
 use crate::bip39::Mnemonic;
@@ -109,6 +110,7 @@ impl From<ScriptType> for Kind {
 
 /// A counter written in [`ALPHABET`], in a fixed buffer that zeroizes on
 /// drop. It is part of a passphrase, so it is as secret as the key.
+#[derive(Wipe)]
 pub struct Counter {
     buf: [u8; MAX_COUNTER_CHARS],
     len: u8,
@@ -131,14 +133,6 @@ impl Counter {
     /// The bytes, which are what a passphrase is built from.
     pub fn as_bytes(&self) -> &[u8] {
         &self.buf[..usize::from(self.len)]
-    }
-}
-
-impl Drop for Counter {
-    fn drop(&mut self) {
-        use faraday_crypto::Zeroize;
-        self.buf.zeroize();
-        self.len = 0;
     }
 }
 
@@ -630,18 +624,10 @@ fn silent_address(c: &Compute, master: &MasterKey, account: u32) -> Option<Addre
 /// The account path `purpose'/coin'/account'` of `script` on `network`,
 /// with the first receive address under it.
 fn account_path(script: ScriptType, network: Network, account: u32) -> DerivationPath {
-    let hardened = |i: u32| ChildNumber::from_hardened_idx(i).expect("below 2^31");
-    let normal = ChildNumber::from_normal_idx(0).expect("0 is a normal index");
-    DerivationPath::from(
-        [
-            hardened(script.purpose()),
-            hardened(network.coin_type()),
-            hardened(account),
-            normal,
-            normal,
-        ]
-        .as_slice(),
-    )
+    crate::origin::Path::hardened(&[script.purpose(), network.coin_type(), account])
+        .and_then(|p| p.and_normal(&[0, 0]))
+        .map(DerivationPath::from)
+        .expect("below 2^31")
 }
 
 /// The address `path` derives below `parent`, in text.

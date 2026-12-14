@@ -85,7 +85,11 @@ pub(super) fn draw<A: Pressed>(
     if m.menu_open
         && let Some(away) = &m.menu_away
     {
-        ui.hit_around(x, top, menu_w, h, away.clone());
+        ui.press_plain(
+            (x, top, menu_w, h),
+            faraday_atoms::Plain::Beside,
+            away.clone(),
+        );
         // Back and Escape close it, and Up and Down move between its rows.
         ui.menu_close(faraday_atoms::Close::Press(away.clone()));
     }

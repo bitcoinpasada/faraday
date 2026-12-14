@@ -51,7 +51,6 @@ use bitcoin::hashes::Hash;
 use bitcoin::secp256k1::ecdsa::{RecoverableSignature, RecoveryId};
 use bitcoin::secp256k1::{Message, PublicKey, Secp256k1, SecretKey, Signing, Verification};
 use bitcoin::sign_message::signed_msg_hash;
-use core::fmt::Write as _;
 use core::str::FromStr;
 use faraday_crypto::work::Compute;
 
@@ -255,13 +254,10 @@ pub fn signer_record<C: Signing + Verification>(
     if PublicKey::from_secret_key(secp, secret) != account.xpub().public_key {
         return Err(Error::Key);
     }
-    let mut origin = Text::new();
-    write!(origin, "[{}", account.master_fingerprint()).expect("string write");
-    for child in account.path() {
-        write!(origin, "/{child}").expect("string write");
-    }
-    write!(origin, "]{}", account.xpub()).expect("string write");
-    let key = PolicyKey::parse(&origin).map_err(|_| Error::Key)?;
+    let origin =
+        crate::origin::KeyOrigin::new(account.master_fingerprint(), account.path().clone());
+    let key = PolicyKey::parse(&text!("{}{}", origin.with_apostrophes(), account.xpub()))
+        .map_err(|_| Error::Key)?;
     let mut record = SignerRecord {
         token: Text::of(token),
         key_line: key.key_text(),

@@ -261,7 +261,7 @@ fn a_message_reaches_the_seed_checks() {
 /// Owner: app
 #[test]
 fn a_scan_answer_comes_back_once() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Checks::start(&mut Carried::empty(), &cx).0;
     let _ = Checks::update(&mut state, begin(false), &cx);
@@ -289,7 +289,7 @@ fn a_scan_answer_comes_back_once() {
 /// Owner: app
 #[test]
 fn a_lock_wipes_what_the_seed_checks_hold() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = asked(&view);
     let _ = Checks::update(&mut state, scanned(), &cx);

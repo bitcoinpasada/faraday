@@ -45,11 +45,10 @@ impl Feature for Transfer {
         }
     }
 
-    /// Leaving Transfer clears the text, as `main`'s Demo did; Hide puts its code away.
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    /// Leaving Transfer and Hide put its code away; the text is kept until a lock (A13).
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            Notice::Left => field(state, faraday_text_field::Msg::Clear, cx),
-            Notice::Hide => {
+            Notice::Left | Notice::Hide => {
                 state.hide_code();
                 Effects::none()
             }

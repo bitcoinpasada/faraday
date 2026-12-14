@@ -11,6 +11,7 @@ use faraday_crypto::work::Compute;
 use faraday_text::Text;
 
 mod bip352;
+mod coldcard;
 mod efi;
 mod psbts;
 mod vault;
@@ -125,6 +126,14 @@ pub fn savings_on(network: Network) -> String {
     );
     WalletPolicy::parse_any(&c, &d)
         .map_or(d, |w| String::from(w.to_descriptor_checksummed().as_str()))
+}
+
+/// Coldcard's account export of test seed 1 on `network`, as the device writes one: its BIP-84
+/// account with its first receive address and, where `silent`, its silent payments account
+/// (BIP-352) beside it.
+#[must_use]
+pub fn coldcard_export_on(network: Network, silent: bool) -> String {
+    coldcard::export_on(network, silent).unwrap_or_else(|e| String::from(e.as_str()))
 }
 
 /// The ten test wallets, in the order the session loads them.

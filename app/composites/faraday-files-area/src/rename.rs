@@ -2,6 +2,7 @@
 //! `rename_checked`): the new name, nothing to do, or why not. Read by `update` when Rename is
 //! pressed and by `present` for the line under the field, so the two never differ.
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::FileView;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -20,12 +21,12 @@ pub(crate) enum Why {
 
 impl Why {
     /// The line under the field.
-    pub(crate) fn words(&self) -> Text {
+    pub(crate) fn words(&self, medium: faraday_port::values::Medium) -> Text {
         match self {
             Why::Name(why) => Text::of(why.words(&EN)),
             Why::Taken(to) => Text::fill(
                 EN.rename_taken_outbox,
-                &[EN.medium_for_the_stick_inline, to.as_str()],
+                &[Words::of(&EN, medium).for_the(), to.as_str()],
             ),
         }
     }
@@ -48,7 +49,7 @@ pub(crate) fn check(r: &Renaming, outbox: &[FileView]) -> Result<Option<Text>, W
     }
     if outbox
         .iter()
-        .any(|f| f.id != r.file && f.name.as_str().eq_ignore_ascii_case(&to))
+        .any(|f| f.id != r.file && faraday_fat::same_name(f.name.as_str(), &to))
     {
         return Err(Why::Taken(Text::of(&to)));
     }

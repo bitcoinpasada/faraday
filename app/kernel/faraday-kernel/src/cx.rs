@@ -57,12 +57,76 @@ pub enum Started {
     Moved,
 }
 
-/// What `update` reads: the view, and the token for costly work.
+/// What `update` reads: the view, the token for costly work, and the person's hold where the
+/// message handled is the press of a hold held to its end.
 pub struct Ctx<'a> {
     /// What the screens read.
     pub view: View<'a>,
     /// `faraday-crypto`'s; minted by the runtime (R2).
     pub compute: &'a Compute,
+    /// The completed hold whose press is being handled, once (`Ctx::hold`); none for every other
+    /// message.
+    pub hold: HoldLent<'a>,
+}
+
+impl Ctx<'_> {
+    /// The hold held to its end whose press is being handled, once: the first ask takes it, and
+    /// any other message has none. What makes a [`session::Consent`].
+    #[must_use]
+    pub fn hold(&self) -> Option<HoldDone> {
+        self.hold.0.and_then(Cell::take)
+    }
+}
+
+/// A hold held to its end: the person's press (`Ctx::hold`). The runtime makes one for the
+/// dispatch of the press that a completed hold sends, and nothing else does: it is not `Clone`,
+/// `Public` or `Default`, and its maker is the runtime's alone (`clippy.toml`). It makes the
+/// [`session::Consent`] of each file of the act the hold completes, and goes when that act is
+/// done; a feature whose act waits on an answer keeps it in its state until then, and a lock
+/// drops it with the state.
+#[derive(Debug, PartialEq, Eq)]
+pub struct HoldDone(());
+
+impl HoldDone {
+    /// The runtime's: the press a hold held to its end sent is being handled.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn mint() -> HoldDone {
+        HoldDone(())
+    }
+}
+
+/// A hold kept for an act that waits on an answer holds nothing a lock loses; the lock drops it
+/// with the state that keeps it.
+impl crate::lock::AtLock for HoldDone {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {}
+}
+
+/// Where a dispatch lends its completed hold, if it has one (`Ctx::hold`).
+#[derive(Clone, Copy, Default)]
+pub struct HoldLent<'a>(Option<&'a Cell<Option<HoldDone>>>);
+
+impl<'a> HoldLent<'a> {
+    /// No hold: every message but a completed hold's press.
+    #[must_use]
+    pub fn none() -> Self {
+        HoldLent(None)
+    }
+
+    /// The hold in `cell`, taken at most once.
+    #[must_use]
+    pub fn lent(cell: &'a Cell<Option<HoldDone>>) -> Self {
+        HoldLent(Some(cell))
+    }
 }
 
 /// What the screens read of the machine and its adapters.
@@ -104,6 +168,11 @@ pub struct Facts {
     /// (`FrameOut::step`), so every flow sets it by being drawn, and nothing else does. Set after
     /// each frame and cleared at a lock; the idle power-off waits while it is set (05 §1.1).
     pub flow_shown: bool,
+    /// A hide of real risk stands (`Top::Hiding`): the device check holds a device that can
+    /// capture the screen, or the idle warning has put the secrets away and the person has not
+    /// returned. What a key's entries make is not drawn while it is set, and is drawn again with
+    /// no press once it falls. A sheet over the page does not set it. Cleared at a lock.
+    pub hiding: bool,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }
@@ -119,7 +188,14 @@ impl Facts {
     /// lock would lose, which is when the frame shows "Remove the stick to keep working". The host
     /// strip flashes the boot stick's pill while it holds (DESKTOP-HOST §3).
     pub fn asks_stick_out(&self) -> bool {
-        self.stick_in() && !self.clean
+        self.asks_stick_out_of(false)
+    }
+
+    /// A step waits for the stick to be pulled on a page that may take a secret (`private`, the
+    /// shown page's own declaration): one is in, and either the session holds what a lock would
+    /// lose or the page is such a page. The frame's one notice stands on it (06 §4.4).
+    pub fn asks_stick_out_of(&self, private: bool) -> bool {
+        self.stick_in() && (private || !self.clean)
     }
 
     /// Whether a stick is in the way of keys and secrets: one is listed, or storage is attached
@@ -127,7 +203,22 @@ impl Facts {
     pub fn stick_in(&self) -> bool {
         self.sticks.attached || !self.sticks.listed.is_empty()
     }
+
+    /// The proof that no stick is in, which a secret's accessor asks for before it lends the
+    /// secret to a screen: none while one is (SECURITY-MODEL, "A stick plugged in while a vault
+    /// is open").
+    #[must_use]
+    pub fn no_stick(&self) -> Option<NoStick<'_>> {
+        (!self.stick_in()).then_some(NoStick(core::marker::PhantomData))
+    }
 }
+
+/// No stick is in now: minted only by [`Facts::no_stick`], so a screen that draws a secret behind
+/// it cannot draw it with a stick in. Its lifetime is the borrow of the facts it was minted from
+/// (`Facts::no_stick`'s `&self`), so it lives no longer than the one view (one frame, one message):
+/// no state can keep it for after a stick arrives. It holds no `Facts` itself, which hold secrets.
+#[derive(Clone, Copy)]
+pub struct NoStick<'v>(core::marker::PhantomData<&'v ()>);
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {
@@ -377,6 +468,73 @@ pub struct PracticeSamples {
     /// The PSBTs Check a signer's scanners offer, where the product gives them
     /// (`docs/MODES.md` §5.3).
     pub signer: Option<&'static SignerSamples>,
+    /// The text of each sample key as a person types it, for Use a sample on the steps that take a
+    /// key (`docs/MODES.md` §6): public data the product gives from its samples; empty where it
+    /// has none.
+    pub texts: &'static [SampleText],
+}
+
+/// The form code of a sample that is an LND cipher seed, which is no form of Add a key.
+pub const SAMPLE_AEZEED: u8 = u8::MAX;
+
+/// One sample key's typed text (`docs/MODES.md` §6): what a press of Use a sample puts into the
+/// step that takes the key, as if typed.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct SampleText {
+    /// The form it is typed on: a code of the forms registry, or [`SAMPLE_AEZEED`].
+    pub form: u8,
+    /// What is typed, one text per part: the phrase, the shares, the codex32 strings, the Seed XOR
+    /// parts' words, the hex master seed, the cipher seed's words.
+    pub parts: &'static [&'static str],
+    /// The master fingerprint with no passphrase; none for a cipher seed.
+    pub plain: Option<[u8; 4]>,
+    /// The master fingerprint with the passphrase `faraday`, for a form that takes one.
+    pub with_passphrase: Option<[u8; 4]>,
+}
+
+impl SampleText {
+    /// How many words the first part has: a words sample's count.
+    #[must_use]
+    pub fn words(&self) -> usize {
+        self.parts
+            .first()
+            .map_or(0, |p| p.split_whitespace().count())
+    }
+
+    /// Whether the session holds this key, with the passphrase or without it.
+    #[must_use]
+    pub fn held(&self, keys: &faraday_keys::Keys) -> bool {
+        [self.plain, self.with_passphrase]
+            .into_iter()
+            .flatten()
+            .any(|fp| keys.position_of(fp).is_some())
+    }
+}
+
+impl PracticeSamples {
+    /// The sample out of those `of` takes that a press gives: the first not held from `cursor` on,
+    /// wrapping; the one at `cursor` when all are held. With the cursor to leave afterwards. A
+    /// lookup against the keys held, never a derivation (MODES §6, Cost).
+    #[must_use]
+    pub fn next_text(
+        &self,
+        keys: &faraday_keys::Keys,
+        cursor: u8,
+        of: impl Fn(&SampleText) -> bool,
+    ) -> Option<(&'static SampleText, u8)> {
+        let found: Vec<&'static SampleText> = self.texts.iter().filter(|t| of(t)).collect();
+        let n = found.len();
+        if n == 0 {
+            return None;
+        }
+        let start = usize::from(cursor) % n;
+        let at = (0..n)
+            .map(|k| (start + k) % n)
+            .find(|&i| !found[i].held(keys))
+            .unwrap_or(start);
+        let next = u8::try_from((at + 1) % n).unwrap_or(0);
+        Some((found[at], next))
+    }
 }
 
 /// Check a signer's sample pairs in Practice (`docs/MODES.md` §5.3): each scanner hands over
@@ -437,6 +595,11 @@ impl<'a> Show<'a> {
     /// The strings of the product's language.
     pub fn strings(&self) -> &'static Strings {
         self.strings
+    }
+
+    /// `medium`'s words, in every form a sentence takes them: the one table.
+    pub fn medium(&self, medium: Medium) -> crate::medium::Words<'static> {
+        crate::medium::Words::of(self.strings, medium)
     }
 
     /// The memo the page is drawn from.

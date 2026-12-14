@@ -162,11 +162,11 @@ fn a_wallet_change_ends_the_look() {
     assert!(late.jobs.is_empty());
 }
 
-/// Invariant: Leaving the page drops the text, the result and the look, and stops it.
-/// Regression: The look kept running, or its result stayed, after the page was left.
+/// Invariant: Leaving the page stops a look under way and drops its answer, and keeps the text until a lock.
+/// Regression: The look kept running, or its result stayed, after the page was left, or the text was gone on return.
 /// Owner: app
 #[test]
-fn leaving_drops_the_page_and_stops_the_look() {
+fn leaving_stops_the_look_and_keeps_the_text() {
     let view = view();
     let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
@@ -178,7 +178,7 @@ fn leaving_drops_the_page_and_stops_the_look() {
         &view.ctx(),
     ));
     assert_eq!(left.stops, [LOOK]);
-    assert!(state.inner().look().is_none() && state.inner().field().is_empty());
+    assert!(state.inner().look().is_none() && !state.inner().field().is_empty());
     let late = deliver(&mut state, &view, run(job));
     assert!(late.jobs.is_empty() && state.inner().look().is_none());
 }

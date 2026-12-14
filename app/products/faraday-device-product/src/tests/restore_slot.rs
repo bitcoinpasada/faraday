@@ -13,14 +13,14 @@ use crate::{AppPress, Press};
 const RESTORE: (&str, u32) = ("restore.Restore", 0);
 
 /// A press of Restore's own controls.
-fn restore(p: faraday_restore::Press) -> Press {
+pub(super) fn restore(p: faraday_restore::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Restore(FlowPress::Own(p)),
     )))
 }
 
 /// Type the words over the open slot.
-fn words_way() -> Press {
+pub(super) fn words_way() -> Press {
     restore(faraday_restore::Press::Ways(faraday_ways_in::Press::Form(
         faraday_forms::Form::Words.code(),
     )))
@@ -48,7 +48,7 @@ fn open_restore(run: &mut Run) {
 
 /// Restore opened on a panel of `size`, a single key of native SegWit chosen and I have the
 /// seed pressed: on Keys, its one slot open.
-fn at_the_slot(size: (u16, u16, u16)) -> Run {
+pub(super) fn at_the_slot(size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     run.watch_text();
     open_restore(&mut run);
@@ -60,7 +60,7 @@ fn at_the_slot(size: (u16, u16, u16)) -> Run {
 }
 
 /// `words` typed on Add a key and its Add pressed.
-fn add_words(run: &mut Run, words: &str) {
+pub(super) fn add_words(run: &mut Run, words: &str) {
     for c in words.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
@@ -70,7 +70,7 @@ fn add_words(run: &mut Run, words: &str) {
 }
 
 /// The container's Continue, on whatever card it stands.
-fn onward(run: &mut Run) {
+pub(super) fn onward(run: &mut Run) {
     run.touch_where(|p| p.kind() == "faraday-present.Forward");
     run.rest();
 }
@@ -452,8 +452,8 @@ fn a_custom_path_gives_cores_addresses() {
     assert!(run.texts().iter().any(|t| t == line.as_str()), "{line:?}");
 }
 
-/// Invariant: On the small panel, Keys' typed field is left by Back or by Escape with Restore still on Keys and nothing taken; a path that is none, taken by Enter, stands in the row with "Type a derivation path" on Restore's refusal line in place of Make the wallet, which is not offered, and Clear goes back to the standard path with Make offered again.
-/// Regression: Back over the open field leaves Restore and loses the slots, Escape keeps a half-typed path, or a path that is none is taken as a guessed one or leaves Make pressable.
+/// Invariant: On the small panel, Keys' typed field is left by Back, or by a second Escape after the first leaves its line, with Restore still on Keys and nothing taken; a path that is none, taken by Enter, stands in the row with "Type a derivation path" on Restore's refusal line in place of Make the wallet, which is not offered, and Clear goes back to the standard path with Make offered again.
+/// Regression: Back over the open field leaves Restore and loses the slots, Escape in the line leaves Restore, a second Escape keeps a half-typed path, or a path that is none is taken as a guessed one or leaves Make pressable.
 /// Owner: app
 #[test]
 fn the_typed_path_is_left_by_back_or_escape_and_a_bad_one_refuses_make() {
@@ -470,8 +470,16 @@ fn the_typed_path_is_left_by_back_or_escape_and_a_bad_one_refuses_make() {
         }
         run.rest();
         assert!(has(&run, &take), "the field is open");
+        // Back leaves at once; Escape first leaves the typed line, the field stays open, and the
+        // next Escape leaves the field.
         run.input(out);
         run.rest();
+        if out == Input::Key(Key::Escape) {
+            assert_eq!(run.page(), RESTORE, "Escape stays on Restore");
+            assert!(has(&run, &take), "Escape leaves the line, not the field");
+            run.input(out);
+            run.rest();
+        }
         assert_eq!(run.page(), RESTORE, "{out:?} stays on Restore");
         assert!(!has(&run, &take), "{out:?} closes the field");
         assert!(!has(&run, &clear), "{out:?} takes nothing");

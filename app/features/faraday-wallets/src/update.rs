@@ -418,14 +418,14 @@ impl Feature for Wallets {
                 | session::Changed::FileGone(_)
                 | session::Changed::Network(_) => {}
             },
+            // The page left: a rename is given up (a name is no secret), and a passphrase check
+            // out with it.
             Notice::Left => {
                 state.rename_cancel();
-                // The typed passphrase goes with the page that asked for it; a check waiting is
-                // forgotten, its answer dropped.
-                state.chart_close();
+                state.chart_check_forget();
             }
+            Notice::Hide => faraday_kernel::AtLock::hide(state),
             Notice::Shared(Changed::Vaults(_) | Changed::Settings(_))
-            | Notice::Hide
             | Notice::Facts(_)
             | Notice::LockStopped => {}
         }

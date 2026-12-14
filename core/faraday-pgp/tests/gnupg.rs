@@ -71,7 +71,7 @@ fn scratch(name: &str) -> Scratch {
 
 /// `gpg` with its clock at `now`, in `home`. Fails the test when `gpg`
 /// is not there.
-fn gpg_at(home: &Path, now: u32, args: &[&str]) -> Option<(bool, String)> {
+fn gpg_at(home: &Path, now: u32, args: &[&str]) -> (bool, String) {
     let out = Command::new("gpg")
         .arg("--homedir")
         .arg(home)
@@ -86,10 +86,10 @@ fn gpg_at(home: &Path, now: u32, args: &[&str]) -> Option<(bool, String)> {
     };
     let text =
         String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-    Some((out.status.success(), text))
+    (out.status.success(), text)
 }
 
-fn gpg(home: &Path, args: &[&str]) -> Option<(bool, String)> {
+fn gpg(home: &Path, args: &[&str]) -> (bool, String) {
     gpg_at(home, MADE + 3600, args)
 }
 
@@ -99,7 +99,7 @@ fn write(path: &Path, text: &str) {
 
 /// The `pub:` line of `gpg --list-keys` at `now`.
 fn pub_line(home: &Path, now: u32) -> String {
-    let (_, listing) = gpg_at(home, now, &["--with-colons", "--list-keys"]).unwrap();
+    let (_, listing) = gpg_at(home, now, &["--with-colons", "--list-keys"]);
     listing
         .lines()
         .find(|l| l.starts_with("pub:"))
@@ -116,11 +116,9 @@ fn gnupg_takes_the_certificate_signatures_and_revocation() {
     let k = key();
     let cert = home.join("cert.asc");
     write(&cert, &armor(Armor::PublicKey, &k.certificate(MADE)));
-    let Some((ok, said)) = gpg(&home, &["--import", cert.to_str().unwrap()]) else {
-        return;
-    };
+    let (ok, said) = gpg(&home, &["--import", cert.to_str().unwrap()]);
     assert!(ok, "gpg --import refused the certificate:\n{said}");
-    let (_, listing) = gpg(&home, &["--with-colons", "--list-keys"]).unwrap();
+    let (_, listing) = gpg(&home, &["--with-colons", "--list-keys"]);
     assert!(
         listing.contains(&format!("fpr:::::::::{}:", hex(&k.fingerprint()))),
         "{listing}"
@@ -148,8 +146,7 @@ fn gnupg_takes_the_certificate_signatures_and_revocation() {
         let (ok, said) = gpg(
             &home,
             &["--verify", sig.to_str().unwrap(), data.to_str().unwrap()],
-        )
-        .unwrap();
+        );
         assert!(
             ok && said.contains("GOODSIG") && said.contains("VALIDSIG"),
             "{hash:?}:\n{said}"
@@ -158,8 +155,7 @@ fn gnupg_takes_the_certificate_signatures_and_revocation() {
         let (ok, said) = gpg(
             &home,
             &["--verify", sig.to_str().unwrap(), data.to_str().unwrap()],
-        )
-        .unwrap();
+        );
         assert!(
             !ok && said.contains("BADSIG"),
             "{hash:?} over other data:\n{said}"
@@ -175,7 +171,7 @@ fn gnupg_takes_the_certificate_signatures_and_revocation() {
             &k.revocation(MADE + 120, Reason::Retired, "Not used"),
         ),
     );
-    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]).unwrap();
+    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]);
     assert!(ok, "gpg refused the revocation:\n{said}");
     assert!(pub_line(&home, MADE + 3600).starts_with("pub:r:"));
 }
@@ -211,9 +207,7 @@ fn a_signature_whose_r_or_s_starts_with_a_zero_byte_verifies() {
     let home = scratch("short-sig");
     let cert = home.join("cert.asc");
     write(&cert, &armor(Armor::PublicKey, &k.certificate(MADE)));
-    let Some((ok, said)) = gpg_at(&home, at + 60, &["--import", cert.to_str().unwrap()]) else {
-        return;
-    };
+    let (ok, said) = gpg_at(&home, at + 60, &["--import", cert.to_str().unwrap()]);
     assert!(ok, "{said}");
     let sigfile = home.join("data.asc");
     write(&sigfile, &armor(Armor::Signature, &sig));
@@ -227,8 +221,7 @@ fn a_signature_whose_r_or_s_starts_with_a_zero_byte_verifies() {
             sigfile.to_str().unwrap(),
             datafile.to_str().unwrap(),
         ],
-    )
-    .unwrap();
+    );
     assert!(
         ok && said.contains("GOODSIG"),
         "signature at {at} with a short MPI:\n{said}"
@@ -248,9 +241,7 @@ fn gnupg_sees_a_key_expire_and_be_renewed() {
     let end = MADE + 2 * YEAR;
     let cert = home.join("cert.asc");
     write(&cert, &armor(Armor::PublicKey, &k.certificate(MADE)));
-    let Some((ok, said)) = gpg_at(&home, MADE + 3600, &["--import", cert.to_str().unwrap()]) else {
-        return;
-    };
+    let (ok, said) = gpg_at(&home, MADE + 3600, &["--import", cert.to_str().unwrap()]);
     assert!(ok, "{said}");
     let line = pub_line(&home, MADE + 3600);
     assert!(line.starts_with("pub:-:"), "{line}");
@@ -267,7 +258,7 @@ fn gnupg_sees_a_key_expire_and_be_renewed() {
     renewed.expiry = now - MADE + YEAR;
     let cert2 = home.join("cert2.asc");
     write(&cert2, &armor(Armor::PublicKey, &renewed.certificate(now)));
-    let (ok, said) = gpg_at(&home, now, &["--import", cert2.to_str().unwrap()]).unwrap();
+    let (ok, said) = gpg_at(&home, now, &["--import", cert2.to_str().unwrap()]);
     assert!(ok, "{said}");
     let line = pub_line(&home, now + 10);
     assert!(line.starts_with("pub:-:"), "valid again: {line}");
@@ -276,7 +267,7 @@ fn gnupg_sees_a_key_expire_and_be_renewed() {
         "expires a year from the renewal: {line}"
     );
     // The signing subkey follows.
-    let (_, listing) = gpg_at(&home, now + 10, &["--with-colons", "--list-keys"]).unwrap();
+    let (_, listing) = gpg_at(&home, now + 10, &["--with-colons", "--list-keys"]);
     assert!(
         listing.lines().any(|l| l.starts_with("sub:-:")),
         "{listing}"
@@ -294,23 +285,21 @@ fn gnupg_refuses_a_rev_file_until_its_colon_is_removed() {
     let k = key();
     let cert = home.join("cert.asc");
     write(&cert, &armor(Armor::PublicKey, &k.certificate(MADE)));
-    let Some((ok, said)) = gpg(&home, &["--import", cert.to_str().unwrap()]) else {
-        return;
-    };
+    let (ok, said) = gpg(&home, &["--import", cert.to_str().unwrap()]);
     assert!(ok, "{said}");
     let file = k.revocation_file(&k.revocation(MADE + 120, Reason::Superseded, ""));
     assert!(file.contains("\n:-----BEGIN PGP PUBLIC KEY BLOCK-----\n"));
     assert!(file.starts_with("This is a revocation certificate for the OpenPGP key:"));
     let rev = home.join("key.rev");
     write(&rev, &file);
-    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]).unwrap();
+    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]);
     assert!(
         !ok || !said.contains("revocation certificate imported"),
         "{said}"
     );
     assert!(pub_line(&home, MADE + 3600).starts_with("pub:-:"));
     write(&rev, &file.replacen("\n:-----BEGIN", "\n-----BEGIN", 1));
-    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]).unwrap();
+    let (ok, said) = gpg(&home, &["--import", rev.to_str().unwrap()]);
     assert!(ok, "{said}");
     assert!(pub_line(&home, MADE + 3600).starts_with("pub:r:"));
 }
@@ -379,7 +368,7 @@ fn paperkey_prints_the_same_lines() {
 #[test]
 fn what_gnupg_writes_reads_as_public_and_its_secret_key_does_not() {
     let home = scratch("gpg-armor");
-    let Some((ok, said)) = gpg(
+    let (ok, said) = gpg(
         &home,
         &[
             "--passphrase",
@@ -392,9 +381,7 @@ fn what_gnupg_writes_reads_as_public_and_its_secret_key_does_not() {
             "sign",
             "never",
         ],
-    ) else {
-        return;
-    };
+    );
     assert!(ok, "gpg could not make a key:\n{said}");
     let export = |args: &[&str]| -> Vec<u8> {
         let out = Command::new("gpg")
@@ -454,11 +441,9 @@ fn gnupg_imports_the_armoured_secret_key_and_it_reads_back() {
     let armored = faraday_pgp::armor_secret(&k, MADE);
     let file = home.join("secret.asc");
     std::fs::write(&file, &*armored).unwrap();
-    let Some((ok, said)) = gpg(&home, &["--import", file.to_str().unwrap()]) else {
-        return;
-    };
+    let (ok, said) = gpg(&home, &["--import", file.to_str().unwrap()]);
     assert!(ok, "{said}");
-    let (_, listing) = gpg(&home, &["--with-colons", "--list-secret-keys"]).unwrap();
+    let (_, listing) = gpg(&home, &["--with-colons", "--list-secret-keys"]);
     let fpr = listing
         .lines()
         .find(|l| l.starts_with("fpr:"))

@@ -13,28 +13,41 @@ const FOCUS: Anchor = Anchor {
     n: 0,
 };
 
-/// Draws the app's frame's edges in the app's own scheme, on the window less the strip: the
-/// focus border and, over it, the drop edge while a file is dragged over the window. `menu` is the
-/// room a menu takes, where one is drawn.
+/// Draws the app's frame's edges in the app's own scheme, on the window less the strip or, where
+/// a preview of another size is shown, just outside the frame `placed` (`x`, `y`, width and
+/// height in design units): the focus border and, over it, the drop edge while a file is dragged
+/// over the window. `menu` is the room a menu takes, where one is drawn.
 pub(super) fn draw<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (w, h): (f32, f32),
     (focus, drop): (bool, bool),
     menu: Option<(f32, f32, f32, f32)>,
+    placed: Option<(f32, f32, f32, f32)>,
 ) {
     let above = h - HOST_STRIP_H;
-    // The pointer is on the app's frame unless it is on the strip or a menu; with none in the
-    // window the keys are the app's.
+    // The pointer is on the app's frame unless it is on the strip or a menu, or in the host's
+    // space round a preview's frame; with none in the window the keys are the app's.
     let on_strip = ui.pointer_over(0.0, above, w, HOST_STRIP_H);
     let on_menu = menu.is_some_and(|(x, y, mw, mh)| ui.pointer_over(x, y, mw, mh));
-    let primary = focus && !on_strip && !on_menu;
+    let on_space = placed.is_some_and(|(x, y, pw, ph)| {
+        ui.pointer_over(0.0, 0.0, w, h) && !ui.pointer_over(x, y, pw, ph)
+    });
+    let primary = focus && !on_strip && !on_menu && !on_space;
     let level = ui.level_toward(
         FOCUS,
         if primary { 1.0 } else { 0.0 },
         HOST_FOCUS_FADE_MS,
         EASE_STANDARD,
     );
-    let frame = (0.0, 0.0, w, above);
+    let frame = match placed {
+        Some((x, y, pw, ph)) => (
+            x - HOST_FOCUS_EDGE,
+            y - HOST_FOCUS_EDGE,
+            pw + 2.0 * HOST_FOCUS_EDGE,
+            ph + 2.0 * HOST_FOCUS_EDGE,
+        ),
+        None => (0.0, 0.0, w, above),
+    };
     ui.stroke_width(frame, 0.0, HOST_FOCUS_EDGE, Role::OutlineVariant);
     ui.stroke_width(frame, 0.0, HOST_FOCUS_EDGE, Role::Primary.at(level));
     if drop {

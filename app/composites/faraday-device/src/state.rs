@@ -63,6 +63,12 @@ pub struct State {
     /// A stick has been listed since the app started: the boot stick's first look is past.
     #[lock(public)]
     pub(crate) sticks_looked: bool,
+    /// The boot import's list was up at the last look at which sticks are visited.
+    #[lock(public)]
+    pub(crate) list_was_up: bool,
+    /// Later took the list down while Files was shown: it is not the visit until Files is left.
+    #[lock(public)]
+    pub(crate) list_left: bool,
     /// The child that holds the camera (06 §6.2), recorded from the children's outs: the camera's
     /// facts go to it alone.
     #[lock(public)]
@@ -71,6 +77,13 @@ pub struct State {
     /// while the tab holds a flow in progress (WORKSPACE §16).
     #[lock(public)]
     pub(crate) left_flows: Vec<(crate::Tab, crate::Page)>,
+    /// What the runtime was last told of a hide of real risk (`Top::Hiding`): sent only when it
+    /// changes.
+    #[lock(public)]
+    pub(crate) hiding_sent: bool,
+    /// The press that begins a key's making, held under the Pull sheet while a stick is in.
+    #[lock(session)]
+    pub(crate) after_pull: Option<crate::after_pull::AfterPull>,
 }
 
 impl State {
@@ -100,10 +113,18 @@ impl State {
             find: crate::find::Find::new(),
             find_focused: false,
             backup_flow_shown: false,
-            sticks_seen: Vec::new(),
+            // The sticks visited before a lock: one still in is not seen again.
+            sticks_seen: carried
+                .take::<crate::seen::Seen>(crate::seen::SEEN)
+                .map(crate::seen::Seen::ids)
+                .unwrap_or_default(),
             sticks_looked: false,
+            list_was_up: false,
+            list_left: false,
             camera: None,
             left_flows: Vec::new(),
+            hiding_sent: false,
+            after_pull: None,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -112,6 +133,13 @@ impl State {
             .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out))
             .and(signing_fx.lift(Msg::Signing, crate::update::signing_out));
         (state, effects)
+    }
+
+    /// A hide of real risk stands now: the device check holds an item, or the idle warning's
+    /// mask is up. `Some` once the answer is not what the runtime was last told.
+    pub(crate) fn hiding_changed(&mut self) -> Option<bool> {
+        let now = self.devices.hiding() || self.power.hiding();
+        (now != core::mem::replace(&mut self.hiding_sent, now)).then_some(now)
     }
 
     /// The guide's state: whether it stands, and what its keys do.

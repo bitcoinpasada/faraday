@@ -48,8 +48,8 @@ pub const JOBS: &[JobKind] = &[];
 /// What the area keeps across a lock: the stick visit's.
 pub const CARRY: &[CarryName] = faraday_stick_visit::CARRY;
 /// The Files page, the sheet over it that holds a file's menu, its Rename popup or its Details,
-/// and the wallet confirmation sheet of a wallet the Inbox's loader held back (06 §4.2); the
-/// page's scroll is keyed beside the page.
+/// the wallet confirmation sheet of a wallet the Inbox's loader held back and the account sheet
+/// of a Coldcard export it holds (06 §4.2); the page's scroll is keyed beside the page.
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "files.Files",
@@ -63,6 +63,15 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "files.WalletSheet",
         n: 0,
     },
+    Anchor {
+        scope: "files.AccountSheet",
+        n: 0,
+    },
+    TILE_SCROLL,
+    OWN_SCROLL,
+    SCROLL,
+    sheets::HOLD,
+    sheets::SCROLL,
 ];
 
 /// Where the tile's scroll stands beside the session pane on the wide layout.

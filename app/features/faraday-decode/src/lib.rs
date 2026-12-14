@@ -32,7 +32,7 @@ pub use signer::{Chosen, SignerFlow, SignerOwn, SignerPress, SignerStep, Slot};
 pub use state::State;
 pub use tx::{Refused, Source};
 pub use typed::{TYPED_MAX, Why};
-pub use update::{Refusal, Said};
+pub use update::Said;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Decode;

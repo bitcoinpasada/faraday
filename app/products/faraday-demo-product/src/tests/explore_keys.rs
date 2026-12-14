@@ -5,7 +5,7 @@ use faraday_addresses::ExplorePress;
 use faraday_kernel::CodeOf;
 use faraday_present::SessionPress;
 
-use super::{Run, strip};
+use super::Run;
 use crate::Press;
 
 fn explore(p: ExplorePress) -> Press {
@@ -22,10 +22,7 @@ fn explore(p: ExplorePress) -> Press {
 #[test]
 fn the_demo_s_explore_draws_its_keys_beside_the_card() {
     let mut run = Run::start_at(1366, 768, 96);
-    run.touch(&strip(faraday_strip::Press::Menu(
-        faraday_strip::Menu::Samples,
-    )));
-    run.touch(&strip(faraday_strip::Press::Load));
+    run.load_samples();
     let tools = Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
     )));

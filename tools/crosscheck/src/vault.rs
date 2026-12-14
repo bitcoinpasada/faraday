@@ -26,11 +26,7 @@ use faraday_vault::records::{BACKUP_PENDING, NO_LOAD_AT_UNLOCK, field, kind};
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num};
-
-fn err<E: core::fmt::Debug>(e: E) -> String {
-    format!("{e:?}")
-}
+use crate::json::{bytes, err, hex, num};
 
 fn cost(req: &Value) -> Result<Cost, String> {
     let n = |k: &str| u32::try_from(num(req, k)).map_err(err);

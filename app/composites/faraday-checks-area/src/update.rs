@@ -33,6 +33,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
         })),
         S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::OpenWallet(id) => Route::Up(Out::OpenWallet(id)),
     }
 }
 
@@ -87,7 +88,11 @@ impl Feature for Checks {
                 }
             }
             Msg::Press(press) => press_on(state, press, cx),
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 # Check a signer
 
 **Kind:** Spec
-**Open:** **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back; and the empty card's stick row (the card draws "No PSBT or transaction in Files" with **Scan** and **Open Files** as the kit's empty state). The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
+**Open:** the held PSBTs of Check a signer's Sent and Returned steps are rows in each step's card, not a pick inside Your choices under the choices made (F351, `docs/FLOW-CONTAINER.md` §4, §8.1); **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back; and the empty card's stick row (the card draws "No PSBT or transaction in Files" with **Scan** and **Open Files** as the kit's empty state). The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
 
 A Tools flow. The person picks the PSBT they sent to a signing device
 and the PSBT that came back, and Faraday states whether the device did
@@ -111,8 +111,8 @@ Either card also takes a finished transaction (§11.1).
 - **Files**: every PSBT and every finished transaction in Files, From
   the stick and For the stick alike (a PSBT this device signed and wrote
   out is a fair Sent). A row per file: its name, and on its line "{n}
-  signatures · {txid short form}" (DESIGN §4.5), or "Finished · {txid
-  short form}" (§11.3). What the line reads comes from the file's
+  signatures · {txid, whole}" (DESIGN §4.5), or "Finished · {txid,
+  whole}" (§11.3). What the line reads comes from the file's
   `PsbtSeen`, kept on the Inbox item since it came in: a lookup.
 - **Stick**: under **Scan**, **Bring in from {stick}** while a stick is
   attached and no key is open; it goes to Files and returns to the flow
@@ -779,9 +779,9 @@ every finding, verdict and refusal of §5 and §6 stands as it is.
 ### 11.3 The lists
 
 Each card lists every PSBT and every finished transaction in Files, From
-the stick then For the stick. A PSBT's row reads "{n} signatures · {txid
-short form}" (from its `PsbtSeen`), a finished transaction's "Finished ·
-{txid short form}" (its id kept on the state). Empty: "No PSBT or
+the stick then For the stick. A PSBT's row reads "{n} signatures · {txid,
+whole}" (from its `PsbtSeen`), a finished transaction's "Finished ·
+{txid, whole}" (its id kept on the state). Empty: "No PSBT or
 transaction in Files" and **Scan**. The card chosen second lists first
 the files that spend an input of the other card's file, those of its own
 unsigned transaction first, then "Other transactions" and the rest; the

@@ -190,8 +190,9 @@ in its RAM directory, and the root's `Root::mode` reads it
 
 ### 5.1 Keys, every form Faraday reads
 
-Each row is one tick in Load samples and one candidate for Use a
-sample. "Public set" means its fingerprint (or node id) is in
+Each row is one tick in Load samples (none is ticked when the sheet
+opens, each time it opens; a person ticks a row by pressing it, and a
+second press unticks it) and one candidate for Use a sample. "Public set" means its fingerprint (or node id) is in
 `Keys::set_demo`'s list, so Practice takes it however it arrives.
 
 | Sample | Form | Source | Checked against |
@@ -399,6 +400,8 @@ and what a press puts in, stands.
   drawing memo: for a passphrase field, the pass field's own state (what
   it holds and its last edit), which `faraday_pass_field::Read::chip`
   reads and `faraday_present::aids::Aids::pass_chip` hands the strip.
+
+On `next` the steps of Add a key (words, parts), New key's Key card, Convert a seed's aezeed card and its Check my copy, My seed makes my wallet's passphrase and Make codex32 shares' entry are `app/features/faraday-add-key` (`sample.rs`), `faraday-keygen` (`practice.rs`), `faraday-convert`, `faraday-seed-checks` and `faraday-codex-shares`; each only declares its aids (`Present::aids`, `ShowFlow::aids`), the sample data is `PracticeSamples::texts`, and Use faraday is `faraday-pass-field`'s `Msg::UseFaraday`. The paths below are `main`'s.
 
 | Step | Where (file, function) | What a press puts in |
 |---|---|---|

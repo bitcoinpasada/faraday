@@ -527,13 +527,13 @@ changed = [
 main = "faraday/shells/camera"
 fate = "copy"
 next = ["adapters/faraday-camera"]
-changed = []
+changed = ["`Frame` holds its planes as plain vectors and wipes them itself (`ZeroizeOnDrop`), is not `Clone`, and `Frame::new` takes the vectors as they are; `#[must_use]` on the functions that return a value", "the tests carry headers; `nv12` and `Frame::from_nv12` gain one of their own (`main` had none)"]
 
 [[module]]
 main = "faraday/shells/v4l2"
 fate = "copy"
 next = ["adapters/faraday-v4l2"]
-changed = []
+changed = ["`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2), and each `unsafe` block, and the one `unsafe impl Send`, carries its own `#[expect(unsafe_code)]` with its `SAFETY` comment: the `poll`, the `mmap`, the slice that is wiped, the `munmap`, the volatile write, the read slice, the `Send` impl and the one generic `ioctl`; the `[package.metadata.faraday]` block", "`wait_vblank` and `grab_input` are `src/ioctl.rs` (already on `next`), with their request numbers there; `abi.rs` no longer declares those two numbers", "the module comment on `unsafe` names the list's U2 in place of `main`'s workspace `forbid` and drops the sentence on the stick shell's own `unsafe`", "the tests carry headers; `main`'s comment on `find_answers_without_a_camera` was above the wrong test"]
 
 [[module]]
 main = "faraday/shells/mediafoundation"
@@ -3501,8 +3501,8 @@ changed = []
 [[module]]
 main = "faraday/shells/stick/src/camera.rs"
 fate = "copy"
-next = ["adapters/faraday-stick-adapter/src/camera.rs"]
-changed = ["its edges to `faraday-shell-api` and `faraday-draw` become `faraday-port` and `faraday-tokens` (09 §6)"]
+next = ["adapters/faraday-stick-adapter/src/camera.rs", "adapters/faraday-stick-adapter/src/lens.rs"]
+changed = ["its edges to `faraday-shell-api` and `faraday-draw` become `faraday-port` and `faraday-tokens` (09 §6): the failure is the port's `camera::Failure`, the wiped frame is `faraday-crypto`'s `Zeroizing`, and the no-picture bound is `faraday_tokens::dims::NO_PICTURE_MS`", "`prepare` takes the frame's planes out of it (`mem::take`), as `faraday-camera`'s `Frame` wipes what is left; the capture thread is a `Capturer` the camera holds (`capture`, the one the stick runs), which a test replaces with a stand-in that posts frames or the failure", "`lens.rs` is what `main`'s stick root did in its loop (`take_in_camera` and the `CameraOn` and `CameraOff` commands) as the port's facts: the list of cameras after the Start and before each answer to `camera::On`, `Started`, a frame, a code and what a pass saw tagged with the stream, and the stream's end; the scanner reads in `ReadMode::Reduced`", "a capture thread that ends on its own is `Capture::Unavailable(None)`, which the lens tells as the stream's end (`main` sent nothing and the core's wait ran out), as `faraday-window`'s camera does", "the tests carry headers"]
 
 [[module]]
 main = "faraday/shells/stick/src/keyboard.rs"

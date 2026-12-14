@@ -50,7 +50,7 @@ const R: usize = 8 * 103 + 4;
 fn a_set_s_random_shares_are_the_fresh_bytes() {
     let c = compute();
     let seed = unhex("ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &seed, "").unwrap();
     let random: Vec<u8> = (0..R).map(|i| (i * 7 + 3) as u8).collect();
     let need = 2 * Codex32::parse(
@@ -261,7 +261,7 @@ fn the_finished_set_loads_as_the_key_it_carries_with_its_seed_kept() {
     let c = compute();
     let (work, all) = typed(&c, "3");
     assert_eq!(all.len(), 5);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     let before = work.fingerprint(&c).expect("a fingerprint");
     let fp = keys.add_codex32(&c, &work, "made by hand").unwrap();
     assert_eq!(fp, before);
@@ -278,7 +278,7 @@ fn an_unfinished_set_loads_nothing() {
     let c = compute();
     let (mut work, _) = typed(&c, "2");
     work.pop(0);
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert!(keys.add_codex32(&c, &work, "x").is_err());
     assert!(keys.is_empty());
 }
@@ -292,7 +292,7 @@ fn recovers(strings: &[&str]) -> Vec<u8> {
 fn a_key_loaded_from_a_seed_writes_its_shares_and_they_recover_it() {
     let c = compute();
     let seed = seed_of("3");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &seed, "from a seed").unwrap();
     assert!(keys.info(0).is_some_and(|i| !i.has_words()));
     for (k, n) in [(2u8, 2u8), (2, 3), (3, 5), (5, 9), (9, 31)] {
@@ -314,7 +314,7 @@ fn a_key_loaded_from_a_seed_writes_its_shares_and_they_recover_it() {
 fn a_key_loaded_from_a_long_seed_writes_shares_at_its_length() {
     let c = compute();
     let seed = unhex("ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100");
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &seed, "").unwrap();
     let shares = keys
         .codex32_shares(0, 2, 3, &[1; R], Reveal::PaperForm)
@@ -335,7 +335,7 @@ fn without_a_threshold_the_key_gives_its_secret_alone() {
         .find(|s| s["vector"] == "4")
         .unwrap();
     let seed = unhex(vector["seed"].as_str().unwrap());
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &seed, "").unwrap();
     let one = keys
         .codex32_shares(0, 0, 1, &[0; R], Reveal::PaperForm)
@@ -351,7 +351,7 @@ fn without_a_threshold_the_key_gives_its_secret_alone() {
 #[test]
 fn a_key_of_words_is_never_split_into_codex32_strings() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words(&c, ABANDON, "abandon", None).unwrap();
     assert!(!keys.holds_seed_bytes(0));
     for (k, n) in [(0u8, 1u8), (2, 3), (4, 7)] {
@@ -367,7 +367,7 @@ fn a_key_of_words_is_never_split_into_codex32_strings() {
 #[test]
 fn shares_are_refused_for_a_split_that_bip93_does_not_allow() {
     let c = compute();
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &seed_of("3"), "").unwrap();
     for (k, n) in [(1u8, 3u8), (10, 12), (3, 2), (2, 32)] {
         assert!(
@@ -453,7 +453,7 @@ mod set {
                 work.push(c, share, v).unwrap();
             }
         }
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         keys.add_codex32(c, &work, "Shares").expect("the key");
         keys
     }
@@ -515,7 +515,7 @@ mod set {
         let facts = set_of(r.public(field::KEY_CODEX32).expect("public")).unwrap();
         assert_eq!(facts, keys[0].codex32.clone().unwrap());
         assert!(r.public(field::KEY).is_none(), "the seed is secret");
-        let mut again = Keys::on(Network::Mainnet);
+        let mut again = Keys::on(Network::Mainnet, true);
         let loaded = store.load_from_vault(
             &c,
             &mut again,
@@ -764,7 +764,7 @@ mod given {
         // The secret is among them: no sheet towards it, A is made.
         assert_eq!(work.targets(), b"a");
         assert_eq!(strings(&work), [all[0].clone()]);
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let fp = keys.add_codex32(&c, &work, "typed").unwrap();
         assert_eq!(
             fp,

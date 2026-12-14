@@ -1,29 +1,22 @@
-use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
+use faraday_kernel::medium::Words;
+use faraday_kernel::{SelfTest, Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Shown, Style,
 };
-use faraday_port::values::{Anchor, Medium};
+use faraday_port::values::Anchor;
 use faraday_present::lock_read::{Wiped, keys, keys_and_wallets};
 use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
 use crate::{
-    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal,
-    State, Which, idle,
+    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, State,
+    Which, idle,
     rules::{lock_loses, lock_short, seal_waits},
     scroll,
 };
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 fn button<'s>(
     state: &State,
@@ -53,14 +46,6 @@ fn mode_name(s: &Strings, mode: u8) -> Option<&'static str> {
     }
 }
 
-/// Where a file waits to go, mid-sentence, by the medium the device boots from.
-fn for_the(medium: Medium, s: &Strings) -> &'static str {
-    match medium {
-        Medium::SdCard => s.medium_for_the_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_for_the_stick_inline,
-    }
-}
-
 /// Which sheet reads what is wiped: the Power sheet, the plain Lock sheet, a mode change's Lock
 /// sheet or the idle warning.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,7 +72,10 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             s.vaults_files
         };
         lines.push(Wiped {
-            line: Text::of(&format!("{n} {noun} {}", for_the(view.facts.medium, s))),
+            line: Text::of(&format!(
+                "{n} {noun} {}",
+                Words::of(s, view.facts.medium).for_the()
+            )),
             nowhere: true,
         });
     }
@@ -287,18 +275,14 @@ fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             s.vaults_files
         };
         lines.push(Wiped {
-            line: Text::of(&format!("{n} {noun} {}", for_the(view.facts.medium, s))),
+            line: Text::of(&format!(
+                "{n} {noun} {}",
+                Words::of(s, view.facts.medium).for_the()
+            )),
             nowhere: false,
         });
     }
     lines
-}
-
-fn from_the(medium: Medium, s: &Strings) -> &'static str {
-    match medium {
-        Medium::SdCard => s.medium_from_the_card_or_stick_inline,
-        Medium::Stick | Medium::Desktop => s.medium_from_the_stick_inline,
-    }
 }
 
 /// Whole minutes, with their noun (`main`'s `minutes`).
@@ -717,7 +701,10 @@ fn locked_blocks<'s>(
         return;
     }
     let n = files.len().to_string();
-    let line = fill(s.locked_no_power_off, &[&n, for_the(view.facts.medium, s)]);
+    let line = fill(
+        s.locked_no_power_off,
+        &[&n, Words::of(s, view.facts.medium).for_the()],
+    );
     blocks.push(Block::Caution(CautionModel {
         text: Shown::made(Text::of(&line)),
         size: CautionSize::Body,
@@ -813,7 +800,11 @@ fn idle_warn_blocks<'s>(
     if !sealed.is_empty() {
         blocks.push(fact(
             s.idle_warn_sealed,
-            format!("{} \u{b7} {}", join(sealed), for_the(view.facts.medium, s)),
+            format!(
+                "{} \u{b7} {}",
+                join(sealed),
+                Words::of(s, view.facts.medium).for_the()
+            ),
         ));
     }
     if !lost.is_empty() {
@@ -840,9 +831,9 @@ fn idle_warn_blocks<'s>(
         format!(
             "{} {} \u{b7} {} {}",
             view.session.inbox().len(),
-            from_the(medium, s),
+            Words::of(s, medium).from_the(),
             view.session.outbox().len(),
-            for_the(medium, s)
+            Words::of(s, medium).for_the()
         ),
     ));
     let off = view.settings.idle_off_min;
@@ -851,7 +842,7 @@ fn idle_warn_blocks<'s>(
     } else {
         fill(
             s.idle_warn_power_off,
-            &[&off.to_string(), for_the(medium, s)],
+            &[&off.to_string(), Words::of(s, medium).for_the()],
         )
     };
     blocks.push(fact(s.idle_warn_then, then));

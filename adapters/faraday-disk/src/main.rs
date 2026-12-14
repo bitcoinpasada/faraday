@@ -167,7 +167,7 @@ fn serve_on(
                             pictures.send((*talk, seq, bytes))
                         {
                             zeroize::Zeroize::zeroize(&mut bytes);
-                            faraday_disk::failed(Text::of(EN.disk_pictures_busy))
+                            faraday_disk::failed(Text::of(EN.disk_pictures_busy).into())
                         } else {
                             continue;
                         }
@@ -214,7 +214,7 @@ fn serve_on(
                     now,
                     *talk,
                     seq,
-                    faraday_disk::failed(Text::of(EN.disk_malformed)),
+                    faraday_disk::failed(Text::of(EN.disk_malformed).into()),
                 )?;
                 return Ok(());
             }

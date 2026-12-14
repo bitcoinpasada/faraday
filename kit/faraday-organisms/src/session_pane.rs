@@ -21,12 +21,11 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, Icon, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
-    BODY_L, BODY_M, BUTTON_H, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
+    BODY_L, BODY_M, BUTTON_H, COLUMN_MAX, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
     HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON,
-    ICON_SMALL, LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON,
-    PAD, PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H,
-    SCAN_PANE_RADIUS, SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M,
-    TITLE_S,
+    ICON_SMALL, LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, NAV_ICON, PAD,
+    PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H, SESSION_BAND_SHARE,
+    SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M, TITLE_S,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -35,7 +34,7 @@ use crate::viewfinder::{self, ViewfinderModel};
 
 /// Which rows a pane shows beside a page (`docs/SESSION-PANE.md`): the page declares it with its
 /// panes and the frame's fill keeps the rows of that mode ([`SessionPaneModel::in_mode`]). Home's
-/// card, the stacked card and the pane over a page's one column show every row, whatever the
+/// card and the pane over a page's one column show every row, whatever the
 /// mode; the organism draws every mode alike.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -50,6 +49,10 @@ pub enum Mode {
     Vaults,
     /// A supporting role (Explore): the keys the page acts on, nothing else.
     Keys,
+    /// Files': In Faraday, F290's list of everything Faraday holds, which is the page's own and
+    /// not the session owner's: the pane draws the surface, its heading and its scroll, and the
+    /// page's content stands in it ([`draw_files`]); none of the session's groups.
+    Files,
 }
 
 /// What a group holds: the pane's modes keep or leave a group by it.
@@ -260,7 +263,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
     }
 
     /// The same pane with the groups it shows beside a page in `mode` worked out once: the frame's
-    /// fill keeps them, and Home's card, the stacked card and the one column keep every group.
+    /// fill keeps them, and Home's card and the one column keep every group.
     /// Wallets' mode has no Wallets group; every mode but Home's leaves Home's jobs out of the
     /// band; a group left with no rows goes.
     pub fn in_mode(mut self, mode: Mode) -> Self
@@ -269,6 +272,11 @@ impl<'s, A> SessionPaneModel<'s, A> {
     {
         if mode == Mode::Home {
             self.page = None;
+            return self;
+        }
+        // Files' mode holds none of the session's groups: its content is the page's.
+        if mode == Mode::Files {
+            self.page = Some(Vec::new());
             return self;
         }
         let page = self
@@ -800,7 +808,11 @@ fn draw_band<A: Pressed>(
     let view = (y + h - rows_y).max(0.0);
     let clip = ui.rect(x, rows_y, w, view);
     let mark = ui.presses_mark();
-    let open = ui.region_open(Region::new(scroll, clip));
+    let open = ui.region_open(
+        Region::new(scroll, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
     let mut colx = x + PAD;
     let mut tallest = 0.0_f32;
     for c in &lay.cols {
@@ -838,7 +850,7 @@ fn card_layout<'g, 's, A: Pressed>(
     (y, w): (f32, f32),
     window: Option<f32>,
 ) -> Card<'g, 's, A> {
-    let cw = w.min(MENU_PAGE_W);
+    let cw = w.min(COLUMN_MAX);
     let gap = m.gap();
     let head = PAD + ui.line_as(HOME_CARD_HEAD) + GRID;
     let (rest, band_group) = split(&m.groups);
@@ -877,14 +889,14 @@ fn card_layout<'g, 's, A: Pressed>(
 }
 
 /// The height the card takes in `w`, with the gap over it, read from its groups without drawing
-/// them: what a page stacks the next thing under. A scan in the pane's place is not counted: a
-/// stack is chosen by the pane's own height.
+/// them. A scan in the pane's place is not counted: the
+/// card's own height is what it reads.
 pub fn height<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     let c = card_layout(m, ui, (0.0, w), None);
     c.gap + c.card_h
 }
 
-/// Draws the card whole from (x, y) in `w`: at most `MENU_PAGE_W` wide and centred. Returns its
+/// Draws the card whole from (x, y) in `w`: at most `COLUMN_MAX` wide and centred. Returns its
 /// height with the gap.
 pub fn draw<A: Pressed>(
     m: &SessionPaneModel<'_, A>,
@@ -965,21 +977,6 @@ pub fn draw_in<A: Pressed>(
     c.gap + c.card_h
 }
 
-/// The card over a stacked page: whole, as [`draw`], or, while the scan stands in the pane, the
-/// scan's box in its place, its top-left corner at `(x + PAD, y)`, `w` less two paddings wide and
-/// at most `room` tall where its picture can give way. Returns the height it took.
-pub fn draw_stacked<A: Pressed>(
-    m: &SessionPaneModel<'_, A>,
-    ui: &mut Ui<'_, A>,
-    (x, y, w): (f32, f32, f32),
-    room: f32,
-) -> f32 {
-    match &m.scan {
-        Some(scan) => scan_block(scan, ui, (x + PAD, y, w - 2.0 * PAD), room),
-        None => draw(m, ui, (x, y, w)),
-    }
-}
-
 // ---- the pane in a menu page's mode ----
 
 /// The groups in the pane's width as one list: each group's small heading then its rows, whole.
@@ -1021,7 +1018,11 @@ pub fn draw_page<A: Pressed>(
     if let Some(scan) = &m.scan {
         let clip = ui.rect(x, y, w, h);
         let mark = ui.presses_mark();
-        let open = ui.region_open(Region::new(m.scroll, clip));
+        let open = ui.region_open(
+            Region::new(m.scroll, clip)
+                .on(Role::SurfaceContainerLow)
+                .fades_into(Role::SurfaceContainerLow),
+        );
         let used = scan_content(scan, ui, (x, y, w), h);
         ui.clip_presses_since(mark, clip);
         ui.region_close(open, (used - h).max(0.0));
@@ -1046,16 +1047,20 @@ pub fn draw_page<A: Pressed>(
     let view = if band.is_some() {
         (h - (top - y) - shown).max(0.0)
     } else {
-        (h - (top - y) - PAD / 2.0).max(0.0)
+        (h - (top - y) - PAD).max(0.0)
     };
     let clip = ui.rect(x, top, w, view);
     let total = page_groups_h(m, ui, w);
     let mark = ui.presses_mark();
-    let open = ui.region_open(Region::new(m.scroll, clip));
+    let open = ui.region_open(
+        Region::new(m.scroll, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
+    // What the pane holds nothing of is said in the middle of it (DESIGN §4.14).
     if m.page_groups().is_empty() {
-        ui.text_as(
-            x + PAD + LIST_PAD,
-            top,
+        ui.text_mid_as(
+            (x + PAD + LIST_PAD, top, view),
             BODY_L,
             Role::OnSurfaceVariant,
             m.none.as_str(),
@@ -1073,6 +1078,40 @@ pub fn draw_page<A: Pressed>(
     if let Some((g, lay)) = &band {
         draw_band(ui, (x, y + h - shown, w, shown), m.band_scroll, g, lay);
     }
+}
+
+/// The pane in Files' mode in the box `(x, y, w, h)`: the surface and the heading as every mode
+/// has them, and under the heading the page's content, `content` drawn at `(x, y, w)` in the
+/// pane's padding and returning its height, scrolling within the pane under `scroll` where it is
+/// taller (`docs/SESSION-PANE.md`, Files' mode). The pane holds none of the session's groups.
+pub fn draw_files<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+    (heading, scroll): (&Shown<'_>, Anchor),
+    content: impl FnOnce(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
+) {
+    card_surface(ui, (x, y, w, h));
+    ui.showing(heading, |ui| {
+        ui.text_as(
+            x + PAD + LIST_PAD,
+            y + PAD,
+            TITLE_M,
+            Role::OnSurface,
+            heading.as_str(),
+        );
+    });
+    let top = y + PAD + ui.line_as(TITLE_M) + GRID;
+    let view = (h - (top - y) - PAD).max(0.0);
+    let clip = ui.rect(x, top, w, view);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(
+        Region::new(scroll, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
+    let used = content(ui, (x + PAD, top, w - 2.0 * PAD));
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (used - view).max(0.0));
 }
 
 // ---- the scan in the pane ----
@@ -1106,14 +1145,6 @@ fn scan_content<A: Pressed>(
             let h = (cw * SCAN_PANE_ASPECT).min((room - (cy - y) - under).max(SCAN_PANE_MIN_H));
             let fw = h / SCAN_PANE_ASPECT;
             let fx = cx + (cw - fw) / 2.0;
-            ui.fill(
-                fx,
-                cy,
-                fw,
-                h,
-                SCAN_PANE_RADIUS,
-                Role::SurfaceContainerHighest,
-            );
             viewfinder::draw(&cam.finder, ui, (fx, cy, fw, h));
             cy += h + GAP;
             cy += buttons::draw(&cam.ways, ui, (cx, cy, cw));
@@ -1122,7 +1153,7 @@ fn scan_content<A: Pressed>(
     cy + PAD - y
 }
 
-/// The card where the scan stands among a menu page's sections or over a stacked page, as tall
+/// The card where the scan stands among a menu page's sections, as tall
 /// as what it holds, its picture sized to at most `room` of height. Returns that height.
 pub fn scan_block<A: Pressed>(
     m: &ScanModel<'_, A>,
@@ -1465,7 +1496,7 @@ mod tests {
         );
     }
 
-    /// Invariant: With nothing held the card is centred in the room, at most the menu page's width, and the height it reports is the height it drew (a page stacks under it by it).
+    /// Invariant: With nothing held the card is centred in the room, at most the menu page's width, and the height it reports is the height it drew.
     /// Regression: The next section drawn over the card, or the card off the page's column.
     /// Owner: kit
     #[test]

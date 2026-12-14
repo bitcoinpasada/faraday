@@ -553,7 +553,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The private key and chain code are overwritten when the key is dropped and where the decoded copy stood; the key lives on a pinned page; copies bitcoin makes inside derivation are outside Faraday's reach (stated in the module).")],
         limits: &[p("Only a depth-0 key is a master key; a key at another depth is refused, with its depth, its parent's fingerprint and its child number (faraday-keys)."), p("A key loaded from an extended private key holds a master key and no words, seed or passphrase; its version is its network's (xprv, or tprv on a test network), and SLIP-132's private spellings are refused by name."), p("An origin written before the extended private key is taken only as the key's own fingerprint with no path."), p("A master seed written in hex is 16 to 64 bytes, an even count of digits; any other length is refused."), p("An extended key text that breaks any of BIP 32 test vector 5's rules is refused.")],
         own_calls: &[p("An extended private key is decoded by Faraday's own strict reader because bitcoin accepts seven of the sixteen serialisations vector 5 rejects. Conservative."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-files-area", "faraday-bip85", "faraday-vault-contents", "faraday-convert", "faraday-backup", "faraday-seed-checks", "faraday-session", "faraday-spend-backup"],
+        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-files-area", "faraday-bip85", "faraday-vault-contents", "faraday-convert", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -776,7 +776,7 @@ pub static BLOCKS: &[Block] = &[
         code: &[c("core/faraday-bip/src/policy.rs", "WalletPolicy::parse"), c("core/faraday-bip/src/policy.rs", "WalletPolicy::to_descriptor"), c("core/faraday-bip/src/descriptor.rs", "descriptor_checksum")],
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys and public text are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A threshold above the keys, a key repeated, a key with no origin outside a single-key template, and a miniscript that is not sane are refused."), p("A key expression's derivation must be /** or /<0;1>/*."), p("Multisig takes at most 15 keys.")],
-        own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66.")],
+        own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66."), p("A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31. Conservative."), w("no decision")],
         screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip"],
         from_step: &[],
     },
@@ -841,7 +841,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The account node's private key is lent to the signing closure and erased when it returns.")],
         limits: &[p("Encrypted records are refused by name."), p("A paths line other than /0/*,/1/* or No path restrictions is refused."), p("A record of a version other than BSMS 1.0 is refused.")],
         own_calls: &[p("Upper-case bech32 and No path restrictions are accepted. Neutral."), w("no decision"), p("A descriptor record whose paths line is neither /0/*,/1/* nor No path restrictions is refused. Conservative."), w("no decision")],
-        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
@@ -1398,7 +1398,7 @@ pub static BLOCKS: &[Block] = &[
         cross_check: CrossCheck::Area(&AREA_SIGN),
         independence: &[p("Compared with others' code: Bitcoin Core v31.1, by the Bitcoin Core developers, which signs from descriptors of the same WIF what Faraday reads from it and shares libsecp256k1's curve maths with Faraday's; btclib, by the btclib developers, which decodes the WIF and works out its public key on its own curve.")],
         code: &[c("core/faraday-bip/src/wif.rs", "SingleKey::decode"), c("core/faraday-bip/src/wif.rs", "SingleKey::from_payload"), c("core/faraday-bip/src/wif.rs", "SingleKey::scripts")],
-        secret: &[p("none: no secret leaves faraday-keys"), p("libsecp256k1 documents its key multiplication as constant time; the base58 decode is not stated to be."), p("The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, a lock or leaving the Sweep sheet.")],
+        secret: &[p("none: no secret leaves faraday-keys"), p("libsecp256k1 documents its key multiplication as constant time; the base58 decode is not stated to be."), p("The decoded buffer is zeroized before the reader returns, but base58ck's own scratch and result vectors are freed unwiped, until the next lock (docs/KEYS.md, what wiping does not reach); the key is held on a pinned page and erased when it is dropped, at Done, the Sweep sheet's Back or a lock.")],
         limits: &[p("A key is swept and never kept: no vault record, no key slot, no backup."), p("A WIF of the other network kind is refused.")],
         own_calls: &[p("A WIF key is never loaded as a key or kept: it lives for one sweep. Conservative, F171.")],
         screens: &["faraday-calculators", "faraday-seeds"],
@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer", "faraday-session"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -2121,7 +2121,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the rsa crate."), p("The keys are returned to the caller, which keeps them in the vault's type 8 record; the seed is the caller's.")],
         limits: &[p("RSA-2048 only, certificates valid 30 years."), p("Faraday never writes an EFI variable: enrolment happens in the firmware's own setup screen."), p("The Windows policy adds Microsoft's KEK and Windows signing CAs, not the third-party CA.")],
         own_calls: &[p("none")],
-        screens: &["faraday-vault-contents", "faraday-secure-boot"],
+        screens: &["faraday-vault-contents", "faraday-secure-boot", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -2201,7 +2201,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: only public images, certificates and signatures are handled."), p("Nothing secret is held.")],
         limits: &[p("Refuses a file that is not the release's program, an unsigned file, and one whose certificate table is not one signature alone at its end."), p("The elevated writer reads the file again and refuses it unless it still has the SHA-256 that was chosen.")],
         own_calls: &[p("Anything but the release's own bytes with the person's signature is refused by name. Conservative, F133.")],
-        screens: &[],
+        screens: &["faraday-session"],
         from_step: &[],
     },
     Block {

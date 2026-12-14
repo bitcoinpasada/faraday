@@ -1,6 +1,7 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_organisms::viewfinder::{Picture, Seen};
 use faraday_organisms::{Offered, Shown, Style};
-use faraday_port::values::Medium;
 use faraday_present::aids::Aids;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
@@ -8,7 +9,7 @@ use faraday_scan_part::{Card, Way};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::model::{CardView, ChoiceRow, Foot, QrSheet, Sheet};
+use crate::model::{CameraRow, CardView, ChoiceRow, Foot, QrSheet, Sheet};
 use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, label, way};
 
 impl Worded for Refusal {
@@ -39,9 +40,15 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Message | ScanFor::CheckMessage => EN.message_scan_title,
         ScanFor::Entries => EN.scan_title_totp,
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
-        ScanFor::Text | ScanFor::CheckCopy => EN.scan_scan_your_copy,
+        ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any => EN.scan_scan_a_qr_code,
+        ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
+            EN.scan_scan_a_qr_code
+        }
+        ScanFor::ToolText => EN.tools_scan_title,
+        ScanFor::OtsHeader => EN.ots_scan_title,
+        ScanFor::OtsFileHash => EN.ots_scan_hash_title,
+        ScanFor::MultisigSetup => EN.mscheck_scan_title,
         // Named above, before the match: its title carries the key's number.
         ScanFor::Xpub(_) => EN.scan_title_xpub,
     })
@@ -158,13 +165,7 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         // One static code of public content is kept as a picture with its label (`main`'s
         // `offers_png`): "PNG for the stick".
         png: q.offers_png(view).then(|| Foot {
-            label: Text::fill(
-                EN.qr_png,
-                &[match view.facts.medium {
-                    Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
-                    Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
-                }],
-            ),
+            label: Text::fill(EN.qr_png, &[Words::of(&EN, view.facts.medium).for_the()]),
             style: Style::Outlined,
             offered: Offered::Yes(Press::QrPng),
         }),
@@ -174,6 +175,26 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
             offered: Offered::Yes(Press::QrDone),
         },
     }
+}
+
+/// The newest frame, lent to the viewfinder.
+fn picture(state: &State) -> Option<Picture<'_>> {
+    state.frame.as_ref().map(|f| Picture {
+        width: f.width,
+        height: f.height,
+        luma: f.luma.expose().as_slice(),
+        chroma: f.chroma.as_ref().map(|c| c.expose().as_slice()),
+    })
+}
+
+/// The code the scanner saw in the last few frames, where it was in the frame it scanned.
+fn outline(state: &State) -> Option<Seen> {
+    state.seen.map(|s| Seen {
+        width: s.width,
+        height: s.height,
+        corners: s.corners,
+        read: s.read,
+    })
 }
 
 impl Present for Scan {
@@ -218,6 +239,11 @@ impl Present for Scan {
                     title: title(ask),
                     state: Text::new(),
                     parts: None,
+                    picture: None,
+                    seen: None,
+                    corner: None,
+                    enlarged: false,
+                    cameras: Vec::new(),
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: label(kind, &EN),
@@ -239,20 +265,47 @@ impl Present for Scan {
                 }))
             }
             None => {
-                // The line inside the picture: what the scan last said, else what the camera
-                // is doing, or that there is none.
+                // The line inside the picture: what the scan last said, else why the camera gives
+                // none, else that it has sent nothing for `NO_PICTURE_MS`, else what it is doing.
                 let line = match read.note() {
                     Some(note) => crate::note(note, &EN),
-                    None if state.no_camera => Text::of(EN.event_no_camera),
-                    None if state.stream.is_none() => Text::of(EN.scan_starting_the_camera),
-                    None => Text::of(EN.scan_hold_the_code),
+                    None => match state.failed {
+                        Some(why) => crate::words::camera_failed(why, &EN),
+                        None if state.silent => Text::of(EN.scan_no_picture),
+                        None if state.frame.is_none() => Text::of(EN.scan_starting_the_camera),
+                        None if state.poor(view.clock.now_ms) => Text::of(EN.scan_hold_square_hint),
+                        None => Text::of(EN.scan_hold_the_code),
+                    },
                 };
+                let cameras = &view.facts.cameras;
                 Model::Scan(Box::new(Sheet {
                     title: title(ask),
+                    picture: picture(state),
+                    seen: outline(state),
                     state: line,
                     parts: read.parts_read(),
+                    corner: (!state.enlarged).then_some((EN.scan_enlarge, Press::Enlarge)),
+                    enlarged: state.enlarged,
+                    // The choice is drawn where there is more than one camera, in the plain
+                    // sheet; the enlarged picture holds nothing beside it but Put back.
+                    cameras: if cameras.len() > 1 && !state.enlarged {
+                        let at = state.camera_at(cameras);
+                        cameras
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| CameraRow {
+                                name: c.name.clone(),
+                                chosen: i == at,
+                                press: Press::Camera(i),
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
                     card: None,
-                    foot: {
+                    foot: if state.enlarged {
+                        vec![on(EN.scan_put_back, Style::Filled, Press::PutBack)]
+                    } else {
                         let mut foot = Vec::new();
                         // A scan of a seed offers its typed way.
                         if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
@@ -272,7 +325,9 @@ impl Present for Scan {
                     // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
                     samples: [false, true]
                         .into_iter()
-                        .filter(|&elsewhere| state.sample(elsewhere, view).is_some())
+                        .filter(|&elsewhere| {
+                            !state.enlarged && state.sample(elsewhere, view).is_some()
+                        })
                         .collect(),
                 }))
             }
@@ -306,21 +361,17 @@ impl Present for Scan {
 }
 
 impl Worded for Said {
-    fn words(&self, _show: &Show<'_>) -> Line {
+    fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::Cannot(fault) => {
                 let why = crate::words::cannot(*fault, &EN);
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
             Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
-            Said::Waits(name, card) => {
-                let on = if *card {
-                    EN.medium_for_the_card_or_stick_inline
-                } else {
-                    EN.medium_for_the_stick_inline
-                };
-                Line::Filled(Text::fill(EN.toast_out_waits, &[name, on]))
-            }
+            Said::Waits(name, medium) => Line::Filled(Text::fill(
+                EN.toast_out_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
         }
     }
 }

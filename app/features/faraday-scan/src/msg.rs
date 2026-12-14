@@ -18,15 +18,20 @@ pub enum Msg {
     /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
     #[withheld]
     Show(QrShow),
+    /// The QR sheet `Show` asked for, after the hide it sent went to every feature: a code on the
+    /// screen is the only secret on it (F349). Withheld: it may be a secret.
+    #[withheld]
+    Shown(QrShow),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
     /// The Outbox's answer to the code's picture put there under this name: taken or not.
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
-    /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
+    /// The text the camera's decoder read, and what it is: it goes to the parent, and the camera
+    /// goes off.
     #[withheld]
-    Read(SecretText),
+    Read(Kind, SecretText),
     /// The camera answered the scan's `camera::On`: the stream the scan reads from here on. One
     /// that answers after the scan ended is turned off.
     #[withheld]
@@ -55,24 +60,29 @@ pub enum Msg {
     #[withheld]
     Pasted(Ticket, Result<SecretText, faraday_port::Failure>),
     /// What one scan pass of a stream saw of a code (`CameraFact::Seen`): it read, it looked at
-    /// the whole frame, and how fine the modules were in tenths of a pixel.
+    /// the whole frame, how fine the modules were and where the code's corners were, for the
+    /// outline drawn over the picture.
     #[withheld]
     Pass {
         /// The stream the pass was of.
         stream: AskId,
-        /// Whether a code was read.
-        read: bool,
-        /// Whether the pass looked at the whole frame.
-        whole: bool,
-        /// The module size in tenths of a pixel.
-        module_tenths: u16,
+        /// What the pass saw.
+        seen: camera::QrSeen,
+    },
+    /// A frame of a stream, for the picture in the viewfinder. A frame of another stream, or one
+    /// that comes when no scan is open, is dropped. Withheld: a frame may picture a seed.
+    #[withheld]
+    Frame {
+        /// The stream the frame is of.
+        stream: AskId,
+        /// The frame: its size, its luma and its chroma where the camera gives one.
+        frame: camera::CameraFrame,
     },
 }
 
 impl Msg {
-    /// What a camera fact of the stream the scan holds is to the scan: a code read, a pass seen,
-    /// the stream's end. A frame is not the scan's (its picture is not drawn), and the camera list
-    /// is the facts'; both are dropped, and a frame wipes as it drops.
+    /// What a camera fact of the stream the scan holds is to the scan: a frame for the picture, a
+    /// code read, a pass seen, the stream's end. The camera list is the facts', and is dropped.
     #[must_use]
     pub fn camera(fact: CameraFact) -> Option<Msg> {
         match fact {
@@ -80,15 +90,10 @@ impl Msg {
                 stream,
                 code: bytes,
             }),
-            CameraFact::Seen { stream, seen } => Some(Msg::Pass {
-                stream,
-                read: seen.read,
-                whole: seen.whole,
-                // `as` saturates: a module wider than the field holds is the widest it says.
-                module_tenths: (seen.module_px * 10.0) as u16,
-            }),
+            CameraFact::Seen { stream, seen } => Some(Msg::Pass { stream, seen }),
             CameraFact::Ended { stream, why } => Some(Msg::Ended { stream, why }),
-            CameraFact::Frame { .. } | CameraFact::Listed(_) => None,
+            CameraFact::Frame { stream, frame } => Some(Msg::Frame { stream, frame }),
+            CameraFact::Listed(_) => None,
         }
     }
 }
@@ -104,9 +109,10 @@ impl From<Press> for Msg {
 pub enum Out {
     /// The camera on or off.
     Camera(bool),
-    /// The text a scan read.
+    /// The text a scan read, and what the one classifier read it as (`docs/SCANNING.md` §4.6),
+    /// so the parent routes Home's Scan by it without reading the code again.
     #[withheld]
-    Read(SecretText),
+    Read(Kind, SecretText),
     /// A whole code the ask takes that is not UTF-8 (a raw Krux code, a binary PSBT), as its
     /// bytes and what it is.
     #[withheld]
@@ -120,6 +126,8 @@ pub enum Out {
     /// Cancel or Done: the scan ended with no answer, and the area that asked hears it (a
     /// sheet's own scanner stops waiting).
     Closed,
+    /// A QR sheet is about to come up: every secret on show goes off the screen first.
+    Hide,
 }
 
 /// What a press on this feature's page sends.
@@ -151,4 +159,10 @@ pub enum Press {
     /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
     /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
     Sample(bool),
+    /// The camera listed `n`th is the scan's camera, where more than one is listed.
+    Camera(usize),
+    /// The viewfinder takes the window (the button in its corner).
+    Enlarge,
+    /// The enlarged viewfinder goes back to its place.
+    PutBack,
 }

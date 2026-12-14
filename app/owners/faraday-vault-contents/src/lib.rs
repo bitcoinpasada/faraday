@@ -63,7 +63,7 @@ pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
 pub const CARRY: &[CarryName] = &[];
 /// Where the contents page's scroll stands, beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
-    scope: "vaults.Contents",
+    scope: "vault_contents.Contents",
     n: 1,
 };
 /// Where each page and sheet remembers its scroll.
@@ -78,4 +78,6 @@ pub const ANCHORS: &[Anchor] = &[
     SAVE_HOLD,
     KEY_HOLD,
     KEY_SHEET,
+    SCROLL,
+    sheets::SCROLL,
 ];

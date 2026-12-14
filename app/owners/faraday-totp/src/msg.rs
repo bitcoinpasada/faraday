@@ -19,8 +19,9 @@ pub enum Msg {
     /// A vault was closed (its slot is gone): its rows go.
     #[withheld]
     Closed(VaultId),
-    /// The device check cleared the Show that asked for the codes (06 §7).
-    Cleared(Gate),
+    /// The device check's answer to the Show that asked for the codes (06 §7), for the screen's
+    /// reveal part, which opens only on the answer to its own ask.
+    Revealed(faraday_kernel::reveal::Answer),
 }
 
 impl From<Press> for Msg {
@@ -37,8 +38,8 @@ pub enum Out {
     OpenEntry(VaultId, usize),
     /// "Set the time": the settings owner's page, opened first when no clock was checked.
     SetTime,
-    /// Showing the codes would show secrets: the device check answers `Cleared`; no code is made
-    /// before it.
+    /// Showing the codes would show secrets: the device check answers with `Msg::Revealed`; no
+    /// code is made before it.
     Reveal(Gate),
     /// "Scan a setup code": the camera asks for a TOTP setup code (`ScanFor::Entries`); what it
     /// reads goes to the entry form of the vault last shown (the vault owner's).

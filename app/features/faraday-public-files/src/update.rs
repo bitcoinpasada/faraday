@@ -1,11 +1,9 @@
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Consent, PutOutbox};
-use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, Job, JobKind, Notice, Public, View, WalletId,
-};
+use faraday_kernel::Never;
+use faraday_kernel::session::{Admit, PutOutbox};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, JobKind, Notice, View, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::values::Medium;
 
 use crate::{
     Inputs, Msg, OFFERED, Out, Press, PublicFile, PublicFiles, State, Then, Toast, Unbuilt,
@@ -14,10 +12,6 @@ use crate::{
 
 /// The job that makes a wallet's files of one kind.
 pub(crate) const MAKE: JobKind = JobKind("public_files.make");
-
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
 
 /// What the worker is handed: the wallet, the kind and the owned public inputs.
 struct Work {
@@ -35,7 +29,7 @@ impl Feature for PublicFiles {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (State::new(), Effects::none())
@@ -73,12 +67,13 @@ impl Feature for PublicFiles {
                 }
                 let mut fx = Effects::none();
                 for (name, bytes) in files {
+                    let admit = Admit::Public(crate::files::sheet_admit(&name));
                     let name = Text::of(&name);
                     fx = fx.change(
                         PutOutbox {
                             name: name.clone(),
                             bytes: Bytes::new(bytes),
-                            secret: Consent::none(),
+                            admit,
                         },
                         name,
                         |name, done| Msg::Put(name, done.is_ok()),
@@ -86,8 +81,10 @@ impl Feature for PublicFiles {
                 }
                 fx
             }
-            Msg::Put(name, true) => {
-                Effects::none().note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
+            Msg::Put(name, true) => Effects::none().note(Toast::Waits(name, cx.view.facts.medium)),
+            // A sheet's PDF the Outbox would not make (its text held a secret, or made no PDF).
+            Msg::Put(name, false) if name.as_str().ends_with(".pdf") => {
+                Effects::none().note(Toast::NoPdf(name))
             }
             Msg::Put(_, false) => Effects::none(),
         }
@@ -101,7 +98,7 @@ impl Feature for PublicFiles {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

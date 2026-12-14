@@ -18,7 +18,7 @@ const LINE_BYTES: usize = 22;
 /// An empty line to type: the text-field part's field, so the caret, the selection, Delete and a
 /// press that places the caret are the part's.
 fn fresh() -> Field {
-    Field::new(Rules::any())
+    Field::new(Rules::secret())
 }
 
 /// The hex digits after a line's colon, or in all of it without one.

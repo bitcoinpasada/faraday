@@ -162,7 +162,7 @@ pub struct Check {
 impl Check {
     pub(crate) fn new() -> Check {
         Check {
-            field: Field::new(Rules::any().capped(FIELD_MAX).multiline()),
+            field: Field::new(Rules::public().capped(FIELD_MAX).multiline()),
             refusal: None,
             make_why: None,
             load_first: false,
@@ -292,12 +292,22 @@ impl Check {
         under_way
     }
 
-    /// Whether a look further is under way.
-    pub(crate) fn looking(&self) -> bool {
-        self.look_ask.live()
+    /// The page is left: every ask out is dropped, and a look further under way with its partial
+    /// answer; the text and what was checked are kept until a lock (A13). Whether a look was under
+    /// way: the caller stops the job.
+    pub(crate) fn let_go(&mut self) -> bool {
+        self.file_ask.forget();
+        self.paste_ask.forget();
+        self.way_ask.forget();
+        let under_way = self.look_ask.live();
+        if under_way {
+            self.look_ask.forget();
+            self.look = None;
+        }
+        under_way
     }
 
-    /// The flow is left or starts again: the text and everything asked for are gone, and the
+    /// The flow is ended or starts again: the text and everything asked for are gone, and the
     /// Address card is on show. Whether a look further was under way.
     pub(crate) fn empty(&mut self) -> bool {
         let under_way = self.forget();

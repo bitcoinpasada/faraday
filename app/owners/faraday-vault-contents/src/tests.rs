@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bip39::Language;
 use faraday_crypto::Zeroizing;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Edits, Feature, Gate, Notice, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
@@ -168,7 +169,11 @@ fn eye(h: &Held, state: &mut State, which: Secret) {
     ));
     for out in fx.outs {
         if let Out::Reveal(gate) = out {
-            let _ = seen(VaultContents::update(state, Msg::Cleared(gate), &cx));
+            let _ = seen(VaultContents::update(
+                state,
+                Msg::Answered(Answer::cleared(gate)),
+                &cx,
+            ));
         }
     }
 }
@@ -190,11 +195,10 @@ fn at(h: &Held, k: u8, nth: usize) -> usize {
 fn secret_drawn(h: &Held, state: &State) -> bool {
     h.view.showing(|view, show| {
         let model = <VaultContents as faraday_present::Present>::present(state, view, show);
-        model
-            .0
-            .0
-            .iter()
-            .any(|b| matches!(b, Block::Fact { value, .. } if value.is_secret()))
+        model.0.0.iter().any(|b| {
+            matches!(b, Block::Fact { value, .. } if value.is_secret())
+                || matches!(b, Block::Reveal(m) if m.open())
+        })
     })
 }
 
@@ -206,9 +210,15 @@ fn secrets_drawn(h: &Held, state: &State) -> Vec<String> {
             .0
             .0
             .iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => vec![value.as_str().to_owned()],
+                // A secret behind its eye: drawn only while the reveal part is open.
+                Block::Reveal(m) if m.open() => m
+                    .rows()
+                    .map(|(_, v)| v.to_owned())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -342,7 +352,11 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
     );
     assert!(!format!("{held_back:?}").contains("first line"));
     // The device check answers: the first lines come.
-    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(*gate), &cx));
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Answered(Answer::cleared(*gate)),
+        &cx,
+    ));
     let (listed, field) = rows(&state);
     assert!(!field, "Notes has no search bar");
     assert!(
@@ -498,12 +512,16 @@ fn an_eye_waits_for_its_gate() {
     // Another gate's answer shows nothing; neither does the right one once another record is up.
     let _ = seen(VaultContents::update(
         &mut state,
-        Msg::Cleared(Gate::app(gate.get() + 1)),
+        Msg::Answered(Answer::cleared(Gate::app(gate.get() + 1))),
         &cx,
     ));
     assert!(!state.holds_a_secret());
     press(&h, &mut state, Press::Item(mail));
-    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(gate), &cx));
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Answered(Answer::cleared(gate)),
+        &cx,
+    ));
     assert!(!state.holds_a_secret());
     // Answered in place, it shows; the answer is taken once.
     press(&h, &mut state, Press::Item(bank));
@@ -515,8 +533,78 @@ fn an_eye_waits_for_its_gate() {
     let Some(Out::Reveal(gate)) = fx.outs.into_iter().next() else {
         panic!("a gate asked")
     };
-    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(gate), &cx));
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Answered(Answer::cleared(gate)),
+        &cx,
+    ));
     assert!(state.holds_a_secret());
+}
+
+/// Invariant: an eye's answer opens only the secret of the latest ask: a second eye's press replaces the first's ask, and an answer to an ask made before a lock opens nothing once the page is shown again and asks anew.
+/// Regression: the page's count of asks started again at a lock, so the eye pressed after it asked under the gate an earlier press had and the late answer to that press showed the secret; or two eyes asked at once both opened on one answer.
+/// Owner: app
+#[test]
+fn an_eye_opens_only_on_its_latest_ask_and_not_across_a_lock() {
+    let h = held();
+    let mut state = open(&h);
+    let cx = h.view.ctx();
+    let bank = at(&h, kind::ENTRY, 0);
+    let cloud = at(&h, kind::ENTRY, 2);
+    let ask = |state: &mut State, which: Secret| -> Gate {
+        let fx = seen(VaultContents::update(
+            state,
+            Msg::Press(Press::Eye(which)),
+            &cx,
+        ));
+        match fx.outs.as_slice() {
+            [Out::Reveal(g)] => *g,
+            _ => panic!("one gate asked"),
+        }
+    };
+    let answer = |state: &mut State, g: Gate| {
+        let _ = seen(VaultContents::update(
+            state,
+            Msg::Answered(Answer::cleared(g)),
+            &cx,
+        ));
+    };
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(cloud));
+    let totp = ask(&mut state, Secret::Totp);
+    let notes = ask(&mut state, Secret::EntryNotes);
+    answer(&mut state, totp);
+    assert!(!state.holds_a_secret(), "the replaced ask opens nothing");
+    answer(&mut state, notes);
+    assert_eq!(
+        secrets_drawn(&h, &state).len(),
+        1,
+        "only the asked eye opens"
+    );
+    // A second press on the open eye shuts it and asks nothing.
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::Eye(Secret::EntryNotes)),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty() && !state.holds_a_secret());
+    // Asked, then a lock: shown again, the page's new ask is not the old one's.
+    press(&h, &mut state, Press::Item(bank));
+    let before = ask(&mut state, Secret::Password);
+    state.at_lock();
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Open(h.id, Text::of("a.kdbx")),
+        &cx,
+    ));
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(bank));
+    let after = ask(&mut state, Secret::Password);
+    assert_ne!(before, after);
+    answer(&mut state, before);
+    assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
+    answer(&mut state, after);
+    assert!(state.holds_a_secret() && secret_drawn(&h, &state));
 }
 
 /// Invariant: a hide that comes over the page (a sheet, the Devices sheet included) takes every shown secret off but keeps the press that waits for the device check, which then answers it.
@@ -543,7 +631,11 @@ fn a_hide_keeps_the_press_that_waits_for_the_device_check() {
     let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
     assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
     // The check answers: the press that waited shows alone.
-    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(*gate), &cx));
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Answered(Answer::cleared(*gate)),
+        &cx,
+    ));
     assert!(state.secrets.is_shown(h.id, cloud, Secret::EntryNotes));
     assert!(!state.secrets.is_shown(h.id, cloud, Secret::Totp));
 }
@@ -1536,20 +1628,22 @@ fn typed_entry(h: &Held, state: &mut State) {
     type_in(h, state, "pw1");
 }
 
-/// Invariant: what is typed into an entry's secret field is held only by the form, is on the lock's list of typed secrets while it is there, and is wiped when the form is given up, the page left or a lock comes.
-/// Regression: a password typed into a form stayed in the app's state after Cancel, after Back, or into a lock.
+/// Invariant: what is typed into an entry's secret field is held only by the form, is on the lock's list of typed secrets while it is there, and is wiped when the form is given up or a lock comes; a page left keeps the form, over the item, until a lock.
+/// Regression: a password typed into a form stayed in the app's state after Cancel or into a lock, or a page left lost what was typed.
 /// Owner: app
 #[test]
-fn a_typed_secret_is_wiped_when_its_form_closes_the_page_is_left_or_a_lock_comes() {
+fn a_typed_secret_is_wiped_when_its_form_closes_or_a_lock_comes_and_kept_when_the_page_is_left() {
     let h = held();
     let mut state = open(&h);
     typed_entry(&h, &mut state);
     assert!(state.holds().typed && state.holds_a_secret() && state.place.aside);
     press(&h, &mut state, Press::FormCancel);
     assert!(!state.holds().typed && state.forms.form.is_none() && !state.place.aside);
-    // The page left.
+    // The page left: the form is kept, still over the item, and a lock wipes it.
     typed_entry(&h, &mut state);
     press(&h, &mut state, Press::Back);
+    assert!(state.holds().typed && state.forms.form.is_some() && state.place.aside);
+    state.at_lock();
     assert!(!state.holds().typed && state.forms.form.is_none());
     // A lock.
     let mut state = open(&h);
@@ -2110,13 +2204,13 @@ fn the_forms_eye_over_a_stored_secret_waits_for_the_device_check() {
     // A stale answer opens nothing; the answer of its own gate does.
     let _ = seen(VaultContents::update(
         &mut state,
-        Msg::Cleared(Gate::app(gates[0].get() + 7)),
+        Msg::Answered(Answer::cleared(Gate::app(gates[0].get() + 7))),
         &cx,
     ));
     assert!(state.forms.form.as_ref().is_some_and(|f| !f.eye_open()));
     let _ = seen(VaultContents::update(
         &mut state,
-        Msg::Cleared(gates[0]),
+        Msg::Answered(Answer::cleared(gates[0])),
         &cx,
     ));
     assert!(state.forms.form.as_ref().is_some_and(|f| f.eye_open()));
@@ -2513,9 +2607,11 @@ fn a_share_waiting_at_its_dialog_is_dropped_with_it_and_goes_up_on_continue() {
                 assert!(matches!(&edits[..], [(to, Edit::Copy(_))] if *to == h.second));
             }
             1 => press(&h, &mut state, Press::SaveAlsoCancel),
+            // A leave, as the runtime gives it: told, then hidden.
             2 => {
                 let cx = h.view.ctx();
                 let _ = seen(VaultContents::notice(&mut state, &Notice::Left, &cx));
+                let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
             }
             _ => AtLock::at_lock(&mut state),
         }
@@ -2766,16 +2862,26 @@ fn puts(
             (
                 put.name.as_str().to_owned(),
                 put.bytes.expose().to_vec(),
-                put.secret
-                    .covers(&faraday_crypto::sha256(put.bytes.expose())),
+                matches!(
+                    &put.admit,
+                    faraday_kernel::session::Admit::Held(c)
+                        if c.covers(&faraday_crypto::sha256(put.bytes.expose()))
+                ),
                 reply,
             )
         })
         .collect()
 }
 
+/// `msg` handled; a hold's press (Save's, Make a key file's) is handled as the runtime sends it
+/// once the hold is held to its end, with the hold lent.
 fn sent(h: &Held, state: &mut State, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
-    let cx = h.view.ctx();
+    let hold = faraday_app_test::hold_done();
+    let cx = if matches!(msg, Msg::Press(Press::SaveHold | Press::KeyHold)) {
+        h.view.ctx_holding(&hold)
+    } else {
+        h.view.ctx()
+    };
     seen(VaultContents::update(state, msg, &cx))
 }
 
@@ -2838,6 +2944,30 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
     let _ = sent(&h, &mut state, Msg::Press(Press::SaveGo));
     let fx = sent(&h, &mut state, Msg::Press(Press::SaveCancel));
     assert!(fx.changes.is_empty() && state.stick.save.is_none());
+}
+
+/// Invariant: Save's hold press that comes with no completed hold (a tap, a hold let go early, a press the runtime did not lend the hold to) writes no file of a key's words or SeedQR, under any name or as any kind, and leaves the popup asking; the hold then completed writes them as secrets.
+/// Regression: a secret line with no hold fell through to a wallet's public file, so the SeedQR picture went in unmarked and crossed every lock.
+/// Owner: app
+#[test]
+fn save_without_its_hold_writes_no_seed_line() {
+    let h = held();
+    let mut state = key_page(&h);
+    press(&h, &mut state, Press::SaveToStick);
+    let _ = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    // The hold's press with no hold lent: nothing goes to the Outbox, the popup still asks.
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::SaveHold),
+        &h.view.ctx(),
+    ));
+    assert!(puts(&mut fx).is_empty());
+    assert!(state.stick.save.as_ref().is_some_and(|s| s.asking));
+    // Held to its end, the words and the SeedQR go out as secrets let out.
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveHold));
+    let written = puts(&mut fx);
+    assert_eq!(written.len(), 2);
+    assert!(written.iter().all(|w| w.2));
 }
 
 /// Invariant: Save to a stick for a wallet writes its public files at once, with no hold, as files that are not secrets, the descriptor ticked and the rest not.

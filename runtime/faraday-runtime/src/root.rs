@@ -4,8 +4,8 @@ use core::borrow::Borrow;
 
 use faraday_atoms::{Hit, Pressed, Ui};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Facts, Feature, Gate, Holds, Mode, Never, Notice, Public,
-    Refused, Show, Top, View, Worded, session, shared, vaults,
+    Carried, Ctx, Effects, Facts, Feature, Gate, Mode, Never, Public, Show, Top, View, session,
+    shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{CameraFact, DevicesFact, HostFact, SystemFact};
@@ -17,8 +17,8 @@ use crate::runtime::Built;
 pub trait Root: Sized + 'static {
     /// The settings owner.
     type Settings: shared::Owner<Out = Top, State: Borrow<faraday_kernel::shared::Settings>>;
-    /// The session owner.
-    type Session: shared::Owner<Out = Top, State: session::Read>;
+    /// The session owner: the one part handed the files a lock carries (05 R21).
+    type Session: shared::Owner<Out = Top, State: session::Read> + session::FilesOwner;
     /// The vault owner.
     type Vaults: shared::Owner<Out = Top, State: vaults::Read>;
     /// The frame and the product's composite (06 §4).
@@ -181,6 +181,33 @@ pub trait Root: Sized + 'static {
         show: &Show<'_>,
         ui: &mut Ui<'_, Self::Press>,
     );
+    /// What the host draws in the window round the app's frame while a preview of another size
+    /// is shown (`docs/DESKTOP-HOST.md` §10.2): `ui` is the window's, the app's frame already
+    /// standing at `frame` in it. The window's own size draws the host in `frame` itself, so a
+    /// root with no host draws none here.
+    fn host(
+        &self,
+        _tops: &Tops<'_, Self>,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+        _ui: &mut Ui<'_, Self::Press>,
+        _frame: HostFrame,
+    ) {
+    }
+}
+
+/// Where the app's frame stands in the window while a preview of another size is shown, in the
+/// window's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostFrame {
+    /// The left edge.
+    pub x: i32,
+    /// The top edge.
+    pub y: i32,
+    /// The width.
+    pub w: i32,
+    /// The height.
+    pub h: i32,
 }
 
 /// The top states, lent read-only. `None`: the Starter's lock scope is not built.
@@ -309,42 +336,14 @@ pub struct Nothing;
 /// `Nothing`'s state.
 pub struct Empty;
 
-/// `Nothing`'s refusal: it refuses nothing, as it has no message.
-#[derive(Public)]
-pub enum NoRefusal {}
-
-impl AtLock for Empty {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: false,
-            session: false,
-            asks_first: faraday_kernel::Losses::NONE,
-            holds_idle_off: false,
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {}
-}
-
-impl Worded for NoRefusal {
-    fn words(&self, _show: &Show<'_>) -> faraday_kernel::Line {
-        match *self {}
-    }
-}
-
-impl Refused for NoRefusal {}
+// `Empty` holds nothing a lock counts.
+faraday_kernel::plain_at_lock!(Empty);
 
 impl Feature for Nothing {
     type State = Empty;
     type Msg = Never;
     type Out = Top;
-    type Refusal = NoRefusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Empty, Effects<Never, Top>) {
         (Empty, Effects::none())
@@ -354,11 +353,7 @@ impl Feature for Nothing {
         match msg {}
     }
 
-    fn notice(_state: &mut Empty, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Never, Top> {
-        Effects::none()
-    }
-
-    fn refuses(_state: &Empty, msg: &Never, _view: &View<'_>) -> Option<NoRefusal> {
+    fn refuses(_state: &Empty, msg: &Never, _view: &View<'_>) -> Option<Never> {
         match *msg {}
     }
 }

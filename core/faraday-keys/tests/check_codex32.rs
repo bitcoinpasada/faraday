@@ -40,7 +40,7 @@ fn a_codex32_secret_read_by_the_check_is_its_published_seed() {
         let seed = unhex(case["seed"].as_str().unwrap());
         let want = identity::fingerprint_of_seed(&c, &seed).unwrap();
         for given in [string.to_lowercase(), string.to_uppercase()] {
-            let mut keys = Keys::on(Network::Mainnet);
+            let mut keys = Keys::on(Network::Mainnet, true);
             let facts = keys.check_read_codex32(&c, &given).unwrap();
             assert_eq!(facts.fingerprint, want, "vector {}", case["vector"]);
             assert_eq!(facts.words, None);
@@ -53,7 +53,7 @@ fn a_codex32_secret_read_by_the_check_is_its_published_seed() {
     }
     // BIP 93's second vector: share A of a 2-of-n set, too few alone.
     let share = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     assert!(keys.check_read_codex32(&c, share).is_err());
     assert!(keys.check_facts().is_none());
     let mut broken = String::from(v["secrets"][0]["string"].as_str().unwrap());

@@ -16,7 +16,7 @@ use faraday_text::secret::SecretText;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, nums, text};
+use crate::json::{bytes, err, hex, num, nums, text};
 
 fn network(req: &Value) -> Network {
     Network::from_name(text(req, "network")).expect("a network name")
@@ -178,7 +178,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
                 &bytes(req, "passphrase"),
                 num(req, "cost") as u32,
             )
-            .map_err(|e| format!("{e:?}"))?;
+            .map_err(err)?;
             Ok(json!({
                 "internal_version": seed.internal_version,
                 "birthday": seed.birthday,
@@ -188,11 +188,11 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // A BOLT #11 invoice read, or the name of the refusal.
         "bolt11" => bolt11::decode(text(req, "invoice"))
             .map(|i| invoice(&i))
-            .map_err(|e| format!("{e:?}")),
+            .map_err(err),
         // A BOLT #12 offer read, or the name of the refusal.
         "bolt12" => bolt12::decode(text(req, "offer"))
             .map(|o| offer(&o))
-            .map_err(|e| format!("{e:?}")),
+            .map_err(err),
         // Core Lightning's hsm_secret file (32 bytes plain, 73 encrypted
         // under a passphrase, longer the mnemonic form) read as `faraday_keys` reads it.
         "hsm_file" => {
@@ -217,7 +217,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
                 text(req, "words"),
                 text(req, "passphrase"),
             )
-            .map_err(|e| format!("{e:?}"))?;
+            .map_err(err)?;
             Ok(keys_node(&node))
         }
         // Which AES round this command runs: `soft` when the cross-check

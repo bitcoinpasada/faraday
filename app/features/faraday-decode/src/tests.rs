@@ -414,11 +414,11 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
     assert!(!h.typed && !h.session && !h.kept);
 }
 
-/// Invariant: Text that is no transaction gives a note and no result; leaving the pages drops the field and the result.
-/// Regression: A refused text opened an empty result, or the field outlived the page.
+/// Invariant: Text that is no transaction gives a note and no result; leaving the pages keeps the field until a lock.
+/// Regression: A refused text opened an empty result, or the field was gone on return or outlived a lock.
 /// Owner: app
 #[test]
-fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
+fn a_refused_text_gives_a_note_and_leaving_keeps_the_field() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&cx);
@@ -428,6 +428,8 @@ fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
     assert_eq!(said.notes.len(), 1);
     assert!(state.flow().shown().is_none());
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
+    assert!(typed(&state).is_some());
+    faraday_kernel::AtLock::at_lock(&mut state);
     assert!(typed(&state).is_none());
 }
 
@@ -765,8 +767,8 @@ fn back_steps_to_the_transaction_and_done_ends_the_flow() {
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
 }
 
-/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and the typed text goes.
-/// Regression: Leaving the page dropped the result, so a person who looked away had to choose the transaction again, or the typed text outlived the page.
+/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and so is the typed text.
+/// Regression: Leaving the page dropped the result or the typed text, so a person who looked away had to choose the transaction again.
 /// Owner: app
 #[test]
 fn a_transaction_on_show_stays_when_decode_is_left() {
@@ -778,7 +780,7 @@ fn a_transaction_on_show_stays_when_decode_is_left() {
     let _ = run(&mut state, &cx, FlowMsg::Forward);
     assert!(typed(&state).is_some() && state.flow().begun());
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
-    assert!(typed(&state).is_none());
+    assert!(typed(&state).is_some());
     assert!(state.flow().shown().is_some() && state.flow().begun());
     assert_eq!(state.flow().at(), DecodeStep::Result);
 }
@@ -884,6 +886,39 @@ fn inspections() -> usize {
         .iter()
         .filter(|w| **w == faraday_crypto::work::Work::PsbtInspect)
         .count()
+}
+
+/// Invariant: In Check a signer only the second card's answer is costly: opening the page and asking for the first card work nothing out, taking the first file and asking for the second card inspect nothing, and the result is made by the second answer alone.
+/// Regression: The check was made at each press of the compare (a scan asked, a first file taken), so the Pi ground through two inspections before the second file was even in.
+/// Owner: app
+#[test]
+fn check_a_signers_first_card_works_no_inspection_out() {
+    use crate::{SignerOwn, Slot};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let signer = |state: &mut State, own: SignerOwn| {
+        let _ = Decode::update(state, Msg::Signer(faraday_kernel::FlowMsg::Own(own)), &cx);
+    };
+    faraday_app_test::forget_counts();
+    signer(&mut state, SignerOwn::Open);
+    signer(&mut state, SignerOwn::Scan(Slot::Sent));
+    assert_eq!(
+        faraday_app_test::counted(),
+        [],
+        "opening and asking work nothing out"
+    );
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())),
+    );
+    signer(&mut state, SignerOwn::Scan(Slot::Returned));
+    assert_eq!(inspections(), 0, "the first card makes no result");
+    signer(
+        &mut state,
+        SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())),
+    );
+    assert_eq!(inspections(), 4, "the second card's answer makes it");
 }
 
 /// Invariant: Check a signer's Result is made once, by the answer that completes the second card (the comparison's and the check's inspection of each side), and drawing it again reads what was made: no costly work (SIGNER-CHECK §8.2).

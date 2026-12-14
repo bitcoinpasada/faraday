@@ -1,10 +1,11 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{self, Change, NoRandomness};
+use faraday_kernel::Never;
+use faraday_kernel::session::{self, Change, FilesOwner, NoRandomness};
 use faraday_kernel::shared;
 use faraday_kernel::{
-    AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Public,
-    Top, View,
+    AnyChange, Carried, CarriedFiles, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice,
+    Owner, Top, View,
 };
 use faraday_kernel::{Job, JobKind, SelfTest};
 use faraday_keys::{Keys, Refusal as KeyRefusal};
@@ -15,8 +16,8 @@ use faraday_text::secret::SecretText;
 
 use crate::files::Files;
 use crate::random::{Mix, POOL, TAKE_MAX, answers};
-use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
+use faraday_kernel::medium::stick_in_the_way;
 
 /// The job that checks a typed passphrase against a loaded key.
 pub(crate) const PASS_CHECK: JobKind = JobKind("session.pass_check");
@@ -40,35 +41,16 @@ fn run_pass_check(job: PassCheck, c: &Compute) -> Msg {
     Msg::PassChecked(job.id, matched)
 }
 
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
-
 impl Feature for Session {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
+    /// A start with no files carried: the runtime starts the session with its files
+    /// (`FilesOwner::start_with_files`).
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let files = Files::carried(cx.compute, carried);
-        let mut state = State::new(cx.view.mode.network, files);
-        state.store.set_stick(stick_in_the_way(cx.view.facts));
-        state.store.set_self_test(self_test_passed(cx));
-        state.store.restore(carried);
-        if cx.view.mode.practice {
-            state.store.practice(cx.view.mode.samples);
-        }
-        state.refresh_all();
-        // The system's answers are asked for at the start: the first is the seed, the rest the
-        // pool (F102; `main` asked for one more than the pool holds).
-        state.random.begin(cx.view.clock.now_ms);
-        state.random.asked(POOL + 1);
-        let mut fx = Effects::none();
-        for _ in 0..=POOL {
-            fx = fx.ask(AskEntropy, false, came);
-        }
-        (state, fx)
+        Self::start_with_files(carried, CarriedFiles::empty(), cx)
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -132,7 +114,7 @@ impl Feature for Session {
         }
     }
 
-    fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Never> {
         match msg {
             Msg::Press(_) => None,
             Msg::Given(..)
@@ -153,15 +135,48 @@ impl Feature for Session {
         }
     }
 
-    /// A key held for its backup is the only copy of itself: the next build is told.
+    /// The held keys' entry alone: the files go with `FilesOwner::carry_with_files`.
+    fn carry(state: &mut State, into: &mut Carried) {
+        state.store.carry(into);
+    }
+}
+
+/// The session is the one part the runtime hands the carry's files (05 R21).
+impl FilesOwner for Session {
+    fn start_with_files(
+        carried: &mut Carried,
+        mut files: CarriedFiles,
+        cx: &Ctx<'_>,
+    ) -> (State, Effects<Msg, Out>) {
+        let files = Files::carried(cx.compute, carried, &mut files);
+
+        let mut state = State::new(cx.view.mode.network, files);
+        state.store.set_stick(stick_in_the_way(cx.view.facts));
+        state.store.set_self_test(self_test_passed(cx));
+        state.store.restore(carried);
+        if cx.view.mode.practice {
+            state.store.practice(cx.view.mode.samples);
+        }
+        state.refresh_all();
+        // The system's answers are asked for at the start: the first is the seed, the rest the
+        // pool (F102; `main` asked for one more than the pool holds).
+        state.random.begin(cx.view.clock.now_ms);
+        state.random.asked(POOL + 1);
+        let mut fx = Effects::none();
+        for _ in 0..=POOL {
+            fx = fx.ask(AskEntropy, false, came);
+        }
+        (state, fx)
+    }
+
     /// The files go across, their bytes moved (R21); and a key held, or a sealed vault in the
     /// Outbox, is the only copy of itself: the next build is told (05 §7.4).
-    fn carry(state: &mut State, into: &mut Carried) {
+    fn carry_with_files(state: &mut State, into: &mut Carried, files: &mut CarriedFiles) {
         if state.store.any_held() || state.files.holds_sealed_vault() {
-            into.mark_only_copy();
+            files.mark_only_copy();
         }
-        state.store.carry(into);
-        state.files.carry(into);
+        Self::carry(state, into);
+        state.files.carry(into, files);
     }
 }
 
@@ -553,7 +568,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::PutOutbox(put) => {
             match state
                 .files
-                .put_outbox(cx.compute, &put.name, put.bytes, &put.secret)
+                .put_outbox(cx.compute, &put.name, put.bytes, &put.admit)
             {
                 Err(refusal) => answer(id, session::Done::PutOutbox(Err(refusal))),
                 Ok(put) => {
@@ -574,7 +589,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::PutOutboxBeside(put) => {
             match state
                 .files
-                .put_outbox_beside(cx.compute, &put.name, put.bytes, &put.secret)
+                .put_outbox_beside(cx.compute, &put.name, put.bytes, &put.admit)
             {
                 Err(refusal) => answer(id, session::Done::PutOutboxBeside(Err(refusal))),
                 Ok(placed) => {
@@ -596,7 +611,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::PutOutboxPairBeside(put) => {
             match state
                 .files
-                .put_outbox_pair_beside(cx.compute, put.png, put.file, &put.secret)
+                .put_outbox_pair_beside(cx.compute, put.png, put.file, &put.admit)
             {
                 Err(refusal) => answer(id, session::Done::PutOutboxPairBeside(Err(refusal))),
                 Ok((png, file)) => {

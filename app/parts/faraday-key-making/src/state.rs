@@ -54,6 +54,8 @@ pub enum Finished {
     Next,
     /// The words are made.
     Made,
+    /// A stick is in: nothing was made.
+    Stick,
 }
 
 /// A key being made: the entries, the words, the passphrase pair and the quiz.
@@ -259,13 +261,24 @@ impl State {
         self.note
     }
 
-    /// Every roll or flip taken, each as the face it showed: a die's digit, or H or T.
-    pub fn entered(&self) -> &str {
+    /// Every roll or flip taken, each as the face it showed: a die's digit, or H or T. Lent only
+    /// with the proof that no stick is in.
+    pub fn entered(&self, _: faraday_kernel::NoStick<'_>) -> &str {
         self.entered.as_str()
     }
 
-    /// The entry just taken, as the face it showed.
-    pub fn last_entry(&self) -> Option<&str> {
+    /// The entries as this part reads them, with no proof: never lent out.
+    pub(crate) fn entries(&self) -> &str {
+        self.entered.as_str()
+    }
+
+    /// Whether any roll or flip is taken; says nothing of what.
+    pub fn any_entered(&self) -> bool {
+        !self.entered.is_empty()
+    }
+
+    /// The entry just taken, as the face it showed. Lent only with the proof that no stick is in.
+    pub fn last_entry(&self, _: faraday_kernel::NoStick<'_>) -> Option<&str> {
         let s = self.entered.as_str();
         let at = s.char_indices().last()?.0;
         s.get(at..)
@@ -302,7 +315,7 @@ impl State {
     }
 
     /// The word open in the BIP-39 list, by its number.
-    pub fn listed(&self) -> Option<u16> {
+    pub fn listed(&self, _: faraday_kernel::NoStick<'_>) -> Option<u16> {
         self.listed
     }
 
@@ -329,6 +342,21 @@ impl State {
         self.words_page = open;
         if !open {
             self.listed = None;
+        }
+    }
+
+    /// Whether the words made stay behind Show words on every screen that draws them (Make a new
+    /// wallet's Keys card, New key's Key and Words). A key made from entries on the screen (dice,
+    /// flips, coins, cards, hex, a mix of those) shows its working and its words with no eye, for
+    /// the rolls they come from are drawn; the generator's, and a mix that takes the generator,
+    /// are not made from what is drawn, so they hide. The one place to change if the generator's
+    /// words are to show too.
+    #[must_use]
+    pub fn words_behind_eye(&self) -> bool {
+        match self.way {
+            Way::Device => true,
+            Way::Mix => self.members().any(|(s, on)| on && s == Source::Device),
+            _ => false,
         }
     }
 
@@ -362,9 +390,23 @@ impl State {
         &mut self.pass
     }
 
-    /// The quiz, once begun.
-    pub fn quiz(&self) -> Option<&Quiz> {
+    /// The quiz, once begun. Its choices are words of the key, so it is lent only with the proof
+    /// that no stick is in.
+    pub fn quiz(&self, _: faraday_kernel::NoStick<'_>) -> Option<&Quiz> {
         self.quiz.as_ref()
+    }
+
+    /// Where the quiz stands, once begun: its state and whether a choice is picked. Says no word.
+    pub fn quiz_stands(&self) -> Option<(QuizState, bool)> {
+        self.quiz
+            .as_ref()
+            .map(|q| (q.state(), q.picked().is_some()))
+    }
+
+    /// The quiz as a screen may draw it: none while a stick is in (`Facts::no_stick`).
+    pub fn quiz_on_screen<'a>(&'a self, view: &faraday_kernel::View<'_>) -> Option<&'a Quiz> {
+        let free = view.facts.no_stick()?;
+        self.quiz(free)
     }
 
     /// The person was asked to skip the quiz; a second press skips it.
@@ -392,7 +434,7 @@ impl State {
     }
 
     /// The word the words made name at `place`, for the Words card and the quiz.
-    pub fn word(&self, place: usize) -> Option<&'static str> {
+    pub fn word(&self, place: usize, _: faraday_kernel::NoStick<'_>) -> Option<&'static str> {
         let m = self.mnemonic.as_ref()?;
         m.indices().get(place).map(|&i| m.language().word(i))
     }
@@ -402,8 +444,9 @@ impl State {
         self.mnemonic.as_ref().map(Mnemonic::indices)
     }
 
-    /// The words made, space-separated, in a wiping text, for the session to load.
-    pub fn phrase(&self) -> Option<SecretText> {
+    /// The words made, space-separated, in a wiping text, for the session to load: this part's
+    /// own, never lent to a screen.
+    pub(crate) fn phrase(&self) -> Option<SecretText> {
         let m = self.mnemonic.as_ref()?;
         let mut text = SecretText::new();
         for (k, &i) in m.indices().iter().enumerate() {
@@ -787,21 +830,29 @@ impl State {
         self.device.set(bytes);
     }
 
+    /// The generator's answer came with a stick in: it is not taken, and the ask is over.
+    pub(crate) fn device_dropped(&mut self) {
+        self.device_asked = false;
+    }
+
     /// The generator had nothing to give.
     pub(crate) fn device_refused(&mut self) {
         self.device_asked = false;
         self.note = Some(Note::NoRandomness);
     }
 
-    /// Done with the entries: makes the words. True when they were made. Entries still to come
-    /// make nothing and say how many are in; a mix's source taken makes none either.
-    pub fn finish(&mut self) -> bool {
-        self.finish_entry() == Finished::Made
+    /// Done with the source entered, as its owner's onward press asks: nothing is made while a
+    /// stick is in (`Facts::stick_in`), and the owner stays where it is.
+    pub fn finish_entry(&mut self, view: &faraday_kernel::View<'_>) -> Finished {
+        if view.facts.stick_in() {
+            return Finished::Stick;
+        }
+        self.finish_now()
     }
 
     /// Done with the source entered: the words, or for a mix its commitment is taken and the next
     /// source is entered. Entries still to come make nothing and say how many are in.
-    pub fn finish_entry(&mut self) -> Finished {
+    pub(crate) fn finish_now(&mut self) -> Finished {
         if self.mnemonic.is_some() {
             return Finished::Made;
         }
@@ -978,7 +1029,11 @@ impl AtLock for State {
         AtLock::hide(&mut self.pass);
     }
 
+    /// Nothing secret stands with a stick in: the words, the list and Words so far's page close
+    /// (the runtime hides the rest), and the passphrase field empties.
     fn stick_arrived(&mut self) {
+        self.shown = false;
+        self.set_words_page(false);
         AtLock::stick_arrived(&mut self.pass);
     }
 

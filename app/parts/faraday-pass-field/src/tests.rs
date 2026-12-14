@@ -517,3 +517,17 @@ fn the_caret_keys_move_and_delete_and_backspace_take_at_the_caret() {
     type_in(&mut s, "z", By::Screen);
     assert_eq!(s.secret().as_str(), "xbydz");
 }
+
+/// Invariant: With a stick in, a passphrase field is drawn taking no typing and saying the stick is in, whatever its owner offers; with none it takes typing where its owner offers it.
+/// Regression: A feature that offered typing with a stick in (a copy's check) drew its passphrase field as taking keys under the stick.
+/// Owner: app
+#[test]
+fn a_stick_in_draws_the_field_taking_no_typing_whatever_its_owner_offers() {
+    let s = State::new(Kind::Bip39, Where::AddKey);
+    let view = with_stick();
+    let read = s.read(Which::First, true, &view.ctx().view);
+    assert!(!read.typing() && !read.focused() && read.stick_in());
+    let free = s.read_in(Which::First, true, false);
+    assert!(free.typing() && !free.stick_in());
+    assert!(!s.read_in(Which::First, false, false).typing());
+}

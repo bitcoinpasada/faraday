@@ -334,7 +334,12 @@ pub(crate) fn offer(
     let in_order = orders.iter().all(|o| *o == orders[0]);
     let keys: Vec<String> = cosigners
         .iter()
-        .map(|k| format!("[{}/{:#}]{}/<0;1>/*", k.fingerprint, k.path, k.xpub))
+        .map(|k| {
+            // Its hardened steps written `'`, as the registration has
+            // always written them.
+            let origin = faraday_bip::origin::KeyOrigin::new(k.fingerprint, k.path.clone());
+            format!("{}{}/<0;1>/*", origin.with_apostrophes(), k.xpub)
+        })
         .collect();
     let reading = |sorted: bool| {
         let multi = format!(

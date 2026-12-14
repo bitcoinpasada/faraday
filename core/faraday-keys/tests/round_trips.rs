@@ -120,14 +120,14 @@ fn sentence(entropy: &[u8]) -> String {
 
 /// A key of `words` with `passphrase` in a session.
 fn keys_of_words(c: &Compute, words: &str, passphrase: &str) -> Keys {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(c, words, passphrase, "", None)
         .expect("added");
     keys
 }
 
 fn keys_of_seed(c: &Compute, seed: &[u8]) -> Keys {
-    let mut keys = Keys::on(Network::Mainnet);
+    let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(c, seed, "").expect("added");
     keys
 }
@@ -603,7 +603,7 @@ proptest! {
         store.seal_ended(id, true);
         prop_assert!(store.unlock(&c, sealed.clone(), &other(&pass)).is_err());
         let (again, _) = store.unlock(&c, sealed, &pass).expect("the sealed vault opens");
-        let mut keys = Keys::on(Network::Mainnet);
+        let mut keys = Keys::on(Network::Mainnet, true);
         let all = store.records(again).of(kind::KEY).map(|(i, _)| i).collect();
         let loaded = store.load_from_vault(&c, &mut keys, again, &all, &Default::default());
         prop_assert_eq!(loaded.len(), 1);

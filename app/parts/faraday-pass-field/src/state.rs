@@ -59,6 +59,9 @@ pub struct State {
     /// The person pressed in the field this visit (placed the caret, selected, focused it):
     /// Practice's chip is gone until the field is cleared as its step is left (MODES §6.1).
     pub(crate) pressed: bool,
+    /// **Use faraday** filled the field and nothing has changed it since: the sample is public
+    /// and is drawn plain (MODES §6.2).
+    pub(crate) sampled: bool,
     /// The caret and the selection in the field typing goes to, in characters: positions only,
     /// never text. Back at the end, nothing selected, whenever typing moves to the other field or
     /// the text is cleared, taken or filled.
@@ -78,6 +81,7 @@ impl State {
             waits_for_eye: false,
             last: Last::Nothing,
             pressed: false,
+            sampled: false,
             edit: Edit::default(),
         }
     }
@@ -184,6 +188,7 @@ impl State {
     /// hand-off.
     pub fn take(&mut self) -> SecretText {
         self.edit = Edit::default();
+        self.sampled = false;
         core::mem::take(&mut self.text)
     }
 
@@ -219,6 +224,7 @@ impl State {
         self.eye.reset();
         self.last = Last::Nothing;
         self.pressed = false;
+        self.sampled = false;
     }
 }
 

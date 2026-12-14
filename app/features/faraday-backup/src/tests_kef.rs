@@ -8,7 +8,7 @@
 //! area hands a scan's text to the backup (`Own::StringScanned`).
 
 use faraday_app_test::{TestView, changed, with_show};
-use faraday_kernel::session::{Change, Done, KefId, KefJob, Placed, PlacedPair, SealFrom, StopKef};
+use faraday_kernel::session::{Change, Done, KefId, Placed, PlacedPair, SealFrom};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{
     Carried, Ctx, Done as Answer, FactsChanged, Feature, FlowMsg, KeyId, Notice, ScanFor, StepFlow,
@@ -211,7 +211,11 @@ fn the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox() {
     assert!(put.file.0.as_str().ends_with(".kef"));
     assert_eq!(put.file.1.expose().as_slice(), code().as_slice());
     assert!(put.png.is_some(), "its picture goes too");
-    assert!(put.secret.is_none(), "an encrypted code is no secret file");
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed),
+        "an encrypted code is no secret file"
+    );
     assert!(
         !state.inner().kef().typed(),
         "the passphrase is wiped once sealed"
@@ -283,7 +287,10 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
     assert!(!done(&state), "the drawn copy on Paper is still to scan");
     let scan = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
     let fx = press_drawn(&mut state, &cx, false, scan);
-    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Krux)]));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(ScanFor::CheckCopy)]
+    ));
     let _ = route(
         &mut state,
         &cx,
@@ -424,11 +431,11 @@ fn make_and_check_are_refused_at_the_foot_with_their_reason() {
     refused_with(&mut state, &stick_cx, EN.read_need_no_stick);
 }
 
-/// Invariant: Leaving the page wipes the passphrases typed on the Krux code item and stops a seal or an open under way, whose late answer then makes nothing; on return the item asks the passphrase again. Skip wipes Check my code's passphrase.
-/// Regression: The typed passphrase stayed in the backup's state after its page was left (or after Skip), or a seal under way went on and its code reached the item after the page was left.
+/// Invariant: Leaving the page keeps the passphrases typed on the Krux code item, and a seal or an open under way, until a lock: on return the item makes the code with them, a seal's answer makes its code and an open's answer checks it; a lock wipes them. Skip wipes Check my code's passphrase.
+/// Regression: The typed passphrase was gone when the person came back to the backup, a seal or an open under way was stopped by a page left and never came back, the passphrase outlived a lock, or Skip kept Check my code's passphrase.
 /// Owner: app
 #[test]
-fn leaving_the_page_wipes_the_passphrase_and_stops_a_seal_and_skip_wipes_the_check() {
+fn leaving_the_page_keeps_the_passphrase_and_a_seal_until_a_lock_and_skip_wipes_the_check() {
     let view = TestView::device();
     let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
@@ -440,23 +447,29 @@ fn leaving_the_page_wipes_the_passphrase_and_stops_a_seal_and_skip_wipes_the_che
         texts.iter().any(|t| t == EN.kef_form_make)
     };
 
-    // Typed and left: back on the item, nothing is typed.
+    // Typed and left: back on the item, the passphrase is kept and Make the code takes it; a
+    // lock wipes it.
     let mut state = on_the_code(&cx);
     type_twice(&mut state, &cx, "correct horse");
     let _ = leave(&mut state);
     assert_eq!(state.inner().at(), Step::Item(Item::KefCode(0)));
     assert!(make(&state), "Continue reads Make the code");
-    refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
+    assert!(
+        !continue_refused(&state, &cx),
+        "the passphrase typed is kept"
+    );
+    faraday_kernel::AtLock::at_lock(&mut state);
+    assert!(
+        !faraday_kernel::AtLock::holds(&state).typed,
+        "a lock wipes it"
+    );
 
-    // Left while the seal runs: it is stopped, and its late answer makes no code.
+    // Left while the seal runs: nothing is stopped, and its answer makes the code.
     let mut state = on_the_code(&cx);
     let (_, answer) = sealing(&mut state, &cx);
-    let (stop, _) = asked(leave(&mut state));
-    assert!(matches!(stop, Change::StopKef(StopKef(KefJob::Seal))));
-    let late = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
-    assert!(late.changes.is_empty(), "nothing goes to the Outbox");
-    assert!(make(&state), "no code is made");
-    refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
+    assert!(leave(&mut state).changes.is_empty(), "no stop is asked");
+    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    assert!(!make(&state), "the code is made");
 
     // Skip, then Check my code again: its field is empty.
     let mut state = on_the_code(&cx);
@@ -468,7 +481,7 @@ fn leaving_the_page_wipes_the_passphrase_and_stops_a_seal_and_skip_wipes_the_che
     open_check(&mut state, &cx);
     refused_with(&mut state, &cx, EN.seed_read_type_passphrase);
 
-    // Left while the code opens: the open is stopped and its answer does not check the code.
+    // Left while the code opens: the open goes on and its answer checks the code.
     let _ = kef(
         &mut state,
         &cx,
@@ -480,13 +493,12 @@ fn leaving_the_page_wipes_the_passphrase_and_stops_a_seal_and_skip_wipes_the_che
         false,
         Pressing::continue_hit(),
     ));
-    let (stop, _) = asked(leave(&mut state));
-    assert!(matches!(stop, Change::StopKef(StopKef(KefJob::Open))));
+    assert!(leave(&mut state).changes.is_empty(), "no stop is asked");
     let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(
-        !texts.iter().any(|t| t == EN.kef_checked),
-        "the code is not checked"
+        texts.iter().any(|t| t == EN.kef_checked),
+        "the code is checked"
     );
 }
 

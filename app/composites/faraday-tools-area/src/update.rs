@@ -96,6 +96,7 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
         faraday_lightning::Out::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(gate))),
         faraday_lightning::Out::Secret(secret) => Route::Up(Out::Secret(secret)),
         faraday_lightning::Out::Code(of, text) => Route::Up(Out::Code(of, text)),
+        faraday_lightning::Out::Go(tool) => Route::Up(Out::Go(tool)),
     }
 }
 
@@ -290,7 +291,24 @@ impl Feature for Tools {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            Msg::Left => Self::notice(state, &Notice::Left, cx),
+            // Only Check a timestamp's header scan takes a code that is no text; any other
+            // child's ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::OtsCheck) => when(built::OTS_CHECK, || {
+                    route::<OtsCheck>(
+                        &mut state.ots_check,
+                        FlowMsg::Own(faraday_ots_check::Own::ScannedCode(code)),
+                        cx,
+                    )
+                    .lift(Msg::OtsCheck, ots_check_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
+            // A page of the area was left: each built child hears it, and then a hide, the one
+            // place what a page left showed comes off the screen; what it holds stays (03 A13).
+            Msg::Left => {
+                Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
+            }
         }
     }
 
@@ -354,6 +372,7 @@ impl Feature for Tools {
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::Dropped
             | Msg::Left => None,
         }

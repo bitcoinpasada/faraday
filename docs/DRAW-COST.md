@@ -246,7 +246,7 @@ is not proposed.
   `text::width`, and as the line is drawn (`canvas.rs`, `text_wrapped`;
   `Ui::wrap_marked`). The wrap holds the width when it ends a line and can
   return it.
-- **`Ui::fit` and `Ui::wrap_lines`** do not use the table of ASCII advances
+- **`Ui::fit`** does not use the table of ASCII advances
   that `text::wrap` builds for long text, and `fit` adds the whole string
   before it adds the part that fits.
 - **The glyph blit takes a row as one slice** and writes a fully covered

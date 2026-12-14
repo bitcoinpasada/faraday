@@ -32,10 +32,11 @@
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use faraday_bip::bitcoin::bip32::{ChildNumber, Xpub};
+use faraday_bip::bitcoin::bip32::Xpub;
 use faraday_bip::bsms::{self, SignerRecord};
 use faraday_bip::coldcard;
 use faraday_bip::multisig_config::MAX_KEYS;
+use faraday_bip::origin::{Fingerprint, Path};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_bip::slip132::{self, Script};
 use faraday_text::{Text, text};
@@ -161,16 +162,9 @@ impl Key {
         let (Some(fp), Some(path)) = (k.fingerprint(), k.path()) else {
             return Err(Refusal::NoOrigin);
         };
-        let mut derivation = Text::of("m");
-        for step in path {
-            let _ = match *step {
-                ChildNumber::Hardened { index } => write!(derivation, "/{index}h"),
-                ChildNumber::Normal { index } => write!(derivation, "/{index}"),
-            };
-        }
         Ok(Self {
             fingerprint: text!("{fp}"),
-            derivation,
+            derivation: text!("{:#}", Path::from(path)),
             xpub: text!("{}", k.xpub()),
             key: *k.xpub(),
             named: None,
@@ -293,7 +287,7 @@ impl Piece {
 
 /// Whether `v` is eight hex digits.
 fn is_fingerprint(v: &str) -> bool {
-    v.len() == 8 && v.bytes().all(|b| b.is_ascii_hexdigit())
+    v.parse::<Fingerprint>().is_ok()
 }
 
 /// Whether `v` is a derivation path as Faraday's own sheets write one: empty (a share without a
@@ -302,20 +296,15 @@ fn is_fingerprint(v: &str) -> bool {
 /// `0`, a value below 2^31 and at most one trailing `'` or `h`. Anything else is refused, so the
 /// value is written into the rebuilt wallet as read.
 fn is_path(v: &str) -> bool {
-    if matches!(v, "" | "m" | "m/") {
-        return true;
+    v.is_empty() || read_path(v).is_some_and(|p| p.len() <= 255)
+}
+
+/// `m`, `m/`, or the steps with or without an `m/` before them, read by `faraday_bip::origin::Path`.
+fn read_path(v: &str) -> Option<Path> {
+    if matches!(v, "m" | "m/") {
+        return Some(Path::master());
     }
-    let body = v.strip_prefix("m/").unwrap_or(v);
-    let steps = body.split('/');
-    steps.clone().count() <= 255
-        && steps.into_iter().all(|step| {
-            let digits = step.strip_suffix(['\'', 'h']).unwrap_or(step);
-            !digits.is_empty()
-                && digits.bytes().all(|b| b.is_ascii_digit())
-                && (digits == "0" || !digits.starts_with('0'))
-                && digits.len() <= 10
-                && digits.parse::<u64>().is_ok_and(|n| n < 1 << 31)
-        })
+    Path::parse_steps(v.strip_prefix("m/").unwrap_or(v)).ok()
 }
 
 /// A derivation in the one form two of one path compare equal in: `'` written `h`, no `m/`
@@ -323,14 +312,13 @@ fn is_path(v: &str) -> bool {
 /// not the master's.
 fn norm_derivation(d: &str) -> Text {
     let d = d.trim();
-    if matches!(d, "m" | "m/") {
-        return Text::of("m");
+    match read_path(d) {
+        _ if d.is_empty() => Text::default(),
+        Some(p) if p.is_empty() => Text::of("m"),
+        Some(p) => text!("{:#}", p.written_steps()),
+        // A key's derivation was read by `is_path`; anything else is kept as it stands.
+        None => Text::of(d),
     }
-    d.strip_prefix("m/")
-        .unwrap_or(d)
-        .chars()
-        .map(|c| if c == '\'' { 'h' } else { c })
-        .collect()
 }
 
 /// Whether two derivations are one path.

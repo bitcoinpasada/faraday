@@ -47,4 +47,13 @@ pub const JOBS: &[JobKind] = &[];
 /// The names this feature carries across a lock: none.
 pub const CARRY: &[CarryName] = &[];
 /// The anchors the feature's sheet is drawn at.
-pub const ANCHORS: &[Anchor] = &[body::SHEET];
+pub const ANCHORS: &[Anchor] = &[
+    body::SHEET,
+    // The body's scroll, numbered by the round begun (`page::scroll`): a worksheet begun afresh
+    // opens at its top.
+    Anchor {
+        scope: "codex_shares.Body",
+        n: 0,
+    },
+    cell_view::CELL,
+];

@@ -11,6 +11,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     public: &[],
     nodes: &[],
     signer: None,
+    texts: &[],
 };
 
 /// Invariant: In Practice, Load sample PSBT puts a published sample spend in the Inbox, under the sample's file name, once; nothing else is asked of the session.

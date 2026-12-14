@@ -195,7 +195,7 @@ impl Keys {
     /// multiplication. The extended public key at `path` below the key the
     /// check holds; `None` when it holds none or for a longer path.
     pub fn check_xpub_at(&self, c: &Compute, path: &DerivationPath) -> Option<Xpub> {
-        if path.len() > faraday_bip::keys::MAX_PATH_STEPS {
+        if !faraday_bip::origin::derivable(path) {
             return None;
         }
         Some(self.check.as_ref()?.master.derive(c, path).to_xpub(c))
@@ -211,7 +211,7 @@ impl Keys {
         c: &Compute,
         path: &DerivationPath,
     ) -> Option<Xpub> {
-        if path.len() > faraday_bip::keys::MAX_PATH_STEPS {
+        if !faraday_bip::origin::derivable(path) {
             return None;
         }
         let h = self.check.as_ref().filter(|h| h.seed.is_none())?;
@@ -331,7 +331,8 @@ impl Keys {
     /// `taken` holds, moved in whole: nothing is copied. [`Keys::check_take`] gives it back after
     /// the job. Nothing of the key leaves the crate.
     pub fn compare_view_taken(taken: TakenCheck, network: faraday_bip::keys::Network) -> Keys {
-        let mut view = Keys::on(network);
+        // It only holds the check moved in: it is told nothing, so it admits nothing.
+        let mut view = Keys::on(network, false);
         view.check = Some(*taken.held);
         view
     }

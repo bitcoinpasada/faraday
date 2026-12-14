@@ -250,14 +250,17 @@ fn whole<A: Pressed>(
         };
         ui.press_box(mx, my, mw, mh, (m.pick)(i));
     }
-    for row in 0..n {
-        for col in 0..n {
-            if m.code.module(col, row) {
-                let (cx, cy) = (gx + col as f32 * cell, gy + row as f32 * cell);
-                ui.fill(cx, cy, cell, cell, 0.0, ink_of(m, col, row, n));
+    // The modules are the code's, a secret's: the frame that draws them is not kept.
+    ui.marking(true, |ui| {
+        for row in 0..n {
+            for col in 0..n {
+                if m.code.module(col, row) {
+                    let (cx, cy) = (gx + col as f32 * cell, gy + row as f32 * cell);
+                    ui.fill(cx, cy, cell, cell, 0.0, ink_of(m, col, row, n));
+                }
             }
         }
-    }
+    });
     for i in 0..=n {
         let rule = if i % COPY_BLOCK == 0 || i == n {
             BLOCK_RULE
@@ -328,7 +331,7 @@ fn zoomed<A: Pressed>(
             if m.code.module(col, row) {
                 let ink = ink_of(m, col, row, n);
                 let ink = if inside { ink } else { ink.with_alpha(60) };
-                ui.fill(cx, cy, cell, cell, 0.0, ink);
+                ui.marking(true, |ui| ui.fill(cx, cy, cell, cell, 0.0, ink));
             }
             ui.stroke(cx, cy, cell, cell, 0.0, RULE);
         }
@@ -367,5 +370,48 @@ mod tests {
         assert_eq!(copy_block_rect(4, 21), (20, 0, 1, 5));
         assert_eq!(copy_block_name(7, 25, true), "B3");
         assert_eq!(copy_block_name(7, 25, false), "5 · 10");
+    }
+
+    /// Invariant: A QR copied by hand marks its frame a secret in the whole view and in the block view, so the runtime keeps no rows of it.
+    /// Regression: The modules are drawn as plain fills, the frame is kept and the code sits unwiped in the spare rows until a lock.
+    /// Owner: kit
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "a test's cost token, no secret")]
+    fn a_code_copied_by_hand_marks_its_frame_a_secret() {
+        use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, frame};
+        let compute = faraday_crypto::work::Compute::unchecked();
+        let code = faraday_codec::qr::encode(
+            &compute,
+            faraday_codec::Payload::Numeric(b"000000000000000000000000000000000000000000000003"),
+            faraday_codec::Ecc::Low,
+        )
+        .expect("a code");
+        // The words are plain, so only the modules can mark the frame.
+        let model = QrGridModel {
+            code: &code,
+            printed: |_, _, _| false,
+            lettered: false,
+            rows: false,
+            pin: 0,
+            pick: |i| P(u8::try_from(i).unwrap_or(0)),
+            mode: |rows| P(u8::from(rows)),
+            words: GridWords {
+                blocks: Shown::plain("Blocks"),
+                rows: Shown::plain("Rows"),
+                printed: Shown::plain("Printed"),
+                draw: Shown::plain("Draw"),
+                previous: Shown::plain("Previous"),
+                next: Shown::plain("Next"),
+            },
+            name: Shown::plain("Block 0"),
+        };
+        // A wide column draws the whole code beside the block; a narrow one under it.
+        for width in [900.0_f32, 320.0] {
+            let mut c = canvas_sized(160, (1000, 1600));
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(&model, ui, (0.0, 0.0, width));
+            });
+            assert!(out.secret, "width {width}");
+        }
     }
 }

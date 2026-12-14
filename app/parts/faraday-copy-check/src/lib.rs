@@ -103,36 +103,40 @@ pub fn copy_indices(bytes: &[u8]) -> Option<Numbers> {
     Some(Numbers(zeroize::Zeroizing::new(m.indices().to_vec())))
 }
 
-/// Whether the words typed in `words` and the extension typed in `extension` are key `i`'s
-/// Electrum words and extension, by `Keys::electrum_copy_matches` (which puts both through
-/// Electrum's normalisation, so capitals match). `None` where key `i` is not an Electrum key. The
-/// extension is read only where the key has one: a key with none is compared against an empty
-/// extension whatever `extension` holds. A word not on the list is a copy that differs.
+/// Compares the words typed in `words` with key `i`'s Electrum words, by
+/// `Keys::electrum_words_match` (which puts both through Electrum's normalisation, so capitals
+/// match): they match, or the first word that differs, counting from one. `None` where key `i` is
+/// not an Electrum key. Nothing typed, or a word not on the list, is a copy whose first word
+/// differs.
 #[must_use]
-pub fn electrum_copy_matches(
+pub fn electrum_words_match(
     keys: &Keys,
     i: usize,
     words: &mut WordCheck,
-    extension: Option<&WordCheck>,
-) -> Option<bool> {
-    let Some(grid) = words.grid_mut() else {
-        return keys.electrum_copy_matches(i, "", "").map(|_| false);
-    };
-    let Ok(idx) = grid.take_indices() else {
-        return keys.electrum_copy_matches(i, "", "").map(|_| false);
-    };
-    let mut typed = SecretText::new();
-    for (k, w) in idx.as_slice().iter().enumerate() {
-        if k > 0 {
-            typed.push(' ');
-        }
-        typed.push_str(Language::English.word(*w));
-    }
-    let ext = match extension {
-        Some(e) if keys.has_extension(i) => e.whole(),
-        _ => SecretText::new(),
-    };
-    keys.electrum_copy_matches(i, typed.as_str(), ext.as_str())
+) -> Option<faraday_keys::CopyCheck> {
+    let typed = words
+        .grid_mut()
+        .and_then(|g| g.take_indices().ok())
+        .map(|idx| {
+            let mut typed = SecretText::new();
+            for (k, w) in idx.as_slice().iter().enumerate() {
+                if k > 0 {
+                    typed.push(' ');
+                }
+                typed.push_str(Language::English.word(*w));
+            }
+            typed
+        })
+        .unwrap_or_default();
+    keys.electrum_words_match(i, typed.as_str())
+}
+
+/// Whether the extension typed in `extension` is key `i`'s Electrum extension, by
+/// `Keys::electrum_extension_matches` (Electrum's normalisation on both). `None` where key `i` is
+/// not an Electrum key.
+#[must_use]
+pub fn electrum_extension_matches(keys: &Keys, i: usize, extension: &WordCheck) -> Option<bool> {
+    keys.electrum_extension_matches(i, extension.whole().as_str())
 }
 
 /// What a check types into.
@@ -176,18 +180,18 @@ impl WordCheck {
         }
     }
 
-    /// A check of an Electrum key's words, 12 or 13 of the English list, with nothing typed
-    /// (`docs/KEY-FORMS.md` §8.4); on an on-screen keyboard when `on_keys`. It has no count to
-    /// match: the key's words are compared whole by [`electrum_copy_matches`].
+    /// A check of an Electrum key's `count` words, 12 or 13 of the English list, with nothing
+    /// typed (`docs/KEY-FORMS.md` §8.4); on an on-screen keyboard when `on_keys`. The words are
+    /// compared by [`electrum_words_match`].
     #[must_use]
-    pub fn electrum_words(on_keys: bool) -> WordCheck {
+    pub fn electrum_words(count: usize, on_keys: bool) -> WordCheck {
         WordCheck {
             into: Into::Words(grid::State::english_only(
                 on_keys,
                 &faraday_bip::electrum::WORD_COUNTS,
             )),
             error: None,
-            count: 0,
+            count,
             part: None,
         }
     }

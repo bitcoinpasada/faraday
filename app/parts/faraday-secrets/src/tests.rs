@@ -244,7 +244,11 @@ fn a_visit_file_is_ticked_and_no_vault_leaves_the_secret_waiting() {
         Msg::UnprotectedOn(Text::of("stick")),
         &cx,
     ));
-    let fx = seen(update(&mut state, Msg::Press(Press::Hold), &cx));
+    let fx = seen(update(
+        &mut state,
+        Msg::Press(Press::Hold),
+        &view.ctx_holding(&faraday_app_test::hold_done()),
+    ));
     assert!(fx.changes.is_empty());
     assert_eq!(
         state.take_finished(),

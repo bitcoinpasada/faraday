@@ -10,6 +10,8 @@ mod model;
 mod msg;
 mod page;
 mod present;
+#[cfg(test)]
+mod purposes_tests;
 mod qr;
 mod state;
 #[cfg(test)]
@@ -20,13 +22,21 @@ mod words;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use faraday_scan_part::{Gone, Way};
+pub use faraday_scan_part::{Gone, Kind, Way};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use qr::{Enveloped, Fault, QrShow, QrView, Title};
 pub use state::State;
 pub use update::{Refusal, Said};
 pub use words::{fact, label, made, note, progress, way, why_text};
+
+/// How long after the camera was asked a frame is waited for before the picture's line says the
+/// camera sends none (`docs/QR.md` §8 item 6).
+pub(crate) const NO_PICTURE_MS: u64 = faraday_organisms::NO_PICTURE_MS;
+
+/// How long a code seen at a size the scanner reads, and not read, is waited on before the picture's
+/// line says how to hold it (`docs/QR.md` §8 item 8).
+pub(crate) const POOR_PICTURE_MS: u64 = faraday_organisms::POOR_PICTURE_MS;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Scan;
@@ -45,4 +55,5 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "scan.Qr",
         n: 1,
     },
+    page::SCROLL,
 ];

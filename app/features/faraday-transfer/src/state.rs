@@ -119,7 +119,7 @@ impl State {
     /// An empty field, no code.
     pub(crate) fn new() -> State {
         State {
-            text: faraday_text_field::State::new(Rules::any().capped(HOLD).multiline()),
+            text: faraday_text_field::State::new(Rules::public().capped(HOLD).multiline()),
             check: Check::Fine,
             code: None,
             unfit: false,

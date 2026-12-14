@@ -1,14 +1,14 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
-use faraday_organisms_online::PREVIEW_SIZES;
 use faraday_organisms_online::strip::{AidsModel, Fold, StripModel};
+use faraday_organisms_online::{PREVIEW_PIXELS, PREVIEW_SIZES};
 use faraday_port::Text;
 use faraday_port::storage::StickId;
-use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_samples::SAMPLES;
 use faraday_samples::types::PASSPHRASE;
@@ -20,24 +20,16 @@ use crate::state::Row;
 use crate::sticks::pills;
 use crate::{Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
 
-/// The medium mid-sentence: "stick".
-fn noun(s: &Strings, card: bool) -> &'static str {
-    if card {
-        s.medium_card_or_stick_inline
-    } else {
-        s.medium_stick_inline
-    }
-}
-
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
             Refusal::NotPractice => Line::Fixed(s.published_sample_line),
             Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
-            Refusal::Stick(card) => {
-                Line::Filled(Text::fill(s.stick_keys_keys_load, &[noun(s, *card)]))
-            }
+            Refusal::Stick(medium) => Line::Filled(Text::fill(
+                s.stick_keys_keys_load,
+                &[show.medium(*medium).noun()],
+            )),
             Refusal::NoneTicked => Line::Fixed(s.samples_none_ticked),
             Refusal::Busy => Line::Fixed(s.working_samples),
         }
@@ -66,6 +58,30 @@ fn size_names(s: &Strings) -> [&'static str; 10] {
     ]
 }
 
+/// The Size menu's rows as shown, each its name and the resolution in pixels of the screen it
+/// stands for ([`PREVIEW_PIXELS`]; This window's is the window's own, where the window has said
+/// it), and the Size button's choice among them.
+fn size_rows(s: &Strings, view: &View<'_>) -> Vec<String> {
+    let window = view.facts.display.preview.map_or((0, 0), |p| p.window);
+    let pixels = std::iter::once(window).chain(PREVIEW_PIXELS);
+    size_names(s)
+        .into_iter()
+        .zip(pixels)
+        .map(|(name, (w, h))| {
+            if w == 0 || h == 0 {
+                name.to_owned()
+            } else {
+                Text::fill(
+                    s.host_size_resolution,
+                    &[name, &w.to_string(), &h.to_string()],
+                )
+                .as_str()
+                .to_owned()
+            }
+        })
+        .collect()
+}
+
 fn button<'s>(
     state: &State,
     view: &View<'_>,
@@ -87,7 +103,7 @@ fn button<'s>(
 /// narrow), Samples where it is on and Size, with the open menu's rows; and More, for the aids of
 /// the screen on show, which the frame hosts into the bar ([`Model::host`]).
 fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s, Press> {
-    let names = size_names(s);
+    let names = size_rows(s, view);
     let pills = pills(view, s);
     let sticks: Vec<_> = pills
         .iter()
@@ -128,7 +144,14 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             state.menu() == Some(Menu::Samples),
         ));
     }
-    let now = state.preview().map_or(0, |size| {
+    // The window's own word is the truth where it offers a preview: a lock builds the strip again
+    // and the preview stands.
+    let chosen = view
+        .facts
+        .display
+        .preview
+        .map_or_else(|| state.preview(), |p| p.chosen);
+    let now = chosen.map_or(0, |size| {
         PREVIEW_SIZES
             .iter()
             .position(|p| *p == size)
@@ -136,8 +159,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
     });
     let current = names
         .get(now)
-        .copied()
-        .unwrap_or(s.settings_preview_this_window);
+        .map_or(s.settings_preview_this_window, String::as_str);
     let size = |label: Shown<'s>| {
         button(
             state,
@@ -160,7 +182,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
                 button(
                     state,
                     view,
-                    Shown::plain(*name),
+                    Shown::made(Text::of(name)),
                     Style::Text,
                     Press::Size(size),
                     at == now,
@@ -266,11 +288,13 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
     }];
     let stick_in = view.facts.stick_in();
     if matches!(view.facts.selftest, SelfTest::Passed) && stick_in {
-        let card = matches!(view.facts.medium, Medium::SdCard);
         body.push(Block::Caution(CautionModel {
             text: Shown::made(Text::fill(
                 s.pull_medium_to_reason,
-                &[noun(s, card), s.pull_what_load_samples],
+                &[
+                    Words::of(s, view.facts.medium).noun(),
+                    s.pull_what_load_samples,
+                ],
             )),
             size: CautionSize::Body,
         }));

@@ -7,6 +7,14 @@ use crate::Step;
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Whether `msg` is Load as a key, which waits under the Pull sheet while a stick is in, and
+/// goes on once it is out (FLOWS, "BIP-85's Load as a key, pressed with a stick in, opens the
+/// Pull sheet").
+#[must_use]
+pub fn loads_a_key(msg: &Msg) -> bool {
+    matches!(msg, FlowMsg::Own(Own::Press(Press::Load)))
+}
+
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {

@@ -122,7 +122,11 @@ pub fn draw<A: Pressed>(
                 };
                 if !text.is_empty() {
                     let cw = ui.measure(size, W::S, &text);
-                    ui.text_mid(bx + (side - cw) / 2.0, ry, side, size, W::S, ink, &text);
+                    // A character of the string is a secret's unless it is a dot or the prefix.
+                    let secret = n > 3 && !m.hide;
+                    ui.marking(secret, |ui| {
+                        ui.text_mid(bx + (side - cw) / 2.0, ry, side, size, W::S, ink, &text);
+                    });
                 }
                 if let (true, Some(press), false) = (n >= 4, m.press, m.hide) {
                     ui.press(
@@ -147,4 +151,42 @@ pub fn draw<A: Pressed>(
         }
     });
     cy - y + GAP
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+
+    fn model(hide: bool) -> StringBoxesModel<'static, P> {
+        StringBoxesModel {
+            chars: 20,
+            last_data: 7,
+            symbol: Box::new(|b| u8::try_from(b).ok()),
+            char_of: |v| char::from(b'a' + v % 26),
+            front: Some(5),
+            hide,
+            sheet: 1,
+            press: None,
+        }
+    }
+
+    /// Invariant: Share boxes that draw characters say the frame shows a secret, so the runtime keeps no rows of it; boxes of dots, or of the prefix alone, do not.
+    /// Regression: The characters are drawn as plain text, the frame is kept and its rows sit unwiped until a lock.
+    /// Owner: kit
+    #[test]
+    fn share_boxes_that_draw_characters_mark_their_frame_a_secret() {
+        let drawn = |m: &StringBoxesModel<'_, P>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(m, ui, (0.0, 0.0, 600.0));
+            });
+            (out.secret, c.ink().iter().any(|i| i.secret))
+        };
+        assert_eq!(drawn(&model(false)), (true, true));
+        assert_eq!(drawn(&model(true)), (false, false));
+        let mut empty = model(false);
+        empty.symbol = Box::new(|_| None);
+        assert_eq!(drawn(&empty), (false, false));
+    }
 }

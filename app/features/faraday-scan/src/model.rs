@@ -1,3 +1,4 @@
+use faraday_organisms::viewfinder::{Picture, Seen};
 use faraday_organisms::{Offered, Style};
 use faraday_text::Text;
 
@@ -42,10 +43,21 @@ pub struct QrSheet<'s> {
 /// place of the picture, and the foot.
 pub struct Sheet<'s> {
     pub(crate) title: Text,
+    /// The camera's newest frame, borrowed from the scan's state, where one has come.
+    pub(crate) picture: Option<Picture<'s>>,
+    /// The code the scanner saw in the last few frames, outlined over the picture.
+    pub(crate) seen: Option<Seen>,
     /// The line inside the picture.
     pub(crate) state: Text,
     /// How far a transfer in parts is, for the bar inside the picture.
     pub(crate) parts: Option<f32>,
+    /// The button in the picture's corner that enlarges it, its tooltip and its press; none while
+    /// it is enlarged or where a card stands in its place.
+    pub(crate) corner: Option<(&'static str, Press)>,
+    /// The picture takes the window: only its foot's Put back is drawn beside it.
+    pub(crate) enlarged: bool,
+    /// The cameras to choose among, drawn under the picture where there is more than one.
+    pub(crate) cameras: Vec<CameraRow>,
     pub(crate) card: Option<CardView<'s>>,
     /// The foot: Scan again (on a card), Cancel or Done, then the ways over, the last filled.
     pub(crate) foot: Vec<Foot>,
@@ -53,6 +65,13 @@ pub struct Sheet<'s> {
     /// signed elsewhere: handed to the host strip ([`faraday_present::Present::aids`]), never drawn
     /// in the foot.
     pub(crate) samples: Vec<bool>,
+}
+
+/// One camera of the choice: its name as the adapter gives it, and whether the scan reads it.
+pub struct CameraRow {
+    pub(crate) name: Text,
+    pub(crate) chosen: bool,
+    pub(crate) press: Press,
 }
 
 /// The read card.

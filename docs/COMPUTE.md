@@ -1,7 +1,7 @@
 # Compute: costly work takes a token
 
 **Kind:** Spec
-**Open:** `costs-lint` (which lists the runtime's two mint sites, `Runtime::new` and the pool's lane threads) runs in `lint-carried` and does not pass on next yet; the desktop adapter (its sticks listing) and the disk process (its pictures thread and serving loop) mint tokens of their own that no rule of this document licenses.
+**Open:** the desktop adapter (its sticks listing) and the disk process (its pictures thread and serving loop) mint tokens of their own that no rule of this document licenses; `costs-lint` (which lists the runtime's two mint sites, `Runtime::new` and the pool's lane threads) holds them at a count for each crate in `tools/costs-lint.json`, which only falls.
 
 Every costly function in `core/` and in the application crates takes a `&Compute`, a token. The
 runtime mints it in two places, and nothing else mints one in a shipped crate (R10). Drawing gets a

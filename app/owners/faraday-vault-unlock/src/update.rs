@@ -64,9 +64,17 @@ impl Feature for VaultUnlock {
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
-            // The page is not shown: the form, the copy and the key file are given up. A job in
+            // The page is not shown: the typed passphrase is kept until a lock, and the runtime's
+            // Hide that follows takes it off the screen (A13); a press under way ends where it stands, its copy dropped, and a job in
             // flight is answered and dropped as stale (`opened`).
-            Notice::Left => return abandon(state),
+            Notice::Left => {
+                let told = ended(state);
+                if state.busy() {
+                    state.end_press();
+                    state.running = None;
+                }
+                return told;
+            }
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.pass),
             // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
             // input"); a press under way before the job is ended, its answers dropped as stale.

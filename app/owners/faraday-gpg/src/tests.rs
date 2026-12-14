@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
@@ -141,10 +142,16 @@ fn secrets(h: &Held, state: &State) -> Vec<String> {
             .0
             .0
             .iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
-                Block::Field(f) if f.text.is_secret() => Some(f.text.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => vec![value.as_str().to_owned()],
+                Block::Field(f) if f.text.is_secret() => vec![f.text.as_str().to_owned()],
+                // The paperkey behind its eye: drawn only while the reveal part is open.
+                Block::Reveal(m) if m.open() => m
+                    .rows()
+                    .map(|(_, v)| v.to_owned())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -174,7 +181,11 @@ fn open_the_eye(h: &Held, state: &mut State) {
     let Some(Out::Reveal(gate)) = out.into_iter().next() else {
         panic!("the eye asks the device check")
     };
-    drop(route::<Gpg>(state, Msg::Cleared(gate), &cx));
+    drop(route::<Gpg>(
+        state,
+        Msg::Revealed(Answer::cleared(gate)),
+        &cx,
+    ));
 }
 
 /// Invariant: a key signs only while it is usable at the clock's time: not revoked, not past its term (the instant the term ends is past it), neither the primary key nor the subkey made after now, and never with no clock.
@@ -299,16 +310,28 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
         panic!("asked again")
     };
     assert!(first != second);
-    drop(route::<Gpg>(&mut state, Msg::Cleared(first), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(first)),
+        &cx,
+    ));
     assert!(secrets(&h, &state).is_empty(), "a stale gate makes none");
-    drop(route::<Gpg>(&mut state, Msg::Cleared(second), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(second)),
+        &cx,
+    ));
     let shown = secrets(&h, &state);
     assert_eq!(shown.len(), 1, "the paperkey is on the page");
     assert!(shown[0].contains("00 04"), "it is the paperkey's lines");
     for exit in 0..5 {
         match exit {
             0 => drop(Gpg::notice(&mut state, &Notice::Hide, &cx)),
-            1 => drop(Gpg::notice(&mut state, &Notice::Left, &cx)),
+            // A leave, as the runtime gives it: told, then hidden.
+            1 => {
+                drop(Gpg::notice(&mut state, &Notice::Left, &cx));
+                drop(Gpg::notice(&mut state, &Notice::Hide, &cx));
+            }
             2 => {
                 let bob = h.second.expect("the second key");
                 drop(route::<Gpg>(&mut state, Msg::Show(h.id, bob), &cx));
@@ -420,11 +443,15 @@ fn a_key_not_kept_keeps_its_lines() {
         state.restore.as_ref().and_then(|l| l.refused.as_ref()),
         Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
     );
-    // Pressed again: asked again. Left before the answer: the answer is dropped.
+    // Pressed again: asked again. Left before the answer: the answer is dropped, and the lines
+    // typed are kept until a lock.
     let (_, _, late) = asked_to_keep(&mut state, &cx);
     drop(Gpg::notice(&mut state, &Notice::Left, &cx));
     drop(route::<Gpg>(&mut state, put_answer(late, Ok(())), &cx));
-    assert!(!state.is_up(), "a late answer shows nothing");
+    assert!(state.kept.is_none(), "a late answer shows nothing");
+    assert!(state.is_restoring() && state.lines_checked() == checked);
+    AtLock::at_lock(&mut state);
+    assert!(!state.is_restoring() && !state.holds().typed);
 }
 
 /// The vault owner's answer to the save of the key, as the page hears it.
@@ -840,7 +867,10 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
             .expose()
             .starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
     );
-    assert!(put.secret.is_none());
+    assert_eq!(
+        put.admit,
+        faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Gpg)
+    );
     // A file of that name waits already, in other letters: nothing is put over it.
     let taken = held_in(
         TestView::device()

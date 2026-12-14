@@ -12,7 +12,7 @@ use faraday_intake::wallet::read_wallet;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{bytes, hex, num, text};
+use crate::json::{bytes, err, hex, num, text};
 
 /// Handles `import.<name>`.
 pub fn handle(name: &str, req: &Value) -> Answer {
@@ -22,7 +22,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // `[fingerprint/path]xpub`, and the scripts of its first receive
         // and change addresses, what it pays to and watches.
         "read" => {
-            let policy = read_wallet(&c, text(req, "text")).map_err(|e| format!("{e:?}"))?;
+            let policy = read_wallet(&c, text(req, "text")).map_err(err)?;
             let n = u32::try_from(num(req, "n")).map_err(|_| "n is a u32")?;
             let chain = |change: bool| -> Result<Vec<String>, String> {
                 (0..n)
@@ -30,7 +30,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
                         policy
                             .script_at(&c, change, i)
                             .map(|s| hex(s.as_bytes()))
-                            .map_err(|e| format!("{e:?}"))
+                            .map_err(err)
                     })
                     .collect()
             };
@@ -45,7 +45,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // that does not read is a refusal; one that reads and does not
         // verify is `valid: false`.
         "verify" => {
-            let record = SignerRecord::parse(text(req, "text")).map_err(|e| format!("{e:?}"))?;
+            let record = SignerRecord::parse(text(req, "text")).map_err(err)?;
             Ok(json!({"valid": record.verify().is_ok()}))
         }
         // This device's own key record for a BIP-48 account, or with
@@ -72,14 +72,14 @@ pub fn handle(name: &str, req: &Value) -> Answer {
                         text(req, "description"),
                     )
                 })
-                .map_err(|e| format!("{e:?}"))?
-                .map_err(|e| format!("{e:?}"))?;
+                .map_err(err)?
+                .map_err(err)?;
             Ok(json!({"text": &*record.to_text()}))
         }
         // Faraday's JSON reader on a text: the value it reads, numbers as
         // the floats they stand for, or its refusal.
         "json" => {
-            let v = faraday_bip::json::parse(text(req, "text")).map_err(|e| format!("{e:?}"))?;
+            let v = faraday_bip::json::parse(text(req, "text")).map_err(err)?;
             Ok(json!({"value": value_of(&v)}))
         }
         _ => Err(format!("unknown import op {name}")),

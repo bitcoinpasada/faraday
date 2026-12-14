@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, SelfTest, View};
 use faraday_port::Order;
 use faraday_port::values::Medium;
 
@@ -14,8 +14,8 @@ pub enum Refusal {
     NotPractice,
     /// The self-test has not passed: keys load once it has.
     SelfTest,
-    /// A stick is in the way; true where the medium is a card.
-    Stick(bool),
+    /// A stick is in the way; the medium it is.
+    Stick(Medium),
     /// No sample is ticked.
     NoneTicked,
     /// The samples are being loaded.
@@ -59,12 +59,6 @@ impl Feature for Strip {
         }
     }
 
-    /// Nothing the strip keeps is secret or tied to a page: the menus and the sheet stay open
-    /// as the person left them, and the sheet's rows stand as read when it opened.
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
-    }
-
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         let press = match msg {
             Msg::Press(press) => press,
@@ -84,7 +78,7 @@ impl Feature for Strip {
                     return Some(Refusal::SelfTest);
                 }
                 if !view.facts.may_load_keys() {
-                    return Some(Refusal::Stick(matches!(view.facts.medium, Medium::SdCard)));
+                    return Some(Refusal::Stick(view.facts.medium));
                 }
                 if state.loading() || view.running.iter().any(|r| r.kind == LOAD) {
                     return Some(Refusal::Busy);

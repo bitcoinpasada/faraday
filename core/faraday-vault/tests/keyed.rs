@@ -1,12 +1,15 @@
 //! A file vault that needs a key file (`docs/VAULT.md` §3.2, F208): the
 //! key file forms KeePass reads, a vault made and sealed again with one,
 //! and pykeepass (`tools/vectors/kdbx/keyed.py`) opening a file Faraday
-//! sealed and the other way. The pykeepass checks are skipped, and said,
-//! where it is not installed.
+//! sealed and the other way. Where pykeepass is not installed the
+//! checks are skipped, and said, under plain `just`, and fail under
+//! `just crosscheck` (`judges`).
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples mint their own work token and keys; library code does not"
 )]
+
+mod judges;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -791,12 +794,12 @@ fn keyed_py(args: &[&str]) -> Option<std::process::Output> {
         .args(["-I", "-B"])
         .arg(repo("tools/vectors/kdbx/keyed.py"))
         .args(args)
-        .output()
-        .ok()?;
+        .output();
+    let out = judges::started("python3", out)?;
     let err = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
     {
-        eprintln!("pykeepass is not installed: skipped");
+        judges::missing("pykeepass");
         return None;
     }
     Some(out)

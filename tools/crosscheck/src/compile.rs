@@ -10,7 +10,7 @@ use faraday_crypto::work::Compute;
 use serde_json::{Value, json};
 
 use crate::Answer;
-use crate::json::{flag, num, text};
+use crate::json::{err, flag, num, text};
 
 /// A lock as a pair of its kind and its number.
 fn lock(l: &Lock) -> Value {
@@ -52,10 +52,10 @@ pub fn handle(name: &str, req: &Value) -> Answer {
             })?;
             let at = match &facts.wallet {
                 Some(wallet) => {
-                    let index = u32::try_from(num(req, "index")).map_err(|e| format!("{e:?}"))?;
+                    let index = u32::try_from(num(req, "index")).map_err(err)?;
                     let script = wallet
                         .script_at(&c, flag(req, "change"), index)
-                        .map_err(|e| format!("{e:?}"))?;
+                        .map_err(err)?;
                     json!(crate::json::hex(script.as_bytes()))
                 }
                 None => Value::Null,

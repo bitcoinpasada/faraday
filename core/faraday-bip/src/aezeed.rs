@@ -245,20 +245,10 @@ fn crc32c(data: &[u8]) -> u32 {
 
 /// LND's path for a node identity key, `m/1017'/coin'/6'/0/0`.
 pub fn node_path(coin: u32) -> DerivationPath {
-    let hardened = |i: u32| {
-        crate::keys::ChildNumber::from_hardened_idx(i).expect("the four indices are below 2^31")
-    };
-    let normal = |i: u32| crate::keys::ChildNumber::from_normal_idx(i).expect("0 is a valid index");
-    DerivationPath::from(
-        [
-            hardened(LND_PURPOSE),
-            hardened(coin),
-            hardened(NODE_KEY_FAMILY),
-            normal(0),
-            normal(0),
-        ]
-        .as_slice(),
-    )
+    crate::origin::Path::hardened(&[LND_PURPOSE, coin, NODE_KEY_FAMILY])
+        .and_then(|p| p.and_normal(&[0, 0]))
+        .map(DerivationPath::from)
+        .expect("the indices are below 2^31")
 }
 
 /// Costs a master key and a key derivation (through `from_seed_bytes`

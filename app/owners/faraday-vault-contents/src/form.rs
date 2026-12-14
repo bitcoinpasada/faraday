@@ -21,7 +21,7 @@ use crate::edit::{Edit, Refused, part_of};
 pub(crate) type TextField = faraday_text_field::State;
 
 fn plain(text: &str) -> TextField {
-    TextField::filled(faraday_text_field::Rules::any(), text)
+    TextField::filled(faraday_text_field::Rules::secret(), text)
 }
 
 /// What one field holds: public text, or a typed secret.

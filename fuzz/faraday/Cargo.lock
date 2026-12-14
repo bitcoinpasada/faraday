@@ -528,6 +528,7 @@ dependencies = [
  "argon2",
  "base16ct",
  "blake2",
+ "faraday-crypto-derive",
  "faraday-text",
  "hmac",
  "pbkdf2",
@@ -535,6 +536,10 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "faraday-crypto-derive"
+version = "0.0.0"
 
 [[package]]
 name = "faraday-decode"
@@ -714,6 +719,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-fat",
  "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
@@ -1008,6 +1014,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-entropy",
+ "faraday-files",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
@@ -1017,6 +1024,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-sb",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
@@ -1028,6 +1036,7 @@ dependencies = [
 name = "faraday-settings"
 version = "0.2.0"
 dependencies = [
+ "faraday-fat",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-paper",
@@ -1044,6 +1053,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

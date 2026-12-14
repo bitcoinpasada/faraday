@@ -183,11 +183,7 @@ fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel
         .filter(|f| is_image(f.name.as_str()))
         .collect();
     if files.is_empty() {
-        let from = if matches!(view.facts.medium, faraday_port::values::Medium::SdCard) {
-            show.strings().medium_from_the_card_or_stick_inline
-        } else {
-            show.strings().medium_from_the_stick_inline
-        };
+        let from = show.medium(view.facts.medium).from_the();
         blocks.push(Block::Empty(EmptyModel {
             line: Shown::made(Text::fill(EN.vault_no_efi_image, &[from])),
             ways: Vec::new(),

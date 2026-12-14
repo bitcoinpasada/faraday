@@ -449,7 +449,7 @@ fn blank_stick(sectors: u64) -> Vec<u8> {
 fn replace_losing(
     len: usize,
     lost: impl Fn(&[u8]) -> std::ops::Range<usize>,
-) -> (Result<Text, Text>, Vec<u8>) {
+) -> (Result<Text, faraday_files::Failed>, Vec<u8>) {
     let mut img = blank_stick(70_000);
     let mut v = Volume::open(img.clone()).unwrap();
     v.create("notes.txt", b"old").unwrap();

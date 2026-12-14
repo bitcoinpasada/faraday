@@ -1,14 +1,15 @@
 //! Orders, asks and replies, changes served (05 §3).
 
 use core::borrow::Borrow;
+use core::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Owner;
 use faraday_kernel::{
-    AtLock, ChangeId, Ctx, Effects, FactsChanged, Fault, Feature, Fx, Job, Message, Notice,
-    Running, Top, route, session, shared, vaults,
+    AtLock, ChangeId, Ctx, Effects, FactsChanged, Fault, Feature, Fx, HoldDone, HoldLent, Job,
+    Message, Notice, Running, Top, route, session, shared, vaults,
 };
 use faraday_port as port;
 
@@ -21,8 +22,8 @@ use crate::runtime::{Phase, Runtime};
 /// A kept reply, turned into the message of the top state that asked.
 pub(crate) type KeptReply<R> = Box<dyn FnOnce(port::Answer) -> (Addr<R>, Fault) + Send>;
 
-/// A kept change reply, likewise.
-pub(crate) type KeptChange<R> = Box<dyn FnOnce(shared::Done) -> (Addr<R>, Fault) + Send>;
+/// A kept change reply, likewise; `None` answers a change no owner was given with its fault.
+pub(crate) type KeptChange<R> = Box<dyn FnOnce(Option<shared::Done>) -> (Addr<R>, Fault) + Send>;
 
 /// The reply table: each id to its reply and its top state (§3.1).
 pub(crate) struct Replies<R: Root> {
@@ -117,7 +118,7 @@ impl<R: Root> Runtime<R> {
                     );
                 }
                 Fx::Change(change) => {
-                    let (change, reply) = change.into_parts();
+                    let (change, reply) = change.into_kept();
                     self.change(
                         from,
                         change,
@@ -217,7 +218,9 @@ impl<R: Root> Runtime<R> {
         ChangeId { generation, n }
     }
 
-    /// `Fx::Change`: a new `ChangeId`, the reply kept, `Owner::given` pushed to its owner.
+    /// `Fx::Change`: a new `ChangeId`, the reply kept, `Owner::given` pushed to its owner. A change
+    /// to an owner not built is noted and answered at once with its fault (03 §7.3), so the part
+    /// that sent it never waits for ever.
     pub(crate) fn change(&mut self, from: Part, change: shared::AnyChange, reply: KeptChange<R>) {
         if !self.delivers(from) {
             return;
@@ -229,6 +232,8 @@ impl<R: Root> Runtime<R> {
         };
         if !self.tops.built(owner) {
             self.fault("a change to an owner not built");
+            let (addr, _unanswered) = reply(None);
+            self.queue.push(Item::Owed(addr));
             return;
         }
         let generation = self.gen_of(from);
@@ -269,7 +274,7 @@ impl<R: Root> Runtime<R> {
         if held && self.phase != Phase::Locking {
             return;
         }
-        let (addr, fault) = reply(done);
+        let (addr, fault) = reply(Some(done));
         if fault == Fault::WrongKind {
             self.fault("a change answer of the wrong kind");
         }
@@ -380,6 +385,14 @@ impl<R: Root> Runtime<R> {
                 self.frame.want();
                 self.notify(Pending::Hide);
             }
+            Top::Hiding(on) => {
+                // The screens that read `Facts::hiding` draw again at the change, so what a
+                // hide took off comes back with no press once it ends.
+                if self.facts.facts.hiding != on {
+                    self.facts.facts.hiding = on;
+                    self.frame.want();
+                }
+            }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
                 if self.phase == Phase::Running {
@@ -416,7 +429,12 @@ impl<R: Root> Runtime<R> {
             }
             Top::ModeMove(mode) => self.queue_move(from, mode),
             Top::SettingsLeft => self.queue.push(Item::Notice(Part::Settings, Pending::Left)),
-            Top::VaultsLeft => self.queue.push(Item::Notice(Part::Vaults, Pending::Left)),
+            // The vault pages left: the vault owner is told, then hides what its screens showed,
+            // as every area does at a leave (A13); what it holds stays until a lock.
+            Top::VaultsLeft => {
+                self.queue.push(Item::Notice(Part::Vaults, Pending::Left));
+                self.queue.push(Item::Notice(Part::Vaults, Pending::Hide));
+            }
             Top::SelfTest => self.run_selftest(),
             Top::Reveal(gate) => {
                 if let Some(addr) = self.root.reveal_asked(gate) {
@@ -541,6 +559,13 @@ impl<R: Root> Runtime<R> {
         };
         let started = self.started;
         let outside = has_outside::<R>();
+        // The press of a hold held to its end lends its hold, once (05 R21a).
+        let held = Cell::new(self.hold_next.then(HoldDone::mint));
+        let hold = if self.hold_next {
+            HoldLent::lent(&held)
+        } else {
+            HoldLent::none()
+        };
         let Runtime {
             tops,
             facts,
@@ -582,6 +607,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Settings(m)) => Some(m),
@@ -610,6 +636,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Session(m)) => Some(m),
@@ -638,6 +665,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Vaults(m)) => Some(m),
@@ -669,6 +697,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::App(m)) => Some(m),
@@ -694,6 +723,7 @@ impl<R: Root> Runtime<R> {
                 let cx = Ctx {
                     view: build_view(lent, facts, mode, clock, running, started),
                     compute,
+                    hold,
                 };
                 let message = match msg {
                     Some(Addr::Outside(m)) => Some(m),
@@ -707,7 +737,7 @@ impl<R: Root> Runtime<R> {
 }
 
 /// One top state's turn: a message through `route`, or a notice (with `hide` after a `Hide`, and
-/// `stick_arrived` before the notice of a stick's arrival).
+/// `stick_arrived` and `hide` before the notice of a stick's arrival).
 fn step<F: Feature>(
     state: &mut F::State,
     msg: Option<F::Msg>,
@@ -720,9 +750,12 @@ fn step<F: Feature>(
     }
     if let Some(notice) = notice {
         // The one place a stick's arrival reaches every passphrase field of the top state, before
-        // its feature hears of it: no owner sends it (`AtLock::stick_arrived`).
+        // its feature hears of it: no owner sends it (`AtLock::stick_arrived`). Every secret on
+        // show comes off the screen with it, as at the idle warning's Hide: nothing secret is
+        // shown while a stick is in (SECURITY-MODEL, "A stick plugged in while a vault is open").
         if arrived {
             state.stick_arrived();
+            state.hide();
         }
         let effects = F::notice(state, notice, cx);
         if matches!(notice, Notice::Hide) {

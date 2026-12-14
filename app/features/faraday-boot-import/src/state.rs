@@ -236,7 +236,7 @@ impl Import {
         if self.asked {
             return;
         }
-        let at = |n: &str| n.eq_ignore_ascii_case(name);
+        let at = |n: &str| faraday_fat::same_name(n, name);
         self.skip.retain(|n| !at(n));
         self.files.retain(|f| !at(&f.name));
     }
@@ -357,7 +357,7 @@ impl State {
             .is_some_and(|i| {
                 i.files.iter().any(|f| {
                     f.state == Staged::Reading
-                        && name.is_none_or(|n| f.name.eq_ignore_ascii_case(n))
+                        && name.is_none_or(|n| faraday_fat::same_name(&f.name, n))
                 })
             })
     }
