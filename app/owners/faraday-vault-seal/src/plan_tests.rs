@@ -76,6 +76,7 @@ fn shape(policy: &WalletPolicy) -> Shape {
                 here: true,
                 shares: false,
                 passphrase: false,
+                electrum: false,
             })
             .collect(),
         splits: true,

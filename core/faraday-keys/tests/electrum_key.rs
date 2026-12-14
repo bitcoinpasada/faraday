@@ -12,7 +12,7 @@ use faraday_bip::electrum::{Error, SeedType};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_keys::electrum::ElectrumError;
-use faraday_keys::{Keys, Reveal};
+use faraday_keys::{CopyCheck, Keys, Reveal};
 use serde_json::Value;
 
 const VECTORS: &str = include_str!("../../../tools/vectors/electrum/vectors.json");
@@ -109,7 +109,7 @@ fn a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused() {
     assert_eq!(keys.len(), 0);
 }
 
-/// Invariant: A typed-back copy of an Electrum key's words and extension matches it when Electrum's normalisation makes them the same (capitals, accents, spaces), and not when a word or the extension differs.
+/// Invariant: A typed-back copy of an Electrum key's words, and of its extension, matches it when Electrum's normalisation makes them the same (capitals, accents, spaces); a word that differs, or one left out, is named by its place, and another extension does not match.
 /// Regression: A correct copy written in capitals is said not to match, or a copy with another extension is said to match, so a paper copy is judged wrongly.
 /// Owner: domain
 #[test]
@@ -120,15 +120,30 @@ fn a_copy_in_capitals_matches_and_another_extension_does_not() {
     keys.add_electrum(&c, words, "Électrum Pass", "").unwrap();
     let upper = words.to_uppercase();
     assert_eq!(
-        keys.electrum_copy_matches(0, &upper, "  electrum   pass "),
+        keys.electrum_words_match(0, &upper),
+        Some(CopyCheck::Matches)
+    );
+    assert_eq!(
+        keys.electrum_extension_matches(0, "  electrum   pass "),
         Some(true)
     );
     assert_eq!(
-        keys.electrum_copy_matches(0, words, "electrum pas"),
+        keys.electrum_extension_matches(0, "electrum pas"),
         Some(false)
     );
     assert_eq!(
-        keys.electrum_copy_matches(0, &words.replace("silver", "gold"), "electrum pass"),
-        Some(false)
+        keys.electrum_words_match(0, &words.replace("silver", "gold")),
+        Some(CopyCheck::WrongWord(12))
     );
+    assert_eq!(
+        keys.electrum_words_match(0, &words.replace("grass", "glass")),
+        Some(CopyCheck::WrongWord(2))
+    );
+    // Eleven of the twelve: the twelfth is the one that differs.
+    let short = &words[..words.rfind(' ').unwrap()];
+    assert_eq!(
+        keys.electrum_words_match(0, short),
+        Some(CopyCheck::WrongWord(12))
+    );
+    assert_eq!(keys.electrum_word_count(0), Some(12));
 }

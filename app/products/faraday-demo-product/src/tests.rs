@@ -18,6 +18,9 @@ mod backup_flow_tile;
 mod banded_paint;
 mod boot_landing;
 mod canvas_kept;
+// Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
+#[cfg(test)]
+mod convert_practice;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -26,6 +29,7 @@ mod aids;
 #[cfg(test)]
 mod electrum_words;
 mod explore_keys;
+mod files_in_faraday_rows;
 mod frame_rows;
 mod home_actions;
 mod home_scan;

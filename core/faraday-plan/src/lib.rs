@@ -186,8 +186,14 @@ pub struct Seed {
     /// nothing that restores it. It is not on its own device either, and
     /// counts for no check. Never set with `here`.
     pub shares: bool,
-    /// Loaded with a BIP-39 passphrase, which has its own places.
+    /// Loaded with a BIP-39 passphrase, which has its own places; for an
+    /// Electrum seed, with an extension, which is its passphrase line
+    /// (`docs/KEY-FORMS.md` §8.4).
     pub passphrase: bool,
+    /// Loaded here from Electrum's seed words: its copy by hand is
+    /// Electrum's words on paper (`ew`), never BIP-39 words or a SeedQR
+    /// (`docs/KEY-FORMS.md` §8.3, §8.4).
+    pub electrum: bool,
 }
 
 /// What the plan is for: the wallet's quorum, its seeds, and whether its
@@ -235,6 +241,21 @@ pub struct Shape {
 }
 
 impl Shape {
+    /// Whether seed `i` was loaded from Electrum's seed words.
+    pub fn is_electrum(&self, i: usize) -> bool {
+        self.seeds.get(i).is_some_and(|s| s.electrum)
+    }
+
+    /// Seed `i`'s words by hand: Electrum's for an Electrum seed, else
+    /// its BIP-39 words.
+    pub fn words(&self, i: usize) -> What {
+        if self.is_electrum(i) {
+            What::electrum_words(i)
+        } else {
+            What::words(i)
+        }
+    }
+
     /// Rebuilding needs the description, not only the seeds.
     pub fn needs_description(&self) -> bool {
         self.multi() || self.seed_alone_fails
@@ -1077,10 +1098,7 @@ impl Answers {
         if let Some(held) = self.edited_at(At::Place(p)) {
             let mut out: Vec<usize> = held
                 .into_iter()
-                .filter_map(|w| match w {
-                    What::Written(c) if c.form == KeyForm::Words && c.on_paper() => Some(c.seed),
-                    _ => None,
-                })
+                .filter_map(|w| w.words_seed_on(Medium::Paper))
                 .collect();
             out.sort_unstable();
             out.dedup();
@@ -1710,7 +1728,7 @@ impl Mapped {
         }
         let held = holds_in(boxes, At::Place(p));
         let out: Vec<usize> = (0..shape.seeds.len())
-            .filter(|&i| row.what(i).is_some_and(|w| held.contains(&w)))
+            .filter(|&i| row.what(shape, i).is_some_and(|w| held.contains(&w)))
             .collect();
         (!out.is_empty()).then_some(out)
     }
@@ -1815,9 +1833,10 @@ pub fn stored_map(shape: &Shape, a: &Answers) -> Vec<Spot> {
         let mut holds = Vec::new();
         for i in a.words_at(shape, p) {
             if a.seeds[seeds::WORDS] {
-                holds.push((What::words(i), Tag::Secret));
+                holds.push((shape.words(i), Tag::Secret));
             }
-            if a.seeds[seeds::SEEDQR] {
+            // An Electrum seed has no SeedQR: its words alone go on paper.
+            if a.seeds[seeds::SEEDQR] && !shape.is_electrum(i) {
                 holds.push((What::seed_qr(i), Tag::Secret));
             }
         }
@@ -1860,7 +1879,8 @@ pub fn stored_map(shape: &Shape, a: &Answers) -> Vec<Spot> {
     }
     let mut files = Vec::new();
     if a.seeds[seeds::FILE] {
-        for (i, _) in shape.seeds.iter().enumerate().filter(|(_, s)| s.here) {
+        // An Electrum seed has no file of its words (`docs/KEY-FORMS.md` §8.4).
+        for (i, _) in (shape.seeds.iter().enumerate()).filter(|(_, s)| s.here && !s.electrum) {
             files.push((What::seed_file(i), Tag::Secret));
         }
     }
@@ -1953,8 +1973,8 @@ pub struct Check {
     /// The plan has a single place: "Any one place lost" is No by the
     /// nature of it, and reads so, muted (`docs/BACKUP-FLOW.md` §17.19).
     pub single: bool,
-    /// A single key with no passphrase: a passphrase kept at another
-    /// place than the seed is recommended.
+    /// A single key with no passphrase, not an Electrum seed's: a
+    /// passphrase kept at another place than the seed is recommended.
     pub passphrase_apart: bool,
 }
 
@@ -2495,9 +2515,11 @@ fn check_of(shape: &Shape, a: &Answers, boxes: &[Spot]) -> Check {
         one_place: one_place_in(shape, &found_in, &a.set_needs())
             .filter(|_| codex32::max_places_of(shape, a) > 1),
         single: places.len() == 1,
+        // An Electrum seed's extension is set when its key is made: none is added after.
         passphrase_apart: shape.seeds.len() == 1
             && shape.seeds[0].here
-            && !shape.seeds[0].passphrase,
+            && !shape.seeds[0].passphrase
+            && !shape.seeds[0].electrum,
     }
 }
 
@@ -2614,7 +2636,7 @@ fn lost_one(shape: &Shape, a: &Answers, boxes: &[Spot], places: &[At], gone: Opt
 /// its words file or its SeedQR picture.
 fn seed_form(w: What) -> Option<usize> {
     match w {
-        What::Written(c) if c.form == KeyForm::Words => Some(c.seed),
+        What::Written(c) if matches!(c.form, KeyForm::Words | KeyForm::Electrum) => Some(c.seed),
         _ => None,
     }
 }
@@ -2947,7 +2969,7 @@ pub fn checklist_on(shape: &Shape, a: &Answers, m: &Mapped) -> Vec<Item> {
     // Each seed here: its copy by hand, then its passphrase on paper.
     let mut paper = Vec::new();
     for i in shape.here() {
-        if at_places(&|w| w == What::words(i) || w == What::seed_qr(i)) {
+        if at_places(&|w| w.words_seed_on(Medium::Paper) == Some(i)) {
             paper.push(Item::Copy(i));
         }
         if at_places(
@@ -3080,15 +3102,16 @@ pub fn copy_forms(c: &Compute, shape: &Shape, a: &Answers, i: usize) -> CopyForm
 /// [`copy_forms`] on the map `m`.
 pub fn copy_forms_on(m: &Mapped, i: usize) -> CopyForms {
     let boxes: &[Spot] = &m.map;
-    let at = |w: What| {
+    let at = |f: &dyn Fn(What) -> bool| {
         boxes
             .iter()
             .filter(|s| matches!(s.at, At::Place(_)))
-            .any(|s| s.holds.iter().any(|(h, _)| *h == w))
+            .any(|s| s.holds.iter().any(|(h, _)| f(*h)))
     };
     CopyForms {
-        words: at(What::words(i)),
-        seedqr: at(What::seed_qr(i)),
+        // BIP-39's words or Electrum's.
+        words: at(&|h| h.is_words() && h.words_seed_on(Medium::Paper) == Some(i)),
+        seedqr: at(&|h| h == What::seed_qr(i)),
     }
 }
 
@@ -3108,7 +3131,7 @@ pub fn templates_on(shape: &Shape, m: &Mapped) -> usize {
                 .filter(|&i| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| *w == What::words(i) || *w == What::seed_qr(i))
+                        .any(|(w, _)| w.words_seed_on(Medium::Paper) == Some(i))
                 })
                 .count()
         })
@@ -3585,10 +3608,11 @@ impl Row {
         })
     }
 
-    /// What the row holds of seed `i` at a place.
-    fn what(self, i: usize) -> Option<What> {
+    /// What the row holds of seed `i` at a place: an Electrum seed's
+    /// words are Electrum's.
+    fn what(self, shape: &Shape, i: usize) -> Option<What> {
         match self {
-            Row::Words => Some(What::words(i)),
+            Row::Words => Some(shape.words(i)),
             Row::SeedQr => Some(What::seed_qr(i)),
             Row::File => Some(What::seed_file(i)),
             Row::Passphrase => Some(What::Passphrase(i)),
@@ -4323,7 +4347,7 @@ fn seed_keys(boxes: &[Spot], p: usize) -> u64 {
 /// seed in a vault, with or without its passphrase.
 fn holds_seed(w: What) -> Option<usize> {
     match w {
-        What::Written(c) if c.form == KeyForm::Words => Some(c.seed),
+        What::Written(c) if matches!(c.form, KeyForm::Words | KeyForm::Electrum) => Some(c.seed),
         What::Seed(i) | What::SeedPassphrase(i) => Some(i),
         _ => None,
     }

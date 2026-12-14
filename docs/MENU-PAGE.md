@@ -403,7 +403,7 @@ template's), what the page puts above the search row, the row full width
   the list (§7).
 - **Files** (`faraday-files-area`) declares the session pane in Files' mode
   (`Left::Session(Mode::Files)`), whose content, In Faraday, it gives as
-  sections (`with_files(FilesPane)`: the Found panel's tiles, then In Faraday's lists,
+  sections (`with_files(FilesPane)`: the Found panel's tiles, a row for each open vault, the settings row where a choice differs, then In Faraday's lists,
   or the stick visit's In Faraday card as a `Child` with a stick in) and
   On the stick, the visit's card as a `Child` (while the boot import's
   list is up, the import's list in its place, F328), as its sections. The
