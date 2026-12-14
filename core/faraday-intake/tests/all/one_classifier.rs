@@ -24,7 +24,7 @@ const ORIGIN_XPUB: &str = "[ca9a2b19/48h/0h/0h/2h]xpub6EhbRDNhmMX863W8RujJyAMw1v
 
 /// Invariant: A codex32 string's header is read whole through its checksum: threshold, identifier, index as its value and whether it is the secret; a string with one character changed has no header at all, its index character included.
 /// Regression: The backup read a string's share index and whether it was the secret from its ninth character, so a string whose checksum fails still had an index.
-/// Owner: core
+/// Owner: domain
 #[test]
 fn a_codex32_header_is_read_only_from_a_whole_string() {
     let h = codex32::header(SHARE).expect("BIP 93's share reads");
@@ -42,7 +42,7 @@ fn a_codex32_header_is_read_only_from_a_whole_string() {
 
 /// Invariant: 16 or 32 bytes no text kind takes are a CompactSeedQR, told apart as text or as bytes that are no UTF-8; a standard SeedQR's digits, a base64 PSBT's head and a codex32 string are not one.
 /// Regression: The boot import, the stick visit and the scanner each wrote "a CompactSeedQR that is also text" in their own words, which could drift apart.
-/// Owner: core
+/// Owner: domain
 #[test]
 fn a_compact_seedqr_is_told_apart_as_text_or_bytes() {
     let bytes = [0xffu8; 16];
@@ -63,7 +63,7 @@ fn a_compact_seedqr_is_told_apart_as_text_or_bytes() {
 
 /// Invariant: Text meant to hold public keys holds a secret when it is a seed's words, holds a whole extended private key, a private key's head on a piece cut short, a WIF key among other words, or a silent payments spend key; a wallet's public keys alone hold none.
 /// Regression: The setup check and the compare check read "holds a secret" each its own way: one did not take a whole SLIP-132 private key, the other's own heuristics sat beside the intake's.
-/// Owner: core
+/// Owner: domain
 #[test]
 fn text_of_public_keys_holds_a_secret_by_one_reading() {
     let c = compute();
@@ -87,7 +87,7 @@ fn text_of_public_keys_holds_a_secret_by_one_reading() {
 
 /// Invariant: A key expression's network is its version's, a test key taking a test session's network and testnet on mainnet; text that is no key expression has none.
 /// Regression: The wallet maker read a cosigner's network from its version bytes itself, beside the intake's reading.
-/// Owner: core
+/// Owner: domain
 #[test]
 fn a_key_expressions_network_is_read_once() {
     use faraday_intake::wallet::key_network;
@@ -102,7 +102,7 @@ fn a_key_expressions_network_is_read_once() {
 
 /// Invariant: Text is an address on the network in use, alone or in a `bitcoin:` link; an address of another network names both; a checksum fault is told apart from text that is no address; a link that needs what the device does not read is refused; a search takes a link's address; a file's addresses are found each once.
 /// Regression: The address reading lived in the Addresses feature, so no other place that takes an address read it the same way.
-/// Owner: core
+/// Owner: domain
 #[test]
 fn text_reads_as_an_address_in_one_place() {
     let main = Network::Mainnet;
