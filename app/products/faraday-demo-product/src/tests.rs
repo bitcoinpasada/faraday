@@ -27,6 +27,7 @@ mod aids;
 mod electrum_words;
 mod explore_keys;
 mod frame_rows;
+mod guide_step;
 mod home_actions;
 mod home_scan;
 mod host;

@@ -237,6 +237,18 @@ impl StepFlow for SpendBackup {
         }
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Map => "spend-from-backup.map",
+            Step::Holding => "spend-from-backup.holding",
+            Step::Check => "spend-from-backup.check",
+            Step::Write => "spend-from-backup.write",
+            Step::Bring => "spend-from-backup.bring",
+            Step::Away => "spend-from-backup.away",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         let chosen = self.wallet().is_some();
         match s {

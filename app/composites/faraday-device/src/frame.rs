@@ -310,7 +310,7 @@ pub fn guide_follow(
 /// What the guide does with a key or the back button where it holds them (06 section 4.4): the
 /// sheet over the page takes keys first; the pane beside it takes Find's typing only once Find
 /// was pressed, so that a field of the page that holds the focus keeps its own typing, and
-/// Escape and the back key put it away.
+/// Escape, the back key and the help key put it away.
 #[must_use]
 pub fn guide_keys(
     state: &State,
@@ -329,11 +329,31 @@ pub fn guide_keys(
     let msg = match input {
         Input::Key(Key::Char(c)) if typing => G::Typed(*c),
         Input::Key(Key::Backspace) if typing => G::Erase,
+        // The help key puts the guide away where it stands, as the ? does beside the page and
+        // Done does on the sheet.
+        Input::Key(Key::Help) => G::Press(faraday_guide_sheet::Press::Close),
         Input::Key(Key::Escape) if pane || guide.find_typed() => G::Escape,
         Input::Key(Key::Escape) | Input::Back => G::Cancel,
         _ => return None,
     };
     Some(crate::Msg::Guide(msg))
+}
+
+/// What the help key (F1) does where no sheet stands over the page: opens the guide at the
+/// section the ? on the bar names for the page on show, or puts it away where it stands beside
+/// the page. `page` is the device's page on show, which names its step's section; else `key` is
+/// the section the product names for the page (a vault page, Settings). Both products ask this
+/// after the guide's own keys.
+#[must_use]
+pub fn help_key(
+    sheets: &[FrameSheet],
+    input: &faraday_port::event::Input,
+    page: Option<crate::Page>,
+    key: &'static str,
+) -> Option<crate::Msg> {
+    use faraday_port::event::{Input, Key};
+    (sheets.is_empty() && matches!(input, Input::Key(Key::Help)))
+        .then_some(crate::Msg::GuideHelp(page, key))
 }
 
 /// What the idle warning does with an input where it stands on top of the frame's stack: it takes

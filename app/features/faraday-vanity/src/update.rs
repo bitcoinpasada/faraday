@@ -411,6 +411,17 @@ impl StepFlow for Vanity {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Key => "vanity.key",
+            Step::Dial => "vanity.dial",
+            Step::Script => "vanity.script",
+            Step::Prefix => "vanity.prefix",
+            Step::Search => "vanity.run",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         let reached =
             STEPS.iter().position(|x| *x == s) <= STEPS.iter().position(|x| *x == self.at);

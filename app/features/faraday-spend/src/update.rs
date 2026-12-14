@@ -85,6 +85,22 @@ impl StepFlow for Spend {
             .unwrap_or(Step::Wallet)
     }
 
+    /// Each step's section of the Guide. Txid is read in the Transaction section, which holds the
+    /// id's text.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Wallet => "spend.wallet",
+            Step::Path => "spend.path",
+            Step::Check => "spend.check",
+            Step::Transaction | Step::Txid => "spend.transaction",
+            Step::Signers => "spend.signers",
+            Step::Nonces => "spend.nonces",
+            Step::Sign => "spend.sign",
+            Step::Collect => "spend.collect",
+            Step::Finish => "spend.finish",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         self.open
             .as_ref()

@@ -342,7 +342,7 @@ pub enum Input {
 }
 ```
 
-`Key` is `main`'s, unchanged (characters, editing keys, Tab and BackTab, SelectAll, Paste).
+`Key` is `main`'s (characters, editing keys, Tab and BackTab, SelectAll, Paste) with `Help` added: the help key (F1), which the window adapter maps from the keyboard's F1 and the stick's adapter from evdev code 59, and which the roots turn into the guide's opening (06 §4.4); no other function key is read.
 `main`'s `Event::Button` (hardware buttons) is dropped: no shell sends it. A held-back device's
 input is not `Input`: it is a `DevicesFact` (§3.6), so a device the person has not let in can
 never press anything (`features/devices-inputs.md`).

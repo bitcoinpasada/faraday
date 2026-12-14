@@ -71,6 +71,7 @@ mod gpg_restore;
 mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
+mod guide_step;
 mod held;
 mod home_actions;
 mod home_scan;

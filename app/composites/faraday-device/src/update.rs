@@ -82,7 +82,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
-            Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideTips => None,
+            Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideHelp(..) | Msg::GuideTips => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -143,6 +143,22 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let place = crate::frame::guide_place(&cx.view, home, true);
             let open = faraday_guide_sheet::Msg::OpenAt(place, crate::frame::TIPS_KEY);
             route::<GuideSheet>(&mut state.guide, open, cx).lift(Msg::Guide, guide_out)
+        }
+        Msg::GuideHelp(page, key) => {
+            // The key and the place the ? on the bar names for this page: the step's section
+            // where its flow has one, else the page's lead (`crate::frame::page_key`).
+            let (key, free) = match page {
+                Some(page) => (
+                    state
+                        .guide_part(page)
+                        .unwrap_or_else(|| crate::frame::page_key(page, &cx.view)),
+                    !state.keeps_pane(page),
+                ),
+                None => (key, true),
+            };
+            let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), free);
+            route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                .lift(Msg::Guide, guide_out)
         }
         Msg::GuideAt(key) => {
             let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
@@ -654,20 +670,19 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
 }
 
 /// Where the guide opens from Home: First start with nothing loaded, else Home's page
-/// (`crate::frame::home_key`), in a window this composite knows nothing of. The window's class and what the page leaves free are the root's: its follow
-/// message carries them, and the guide becomes the pane then where the window holds one.
+/// (`crate::frame::home_key`), in the window as it stands now: the pane, the strip or the sheet
+/// that fits it, as the ? on the bar opens it. Home leaves the supporting pane's place free.
 pub(crate) fn home_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet::Place {
+    let key = crate::frame::guide_resolve(crate::frame::home_key(view));
+    crate::frame::guide_place(view, key, true)
+}
+
+/// Where a glossary word found in the bar's search opens: in the window as it stands now, on no
+/// page of its own, so the pane stands at the word until the page on show changes.
+pub(crate) fn word_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet::Place {
     faraday_guide_sheet::Place {
-        key: faraday_text::Text::of(crate::frame::home_key(view)),
-        how_screen: None,
-        release: faraday_text::Text::default(),
-        room: faraday_guide_sheet::Room {
-            extra_large: false,
-            compact: false,
-            held: false,
-            place_free: true,
-            narrow: false,
-        },
+        key: faraday_text::Text::default(),
+        ..crate::frame::guide_place(view, "", true)
     }
 }
 

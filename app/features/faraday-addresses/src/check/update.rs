@@ -56,6 +56,14 @@ impl StepFlow for Check {
     }
 
     /// The Address names where its text came from, never the text, which may be a secret.
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: CheckStep) -> Option<&'static str> {
+        Some(match s {
+            CheckStep::Address => "check-address.field",
+            CheckStep::Result => "check-address.result",
+        })
+    }
+
     fn answer(&self, s: CheckStep) -> Option<Source> {
         match s {
             CheckStep::Address if self.has_result() => self.source().map(Source::duplicate),

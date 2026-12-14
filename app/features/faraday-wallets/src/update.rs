@@ -217,7 +217,8 @@ fn name_key(
         | Key::PageUp
         | Key::PageDown
         | Key::SelectAll
-        | Key::Paste => {}
+        | Key::Paste
+        | Key::Help => {}
     }
     Effects::none()
 }
@@ -330,7 +331,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             | Key::PageUp
             | Key::PageDown
             | Key::SelectAll
-            | Key::Paste,
+            | Key::Paste
+            | Key::Help,
         ) => {}
         Msg::Renamed(Ok(())) => {}
         // The wallet left between the press and Enter: the name went nowhere, and the person is
