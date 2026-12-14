@@ -57,7 +57,7 @@ fn with_stick() -> TestView {
 }
 
 /// Invariant: A BIP-39, Krux-making and Lightning passphrase takes printable ASCII only and says so for any other letter; a vault, KeePass, Krux-reading and Core wallet passphrase takes any non-control character; a control character is no key.
-/// Regression: A non-ASCII letter typed into a BIP-39 passphrase is accepted, so the seed it makes differs from what the person's other wallet gives for the same text.
+/// Regression: A non-ASCII letter typed into a BIP-39 passphrase is accepted, so the seed it makes differs from what the person's other wallet gives for the same text (main e5eeecc2a).
 /// Owner: app
 #[test]
 fn each_kind_takes_the_characters_of_its_standard() {

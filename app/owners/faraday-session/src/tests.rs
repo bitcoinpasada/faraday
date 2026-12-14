@@ -1642,7 +1642,7 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
 }
 
 /// Invariant: A file put beside one of its name never replaces it: each different file keeps its own name (`a.txt`, `a-2.txt`, then `A-3.TXT` for a third put as `A.TXT`: taken in letters of either case, named in the letters asked), the answer says the name it got, and the same file put again is answered with the name it already has and is not listed twice; a replacing put still replaces.
-/// Regression: A part file put beside another of its name over it, losing a signed part.
+/// Regression: A part file put beside another of its name over it, losing a signed part (main 1a5cc4e15, 3da328e7c).
 /// Owner: app
 #[test]
 fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
@@ -2240,7 +2240,7 @@ fn listed(state: &State) -> Vec<(String, bool)> {
 }
 
 /// Invariant: A file that reads as a secret enters the Outbox only with a completed hold for those very bytes, whatever kind of secret it is: a hold for other bytes does not let it in.
-/// Regression: The hold was a flag the sender set, so a secret file put with the flag of another file's hold, or put by a path that never held, was kept.
+/// Regression: The hold was a flag the sender set, so a secret file put with the flag of another file's hold, or put by a path that never held, was kept (main 25033271f).
 /// Owner: app
 #[test]
 fn a_secret_file_enters_the_outbox_only_with_the_hold_for_its_bytes() {
@@ -3039,7 +3039,7 @@ fn no_key_comes_in_before_the_self_test_has_passed() {
 }
 
 /// Invariant: The keys a vault's load worked out come in under handles, once each: a key already held, a stick attached and a load worked out on another network each leave the keys as they were and say why.
-/// Regression: The load adds a key twice, past a stick, or on a session of another network, or hands back no handle for the key it added.
+/// Regression: The load adds a key twice, past a stick, or on a session of another network, or hands back no handle for the key it added (main 146bf6c86, 6004da064).
 /// Owner: app
 #[test]
 fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {

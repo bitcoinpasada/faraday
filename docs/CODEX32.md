@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; Make a new wallet's New key on a codex32 backup opens the cards over New key's page, whose Start is neither answered nor filtered to the Backup card's form, so Back from the Scheme card and Cancel go back to the Keys card rather than to Start (shares made by hand go on to Add a key's codex32 form, whose key fills the slot), and Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the cards as the flow container's stack and the review's Dice tabs, which draw no rows yet; Make a new wallet's New key on a codex32 backup opens the cards over New key's page, whose Start is neither answered nor filtered to the Backup card's form, so Back from the Scheme card and Cancel go back to the Keys card rather than to Start (shares made by hand go on to Add a key's codex32 form, whose key fills the slot), and Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -399,7 +399,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   vectors 1 and 2, a press's work in
   `faraday/faraday-core/src/work/budget/codex32.rs`, the live
   translation worksheets in `core/faraday-keys/tests/codex32.rs`; the
-  snapshot tour `codex32`. The masking of §6.4.6 is built
+  snapshot tours `codex32` and `codex32dice`. The masking of §6.4.6 is built
   (`Codex32Make::masked`): the eye, Material's icon button on the top
   app bar on every window (`compact::bar_eye`), masks every character, roll and working
   as dots and shows them again; on Faraday Demo, the stick and the Pi the sheets are
@@ -1062,7 +1062,7 @@ panel selects the nearest column and opens the cell sheet on that
 column's cells, each listed with its working (§7.4).
 
 Each tab keeps where its page was scrolled to, at every size: the small
-panel's **Dice · Checksum · String · Working**, the strip of worksheets
+panel's **Dice · Checksum · String**, the strip of worksheets
 beside the entry and the worksheets' review. A tab shown again shows the
 place it was left at, and the view does not follow the work on that
 press; a tab not shown before opens where it always does (owner,
@@ -1101,11 +1101,10 @@ numbers kept in view as it scrolls, every cell still opening its working
 (§7.4). Not one long page (a 2 of 3 at 48 characters is the dice rows of
 52 characters and four worksheets; a 74-character checksum worksheet
 alone is some 60 rows), and not cards stepped one at a time (the person
-comparing with paper jumps to one sheet). On `wide` and `mobile` the
-tab row wraps to a second line where it does not fit; on `small`, where
-six tabs do not fit, the tab row is a Choice titled by the worksheet
-shown ("Checksum · A ▾") with **Previous** and **Next**. The tab row is
-a Tab row in DESIGN §4.2. The live entry screen (§6.4) is where the
+comparing with paper jumps to one sheet). The tab row is a Tab row in
+DESIGN §4.2, Material 3's secondary tabs: where the tabs do not fit the
+width (six on `small`), the row scrolls, a chevron at an end with tabs
+past it, the shown tab always among those drawn. The live entry screen (§6.4) is where the
 sheets are worked; the tabs are where each is read back whole.
 
 ### 6.6 The strings
@@ -1424,9 +1423,9 @@ rolled moves nothing at all, `docs/LAYOUT.md` §16.4), and the view goes there i
 standard curve over `motion::SHEET_FOLLOW_MS` (300 ms), its frames paced
 as the fades are, each placed by the time it is drawn at; a new place
 while a move is under way takes over from where the view is, at the
-speed it has, so the move bends rather than jumps; under Reduce motion
+speed it has, so the move bends rather than jumps; with motion off
 the view is placed at once. A drag, the wheel or a key stops the move
-where it is (`codex32/pan.rs`; MOTION §3.5). The review's tabs open at
+where it is (`faraday-atoms`' `follow`; MOTION §3.5). The review's tabs open at
 the sheet's top left. Only the cells in the view are drawn. A trackpad's sideways
 gesture does not pan it: the shells send the core no sideways scroll.
 

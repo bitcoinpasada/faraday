@@ -350,7 +350,7 @@ fn tried_with(key: u8) -> faraday_keys::job::Stretched {
 }
 
 /// Invariant: a stick put in while the job ran refuses the answer, and the vault just made keeps its key file's key for another try.
-/// Regression: the key file of a made vault was used up by an unlock a stick refused.
+/// Regression: the key file of a made vault was used up by an unlock a stick refused (main 8e3297902, ce9db710e).
 /// Owner: app
 #[test]
 fn a_stick_put_in_meanwhile_refuses_the_answer() {
@@ -443,7 +443,7 @@ fn a_stick_arriving_empties_the_passphrase() {
 }
 
 /// Invariant: a vault just made is unlocked once even while another try runs: its Open ends that try, the made key is held for the page, and the old answer is dropped, never taken as the made vault's.
-/// Regression: a made vault's Open was dropped without a word while Unlock was busy, and its key with it (F301).
+/// Regression: a made vault's Open was dropped without a word while Unlock was busy, and its key with it (F301) (main 66f190cd4, b849764be).
 /// Owner: app
 #[test]
 fn a_made_vault_is_picked_while_busy() {

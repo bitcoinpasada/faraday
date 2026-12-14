@@ -430,8 +430,11 @@ impl Root for Demo {
         };
         // The page declares its session pane; the frame fills it with the session owner's.
         if let Some(session) = tops.session() {
-            let pane = <faraday_session::Session as faraday_present::Present>::present(
-                session, view, show,
+            let pane = faraday_session::present_with(
+                session,
+                view,
+                show,
+                app.device().spend_under_way().as_ref(),
             )
             .into_pane();
             screen.body.fill_session(pane);

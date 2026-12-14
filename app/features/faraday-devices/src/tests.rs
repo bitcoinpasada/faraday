@@ -293,7 +293,7 @@ fn keyboard(state: &mut State, id: u32) {
 }
 
 /// Invariant: A keyboard that types the code shown is believed and the adapter is told so; one that types three codes' worth of letters without it is kept out, and the door closes after three.
-/// Regression: A keyboard is believed without the code, or may try codes one after another.
+/// Regression: A keyboard is believed without the code, or may try codes one after another (main 7bf9d8633, fb272f048).
 /// Owner: app
 #[test]
 fn the_code_lets_a_keyboard_in_and_the_wrong_letters_keep_it_out() {

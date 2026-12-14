@@ -240,7 +240,6 @@ impl Feature for CodexShares {
                 | Press::Suggest
                 | Press::Way(_)
                 | Press::Tab(_)
-                | Press::TabStep(_)
                 | Press::View(_)
                 | Press::Panel(_)
                 | Press::Cell(_)

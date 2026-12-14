@@ -30,6 +30,7 @@ faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
+faraday-backups-list = { path = "../../features/faraday-backups-list" }
 faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-public-files = { path = "../../features/faraday-public-files" }
