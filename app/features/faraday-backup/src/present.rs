@@ -682,8 +682,8 @@ impl crate::BackUp {
     /// count and copy, codex32's by length and copy, and the Krux code's at the Starter's size
     /// for 12 or 24 words at the default version. The device makes none; Done is the press.
     fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use faraday_plan::At;
         use faraday_plan::codex32::PaperCopy;
-        use faraday_plan::{At, What};
         let Some(m) = self.mapped() else {
             return Vec::new();
         };
@@ -699,7 +699,7 @@ impl crate::BackUp {
                 .filter(|s| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| *w == What::words(i) || *w == What::seed_qr(i))
+                        .any(|(w, _)| w.words_seed_on(faraday_plan::Medium::Paper) == Some(i))
                 })
                 .count();
             if places == 0 {

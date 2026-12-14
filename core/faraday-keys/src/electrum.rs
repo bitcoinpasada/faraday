@@ -131,14 +131,43 @@ impl Keys {
         }
     }
 
-    /// Whether a copy of key `i`'s Electrum words and extension, typed
-    /// back, is the key's: each put through Electrum's normalisation first,
-    /// so a copy in capitals matches (`docs/KEY-FORMS.md` §8.4). `None` for
-    /// a key that is not an Electrum seed's.
-    pub fn electrum_copy_matches(&self, i: usize, words: &str, extension: &str) -> Option<bool> {
+    /// A lookup. How many words key `i`'s Electrum seed has, 12 or 13: a
+    /// public fact, as a BIP-39 key's word count is. `None` for a key
+    /// that is not an Electrum seed's.
+    pub fn electrum_word_count(&self, i: usize) -> Option<usize> {
+        self.electrum_kept(i)
+            .map(|kept| kept.words.as_str().split(' ').count())
+    }
+
+    /// Compares a copy of key `i`'s Electrum words, typed back, with the
+    /// words the key keeps, both put through Electrum's normalisation
+    /// first, so a copy in capitals matches (`docs/KEY-FORMS.md` §8.4):
+    /// they match, or the first word that differs, counting from one, as
+    /// a BIP-39 copy's is ([`crate::CopyCheck`]). Nothing of the words is
+    /// given back. `None` for a key that is not an Electrum seed's.
+    pub fn electrum_words_match(&self, i: usize, words: &str) -> Option<crate::CopyCheck> {
         let kept = self.electrum_kept(i)?;
-        let same =
-            |a: &str, b: &str| electrum::normalize(a).as_str() == electrum::normalize(b).as_str();
-        Some(same(kept.words.as_str(), words) && same(kept.extension.as_str(), extension))
+        let kept = electrum::normalize(kept.words.as_str());
+        let copy = electrum::normalize(words);
+        let a: Vec<&str> = copy.as_str().split(' ').filter(|w| !w.is_empty()).collect();
+        let b: Vec<&str> = kept.as_str().split(' ').collect();
+        Some(match a.iter().zip(&b).position(|(x, y)| x != y) {
+            Some(k) => crate::CopyCheck::WrongWord(k + 1),
+            None if a.len() == b.len() => crate::CopyCheck::Matches,
+            None => crate::CopyCheck::WrongWord(a.len().min(b.len()) + 1),
+        })
+    }
+
+    /// Whether a copy of key `i`'s Electrum extension, typed back, is the
+    /// one the key keeps: both put through Electrum's normalisation first,
+    /// so an extension copied in capitals matches (`docs/KEY-FORMS.md`
+    /// §8.4). A key with no extension matches an empty copy. `None` for a
+    /// key that is not an Electrum seed's.
+    pub fn electrum_extension_matches(&self, i: usize, extension: &str) -> Option<bool> {
+        let kept = self.electrum_kept(i)?;
+        Some(
+            electrum::normalize(kept.extension.as_str()).as_str()
+                == electrum::normalize(extension).as_str(),
+        )
     }
 }
