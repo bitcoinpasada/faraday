@@ -35,13 +35,15 @@ For a kind with several keys. A quorum of m keys out of n must sign to spend; **
 
 **Key:** create.keys
 
-One row per key. **Make the wallet** waits for every row.
+One key is asked at a time. The keys held in Faraday are listed in Your choices, under the answers already made; pressing one takes it for the open key, the list goes, and the key stands as a row under **Keys** with its fingerprint and its place (**Key 1**). Press that row to choose that key again. **Make the wallet** waits for every key.
+
+Back, or a row of Your choices, over words being made asks first and says what it clears: **Keep going** stays, **Go back** puts the key being made away.
 
 A vault you already have on a stick is asked about first, before any key is loaded.
 
 A single key backed up as words, or a multisig's empty row (**New words**), makes its key in place: pick **12 words** or **24 words**, enter rolls (**Typed** or **Buttons**, **Undo**, **Clear**), then **Make the words**. Words made from entries show at once; the generator's, after **Show words**. **Make again** drops them, **Add a passphrase** adds one; **Lock in** waits for the eye. **Make the wallet** or **Lock in** takes the key. **Other ways** opens the key's cards.
 
-**Scan its xpub** fills a multisig row with a signer's key. **Type or paste an xpub** takes one as text; a bare xpub is refused. **Someone else adds it later** leaves the row waiting. **Clear** empties it; **Show xpub QR** shows it.
+**Scan its xpub** fills a multisig row with a signer's key. **Type or paste an xpub** takes one as text; a bare xpub is refused. **Someone else adds it later** leaves the row waiting. **Clear**, on a key chosen again, empties it; **Show xpub QR** shows it.
 
 ## Check
 

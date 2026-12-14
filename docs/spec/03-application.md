@@ -2064,7 +2064,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn held_in(&self, into: &mut HeldFiles) { AtLock::held_files(self, into) }
 }
 
-pub enum FlowMsg<S, M> { Forward, Back, ForwardAgain, Open(S), Cancel, CancelSure, CancelNot, Own(M) }
+pub enum FlowMsg<S, M> { Forward, Back, ForwardAgain, Open(S), Cancel, CancelSure, CancelNot, ClearSure, ClearNot, Own(M) }
 pub type FlowFx<F> = Effects<FlowMsg<<F as StepFlow>::Step, <F as StepFlow>::Own>, <F as StepFlow>::Out>;
 
 /// The state of a step flow: the kernel's part and the flow's own.
@@ -2150,8 +2150,14 @@ could forget.
   one of several of a kind (a slot's), its answers rows under the slot, and the step count counts the
   main steps. A row's `open` and `back` ask first where the change would clear later work the person
   did, as `cancel` does with `CancelOffer::Ask(Loss)`; where nothing is lost they go at once.
-  **Open:** none of it is built: a step is still a card of several questions in Make a new wallet,
-  Restore and the other flows `docs/FLOW-CONTAINER.md` §8.1 names, and `open` and `back` never ask.
+  The asking is built: `StepFlow::loses(to)` names the `Loss` going to a step would cause and
+  `drop_work` puts it away on a yes; the runner holds the Back or the row (`clearing`) and sends
+  `ClearSure` or `ClearNot` (any other press of the runner's, and `Notice::Left`, ends it). Make a
+  new wallet's Keys step names the key being made on its card. A key taken for a slot is a row under
+  its step that sends the flow's own press (`KeyLine::press`).
+  **Open:** a step is still a card of several questions in Make a new wallet, Restore and the other
+  flows `docs/FLOW-CONTAINER.md` §8.1 names, a flow run inside another is not yet more steps of the
+  same flow, and no flow but Make a new wallet declares what going back would clear.
 - A step that exists only after something is made holds what it made in its own variant (below),
   so leaving the step drops it and a step before it cannot reach it.
 - The flow container's layout facts are what `StepFlow` reads out: the steps and whether their
