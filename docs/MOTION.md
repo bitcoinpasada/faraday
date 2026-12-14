@@ -1,7 +1,7 @@
 # Scrolling, motion and appearance
 
 **Kind:** Spec
-**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit except what it says of the Motion setting (§3, the Motion paragraph) and the times of a change of page and of a step: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's slides, the guide's pane beside the panes and a bottom sheet (the scanner on the Pi and on small windows) sliding in over 600 ms under On (next draws both at rest, and the side sheet's `Ui` has no frame time to slide it by).
+**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit except what it says of the Motion setting (§3, the Motion paragraph), the times of a change of page and of a step, and the codex32 worksheets' follow (§3.5): the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's slides, the guide's pane beside the panes and a bottom sheet (the scanner on the Pi and on small windows) sliding in over 600 ms under On (next draws both at rest, and the side sheet's `Ui` has no frame time to slide it by).
 
 The owner's ask: scrolling should feel like any modern native app, the
 interface should gain the shadows, fades and transparency a modern app
@@ -525,18 +525,16 @@ extent; a motion left from another screen or sheet is stopped.
     for pulses three times, then holds its highlight; the one die tumbles
     for short 4 after its values are entered. Each is at once (the pulse
     a steady highlight) under Reduce motion, and each asks for frames only while it runs;
-  - the codex32 checksum worksheet's view follows the entry's work
+  - the codex32 worksheets' views (checksum and translation) follow the entry's work
     (`docs/CODEX32.md` §7.5, owner 2026-10-24) as smoothly as the
-    fades: the place is worked out once when the front moves, and the
-    view moves there over 300 ms (`motion::SHEET_FOLLOW_MS`, Material's
-    medium 2) on Material's standard curve (`motion::ease_move`), each
-    frame placed by the time it is drawn at and rounded to a whole
-    pixel, the first a frame back as a fade's is. A new place mid-move
+    fades: the place is worked out once when the front moves to another box, and the
+    view moves there, across and down, over 300 ms (`motion::SHEET_FOLLOW_MS`, Material's
+    medium 2) on Material's standard curve (`motion::EASE_STANDARD`), each
+    frame placed by the time it is drawn at. A new place mid-move
     enters the curve where its speed, for the way left, is the view's,
-    so the speed carries on without a step (`codex32/pan.rs`,
-    `SheetPan::go_to`); a drag, the wheel or a key stops it; Reduce
-    motion places the view at once; `Faraday::settle` ends it where it
-    was going. Only the cells in the view are drawn in each frame.
+    so the speed carries on without a step (`faraday-atoms`' `follow`,
+    `Ui::follow_view`); a drag, the wheel or a key stops it; motion off
+    places the view at once. Only the cells in the view are drawn in each frame.
 - **Depth**: soft shadows only under what floats (sheets, toasts, the
   network menu), pre-blurred once per radius and blur and drawn as nine
   pieces, so a shadow costs a few blits. Cards keep a flat surface with

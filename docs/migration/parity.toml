@@ -252,3 +252,13 @@ held = "gone: the pair's windows draw no pills in the bar (the first actions are
 [[fix]]
 commit = "f98d45234"
 held = "gone: next has no default chosen by the screen: Motion is On from a first start on every machine and screen (F352 replaces F222), `Appearance::motion` is a plain On or Off that nothing reads `Display::external` to set, and a choice in Settings is the only thing that changes it"
+
+# The codex32 checksum squares were unreadable on some fills after a theme change; badges, step numbers and pills had low contrast.
+[[fix]]
+commit = "e51ba530b"
+held = "lint: lint-themes.sh (THEMES §11.3): the checksum squares are drawn in the `checksum` custom colour's container and on-container roles, which tools/themes/gen.mjs builds from the booklet's hue with the reference's material-color-utilities, as every role pair a badge, step number or pill takes, and the palette's table is held byte for byte to that generator"
+
+# In the codex32 Demo only card, Previous, Next and Play moved with the step's text.
+[[fix]]
+commit = "988c3cf21"
+held = "gone: next has no Demo only card: Faraday Demo's host strip took its place in the app (F118, docs/LAYOUT.md §16); the codex32 roller in the strip is not built on next yet (docs/CODEX32.md §5.5, its Open line), and its buttons are built with it"

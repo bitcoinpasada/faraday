@@ -22,6 +22,7 @@ pub mod string_boxes;
 pub mod table;
 pub mod target;
 pub mod tooltip;
+pub mod translation;
 pub mod viewfinder;
 pub mod ways_in;
 pub mod word_list;
@@ -33,6 +34,7 @@ pub use faraday_atoms::{
 };
 
 pub use crate::table::{TableColumn, TableModel, TableRow};
+pub use faraday_molecules::tabs::{Tab, TabKind, TabsModel};
 pub use faraday_atoms::button::{ButtonModel, Look};
 pub use faraday_atoms::field::{FieldEdit, FieldModel, KeyFn, KeyKind, Place, PublicField, Typing};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};

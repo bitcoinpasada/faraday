@@ -1463,6 +1463,7 @@ dependencies = [
 name = "faraday-draw"
 version = "0.0.0"
 dependencies = [
+ "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
  "faraday-port",
@@ -2591,11 +2592,13 @@ dependencies = [
  "faraday-device-product",
  "faraday-draw",
  "faraday-fixture-adapters",
+ "faraday-kernel",
  "faraday-port",
  "faraday-runtime",
  "faraday-starter-product",
  "faraday-testkit",
  "faraday-tokens",
+ "faraday-tools-area",
 ]
 
 [[package]]

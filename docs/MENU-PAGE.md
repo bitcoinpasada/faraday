@@ -121,7 +121,11 @@ A plain page that is not a menu page but stands in the menu page's width
 (Set the time, Add a key's ways in, a vault's list today, Unlock a vault,
 Add randomness, the failed self-test and the scan page) draws one
 `Content` through `menu_page::draw_content`, which scrolls it under the top
-bar in the same span.
+bar in the same span. What such a page declares beside its work
+(`Block::Beside`, Make codex32 shares' dice sheet) `draw_content` stands in
+a column at the right, in Guide's place and scrolling within itself, where
+`panes::column_stands` holds, the body narrowed by Guide's room; elsewhere
+it stands in the body where it is declared.
 
 ## 2. Width and centring
 

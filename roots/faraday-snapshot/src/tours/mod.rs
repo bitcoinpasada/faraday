@@ -202,6 +202,7 @@ pub const TOURS: &[(&str, TourFn)] = &[
     ("dice5", dice5::run),
     ("tour", site_tour::run),
     ("codex32", codex32::run),
+    ("codex32dice", codex32::dice),
     ("codex32form", codex32form::run),
     ("createslots", createslots::run),
     ("createshares", createshares::run),

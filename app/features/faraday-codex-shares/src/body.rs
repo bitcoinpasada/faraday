@@ -2,17 +2,19 @@
 //! share's checksum worksheet, the dice pad or the codex32 keys, the review's tabs, the strings
 //! and the result's rows. A card draws what the model holds and works nothing out (A30).
 
-use faraday_bip::codex32::symbol_char;
+use faraday_bip::codex32::{SYMBOL_GLYPHS, symbol_char};
 use faraday_keys::Reveal;
 use faraday_keys::WorkSet;
 use faraday_organisms::QrModel;
-use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::content::{Block, Content, Organism, PanelsModel};
 use faraday_organisms::string_boxes::StringBoxesModel;
+use faraday_organisms::translation::{Mark, Tally, TranslationModel};
 use faraday_organisms::worksheet::{Paper, Spot, WorksheetModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, Face, FlowText, Look, Offered, PadModel, Shown,
     Style,
 };
+use faraday_organisms::{Tab as TabItem, TabKind, TabsModel};
 use faraday_port::event::Key;
 use faraday_port::values::Anchor;
 use faraday_strings::EN;
@@ -22,11 +24,105 @@ use crate::Press;
 use crate::make::Make;
 use crate::types::{Cell, Tab, Way, char_of};
 
-/// The checksum worksheet's view, which keeps its scroll.
+/// The checksum worksheet's view on the entry, which keeps its scroll.
 pub(crate) const SHEET: Anchor = Anchor {
     scope: "codex_shares.Worksheet",
     n: 0,
 };
+
+/// The view of a worksheet, each keeping where it was panned to (`docs/CODEX32.md` §6.4.7): on
+/// the entry, `n` the strip's place (0 the share's checksum worksheet, then each translation
+/// worksheet); in the review, `REVIEW` and the tab's place.
+fn view(n: usize) -> Anchor {
+    Anchor {
+        scope: "codex_shares.Worksheet",
+        n: u32::try_from(n).unwrap_or(0),
+    }
+}
+
+/// Where the review's tabs' views are numbered from.
+const REVIEW: usize = 64;
+
+/// A press on a cell of translation worksheet `sheet`.
+fn translation_press(sheet: u8, mark: Mark) -> Press {
+    Press::Cell(match mark {
+        Mark::Symbol(i) => Cell::Symbol { sheet, i },
+        Mark::Translated(i, b) => Cell::Translated { sheet, i, b },
+        Mark::Sum(b) => Cell::TSum { sheet, b },
+    })
+}
+
+/// "Share D", or "Secret" for `s`.
+pub(crate) fn target_name(tg: u8) -> Text {
+    if tg == b's' {
+        Text::of(EN.codex32_the_secret)
+    } else {
+        Text::fill(
+            EN.codex32_share_x,
+            &[&Text::from_char_uppercase(char::from(tg))],
+        )
+    }
+}
+
+/// The booklet's second alphabet (`code2`): how a translation symbol is written.
+fn glyph_of(v: u8) -> char {
+    SYMBOL_GLYPHS.get(usize::from(v)).copied().unwrap_or('?')
+}
+
+/// The `n`-th translation worksheet, headed, its symbols named, in the view `region`; the box
+/// being entered (the initial share and its box) outlined where `front` is given. Nothing where
+/// the work has none.
+pub(crate) fn translation<'s>(
+    m: &'s Make,
+    n: usize,
+    front: Option<(usize, usize)>,
+    region: Anchor,
+    out: &mut Vec<Block<'s, Press>>,
+) {
+    let Some(work) = m.work() else {
+        return;
+    };
+    let Some(ts) = work.live_translation(n, Reveal::PaperForm) else {
+        return;
+    };
+    let Some(last_data) = work
+        .worksheet(0, Reveal::PaperForm)
+        .map(|w| w.last_data_box())
+    else {
+        return;
+    };
+    let tg = ts.target_index();
+    out.push(Block::Heading(Shown::made(Text::fill(
+        EN.codex32_translation_to,
+        &[&*target_name(tg)],
+    ))));
+    out.push(Block::Heading(Shown::plain(if ts.is_recovery() {
+        EN.codex32_recovery_symbols
+    } else {
+        EN.codex32_translation_symbols
+    })));
+    let upper = |i: u8| char::from(i).to_ascii_uppercase();
+    out.push(Block::Part(Organism::Translation(TranslationModel {
+        tally: Tally {
+            chars: work.scheme().length().chars(),
+            last_data,
+            inputs: ts.threshold(),
+            name: Box::new(move |i| upper(ts.input_index(i))),
+            target: upper(tg),
+            symbol: Box::new(move |i| ts.symbol(i)),
+            given: Box::new(move |i, b| ts.given_cell(i, b)),
+            translated: Box::new(move |i, b| ts.translated_cell(i, b)),
+            sum: Box::new(move |b| ts.sum_cell(b)),
+        },
+        region,
+        char_of,
+        glyph_of,
+        front,
+        hide: m.masked(),
+        sheet: u8::try_from(n).unwrap_or(0),
+        press: Some(translation_press),
+    })));
+}
 
 /// A press on a cell of sheet `sheet`.
 fn cell_press(sheet: u8, spot: Spot) -> Press {
@@ -56,7 +152,7 @@ pub(crate) fn worksheet<'s>(
     m: &'s Make,
     share: usize,
     front: Option<usize>,
-    head: Text,
+    (head, region): (Text, Anchor),
     out: &mut Vec<Block<'s, Press>>,
 ) {
     let Some(work) = m.work() else {
@@ -81,7 +177,7 @@ pub(crate) fn worksheet<'s>(
     out.push(Block::Heading(Shown::made(head)));
     out.push(Block::Part(Organism::Worksheet(WorksheetModel {
         paper,
-        region: SHEET,
+        region,
         char_of,
         fit: None,
         cap: None,
@@ -187,8 +283,10 @@ fn continue_button<'s>(m: &Make) -> Block<'s, Press> {
     }])
 }
 
-/// The Enter card: the share's checksum worksheet over the pad; Continue once the sheets are
-/// complete.
+/// The Enter card: the share's string, the dice sheet while a character is rolled (in a column
+/// at the right where the window holds one), the strip of worksheets and the worksheet it shows,
+/// over the pad; on the small panel a tile row swaps the dice, the checksum and the string
+/// (`docs/CODEX32.md` §6.4.7). Continue once the sheets are complete.
 pub(crate) fn enter<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s, Press>>) {
     let Some(work) = m.work() else {
         return;
@@ -201,13 +299,69 @@ pub(crate) fn enter<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'
         .map_or((work.inputs().len().saturating_sub(1), None), |(s, n)| {
             (s, Some(n))
         });
-    let head = Text::fill(EN.codex32_checksum_of, &[&*share_name(work, share)]);
-    if m.way() == Way::Dice && front.is_some() {
-        crate::dice_view::rows(m, out);
-        crate::dice_view::sheet(m, None, out);
+    let rolling = m.way() == Way::Dice && front.is_some();
+    // The share's string.
+    let mut string = Vec::new();
+    string_boxes(m, share, front, &mut string);
+    // The dice sheet, with the checksum worksheet of the share being rolled only (LAYOUT §16.1).
+    let mut dice = Vec::new();
+    if rolling && m.view() == 0 {
+        let mut sheet = Vec::new();
+        crate::dice_view::rows(m, &mut sheet);
+        crate::dice_view::sheet(m, None, &mut sheet);
+        dice.push(Block::Beside(Box::new(Content(sheet))));
     }
-    string_boxes(m, share, front, out);
-    worksheet(m, share, front, head, out);
+    // The strip of worksheets and the one it shows.
+    let mut sheets = Vec::new();
+    let targets = work.targets();
+    if !targets.is_empty() {
+        let mut items = vec![TabItem {
+            label: Shown::plain(EN.codex32_tile_checksum),
+            on: m.view() == 0,
+            done: false,
+            offered: Offered::Yes(Press::View(0)),
+        }];
+        for (i, &tg) in targets.iter().enumerate() {
+            items.push(TabItem {
+                label: Shown::made(target_name(tg)),
+                on: usize::from(m.view()) == i + 1,
+                done: false,
+                offered: Offered::Yes(Press::View(u8::try_from(i + 1).unwrap_or(0))),
+            });
+        }
+        sheets.push(Block::Tabs(TabsModel {
+            kind: TabKind::Secondary,
+            items,
+        }));
+    }
+    match usize::from(m.view()) {
+        0 => {
+            let head = Text::fill(EN.codex32_checksum_of, &[&*share_name(work, share)]);
+            worksheet(m, share, front, (head, SHEET), &mut sheets);
+        }
+        v => translation(m, v - 1, front.map(|f| (share, f)), view(v), &mut sheets),
+    }
+    let shown = m.panel_shown();
+    let tile = |label: &'static str, i: u8| TabItem {
+        label: Shown::plain(label),
+        on: shown == i,
+        done: false,
+        offered: Offered::Yes(Press::Panel(i)),
+    };
+    let mut panels = Vec::new();
+    if m.way() == Way::Dice {
+        panels.push((tile(EN.codex32_tile_dice, 0), Content(dice)));
+    }
+    let at = panels.len();
+    panels.push((tile(EN.codex32_tile_checksum, 1), Content(sheets)));
+    panels.push((tile(EN.codex32_tile_string, 2), Content(string)));
+    // Where every panel stands in the page: the string, the dice, then the worksheets.
+    let mut stacked = vec![at + 1];
+    if at > 0 {
+        stacked.push(0);
+    }
+    stacked.push(at);
+    out.push(Block::Panels(PanelsModel { panels, stacked }));
     pad(m, out);
     note(n, out);
     if m.strings().is_some() {
@@ -215,48 +369,58 @@ pub(crate) fn enter<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'
     }
 }
 
-/// The review: a tab per sheet, the open tab's worksheet, then Continue.
+/// The review: a tab per sheet, in the booklet's order, each checked once shown; the open tab's
+/// worksheet, then Continue.
 pub(crate) fn sheets<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s, Press>>) {
     let Some(work) = m.work() else {
         return;
     };
-    let (on, _) = m.tab();
+    let (on, seen) = m.tab();
     let list = m.tabs();
-    let tabs = list
+    let items = list
         .iter()
         .enumerate()
         .map(|(i, (name, tab))| {
+            let letter = Text::from_char_uppercase(char::from(*name));
             let label = match tab {
-                Tab::Dice(_) => Text::fill(
-                    EN.codex32_checksum_of,
-                    &[&*Text::from_char_uppercase(char::from(*name))],
-                ),
-                _ => Text::from_char_uppercase(char::from(*name)),
+                Tab::Dice(_) if *name == b's' => {
+                    Text::fill(EN.codex32_tab_dice, &[EN.codex32_the_secret])
+                }
+                Tab::Dice(_) => Text::fill(EN.codex32_tab_dice, &[&*letter]),
+                Tab::Checksum(_) if *name == b's' => {
+                    Text::fill(EN.codex32_tab_checksum, &[EN.codex32_the_secret])
+                }
+                Tab::Checksum(_) => Text::fill(EN.codex32_tab_checksum, &[&*letter]),
+                Tab::Translation(_) => target_name(*name),
             };
-            ButtonModel {
+            TabItem {
                 label: Shown::made(label),
-                style: Style::Outlined,
+                on: i == usize::from(on),
+                done: seen.get(i).copied().unwrap_or(false),
                 offered: Offered::Yes(Press::Tab(u8::try_from(i).unwrap_or(0))),
-                chosen: i == usize::from(on),
-                icon: None,
             }
         })
         .collect();
-    out.push(Block::Buttons(tabs));
-    if let Some((_, Tab::Checksum(s))) = list.get(usize::from(on)) {
-        let typed = m.made_of(*s, 0).is_some_and(crate::Made::typed);
-        let how = if m.sample() {
-            EN.c32r_the_sample
-        } else if typed || m.given_kind().is_some() {
-            EN.codex32_as_typed
-        } else {
-            EN.codex32_from_your_rolls
-        };
-        let head = Text::fill(
-            EN.codex32_checksum_of_marked,
-            &[&*share_name(work, *s), how],
-        );
-        worksheet(m, *s, None, head, out);
+    out.push(Block::Tabs(TabsModel {
+        kind: TabKind::Secondary,
+        items,
+    }));
+    let region = view(REVIEW + usize::from(on));
+    match list.get(usize::from(on)).map(|t| t.1) {
+        Some(Tab::Checksum(s)) => {
+            let typed = m.made_of(s, 0).is_some_and(crate::Made::typed);
+            let how = if m.sample() {
+                EN.c32r_the_sample
+            } else if typed || m.given_kind().is_some() {
+                EN.codex32_as_typed
+            } else {
+                EN.codex32_from_your_rolls
+            };
+            let head = Text::fill(EN.codex32_checksum_of_marked, &[&*share_name(work, s), how]);
+            worksheet(m, s, None, (head, region), out);
+        }
+        Some(Tab::Translation(t)) => translation(m, t, None, region, out),
+        Some(Tab::Dice(_)) | None => {}
     }
     note(n, out);
     out.push(continue_button(m));
