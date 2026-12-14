@@ -8,8 +8,6 @@
 //! `Flow::taking`), kept across a compare closed and opened again and across a flow begun again,
 //! so that an answer to an earlier ask is never taken as the answer to a later one.
 
-use faraday_bip::keys::Network;
-use faraday_bip::slip132;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{Compare, CompareSeed, Compared, Comparison, FileKind, TakeFile};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, ScanFor, Ticket};
@@ -21,7 +19,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Msg as FieldMsg, Rules};
 
 use crate::flow::Flow;
-use crate::{Out, Own, multisig_check};
+use crate::{Out, Own};
 
 /// The most bytes a value compared may have: the session's own bound (`faraday_secrets`'
 /// `MAX_TEXT`), so the flow refuses what the session would refuse, in the same words.
@@ -66,18 +64,16 @@ pub(crate) fn fits_any(view: &faraday_kernel::View<'_>) -> bool {
         .any(|file| fits(file.kind, file.secret))
 }
 
-/// Costs what [`multisig_check::holds_secret`] costs, and a SLIP-132 read. The refusal of a
+/// Costs what `faraday_intake::holds_secret` costs. The refusal of a
 /// value before anything is sent, in the session's own words: one over the bytes the session
 /// takes, and one that holds a secret (a seed's words, a private key, a secret file).
-pub(crate) fn refused_before(c: &Compute, text: &str, network: Network) -> Option<Text> {
+pub(crate) fn refused_before(c: &Compute, text: &str) -> Option<Text> {
     if text.len() > MOST {
         let size = Text::formatted(format_args!("{:.1}", MOST as f64 / 1e3));
         let size = Text::fill(EN.kind_line_kb, &[&size]);
         return Some(Text::fill(EN.seed_check_compare_too_long, &[&size]));
     }
-    let private = multisig_check::holds_secret(c, text)
-        || slip132::key_facts(text.trim(), network) == slip132::KeyReading::Private;
-    private.then(|| Text::of(EN.seed_check_compare_private))
+    faraday_intake::holds_secret(c, text).then(|| Text::of(EN.seed_check_compare_private))
 }
 
 /// Whether a compare is out: its answer is waited for and the check is in the session.
@@ -119,7 +115,6 @@ pub(crate) fn send(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if out(f) {
         return none();
     }
-    let network = cx.view.mode.network;
     let Some(c) = f.compare.as_mut() else {
         return none();
     };
@@ -128,7 +123,7 @@ pub(crate) fn send(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     }
     // A value that is no secret is public text.
     let text = Text::of(c.field.secret().as_str());
-    if let Some(why) = refused_before(cx.compute, text.as_str(), network) {
+    if let Some(why) = refused_before(cx.compute, text.as_str()) {
         refuse(c, why, cx);
         return none();
     }
@@ -169,7 +164,7 @@ fn fill_and_send(f: &mut Flow, text: &str, cx: &Ctx<'_>) -> FlowFx<Flow> {
     };
     let text = text.trim();
     if text.len() > MOST {
-        if let Some(why) = refused_before(cx.compute, text, cx.view.mode.network) {
+        if let Some(why) = refused_before(cx.compute, text) {
             refuse(c, why, cx);
         }
         return FlowFx::<Flow>::none();

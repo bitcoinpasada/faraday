@@ -2,7 +2,6 @@
 //! the secret check a pasted text goes through first (`main`'s `scan_key::pasted_secret`).
 
 use faraday_bip::bitcoin::Address;
-use faraday_bip::bitcoin::address::NetworkUnchecked;
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
@@ -58,40 +57,19 @@ pub fn pasted_secret(c: &Compute, text: &str) -> Option<Secret> {
     })
 }
 
-/// `None` when `text` is not an address; the refusal; or the address, from a `bitcoin:` link as
-/// well.
+/// Costs what `faraday_intake::address::read` costs. `None` when `text` is not an address; the
+/// refusal; or the address, from a `bitcoin:` link as well: the intake's reading, in this
+/// feature's refusal.
 pub fn address_read(text: &str, net: Network) -> Option<Result<Address, Unread>> {
-    let t = text.trim();
-    let mut is_uri = false;
-    let t = match faraday_codec::bip21::parse(t) {
-        Ok(uri) => {
-            is_uri = true;
-            uri.address
-        }
-        Err(faraday_codec::bip21::Error::NotUri) => t,
-        Err(faraday_codec::bip21::Error::Required) => return Some(Err(Unread::UriRequired)),
-        Err(faraday_codec::bip21::Error::Malformed) => return Some(Err(Unread::UriMalformed)),
-    };
-    let Ok(addr) = t.parse::<Address<NetworkUnchecked>>() else {
-        let whole = t.len() >= 26
-            && t.bytes().all(|b| b.is_ascii_alphanumeric())
-            && Network::ALL
-                .iter()
-                .any(|&n| faraday_bip::address::is_address_prefix(t, n));
-        if whole {
-            return Some(Err(Unread::ChecksumFails));
-        }
-        return (is_uri && !t.is_empty()).then_some(Err(Unread::UriMalformed));
-    };
-    if addr.is_valid_for_network(net.into()) {
-        return Some(Ok(addr.assume_checked()));
-    }
-    let of = Network::ALL
-        .iter()
-        .copied()
-        .find(|&n| addr.is_valid_for_network(n.into()))
-        .unwrap_or(net);
-    Some(Err(Unread::WrongNetwork { of, here: net }))
+    use faraday_intake::address::Refusal as R;
+    Some(
+        faraday_intake::address::read(text, net)?.map_err(|r| match r {
+            R::UriRequired => Unread::UriRequired,
+            R::UriMalformed => Unread::UriMalformed,
+            R::ChecksumFails => Unread::ChecksumFails,
+            R::WrongNetwork { of, here } => Unread::WrongNetwork { of, here },
+        }),
+    )
 }
 
 #[cfg(test)]

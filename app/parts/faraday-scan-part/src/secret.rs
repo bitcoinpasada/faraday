@@ -16,17 +16,11 @@ pub fn secret_kind(c: &Compute, bytes: &[u8]) -> Option<Kind> {
         return Some(Kind::Paperkey);
     }
     // A CompactSeedQR is 16 or 32 bytes of entropy that no text kind took.
-    if faraday_codec::classify::is_compact_seedqr(bytes) {
+    if faraday_intake::compact_seedqr(bytes).is_some() {
         return Some(Kind::CompactSeedQr);
     }
     let text = Text::of(Text::from_utf8_lossy(bytes).trim());
     secret_text_kind(c, &text)
-}
-
-/// 16 or 32 bytes of valid UTF-8 that no text kind takes: a CompactSeedQR to a seed scanner,
-/// plain text to the message scanner (`docs/SCANNING.md` §4.3).
-pub fn is_compact_text(bytes: &[u8]) -> bool {
-    faraday_codec::classify::is_compact_seedqr(bytes) && core::str::from_utf8(bytes).is_ok()
 }
 
 /// Costs what [`secret_text_kind`] costs. [`secret_kind`] for Sign a message's scanner: 16 or 32
@@ -36,7 +30,9 @@ pub fn message_secret_kind(c: &Compute, bytes: &[u8]) -> Option<Kind> {
     if faraday_keys::gpg::is_paperkey(bytes) {
         return Some(Kind::Paperkey);
     }
-    if is_compact_text(bytes) {
+    // 16 or 32 bytes of valid UTF-8 that no text kind takes: a CompactSeedQR to a seed
+    // scanner, plain text to the message scanner (`docs/SCANNING.md` §4.3).
+    if faraday_intake::is_compact_text(bytes) {
         let text = Text::of(Text::from_utf8_lossy(bytes).trim());
         return secret_text_kind(c, &text);
     }
