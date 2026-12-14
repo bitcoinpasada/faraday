@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one"), not built: every sheet shows the wallet's own checksum labelled "worked out here, none given"; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -335,6 +335,27 @@ bits, a typing check, and a wallet with the same eight characters can be
 made, so it is not proof. Ticking is optional and the hold adds the wallet
 whatever is ticked; the confirmation reads "{name} added" or "{name} added
 · 2 keys not checked".
+
+**The checksum row is the setup's own checksum where it gave one.** One
+rule for every wallet confirmation sheet (Make a new wallet's, Restore's,
+Read a Bitcoin Core wallet's, the register sheet of Sign a transaction,
+the Inbox's loader's and Add this wallet on Check a multisig setup's
+Result), and the Result reads the same: where the setup's text is one
+descriptor that gives its checksum (a descriptor typed, scanned or read
+from a file, such as Sparrow's descriptor file) and the checksum held, the
+row shows that checksum, as given, with "holds"; otherwise it shows a
+checksum worked out here, with "worked out here, none given": the
+wallet's own, or on the Result, for a descriptor given without one,
+Bitcoin Core's checksum of its text. The two can differ for one wallet,
+since the given one is Bitcoin Core's checksum of the text as it came
+(its hardened marks and its keys as written) and the worked-out one is
+of the wallet as Faraday writes it. A checksum given that does not hold
+is refused before any sheet. A wallet made here, a transaction's
+cosigners, a Bitcoin Core wallet file's pair (its receive and change
+descriptors each carry their own checksum, the wallet none) and a setup
+file of another form (Coldcard's multisig setup file, which Sparrow and
+Nunchuk also write, a wallet `.json`) give none, so their sheets show the
+worked-out one, so labelled.
 
 After it is added, "Not checked" stays with the wallet for the session:
 its node on the chart carries a second line, "2 keys not checked", in the
