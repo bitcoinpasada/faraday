@@ -272,3 +272,133 @@ held = "gone: next has no Demo only card: Faraday Demo's host strip took its pla
 [[fix]]
 commit = "10ed8c8f8"
 held = "gone: Convert's Check my copy reads under the scan sheet, which stands over Convert so that none of its presses is drawn while the camera runs (the device's convert_seedqr tests assert it at each scan); a lock ends the scan, and a code that does arrive is answered only on Result with a code held for the key chosen (faraday-convert's entry.rs, scanned), so there is no changed result for a late code to answer"
+
+# A timelock was judged met without consensus rules
+[[fix]]
+commit = "20a5bd564"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's inspect.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# SIGHASH_SINGLE with no output at its index was not refused
+[[fix]]
+commit = "2755db545"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's inspect.rs and inspect/sighash.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A finalized input's amount was trusted unchecked
+[[fix]]
+commit = "31f7f5841"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's classify.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# This device's MuSig2 nonce could be written back under an aggregate key it was not made for
+[[fix]]
+commit = "41be3a2a6"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's sign.rs and v2.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A v2 PSBT signed with SIGHASH_ALL came back still modifiable
+[[fix]]
+commit = "4f5492079"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's v2.rs and verify.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A Krux code's note, used as the next seed's passphrase, was handed to the descriptor parser.
+[[fix]]
+commit = "7a17abcf7"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's descriptor.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A returned signature under a sighash other than its input asked passed as valid
+[[fix]]
+commit = "8e2605814"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's inspect.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A KeePass key file with unexpected elements inside KeyFile, repeated or misplaced Meta/Version/Key/Data, or a namespaced root was accepted
+[[fix]]
+commit = "8f341f1d9"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-vault's kdbx/keyfile.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A finalized 65-byte taproot signature ending in sighash 0x00 read as valid
+[[fix]]
+commit = "9e13ce9df"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's message.rs, v2.rs and verify.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A MuSig2 participants field with a non-compressed aggregate key was not blocked
+[[fix]]
+commit = "af64f09a9"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's musig.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# A MuSig2 pass could sign under nonces a later share replaced, leaving stale partial signatures
+[[fix]]
+commit = "fc3d58544"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's sign.rs, copied from main, and no release passes with that code changed since its last cross-check"
+
+# The parser's memory bound did not hold for a record that is all header, and a fourth copy of the encrypted keys was kept.
+[[fix]]
+commit = "a01ab83e9"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-keys' core_wallet.rs (the parser's bound); the extra copy of the encrypted keys in freed memory is outside the security scope (CLAUDE.md), copied from main, and no release passes with that code changed since its last cross-check"
+
+# Locking did not drop the vault key's SeedQR; a secret stayed reachable in app state after a lock
+[[fix]]
+commit = "92e00f6f0"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# My seed makes my wallet kept the typed words after reading. The passphrase could not be taken again from the key check. Lock did not clear them.
+[[fix]]
+commit = "9d1dd6af2"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# The vault's three secret accessors (`words_of`, `totp`, `gpg_paperkey`) handed back their secret for any reason passed in
+[[fix]]
+commit = "f8fea5987"
+held = "lint: lint-leak-reveals, which fails on any function of faraday-keys that takes a Reveal and never reads it, so an accessor cannot hand its secret back for any reason passed in"
+
+# A wallet's description, plan record and flow were found by checksum.
+[[fix]]
+commit = "054836b32"
+held = "gone: next tells a wallet by its WalletId (faraday-bip policy.rs, a hash of the whole descriptor) in every record, plan, flow and hold; the one checksum lookup left is the record kept before ids were written, taken only where a single loaded wallet has that checksum (faraday-backups-list present.rs record_of, tested by an_idless_record_goes_to_the_one_wallet_that_has_its_checksum)"
+
+# Share records and the backup guard matched by checksum; a twin took another's share records.
+[[fix]]
+commit = "5ccbb1659"
+held = "gone: next tells a wallet by its WalletId (faraday-bip policy.rs, a hash of the whole descriptor) in every record, plan, flow and hold; the one checksum lookup left is the record kept before ids were written, taken only where a single loaded wallet has that checksum (faraday-backups-list present.rs record_of, tested by an_idless_record_goes_to_the_one_wallet_that_has_its_checksum)"
+
+# A wallet sharing a checksum with one in a locked vault showed backed up; plan, seals line, checklist and stick note attached to the wrong wallet.
+[[fix]]
+commit = "6440042e0"
+held = "gone: next tells a wallet by its WalletId (faraday-bip policy.rs, a hash of the whole descriptor) in every record, plan, flow and hold; the one checksum lookup left is the record kept before ids were written, taken only where a single loaded wallet has that checksum (faraday-backups-list present.rs record_of, tested by an_idless_record_goes_to_the_one_wallet_that_has_its_checksum)"
+
+# The money move, the held receive address and a vault's share record compared by checksum.
+[[fix]]
+commit = "8096cf7af"
+held = "gone: next tells a wallet by its WalletId (faraday-bip policy.rs, a hash of the whole descriptor) in every record, plan, flow and hold; the one checksum lookup left is the record kept before ids were written, taken only where a single loaded wallet has that checksum (faraday-backups-list present.rs record_of, tested by an_idless_record_goes_to_the_one_wallet_that_has_its_checksum)"
+
+# The check matched a loaded wallet to a key's account by descriptor text, so the same account written with h or another checksum was missed; a wallet naming a key's origin over another extended key hid the key's own account.
+[[fix]]
+commit = "420b6f5f1"
+held = "gone: a loaded wallet is matched to a key's standard account by the parsed fingerprint, path, extended key and script (faraday-addresses accounts.rs same_account), never by descriptor text, so a path written with h or another checksum matches and a wallet naming the key's origin over another extended key is not that account"
+
+# Scanning a key or typing a passphrase in the Inbox was allowed while the kernel showed storage the disk process had not listed.
+[[fix]]
+commit = "93481274f"
+held = "gone: no screen decides by itself whether a stick is in: Facts::stick_in (faraday-kernel cx.rs) counts storage the kernel shows attached that the disk process has not listed, every passphrase field is faraday-pass-field, which takes no typing while it holds, and a secret's accessor asks Facts::no_stick"
+
+# A stick the disk process does not list but the kernel shows took typing in the Krux and seed passphrase sheets; pulling a card from a USB card slot dropped a key load waiting on the pull.
+[[fix]]
+commit = "65049ffb0"
+held = "gone: no screen decides by itself whether a stick is in: Facts::stick_in (faraday-kernel cx.rs) counts storage the kernel shows attached that the disk process has not listed, every passphrase field is faraday-pass-field, which takes no typing while it holds, and a secret's accessor asks Facts::no_stick"
+
+# Keyboards and pointers, held-back ones too, were not taken exclusively, so the kernel's terminal received typed keys.
+[[fix]]
+commit = "ec55eec25"
+held = "gone: the stick adapter reads every input device through one reader (faraday-stick-adapter evdev.rs read_loop), which takes the device exclusively before its first read, held-back or not, and does not read one it cannot take"
+
+# With a KVM attached, Show as QR on a TOTP secret, the eye on a masked field, and Show SeedQR could show a secret without a hold.
+[[fix]]
+commit = "7e8a2b210"
+held = "gone: the device check is asked at each press that would show a secret, not once when a vault opens, so a device that arrived after the opening holds the press (faraday-devices' test a_reveal_waits_only_while_something_is_held)"
+
+# Leaving Add a key by the arrow, Escape or the mouse's back button did not wipe the words typed there
+[[fix]]
+commit = "8e172237b"
+held = "gone: F347: a screen left keeps what was typed there until the lock, which wipes it (the AtLock derive); main's wipe on leaving Add a key has no counterpart to break"
+
+# A picture copied in on a stick visit left the camera's scan open, so parts of an animated code could carry into a later Home Scan; the boot import took a same-named picture from another stick.
+[[fix]]
+commit = "4c460e32b"
+held = "gone: the boot import reads its pictures through its own asks of its own stick, answered by its round (faraday-boot-import update.rs waiting), and a stick visit's picture reads are the visit's own, so no shared scan carries another stick's same-named picture to it"

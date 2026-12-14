@@ -603,7 +603,7 @@ fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
 }
 
 /// Invariant: Where the session refuses the signed message's file (the message reads as a secret) the take-away is not declared at all: no file row, no code, no Write.
-/// Regression: A secret message is offered as a code on the public sheet or as a file to write.
+/// Regression: A secret message is offered as a code on the public sheet or as a file to write (main 2b1a9b266).
 /// Owner: app
 #[test]
 fn a_message_the_session_refuses_as_a_file_has_no_take_away_and_no_code() {

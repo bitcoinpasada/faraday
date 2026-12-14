@@ -316,7 +316,7 @@ fn leaving_the_page_gives_the_kept_write_up() {
 }
 
 /// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so; an answer of another batch is dropped whatever it holds.
-/// Regression: A picture of a seed's code was copied into the Inbox from a default tick or a late answer.
+/// Regression: A picture of a seed's code was copied into the Inbox from a default tick or a late answer (main 658c5f846).
 /// Owner: app
 #[test]
 fn a_pictures_secret_codes_come_in_only_on_the_persons_own_tick() {
@@ -419,7 +419,7 @@ fn removed(s: Seen<Msg, Out>, id: FileId) -> bool {
 }
 
 /// Invariant: A copied file the Inbox reads as a secret stays only when the person ticked it themselves: any other is taken out of the Inbox again and said not copied, a secret that was listed already is left, and the removal is asked whichever batch the answer is for.
-/// Regression: Copied files all went into the Inbox, so a seed file left on a stick by default tick was held in the session.
+/// Regression: Copied files all went into the Inbox, so a seed file left on a stick by default tick was held in the session (main d5e312cf7).
 /// Owner: app
 #[test]
 fn a_copied_secret_stays_only_on_the_persons_own_tick() {
@@ -673,7 +673,7 @@ fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
 }
 
 /// Invariant: The files known the same on a stick are forgotten when the stick is pulled, and a file is marked the same only when its name, size and SHA-256 all match what the stick hashed.
-/// Regression: A pulled stick's marks stood for the next stick of the same name, and a file of the same name and size but other bytes was marked.
+/// Regression: A pulled stick's marks stood for the next stick of the same name, and a file of the same name and size but other bytes was marked (main 7e7cfa757).
 /// Owner: app
 #[test]
 fn files_are_marked_the_same_only_by_name_size_and_hash() {
@@ -782,7 +782,7 @@ fn a_late_write_answer_changes_nothing() {
 }
 
 /// Invariant: A take-away's Write from a process that is not clean keeps, through the lock, exactly its own ticked files by name and SHA-256 and the stick shown, and the lock that follows carries them.
-/// Regression: The take-away's write through a lock sent every ticked file, or none, and a kept write named no hash to check.
+/// Regression: The take-away's write through a lock sent every ticked file, or none, and a kept write named no hash to check (main d9492c283).
 /// Owner: app
 #[test]
 fn a_take_aways_write_through_a_lock_keeps_its_own_ticked_files_and_hashes() {
