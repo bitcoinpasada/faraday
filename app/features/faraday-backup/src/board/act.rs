@@ -410,7 +410,8 @@ impl BackUp {
                     // A SeedQR drawn in part is destroyed by its toggle: it goes from the
                     // answers, and the map stays as it was.
                     if let (Zone::Paper(p), Thing::Seed(i)) = (z, t)
-                        && forms_in(shape, Kind::Paper, t).get(usize::from(k)) == Some(&What::seed_qr(i))
+                        && forms_in(shape, Kind::Paper, t).get(usize::from(k))
+                            == Some(&What::seed_qr(i))
                         && faraday_plan::is_part(a, At::Place(p), What::seed_qr(i))
                         && !faraday_plan::holds_at(
                             &faraday_plan::stored_map(shape, a),
@@ -574,7 +575,9 @@ impl BackUp {
         let before = self.board_map();
         match c {
             Chip::List(_) => {
-                self.board_change(cx, &|a, shape| map_edit(a, shape, |m| added(shape, m, to, t)));
+                self.board_change(cx, &|a, shape| {
+                    map_edit(a, shape, |m| added(shape, m, to, t))
+                });
                 self.board_added(&before, to);
             }
             Chip::Placed(from, _) => {

@@ -145,14 +145,20 @@ fn an_electrum_seeds_chip_offers_only_its_own_words_on_paper() {
     assert!(seek(&mut run, &|p| *p == paper), "place 1's paper");
     run.touch(&paper);
     run.rest();
-    assert!(seek(&mut run, &|p| *p == off), "the chip is on the paper again");
+    assert!(
+        seek(&mut run, &|p| *p == off),
+        "the chip is on the paper again"
+    );
     assert_eq!(toggles(&run), Vec::<u8>::new(), "still no form to choose");
     // Make the checklist: no blank template is printed for Electrum's words.
     let forward = back_up_continue();
     assert!(seek(&mut run, &|p| *p == forward));
     run.touch(&forward);
     run.rest();
-    let template = Text::fill(EN.item_title_print_blank, &["1", EN.item_title_template_inline]);
+    let template = Text::fill(
+        EN.item_title_print_blank,
+        &["1", EN.item_title_template_inline],
+    );
     assert!(
         !run.texts().iter().any(|t| t.contains(template.as_str())),
         "no blank template: {:?}",
