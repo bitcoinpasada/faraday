@@ -117,6 +117,7 @@ mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
 mod nav_flat;
+mod nav_flows;
 mod nested_scroll;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]

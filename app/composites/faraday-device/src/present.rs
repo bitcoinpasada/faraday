@@ -20,6 +20,7 @@ impl Worded for Refusal {
             Refusal::Tools(r) => r.words(show),
             Refusal::Checks(r) => r.words(show),
             Refusal::Session(r) => r.words(show),
+            Refusal::Stays => Line::Fixed(show.strings().flow_refused_running),
         }
     }
 }
