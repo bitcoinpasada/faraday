@@ -65,9 +65,14 @@ counts.
     box is the session pane organism's compact mode, which the session owner
     fills and the template places (§7, `docs/SESSION-PANE.md` §3).
 - **The most columns it takes** (`most_columns`), where fewer than the
-  grid's: Settings takes two at most (§6). `fixed_columns` is the Pi's
-  panel's: a page that sets it holds its cards in one column and their tiles
-  that many to a line (Home: two, §7).
+  grid's: Settings takes two at most (§6). A tile is always a full-width
+  row of its card, on every window and the Pi's panel too: no page holds its
+  tiles two to a line (`docs/LAYOUT.md` §4).
+- **A floating button** (`with_floating(FabModel)`): Home's Scan on the Pi's
+  panel and the phone-size window. The template stands it at the bottom right
+  over the page (`MARGIN_WIDE` from the right and the foot, `docs/LAYOUT.md` §15),
+  last drawn so its press is its own, and the page's scroll keeps room for it under
+  the last row; a page with the pair, or with a card opened alone, draws none.
 - **Home's lead** on a one-column layout (`with_lead(Option<LeadModel>)`,
   drawn as `Block::Lead`: one row, 44 dp): the template places it under
   the box of what is loaded on the Pi's panel and under the search row on
@@ -309,12 +314,12 @@ template's), what the page puts above the search row, the row full width
 
 - **Home** on the one-column layouts is drawn by the template too: its
   places are a tiles section. The Pi's panel menu (the screen template's
-  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places two to a
-  line, in the panel's order (Wallets, Check, Backups while a wallet is
+  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places one to a
+  row, full width, in the panel's order (Wallets, Check, Backups while a wallet is
   known, Files, Vaults, Tools, Guide, Settings, each with what it holds),
   its mark and name and the mode pill above (the frame's head), Lock and
   Power off at its foot (a section of two buttons) (the panel's ⋮ holds them on every other page, 06 §4.5) and
-  Scan with room for it under the page's foot. On the phone-size window
+  Scan, which floats over the page with room for it under the page's foot (`with_floating`). On the phone-size window
   the box of what is loaded (the session pane in its compact mode, which
   the template places) stands above the search row, the lead under the row
   and, while nothing is loaded, the first actions stacked under the lead; the
@@ -365,7 +370,7 @@ template's), what the page puts above the search row, the row full width
   `docs/WORKSPACE.md` §7). On the one-column layouts: the box of
   what is loaded above the row (the phone-size window), the row with the
   three first actions, the lead as a block, the places as a tiles section;
-  on the Pi's panel its places two to a line (§7).
+  on the Pi's panel its places one to a row (§7).
 - **Wallets start** (`faraday-wallets`, `Page::WalletsStart`): its name,
   the five ways in as a tiles section (Make a new wallet, Restore an
   existing wallet, Spend from a backup, Add a key, Make a new key), its
