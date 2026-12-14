@@ -98,8 +98,8 @@ of the one Your choices: page 3, *What do you have?*, asks for the wallet (the l
 Your choices under the choices made, with their readiness as the line; a vault in Files, the QR codes
 and the typed words are the question's other answers on the right), page 4 asks whether the money
 shows, page 6 how the transaction comes, and a paper multisig's page 8 asks each signing seed as
-Restore's Seeds does (`docs/FLOW-CONTAINER.md` §8.1). *Not built on next:* page 3 stacks its ways and
-the wallets' list in one card.
+Restore's Seeds does (`docs/FLOW-CONTAINER.md` §8.1). *Not built on next:* page 3 stacks its ways in
+one card (the wallets stand in Your choices), and page 8, Add the seeds that can sign, is not built.
 
 Pages 3 and 4 of the first build (*What are you holding?* and *Open the
 wallet*) are one page since `docs/history/SCAN-TO-SIGN.md` §4; the sections
@@ -220,9 +220,9 @@ The card, top to bottom:
 7. Once there is a wallet (the page's row in Your choices says it once: its
    name and shape, or the shape alone when the name says it): the
    flow moves on to page 4, which shows receive address 0 (F103).
-   Back on this page, **Spend from** lists each wallet with its shape
-   and how many of its keys are here; pressing one, the one chosen
-   among them, moves on again. The card is done once a wallet is
+   Back on this page, **Spend from** asks in Your choices over each
+   wallet, its shape and how many of its keys are here as its line;
+   pressing one, the one chosen among them, moves on again. The card is done once a wallet is
    chosen.
 8. The last refusal, and **Start over**.
 
