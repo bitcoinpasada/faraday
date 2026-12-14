@@ -47,7 +47,8 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
 | `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
-| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`); Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR (`faraday-convert`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckSeedQr { compact }` | Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR result (`faraday-convert`) | the form of code the result is, compared, never loaded (a CompactSeedQR kept as its bytes); every other kind, the other SeedQR form among them, named on the line, "{kind} · not used here", the camera staying on | "Scan your copy" | Cancel |
 | `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
 | `OtsHeader` | Check a timestamp's **Scan** on the block header (`faraday-ots-check`) | text or bytes no other kind takes: its 80 bytes, kept as read, or their hex | "Scan a block header" | Paste (desktop), Cancel |
 | `OtsFileHash` | Check a timestamp's **Scan** on the file's hash (`faraday-ots-check`) | text no other kind takes: 64 hex characters | "Scan the file's SHA-256" | Paste (desktop), Cancel |
@@ -65,7 +66,7 @@ asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan
 
 A `CheckSent`, `CheckReturned`, `Message`, `CheckMessage`, `ToolText`, `Invoice`, `Sweep`,
 `SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scan files nothing, and a scan for a
-copy (`CheckCopy`, `Text`) compares and never loads: no copy check waits for the stick to be out.
+copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads: no copy check waits for the stick to be out.
 
 Ways in that are not the camera: Paste on Faraday Demo
 (`Faraday::pasted`, routed as a scan after `pasted_secret`); a PNG on a
@@ -203,6 +204,7 @@ brought marked, after any step the code needs and any answer it gives
 | Sign a message's Scan, on the Message step | plain text, as the message, never filed | none | every secret kind and every other kind of code on the line, "{kind} · not used here" (16 or 32 bytes of valid UTF-8 that no other kind takes are plain text and the message, unless they are a private key as text); nothing is kept; a code in parts is put together first and what it makes is judged the same way |
 | Convert an xpub's, Descriptor checksum's and Miniscript's Scan | plain text, a wallet description or an account key, put in the field and read as typed text is; never filed | none | every secret kind and every other kind of code on the line, "{kind} · not used here"; nothing is put in the field; a code in parts is put together first and what it makes is judged the same way |
 | Copy checks | the copy, compared, never loaded | none | every other kind on the line; a SeedQR of another seed: "This is another seed's SeedQR" |
+| Convert a seed's Check my copy | the result's form of SeedQR, compared, never loaded: the camera closes and the result says "Your copy matches", the first word that differs ("Word {n} differs from the seed") or "This is another seed's SeedQR", Check my copy offered again | none | every other kind, the other SeedQR form among them, "{kind} · not used here", the camera staying on |
 | Transfer's Receive | every kind, into Downloads (F129 for a secret) | none | — |
 | Restore a GPG key's Scan the public key | a GPG public key, filed as `{name}-{fp8}.asc` and its restore opened (one not restored here filed, the sheet back saying why); a code in parts gathered first, as Home's | none | a seed, a private key, a paperkey or another secret, by the line Home's Scan names it with, nothing filed; every other kind: "Not a public key Faraday reads", nothing filed |
 | A GPG restore's Scan the paperkey | a paperkey's base16 lines or raw form, into the restore's lines, all at once | none: a paperkey is a secret read only here | a paperkey with a line that does not hold: the line's refusal ("CRC on line {n} does not match"); every other kind: "Not a paperkey"; with a stick in, the line asking for it to be removed; nothing filed or kept |

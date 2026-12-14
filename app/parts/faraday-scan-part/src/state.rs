@@ -170,6 +170,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
+        | ScanFor::CheckSeedQr { .. }
         | ScanFor::Entries
         | ScanFor::Paperkey => Secrets::Whole,
     }
@@ -417,7 +418,7 @@ impl State {
                     && faraday_codec::kef::recognize(code).is_some()
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
-                } else if ask == ScanFor::CheckCopy
+                } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })
                     && (core::str::from_utf8(code).is_err()
                         || faraday_codec::classify::is_compact_seedqr(code))
                 {

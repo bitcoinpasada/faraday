@@ -2390,7 +2390,9 @@ mod entry_cards {
         let fx = press(&mut c, &v, Press::Check);
         assert!(matches!(
             fx.outs.as_slice(),
-            [Out::Scan(faraday_kernel::ScanFor::CheckCopy)]
+            [Out::Scan(faraday_kernel::ScanFor::CheckSeedQr {
+                compact: false
+            })]
         ));
         let _ = StepFlow::own(&mut c, Own::Scanned(SecretText::of(SEEDQR)), &v.ctx());
         assert_eq!(c.found, Some(true));

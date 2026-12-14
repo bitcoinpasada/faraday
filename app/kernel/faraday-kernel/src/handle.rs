@@ -240,10 +240,18 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
-    /// A copy's Scan my copy (Back up's SeedQR and Krux code items, Convert's Check my copy): a
-    /// SeedQR, a CompactSeedQR, the seed's words or a Krux code, compared by the asker and never
-    /// loaded or filed; a code that is no UTF-8 goes up as its bytes whole.
+    /// A copy's Scan my copy (Back up's SeedQR and Krux code items): a SeedQR, a CompactSeedQR,
+    /// the seed's words or a Krux code, compared by the asker and never loaded or filed; a code
+    /// that is no UTF-8 goes up as its bytes whole.
     CheckCopy,
+    /// Convert a seed's Check my copy on a SeedQR result (`compact` false) or a CompactSeedQR
+    /// one (true): that form of code alone goes up, compared by Convert and never loaded or
+    /// filed; every other kind, the other SeedQR form among them, is named on the scanner's line
+    /// and the camera stays on.
+    CheckSeedQr {
+        /// Whether the result is a CompactSeedQR.
+        compact: bool,
+    },
     /// Convert an xpub's, Descriptor checksum's and Miniscript's Scan: text for the field; every
     /// secret is named on the scanner.
     ToolText,
