@@ -37,6 +37,7 @@ fn way_chosen(mut run: Run, way: Way, members: &[u8]) -> Run {
         faraday_home::Press::Make,
     ))));
     let mut presses = vec![
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::Making(M::Words(12)),

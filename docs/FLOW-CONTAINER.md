@@ -297,7 +297,7 @@ transaction step (a flow's own aezeed or set Convert is handed stands at the end
 is the card's first block. Make a new wallet's slot is the pick until answered (`MakeWallet::pick_slot`):
 a key pressed fills it, the list goes, and the key is a row under Keys that a press reopens with the key
 ticked. *Not built on next:* a step's card still holds several questions (Make a new wallet's Keys
-card stacks the account, the vault switch, the length and the dice entry), Restore, Spend from a
+card stacks the account, the length and the dice entry), Restore, Spend from a
 backup, codex32 and Explore (their cards still list the session's items), a flow begun from Check
 keeping Check's order (06 §4.3), and the wallets and files openers.
 
@@ -522,8 +522,13 @@ One question a step; each answer is a row in the one Your choices, a label and i
 on it goes back to the question. A default is a row from the start. **The pick** is the question's
 loaded items, standing in Your choices below the choices made, the other answers on the right. A
 step that shows what happened (a key made, a code, a result) asks nothing and is named a result. The
-order is the one the present code draws, except where this says otherwise. *Not built on next:* the
-splits themselves: Make a new wallet's Quorum and Keys cards, Restore's Seeds, Krux codes' Make,
+order is the one the present code draws, except where this says otherwise. Make a new wallet asks
+its Vault question first, through the part `faraday_present::vault_first` that Restore is to call
+too: each vault open in Faraday, **No**, and with keys loaded the warning with **Continue without
+it**. *Not built on next:* opening a vault on a stick from the question and **Lock and start
+again** (both drawn refused, "Not yet"), the lock's carry and the flow resumed after it; Restore's
+Vault question; the backup plan saving into the vault chosen; the
+splits themselves: Make a new wallet's Backup form still a main step before Keys, its Quorum and Keys cards, Restore's Seeds, Krux codes' Make,
 Silent payments' Address, Make a new vault's Name and passphrases and the other cards that hold two
 questions are still one card each, and Explore, Save to a vault and Add a key are not on the container.
 

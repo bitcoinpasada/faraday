@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask their vault question first, always, with the warning's actions and the resume after a lock (§10.2, §11, F351), none yet built; the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Restore's vault question; Make a new wallet asks its vault question first, always, with the warning, but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).

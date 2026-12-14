@@ -92,11 +92,13 @@ impl MakeWallet {
             bip87,
             from: Some(from),
             more_kinds: !matches!(kind, NewKind::NativeSegwit | NewKind::Multi),
+            vault: faraday_present::vault_first::VaultFirst::without(),
             ..Draft::new()
         };
         self.draft.refresh_from();
-        // Kind, Quorum and the backup form are answered: Keys is the first card that needs
-        // something.
+        // Vault, Kind, Quorum and the backup form are answered: the wallet's keys are loaded, so
+        // no vault on a stick can be opened (F351 point 10), and the Vault row still opens its
+        // step for a vault already open. Keys is the first card that needs something.
         self.at = Step::Keys;
     }
 
@@ -116,6 +118,7 @@ impl MakeWallet {
             n: 1,
             slots: vec![Source::Here(fp)],
             account,
+            vault: faraday_present::vault_first::VaultFirst::without(),
             ..Draft::new()
         };
         self.draft.refresh_from();

@@ -67,13 +67,15 @@ fn make(p: &Press) -> bool {
     )))
 }
 
-fn kind(p: &Press) -> bool {
-    let segwit = faraday_create::NewKind::NativeSegwit.index();
+/// Make a new wallet's first answer, No to the Vault question: a step inside the flow.
+fn no_vault(p: &Press) -> bool {
     matches!(
         p,
-        Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-            faraday_wallets_area::Press::Create(FlowPress::Own(faraday_create::Press::Kind(k)))
-        ))) if *k == segwit
+        Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Wallets(faraday_wallets_area::Press::Create(FlowPress::Own(
+                faraday_create::Press::Vault(faraday_present::vault_first::VaultPress::No)
+            )))
+        ))
     )
 }
 
@@ -116,7 +118,7 @@ fn from_a_first_start_pages_and_steps_fade() {
     run.touch_where(&make);
     after_a_turn(&mut run);
     assert_eq!(
-        shown(&mut run, &|run| run.touch_where(&kind)),
+        shown(&mut run, &|run| run.touch_where(&no_vault)),
         Shown::Fade,
         "step"
     );
@@ -144,7 +146,7 @@ fn off_chosen_in_the_demos_settings_changes_pages_and_steps_at_once() {
     run.touch_where(&make);
     after_a_turn(&mut run);
     assert_eq!(
-        shown(&mut run, &|run| run.touch_where(&kind)),
+        shown(&mut run, &|run| run.touch_where(&no_vault)),
         Shown::AtOnce,
         "step"
     );

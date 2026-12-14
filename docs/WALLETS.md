@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and

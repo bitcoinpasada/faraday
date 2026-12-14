@@ -19,7 +19,7 @@ fn tap(f: &mut MakeWallet, tv: &TestView, s: &Session, p: Press) {
 
 /// A single key backed up as words, its Keys card opened for slot 0.
 fn single_card(tv: &TestView, s: &Session) -> MakeWallet {
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     tap(&mut f, tv, s, Press::Kind(NewKind::NativeSegwit.index()));
     tap(&mut f, tv, s, Press::Backup(Form::Words.code()));
     f

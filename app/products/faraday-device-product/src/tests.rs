@@ -51,6 +51,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_vault_first;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]
 mod create_dice_working;
@@ -2562,6 +2563,7 @@ fn making_a_wallet_on(mut run: Run) -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
     ] {
@@ -2599,6 +2601,7 @@ fn a_key_on_the_card_with_rolls_typed() -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::Making(M::Words(12)),

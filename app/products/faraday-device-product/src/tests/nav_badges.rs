@@ -221,11 +221,16 @@ fn vaults_carries_the_count_of_vaults_open() {
     assert_eq!(counts(&run, &vaults()), vec!["1".to_string()]);
 }
 
-/// Begins Make a new wallet by Home's tile and chooses its kind: the flow is in progress.
+/// Begins Make a new wallet by Home's tile, answers its Vault question No and chooses its kind:
+/// the flow is in progress.
 fn begin_a_wallet(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
+    run.rest();
+    run.touch(&create_press(faraday_create::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    )));
     run.rest();
     let kind = create_press(faraday_create::Press::Kind(NewKind::NativeSegwit.index()));
     run.scroll_to(&kind);
