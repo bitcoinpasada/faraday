@@ -35,6 +35,7 @@ mod backup_lock_write;
 mod backup_vault_save;
 mod boot_landing;
 mod codes;
+mod coins_moved;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod convert_codex32;
