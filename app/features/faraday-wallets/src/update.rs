@@ -4,7 +4,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::shared::session::WalletSource;
 use faraday_kernel::shared::session::{CheckPassphrase, RemoveWallet, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::vaults::KeepTicks;
+use faraday_kernel::vaults::{KeepTicks, SetTick};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
@@ -282,7 +282,21 @@ fn ticks_said(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match msg {
         Msg::Press(Press::Tick { wallet, key }) => {
-            let _ = state.tick(wallet, usize::from(key));
+            let key = usize::from(key);
+            // Each open vault keeping the wallet sets or clears the key as the card now shows it
+            // (`main`'s `vault_toggle_tick`); a key a loaded key gives is not the person's to tick
+            // and sends nothing.
+            if state.tick(wallet, key)
+                && let Some(policy) = state.policy_of(wallet)
+                && let Some(on) = state.ticked(wallet, key)
+            {
+                let set = SetTick {
+                    policy: policy.clone(),
+                    key,
+                    on,
+                };
+                return Effects::none().change(set, (), |(), done| Msg::TicksKept(done));
+            }
         }
         Msg::Press(Press::Rename(wallet)) => {
             // Pressing the name again keeps what is typed.
@@ -480,7 +494,7 @@ impl Feature for Wallets {
                 id,
             ))) => {
                 backups(state, cx);
-                if let Some((policy, ticks)) = state.ticked(*id) {
+                if let Some((policy, ticks)) = state.ticks_held(*id) {
                     let keep = KeepTicks {
                         policy: policy.clone(),
                         from: policy.clone(),

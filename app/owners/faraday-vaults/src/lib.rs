@@ -14,9 +14,11 @@ mod codes_tests;
 #[cfg(test)]
 mod copies_tests;
 mod files_kept;
+mod flow_unlock;
 mod gpg;
 #[cfg(test)]
 mod gpg_tests;
+mod hand_tick;
 mod history;
 #[cfg(test)]
 mod history_tests;

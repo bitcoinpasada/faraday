@@ -990,6 +990,8 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         // card's press goes up for the device to lock through Power, and the flow's carry brings
         // it back on its Write card (`reset_for_lock`).
         B::LockAndWrite => Route::Up(Out::Lock),
+        // The Make card needs the time checked this power-on: Set the time is the device's.
+        B::SetTime => Route::Up(Out::SetTime),
         // Closing an open vault is the vault owner's; the area has no channel to it yet, so the
         // vaults a plan edit dropped stay open until the next lock.
         // quiet: no press: the plan edit's vaults, closed by the vault owner.

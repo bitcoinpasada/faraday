@@ -43,8 +43,8 @@ pub enum Msg {
     /// The session's answer to Remove from session. It answers Ok for a wallet it no longer
     /// holds, and the card goes with the wallet's `WalletGone`, so nothing is worded.
     Removed,
-    /// The vaults' answer to the ticks written into them. `main` told the person nothing of it,
-    /// so nothing is worded.
+    /// The vaults' answer to the ticks written into them, a sheet's or one set by hand. `main` told
+    /// the person nothing of it, so nothing is worded.
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
     /// The session's answer to the ticks set on its wallet (`TickKeys`): nothing is worded.
     TicksSet,

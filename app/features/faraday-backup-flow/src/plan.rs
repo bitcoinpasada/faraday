@@ -132,7 +132,8 @@ pub struct VaultPlan {
     pub existing: bool,
     /// Its file in Files once chosen (existing) or made (new).
     pub file: Option<Text>,
-    /// Its salt, once it has one: set when the vault has opened.
+    /// Its salt, once it has one: set when the vault has opened, to the identifier the vault
+    /// owner reads of it (its root group's UUID).
     pub salt: Option<[u8; 32]>,
     /// Its length.
     pub len: usize,

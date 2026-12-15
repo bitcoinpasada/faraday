@@ -72,6 +72,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 | A Bitcoin Core wallet read | `core_import.read` | light |
 | A backup's file hashed before its stick write, and read back and compared after it | `backup_flow.write`, `backup_flow.read_back` | light |
 | The Secure Boot keys made and the enrolment signed | `secure-boot.make` | light |
+| A GPG key made on a backup flow's Make card | `backup_flow.make` | light |
 | Practice's sample wallets read | `strip.load` | light |
 
 ## 3. The pool

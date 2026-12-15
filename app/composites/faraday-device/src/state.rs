@@ -181,6 +181,21 @@ impl State {
         }
     }
 
+    /// The page a flow on `page` leaves to when nothing is before it: Tools for a GPG key's or
+    /// Secure Boot keys' backup flow, which a lock's restart opens with only the unseen Home
+    /// behind it; none for any other page.
+    #[must_use]
+    pub fn begun_on(&self, page: crate::Page) -> Option<crate::Page> {
+        match page {
+            crate::Page::Wallets(faraday_wallets_area::Page::BackupFlow)
+                if self.wallets.backup_flow_on_tools() =>
+            {
+                Some(crate::Page::Tools(faraday_tools_area::Page::Catalog))
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the page on show keeps the supporting pane's place for its own, so that the guide
     /// is the sheet there (`docs/LAYOUT.md` section 6): the backup flow's board, and the dice
     /// column of Make codex32 shares.
