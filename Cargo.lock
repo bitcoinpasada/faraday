@@ -2242,6 +2242,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-organisms",
  "faraday-paper",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-qr",

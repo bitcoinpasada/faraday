@@ -105,6 +105,10 @@ pub(crate) struct Marks {
     pub(crate) kef: Vec<usize>,
     /// Each plan vault Save into wrote, with what the plan put in it then.
     pub(crate) vaults: Vec<(usize, Want)>,
+    /// The files the sheets' and the public files' Make put in the Outbox, by item.
+    pub(crate) files: Vec<(Item, Vec<Text>)>,
+    /// The items whose files are each in the Outbox now.
+    pub(crate) out: Vec<Item>,
 }
 
 /// What the plan puts in one of its vaults: what Save into writes, and what its done mark is read
@@ -181,8 +185,6 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
         }
         Item::ShowDescriptor => marks.shown,
         Item::Envelopes => marks.envelopes,
-        // These are done by what they write or save, which the checklist reads once the
-        // writers are built: until then they are not done.
         // Every string placed on paper checked, typed back or skipped (`docs/CODEX32.md` §9.4).
         Item::Codex32(i) => {
             let paper = paper.get(i).map_or(&[][..], Vec::as_slice);
@@ -193,7 +195,9 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
         Item::Vault(v) => vaults
             .get(v)
             .is_some_and(|want| marks.vaults.iter().any(|(u, w)| *u == v && w == want)),
-        Item::SeedFiles | Item::Sheets | Item::PublicFiles | Item::Sticks => false,
+        // Every file the item's Make put in the Outbox is there (`main`'s rule).
+        Item::Sheets | Item::PublicFiles => marks.out.contains(&item),
+        Item::SeedFiles | Item::Sticks => false,
     }
 }
 
