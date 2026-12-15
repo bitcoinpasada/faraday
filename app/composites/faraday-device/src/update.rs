@@ -977,6 +977,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Go(tool) => go(tool),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         C::Code(of, text) => code(of, text),
+        C::Sample(sample) => Route::Up(Out::Sample(sample)),
         // Check a multisig setup's Result: the keys ticked there are the added wallet's key checks.
         C::Ticked {
             wallet,

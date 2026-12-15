@@ -131,6 +131,8 @@ pub enum Out {
     /// A public value to show as a code on the QR sheet: what it is, and its text (Check a
     /// multisig setup's first receive address).
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Practice's Use a sample: the sample setups are asked for, and come into the Inbox.
+    Sample(faraday_kernel::SampleAsk),
     /// The keys the person ticked on the Result of the setup the wallet was added from: `from`
     /// is that setup's policy and `ticks` one flag per key of it. The wallets' key checks take
     /// them.

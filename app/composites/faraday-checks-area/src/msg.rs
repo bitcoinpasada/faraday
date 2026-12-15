@@ -66,6 +66,8 @@ pub enum Out {
     OpenWallet(faraday_kernel::WalletId),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// A published sample a page asked for.
+    Sample(faraday_kernel::SampleAsk),
     /// The keys the person ticked on Check a multisig setup's Result, for the wallet added from
     /// it: the wallets' key checks take them.
     Ticked {

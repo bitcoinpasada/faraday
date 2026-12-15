@@ -978,13 +978,10 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                     .out(Out::Code(faraday_kernel::CodeOf::Address, first));
             }
         }
+        // Practice's Use a sample: the sample setups come into the Inbox and stand in the pick.
         Press::Sample if f.for_check && f.open == step::SETUP => {
-            let list = multisig_check::sample_setups();
-            let at = f.sample % list.len().max(1);
-            f.sample = (at + 1) % list.len().max(1);
-            if let Some(text) = list.get(at) {
-                setup_text(f, text, Text::of(faraday_strings::EN.mscheck_scanned), cx);
-            }
+            return FlowFx::<Flow>::none()
+                .out(Out::Sample(faraday_kernel::SampleAsk::MultisigSetup));
         }
         Press::Sample => {}
     }
@@ -1052,18 +1049,21 @@ fn name_of_file(source: &str) -> Text {
         Some(i) if i > 0 => &source[..i],
         _ => source,
     };
-    let words: Vec<String> = stem
-        .strip_suffix("-wallet")
-        .unwrap_or(stem)
-        .split(['-', '_'])
-        .map(|w| {
-            let mut c = w.chars();
-            c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
-        })
-        .collect();
-    Text::of(&words.join(" "))
+    let stem = stem.strip_suffix("-wallet").unwrap_or(stem);
+    let mut name = Text::with_room(stem.len());
+    for (n, word) in stem.split(['-', '_']).enumerate() {
+        if n > 0 {
+            name.push(' ');
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            for c in first.to_uppercase() {
+                name.push(c);
+            }
+            name.push_str(chars.as_str());
+        }
+    }
+    name
 }
 
 /// Add this wallet: the setup's wallet goes to the session, which holds a wallet of several keys

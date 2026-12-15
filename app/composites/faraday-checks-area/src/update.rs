@@ -35,6 +35,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::OpenWallet(id) => Route::Up(Out::OpenWallet(id)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
+        S::Sample(ask) => Route::Up(Out::Sample(ask)),
         S::Ticked {
             wallet,
             from,

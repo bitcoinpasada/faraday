@@ -5,7 +5,7 @@
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::event::Input;
-use faraday_present::{FlowPress, Pressed as _};
+use faraday_present::FlowPress;
 use faraday_seed_checks::Press as Check;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -157,54 +157,6 @@ fn the_first_address_opens_its_qr_sheet() {
             run.texts()
         );
     }
-}
-
-/// The Taproot tree test wallet's descriptor on mainnet.
-fn tree() -> String {
-    faraday_testkit::kits_on(faraday_bip::keys::Network::Mainnet)
-        .into_iter()
-        .find(|k| k.id == "tree")
-        .expect("the tree wallet")
-        .descriptor
-}
-
-/// The page turned down by the wheel, as a person turns it, until a line `is` is drawn; whether
-/// one is.
-fn scrolled_to_where(run: &mut Run, is: impl Fn(&str) -> bool) -> bool {
-    for _ in 0..30 {
-        if run.texts().iter().any(|t| is(t)) {
-            return true;
-        }
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 40,
-            });
-        }
-        run.rest();
-        run.watch_text();
-    }
-    run.texts().iter().any(|t| is(t))
-}
-
-/// A run on `size` with a camera, the check open on its Setup card, and `setup` read by the
-/// camera: its Result shows.
-fn scanned(size: (u16, u16, u16), setup: &str) -> Run {
-    let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
-    open_the_check(&mut run);
-    let scan = drawn_check(&run, |p| matches!(p, Check::Ways(_))).expect("the Setup card's Scan");
-    run.touch(&scan);
-    run.fixtures.camera_code(setup.as_bytes());
-    run.settle();
-    run.rest();
-    run.watch_text();
-    assert!(
-        run.texts().iter().any(|t| t.contains("Step 2 of 2")),
-        "{size:?}: the Result: {:?}",
-        run.texts()
-    );
-    run
 }
 
 /// Invariant: A Taproot wallet's key that is the single-key account of a key loaded here reads "Yours, can sign · your single-key account" and the key path line names that key alone; a Taproot wallet whose internal key nobody can sign with reads "Key path: none (unspendable)".

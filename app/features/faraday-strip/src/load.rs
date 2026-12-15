@@ -232,8 +232,61 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Effects::none().out(Out::Codex32(set))
             }
         }
+        // The sample wallets of several keys, and the first with its checksum changed so the
+        // refusal is seen, as files: Check a multisig setup's pick lists them (`main`'s
+        // `setup_samples`).
+        SampleAsk::MultisigSetup => {
+            sample_setups()
+                .into_iter()
+                .fold(Effects::none(), |fx, (name, text)| {
+                    fx.change(
+                        PutInbox {
+                            name,
+                            bytes: Bytes::new(text.into_bytes()),
+                        },
+                        (),
+                        |(), _| Msg::Filed,
+                    )
+                })
+        }
         SampleAsk::ToolText(_) => Effects::none(),
     }
+}
+
+/// The files Use a sample puts in for Check a multisig setup: each sample wallet of several keys
+/// under its number, then the first with the last character of its checksum changed. Public
+/// data; costs a checksum.
+fn sample_setups() -> Vec<(Text, String)> {
+    use faraday_samples::types::SampleKind;
+    let multi = || {
+        SAMPLES
+            .wallets
+            .iter()
+            .filter(|w| !matches!(w.kind, SampleKind::Single))
+    };
+    let mut files: Vec<(Text, String)> = multi()
+        .enumerate()
+        .map(|(n, w)| {
+            (
+                Text::fill(EN.sample_setup_file, &[&Text::num(n as u64 + 1)]),
+                String::from(w.text),
+            )
+        })
+        .collect();
+    let broken = multi().next().and_then(|w| {
+        let body = w.text.split('#').next()?;
+        let sum = faraday_bip::descriptor::descriptor_checksum(body)?;
+        let mut sum = String::from_utf8(sum.to_vec()).ok()?;
+        let last = if sum.ends_with('q') { 'p' } else { 'q' };
+        sum.pop();
+        sum.push(last);
+        Some((
+            Text::of(EN.sample_setup_broken_file),
+            format!("{body}#{sum}"),
+        ))
+    });
+    files.extend(broken);
+    files
 }
 
 /// Costs a wallet read for each sample wallet, once a wallet is loaded. The unsigned spend of

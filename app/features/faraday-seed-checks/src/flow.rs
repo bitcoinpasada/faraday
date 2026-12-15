@@ -186,8 +186,6 @@ pub struct Flow {
     pub(crate) setup_taking: Waiting,
     /// The name of that file, which names the setup it gives.
     pub(crate) setup_name: Option<Text>,
-    /// Practice's Use a sample: which sample setup comes next.
-    pub(crate) sample: usize,
 }
 
 impl Flow {
@@ -227,7 +225,6 @@ impl Flow {
             seed_answer: None,
             adding_wallet: Waiting::default(),
             sheet: None,
-            sample: 0,
         }
     }
 

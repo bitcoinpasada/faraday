@@ -134,29 +134,3 @@ pub fn seed_given(c: &Compute, keys: &Keys, policy: &WalletPolicy) -> Option<See
         SeedIs::Neither => SeedAnswer::Not(false),
     })
 }
-
-/// The setups Practice's Use a sample hands out on the Setup card (`docs/MODES.md` §6): the sample
-/// wallets of several keys, then the first of them with its checksum changed, so the refusal is
-/// seen. Public data; costs a checksum.
-#[must_use]
-pub(crate) fn sample_setups() -> Vec<String> {
-    use faraday_samples::SAMPLES;
-    use faraday_samples::types::SampleKind;
-    let mut list: Vec<String> = SAMPLES
-        .wallets
-        .iter()
-        .filter(|w| !matches!(w.kind, SampleKind::Single))
-        .map(|w| String::from(w.text))
-        .collect();
-    let broken = list.first().and_then(|t| {
-        let body = t.split('#').next()?;
-        let sum = faraday_bip::descriptor::descriptor_checksum(body)?;
-        let mut sum = String::from_utf8(sum.to_vec()).ok()?;
-        let last = if sum.ends_with('q') { 'p' } else { 'q' };
-        sum.pop();
-        sum.push(last);
-        Some(format!("{body}#{sum}"))
-    });
-    list.extend(broken);
-    list
-}

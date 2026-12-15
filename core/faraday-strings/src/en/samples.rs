@@ -72,6 +72,12 @@ macro_rules! words_samples {
     /// File name of the sample spend, which Load sample PSBT puts in the
     /// Inbox.
     sample_spend_file: "sample-spend.psbt",
+    /// File name of a sample multisig setup, which Use a sample puts in the Inbox. `{}`: its
+    /// number.
+    sample_setup_file: "sample-setup-{}.txt",
+    /// File name of the sample multisig setup whose checksum fails, which Use a sample puts in
+    /// the Inbox.
+    sample_setup_broken_file: "sample-setup-bad-checksum.txt",
     /// Wallet row in Load samples.
     sample_savings: "Savings",
     /// Wallet row in Load samples.
