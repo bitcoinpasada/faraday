@@ -21,6 +21,8 @@
 //! - [`pieces`]: the pieces of one wallet's description (shares of a
 //!   multisig config, key lines, a BSMS signer record, a Coldcard key
 //!   export, the whole description) read and put back together.
+//! - [`readings`]: the text a file's bytes may be in every common form
+//!   (a byte-order mark, UTF-16, Latin-1, capitals), read for a secret.
 //! - [`vault_file`]: the signature and the lengths that make a file a vault,
 //!   whatever its name.
 //! - [`decode`] (feature `decode`, on by default): QR detection and
@@ -57,6 +59,7 @@ pub mod otpauth;
 pub mod pieces;
 pub mod png;
 pub mod qr;
+pub mod readings;
 pub mod seedqr;
 pub mod ur;
 pub mod vault_file;

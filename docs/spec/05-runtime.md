@@ -942,7 +942,9 @@ pub trait FilesOwner: Feature {
   code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
-  no reader names needs the hold. A `Consent` is made only from a `HoldDone`,
+  no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form
+  (SECURITY-MODEL, "What counts as secret text": a byte-order mark dropped, UTF-16, Latin-1, any
+  case), and bytes of no kind the reader names that read as no text in any of them read as one. A `Consent` is made only from a `HoldDone`,
   which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
   end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
   adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`

@@ -236,6 +236,7 @@ cargo +nightly fuzz run --fuzz-dir fuzz decode_luma fuzz/artifacts/decode_luma/r
 | `kdbx_xml` | `faraday_vault::kdbx::fuzz_xml` (behind the same feature): the XML document of a KDBX file as a KeePass app holding the passphrase can write it. A document that reads is written and read again, and the two writes must agree. The seeds are documents of pykeepass and of Faraday |
 | `transaction` | `faraday_psbt::transaction::read_raw` and `Spending::read` |
 | `encodings` | `faraday_codec::encodings::read`, `from_hex` and `read_input` under each way of reading |
+| `readings` | `faraday_codec::readings::readings` and `reads_as_text` over a file's bytes: UTF-8 as it is with no capital, byte-order mark or zero byte has no other reading, and printable UTF-8 reads as text |
 | `aezeed` | `faraday_bip::aezeed::decode_at_cost` at a cost of 16 over 24 word indices and a passphrase taken from the input |
 | `silent` | `faraday_bip::silent::decode_address` and `decode_scan_key`, `silent_wallet::parse_descriptor` and `SilentWallet::parse`, each record read written back and read as itself |
 | `pgp_secret` | `faraday_pgp::read_secret_at`, the armoured secret key of a GPG entry in a vault file: a key that reads is written again by `armor_secret` and reads as the same key; a key made from the input's bytes reads back as it was made |
