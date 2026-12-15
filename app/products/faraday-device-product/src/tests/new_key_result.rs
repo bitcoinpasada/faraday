@@ -70,9 +70,14 @@ fn bip39_words(texts: &[String]) -> Vec<String> {
 /// result card, with the words the key was made of as the Words card showed them. A key is loaded
 /// first, so the card's key is the one just made.
 fn on_the_card() -> (Run, Vec<String>) {
+    on_the_card_from([0x5a; 32])
+}
+
+/// [`on_the_card`], the key made of the system's randomness `random`.
+pub(super) fn on_the_card_from(random: [u8; 32]) -> (Run, Vec<String>) {
     let mut run = with_the_key_loaded();
     // The quiz's order is the system's randomness.
-    run.fixtures.randomness([0x5a; 32]);
+    run.fixtures.randomness(random);
     run.watch_text();
     new_key_locked_in(&mut run);
     let words = bip39_words(&page_texts(&mut run));

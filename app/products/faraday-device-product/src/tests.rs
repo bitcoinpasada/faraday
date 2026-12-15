@@ -40,6 +40,9 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+// Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
+#[cfg(test)]
+mod backup_release;
 mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;

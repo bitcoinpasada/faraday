@@ -46,34 +46,55 @@ fn press(run: &mut Run, p: &Press) {
     run.rest();
 }
 
-/// Every line the page draws, turned from its top to its foot, until turning on brings nothing new.
-fn page(run: &mut Run) -> Vec<String> {
+/// Turns the page from its top to its foot until a frame's lines are what `enough` asks for, and
+/// says whether one was. A turn is well under the window's height, so each line is in some frame.
+fn turned(run: &mut Run, enough: &mut dyn FnMut(&[String]) -> bool) -> bool {
     run.wheel_until(&|_| false, -40);
     let mut last = run.texts();
-    let mut seen = last.clone();
+    if enough(&last) {
+        return true;
+    }
     let mut still = 0;
     let x = if run.size.0 < 900 { 240 } else { 900 };
-    for _ in 0..200 {
+    for _ in 0..100 {
         run.input(Input::Wheel {
             at: run.over_the_page(x, 320),
             dx: 0,
-            dy: 6,
+            dy: 40,
         });
         run.rest();
         let now = run.texts();
-        // A small turn may bring no new line in: the foot is where several in a row bring none.
+        // The foot is where two turns in a row bring nothing new.
         still = if now == last { still + 1 } else { 0 };
-        if still == 6 {
+        if still == 2 {
             break;
         }
-        seen.extend(now.iter().cloned());
+        if enough(&now) {
+            return true;
+        }
         last = now;
     }
+    false
+}
+
+/// Every line the page draws, turned from its top to its foot.
+fn page(run: &mut Run) -> Vec<String> {
+    let mut seen = Vec::new();
+    turned(run, &mut |lines| {
+        seen.extend_from_slice(lines);
+        false
+    });
     seen
 }
 
+/// Whether a line of the page `is`: in the frame as it stands, else turned to.
+fn line_on_page(run: &mut Run, is: impl Fn(&str) -> bool) -> bool {
+    let mut any = |lines: &[String]| lines.iter().any(|t| is(t));
+    any(&run.texts()) || turned(run, &mut any)
+}
+
 fn says(run: &mut Run, what: &str) -> bool {
-    page(run).iter().any(|t| t.contains(what))
+    line_on_page(run, |t| t.contains(what))
 }
 
 fn slip39_word(t: &str) -> bool {
@@ -93,16 +114,22 @@ fn share_of(run: &mut Run, words: usize) -> Vec<String> {
         understood(run);
         run.rest();
     }
-    let lines = page(run);
-    (1..=words)
-        .map(|n| {
-            let n = n.to_string();
-            lines
-                .windows(2)
-                .find(|w| w[0] == n && slip39_word(&w[1]))
-                .map(|w| w[1].clone())
-                .unwrap_or_else(|| panic!("word {n} of the share: {lines:?}"))
-        })
+    let mut read: Vec<Option<String>> = vec![None; words];
+    turned(run, &mut |lines| {
+        for (n, word) in (1..).zip(&mut read) {
+            if word.is_none() {
+                let n = format!("{n}");
+                *word = lines
+                    .windows(2)
+                    .find(|w| w[0] == n && slip39_word(&w[1]))
+                    .map(|w| w[1].clone());
+            }
+        }
+        read.iter().all(Option::is_some)
+    });
+    (1..)
+        .zip(read)
+        .map(|(n, word)| word.unwrap_or_else(|| panic!("word {n} of the share: {:?}", run.texts())))
         .collect()
 }
 
@@ -158,13 +185,21 @@ fn dealt(run: &mut Run, tool: Tool) -> Vec<Vec<String>> {
 
 /// The place of the word the quiz asks, from 0, and the slot of `share`'s word among its choices.
 fn asked(run: &mut Run, share: &[String]) -> (usize, usize) {
-    // The question and its choices stand at the card's head.
-    run.wheel_until(&|_| false, -40);
-    let lines = run.texts();
     let before = EN.keygen_which_is_word.split("{}").next().unwrap_or("");
-    let at = lines
-        .iter()
-        .position(|t| t.starts_with(before) && t.ends_with('?'))
+    let question = |lines: &[String]| {
+        lines
+            .iter()
+            .position(|t| t.starts_with(before) && t.ends_with('?'))
+    };
+    let mut lines = run.texts();
+    let whole = question(&lines)
+        .is_some_and(|at| lines[at..].iter().filter(|t| slip39_word(t)).count() >= 4);
+    if !whole {
+        // The question and its choices stand at the card's head.
+        run.wheel_until(&|_| false, -40);
+        lines = run.texts();
+    }
+    let at = question(&lines)
         .unwrap_or_else(|| panic!("the quiz asks: {lines:?}"));
     let place: usize = lines[at]
         .chars()
@@ -191,10 +226,16 @@ fn answer(run: &mut Run, slot: usize) {
 }
 
 /// The fingerprint the page draws: a line of eight hex digits.
-fn fingerprint(run: &mut Run) -> Option<String> {
-    page(run)
-        .into_iter()
-        .find(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_hexdigit()))
+pub(super) fn fingerprint(run: &mut Run) -> Option<String> {
+    let mut found = None;
+    turned(run, &mut |lines| {
+        found = lines
+            .iter()
+            .find(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_hexdigit()))
+            .cloned();
+        found.is_some()
+    });
+    found
 }
 
 /// The fingerprint of the key `shares` restore, by the recovery checked against the standard's
@@ -214,7 +255,7 @@ fn recovered(shares: &[&Vec<String>]) -> String {
     faraday_organisms::fp_text(fp.0).as_str().to_owned()
 }
 
-fn not_backed_up(run: &mut Run) -> bool {
+pub(super) fn not_backed_up(run: &mut Run) -> bool {
     let home = Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,
     )));
@@ -223,9 +264,9 @@ fn not_backed_up(run: &mut Run) -> bool {
         run.rest();
     }
     let of = EN.home_ways_not_backed.trim_start_matches("{} ");
-    page(run)
-        .iter()
-        .any(|t| t.contains(of) || t.contains(EN.home_card_not_backed_up))
+    line_on_page(run, |t| {
+        t.contains(of) || t.contains(EN.home_card_not_backed_up)
+    })
 }
 
 /// Invariant: New key deals 2 of 3 SLIP-39 shares of 20 words from the person's own flips, and the Tools tile opens on the same card; each share is read off its card, the quiz takes the words written down share by share, and the key then in the session is the one any two of the shares read restore, with nothing left to back up.
