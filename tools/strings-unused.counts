@@ -18,7 +18,7 @@ gpg 15
 invoice 3
 keygen 116
 lightning 9
-medium 22
+medium 16
 own_randomness 2
 paper 1
 plan 2
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 155
-vm_names 84
+vm_names 83
 wallet 18

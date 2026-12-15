@@ -22,6 +22,13 @@ use crate::{BackUp, Own, Refusal};
 
 pub(crate) struct Shelf(OpenVaults, VaultId);
 
+impl Shelf {
+    /// The open vault's handle, as a notice of it opened names it.
+    pub(crate) fn id(&self) -> VaultId {
+        self.1
+    }
+}
+
 impl vaults::Read for Shelf {
     fn open(&self) -> &OpenVaults {
         &self.0
@@ -84,6 +91,24 @@ fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[
     for name in names {
         record.push(field::PLAN_PLACE, name.as_bytes());
     }
+    assert!(store.insert(id, record).is_some());
+    Shelf(store, id)
+}
+
+/// An open vault holding two copies of `policy`'s plan, with these answers each: copies that
+/// differ where `a` and `b` do.
+pub(crate) fn shelf_twice(
+    policy: &WalletPolicy,
+    a: &faraday_plan::Answers,
+    b: &faraday_plan::Answers,
+) -> Shelf {
+    let Shelf(mut store, id) = shelf(policy, a);
+    let record = Record::new(kind::PLAN)
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
+        .with(field::PLAN_ANSWERS, b.to_text().as_bytes());
     assert!(store.insert(id, record).is_some());
     Shelf(store, id)
 }

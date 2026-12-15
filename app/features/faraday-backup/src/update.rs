@@ -65,6 +65,10 @@ pub enum Refusal {
     /// A vault keeps the wallet's plan for the other key order, which the wallet does not read: a
     /// Make would be lost with the plan, so none is made.
     OtherKeyOrder,
+    /// Lock and write while the open vaults keep different copies of the wallet's plan: the plan
+    /// is kept in each vault that keeps it, and no stick is written from one copy while another
+    /// says otherwise.
+    PlansDiffer,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.

@@ -14,6 +14,7 @@ mod handed;
 mod holds;
 mod kept;
 mod kind;
+mod layout;
 mod live;
 mod lock_list;
 mod model;

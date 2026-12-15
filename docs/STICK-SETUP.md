@@ -1,7 +1,7 @@
 # Sticks and vaults, laid out together
 
 **Kind:** Spec
-**Open:** the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next, so the Starter is not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next, so the Starter is not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit. Of §2 and §3.3, a key's flow on next has the card's two counts, its first layout, placing by tapping a chip and then a stick, the checks and each vault's New or Already on a stick (`faraday-backup-flow` `layout.rs`), and Use the boot stick, written and checked at the write step (`figures.rs`, `write.rs`); dragging and the chip's ⋮ menu wait for a vault chip in the kit, the card keeps the title Where it will be kept, and §6.1's first placement waits for a setup that hands Back up a layout.
 
 Back up (and, with no wallet flow, its vaults) puts the vaults and the sticks on one card. Make a new wallet and Restore ask nothing about vaults, and have one row, Keys', for a vault already on a stick (`docs/BACKUP-FLOW.md` §10.2, §11); what follows describes the card that Back up opens:
 the person says how many of each, lays the vaults onto the sticks as on

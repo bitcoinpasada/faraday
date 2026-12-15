@@ -15,6 +15,7 @@ use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
 mod boot_part_stick;
 mod has_the_first_copy;
+mod layout_counts;
 mod marks_back;
 mod name_taken_back;
 mod name_taken_overwrite;
@@ -27,10 +28,15 @@ mod public_files_not_with_a_secret;
 mod pulled_while_writing;
 mod read_back_fails;
 mod read_only_stick;
+mod release_after_every_stick;
 mod second_copy_is_held;
 mod stick_fixture;
+mod take_off_keeps_the_key;
 mod two_sticks_in;
+mod use_the_boot_stick;
+mod vault_on_no_stick;
 mod write_a_stick;
+mod written_stick_keeps_its_vaults;
 mod written_time_is_checked;
 
 fn plan(places: &[&[usize]], vaults: usize) -> Plan {

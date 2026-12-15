@@ -138,6 +138,22 @@ pub enum Own {
     },
     /// **Save as {name}** on a vault's name taken by a file nothing proves (F203).
     SaveBeside,
+    /// The Sticks and vaults card's Vaults stepper: one more vault, or one fewer.
+    Vaults(bool),
+    /// The Sticks and vaults card's Sticks stepper: one more stick, or one fewer.
+    Sticks(bool),
+    /// A vault chip pressed: chosen to place, or let go where it was chosen. The stick it was
+    /// pressed on, or none on the list of vaults on no stick.
+    Chip(usize, Option<usize>),
+    /// The chip chosen goes on stick `p`: put there from the list, or copied there and kept
+    /// where it is (`true`), or moved there (`false`).
+    PutOn(usize, bool),
+    /// Vault `v` taken off stick `p`, back to the list: `(p, v)`.
+    TakeOff(usize, usize),
+    /// **Use the boot stick** on the waiting figure of slot `s`.
+    UseBoot(usize),
+    /// The session released a key held for this backup, once every stick was written.
+    Released,
 }
 
 /// What a stick did with a file's write.
@@ -237,6 +253,18 @@ pub enum Press {
     UseAnother,
     /// **Save as {name}** on a vault's name taken (F203).
     SaveBeside,
+    /// The Vaults stepper's + (`true`) or − (`false`).
+    Vaults(bool),
+    /// The Sticks stepper's + (`true`) or − (`false`).
+    Sticks(bool),
+    /// A vault chip: vault `v` on stick `p`, or on the list (`None`).
+    Chip(usize, Option<usize>),
+    /// **Put on**, **Copy to** (`true`) or **Move to** (`false`) stick `p`.
+    PutOn(usize, bool),
+    /// **Take off** vault `v` on stick `p`: `(p, v)`.
+    TakeOff(usize, usize),
+    /// **Use the boot stick** on slot `s`'s figure.
+    UseBoot(usize),
 }
 
 impl core::convert::From<Press> for Own {
@@ -257,6 +285,12 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::UseAnother => Own::UseAnother,
             Press::SaveBeside => Own::SaveBeside,
+            Press::Vaults(more) => Own::Vaults(more),
+            Press::Sticks(more) => Own::Sticks(more),
+            Press::Chip(v, p) => Own::Chip(v, p),
+            Press::PutOn(p, copy) => Own::PutOn(p, copy),
+            Press::TakeOff(p, v) => Own::TakeOff(p, v),
+            Press::UseBoot(s) => Own::UseBoot(s),
         }
     }
 }

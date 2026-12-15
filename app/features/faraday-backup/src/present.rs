@@ -64,6 +64,7 @@ impl Worded for Refusal {
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
+            Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
@@ -80,7 +81,7 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-type Press2 = FlowPress<Step, Press>;
+pub(crate) type Press2 = FlowPress<Step, Press>;
 
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
 fn row<'s>(
@@ -316,6 +317,7 @@ impl ShowFlow for BackUp {
                     Item::Envelopes => blocks.extend(self.envelope_blocks(view)),
                     Item::ShowDescriptor => blocks.extend(self.descriptor_blocks(r.done, view)),
                     Item::Vault(v) => blocks.extend(self.vault_blocks(v, r.done, view)),
+                    Item::Sticks => blocks.extend(self.sticks_blocks(view)),
                     _ => {}
                 }
                 Content(blocks)

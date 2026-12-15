@@ -18,7 +18,9 @@ use faraday_vault::xor::XorFacts;
 use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 
 mod codex32_set;
+mod lock_over_other_order;
 mod marks_kept;
+mod plans_differ;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
 pub(crate) struct Held {

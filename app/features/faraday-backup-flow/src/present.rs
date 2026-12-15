@@ -1,7 +1,9 @@
 use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, StepperModel, Style,
+};
 use faraday_port::values::Medium;
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, refused};
 use faraday_strings::Strings;
@@ -27,6 +29,10 @@ impl Worded for Refusal {
             Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
             Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
             Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::OnNoStick(v) => Line::Filled(Text::fill(
+                s.backup_flow_layout_on_no_stick,
+                &[&vault_name(s, *v)],
+            )),
         }
     }
 }
@@ -123,9 +129,13 @@ impl BackupFlow {
         }
     }
 
-    /// The Where card: each place with what it keeps and the edits it takes, the vaults in use,
-    /// **Add a place** and Continue.
+    /// The Where card: a key's is the Sticks and vaults card; a wallet's, each place with what it
+    /// keeps (its places are its map's, which Back up's questions change), the vaults in use and
+    /// Continue.
     fn where_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        if !self.kind.is_wallet() {
+            return self.layout_card(view, s);
+        }
         let m = Words::of(s, view.facts.medium).noun();
         let min = self.kind.min_places();
         let sticks = self.plan.stick_places().len();
@@ -152,103 +162,18 @@ impl BackupFlow {
                 .iter()
                 .any(|&k| self.slots.get(k).is_some_and(|k| k.written.is_some()));
             let mut buttons = Vec::new();
-            if written {
-                if sticks > min {
-                    buttons.push(button(
-                        Shown::plain(s.backup_flow_destroyed),
-                        Style::Tonal,
-                        edit_offer(
-                            Press::Destroyed(p),
-                            self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
-                        ),
-                        false,
-                    ));
-                }
-            } else if !self.kind.is_wallet() {
-                for v in 0..self.plan.vaults.len() {
-                    // The vault a place keeps alone is chosen: pressing it again changes nothing.
-                    let only = vs.as_slice() == [v];
-                    buttons.push(button(
-                        Shown::made(vault_name(s, v)),
-                        Style::Outlined,
-                        if only {
-                            Offered::No
-                        } else {
-                            edit_offer(
-                                Press::PlaceVault(p, v),
-                                self.would_lose_key(|pl, r| edit::place_vault(pl, r, p, v)),
-                            )
-                        },
-                        vs.contains(&v),
-                    ));
-                }
+            if written && sticks > min {
                 buttons.push(button(
-                    Shown::plain(s.backup_flow_new_vault),
+                    Shown::plain(s.backup_flow_destroyed),
                     Style::Tonal,
                     edit_offer(
-                        Press::PlaceVault(p, self.plan.vaults.len()),
-                        self.would_lose_key(|pl, r| {
-                            edit::place_vault(pl, r, p, self.plan.vaults.len())
-                        }),
+                        Press::Destroyed(p),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
                     ),
                     false,
                 ));
-                if !vs.is_empty() {
-                    for v in (0..self.plan.vaults.len()).filter(|v| !vs.contains(v)) {
-                        buttons.push(button(
-                            Shown::made(Text::fill(s.backup_flow_also, &[&vault_name(s, v)])),
-                            Style::Text,
-                            edit_offer(
-                                Press::AlsoVault(p, v),
-                                self.would_lose_key(|pl, r| edit::also_vault(pl, r, p, v)),
-                            ),
-                            false,
-                        ));
-                    }
-                }
-                if vs.len() > 1 {
-                    buttons.push(button(
-                        Shown::made(Text::fill(s.backup_flow_both, &[m])),
-                        Style::Outlined,
-                        Offered::Yes(own(Press::Together(p))),
-                        self.plan.together.contains(&p),
-                    ));
-                }
-                if !vs.is_empty() {
-                    let here = self.plan.public_at == p;
-                    buttons.push(button(
-                        Shown::plain(s.backup_flow_public_here),
-                        Style::Text,
-                        if here {
-                            Offered::No
-                        } else {
-                            Offered::Yes(own(Press::PublicAt(p)))
-                        },
-                        here,
-                    ));
-                }
-                if sticks > min {
-                    buttons.push(button(
-                        Shown::plain(s.backup_flow_remove),
-                        Style::Text,
-                        edit_offer(
-                            Press::RemovePlace(p),
-                            self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, false)),
-                        ),
-                        false,
-                    ));
-                }
             }
             blocks.push(Block::Buttons(buttons));
-        }
-        // A wallet's places are its map's: Back up's questions change them, not this card.
-        if !self.kind.is_wallet() {
-            blocks.push(Block::Buttons(vec![button(
-                Shown::plain(s.backup_flow_add_place),
-                Style::Tonal,
-                Offered::Yes(own(Press::AddPlace)),
-                false,
-            )]));
         }
         for v in self.plan.used_vaults() {
             let Some(vp) = self.plan.vaults.get(v) else {
@@ -291,12 +216,250 @@ impl BackupFlow {
         blocks
     }
 
+    /// The Sticks and vaults card of a key's flow (`docs/STICK-SETUP.md` §2): the two counts,
+    /// each stick with the vaults it holds, the vaults on no stick, the checks, and each vault's
+    /// New or Already on a stick. A vault is placed by tapping its chip, then the stick: the ⋮
+    /// menu and dragging are the kit's to come.
+    fn layout_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        use crate::layout::{self, MAX_STICKS, MAX_VAULTS};
+        let words = Words::of(s, view.facts.medium);
+        let card = words.nouns() == s.medium_cards_or_sticks_inline;
+        // The card's sticks are Stick 2, Stick 3, …: the boot stick is chosen when the sticks
+        // are brought in (§2.3, §3.3).
+        let stick = |p: usize| Text::fill(words.numbered(), &[&Text::num(p as u64 + 2)]);
+        let offer = |press: Press, answer: Result<(), edit::Declined>| match answer {
+            Ok(()) => Offered::Yes(own(press)),
+            Err(edit::Declined::KeyLost) => {
+                Offered::Refused(own(press), refused(&Refusal::KeyLost))
+            }
+            Err(_) => Offered::No,
+        };
+        let n = self.plan.vaults.len();
+        let m = self.plan.places.len();
+        let mut blocks = vec![
+            Block::Stepper(StepperModel {
+                label: Shown::plain(s.backup_flow_card_vaults),
+                value: n,
+                minus: offer(
+                    Press::Vaults(false),
+                    self.layout_answer(|pl, r| layout::vaults(pl, r, false)),
+                ),
+                plus: if n >= MAX_VAULTS {
+                    Offered::No
+                } else {
+                    offer(
+                        Press::Vaults(true),
+                        self.layout_answer(|pl, r| layout::vaults(pl, r, true)),
+                    )
+                },
+                tips: (s.tip_decrease, s.tip_increase),
+            }),
+            Block::Stepper(StepperModel {
+                label: Shown::plain(if card {
+                    s.medium_cards_or_sticks
+                } else {
+                    s.medium_sticks
+                }),
+                value: m,
+                minus: offer(
+                    Press::Sticks(false),
+                    self.layout_answer(|pl, r| layout::sticks(pl, r, false)),
+                ),
+                plus: if m >= MAX_STICKS {
+                    Offered::No
+                } else {
+                    offer(
+                        Press::Sticks(true),
+                        self.layout_answer(|pl, r| layout::sticks(pl, r, true)),
+                    )
+                },
+                tips: (s.tip_decrease, s.tip_increase),
+            }),
+        ];
+        let chip = self.live.chip;
+        for p in 0..m {
+            let on = layout::on_stick(&self.plan, p);
+            blocks.push(Block::Fact {
+                label: Shown::made(stick(p)),
+                value: Shown::made(vault_names(s, &on)),
+                mono: false,
+            });
+            let mut buttons: Vec<ButtonModel<'s, P>> = on
+                .iter()
+                .map(|&v| {
+                    button(
+                        Shown::made(vault_name(s, v)),
+                        Style::Outlined,
+                        Offered::Yes(own(Press::Chip(v, Some(p)))),
+                        chip == Some((v, Some(p))),
+                    )
+                })
+                .collect();
+            match chip {
+                // The chip chosen is on this stick: it can be taken off.
+                Some((v, Some(from))) if from == p => buttons.push(button(
+                    Shown::made(Text::fill(
+                        s.backup_flow_layout_take_off,
+                        &[&vault_name(s, v)],
+                    )),
+                    Style::Text,
+                    offer(
+                        Press::TakeOff(p, v),
+                        self.layout_answer(|pl, r| layout::take_off(pl, r, p, v)),
+                    ),
+                    false,
+                )),
+                // From another stick: moved here, or copied here and kept there.
+                Some((v, Some(from))) => {
+                    buttons.push(button(
+                        Shown::made(Text::fill(s.backup_flow_layout_move_to, &[&stick(p)])),
+                        Style::Tonal,
+                        offer(
+                            Press::PutOn(p, false),
+                            self.layout_answer(|pl, r| layout::move_to(pl, r, from, p, v)),
+                        ),
+                        false,
+                    ));
+                    buttons.push(button(
+                        Shown::made(Text::fill(s.backup_flow_layout_copy_to, &[&stick(p)])),
+                        Style::Text,
+                        offer(
+                            Press::PutOn(p, true),
+                            self.layout_answer(|pl, r| layout::put_on(pl, r, p, v)),
+                        ),
+                        false,
+                    ));
+                }
+                // From the list of vaults on no stick: put here.
+                Some((v, None)) => buttons.push(button(
+                    Shown::made(Text::fill(s.backup_flow_layout_put_on_n, &[&stick(p)])),
+                    Style::Tonal,
+                    offer(
+                        Press::PutOn(p, false),
+                        self.layout_answer(|pl, r| layout::put_on(pl, r, p, v)),
+                    ),
+                    false,
+                )),
+                None => {}
+            }
+            if !on.is_empty() {
+                let here = self.plan.public_at == p;
+                buttons.push(button(
+                    Shown::plain(s.backup_flow_public_here),
+                    Style::Text,
+                    if here {
+                        Offered::No
+                    } else {
+                        Offered::Yes(own(Press::PublicAt(p)))
+                    },
+                    here,
+                ));
+            }
+            let written = self
+                .slots_at(p)
+                .iter()
+                .any(|&k| self.slots.get(k).is_some_and(|k| k.written.is_some()));
+            if written && self.plan.stick_places().len() > self.kind.min_places() {
+                buttons.push(button(
+                    Shown::plain(s.backup_flow_destroyed),
+                    Style::Tonal,
+                    edit_offer(
+                        Press::Destroyed(p),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                    ),
+                    false,
+                ));
+            }
+            blocks.push(Block::Buttons(buttons));
+        }
+        let used = self.plan.used_vaults();
+        let nowhere: Vec<usize> = (0..n).filter(|v| !used.contains(v)).collect();
+        if !nowhere.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.backup_flow_layout_list)));
+            blocks.push(Block::Buttons(
+                nowhere
+                    .iter()
+                    .map(|&v| {
+                        button(
+                            Shown::made(vault_name(s, v)),
+                            Style::Outlined,
+                            Offered::Yes(own(Press::Chip(v, None))),
+                            chip == Some((v, None)),
+                        )
+                    })
+                    .collect(),
+            ));
+        }
+        // The checks (§2.5): a vault on no stick holds Continue; the others warn.
+        for &v in &nowhere {
+            blocks.push(lost(Text::fill(
+                s.backup_flow_layout_on_no_stick,
+                &[&vault_name(s, v)],
+            )));
+        }
+        for p in 0..m {
+            let on = layout::on_stick(&self.plan, p);
+            let line = match on.split_last() {
+                None => Text::fill(s.backup_flow_layout_holds_none, &[&stick(p)]),
+                Some((_, [])) => continue,
+                Some((last, rest)) => {
+                    let both = Text::fill(
+                        s.backup_flow_layout_and,
+                        &[&vault_names(s, rest), &vault_name(s, *last)],
+                    );
+                    Text::fill(s.backup_flow_layout_share, &[&both, &stick(p)])
+                }
+            };
+            blocks.push(Block::Caution(CautionModel {
+                text: Shown::made(line),
+                size: CautionSize::Body,
+            }));
+        }
+        for v in used {
+            let Some(vp) = self.plan.vaults.get(v) else {
+                continue;
+            };
+            let line = Text::fill(
+                if vp.existing {
+                    s.backup_flow_vault_existing
+                } else {
+                    s.backup_flow_vault_new
+                },
+                &[&vault_name(s, v)],
+            );
+            let on: Vec<Text> = (0..m)
+                .filter(|&p| layout::on_stick(&self.plan, p).contains(&v))
+                .map(stick)
+                .collect();
+            blocks.push(Block::Fact {
+                label: Shown::made(line),
+                value: Shown::made(Text::joined(&on, ", ")),
+                mono: false,
+            });
+            // The other choice, while no file is chosen or known for the vault (§2.4).
+            if !vp.found() {
+                blocks.push(Block::Buttons(vec![button(
+                    Shown::plain(if vp.existing {
+                        s.backup_flow_new_vault
+                    } else {
+                        s.backup_flow_existing_vault
+                    }),
+                    Style::Tonal,
+                    Offered::Yes(own(Press::VaultExisting(v))),
+                    false,
+                )]));
+            }
+        }
+        blocks
+    }
+
     /// The Sticks card: a figure for each stick asked for, then Continue.
     fn sticks_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         // A session that still holds what was made or typed brings in no stick: only the lock.
         if !view.facts.clean {
             return Vec::new();
         }
+        let card = Words::of(s, view.facts.medium).nouns() == s.medium_cards_or_sticks_inline;
         let rows = self
             .slots
             .iter()
@@ -314,8 +477,18 @@ impl BackupFlow {
                 };
                 // A checked figure's press opens a sheet this card does not draw.
                 let live = self.step == Step::Sticks && (self.needs_bind(k) || self.is_later(k));
+                // The slot the boot stick serves is named for it (`docs/STICK-SETUP.md` §3.3).
+                let title = if self.boot_holds(k) {
+                    Text::of(if card {
+                        s.medium_boot_sd_card
+                    } else {
+                        s.medium_boot_stick
+                    })
+                } else {
+                    self.target_name(s, view.facts.medium, &slot.target)
+                };
                 RowModel::pick(
-                    Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    Shown::made(title),
                     Shown::made(supporting),
                     if live {
                         Offered::Yes(own(Press::Want(k)))
@@ -334,13 +507,36 @@ impl BackupFlow {
             .want
             .filter(|&k| self.can_put_off(k))
             .or_else(|| (0..self.slots.len()).find(|&k| self.can_put_off(k)));
+        let boot_in = crate::figures::boot_data_in(view);
+        let boot = self
+            .live
+            .want
+            .filter(|&k| self.can_use_boot(k, boot_in))
+            .or_else(|| (0..self.slots.len()).find(|&k| self.can_use_boot(k, boot_in)));
+        let mut buttons = Vec::new();
         if let Some(k) = later {
-            blocks.push(Block::Buttons(vec![button(
+            buttons.push(button(
                 Shown::plain(s.backup_flow_later_button),
                 Style::Outlined,
                 Offered::Yes(own(Press::AskLater(k))),
                 false,
-            )]));
+            ));
+        }
+        // **Use the boot stick**, for the same figure: drawn only where it acts.
+        if let Some(k) = boot {
+            buttons.push(button(
+                Shown::plain(if card {
+                    s.medium_use_boot_sd_card
+                } else {
+                    s.medium_use_boot_stick
+                }),
+                Style::Outlined,
+                Offered::Yes(own(Press::UseBoot(k))),
+                false,
+            ));
+        }
+        if !buttons.is_empty() {
+            blocks.push(Block::Buttons(buttons));
         }
         blocks
     }

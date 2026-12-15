@@ -230,6 +230,10 @@ pub struct Live {
     /// The checked stick whose sheet is open at Bring in the sticks.
     #[lock(session)]
     pub(crate) stick_sheet: Option<usize>,
+    /// The vault chip chosen on the Sticks and vaults card, to place: the vault, and the stick
+    /// it was chosen on (none: the list of vaults on no stick).
+    #[lock(session)]
+    pub(crate) chip: Option<(usize, Option<usize>)>,
     /// The codex32 string the round's last **Copy the key** stopped on, offered to be typed in
     /// place. A secret.
     #[lock(typed)]

@@ -21,6 +21,7 @@ mod plan;
 mod present;
 mod shape;
 mod state;
+mod sticks_item;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

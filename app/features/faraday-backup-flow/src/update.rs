@@ -25,6 +25,9 @@ pub enum Refusal {
     KeyLost,
     /// Practice makes no Secure Boot key a person could take away (A32).
     Practice,
+    /// This vault is on no stick: Continue waits until a stick holds it or the Vaults count
+    /// takes it away (`docs/STICK-SETUP.md` §2.5).
+    OnNoStick(usize),
 }
 
 /// The value an answered step shows in Your choices: counts only.
@@ -219,10 +222,7 @@ impl StepFlow for BackupFlow {
         match self.shown() {
             Step::Where => {
                 // The check `forward` makes (a wallet may keep nothing on a stick).
-                Onward::of(
-                    (!edit::can_continue(&self.plan, self.kind))
-                        .then_some(Refusal::AtLeast(self.kind.min_places())),
-                )
+                Onward::of(self.where_refusal())
             }
             // An earlier card of the flow, looked at again, has none: the step's own moves on.
             // A session still holding what was made or typed brings in no stick.
@@ -260,7 +260,9 @@ impl StepFlow for BackupFlow {
         match self.shown() {
             Step::Where => {
                 if !self.continue_plan() {
-                    return Err(Refusal::AtLeast(self.kind.min_places()));
+                    return Err(self
+                        .where_refusal()
+                        .unwrap_or(Refusal::AtLeast(self.kind.min_places())));
                 }
                 self.open_card(self.step);
                 Ok(fx)
@@ -436,8 +438,15 @@ impl StepFlow for BackupFlow {
             | Own::Wrote { .. }
             | Own::ReadBack { .. }
             | Own::BackChecked { .. }
-            | Own::SaveBeside => Gated::Other,
-            Own::AddPlace
+            | Own::SaveBeside
+            | Own::UseBoot(_)
+            | Own::Released => Gated::Other,
+            Own::Vaults(_)
+            | Own::Sticks(_)
+            | Own::Chip(..)
+            | Own::PutOn(..)
+            | Own::TakeOff(..)
+            | Own::AddPlace
             | Own::RemovePlace(_)
             | Own::Destroyed(_)
             | Own::PlaceVault(..)
@@ -505,7 +514,20 @@ impl StepFlow for BackupFlow {
             | Own::Wrote { .. }
             | Own::ReadBack { .. }
             | Own::BackChecked { .. }
-            | Own::SaveBeside => Ok(Dropped::default()),
+            | Own::SaveBeside
+            | Own::Released => Ok(Dropped::default()),
+            Own::Vaults(more) => self.layout_edit(|pl, r| crate::layout::vaults(pl, r, more)),
+            Own::Sticks(more) => self.layout_edit(|pl, r| crate::layout::sticks(pl, r, more)),
+            Own::Chip(v, p) => {
+                self.chip(v, p);
+                Ok(Dropped::default())
+            }
+            Own::PutOn(p, copy) => self.put_chip(p, copy),
+            Own::TakeOff(p, v) => self.layout_edit(|pl, r| crate::layout::take_off(pl, r, p, v)),
+            Own::UseBoot(k) => {
+                self.use_boot(k, crate::figures::boot_data_in(&cx.view));
+                Ok(Dropped::default())
+            }
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())
@@ -585,4 +607,15 @@ impl BackupFlow {
 /// A wallet's keys are Make a new wallet's.
 fn makes_none(kind: Kind, view: &View<'_>) -> bool {
     view.mode.practice && !kind.is_wallet()
+}
+
+impl BackupFlow {
+    /// Why Continue on the plan's card waits: a vault on no stick first, then too few places.
+    pub(crate) fn where_refusal(&self) -> Option<Refusal> {
+        if let Some(v) = self.on_no_stick() {
+            return Some(Refusal::OnNoStick(v));
+        }
+        (!edit::can_continue(&self.plan, self.kind))
+            .then_some(Refusal::AtLeast(self.kind.min_places()))
+    }
 }

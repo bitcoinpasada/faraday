@@ -5,7 +5,7 @@
 //! that stick's files (F203).
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::TakeFile;
+use faraday_kernel::session::{Release, TakeFile, WaitingItem};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
@@ -230,7 +230,20 @@ impl BackupFlow {
         }
         let ignored = &self.live.ignored;
         let held = |s: &&StickInfo| !ignored.contains(&s.id.0);
-        let ins: Vec<&StickInfo> = sticks.listed.iter().filter(|s| !s.boot).collect();
+        // The slot **Use the boot stick** was chosen for reads the boot stick's data partition,
+        // which stays in; every other slot reads a stick put in.
+        let on_boot = self
+            .write_slot()
+            .and_then(|k| self.slots.get(k))
+            .is_some_and(|s| s.boot && s.bound.is_none());
+        let ins: Vec<&StickInfo> = sticks
+            .listed
+            .iter()
+            .filter(|s| {
+                s.boot == on_boot
+                    && !(on_boot && faraday_boot::layout::is_boot_label(s.label.as_bytes()))
+            })
+            .collect();
         self.live.crowd = ins.len() > 1;
         if self.live.crowd || self.live.writing.is_some() || self.live.reading.is_some() {
             return fx;
@@ -270,7 +283,7 @@ impl BackupFlow {
             hold: false,
             differs: None,
             declined: Vec::new(),
-            boot: false,
+            boot: on_boot,
             checked: false,
             first: false,
             chosen: false,
@@ -784,6 +797,7 @@ impl BackupFlow {
             r.bound = true;
         }
         if let Some(s) = self.slots.get_mut(w.slot) {
+            let boot = s.boot;
             if s.bound.is_none() {
                 s.bound = Some(Bound {
                     label: w.label.clone(),
@@ -796,7 +810,7 @@ impl BackupFlow {
                     confirm: Confirm::Tap,
                     picks: Vec::new(),
                     declined: Vec::new(),
-                    boot: false,
+                    boot,
                 });
             }
             s.written = Some(Written {
@@ -810,7 +824,37 @@ impl BackupFlow {
         if self.live.want == Some(w.slot) {
             self.live.want = None;
         }
-        FlowFx::<BackupFlow>::none()
+        // The boot stick stays in: its write is done, and the next stick put in is read.
+        if self.live.reading.as_ref().is_some_and(|r| r.boot) {
+            self.live.reading = None;
+        }
+        self.release_written(cx)
+    }
+
+    /// Every stick written: the session releases each key held for this backup (the wallet's
+    /// held fingerprints), and none before the last stick, so a backup written in part leaves
+    /// every key held (all or none).
+    pub(crate) fn release_written(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let mut fx = FlowFx::<BackupFlow>::none();
+        if !self.all_written() {
+            return fx;
+        }
+        let Some(part) = &self.wallet else {
+            return fx;
+        };
+        let session = cx.view.session;
+        for item in session.waiting() {
+            let WaitingItem::Held(id) = item else {
+                continue;
+            };
+            let ours = session
+                .key(*id)
+                .is_some_and(|k| part.held.contains(&text!("{}", k.fingerprint)));
+            if ours {
+                fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
+            }
+        }
+        fx
     }
 
     /// **Overwrite**, held, on a vault's name taken: the vault goes over the file the stick

@@ -162,8 +162,15 @@ impl BackUp {
         self.remark();
     }
 
-    /// Why Lock and write is not offered: an item before it is still to do.
+    /// Why Lock and write is not offered: a vault keeps the plan for the other key order, the
+    /// open vaults keep copies of the plan that differ, or an item before it is still to do.
     pub(crate) fn lock_refusal(&self) -> Option<Refusal> {
+        if self.other_order() {
+            return Some(Refusal::OtherKeyOrder);
+        }
+        if self.plans_differ() {
+            return Some(Refusal::PlansDiffer);
+        }
         self.rows()
             .iter()
             .any(|r| r.item != Item::Sticks && !r.done)
