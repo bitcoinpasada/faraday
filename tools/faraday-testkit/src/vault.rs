@@ -180,9 +180,10 @@ pub(crate) fn files_plan_vault() -> Result<Vec<u8>, Text> {
     plan_vault("spending", "Files vault", Some(FILES_PLAN))
 }
 
-/// The plan [`shares_plan_vault`] keeps: a split sheet on paper at each of three places, and the
-/// description's files for Coldcard and Nunchuk, as QR pictures, on the stick of files.
-const SHARES_PLAN: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 01100\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 share0\nspot place1 share1\nspot place2 share2\nspot files wallet\n";
+/// The plan [`shares_plan_vault`] keeps: the seed's words at the first place, a split sheet on
+/// paper at each of three, and the description's files for Coldcard and Nunchuk, as QR pictures, on
+/// the stick of files.
+const SHARES_PLAN: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 01100\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 w0 share0\nspot place1 share1\nspot place2 share2\nspot files wallet\n";
 
 /// A vault under the test passphrase holding test key 1, the Savings wallet and a backup plan
 /// kept for it with its sheet split between three places and its public files as QR pictures.

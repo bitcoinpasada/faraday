@@ -3,16 +3,14 @@
 
 #![cfg(test)]
 
-use faraday_backup::Press as BackUp;
-use faraday_plan::Item;
-use faraday_present::FlowPress;
 use faraday_strings::EN;
 
 use super::backup_files_make::kept_names;
 use super::backup_flow_way_in::drawn;
+use super::backup_other_order::templates_and_copy;
 use super::backup_seed_files::begin_back_up;
 use super::coins_moved::{on_testnet, the_card_from_the_vault};
-use super::{Run, back_up, back_up_continue, has, with_a_vault_given};
+use super::{Run, back_up_continue, with_a_vault_given};
 
 fn forward(run: &mut Run) {
     let forward = back_up_continue();
@@ -36,12 +34,10 @@ fn the_shares_and_the_chosen_form_go_out_as_pictures_with_the_account_keys() {
     );
     the_card_from_the_vault(&mut run);
     begin_back_up(&mut run);
-    for item in [Item::Sheets, Item::PublicFiles] {
-        let row = back_up(FlowPress::Own(BackUp::Open(item)));
-        assert!(has(&run, &row), "{item:?} is listed: {:?}", run.texts());
-        run.scroll_to(&row);
-        run.touch(&row);
-        run.rest();
+    templates_and_copy(&mut run);
+    // The shares are the next item, then the public files.
+    for title in [EN.item_title_the_shares, EN.item_title_the_public] {
+        assert!(drawn(&run, title), "{title}: {:?}", run.texts());
         assert!(
             drawn(&run, EN.item_action_make_them),
             "Make them: {:?}",
@@ -53,6 +49,8 @@ fn the_shares_and_the_chosen_form_go_out_as_pictures_with_the_account_keys() {
             "the item is done: {:?}",
             run.texts()
         );
+        // Continue: on to the next item.
+        forward(&mut run);
     }
     for _ in 0..8 {
         if drawn(&run, EN.backup_flow_lock_and_write) {

@@ -13,7 +13,7 @@ use faraday_vault_contents::Press as Contents;
 
 use super::backup_flow_way_in::drawn;
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
-use super::{Run, back_up, back_up_continue, contents, go_to, open_the_vault, with_vaults_given};
+use super::{Run, back_up, back_up_continue, contents, go_to, with_vaults_given};
 use crate::{AppPress, Press};
 
 fn own(p: BackUp) -> Press {
@@ -33,7 +33,7 @@ fn past_the_copy() -> Run {
     let [wallet, plan] = faraday_testkit::other_order_vaults().unwrap_or_default();
     let mut run = on_testnet(
         with_vaults_given(
-            vec![("wallet.kdbx", wallet), ("plan.kdbx", plan)],
+            vec![("plan.kdbx", plan), ("wallet.kdbx", wallet)],
             (1366, 768, 96),
             None,
         ),
@@ -59,14 +59,29 @@ fn past_the_copy() -> Run {
     run.touch(&ready);
     run.rest();
     forward(&mut run);
+    templates_and_copy(&mut run);
+    run
+}
+
+/// The checklist's templates printed, and test key 1's words typed back on its copy.
+pub(super) fn templates_and_copy(run: &mut Run) {
     run.touch(&own(BackUp::Open(Item::Templates)));
     run.rest();
-    forward(&mut run);
-    forward(&mut run);
+    forward(run);
+    forward(run);
     run.typed(faraday_testkit::test_seeds()[0].words);
     run.input(Input::Key(Key::Enter));
     run.rest();
-    run
+    forward(run);
+}
+
+/// The notes said so far shown out, each for its time, so the next is drawn when it is said.
+fn past_the_notes(run: &mut Run) {
+    for _ in 0..6 {
+        run.fixtures.advance(4_000 + 1);
+        run.settle();
+        run.rest();
+    }
 }
 
 /// Invariant: With the checklist made, a vault opened that keeps the wallet's plan for the other key order refuses the vault item's Save into: pressed or by Enter, the reason is drawn and the item stays to do.
@@ -79,7 +94,30 @@ fn save_into_is_refused_over_a_plan_of_the_other_key_order() {
         faraday_vaults::Page::Vaults,
     ))));
     run.rest();
-    open_the_vault(&mut run);
+    // The first vault's contents, as they were left: back to the list.
+    if run.draws_where(contents(|c| matches!(c, Contents::Back))) {
+        run.touch_where(contents(|c| matches!(c, Contents::Back)));
+        run.rest();
+    }
+    // The vault still locked: the one with no Lock on its card.
+    use faraday_vault_list::Press as List;
+    let listed = |run: &Run| -> Vec<List> {
+        run.runtime
+            .hits()
+            .iter()
+            .filter_map(|h| match &h.press {
+                Press::Vaults(faraday_vaults::Press::List(l)) => Some(l.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let all = listed(&run);
+    let plan = all
+        .iter()
+        .find(|l| matches!(l, List::Open(f) if !all.iter().any(|o| matches!(o, List::Lock(g) if g == f))))
+        .map(|l| Press::Vaults(faraday_vaults::Press::List(l.clone())))
+        .expect("the plan's vault is listed");
+    run.touch(&plan);
     run.typed("test vault");
     run.touch_where(|p| {
         matches!(
@@ -94,35 +132,39 @@ fn save_into_is_refused_over_a_plan_of_the_other_key_order() {
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
         run.rest();
     }
+    // Wallets stands where it was left: on Back up's checklist.
     go_to(
         &mut run,
-        faraday_device::Page::Wallets(faraday_wallets_area::Page::Backup),
+        faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
         faraday_home::Place::Wallets,
     );
     run.rest();
-    let vault = own(BackUp::Open(Item::Vault(0)));
-    run.scroll_to(&vault);
-    run.touch(&vault);
-    run.rest();
     let lead = EN.item_action_save_into.trim_end_matches("{}");
     let to_do = |run: &Run| run.texts().iter().any(|t| t.starts_with(lead));
-    assert!(to_do(&run), "Save into: {:?}", run.texts());
-    assert!(
-        drawn(&run, EN.plan_store_other_key_order),
-        "the reason is drawn: {:?}",
-        run.texts()
-    );
-    run.input(Input::Key(Key::Enter));
-    run.rest();
-    assert!(to_do(&run), "Enter saved nothing: {:?}", run.texts());
-    let save = back_up_continue();
-    if super::has(&run, &save) {
-        run.touch(&save);
+    if !to_do(&run) {
+        let vault = own(BackUp::Open(Item::Vault(0)));
+        assert!(super::has(&run, &vault), "the vault item: {:?}", run.texts());
+        run.scroll_to(&vault);
+        run.touch(&vault);
         run.rest();
     }
+    assert!(to_do(&run), "Save into: {:?}", run.texts());
+    // The press, then Enter: each is refused with the reason, and the item stays to do.
+    past_the_notes(&mut run);
+    run.touch(&back_up_continue());
+    run.rest();
     assert!(
         to_do(&run) && drawn(&run, EN.plan_store_other_key_order),
-        "the press saved nothing: {:?}",
+        "the press saved nothing and says why: {:?}",
+        run.texts()
+    );
+    past_the_notes(&mut run);
+    assert!(!drawn(&run, EN.plan_store_other_key_order));
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(
+        to_do(&run) && drawn(&run, EN.plan_store_other_key_order),
+        "Enter saved nothing and says why: {:?}",
         run.texts()
     );
 }

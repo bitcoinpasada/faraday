@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; the checklist's wallet sheets and Public files items (§13) make their text files only: a QR form chosen makes no picture and the account key files are not made; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -772,7 +772,8 @@ replaced (2026-10-15, F35).
    remembered, holds every seed of the item (with its passphrase where
    planned), the wallet where planned, and no other vault's seed.
 4. **The seeds as files**: **Make it** opens the secret sheet for the
-   first seed whose file is not made:
+   first seed whose file is not made (the seeds the plan keeps as
+   files, loaded here; no file is asked of another loaded seed):
    "Save into {vault}" there writes the same key record; or, past
    **Save without encryption?**'s hold (F129), the words
    (`{wallet}-{fp}-words.txt`) or the
