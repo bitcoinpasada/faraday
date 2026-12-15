@@ -296,8 +296,8 @@ impl BackUp {
     }
 
     /// The open of Check my code answered: Checked ends the item, unless a drawn copy on Paper is
-    /// still to be scanned.
-    fn kef_compared(&mut self, ticket: Ticket, got: Result<bool, OpenFailure>) {
+    /// still to be scanned with the `camera` listed.
+    fn kef_compared(&mut self, ticket: Ticket, got: Result<bool, OpenFailure>, camera: bool) {
         let Some(i) = self.open_kef() else {
             return;
         };
@@ -316,13 +316,14 @@ impl BackUp {
                 faraday_pass_field::Where::KefCheck,
             );
         }
-        self.kef_mark(i);
+        self.kef_mark(i, camera);
     }
 
-    /// Seed `i`'s item is done once its code is checked and, on Paper, its drawn copy scanned.
-    fn kef_mark(&mut self, i: usize) {
+    /// Seed `i`'s item is done once its code is checked and, on Paper, its drawn copy scanned
+    /// where a `camera` is listed: with none the copy reads Not scanned and is not waited for.
+    fn kef_mark(&mut self, i: usize, camera: bool) {
         let checked = self.kef().check() == Check::Checked && self.kef().code(i).is_some();
-        let done = checked && (!self.kef_on_paper(i) || self.kef().scanned(i));
+        let done = checked && (!self.kef_on_paper(i) || self.kef().scanned(i) || !camera);
         let marks = self.marks_mut();
         if done && !marks.kef.contains(&i) {
             marks.kef.push(i);
@@ -332,7 +333,7 @@ impl BackUp {
 
     /// The drawn copy, scanned: read as the code's base43 text, it is these very bytes or it is
     /// not this code. Nothing scanned here is loaded or filed.
-    pub(crate) fn kef_scanned(&mut self, code: &[u8]) {
+    pub(crate) fn kef_scanned(&mut self, code: &[u8], camera: bool) {
         let Some(i) = self.open_kef() else {
             return;
         };
@@ -352,7 +353,7 @@ impl BackUp {
         if kef.check != Check::Checked {
             kef.check = Check::Asking;
         }
-        self.kef_mark(i);
+        self.kef_mark(i, camera);
     }
 
     /// The pass part's message for one of the item's two fields.
@@ -391,14 +392,15 @@ impl BackUp {
         let Some(i) = self.open_kef() else {
             return none;
         };
+        let camera = !cx.view.facts.cameras.is_empty();
         match m {
             KefMsg::Pass(msg) => return self.kef_pass(false, msg, cx),
             KefMsg::CheckPass(msg) => return self.kef_pass(true, msg, cx),
             KefMsg::Drawn { ticket, got } => return self.kef_drawn(ticket, got, cx),
             KefMsg::Sealed { ticket, got } => return self.kef_sealed(ticket, got, cx),
             KefMsg::Saved { ticket, got } => return self.kef_saved(ticket, got),
-            KefMsg::Compared { ticket, got } => self.kef_compared(ticket, got),
-            KefMsg::Scanned(text) => self.kef_scanned(text.as_str().as_bytes()),
+            KefMsg::Compared { ticket, got } => self.kef_compared(ticket, got, camera),
+            KefMsg::Scanned(text) => self.kef_scanned(text.as_str().as_bytes(), camera),
             KefMsg::Check => {
                 let kef = self.kef_mut();
                 if kef.code(i).is_some() && kef.check == Check::Idle {
@@ -432,19 +434,19 @@ impl BackUp {
                 kef.by_rows = r;
                 kef.pin = 0;
             }
-            // Only a code on Paper has a drawn copy to scan.
+            // Only a code on Paper has a drawn copy to scan, and only with a camera listed.
             KefMsg::Scan => {
-                if self.kef_on_paper(i) && self.kef().code(i).is_some() {
+                if camera && self.kef_on_paper(i) && self.kef().code(i).is_some() {
                     return none.out(Out::Scan(ScanFor::CheckCopy));
                 }
             }
             KefMsg::NotOnPaper => {
-                if self.past_lock() || !self.kef_on_paper(i) {
+                if self.past_lock() || !self.kef_on_paper(i) || self.quick().is_some() {
                     return none;
                 }
                 let answers = faraday_plan::kef_not_on_paper(self.shape(), self.answers(), i);
                 self.set_answers(answers, cx);
-                self.kef_mark(i);
+                self.kef_mark(i, camera);
             }
             // Make another: the code made is forgotten here (its files stay in the Outbox) and the
             // first step is back.

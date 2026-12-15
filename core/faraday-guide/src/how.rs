@@ -1673,7 +1673,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("No secret is handled."), p("Nothing secret is held.")],
         limits: &[p("The digest shows integrity, not origin.")],
         own_calls: &[p("The digest is shown as the file's integrity, not as proof of who made it. Neutral."), w("no decision")],
-        screens: &["faraday-files-area", "faraday-stick-visit", "faraday-vaults"],
+        screens: &["faraday-backup-flow", "faraday-files-area", "faraday-stick-visit", "faraday-vaults"],
         from_step: &[],
     },
     Block {

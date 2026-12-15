@@ -79,6 +79,11 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
             let mut f = flow(Step::Where, n);
             let before = f.plan.clone();
             let _ = f.own(Own::from(p.clone()), &cx);
+            // A chip pressed is chosen to be placed: the plan waits for the stick pressed next.
+            if let Press::Chip(v, on) = p {
+                assert_eq!(f.live.chip, Some((v, on)), "a chip drawn live did nothing");
+                continue;
+            }
             let name = match &p {
                 Press::AddPlace => "add".to_string(),
                 Press::RemovePlace(a) => format!("remove{a}"),
@@ -89,10 +94,20 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 Press::PublicAt(a) => format!("public{a}"),
                 Press::Want(a) => format!("want{a}"),
                 Press::VaultExisting(a) => format!("existing{a}"),
+                Press::Vaults(more) => format!("vaults{more}"),
+                Press::Sticks(more) => format!("sticks{more}"),
+                Press::PutOn(a, copy) => format!("puton{a},{copy}"),
+                Press::TakeOff(a, b) => format!("takeoff{a},{b}"),
+                Press::Chip(..) => "chip".to_string(),
                 // Not drawn on Where: the sticks' and the other cards' presses.
-                Press::AskLater(_) | Press::PutOff | Press::LaterCancel | Press::ChangePlan => {
-                    "not of Where".to_string()
-                }
+                Press::AskLater(_)
+                | Press::PutOff
+                | Press::LaterCancel
+                | Press::SheetClose
+                | Press::ChangePlan
+                | Press::UseAnother
+                | Press::UseBoot(_)
+                | Press::SaveBeside => "not of Where".to_string(),
             };
             assert!(
                 f.plan != before,
@@ -113,8 +128,12 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
         let mut g = flow(Step::Where, 3);
         g.slots[0].written = f.slots[0].written.clone();
         let before = g.plan.clone();
+        let chip = matches!(p, Press::Chip(..));
         let _ = g.own(Own::from(p), &cx);
-        assert!(g.plan != before, "a press drawn live did nothing");
+        assert!(
+            g.plan != before || (chip && g.live.chip.is_some()),
+            "a press drawn live did nothing"
+        );
     }
 }
 
@@ -140,17 +159,17 @@ fn continue_on_where_is_refused_below_the_fewest_places() {
     ));
 }
 
-/// Invariant: On Bring in the sticks a waiting stick's figure takes a press that makes the next stick its own, a checked figure takes none, and Continue is refused until every stick is read.
-/// Regression: A checked figure drawn live (its sheet is not drawn), or Continue live with a stick waiting.
+/// Invariant: On Bring in the sticks a waiting stick's figure takes a press that makes the next stick its own, a checked figure takes the press that opens its sheet, and Continue is refused until every stick is read.
+/// Regression: A checked figure took no press, so the stick read for a place could not be looked at, or Continue was live with a stick waiting.
 /// Owner: app
 #[test]
-fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
+fn a_waiting_figure_makes_the_next_stick_its_own_and_a_checked_one_opens_its_sheet() {
     let v = TestView::device();
     let cx = v.ctx();
     let mut f = flow(Step::Sticks, 2);
     f.slots[0].bound = Some(bound());
     let o = offers(&f, &cx.view);
-    assert!(matches!(o[0], Offered::No));
+    assert!(matches!(o[0], Offered::Yes(FlowPress::Own(Press::Want(0)))));
     assert!(matches!(o[1], Offered::Yes(FlowPress::Own(Press::Want(1)))));
     assert!(matches!(
         o.last(),
@@ -244,7 +263,7 @@ fn the_sticks_card_in_a_session_not_clean_offers_only_the_lock() {
 }
 
 /// Invariant: Once the key is made, a Where press that would leave it in no vault it was made in is drawn refused, and every press drawn live changes the plan.
-/// Regression: Remove, Destroyed and a vault press drawn live while the flow declines them, so a tap did nothing.
+/// Regression: Take off, Destroyed and a count drawn live while the flow declines them, so a tap did nothing.
 /// Owner: app
 #[test]
 fn a_made_key_keeps_the_where_presses_that_would_lose_it_refused() {
@@ -268,15 +287,40 @@ fn a_made_key_keeps_the_where_presses_that_would_lose_it_refused() {
                 g.made = true;
                 g.made_in = vec![0];
                 let before = g.plan.clone();
+                let chip = matches!(p, Press::Chip(..));
                 let _ = g.own(Own::from(p), &cx);
-                assert!(g.plan != before, "a press drawn live did nothing");
+                assert!(
+                    g.plan != before || (chip && g.live.chip.is_some()),
+                    "a press drawn live did nothing"
+                );
             }
             _ => {}
         }
     }
-    assert!(lost.contains(&Press::RemovePlace(0)));
-    assert!(lost.contains(&Press::PlaceVault(0, 1)));
-    assert!(!lost.contains(&Press::RemovePlace(1)));
+    // Vault 0, the key's only vault, chosen on its stick: taking it off is refused; moving it is
+    // not. Vault 1 on Stick 3 is also on Stick 4: taking it off is live.
+    let lost_with = |chip: (usize, Option<usize>)| {
+        let mut g = flow(Step::Where, 3);
+        g.plan = f.plan.clone();
+        g.sync_slots();
+        g.made = true;
+        g.made_in = vec![0];
+        g.live.chip = Some(chip);
+        offers(&g, &cx.view)
+            .into_iter()
+            .filter_map(|o| match o {
+                Offered::Refused(FlowPress::Own(p), _) => Some(p),
+                _ => None,
+            })
+            .collect::<Vec<Press>>()
+    };
+    assert!(lost_with((0, Some(0))).contains(&Press::TakeOff(0, 0)));
+    assert!(!lost_with((0, Some(0))).contains(&Press::PutOn(1, false)));
+    assert!(!lost_with((1, Some(1))).contains(&Press::TakeOff(1, 1)));
+    assert!(
+        lost.is_empty(),
+        "nothing of the card as laid out loses the key"
+    );
 }
 
 /// Invariant: The Vaults, Make and Write cards draw their Continue refused, as the flow refuses it, until the features that make a vault, make the key and write move the flow on.

@@ -7133,6 +7133,7 @@ action = "Computes the SHA-256 of a whole file to show and keep."
 row = "file-hash"
 standards = ["FIPS 180-4"]
 screens = [
+  "faraday-backup-flow",
   "faraday-files-area",
   "faraday-stick-visit",
   "faraday-vaults",
@@ -7149,6 +7150,8 @@ functions = [
   "app/features/faraday-stick-visit/src/copy.rs::read",
   "app/features/faraday-stick-visit/src/write.rs::took",
   "app/features/faraday-stick-visit/src/write.rs::settings_text",
+  "app/features/faraday-backup-flow/src/write.rs::hash",
+  "app/features/faraday-backup-flow/src/write.rs::compare",
   "app/owners/faraday-gpg/src/update.rs::listed",
   "core/faraday-files/src/lib.rs::finish_vault_writes",
   "core/faraday-files/src/lib.rs::read",

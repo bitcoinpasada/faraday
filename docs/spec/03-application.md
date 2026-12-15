@@ -689,8 +689,8 @@ composite is the one place the hand-over is written, and its test is one routing
   skipped; the strings made and typed back are `SecretText`, held as typed (`holds().typed`) and
   wiped at a lock; the stick names of a string and its Codex32QR (`stick_names`) and the rules of
   rotating a set and of the next free index are exported.
-- Built: the codex32 item's set actions up to the string made: **Add a share** and **Replace**
-  take the next index the set has not used (`next_index`) or the one replaced, **Rotate the set**
+- Built: the codex32 item's set actions: **Add a share** and **Replace** take the next index the
+  set has not used nor marked destroyed (`next_index`) or the one replaced, **Rotate the set**
   marks each old string held, lost or exposed and counts those out of reach (`rotation`: from the
   threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
   the string made shows through the reveal part (one `Reveal` for the item's strings, keyed by
@@ -699,17 +699,26 @@ composite is the one place the hand-over is written, and its test is one routing
   while that string is the one at hand (another string or the list opened, or the strings made
   again, closes it), and **Scan my copy** asks for `ScanFor::Text` on a string made
   here of 48 characters alone (the Codex32QR's); a string shown is put away when another item is
-  opened. The set's actions are drawn for a split set alone (a threshold of 2 or more) and are
-  drawn refused (`Refusal::SetNeedsInput`, Rule A10) until their input has a sender, so no walk to
-  destroying a paper string can start; the Make press is refused in Practice (`Refusal::Practice`).
+  opened. The set's actions are drawn for a split set alone (a threshold of 2 or more); with no
+  vault open they and their Make are drawn refused (`Refusal::SetNeedsVault`, Rule A10), as the
+  plan a vault keeps is the one record of the new strings' index and identifier, and beneath the
+  gate none starts or makes anything; the Make press is refused in Practice (`Refusal::Practice`),
+  where beneath the gate it makes no share and asks no draw. The strings and the new identifier
+  are typed into the item's own field, its keys by the field's route (`Press::StringKey`,
+  04 §12.6.7), offered and private; a string at an index the key's set facts mark destroyed is
+  neither taken nor counted (`Differs::Destroyed`).
 - Built: the codex32 item's Make press: **Make share E** takes the strings typed in (a held
   string typed whole, its checksum and header holding), refuses before the threshold of them
   (`Note::TypeMore`) and strings that do not rebuild the key (`Note::NotThisSeed`), derives the
   share at the index asked through `faraday-keys` (`codex32_derive`) and joins it to the plan's
   form; **Make the new set** takes the threshold and strings chosen (2 to 9, up to 31) and a
   new identifier of four characters (the old set's and any rotated away refused), asks for the
-  draw (`codex32_random_len`) and splits the seed with `Own::SetDrawn` (a draw too short makes
-  nothing), the new set becoming the plan's set for the seed and replacing the item's strings;
+  draw (`codex32_random_len`) as the session's `Draw` change under a ticket the item keeps (a lock,
+  the page left or the item closed drops it, and Make pressed again asks anew) and splits the seed
+  with the answer to the ticket last asked, `Own::SetDrawn` (an earlier ticket's answer, no
+  randomness or a draw too short makes nothing and leaves the old set whole), the new set becoming
+  the plan's set for the seed and replacing the item's strings; a share or a set made is saved to
+  the vault with the plan, after the checklist's first save where that has not come back yet;
   the string shown has the **Codex32QR** chip at 48 characters, drawn after
   the device check cleared the string, as the QR copy grid with its Blocks and Rows and the
   squares the sheet prints grey.
@@ -734,17 +743,14 @@ composite is the one place the hand-over is written, and its test is one routing
   `faraday-text-field`'s, its keys the page's own route `Press::NameKey`), Enter keeps the name into
   the card and the plan's names (saved with the plan), Escape drops it, any other board press keeps
   it; with no vault open the name is no control and reads "Place n".
-- **Open:** the codex32 item's: **Add a share**, **Replace** and **Rotate the set** stay refused
-  (drawn so, A10) until the typed strings have a sender (a keyboard that draws the typed field,
-  the field stays `Offered::No`, and nothing turns a key event into `Own::StringKey`) and the
-  draw has one (`Own::SetDrawn`); `Own::StringsMade` has none; the refusal past a flow's lock of
-  the three starts and of Make (`main`'s `c32_lock_refusal` reads the rule live and key-wide: the
+- **Open:** the codex32 item's: `Own::StringsMade` has no sender; the refusal past a flow's lock of
+  Add a share, Replace, Rotate the set and Make (`main`'s `c32_lock_refusal` reads the rule live and key-wide: the
   backup's locked flow, or any made, not done flow of any wallet holding the seed; the board's
   `PastLock` flag is this backup's alone, and the code reads it but it is no claim of that rule);
   the "how many strings are there" stepper of a set
   with unknown strings (`main`'s `c32_exist`, with its past-lock refusal and the note of more
-  unknown strings); the session's record of a set or a share made (its facts, the strings kept
-  and the saved plan), the dating of strings in the Backups record, and the composite's carrying
+  unknown strings); the session's record of a set or a share made (its facts and the strings
+  kept: until it is built the set's actions need a vault open), the dating of strings in the Backups record, and the composite's carrying
   of the reveal's answer to the item (the composite has no message for it yet; a scan's text
   reaches the item as the wallets area's `Own::StringScanned`).
 - **Built:** a seed's Krux code item (`faraday-backup` `kef`, `docs/KEF.md` §15.1 on `main`): its row reads
@@ -766,11 +772,14 @@ composite is the one place the hand-over is written, and its test is one routing
   this code) is a caution line on the card, and a check that fails or opens another seed a refused line
   under its field. The passphrases are wiped once sealed or checked, and by Skip, Back, the item closed,
   a stick, leaving the page (a seal or open under way is stopped) and a lock; a late answer is dropped.
+- **Built:** with no camera listed (`facts.cameras` empty) the drawn copy reads **Drawn copy: Not
+  scanned**, no **Scan my copy** is offered and the item is done once its code is checked (`kef_mark`);
+  on the quick paper backup (`docs/BACKUP-FLOW.md` §19) the item is its third card and **Not on Paper**
+  is not offered there (**Make a backup plan** changes the plan).
 - **Open:** the Krux code item's: the code's options (version, rounds, id) stay at Krux's defaults (the
-  tool's Options card is not offered on the item); with no camera the drawn copy is not offered
-  as **Drawn copy: Not scanned**; Practice's sample for the scanner; the Backups record of the code (its
-  two file names and status) and reading it back after the lock, so a code made here is kept only until
-  the lock.
+  tool's Options card is not offered on the item); Practice's sample for the scanner; the Backups record
+  of the code (its two file names and status) and reading it back after the lock, so a code made here is
+  kept only until the lock.
 - **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
   by hand and a passphrase on paper show the words with their numbers (or the passphrase) through
   the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
@@ -832,8 +841,12 @@ composite is the one place the hand-over is written, and its test is one routing
   through `faraday-wallets-area`), which draws its plan from the answers, stands on its Lock step
   and asks the lock at once with no Lock sheet; the carry brings it back on its Write card. A
   backup of the wallet past its lock and not done keeps its plan, and the press says so.
-- **Open:** Write to sticks' body (the places while a vault is open: the vault's sticks and their
-  rows), `Release`, Back up opened again on the wallet after the unlock reading the carried marks
+- **Built:** Write to sticks' body (`faraday-backup` `sticks_item.rs`): a row for each stick of
+  the plan's map, "Vault 1 (Place 1)" or "Stick 4 · 2 files", each Not written before the lock;
+  Lock and write refused while the open vaults keep copies of the plan that differ
+  (`Refusal::PlansDiffer`, `plan.rs`) or a vault keeps it for the other key order; `Release`, sent by the backup flow for each key its wallet
+  part holds once every stick is written, none before (`faraday-backup-flow` `write.rs`), and by Back up for each key held for the backup whose seed the plan keeps on no stick (only on paper) once every item but Write to sticks is done, none before (`faraday-backup` `release.rs`).
+- **Open:** Write to sticks' rows' files under each row and their ticks once written, Back up opened again on the wallet after the unlock reading the carried marks
   (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the sheets and
   the public files (their writers are not wired to the checklist), so Show the descriptor is
   reached only by a plan with no wallet sheet or public file before it; the Backups record's
@@ -917,7 +930,7 @@ session pane draws the files held; one owner keeps one list (K8). Turned down: a
 others message, which would be a fourth owner for one list.
 
 **Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret is held as one); what the Inbox's files give together, read through `Read::found` by file handle (`found.rs`: the wallets the wallet files describe, once each by descriptor with the session's own and whether each is loaded, the seeds the words files make by fingerprint with the loaded keys, and the account keys no wallet here uses; each file is read once, when it comes in or, for a public file a lock carried, when the session starts, and the sets are put together in `update` whenever files, wallets or keys change and once at the start, never while drawing, and gone with the files at a lock), and `Read::file_len`, the length of a held file; a PSBT waiting to be signed and the vaults' marks on the pane are not. What the Inbox's files give only together (a words file with the passphrase file named `passphrase-` and the fingerprint they make, at most 64 pairs worked out, and SLIP-39 shares and codex32 strings by their set) is worked out from the bytes when the list of Inbox files or a name in it changes: `Found` lists the seed once with all its files, a set short of its threshold as a waiting line, and a file of one extended private key or hex master seed as the seed it makes.
-**Open:** nothing sends `Release` yet (the backup write, 09 manifest, is not built), so a carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port; what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
+**Open:** `Release` is sent only by a wallet's backup flow once every stick is written and by Back up for a key kept only on paper once its other items are done (a GPG key's or Secure Boot keys' flow holds no list of keys to release), so another carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port; what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
 features' states (section 01, §4.3). The settings owner holds the person's choices.
@@ -1228,8 +1241,7 @@ and never adds or changes a key. A tick the wallet already has stays. The messag
 (`Refusal::NotInWallet`, nothing merged) when a ticked key is no key of the wallet, when `ticks`
 and `from`'s keys differ in number, and (`Refusal::Gone`) when the wallet is not held. `main`
 (`wallet.rs` `merge_key_ticks`, `keycheck.rs` `merge_ticks`) ignored a tick for a key not in the
-wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`. After the merge the feature sends `KeepTicks` (the wallet, the sheet's policy and its ticks), and each open vault's wallet record of the same wallet (`same_text`, so another key order is the same wallet) takes the ticked keys as the places of its own keys (`faraday-vaults` `ticks`): none is cleared, a place past the record's most is left out, a record that would not change is not written, and a vault written is `Changed::Edited`. A sheet with nothing ticked, or whose ticks do not match its keys in number, writes nothing. A vault that is read-only or being sealed is not written and named in `NotAll`; `main` skipped any vault its store called locked (read-only or sealing) without a word; `next` names it. No word is shown for any refusal, as on `main`. When a wallet comes from a vault (`WalletCame`, source a vault), the feature reads the ticks of every open vault's record of the same wallet into its key checks, key by key and never by place, as `main`'s load did; a wallet already held, or one that did not come from a vault, takes none. **Open:** the composite does not yet send `Msg::Ticked` (after the wallets feature has the wallet's
-`WalletCame`, or it is refused as `Gone`), and a tick toggled by hand on the wallet's card is not yet written into the vaults (`main`'s `vault_toggle_tick`). Not held by a test: the read-only refusal (a read-only document cannot be made from a made vault).
+wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`. After the merge the feature sends `KeepTicks` (the wallet, the sheet's policy and its ticks), and each open vault's wallet record of the same wallet (`same_text`, so another key order is the same wallet) takes the ticked keys as the places of its own keys (`faraday-vaults` `ticks`): none is cleared, a place past the record's most is left out, a record that would not change is not written, and a vault written is `Changed::Edited`. A sheet with nothing ticked, or whose ticks do not match its keys in number, writes nothing. A vault that is read-only or being sealed is not written and named in `NotAll`; `main` skipped any vault its store called locked (read-only or sealing) without a word; `next` names it. No word is shown for any refusal, as on `main`. When a wallet comes from a vault (`WalletCame`, source a vault), the feature reads the ticks of every open vault's record of the same wallet into its key checks, key by key and never by place, as `main`'s load did; a wallet already held, or one that did not come from a vault, takes none. The wallets area takes a sheet's ticks as `Msg::Registered { wallet, from, ticks }` and sends them on as `Msg::Ticked`: at once where the wallets feature holds the wallet, else (refused as `Gone`: the session adds a wallet before the feature hears its `WalletCame`) held in the area until the wallet's `WalletCame` has reached the feature, dropped as the wallet goes and at a lock. **Open:** nothing sends `Msg::Registered` yet: Spend's `Said::Registered` names the wallet and its ticks but not its id or the policy the sheet asked about, and Spend is the signing area's child, so the way up through the device composite is the next step. A tick toggled by hand on the wallet's card is not yet written into the vaults (`main`'s `vault_toggle_tick`): `KeepTicks` only adds ticks, so writing a tick on and never its untick would leave a vault vouching for a key the person unticked; the vaults owner's clear is needed first. Not held by a test: the read-only refusal (a read-only document cannot be made from a made vault).
 
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
@@ -1428,6 +1440,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `BackupSave` | Back up's **Save into** (`BackupSave`, boxed): the open vault, each session key the plan puts there with the fingerprint it was offered at and whether its passphrase goes with it, the wallet where the plan puts its description there, and the plan where the vault keeps a copy | `Result<(), BackupRefused>`: the vault's name and why (`BackupRefusal`: `Put(PutRefusal)` or `Plan(PlanRefusal)`); a plan kept for the other key order refuses before anything is written; each key the vault does not hold, then the wallet, then the plan, and a refused put stops there with what was written before it kept; the vault is counted changed where anything was written. **Built.** `faraday-vaults` `backup_save.rs`. |
+| `PutEvery` | a backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4): the open vaults the key goes into and the key made (`faraday_keys::vault::MadeKey`; each vault takes a copy) | `Result<(), PutEveryRefused>`: the name of the vault that refused and why (`PutRefusal`); every vault is checked first (open, not sealing, not read-only), then written in turn with every check of a `Put`, and a refusal takes back the copy each vault before it took, so the key is in every vault given or in none (`faraday-vaults` `put_every.rs`) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
 | `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
 | `OnStick` | a vault file's SHA-256 (`sha: [u8; 32]`) and the label of the stick the stick visit wrote it to or read it from (`label: Text`) | `()`: kept until power-off, the newest label for each SHA-256 (`vaults.on_stick`, 05 §7.4) |

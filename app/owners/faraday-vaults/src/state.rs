@@ -968,6 +968,10 @@ impl vaults::Read for State {
         }
     }
 
+    fn sealed_at_lock(&self) -> Vec<vaults::SealedCopy> {
+        crate::sealed::sealed_at_lock(self)
+    }
+
     fn current(&self) -> Option<VaultId> {
         self.contents.current()
     }

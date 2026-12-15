@@ -47,8 +47,6 @@ macro_rules! words_vm_names {
     backup_flow_card_lock: "Lock",
     /// Step 7's card.
     backup_flow_card_done: "Done",
-    /// Button on Where: another place.
-    backup_flow_add_place: "Add a place",
     /// A place's line: what it keeps, the medium first.
     backup_flow_place_keeps: "A {} with",
     /// A new vault, as a place's choice and a vault's state.
@@ -121,8 +119,6 @@ macro_rules! words_vm_names {
     backup_flow_hold_confirm_place: "Hold: this is {}",
     /// A stick that reads as one bound to another place.
     backup_flow_bound_place: "This is {}",
-    /// Tap for a stick that keeps two vaults.
-    backup_flow_both: "One {} for both",
     /// Asks for the stick to be pulled.
     backup_flow_pull: "Pull the {}",
     /// Under an existing vault's Unlock.
@@ -343,8 +339,6 @@ macro_rules! words_vm_names {
     /// Bring in the sticks closed with some read: the others are read on
     /// Write the sticks. `{}`: the sticks read, then all of them.
     backup_flow_read_rest_at_write: "{} of {} read, the rest as written",
-    /// Takes a place off the plan.
-    backup_flow_remove: "Remove",
     /// A vault on a stick, seen open this session.
     backup_flow_seen: "{} · seen {}",
     /// A vault of the plan, open.
@@ -380,8 +374,6 @@ macro_rules! words_vm_names {
     /// Toast: a lock's save failed with a backup waiting, so the process did
     /// not restart.
     toast_lock_unrestarted: "Locked without a restart. No stick can be written until the next lock",
-    /// Button on Where: the place also keeps this vault's stick.
-    backup_flow_also: "Also {}",
     /// Button on Where: this place's stick carries the key's public files.
     backup_flow_public_here: "Public files here",
     /// Toast: a key is not made with a stick in.
@@ -410,6 +402,24 @@ macro_rules! words_vm_names {
     backup_flow_card_make_wallet: "Make the keys",
     /// A vault chip's menu title and its first item, naming the sticks.
     backup_flow_layout_put_on: "Put on…",
+    /// The Sticks and vaults card: the vault chosen put on stick {}.
+    backup_flow_layout_put_on_n: "Put on {}",
+    /// The Sticks and vaults card: the vault chosen moved to stick {}.
+    backup_flow_layout_move_to: "Move to {}",
+    /// The Sticks and vaults card: the vault chosen copied to stick {}, also kept where it is.
+    backup_flow_layout_copy_to: "Copy to {}",
+    /// The Sticks and vaults card: vault {} taken off its stick, back to the list.
+    backup_flow_layout_take_off: "Take off {}",
+    /// The Sticks and vaults card's check: a vault on no stick (Continue waits).
+    backup_flow_layout_on_no_stick: "{} is on no stick",
+    /// The Sticks and vaults card's check: the vaults sharing a stick, the stick.
+    backup_flow_layout_share: "{} share {}: losing it loses both",
+    /// The Sticks and vaults card's check: a stick that holds no vault.
+    backup_flow_layout_holds_none: "{} holds no vault",
+    /// Two names, or the last two of a list, joined.
+    backup_flow_layout_and: "{} and {}",
+    /// The Sticks and vaults card: the vaults on no stick.
+    backup_flow_layout_list: "On no stick",
     /// A stick named by its vault before the keys exist: "the stick for
     /// Vault 1".
     backup_flow_stick_for_vault: "the {} for {}",

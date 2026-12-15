@@ -10,6 +10,15 @@ use crate::live::{Purpose, Reading};
 use crate::plan::VaultPlan;
 use crate::sticks::{Pick, Problem};
 
+/// The boot stick's data partition is listed: **Use the boot stick** may be offered.
+pub(crate) fn boot_data_in(view: &faraday_kernel::View<'_>) -> bool {
+    view.facts
+        .sticks
+        .listed
+        .iter()
+        .any(|s| s.boot && !faraday_boot::layout::is_boot_label(s.label.as_bytes()))
+}
+
 impl BackupFlow {
     /// The stick a stick put in goes to: the waiting one the person pressed last, else the first
     /// one waiting.
@@ -39,6 +48,7 @@ impl BackupFlow {
             && let Some(k) = self.slots.get_mut(s)
         {
             k.later = false;
+            k.boot = false;
         }
         if self.needs_bind(s) {
             self.live.want = Some(s);
@@ -101,6 +111,37 @@ impl BackupFlow {
             && self.slots.get(k).is_some_and(|s| s.bound.is_none())
             && !self.is_later(k)
             && self.put_off_ok(k)
+    }
+
+    /// Slot `k` may take the boot stick (`docs/STICK-SETUP.md` §3.3): it waits at Bring in the
+    /// sticks with nothing being read, the boot stick is in and serves no other slot, and the
+    /// slot keeps only new vaults, so it is read and checked when it is written (a vault already
+    /// on a stick is read now, from a stick of its own).
+    pub(crate) fn can_use_boot(&self, k: usize, boot_in: bool) -> bool {
+        boot_in
+            && !(0..self.slots.len()).any(|j| self.boot_holds(j))
+            && self.step == Step::Sticks
+            && !self.setup
+            && self.live.reading.is_none()
+            && self.slots.get(k).is_some_and(|s| s.bound.is_none())
+            && self.put_off_ok(k)
+    }
+
+    /// **Use the boot stick** on slot `k`: its figure reads Boot stick, the other sticks are
+    /// numbered again from 2, and the boot stick's data partition is written and checked for it
+    /// at the write step. Nothing where it may not.
+    pub(crate) fn use_boot(&mut self, k: usize, boot_in: bool) -> bool {
+        if !self.can_use_boot(k, boot_in) {
+            return false;
+        }
+        if let Some(s) = self.slots.get_mut(k) {
+            s.boot = true;
+            s.later = true;
+        }
+        if self.live.want == Some(k) {
+            self.live.want = None;
+        }
+        true
     }
 
     /// Slot `k` put off, once the person chose it in the dialog.
