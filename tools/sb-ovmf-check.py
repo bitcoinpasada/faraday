@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Secure Boot, end to end in real UEFI firmware (docs/FLOWS.md "Secure Boot", the test).
 
-    faraday/tools/sb-ovmf-check.py OUT_DIR [IMAGE.efi]
+    tools/sb-ovmf-check.py OUT_DIR [IMAGE.efi]
 
 For each enrolment policy, Faraday's own keys alone and Windows-compatible:
 
@@ -31,7 +31,7 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 OVMF_DIRS = ["/usr/share/edk2/x64", "/usr/share/edk2-ovmf/x64", "/usr/share/OVMF"]
 # The Secure Boot build and its empty variable store, as Arch and Fedora

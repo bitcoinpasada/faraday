@@ -500,7 +500,11 @@ impl Pages<'_> {
             c => c,
         };
         let ptr_end = h + head + 2 * cells;
-        if ptr_end > self.usable || content < ptr_end || content > self.usable {
+        if ptr_end > self.usable
+            || content < ptr_end
+            || content > self.usable
+            || no_cells_refused(page, depth, leaf, cells)
+        {
             return Err(Error::BadPage(page));
         }
         let outside = Error::CellOutside(page);
@@ -576,6 +580,14 @@ impl Pages<'_> {
     }
 }
 
+/// Whether a b-tree page with `cells` cells is refused for having none, as SQLite refuses it:
+/// a page below a tree's root always holds a cell (`getAndInitPage`), and so does a root
+/// interior page other than page 1 (`moveToRoot`). Only a root leaf, an empty table or index,
+/// holds none. Read as empty, such a page would drop the rows its cells held.
+fn no_cells_refused(page: u32, depth: usize, leaf: bool, cells: usize) -> bool {
+    cells == 0 && (depth > 0 || (!leaf && page != 1))
+}
+
 impl Pages<'_> {
     /// Walks an index b-tree for its pages only (section 1.6): each page,
     /// cell payload's overflow chain included, is marked once. No entry's
@@ -598,7 +610,11 @@ impl Pages<'_> {
             c => c,
         };
         let ptr_end = head + 2 * cells;
-        if ptr_end > self.usable || content < ptr_end || content > self.usable {
+        if ptr_end > self.usable
+            || content < ptr_end
+            || content > self.usable
+            || no_cells_refused(page, depth, leaf, cells)
+        {
             return Err(Error::BadPage(page));
         }
         let outside = Error::CellOutside(page);

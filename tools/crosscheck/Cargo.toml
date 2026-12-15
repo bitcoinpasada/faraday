@@ -21,6 +21,8 @@ faraday-codec = { path = "../../core/faraday-codec", features = ["decode"] }
 # BBQr and the numbered text parts.
 faraday-qr = { path = "../../core/faraday-qr" }
 faraday-psbt = { path = "../../core/faraday-psbt" }
+# Decode's view of a transaction (the tx area's `tx.decode`).
+faraday-decode = { path = "../../app/features/faraday-decode", features = ["crosscheck"] }
 # Another wallet's file read as a wallet, as every screen that takes one
 # reads it (`wallet::read_wallet`).
 faraday-intake = { path = "../../core/faraday-intake" }
