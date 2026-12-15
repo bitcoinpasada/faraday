@@ -165,6 +165,7 @@ pub(crate) fn held(name: &str, load: bool, parts: usize) -> Held {
                 source: WalletSource::Made,
                 checked: true,
                 network: Network::Testnet,
+                ticks: Vec::new(),
             }]
         })
         .unwrap_or_default();
@@ -205,6 +206,7 @@ fn mainnet_spending(path: &str) -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Mainnet,
+            ticks: Vec::new(),
         }],
     )
 }
@@ -620,6 +622,7 @@ fn a_held_silent_payments_wallet_is_planned_with_its_description_as_text() {
             source: WalletSource::Made,
             checked: true,
             network: Network::Testnet,
+            ticks: Vec::new(),
         }
     };
     let here = silent(fp);
@@ -727,6 +730,7 @@ fn a_key_loaded_without_words_gets_a_vault_and_is_not_on_its_own_device() {
         source: WalletSource::Made,
         checked: true,
         network: Network::Testnet,
+        ticks: Vec::new(),
     };
     let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
     let loaded = Held::of(keys, vec![wallet(policy.clone())]);

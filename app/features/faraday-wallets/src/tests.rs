@@ -557,6 +557,7 @@ fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     }];
     (
         Held {
@@ -853,6 +854,7 @@ fn pressing_the_name_again_keeps_what_is_typed() {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     });
     rename_press(&held, &mut state, id);
     rename_key(&held, &mut state, Key::Char('x'));
@@ -1221,6 +1223,7 @@ fn savings_held() -> (Held, State, WalletId) {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     }];
     (
         Held {

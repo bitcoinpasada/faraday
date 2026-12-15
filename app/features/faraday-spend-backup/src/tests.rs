@@ -145,6 +145,7 @@ fn wallet_of(keys: &Keys) -> (WalletView, [Fingerprint; 3]) {
             source: WalletSource::Made,
             checked: false,
             network: Network::Mainnet,
+            ticks: Vec::new(),
         },
         fps,
     )

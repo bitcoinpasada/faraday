@@ -45,6 +45,7 @@ pub use faraday_templates::flow::{
 };
 pub use flow::{
     AccountLine, AddressLine, ChipLine, ChoiceLine, ConfirmLine, FlowPress, FlowSheet, KeyLine,
+    RegisterLine,
     LeadLine, NoticeLine, PressOf, Question, ShowFlow, fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
@@ -58,6 +59,19 @@ where
     <F as faraday_kernel::StepFlow>::Own: From<<F as ShowFlow>::Press>,
 {
     flow::onward_button(inner, view, show)
+}
+/// The register sheet as the fill places it, for a test to draw. Only a dev-dependency turns it
+/// on.
+#[cfg(feature = "test-support")]
+pub fn register_sheet_of<'s, F: ShowFlow>(
+    inner: &'s F,
+    view: &faraday_kernel::View<'s>,
+    show: &faraday_kernel::Show<'s>,
+) -> Option<faraday_organisms::sheet::DialogModel<'s, PressOf<F>>>
+where
+    <F as faraday_kernel::StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    flow::register_sheet_of(inner, view, show)
 }
 pub use descriptor_row::descriptor_row;
 /// The step's pick as the fill builds it, for a test to draw. Only a dev-dependency turns it on.

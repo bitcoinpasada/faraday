@@ -534,6 +534,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             answer(id, session::Done::MarkChecked(Ok(())))
         }
+        // The person's ticks are no input to the Inbox's finds: nothing is worked out again.
+        Change::TickKeys(tick) => {
+            state.wallets.tick_keys(tick.wallet, tick.ticks);
+            answer(id, session::Done::TickKeys(()))
+        }
         // The network is the mode's, fixed for a build of the scope: the same kind of network
         // is no move, another kind is refused (`wallets::follow`).
         Change::Follow(follow) => {

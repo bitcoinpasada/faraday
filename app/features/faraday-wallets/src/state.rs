@@ -201,6 +201,11 @@ impl State {
         }
     }
 
+    /// Each wallet held with the person's ticks of its keys, one per key.
+    pub(crate) fn tick_marks(&self) -> impl Iterator<Item = (WalletId, &[bool])> {
+        self.cards.held.iter().map(|h| (h.id, h.checks.ticks()))
+    }
+
     /// Wallet `id` and the person's ticks of its keys, one per key, where any key is ticked;
     /// `None` for a wallet not held or with no tick.
     pub(crate) fn ticked(&self, id: WalletId) -> Option<(&WalletPolicy, &[bool])> {

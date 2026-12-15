@@ -257,6 +257,26 @@ fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
+/// The person's ticks of each wallet, set on the session's wallet where they differ from what it
+/// shows (`WalletView::ticks`), so a screen of another feature (Spend's Review) reads them there.
+fn ticks_said(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
+    for (wallet, ticks) in state.tick_marks() {
+        let Some(w) = cx.view.session.wallet(wallet) else {
+            continue;
+        };
+        if (0..ticks.len().max(w.ticks.len())).all(|i| w.ticked(i) == ticks.get(i).copied().unwrap_or(false)) {
+            continue;
+        }
+        let set = session::TickKeys {
+            wallet,
+            ticks: ticks.to_vec(),
+        };
+        fx = fx.change(set, (), |(), ()| Msg::TicksSet);
+    }
+    fx
+}
+
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match msg {
         Msg::Press(Press::Tick { wallet, key }) => {
@@ -373,7 +393,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 return Effects::none().change(keep, (), |(), done| Msg::TicksKept(done));
             }
         }
-        Msg::TicksKept(_) => {}
+        Msg::TicksKept(_) | Msg::TicksSet => {}
         Msg::PassChecked { ticket, matched } => return checked(state, ticket, matched, cx),
     }
     Effects::none()
@@ -404,7 +424,7 @@ impl Feature for Wallets {
         {
             state.chart_close();
         }
-        step(state, msg, cx)
+        step(state, msg, cx).and(ticks_said(state, cx))
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -418,6 +438,7 @@ impl Feature for Wallets {
                             read_back(state, *id, &w.policy, &cx.view, cx.compute);
                         }
                         backups(state, cx);
+                        return ticks_said(state, cx);
                     }
                 }
                 session::Changed::WalletGone(id) => state.gone(*id),
@@ -553,6 +574,7 @@ impl Feature for Wallets {
             )
             | Msg::Key(_)
             | Msg::TicksKept(_)
+            | Msg::TicksSet
             | Msg::ElectrumAdded(_)
             | Msg::PassChecked { .. }
             | Msg::Removed

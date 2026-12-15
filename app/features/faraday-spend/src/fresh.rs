@@ -57,9 +57,9 @@ pub(crate) fn worked_out(
     let wallet_id = wallet.and_then(|w| held.id(w));
     let complete = spend.finished.is_some() || spend.finish().is_ok();
     let txid = crate::txid::says(&spend.psbt, spend.finished.as_ref().map(|f| &f.tx));
-    // Every key of a wallet of several keys, as Review shows them: only a key's own tick makes it
-    // checked, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
-    // `Rows::of_descriptor` does.
+    // Every key of a wallet of several keys, as Review shows them: what the keys loaded here say
+    // of each, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
+    // `Rows::of_descriptor` does. The person's ticks are the wallet's, read while drawing.
     let key_rows = wallet
         .and_then(|w| cx.view.session.wallets().get(w))
         .filter(|w| w.policy.keys().len() > 1)

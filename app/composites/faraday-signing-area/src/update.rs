@@ -38,6 +38,7 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
             from,
             ticks,
         }),
+        S::TickKey { wallet, key } => Route::Up(Out::TickKey { wallet, key }),
     }
 }
 

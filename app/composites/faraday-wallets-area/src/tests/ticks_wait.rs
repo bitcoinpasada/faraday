@@ -37,6 +37,7 @@ fn savings(wallet: bool) -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Testnet,
+            ticks: Vec::new(),
         }]
     } else {
         Vec::new()
