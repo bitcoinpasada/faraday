@@ -1798,7 +1798,8 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
         .collect();
     assert_eq!(changes.len(), 2, "the vaults and the session's wallet");
     // The session's wallet takes the merged tick, so another feature's screen reads it there.
-    let AnyChange::Session(faraday_kernel::session::Change::TickKeys(set)) = changes.remove(1) else {
+    let AnyChange::Session(faraday_kernel::session::Change::TickKeys(set)) = changes.remove(1)
+    else {
         panic!("the session's wallet takes the ticks")
     };
     assert_eq!(set.wallet, id);
