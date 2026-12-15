@@ -5,12 +5,16 @@
 //! None of these types is `Clone` or `Debug`: a copy of the held bytes would outlive the lock, and
 //! a print would show them.
 
-use faraday_kernel::{AtLock, Underway, plain_at_lock};
+use faraday_kernel::feature::UnlockAnswer;
+use faraday_kernel::{AtLock, Underway, Waiting, plain_at_lock};
+use faraday_keys::vault::VaultId;
+use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
 use crate::kind::Step;
+use crate::make::{Asked, Entered, Entry, MakeWhy};
 use crate::plan::Target;
 use crate::sticks::{Pick, Problem, VaultRead};
 use crate::write::{Sending, Taken};
@@ -212,12 +216,42 @@ pub struct Live {
     /// The vault being unlocked.
     #[lock(session)]
     pub(crate) unlocking: Option<usize>,
+    /// The vault whose passphrase field is open on the Vaults card (**Open {vault}**).
+    #[lock(session)]
+    pub(crate) opening: Option<usize>,
+    /// That vault's passphrase, as typed. A secret.
+    #[lock(typed)]
+    pub(crate) pass: Option<pass::State>,
+    /// Why the last unlock of a vault left it locked, as the vault owner answered it.
+    #[lock(public)]
+    pub(crate) vault_why: Option<(usize, UnlockAnswer)>,
+    /// The plan's vaults open, each with the vault owner's handle of it: a lock closes them.
+    #[lock(public)]
+    pub(crate) opened: Vec<(usize, VaultId)>,
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,
-    /// The key is being made.
+    /// The GPG key's name, as typed on the Make card.
+    #[lock(typed)]
+    pub(crate) name: Entered,
+    /// The GPG key's email, as typed on the Make card.
+    #[lock(typed)]
+    pub(crate) email: Entered,
+    /// The field of the Make card typing goes to.
     #[lock(session)]
-    pub(crate) making: bool,
+    pub(crate) entry: Option<Entry>,
+    /// The GPG key's term chosen, in years (0 is never); none is the default.
+    #[lock(session)]
+    pub(crate) term: Option<u32>,
+    /// The answer the Make card waits on: the draw, the make job or the vaults' write.
+    #[lock(session)]
+    pub(crate) wait: Waiting,
+    /// The key being made or copied, while the Make card waits on it.
+    #[lock(session)]
+    pub(crate) asked: Option<Asked>,
+    /// Why the last make or copy wrote nothing.
+    #[lock(public)]
+    pub(crate) make_why: Option<MakeWhy>,
     /// Two sticks are in.
     #[lock(session)]
     pub(crate) crowd: bool,
@@ -238,7 +272,8 @@ pub struct Live {
 
 impl Live {
     /// What a card's entry leaves behind: the line over the card, the open question about a
-    /// passphrase, the mismatch, the vault being unlocked and the stick being read.
+    /// passphrase, the mismatch, the vault being unlocked, the stick being read, and the
+    /// passphrase field open with what was typed in it.
     pub(crate) fn enter(&mut self) {
         self.open = None;
         self.problem = None;
@@ -246,6 +281,9 @@ impl Live {
         self.not_it = None;
         self.unlocking = None;
         self.reading = None;
+        self.opening = None;
+        self.pass = None;
+        self.vault_why = None;
     }
 }
 

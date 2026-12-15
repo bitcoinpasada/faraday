@@ -338,7 +338,7 @@ pub enum PlanChange {
 /// A plan to save, in owned parts (the owner builds the record).
 pub struct PlanSave {
     /// The wallet as the vault keeps it (its checksummed descriptor).
-    pub wallet_text: String,
+    pub wallet_text: String, // public text: the descriptor, public keys only
     /// The policy of the wallet.
     pub policy: faraday_bip::policy::WalletPolicy,
     /// Fingerprints of the keys made here with their backup pending.
@@ -346,11 +346,11 @@ pub struct PlanSave {
     /// The plan's shape.
     pub shape: faraday_plan::Shape,
     /// The medium files move on, as the map names it.
-    pub medium: String,
+    pub medium: String, // public text: the medium's name on the map
     /// The answers the plan was made with.
     pub answers: faraday_plan::Answers,
     /// The places' names.
-    pub names: Vec<String>,
+    pub names: Vec<String>, // public text: the places' names, as the map shows them
     /// Notes to keep as the plan's, `None` where the record's own stay.
     pub notes: Option<Vec<faraday_plan::Note>>,
     /// The board's edits to the map since the plan was last saved: each vault's notes follow
@@ -388,14 +388,41 @@ pub struct BackupSave {
     pub plan: Option<PlanSave>,
 }
 
-/// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4): the key made once, written into every
-/// vault given in one action, or into none. Each vault is checked and written in turn; a refusal
-/// in any takes back what was written in those before it.
+/// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4) and its **Copy the key** (§15.8): the
+/// key written into every vault given in one action, or into none. Each vault is checked and
+/// written in turn; a refusal in any takes back what was written in those before it.
 pub struct PutEvery {
     /// The open vaults the key goes into, each once.
     pub vaults: Vec<VaultId>,
-    /// The key made: each vault takes a copy of it.
-    pub key: faraday_keys::vault::MadeKey,
+    /// The key: each vault takes a copy of it.
+    pub key: EveryKey,
+}
+
+/// The key a [`PutEvery`] writes.
+pub enum EveryKey {
+    /// A key made here (Make): each vault takes a copy of it.
+    Made(faraday_keys::vault::MadeKey),
+    /// A GPG key's or Secure Boot keys' record already in an open vault (Copy the key): each
+    /// vault takes a copy the vault owner makes, so the secrets never reach the caller.
+    From {
+        /// The open vault that holds the key.
+        vault: VaultId,
+        /// The record's place in that vault.
+        record: usize,
+    },
+}
+
+/// A backup flow's **Unlock {vault}** (`docs/BACKUP-FLOW.md` §4.3): the vault file the flow
+/// names, unlocked with the passphrase typed on its Vaults card, as the Files area's import
+/// unlocks one. Answered once: with the vault opened, or with why it stays locked; an ask made
+/// while another is under way ends that one (`UnlockAnswer::Ended`).
+pub struct FlowUnlock {
+    /// The vault file, in the inbox or the outbox.
+    pub file: crate::FileId,
+    /// The file's name, for the words of a refusal.
+    pub name: Text,
+    /// The passphrase typed.
+    pub passphrase: faraday_text::secret::SecretText,
 }
 
 /// Why a [`PutEvery`] wrote nothing, with the name the vault that refused shows: the flow names
@@ -572,6 +599,8 @@ pub enum Change {
     BackupSave(Box<BackupSave>),
     /// Writes a key made into every vault given, or into none.
     PutEvery(PutEvery),
+    /// Unlocks a vault file a backup flow names.
+    FlowUnlock(FlowUnlock),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -727,6 +756,8 @@ pub enum Done {
     BackupSave(Result<(), BackupRefused>),
     /// The key made was written into every vault given, or into none.
     PutEvery(Result<(), PutEveryRefused>),
+    /// The vault a backup flow named was opened, or stays locked and why.
+    FlowUnlock(Result<VaultId, crate::feature::UnlockAnswer>),
 }
 
 /// What the vault owner reports changed.
@@ -768,6 +799,11 @@ change!(
         vault: Text::new(),
         why: PutRefusal::NoVault,
     })
+);
+change!(
+    Vaults,
+    FlowUnlock => Result<VaultId, crate::feature::UnlockAnswer>,
+    Err(crate::feature::UnlockAnswer::Ended)
 );
 
 /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
