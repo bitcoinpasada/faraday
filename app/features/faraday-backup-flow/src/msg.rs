@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -47,6 +47,14 @@ pub enum Own {
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
+    /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
+    /// go back to Back up (`Out::MarksKept`).
+    BackUpBegun {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The wallet's descriptor checksum.
+        checksum: Text,
+    },
     /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
     /// written any more, here and beside.
     Deleted {
@@ -87,6 +95,15 @@ pub enum Out {
     /// Vaults no place keeps any more, by salt: the session closes each open one that holds only
     /// this flow's key.
     Dropped(Vec<[u8; 32]>),
+    /// The answer to `Own::BackUpBegun`: the wallet's flow is past its lock, and this is what the
+    /// person marked done on its checklist before the lock (`docs/BACKUP-FLOW.md` §10.2).
+    /// Boxed: the marks are many lists.
+    MarksKept {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The marks the flow carried.
+        marks: Box<crate::Marked>,
+    },
 }
 
 impl core::convert::From<Ending> for Out {

@@ -310,6 +310,17 @@ impl StepFlow for BackupFlow {
                 fx.note(Said::PastLock)
             };
         }
+        // Back up begun on a wallet: the marks this wallet's flow carried across its lock go back
+        // to it where the flow is past the lock; nothing here changes, under a write too.
+        if let Own::BackUpBegun { wallet, checksum } = m {
+            return match self.carried_marks(&checksum) {
+                Some(marks) => fx.out(Out::MarksKept {
+                    wallet,
+                    marks: Box::new(marks),
+                }),
+                None => fx,
+            };
+        }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
             if self.live.writing.is_none() {
@@ -355,6 +366,7 @@ impl StepFlow for BackupFlow {
             | Own::UseAnother
             | Own::Begin(_)
             | Own::Wallet(_)
+            | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. } => Gated::Other,
             Own::AddPlace
@@ -414,9 +426,11 @@ impl StepFlow for BackupFlow {
                 Ok(Dropped::default())
             }
             // Taken above.
-            Own::Begin(_) | Own::Wallet(_) | Own::Deleted { .. } | Own::Emptied { .. } => {
-                Ok(Dropped::default())
-            }
+            Own::Begin(_)
+            | Own::Wallet(_)
+            | Own::BackUpBegun { .. }
+            | Own::Deleted { .. }
+            | Own::Emptied { .. } => Ok(Dropped::default()),
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())

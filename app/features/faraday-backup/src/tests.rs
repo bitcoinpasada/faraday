@@ -17,6 +17,8 @@ use faraday_vault::xor::XorFacts;
 
 use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 
+mod marks_kept;
+
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
 pub(crate) struct Held {
     keys: Keys,
@@ -178,7 +180,10 @@ fn begun_from(cx: &Ctx<'_>, from: From) -> BackUp {
     };
     assert!(flow.refuses(&own, &cx.view).is_none());
     let out = seen(flow.own(own, cx)).outs;
-    assert!(matches!(out.as_slice(), [Out::Open(crate::Page::Backup)]));
+    assert!(matches!(
+        out.as_slice(),
+        [Out::Open(crate::Page::Backup), Out::Begun { .. }]
+    ));
     flow
 }
 

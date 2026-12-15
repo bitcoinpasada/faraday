@@ -72,6 +72,15 @@ pub enum Own {
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
     PastLock(bool),
+    /// The wallet's backup flow is past its lock: what was marked done before its Lock and write,
+    /// as the flow carried it, stays done, and paper and files stay as made
+    /// (`docs/BACKUP-FLOW.md` §10.2, §15.8). Boxed: the marks are many lists.
+    MarksKept {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The marks the flow carried.
+        marks: Box<crate::Returned>,
+    },
     /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
@@ -282,6 +291,14 @@ pub enum Out {
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),
+    /// Back up was begun on a wallet: the wallet's backup flow answers with the marks it carried
+    /// where it is past its lock (`Own::MarksKept`).
+    Begun {
+        /// The wallet.
+        wallet: WalletId,
+        /// The wallet's descriptor checksum, which the flow knows the wallet by.
+        checksum: faraday_text::Text,
+    },
 }
 
 impl core::convert::From<Ending> for Out {

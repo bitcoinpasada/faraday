@@ -1215,7 +1215,10 @@ not. To change them the person finishes this backup's writes and runs
 **Back up** again on the wallet, a backup of its own (owner,
 2026-10-15). While a backup of the wallet is past its lock and not done,
 Back up's checklist and its Lock and write never replace that backup's
-plan.
+plan. Back up begun on the wallet then is told so by the wallet's flow,
+with what its checklist had marked done at Lock and write, which stays
+done (built: Back up's `Out::Begun`, the flow's `Out::MarksKept`, Back
+up's `Own::MarksKept`).
 
 **Taking something out of a vault** is allowed only for what this backup
 itself put into that vault. Refused, with the plan left as it was:

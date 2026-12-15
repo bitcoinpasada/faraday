@@ -253,6 +253,17 @@ impl BackupFlow {
         self.made && matches!(self.step, Step::Write) && !self.all_written()
     }
 
+    /// What the person marked done on the checklist of the wallet with this checksum, where its
+    /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
+    /// those items done (§10.2).
+    pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .find(|f| f.of_wallet(checksum) && f.past_lock())
+            .and_then(|f| f.wallet.as_ref())
+            .map(|w| w.marks.clone())
+    }
+
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
     /// progress, else a new one in place of one done) takes the checklist, its plan drawn from
     /// the answers and every vault of the plan holding what Save into put there, and stands

@@ -842,6 +842,28 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
         ))),
+        // Back up begun on a wallet: the wallet's backup flow answers with the marks it carried
+        // across its lock, where it is past it (`docs/BACKUP-FLOW.md` §10.2).
+        B::Begun { wallet, checksum } => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::BackUpBegun { wallet, checksum },
+        ))),
+    }
+}
+
+/// The marks the backup flow carried across its lock as Back up takes them back: the same values.
+fn returned(m: faraday_backup_flow::Marked) -> faraday_backup::Returned {
+    faraday_backup::Returned {
+        printed: m.printed,
+        shown: m.shown,
+        envelopes: m.envelopes,
+        typed: m.typed,
+        scanned: m.scanned,
+        phrased: m.phrased,
+        kef: m.kef,
+        parts: m.parts,
+        strings: m.strings,
+        skipped: m.skipped,
+        vaults: m.vaults,
     }
 }
 
@@ -871,7 +893,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
 }
 
 /// What The backup flow asks of the composite.
-fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
+pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
     use faraday_backup_flow::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
@@ -886,6 +908,13 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
         // vaults a plan edit dropped stay open until the next lock.
         // quiet: no press: the plan edit's vaults, closed by the vault owner.
         B::Dropped(_) => Route::Drop,
+        // The wallet's flow is past its lock: Back up keeps the marks it carried.
+        B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::MarksKept {
+                wallet,
+                marks: Box::new(returned(*marks)),
+            },
+        ))),
     }
 }
 

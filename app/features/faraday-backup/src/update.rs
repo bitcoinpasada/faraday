@@ -11,7 +11,7 @@ use crate::checklist::Title;
 use crate::codex32::{C32Onward, SetAction};
 use crate::kef::KefOnward;
 use crate::state::Stage;
-use crate::{BackUp, Out, Own, Page};
+use crate::{BackUp, Out, Own};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -403,7 +403,11 @@ impl StepFlow for BackUp {
             Own::MakeParts { seed } => self.parts_refusal(*seed),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
-            Own::Board(_) | Own::PastLock(_) | Own::Rename(_) | Own::NameField(_) => None,
+            Own::Board(_)
+            | Own::PastLock(_)
+            | Own::MarksKept { .. }
+            | Own::Rename(_)
+            | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
                 BackUp::c32_refusal(m, view, self.other_order())
             }
@@ -467,13 +471,7 @@ impl StepFlow for BackUp {
 impl BackUp {
     fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
-            Own::Begin { wallet, from } => {
-                if self.begin(wallet, from, cx) {
-                    FlowFx::<BackUp>::none().out(Out::Open(Page::Backup))
-                } else {
-                    FlowFx::<BackUp>::none()
-                }
-            }
+            Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
             Own::Checklist => match self.make_checklist(cx) {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
@@ -573,6 +571,11 @@ impl BackUp {
                     self.set_past_lock(past);
                     self.board_refresh(cx);
                 }
+                FlowFx::<BackUp>::none()
+            }
+            // The flow's answer to `Out::Begun`: taken only for the backup begun on that wallet.
+            Own::MarksKept { wallet, marks } => {
+                self.marks_kept(wallet, &marks, cx);
                 FlowFx::<BackUp>::none()
             }
             // An answer with no backup begun (one that ended) has nothing to mark.

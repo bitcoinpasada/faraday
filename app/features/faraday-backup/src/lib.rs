@@ -44,7 +44,7 @@ pub use codex32::rules::{
     Differs, Found, Mark, Proof, Rotation, check, next_index, prove, rotation, stick_name,
     stick_name_is, stick_names,
 };
-pub use lock::Handover;
+pub use lock::{Handover, Returned};
 pub use model::Model;
 pub use msg::{From, KefMsg, Msg, Out, Own, Press};
 pub use plan::recorded_plan;
