@@ -136,6 +136,7 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
             Step::Item(Item::Sticks) => s.backup_flow_lock_and_write,
+            Step::Item(Item::SeedFiles) if !self.item_done(Item::SeedFiles) => s.item_action_make,
             Step::Item(item @ (Item::Sheets | Item::PublicFiles)) if !self.item_done(item) => {
                 match self.files_make(item) {
                     crate::files::Make::It => s.item_action_make,
@@ -413,11 +414,11 @@ impl crate::BackUp {
     }
 
     /// An item's own line under its title while it is not done: a Krux code item says whether
-    /// its code is made.
+    /// its code is made, the seeds' files that they are not.
     fn status(&self, item: Item) -> Option<&'static str> {
         match item {
             Item::KefCode(i) if self.kef().code(i).is_some() => Some(EN.item_title_not_checked),
-            Item::KefCode(_) => Some(EN.item_title_not_made),
+            Item::KefCode(_) | Item::SeedFiles => Some(EN.item_title_not_made),
             _ => None,
         }
     }

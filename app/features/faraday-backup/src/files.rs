@@ -93,7 +93,7 @@ impl BackUp {
     /// The items done by their files: those whose files are each in the Outbox now.
     pub(crate) fn files_reread(&mut self, cx: &Ctx<'_>) {
         let outbox = cx.view.session.outbox();
-        let out: Vec<Item> = self
+        let mut out: Vec<Item> = self
             .marks()
             .files
             .iter()
@@ -105,6 +105,10 @@ impl BackUp {
             })
             .map(|(i, _)| *i)
             .collect();
+        // The seeds' files are named by the seed: each in the Outbox as a secret.
+        if self.seed_files_out(&cx.view) {
+            out.push(Item::SeedFiles);
+        }
         if out != self.marks().out {
             self.marks_mut().out = out;
             self.remark();

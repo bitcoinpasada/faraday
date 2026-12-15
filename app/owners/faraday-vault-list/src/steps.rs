@@ -7,8 +7,8 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::cost::{
-    CUSTOM, CUSTOM_MEMORY, MACHINE_MIB, PRESETS, Weakest, cost_bits, here_limit, machine_seconds,
-    need_mib, new_file_len, weakest_of,
+    CUSTOM, CUSTOM_MEMORY, PRESETS, Weakest, cost_bits, here_limit, machine_seconds, need_mib,
+    new_file_len, weakest_of,
 };
 use crate::form::{Card, CreateForm, Step};
 use crate::{CreatePress, NewVault};
@@ -52,17 +52,6 @@ pub fn shown_ten_or_more(secs: f64) -> bool {
     secs >= 9.95
 }
 
-/// Machine `k`: its label, its short name and its memory as shown.
-fn machine(k: usize, s: &Strings) -> (&'static str, &'static str, &'static str) {
-    match k {
-        0 => (s.vaults_other_pcs, s.vaults_other_pcs_inline, "4 GB"),
-        1 => (s.vaults_raspberry_pi_5, s.vaults_pi_5, "4 GB"),
-        2 => (s.vaults_raspberry_pi_4, s.vaults_pi_4, "2 GB"),
-        3 => (s.vaults_raspberry_pi_3, s.vaults_pi_3, "1 GB"),
-        _ => (s.vaults_pi_zero_2_w, s.vaults_pi_zero_2_w, "512 MB"),
-    }
-}
-
 pub(crate) fn preset_name(k: usize, s: &Strings) -> &'static str {
     match k {
         0 => s.vaults_light,
@@ -75,15 +64,7 @@ pub(crate) fn preset_name(k: usize, s: &Strings) -> &'static str {
 }
 
 /// A machine as the summary names it, long or short.
-pub(crate) fn name_of(w: Weakest, short: bool, s: &Strings) -> Text {
-    match w {
-        Weakest::ThisComputer => Text::of(s.vaults_this_computer_name),
-        Weakest::Machine(k) => {
-            let (long, inline, _) = machine(k, s);
-            Text::of(if short { inline } else { long })
-        }
-    }
-}
+pub(crate) use faraday_present::vault_machines::name_of;
 
 fn row<'s>(
     headline: Shown<'s>,
@@ -118,26 +99,16 @@ fn where_rows<'s>(
     s: &'static Strings,
     gate: &dyn Fn(CreatePress) -> Offered<P>,
 ) -> Vec<RowModel<'s, P>> {
-    let side = match state.free_mib {
-        Some(free) => Text::fill(s.vault_free, &[&mib_text(here, s), &mib_text(free, s)]),
-        None => Text::of(s.vault_memory_not_reported),
+    let ticks = faraday_present::vault_machines::Ticks {
+        not_here: form.not_here,
+        on: form.on,
     };
-    let mut rows = vec![row(
-        Shown::plain(s.vault_this_computer),
-        Shown::made(side),
-        gate(CreatePress::Card(Card::Here)),
-        !form.not_here,
-    )];
-    for k in 0..MACHINE_MIB.len() {
-        let (label, _, memory) = machine(k, s);
-        rows.push(row(
-            Shown::plain(label),
-            Shown::plain(memory),
-            gate(CreatePress::Card(Card::Machine(k))),
-            form.on[k],
-        ));
-    }
-    rows
+    faraday_present::vault_machines::rows(state.free_mib, here, ticks, s, &|k| {
+        gate(CreatePress::Card(match k {
+            None => Card::Here,
+            Some(k) => Card::Machine(k),
+        }))
+    })
 }
 
 fn cost_blocks<'s>(
