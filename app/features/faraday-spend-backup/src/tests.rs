@@ -29,6 +29,7 @@ use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
+mod opens;
 mod pick;
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
@@ -675,9 +676,9 @@ fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_th
     let answered = ask_session(&mut fx, Ok(key));
     let fx = send_in(&mut flow, &cx, answered);
     assert!(
-        fx.outs
+        fx.thens
             .iter()
-            .any(|o| matches!(o, Out::Remake(w, Some(k)) if *w == way(Kind::NativeSegwit, true) && *k == made)),
+            .any(|o| matches!(o, FlowMsg::Own(Own::Remake(w, Some(k))) if *w == way(Kind::NativeSegwit, true) && *k == made)),
         "the guess goes on with the key the passphrase made"
     );
     assert_eq!(flow.inner().guess_key(), Some(made));
@@ -689,9 +690,9 @@ fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_th
     let fx = send_in(&mut flow, &cx, typed(""));
     assert!(fx.changes.is_empty());
     assert!(
-        fx.outs
-            .iter()
-            .any(|o| matches!(o, Out::Remake(w, _) if *w == way(Kind::Taproot, false)))
+        fx.thens.iter().any(
+            |o| matches!(o, FlowMsg::Own(Own::Remake(w, _)) if *w == way(Kind::Taproot, false))
+        )
     );
 
     // The store refused the key: said, and the guess stays.
@@ -700,7 +701,11 @@ fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_th
     let mut fx = send_in(&mut flow, &cx, typed("TREZOR"));
     let answered = ask_session(&mut fx, Err(faraday_keys::Refusal::Moving));
     let fx = send_in(&mut flow, &cx, answered);
-    assert!(fx.outs.iter().all(|o| !matches!(o, Out::Remake(..))));
+    assert!(
+        fx.thens
+            .iter()
+            .all(|o| !matches!(o, FlowMsg::Own(Own::Remake(..))))
+    );
     assert_eq!(flow.inner().error(), Some(&Refusal::KeyNotTaken));
 }
 
@@ -1026,6 +1031,17 @@ fn press_in(flow: &mut State, cx: &Ctx<'_>, label: &str) -> Seen<Msg, Out> {
     seen(route::<SpendBackup>(flow, found.1.into(), cx))
 }
 
+/// The wallet a press had the session mark checked: the one thing it asked for.
+fn marked(mut fx: Seen<Msg, Out>) -> WalletId {
+    assert!(fx.outs.is_empty());
+    let (request, _) = faraday_app_test::changed(fx.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::MarkChecked(m)) = request
+    else {
+        panic!("the press marks the wallet checked");
+    };
+    m.0
+}
+
 fn send(flow: &mut State, tv: &TestView, msg: Msg) -> Seen<Msg, Out> {
     seen(route::<SpendBackup>(flow, msg, &tv.ctx()))
 }
@@ -1316,7 +1332,7 @@ fn check_the_money_hides_the_addresses_of_a_wallet_with_a_key_held_for_its_backu
     }
     assert!(said.iter().any(|t| t == EN.spend_backup_yes_my_money));
     let yes = press_in(&mut flow, &cx, EN.spend_backup_yes_my_money);
-    assert!(matches!(yes.outs.as_slice(), [Out::Checked(id)] if *id == savings_id()));
+    assert_eq!(marked(yes), savings_id());
 
     // A key held that is none of the wallet's hides nothing.
     held.held = vec![(KeyId::minted(0), Fingerprint([9; 4]))];
@@ -1341,7 +1357,7 @@ fn yes_my_money_shows_marks_the_wallet_checked() {
     cx.view.session = &held;
     let mut flow = at_check(&cx);
     let yes = press_in(&mut flow, &cx, EN.spend_backup_yes_my_money);
-    assert!(matches!(yes.outs.as_slice(), [Out::Checked(id)] if *id == savings_id()));
+    assert_eq!(marked(yes), savings_id());
     assert_eq!(flow.inner().at(), Step::Write);
 }
 
@@ -1556,8 +1572,8 @@ fn that_s_everything_carries_the_seed_through_the_guess() {
     let first = press_state(&mut s, &cx, EN.spend_backup_that_s_everything);
     let want = way(Kind::NativeSegwit, false);
     assert!(matches!(
-        first.as_ref().map(|f| f.outs.as_slice()),
-        Some([Out::Remake(w, Some(fp))]) if *w == want && *fp == fps[0]
+        first.as_ref().map(|f| f.thens.as_slice()),
+        Some([FlowMsg::Own(Own::Remake(w, Some(fp)))]) if *w == want && *fp == fps[0]
     ));
     assert_eq!(s.guess_key(), Some(fps[0]));
 
@@ -1573,8 +1589,8 @@ fn that_s_everything_carries_the_seed_through_the_guess() {
     );
     let next = press_state(&mut s, &cx, EN.spend_backup_no_button);
     assert!(matches!(
-        next.as_ref().map(|f| f.outs.as_slice()),
-        Some([Out::Remake(w, Some(fp))]) if *w == way(Kind::Taproot, false) && *fp == fps[0]
+        next.as_ref().map(|f| f.thens.as_slice()),
+        Some([FlowMsg::Own(Own::Remake(w, Some(fp)))]) if *w == way(Kind::Taproot, false) && *fp == fps[0]
     ));
 }
 
@@ -1607,8 +1623,8 @@ fn no_money_takes_the_address_list_back_to_three() {
     assert!(matches!(
         press_state(&mut s, &cx, EN.spend_backup_no_money_shows)
             .as_ref()
-            .map(|f| f.outs.as_slice()),
-        Some([Out::Remake(..)])
+            .map(|f| f.thens.as_slice()),
+        Some([FlowMsg::Own(Own::Remake(..))])
     ));
     assert_eq!(s.wallet(), Some(id));
     assert_eq!(facts(&s), 6);

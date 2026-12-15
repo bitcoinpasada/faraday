@@ -85,6 +85,10 @@ pub struct State {
     /// changes.
     #[lock(public)]
     pub(crate) hiding_sent: bool,
+    /// What the wallets area was last told of the open spend: its wallet and whether it is
+    /// finished; none with no spend open.
+    #[lock(public)]
+    pub(crate) spending_sent: Option<(Option<faraday_kernel::WalletId>, bool)>,
     /// The press that begins a key's making, held under the Pull sheet while a stick is in.
     #[lock(session)]
     pub(crate) after_pull: Option<crate::after_pull::AfterPull>,
@@ -140,6 +144,7 @@ impl State {
             camera: None,
             left_flows: Vec::new(),
             hiding_sent: false,
+            spending_sent: None,
             after_pull: None,
             marked: crate::landed::Mark::default(),
             landings: 0,
@@ -159,6 +164,20 @@ impl State {
     pub(crate) fn hiding_changed(&mut self) -> Option<bool> {
         let now = self.devices.hiding() || self.power.hiding();
         (now != core::mem::replace(&mut self.hiding_sent, now)).then_some(now)
+    }
+
+    /// Whether the scan in flight is Spend from a backup's.
+    pub(crate) fn spend_scans(&self) -> bool {
+        self.waiting.wallets_scan() && self.wallets.spend_scans()
+    }
+
+    /// The open spend's wallet and whether it is finished, once they are not what the wallets
+    /// area was last told. A spend that goes is not told: what it finished stays done.
+    pub(crate) fn spending_changed(&mut self) -> Option<(Option<faraday_kernel::WalletId>, bool)> {
+        let now = self.signing.spend_open();
+        (now != core::mem::replace(&mut self.spending_sent, now))
+            .then_some(now)
+            .flatten()
     }
 
     /// The guide's state: whether it stands, and what its keys do.

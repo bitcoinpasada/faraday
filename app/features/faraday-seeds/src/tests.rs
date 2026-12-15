@@ -1605,3 +1605,62 @@ fn state_sheet(state: &State) -> (Option<String>, usize, bool) {
         (s.name().map(str::to_owned), s.typed_count(), s.typing())
     })
 }
+
+/// What a seed Spend from a backup's scanner read comes to, its fingerprint worked out and every
+/// key it asks for added: what went up.
+fn spend_scan(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
+    use faraday_kernel::session::{Change, Done as SessionDone};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let mut outs = Vec::new();
+    let mut left = std::collections::VecDeque::from([msg]);
+    while let Some(msg) = left.pop_front() {
+        let fx = seen(Seeds::update(state, msg, &view.ctx()));
+        outs.extend(fx.outs);
+        left.extend(fx.thens);
+        left.extend(fx.jobs.into_iter().map(|job| work(job).1));
+        for change in fx.changes {
+            let (request, reply) = faraday_app_test::changed(change);
+            let AnyChange::Session(Change::AddKey(_)) = request else {
+                panic!("the seed read is added as a key");
+            };
+            let added = SessionDone::AddKey(Ok(faraday_kernel::KeyId::minted(9)));
+            left.push_back(reply(Done::Session(added)).0);
+        }
+    }
+    outs
+}
+
+/// Invariant: A seed Spend from a backup's scanner reads with no description open asks on the sheet how it loads, and its plain choice adds it and tells the tab; with the described wallet open, one of its missing keys loads at once, and a seed that is none of them waits on the sheet for its passphrase; what is no seed opens no sheet and is said to the tab.
+/// Regression: The seed was added and Home was shown in place of the tab, or a seed of another wallet loaded with nothing said.
+/// Owner: app
+#[test]
+fn a_seed_the_spend_tab_reads_loads_as_its_wallet_asks() {
+    let seeds = test_seeds();
+    let read = |wallet, words: &str| Msg::SpendSeed(wallet, Bytes::new(words.as_bytes().to_vec()));
+    let tells = |outs: &[Out]| {
+        outs.iter()
+            .any(|o| matches!(o, Out::Came(_) | Out::WalletKey { .. }))
+    };
+
+    let view = ready();
+    let mut state = State::new();
+    let outs = spend_scan(&mut state, &view, read(None, seeds[0].words));
+    assert!(!tells(&outs));
+    assert!(state.read().sheet().is_some());
+    let outs = spend_scan(&mut state, &view, Press::Plain.into());
+    assert!(tells(&outs));
+    assert!(state.read().sheet().is_none());
+
+    let outs = spend_scan(&mut state, &view, read(None, "no seed at all"));
+    assert!(matches!(outs.as_slice(), [Out::NotASeed]));
+    assert!(state.read().sheet().is_none());
+
+    let (view, _, wallet, _) = scanner_view();
+    let mut state = State::new();
+    let outs = spend_scan(&mut state, &view, read(Some(wallet), seeds[1].words));
+    assert!(tells(&outs), "the wallet's missing key loads at once");
+    assert!(state.read().sheet().is_none());
+    let outs = spend_scan(&mut state, &view, read(Some(wallet), seeds[2].words));
+    assert!(!tells(&outs));
+    assert!(state.read().sheet().is_some(), "its passphrase is asked");
+}

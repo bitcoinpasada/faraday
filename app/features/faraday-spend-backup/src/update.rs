@@ -60,7 +60,7 @@ impl Step {
 }
 
 /// Why a press or a read is refused.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq)]
 pub enum Refusal {
     /// What the intake scanner read is no seed (not a SeedQR or a CompactSeedQR): said, and the
     /// camera stays.
@@ -68,6 +68,8 @@ pub enum Refusal {
     /// The key store refused the key a loaded seed and its passphrase make (a stick in the way, a
     /// key the Practice does not take): "This key was not taken".
     KeyNotTaken,
+    /// The session refused the wallet, or the text is none: its own refusal.
+    NotAdded(Box<faraday_keys::Refusal>),
     /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
     /// its passphrase wait.
     KeysMayNotLoad,
@@ -76,6 +78,13 @@ pub enum Refusal {
     /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in; the medium
     /// the device boots from.
     LockFirst(faraday_port::values::Medium),
+}
+
+impl Refusal {
+    /// The session's refusal of a wallet.
+    pub(crate) fn not_added(why: faraday_keys::Refusal) -> Refusal {
+        Refusal::NotAdded(Box::new(why))
+    }
 }
 
 /// The value an answered step shows in Your choices.
@@ -161,6 +170,30 @@ impl SpendBackup {
         })
     }
 
+    /// A seed asked for here is in the session (`main`'s `spend_backup_seed_took`,
+    /// `spend_backup_key_added`): the stray one's key takes its place, a described wallet's key
+    /// fills its slot, and with no description it waits for the next question. The camera comes
+    /// back after a scanned one while the wallet is not open with the keys it needs.
+    fn seed_came(&mut self, seed: Fingerprint, scanned: bool, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
+        self.error = None;
+        if let Some(plain) = self.stray.take().filter(|plain| *plain != seed) {
+            self.made_with(seed, plain);
+        }
+        self.came_in(Came::Seed(seed));
+        self.by_words();
+        self.onto_the_money(cx);
+        let wants = self.chosen(&cx.view).is_none_or(|w| {
+            let (m, stated) = needed(w);
+            held_toward_quorum(&slots(w, cx.view.session.keys()), m, stated) < m
+        });
+        let fx = FlowFx::<SpendBackup>::none();
+        if scanned && wants {
+            fx.out(Out::Scan(faraday_kernel::ScanFor::Any))
+        } else {
+            fx
+        }
+    }
+
     /// The passphrase typed for seed `plain`: with none, the guess goes on without one (Replace
     /// has nothing to do); else the session works out the key and adds it beside the seed.
     fn typed(
@@ -173,7 +206,7 @@ impl SpendBackup {
             return match why {
                 Why::Guess => {
                     let stepped = self.passphrase_no();
-                    self.remake(stepped)
+                    self.stepped(stepped)
                 }
                 Why::Replace => FlowFx::<SpendBackup>::none(),
             };
@@ -196,11 +229,11 @@ impl SpendBackup {
     }
 
     /// What the guess asks of the wallets: the wallet made again as the next way.
-    fn remake(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
+    fn stepped(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
         match stepped {
             Some(Stepped::Way(way)) => {
                 let key = self.guess_key();
-                FlowFx::<SpendBackup>::none().out(Out::Remake(way, key))
+                FlowFx::<SpendBackup>::none().then(FlowMsg::Own(Own::Remake(way, key)))
             }
             Some(Stepped::Done | Stepped::Asking) | None => FlowFx::<SpendBackup>::none(),
         }
@@ -331,14 +364,21 @@ impl StepFlow for SpendBackup {
             .filter(|_| a.ready);
         self.next(&a);
         self.settle(cx);
-        let fx = FlowFx::<SpendBackup>::none();
+        let fx = self.sheets_follow(cx);
         Ok(match checked {
-            Some(id) => fx.out(Out::Checked(id)),
+            Some(id) => fx.change(session::MarkChecked(id), (), |(), _| {
+                FlowMsg::Own(Own::Marked)
+            }),
             None => fx,
         })
     }
 
     fn back(&mut self) -> Back {
+        // Back over the wallet confirmation sheet closes it: the wallet is not added.
+        if self.confirm.take().is_some() {
+            self.opens = None;
+            return Back::Stepped;
+        }
         let list = self.step_list();
         match list.iter().position(|s| *s == self.at()) {
             Some(i) if i > 0 => {
@@ -390,13 +430,13 @@ impl StepFlow for SpendBackup {
                 // fingerprint is the key every way of the guess is made from.
                 let key = self.seed_held(&cx.view);
                 self.everything_pressed(key);
-                fx.out(Out::Remake(
+                fx.then(FlowMsg::Own(Own::Remake(
                     GuessWay {
                         kind: crate::Kind::NativeSegwit,
                         passphrase: false,
                     },
                     key,
-                ))
+                )))
             }
             Own::NoDescription => {
                 self.no_description_pressed();
@@ -404,12 +444,13 @@ impl StepFlow for SpendBackup {
             }
             // A stray seed of the described wallet is asked for (`main` drew nothing else).
             Own::StrayPass(fp) if strays(self, &cx.view).contains(&fp) => {
+                self.stray = Some(fp);
                 fx.out(Out::Ask(Ask::Passphrase(fp)))
             }
             Own::StrayPass(_) => fx,
             Own::NoMoney => {
                 let stepped = self.no_money();
-                self.remake(stepped)
+                self.stepped(stepped)
             }
             Own::Passphrase(true) => {
                 // Asked only while the guess asks (`main`'s `spend_backup_words_key`).
@@ -422,11 +463,12 @@ impl StepFlow for SpendBackup {
             }
             Own::Passphrase(false) => {
                 let stepped = self.passphrase_no();
-                self.remake(stepped)
+                self.stepped(stepped)
             }
             Own::Again(scan) => {
                 // The seed that came in and is held, for the passphrase sheet that replaces it.
                 let seed = self.first_seed_held(&cx.view);
+                let fx = self.guess_wallet_goes(&cx.view);
                 self.again();
                 match (scan, seed) {
                     (true, _) => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
@@ -444,7 +486,7 @@ impl StepFlow for SpendBackup {
             Own::Made { plain, why, made } => match (made, why) {
                 (Some(fp), Why::Guess) => {
                     let stepped = self.made_for_guess(fp, plain);
-                    self.remake(stepped)
+                    self.stepped(stepped)
                 }
                 (Some(fp), Why::Replace) => {
                     self.made_with(fp, plain);
@@ -455,6 +497,8 @@ impl StepFlow for SpendBackup {
                     fx
                 }
             },
+            // A wallet gone meanwhile is dropped by its notice; there is nothing else to say.
+            Own::Marked => fx,
             Own::More(bit) => {
                 self.toggle_more(bit);
                 fx
@@ -473,9 +517,40 @@ impl StepFlow for SpendBackup {
                 }
                 fx
             }
-            Own::UseFile(file) => fx.out(Out::UseFile(file)),
-            Own::Rebuild => fx.out(Out::Rebuild),
-            Own::UsePsbt(file) => fx.out(Out::UsePsbt(file)),
+            Own::UseFile(file) => self.use_file(file, false, cx),
+            Own::Rebuild => self.rebuild(cx),
+            Own::Scanned { psbt, code } => self.file_scanned(psbt, code),
+            Own::Filed(Some(file)) => self.filed(file, cx),
+            Own::Filed(None) => fx,
+            Own::Read { ticket, got } => self.read(ticket, got, cx),
+            Own::SheetRead { ticket, file, got } => self.sheet_read(ticket, file, got, cx),
+            Own::Remake(way, key) => self.remake(way, key, cx),
+            Own::Added { ticket, done } => self.added(ticket, done, cx),
+            Own::Confirm => self.confirm_sheet(),
+            Own::Decline => {
+                self.confirm = None;
+                self.opens = None;
+                fx
+            }
+            Own::Confirmed { ticket, done } => self.confirmed(ticket, done, cx),
+            Own::Came { seed, scanned } => self.seed_came(seed, scanned, cx),
+            Own::CameAs(key) => match cx.view.session.key(key).map(|k| k.fingerprint) {
+                // Only the intake scanner and a stray seed's passphrase load one this way.
+                Some(fp) => self.seed_came(fp, self.stray.is_none(), cx),
+                None => fx,
+            },
+            Own::NotASeed => {
+                self.error = Some(Refusal::NotASeed);
+                fx
+            }
+            Own::UsePsbt(file) => {
+                self.bring();
+                fx.out(Out::UsePsbt(file))
+            }
+            Own::Spending { wallet, finished } => {
+                self.spending(wallet, finished);
+                fx
+            }
             Own::Stick => fx.out(Out::Ask(Ask::Stick)),
             Own::Lock => fx.out(Out::Ask(Ask::Lock)),
             Own::ShowWallet => match self.wallet() {
@@ -483,13 +558,14 @@ impl StepFlow for SpendBackup {
                 None => fx,
             },
             Own::StartOver => {
+                self.forget_opening();
                 self.start_over();
                 fx
             }
             Own::Sample => fx.out(Out::Sample(faraday_kernel::SampleAsk::Spend)),
         };
         self.settle(cx);
-        fx
+        fx.and(self.sheets_follow(cx))
     }
 
     /// A key or wallet that goes is dropped from what the tab holds.
@@ -504,7 +580,16 @@ impl StepFlow for SpendBackup {
             {
                 self.drop_wallet();
             }
+            self.keys_follow(&cx.view);
             self.settle(cx);
+        }
+        // A sheet that came in by a stick is read too, while What do you have? may show it.
+        if let Notice::Shared(Changed::Session(
+            session::Changed::FileCame(_) | session::Changed::FileGone(_),
+        )) = n
+            && self.open_page() == Page::Holding
+        {
+            return self.sheets_follow(cx);
         }
         FlowFx::<SpendBackup>::none()
     }
@@ -533,6 +618,20 @@ impl StepFlow for SpendBackup {
             | Own::Again(_)
             | Own::Typed { .. }
             | Own::Made { .. }
+            | Own::Marked
+            | Own::Spending { .. }
+            | Own::Scanned { .. }
+            | Own::Filed(_)
+            | Own::Read { .. }
+            | Own::SheetRead { .. }
+            | Own::Remake(..)
+            | Own::Added { .. }
+            | Own::Confirm
+            | Own::Decline
+            | Own::Confirmed { .. }
+            | Own::Came { .. }
+            | Own::CameAs(_)
+            | Own::NotASeed
             | Own::More(_)
             | Own::MoreAddresses
             | Own::Choose(_)

@@ -1,7 +1,9 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::AddRefusal;
 use faraday_kernel::{
-    Ending, FileId, FlowMsg, Gate, Message, Public, SampleAsk, ScanFor, WalletId,
+    Ending, FileId, FlowMsg, Gate, KeyId, Message, Public, SampleAsk, ScanFor, Ticket, WalletId,
 };
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -61,6 +63,78 @@ pub enum Own {
         /// The fingerprint of the key made, if the key store took it.
         made: Option<Fingerprint>,
     },
+    /// The spend open on Spend's page changed: the wallet it spends from, where one is loaded, and
+    /// whether the transaction is finished. Only the spend this tab began is followed.
+    Spending {
+        /// The wallet the open spend was read as spending from.
+        wallet: Option<WalletId>,
+        /// Every signature is in and the transaction is made.
+        finished: bool,
+    },
+    /// A code the intake scanner read that is kept in Files: a PSBT, or a wallet's description or
+    /// split sheet.
+    #[withheld]
+    Scanned {
+        /// It is a PSBT.
+        psbt: bool,
+        /// The code's bytes.
+        code: Bytes,
+    },
+    /// The session filed it, or refused the file.
+    Filed(Option<FileId>),
+    /// The session's answer to the description's bytes asked for: none where the file is gone.
+    #[withheld]
+    Read {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes.
+        got: Option<Bytes>,
+    },
+    /// The session's answer to a split sheet's bytes asked for.
+    #[withheld]
+    SheetRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The sheet's file.
+        file: FileId,
+        /// The file's bytes.
+        got: Option<Bytes>,
+    },
+    /// The wallet made again from the seeds alone, as this way of the guess; a guess of one key
+    /// says which: the fingerprint of the seed it began from.
+    Remake(GuessWay, Option<Fingerprint>),
+    /// The session's answer to the wallet added.
+    Added {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The wallet added, or why it was refused.
+        done: Result<WalletId, Box<AddRefusal>>,
+    },
+    /// The wallet confirmation sheet's hold: the wallet of several keys is added.
+    Confirm,
+    /// The sheet's Cancel: the wallet is not added.
+    Decline,
+    /// The session's answer to the wallet confirmed on the sheet.
+    Confirmed {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The wallet added, or why it was refused.
+        done: Result<WalletId, faraday_keys::Refusal>,
+    },
+    /// A seed asked for here is in the session: the one typed on Add a key, or the one read by
+    /// the intake scanner (`scanned`), after which the camera comes back while more is needed.
+    Came {
+        /// The key's fingerprint.
+        seed: Fingerprint,
+        /// The intake scanner read it.
+        scanned: bool,
+    },
+    /// The seeds sheet loaded a seed as this key of the described wallet.
+    CameAs(KeyId),
+    /// What the intake scanner read is no seed.
+    NotASeed,
+    /// The session marked the wallet checked, or no longer holds it.
+    Marked,
     /// A card's More about this, by its bit.
     More(u8),
     /// Five more addresses on each chain.
@@ -127,17 +201,8 @@ pub enum Out {
     Scan(ScanFor),
     /// Ask the key store, Add a key or the lock for what the press names.
     Ask(Ask),
-    /// Open the wallet in this file of Files.
-    UseFile(FileId),
-    /// Rebuild the wallet from the split sheets in Files.
-    Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
-    /// Make the wallet again as this way of the guess, from the seeds; a guess of one key says
-    /// which: the fingerprint of the seed it began from.
-    Remake(GuessWay, Option<Fingerprint>),
-    /// The wallet is checked this power-on: "Yes, my money shows".
-    Checked(WalletId),
     /// Show the wallet as a QR code.
     ShowWallet(WalletId),
 }
@@ -195,6 +260,10 @@ pub enum Press {
     StartOver,
     /// Open the sample spend.
     Sample,
+    /// The wallet confirmation sheet's hold.
+    Confirm,
+    /// The wallet confirmation sheet's Cancel.
+    Decline,
 }
 
 impl core::convert::From<Press> for Own {
@@ -222,6 +291,8 @@ impl core::convert::From<Press> for Own {
             Press::ShowWallet => Own::ShowWallet,
             Press::StartOver => Own::StartOver,
             Press::Sample => Own::Sample,
+            Press::Confirm => Own::Confirm,
+            Press::Decline => Own::Decline,
         }
     }
 }

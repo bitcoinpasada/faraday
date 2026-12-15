@@ -85,6 +85,11 @@ pub enum Msg {
     /// A private key read by Home's Scan or a read card: the Sweep sheet opens on it.
     #[withheld]
     SweepKey(SecretText),
+    /// A seed Spend from a backup's intake scanner read: the sheet asks how it loads and adds it.
+    /// With a described wallet open, one of its missing keys loads at once, and a seed that is none
+    /// of them asks for the passphrase that makes it one.
+    #[withheld]
+    SpendSeed(Option<WalletId>, Bytes),
     /// A code the camera read, for the Sweep sheet's scanner, or Home's Scan's seed or private
     /// key.
     #[withheld]
@@ -201,6 +206,10 @@ pub enum Out {
     /// The sheet added the key Home's Scan read, or found it held: it is in the session, and the
     /// scan lands on its row (F356).
     Landed(Fingerprint),
+    /// The seed Spend from a backup's intake scanner read is in the session.
+    Came(Fingerprint),
+    /// What Spend from a backup's intake scanner read is no seed: no sheet opens.
+    NotASeed,
     /// The Sweep sheet closed, its key erased.
     Swept,
 }

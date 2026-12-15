@@ -985,6 +985,20 @@ fn add_a_key_for_a_slot_sends_its_key_back_after_a_leave() {
     );
 }
 
+/// Invariant: A key typed on Add a key begun for Spend from a backup goes back to the tab, and one typed on Add a key begun for itself does not.
+/// Regression: The typed seed only closed Add a key, so the tab that asked for the words never had it.
+/// Owner: app
+#[test]
+fn add_a_key_for_spend_from_a_backup_sends_its_key_back_to_the_tab() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let loaded = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let _ = Keys::update(&mut state, Msg::words_for_spend(), &cx);
+    let outs = added_again(&mut state, &cx, loaded);
+    assert!(matches!(outs.as_slice(), [Out::SpendTook(a)] if a.fingerprint == loaded));
+}
+
 /// A shelf holding one open vault, for a view that shows a made Secure Boot record.
 struct Shelf(
     faraday_keys::vault::OpenVaults,
