@@ -77,6 +77,10 @@ pub struct State {
     /// facts go to it alone.
     #[lock(public)]
     pub(crate) camera: Option<crate::CameraChild>,
+    /// The flow page last left, by the tab it counts under: a press on the tab returns to it
+    /// while the tab holds a flow in progress (WORKSPACE §16).
+    #[lock(public)]
+    pub(crate) left_flows: Vec<(crate::Tab, crate::Page)>,
     /// What the runtime was last told of a hide of real risk (`Top::Hiding`): sent only when it
     /// changes.
     #[lock(public)]
@@ -123,6 +127,7 @@ impl State {
             list_was_up: false,
             list_left: false,
             camera: None,
+            left_flows: Vec::new(),
             hiding_sent: false,
             after_pull: None,
         };
