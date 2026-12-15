@@ -42,18 +42,6 @@ fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
     }
 }
 
-fn keys_words(why: &faraday_keys::Refusal, s: &'static Strings) -> Text {
-    match why {
-        faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-            s.wallet_is_already_loaded,
-            &[&faraday_organisms::fp_text(fp.0)],
-        ),
-        faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
-        _ => Text::of(s.wallet_not_a_valid),
-    }
-}
-
 impl Refusal {
     fn text(&self, s: &'static Strings) -> Text {
         match self {
@@ -70,7 +58,7 @@ impl Refusal {
             Refusal::Vault(why) => faraday_present::vault_first::words(*why, s),
             Refusal::Cosigner(why) => cosigner_words(why, s),
             Refusal::Session(_) => Text::of(s.create_not_made_yet),
-            Refusal::Keys(why) => keys_words(why, s),
+            Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_made_already),
             Refusal::NotOffered | Refusal::NotBuilt => Text::of(s.keygen_not_yet),
@@ -982,7 +970,7 @@ impl ShowFlow for MakeWallet {
                 .card
                 .as_ref()
                 .and_then(|c| c.failed.as_ref())
-                .map(|why| Line::Filled(keys_words(why, s)))
+                .map(|why| Line::Filled(faraday_present::refused::refusal_words(s, why)))
                 .or_else(own),
             Step::Check => own(),
             Step::Vault | Step::Kind | Step::Quorum | Step::BackupForm => None,

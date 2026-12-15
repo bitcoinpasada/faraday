@@ -63,6 +63,16 @@ impl Msg {
         )))
     }
 
+    /// Another device's copy of the spend under way, handed over where it was read (Home's Scan):
+    /// merged into the spend under the scan's name, with no scan of the spend's own asked.
+    #[must_use]
+    pub fn spend_copy(bytes: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Collect {
+            name: faraday_spend::scanned_name(),
+            bytes,
+        }))
+    }
+
     /// A held PSBT is given to Spend: the file is read and the flow opens on it.
     #[must_use]
     pub fn spend_file(id: faraday_kernel::FileId) -> Msg {

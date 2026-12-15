@@ -1,7 +1,7 @@
 # Modes, Practice and samples
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features, except §3 (the pill and the mode sheet, checked against the frame's one fill, `faraday_device::nav`): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner's decisions are F81. This says how they are built. Where it
 and `docs/DEMO.md` differ, this holds.
@@ -136,6 +136,15 @@ and `docs/DEMO.md` differ, this holds.
   `faraday/faraday-core/src/vault/load_screen.rs`). Compact:
   `compact::scroll_sheet` with `sheet_head`, as the Load sheet.
 - Escape and Not now close it; Back lands where it was opened (F77).
+
+Built on next (§3): the pill stands at the end of the bar's first line off mainnet and, on the Pi's
+Home, in its head, with a hit target that opens the sheet (`AppPress::ModeMenu`,
+`FrameSheet::ModeMenu`); the sidebar's pill has the arrow. The sheet is the screen template's menu
+sheet on every window (title "Mode", a row for each mode the app offers, the one in use ticked,
+Not now at its foot), not a dialog centred at the Load sheet's width, and the Practice row reads
+"Practice · Testnet" as one label; a press on another row is the settings owner's `ModeAsk`, which
+brings the Lock sheet up, and the sheet is put away when it does. Settings' compact list's **Mode**
+row shows the mode in use and opens the sheet.
 
 ## 4. Starting, locking, no warning
 

@@ -190,7 +190,15 @@ impl faraday_present::Page for BackupsList {
         // Beside the session pane the menu pane holds the list or, once one is chosen, its
         // detail, which Back and Escape put away; on one column the detail is turned with
         // Previous and Next.
-        let close = model.open.then_some(Press::Close);
+        let close = model.open.then(|| {
+            (
+                Press::Close,
+                (
+                    Shown::made(model.words.back_name.clone()),
+                    Shown::made(model.words.back_phrase.clone()),
+                ),
+            )
+        });
         let tile = if model.open {
             detail(e, &model.words, None, true)
         } else {

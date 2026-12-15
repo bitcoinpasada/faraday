@@ -1120,13 +1120,14 @@ K8_RULES = {
     "d": "a flow's `present` iterates the session's keys, wallets or held files (`keys()`, `key_ids()`, `wallets()`, `inbox()`): the session pane draws what the session holds, and the fill lists a step's pick",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
-    "g": "a destination badge or the navigation's model built outside the product frame (`Badge::Count`, `Badge::Dot`, a `NavModel {` or `Dest {` literal): the frame fills what waits from the session and the flows' `begun()`",
+    "g": "a destination badge or the navigation's model built outside the device composite's one fill (`Badge::Count`, `Badge::Dot`, a `NavModel {` or `Dest {` literal): its `nav` module fills the destinations, what waits on them from the session and the flows' `begun()`, the rail, the sidebar and the bar, and the products declare",
 }  # fmt: skip
 # The two kinds the owner counts apart (2026-12-02), each its own ratchet to zero: "missing component"
 # (a screen draws something itself) and "not template-owned" (a screen places or fills a shared part).
 K8_KIND = {k: "not template-owned" for k in "abcdeg"} | {"f": "missing component"}
-# The product frames: the two products' own frames and the device composite's badges, which both call.
-K8_FRAME = {"faraday-device-product", "faraday-demo-product", "faraday-online"}
+# The one owner of the navigation's fill (04 §12.6): the device composite's badges and nav modules,
+# which both products call and declare for; no product frame builds a badge, a `NavModel` or a `Dest`.
+K8_FRAME_MODULES = ("badges", "nav")
 
 
 def _seq(toks, i, texts):
@@ -1139,7 +1140,7 @@ def _k8_hits(c, sfs, flow_crate):
     owner = c.name == "faraday-session"
     for sf in sfs:
         toks = sf.rest
-        frame = c.name in K8_FRAME or (c.name == "faraday-device" and module_of(c, sf.f) == "badges")
+        frame = c.name == "faraday-device" and module_of(c, sf.f) in K8_FRAME_MODULES
         for p, line in sf.named:
             if any(lex.has_seq(p, ("panes", n)) and p[-1] == n for n in K8_PANES):
                 out.append(("a", f"{sf.where}:{line}"))
@@ -2830,6 +2831,147 @@ def check_allow(crates, root, r):
             r.notes.append(f"ALLOW {name}: {len(got)} unmarked, below the ceiling {cap}: lower it in {ALLOW_FILE}")
 
 
+# DOMAIN (A45): a refusal whose type is a domain's is worded by that domain's one table in
+# `faraday-present`, never by an arm of a feature's own. An arm counts when its pattern names a
+# variant of a domain error type below (through whatever `use ... as` name the file gave it) and its
+# body says words (reads `EN`, `Text`, `Line` or a strings field `s.`/`st.`). `update`, `state` and
+# `msg` modules form no text (A46) and are not read; the presentation crate and the kernel hold the
+# tables. Held by a ratchet per crate in `tools/lint-layers-domain.json` (counts only fall).
+DOMAIN_FILE = "tools/lint-layers-domain.json"
+DOMAIN_TYPES = (
+    (("faraday_kernel", "vaults", "PutRefusal"), "a vault's put refusal: `faraday_present::vault_put::put_words`"),
+    (("faraday_psbt", "Error"), "a PSBT's refusal: `faraday_present::psbt_error_words`"),
+    (("faraday_psbt", "Reason"), "a PSBT input's reason: `faraday_present::psbt_reason_words`"),
+    (("faraday_psbt", "musig", "Error"), "a PSBT's MuSig reason: `faraday_present::psbt_reason_words`"),
+    (("faraday_psbt", "verify", "Unchecked"), "a signature a PSBT did not check: `faraday_present::psbt_unchecked_words`"),
+    (("faraday_port", "system", "Reason"), "a system reason: `faraday_present::system_reason_words`"),
+    (("faraday_keys", "Refusal"), "a key's refusal: `faraday_present::refused::refusal_words`"),
+    (("faraday_vault", "file", "Error"), "a vault file's error: `faraday_present::vault_error`"),
+    (("faraday_vault", "kdbx", "Error"), "a vault file's error: `faraday_present::vault_error`"),
+    (("faraday_ots", "Error"), "a time-stamp's refusal: `faraday_present::ots_error_words`"),
+    (("faraday_files", "Kind"), "a stick's or file's failure: its words are the `faraday_files::Failed`'s own, said where it was made"),
+)  # fmt: skip
+DOMAIN_NOT_READ = ("faraday-present", "faraday-kernel")
+DOMAIN_FORMS_NO_TEXT = ("update", "state", "msg")
+
+
+def _domain_of(path):
+    """The domain type a resolved path names a variant of: its label, or None."""
+    for ty, label in DOMAIN_TYPES:
+        if len(path) == len(ty) + 1 and path[: len(ty)] == ty:
+            return label
+    return None
+
+
+def _arm_head_start(toks, arrow):
+    """The index where the arm whose `=>` is at `arrow` begins: just after the `,` or the opening
+    `{` of its match, or the block that ended the arm before it."""
+    depth = 0
+    j = arrow - 1
+    while j >= 0:
+        t = toks[j]
+        if t.kind == "p":
+            if t.text in (")", "]", "}"):
+                depth += 1
+                if t.text == "}" and depth == 1:
+                    # A block that ended the arm before this one is preceded by its `=>`.
+                    k = j
+                    d = 0
+                    while k >= 0:
+                        if toks[k].kind == "p" and toks[k].text in (")", "]", "}"):
+                            d += 1
+                        elif toks[k].kind == "p" and toks[k].text in ("(", "[", "{"):
+                            d -= 1
+                            if d == 0:
+                                break
+                        k -= 1
+                    if k > 0 and toks[k - 1].text == "=>":
+                        return j + 1
+            elif t.text in ("(", "[", "{"):
+                if depth == 0:
+                    return j + 1
+                depth -= 1
+            elif t.text == "," and depth == 0:
+                return j + 1
+        j -= 1
+    return 0
+
+
+def _arm_body(toks, arrow):
+    """The tokens of the arm's body after the `=>` at `arrow`."""
+    i = arrow + 1
+    if i < len(toks) and toks[i].text == "{":
+        return toks[i : lex._match_close(toks, i) + 1]
+    depth = 0
+    j = i
+    while j < len(toks):
+        t = toks[j]
+        if t.kind == "p":
+            if t.text in ("(", "[", "{"):
+                depth += 1
+            elif t.text in (")", "]", "}"):
+                if depth == 0:
+                    break
+                depth -= 1
+            elif t.text == "," and depth == 0:
+                break
+        j += 1
+    return toks[i:j]
+
+
+def _says_words(body):
+    for k, t in enumerate(body):
+        if t.kind == "id" and t.text in ("EN", "Text", "Line"):
+            return True
+        if t.kind == "id" and t.text in ("s", "st") and k + 1 < len(body) and body[k + 1].text == ".":
+            return True
+    return False
+
+
+def _domain_arms(sf):
+    """[(line, label)] of the arms of the file that word a domain error's variants themselves."""
+    toks = sf.rest
+    found = []
+    for a, t in enumerate(toks):
+        if t.kind != "p" or t.text != "=>":
+            continue
+        start = _arm_head_start(toks, a)
+        head = toks[start:a]
+        label = None
+        for p, _ in lex.paths(head):
+            label = _domain_of(lex.resolve(p, sf.amap))
+            if label:
+                break
+        if label and _says_words(_arm_body(toks, a)):
+            found.append((toks[start].line if start < a else t.line, label))
+    return found
+
+
+def check_domain(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app" or c.name in DOMAIN_NOT_READ:
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip or module_of(c, f) in DOMAIN_FORMS_NO_TEXT:
+                continue
+            sf = SourceFile(c, f)
+            for line, label in _domain_arms(sf):
+                hits.setdefault(c.name, []).append((f"{sf.where}:{line}", label))
+    try:
+        caps = json.loads((Path(root) / DOMAIN_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where, label in got:
+                r.add("DOMAIN", where, f"an arm that words a variant of {label} (A45; {name}: {len(got)} hits, the ceiling in {DOMAIN_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"DOMAIN {name}: {len(got)} hits, below the ceiling {cap}: lower it in {DOMAIN_FILE}")
+
+
 def run(meta, root):
     r = Refusals()
     crates = load(meta, root)
@@ -2854,6 +2996,7 @@ def run(meta, root):
     check_d5(crates, root, r)
     check_waits(crates, root, r)
     check_wipe(crates, root, r)
+    check_domain(crates, root, r)
     check_intake(crates, root, r)
     run.notes = r.notes
     return crates, r.items

@@ -48,6 +48,16 @@ pub enum Msg {
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]
     Arrive(Text, Bytes),
+    /// Home's Scan read a wallet description: it is loaded as a wallet (its confirmation sheet
+    /// first where the session asks for one), and the scan lands on its row.
+    Described(Text),
+    /// Home's Scan read a PSBT: the Inbox is asked to hold it, and the scan lands on its row.
+    /// Withheld: the bytes are the scan's.
+    #[withheld]
+    TakeScanned(Bytes),
+    /// The session answered the PSBT Home's Scan filed: the file, or why not in the words a
+    /// screen shows.
+    ScannedPut(Result<faraday_kernel::shared::session::Arrived, Text>),
     /// The session answered an arrival: the name it came with and the name it was kept under
     /// when the Inbox had a different file under its own, nothing when it came as it was, or why
     /// not, in words, when the session did not take it.
@@ -150,6 +160,8 @@ pub enum Out {
     /// A stick came in while the process holds something a lock loses: the parent shows the Lock
     /// sheet, as `main` did, and the visit is not offered.
     LockFirst,
+    /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
+    Landed(faraday_kernel::shared::session::Landed),
     /// The last stick went.
     Pulled,
     /// The visit's Write with the settings file's row ticked asks for the file's text: the

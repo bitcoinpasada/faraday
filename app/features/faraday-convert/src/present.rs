@@ -175,19 +175,9 @@ impl Worded for Said {
 /// What a vault key not loaded says, in the words the vault's own Load uses.
 fn vault_key_words(s: &'static Strings, why: &NoVaultKey) -> Text {
     match why {
-        NoVaultKey::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
         NoVaultKey::SelfTest => Text::of(s.vault_load_after_selftest),
         NoVaultKey::Gone => Text::of(s.convert_vault_key_gone),
-        NoVaultKey::Network(offered, loaded) => Text::fill(
-            s.wallet_is_not_the_network,
-            &[
-                faraday_strings::network_name(*offered),
-                faraday_strings::network_name(*loaded),
-            ],
-        ),
-        NoVaultKey::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
-        NoVaultKey::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        NoVaultKey::Other => Text::of(s.convert_vault_key_not_loaded),
+        NoVaultKey::Keys(why) => faraday_present::refused::refusal_words(s, why),
     }
 }
 

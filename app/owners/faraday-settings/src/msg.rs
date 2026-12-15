@@ -66,6 +66,8 @@ pub enum Press {
     Choose(Choice),
     /// Open one of Settings' cards from the list of them on a compact window.
     OpenCard(Part),
+    /// The compact list's Mode row: the mode sheet, the frame's (the product routes it).
+    ModeSheet,
     /// Close the open card: the list again, where it was scrolled.
     CloseCard,
     /// Open Set the time from Settings.

@@ -63,13 +63,15 @@ impl Msg {
             Press::Strip(p) => Msg::Strip(p.into()),
             Press::Transfer(p) => Msg::Transfer(p.into()),
             Press::Open(page) => Msg::Open(page),
-            Press::Power => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
-                faraday_power::Which::Power,
-            ))),
+            Press::Power | Press::Restart => Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Show(faraday_power::Which::Power),
+            )),
             Press::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
                 asks_first: true,
             })),
-            Press::More | Press::Back | Press::Forward => Msg::Press(press),
+            Press::More | Press::PowerMenu | Press::ModeMenu | Press::Back | Press::Forward => {
+                Msg::Press(press)
+            }
         }
     }
 }
@@ -88,8 +90,14 @@ pub enum Press {
     Transfer(faraday_transfer::Press),
     /// Opens a page.
     Open(Page),
-    /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
+    /// The power button's menu's Power off and the ⋮ menu's: the Power sheet.
     Power,
+    /// The power button's menu's Restart: the Power sheet, which offers both.
+    Restart,
+    /// The top bar's power button: its menu comes up (Lock, Restart, Power off; F304).
+    PowerMenu,
+    /// The mode pill: the mode sheet comes up (`docs/MODES.md` §3).
+    ModeMenu,
     /// The ⋮ menu's Lock: the Lock sheet, which asks first.
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).

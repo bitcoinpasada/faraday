@@ -667,7 +667,9 @@ fn passphrased(
         // Home's Scan's key is in the session: the sheet closes with the note Add a key gives.
         Passphrased::Key(fp) if home => {
             close(state);
-            Effects::none().note(crate::words::Said::Added(fp))
+            Effects::none()
+                .note(crate::words::Said::Added(fp))
+                .out(Out::Landed(fp))
         }
         Passphrased::Key(fp) => {
             close(state);
