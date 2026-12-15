@@ -3,8 +3,8 @@ use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
-    RevealForm, RowModel, Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, KeyFn,
+    Offered, PublicField, QrModel, RevealForm, RowModel, Shown, Style, Typing,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
@@ -13,6 +13,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 
 use crate::fault::Fault;
+use crate::make::{Making, On};
 use crate::rules::{self, Unusable};
 use crate::state::Revoking;
 use crate::{Gpg, Model, Msg, Press, Refusal, State};
@@ -31,6 +32,9 @@ impl Worded for Refusal {
             Refusal::Revoked(t) => {
                 return Line::Filled(Text::fill(s.gpg_revoked, &[&utc_date(u64::from(*t))]));
             }
+            Refusal::MakesNoKey => s.practice_refused,
+            Refusal::NoName => s.gpg_a_key_needs_a_name,
+            Refusal::WaitsForBackup => s.plan_a_key_made_here,
         })
     }
 }
@@ -104,9 +108,13 @@ fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Te
         Fault::NotKept(why, id) => {
             faraday_present::vault_put::put_words(s, *why, Some(&Text::of(name_of(id))))
         }
+        Fault::NoName => Text::of(s.gpg_a_key_needs_a_name),
+        Fault::NoRandomness => Text::of(s.no_randomness),
+        Fault::RemoveFirst => Text::of(s.gpg_restore_remove_first),
     }
 }
 
+/// A button of the page, offered as the page's one gate answers its press.
 fn button<'s>(
     state: &State,
     view: &View<'_>,
@@ -114,13 +122,12 @@ fn button<'s>(
     style: Style,
     press: Press,
 ) -> ButtonModel<'s, Press> {
-    ButtonModel {
-        label: Shown::plain(label),
+    faraday_present::button::<Press, Gpg>(
+        Shown::plain(label),
         style,
-        offered: offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view),
-        chosen: false,
-        icon: None,
-    }
+        (state, &Msg::Press(press.clone()), press),
+        view,
+    )
 }
 
 fn lost<'s>(text: Text) -> Block<'s, Press> {
@@ -479,15 +486,11 @@ pub fn sheet<'s>(
             .enumerate()
             .map(|(k, r)| {
                 let press = Press::Pick(k as u32);
-                RowModel {
-                    headline: Shown::made(Text::of(r.user_id.as_str())),
-                    supporting: Shown::made(Text::of(r.fingerprint.as_str())),
-                    trailing: None,
-                    offered: offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view),
-                    chosen: false,
-                    whole: false,
-                    chevron: true,
-                }
+                RowModel::opens(
+                    Shown::made(Text::of(r.user_id.as_str())),
+                    Shown::made(Text::of(r.fingerprint.as_str())),
+                    offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view),
+                )
             })
             .collect();
         body.push(Block::Rows(rows));
@@ -647,14 +650,139 @@ fn sign_blocks<'s>(
     )]));
 }
 
+/// The signatures the last signing put in the Outbox, each with **Show as QR**, and the code of the
+/// one shown: the armoured signature as one code, what it signs and by whom (`docs/QR.md` §4).
+fn written_blocks<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let Some(page) = state.sign.as_ref().filter(|p| !p.written.is_empty()) else {
+        return;
+    };
+    let by = state
+        .shown
+        .and_then(|(v, r)| view.vaults.open().records(v).get(r))
+        .and_then(gpg_facts)
+        .and_then(|f| f.user_ids.first().cloned())
+        .unwrap_or_default();
+    for (k, w) in page.written.iter().enumerate() {
+        let asc = Text::fill("{}.asc", &[w.file.as_str()]);
+        blocks.push(Block::Fact {
+            label: Shown::made(Text::fill(s.gpg_gpg_signature, &[&asc])),
+            value: Shown::plain(""),
+            mono: false,
+        });
+        let code = page.code.as_ref().filter(|(at, _)| *at == k);
+        let mut qr = button(
+            state,
+            view,
+            s.show_as_qr,
+            Style::Tonal,
+            Press::SignatureCode(k as u32),
+        );
+        qr.chosen = code.is_some();
+        blocks.push(Block::Buttons(vec![qr]));
+        if let Some((_, code)) = code {
+            blocks.push(Block::Code(QrModel {
+                code,
+                caption: Shown::made(Text::fill(s.gpg_signs, &[w.file.as_str()])),
+            }));
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(s.gpg_signer_line, &[by.as_str()])),
+                value: Shown::plain(""),
+                mono: false,
+            });
+        }
+    }
+}
+
+/// **Make a key**'s form (F32): the name and the email, the user ID they make, the term (GnuPG's
+/// 3 years at first), **Make the key** and Cancel, and why the last press made nothing. The
+/// button is not drawn while the key is being made, so a second press makes no second key.
+fn make_blocks<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    form: &'s Making,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    blocks.push(Block::Heading(Shown::plain(s.vault_make_a_key)));
+    blocks.push(Block::Field(faraday_present::text_field_model(
+        &form.name.read(0),
+        Some(Shown::plain(s.vaults_name)),
+        form.on == On::Name,
+        offer::<Press, Gpg>(state, &Msg::Press(Press::Name), Press::Name, view),
+        Press::NameAt,
+        KeyFn::new(Typing::Public(PublicField::Name), Press::NameKey),
+    )));
+    blocks.push(Block::Field(faraday_present::text_field_model(
+        &form.email.read(0),
+        Some(Shown::plain(s.vaults_email)),
+        form.on == On::Email,
+        offer::<Press, Gpg>(state, &Msg::Press(Press::Email), Press::Email, view),
+        Press::EmailAt,
+        KeyFn::new(Typing::Public(PublicField::Label), Press::EmailKey),
+    )));
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_user_id),
+        value: Shown::made(form.user_id()),
+        mono: false,
+    });
+    blocks.push(Block::Heading(Shown::plain(s.vault_expires)));
+    let terms = [
+        (s.vault_1_year, 1),
+        (s.vault_2_years, 2),
+        (s.vault_3_years, 3),
+        (s.vault_5_years, 5),
+        (s.vault_never, 0),
+    ];
+    blocks.push(Block::Buttons(
+        terms
+            .into_iter()
+            .map(|(label, years)| {
+                let mut b = button(state, view, label, Style::Tonal, Press::MakeTerm(years));
+                b.chosen = form.years == years;
+                b
+            })
+            .collect(),
+    ));
+    let mut row = Vec::new();
+    if !state.draws.live() && !state.makes.live() {
+        row.push(button(
+            state,
+            view,
+            s.vault_make_the_key,
+            Style::Filled,
+            Press::MakeKey,
+        ));
+    }
+    row.push(button(
+        state,
+        view,
+        s.vault_cancel,
+        Style::Tonal,
+        Press::MakeCancel,
+    ));
+    blocks.push(Block::Buttons(row));
+    if let Some(f) = &form.fault {
+        blocks.push(lost(fault_text(s, f, &form.names)));
+    }
+}
+
 impl Present for Gpg {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut blocks = Vec::new();
+        if let Some(form) = state.making.as_ref() {
+            make_blocks(state, view, s, form, &mut blocks);
+        }
         key_blocks(state, view, s, &mut blocks);
         sign_blocks(state, view, s, &mut blocks);
+        written_blocks(state, view, s, &mut blocks);
         restore_blocks(state, view, s, &mut blocks);
         Model(Content(blocks))
     }

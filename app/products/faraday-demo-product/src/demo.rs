@@ -359,6 +359,14 @@ impl Root for Demo {
         ))))
     }
 
+    /// The stick visit's Write with the settings row ticked: the settings owner's text goes to the
+    /// device composite, which hands it to the visit.
+    fn settings_text(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::settings_text(
+            &tops.settings().file_text(),
+        ))))
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked.
     fn vault_file(

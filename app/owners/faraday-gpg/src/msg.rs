@@ -1,3 +1,4 @@
+use faraday_kernel::session::NoRandomness;
 use faraday_kernel::vaults::{GpgRefusal, PutRefusal};
 use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
 use faraday_keys::vault::VaultId;
@@ -56,11 +57,21 @@ pub enum Msg {
     /// bytes, for the ticket that asked.
     #[withheld]
     Read(Ticket, Text, [u8; 32], Result<Bytes, ()>),
-    /// A signature was offered to the Outbox, for the ticket that asked; whether it went in.
-    Put(Ticket, bool),
+    /// A signature was offered to the Outbox, for the ticket that asked and at its place among
+    /// the signing's offers; whether it went in.
+    Put(Ticket, u32, bool),
     /// Set the time is done and the page that asked for it is shown again (F63): the files
     /// whose read the trip dropped are asked for again.
     TimeBack,
+    /// **Make a key**: its form comes up empty, with the name each open vault shows (F32). Refused
+    /// in Practice and the Demo, and with a stick in the way.
+    Make(Vec<(VaultId, Text)>),
+    /// The session's randomness for the key being made, for the ticket that asked: the two seeds.
+    /// Withheld: they are the key.
+    #[withheld]
+    Drew(Ticket, Result<Bytes, NoRandomness>),
+    /// The vault owner answered the save of the key made, for the ticket that asked.
+    Stored(Ticket, Result<(), PutRefusal>),
 }
 
 impl From<Press> for Msg {
@@ -168,4 +179,25 @@ pub enum Press {
     /// A press on the paperkey line's words: the caret goes where it landed (the text-field
     /// part's own press).
     LineAt(faraday_text_field::Press),
+    /// **Make a key**'s name field: typing goes to it.
+    Name,
+    /// A key typed in **Make a key**'s name, by the field's own route.
+    NameKey(Typed),
+    /// A press on the name's words: the caret goes where it landed.
+    NameAt(faraday_text_field::Press),
+    /// **Make a key**'s email field: typing goes to it.
+    Email,
+    /// A key typed in **Make a key**'s email, by the field's own route.
+    EmailKey(Typed),
+    /// A press on the email's words: the caret goes where it landed.
+    EmailAt(faraday_text_field::Press),
+    /// **Make a key**'s term, in years (0: never).
+    MakeTerm(u32),
+    /// **Make the key**: the session's randomness is drawn and the key made of it.
+    MakeKey,
+    /// Cancel on **Make a key**: the form goes, and a draw asked is dropped.
+    MakeCancel,
+    /// **Show as QR** for the signature written at this place in the last signing: its code is
+    /// shown on the page, or put away.
+    SignatureCode(u32),
 }

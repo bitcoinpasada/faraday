@@ -2,17 +2,17 @@
 //! process; SeedQR or secret codes in one come in only on the person's own tick.
 
 use faraday_intake::seedqr_words;
-use faraday_kernel::session::{Arrival, PutInbox, RemoveFile};
+use faraday_kernel::session::{Arrival, FileKind, PutInbox, RemoveFile};
 use faraday_kernel::{Ctx, Effects};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Read, ReadCodes};
 use faraday_text::Text;
 
-use crate::Msg;
 use crate::arrive::Fx;
 use crate::msg::Kept;
 use crate::state::{Ask, Logged, State, Why};
+use crate::{Msg, Out};
 
 /// What a failure is, as the person is told.
 pub(crate) fn why(failure: &Failure) -> Why {
@@ -89,6 +89,21 @@ pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
     fx
 }
 
+/// Import and load: the ticked files are copied, and the keys and wallets among them load once
+/// the stick is pulled. One PSBT ticked alone is Import and sign: it loads nothing, and its
+/// review opens once the Inbox holds it (`put_answer`).
+pub(crate) fn copy_load(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let sign = crate::ticks::sign_one(&state.inn).cloned();
+    let load = match sign {
+        Some(_) => Vec::new(),
+        None => state.inn.clone(),
+    };
+    let fx = copy(state, cx);
+    state.load_names = load;
+    state.sign = sign;
+    fx
+}
+
 /// Whether this answer is for the batch asked last and a file still being read; the name's wait
 /// ends with it.
 fn asked(state: &mut State, ask: &Ask) -> bool {
@@ -153,6 +168,11 @@ pub(crate) fn put_answer(
         .inbox()
         .iter()
         .any(|f| f.id == kept.file && f.secret);
+    // A copy leaves the file on the stick: one the Inbox reads as a secret joins the stick's
+    // notice, whether it stays in the Inbox or is taken out again.
+    if secret {
+        crate::left::on(state, cx, &ask.stick, &ask.name);
+    }
     if !own && kept.new && secret {
         if current {
             state.log.push(Logged::NotCopied(ask.name.clone()));
@@ -176,6 +196,18 @@ pub(crate) fn put_answer(
         && !state.load_after.contains(&kept.file)
     {
         state.load_after.push(kept.file);
+    }
+    // Import and sign: the one PSBT it copied is in, and the Inbox reads it as one: its review
+    // opens on it, once.
+    let psbt = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .any(|f| f.id == kept.file && f.kind == FileKind::Psbt);
+    if current && psbt && state.sign.as_ref() == Some(&ask.name) {
+        state.sign = None;
+        return Effects::none().out(Out::Sign(kept.file));
     }
     Effects::none()
 }
@@ -245,6 +277,11 @@ pub(crate) fn codes(
                 let payload = p.expose();
                 !faraday_intake::is_compact_text(payload) && seedqr_words(payload).is_some()
             });
+            // A picture of a seed's code stays on the stick, copied or not: the stick's notice
+            // names it.
+            if secret {
+                crate::left::on(state, cx, &ask.stick, &ask.name);
+            }
             if secret && !own {
                 state.log.push(Logged::NotCopied(ask.name.clone()));
                 return Effects::none();
