@@ -19,6 +19,8 @@ pub(crate) enum AfterPull {
     Wallets(faraday_wallets_area::Msg),
     /// A key loaded from a keys page: BIP-85's Load as a key.
     Keys(faraday_keys_area::Msg),
+    /// A seed taken on the Check page: the Seed card's Type the words or Scan a SeedQR.
+    Checks(faraday_checks_area::Msg),
 }
 
 // It holds a press that opens a making, never a secret; a lock drops it (the `Option` that
@@ -39,6 +41,31 @@ pub(crate) fn new_key(state: &mut crate::State, cx: &Ctx<'_>) -> Effects<Msg, Ou
         )))
 }
 
+/// Whether `msg`, pressed with a stick in, waits under the Pull sheet: a making begun on Make a
+/// new wallet's Keys card, Back up's Krux Scan my copy, BIP-85's Load as a key, or a seed taken
+/// on the Check page. The one
+/// place a press asks for the stick to be pulled besides New key.
+pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {
+    cx.view.facts.stick_in()
+        && match msg {
+            Msg::Keys(m) => m.waits_for_the_stick(),
+            Msg::Wallets(m) => m.begins_a_making() || m.waits_for_the_stick(),
+            Msg::Checks(m) => state.checks.waits_for_the_stick(m),
+            _ => false,
+        }
+}
+
+/// The press `msg` waits under, held for the Pull sheet. A message that waits for nothing is
+/// held as none.
+pub(crate) fn held(msg: Msg) -> Option<AfterPull> {
+    match msg {
+        Msg::Keys(m) => Some(AfterPull::Keys(m)),
+        Msg::Wallets(m) => Some(AfterPull::Wallets(m)),
+        Msg::Checks(m) => Some(AfterPull::Checks(m)),
+        _ => None,
+    }
+}
+
 /// A press that begins a making, held under the Pull sheet.
 pub(crate) fn pull(state: &mut crate::State, then: AfterPull) -> Effects<Msg, Out> {
     state.after_pull = Some(then);
@@ -53,6 +80,7 @@ pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
         Some(AfterPull::NewKey) => Effects::none().then(Msg::NewKey),
         Some(AfterPull::Wallets(m)) => Effects::none().then(Msg::Wallets(m)),
         Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
+        Some(AfterPull::Checks(m)) => Effects::none().then(Msg::Checks(m)),
         None => Effects::none(),
     }
 }

@@ -128,6 +128,30 @@ pub enum Out {
     Leave(Ending),
     /// Check a multisig setup's Open the wallet: the flow is over and this wallet's page opens.
     OpenWallet(WalletId),
+    /// A public value to show as a code on the QR sheet: what it is, and its text (Check a
+    /// multisig setup's first receive address).
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// A key of a loaded wallet ticked or unticked on the Result: the Wallets feature toggles the
+    /// wallet's key at this place, as a press on its card does.
+    TickKey {
+        /// The wallet loaded.
+        wallet: WalletId,
+        /// The key's place among the wallet's keys.
+        key: u8,
+    },
+    /// Practice's Use a sample: the sample setups are asked for, and come into the Inbox.
+    Sample(faraday_kernel::SampleAsk),
+    /// The keys the person ticked on the Result of the setup the wallet was added from: `from`
+    /// is that setup's policy and `ticks` one flag per key of it. The wallets' key checks take
+    /// them.
+    Ticked {
+        /// The wallet added.
+        wallet: WalletId,
+        /// The policy the Result showed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
 }
 
 impl From<Ending> for Out {
@@ -218,4 +242,12 @@ pub enum Press {
     /// Check a multisig setup's Setup card: a wallet of several keys loaded here, from the step's
     /// pick, checked again by its own descriptor.
     SetupWallet(WalletId),
+    /// Check a multisig setup's Result: the person's tick of key `n` (from 0), as compared with
+    /// its own device; another press unticks it.
+    Tick(u8),
+    /// Check a multisig setup's Result: the first receive address as a code on the QR sheet.
+    FirstCode,
+    /// Practice's **Use a sample**, from the host strip: the next sample setup is taken as if
+    /// scanned.
+    Sample,
 }

@@ -249,6 +249,7 @@ impl ShowFlow for CoreImport {
             sheet: &sheet.0,
             hold: Press::Confirm,
             cancel: Press::Decline,
+            ticks: None,
         })
     }
 

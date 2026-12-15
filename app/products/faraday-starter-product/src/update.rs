@@ -77,12 +77,17 @@ impl Feature for Outside {
                 Effects::none()
             }
             Msg::Back => {
-                if state.frame.sheets().is_empty() {
-                    state.frame.nav_mut().back();
-                } else {
+                if !state.frame.sheets().is_empty() {
                     state.frame.front(None);
+                    Effects::none()
+                } else if matches!(state.frame.nav().shown(), Page::Make(_)) {
+                    // The make flow's own Back: a step back, refused while a write runs, and its
+                    // end at its first step or at Done.
+                    Self::update(state, Msg::Starter(faraday_starter::Msg::Back), cx)
+                } else {
+                    state.frame.nav_mut().back();
+                    Effects::none()
                 }
-                Effects::none()
             }
             Msg::Forward => {
                 state.frame.nav_mut().forward();
@@ -94,6 +99,11 @@ impl Feature for Outside {
             }
             // The window's close ends the Starter from outside the scope, which ends the process
             // (06 §2).
+            // A write under way is not ended by it: the flow says so and ends the Starter when the
+            // write ends.
+            Msg::Close if state.starter.writing() => {
+                Self::update(state, Msg::Starter(faraday_starter::Msg::Closing), cx)
+            }
             Msg::Close => Effects::none().out(Top::End(End::Quit)),
         }
     }

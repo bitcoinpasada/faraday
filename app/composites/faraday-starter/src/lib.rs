@@ -31,8 +31,10 @@ pub struct Starter;
 pub enum Page {
     /// The home page.
     Home,
-    /// The make stick page.
+    /// The make-stick flow: a task page, begun from Make's cards or Home.
     Make(faraday_make_stick::Page),
+    /// The Make destination: a card for the Faraday stick and one for the Pi card.
+    MakeCards,
     /// The start page.
     Start,
     /// The tools page.
@@ -63,7 +65,12 @@ pub(crate) const TOOLS: Anchor = Anchor {
     n: 0,
 };
 /// The anchors the area declares: the Tools destination's.
-pub const ANCHORS: &[Anchor] = &[TOOLS];
+pub const ANCHORS: &[Anchor] = &[TOOLS, MAKE];
+/// Where the Make destination's scroll stands.
+pub(crate) const MAKE: Anchor = Anchor {
+    scope: "starter.Make",
+    n: 0,
+};
 
 /// `--uninstall` (`docs/STARTER.md` §5.2): the first build opens on Installed with Uninstall
 /// asked once.

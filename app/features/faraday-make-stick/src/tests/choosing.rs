@@ -64,7 +64,7 @@ fn only_usb_disks_are_listed_and_the_sd_reader_only_for_a_pi_card() {
 }
 
 /// Invariant: A listed disk that is mounted outside the desktop's removable-disk places, used as swap, held by another device, holding the running system, not checked, or smaller than the image is shown with why and cannot be chosen; a stick mounted where the desktop mounts removable disks can.
-/// Regression: A disk the computer is using, or one too small for the image, is chosen and the write fails halfway or erases what the computer runs on.
+/// Regression: A disk the computer is using, or one too small for the image, is chosen and the write fails halfway or erases what the computer runs on. (main 983987833)
 /// Owner: app
 #[test]
 fn a_disk_in_use_or_too_small_is_shown_but_never_chosen() {
