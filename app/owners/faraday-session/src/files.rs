@@ -468,11 +468,11 @@ impl Files {
         let bytes = sheet_pdf(c, bytes, admit)?;
         let kind = classify(c, name.as_str(), bytes.expose());
         let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
-        Ok(self.replace(name.clone(), bytes, kind, secret))
+        Ok(self.put_over(name.clone(), bytes, kind, secret))
     }
 
     /// A file let in, put in the Outbox over its namesake; the same file again changes nothing.
-    fn replace(&mut self, name: Text, bytes: Bytes, kind: FileKind, secret: bool) -> Put {
+    fn put_over(&mut self, name: Text, bytes: Bytes, kind: FileKind, secret: bool) -> Put {
         let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
             let same = self.outbox.bytes[at].expose() == bytes.expose();
@@ -512,7 +512,7 @@ impl Files {
             .into_iter()
             .map(|(name, bytes)| {
                 let kind = classify(c, name.as_str(), bytes.expose());
-                self.replace(name, bytes, kind, false)
+                self.put_over(name, bytes, kind, false)
             })
             .collect())
     }

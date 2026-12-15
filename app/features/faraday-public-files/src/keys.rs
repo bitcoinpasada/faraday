@@ -8,7 +8,7 @@ use faraday_bip::keys::MultisigScriptType;
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_kernel::Ctx;
 use faraday_kernel::session::{WalletView, kind_line};
-use faraday_keys::{Keys, Spec};
+use faraday_keys::Keys;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
@@ -52,18 +52,10 @@ fn record(
     };
     let bip87 = pk.path().and_then(|p| p.into_iter().next().copied())
         == Some(ChildNumber::Hardened { index: 87 });
-    let spec = if bip87 {
-        Spec::Path(
-            text!("m/87'/{}'/0'", keys.network().coin_type())
-                .parse()
-                .ok()?,
-        )
-    } else {
-        Spec::Multisig(script, 0)
-    };
-    let own = keys.key_text(cx.compute, place, &spec)?.ok()?;
-    let own = PolicyKey::parse(&own).ok()?;
-    if own.xpub() != pk.xpub() || own.path() != pk.path() {
+    let own = keys
+        .multisig_account(cx.compute, place, script, 0, bip87)?
+        .ok()?;
+    if own.xpub != *pk.xpub() || Some(&own.path) != pk.path() {
         return None;
     }
     keys.bsms_record(

@@ -1335,6 +1335,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-vaults",
+  "faraday-public-files",
 ]
 functions = [
   "core/faraday-bip/src/keys.rs::MasterKey::derive",
@@ -1479,6 +1480,7 @@ screens = [
   "faraday-create",
   "faraday-wallets",
   "faraday-calculators",
+  "faraday-public-files",
 ]
 functions = [
   "core/faraday-bip/src/keys.rs::MasterKey::multisig_account_xpub",
@@ -2845,6 +2847,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-seed-checks",
+  "faraday-public-files",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -2857,6 +2860,7 @@ functions = [
   "core/faraday-bip/src/bsms.rs::is_signer_record",
   "core/faraday-keys/src/session.rs::Keys::bsms_record",
   "core/faraday-keys/src/texts.rs::bsms_record",
+  "app/features/faraday-public-files/src/keys.rs::record",
 ]
 code = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::verify",
@@ -6867,6 +6871,7 @@ screens = [
   "faraday-calculators",
   "faraday-scan",
   "faraday-transfer",
+  "faraday-public-files",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
