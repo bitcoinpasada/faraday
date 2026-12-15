@@ -2068,7 +2068,10 @@ fn a_texts_parts_enter_the_outbox_only_whole_and_public() {
 }
 
 /// `picture`, a PNG, with `text` in a `tEXt` chunk before its end: the code it draws is unchanged.
-fn with_a_text_chunk(picture: &faraday_port::bytes::Bytes, text: &str) -> faraday_port::bytes::Bytes {
+fn with_a_text_chunk(
+    picture: &faraday_port::bytes::Bytes,
+    text: &str,
+) -> faraday_port::bytes::Bytes {
     let png = picture.expose();
     // The end chunk is the last twelve bytes: no length, its name and its sum.
     let (body, end) = png.split_at(png.len() - 12);

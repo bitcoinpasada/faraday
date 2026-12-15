@@ -9,7 +9,8 @@ use faraday_plan::Item;
 
 use crate::{
     Built, Inputs, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Ready, State, Then,
-    Toast, account_key_files, address_waits, answer_kept, inputs_of, made, offers, parts, parts_made, pngs,
+    Toast, account_key_files, address_waits, answer_kept, inputs_of, made, offers, parts,
+    parts_made, pngs,
 };
 
 /// The job that makes a wallet's files of one kind.

@@ -19,7 +19,7 @@ fn press(run: &mut Run, what: K) {
     run.rest();
 }
 
-/// The names of the files that end with `end`.
+/// The files whose name holds `part`.
 fn named<'a>(outbox: &'a [(String, Vec<u8>)], part: &str) -> Vec<&'a (String, Vec<u8>)> {
     outbox.iter().filter(|(n, _)| n.contains(part)).collect()
 }
@@ -119,13 +119,16 @@ fn flipped_words() -> String {
 fn squares(outbox: &[(String, Vec<u8>)]) -> usize {
     let sheets = named(outbox, "-backup.pdf");
     let [(_, pdf)] = sheets.as_slice() else {
-        panic!("one sheet: {:?}", outbox.iter().map(|(n, _)| n).collect::<Vec<_>>())
+        panic!(
+            "one sheet: {:?}",
+            outbox.iter().map(|(n, _)| n).collect::<Vec<_>>()
+        )
     };
     String::from_utf8_lossy(pdf).matches(" re f").count()
 }
 
 /// Invariant: While a silent payments wallet's key waits for its backup, its Public files sheet offers no picture of its address, and the backup sheet it writes has no code of it; the same wallet with no key waiting is offered the picture and its sheet has the code.
-/// Regression: The files were made as if no key waited, so the address of a key not yet backed up left as a code to be paid.
+/// Regression: The files were made as if no key waited, so the address of a key not yet backed up left as a code to be paid (main 9dded92c6).
 /// Owner: app
 #[test]
 fn a_silent_wallets_address_leaves_as_no_code_while_its_key_waits_for_its_backup() {

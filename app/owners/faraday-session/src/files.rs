@@ -15,8 +15,7 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
-    Exposure, classify, exposure, may_be_secret, public_code, sheet_holds_secret,
-    text_holds_secret,
+    Exposure, classify, exposure, may_be_secret, public_code, sheet_holds_secret, text_holds_secret,
 };
 use faraday_text::Text;
 
@@ -534,11 +533,9 @@ impl Files {
             .iter()
             .map(|(name, bytes)| classify(c, name.as_str(), bytes.expose()))
             .collect();
-        if files
-            .iter()
-            .zip(&kinds)
-            .any(|((name, bytes), kind)| reads_as_secret(c, name.as_str(), bytes.expose(), *kind, true))
-        {
+        if files.iter().zip(&kinds).any(|((name, bytes), kind)| {
+            reads_as_secret(c, name.as_str(), bytes.expose(), *kind, true)
+        }) {
             return Err(Refusal::SecretNotHeld);
         }
         Ok(files
