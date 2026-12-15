@@ -22,6 +22,8 @@ impl faraday_kernel::Worded for Refusal {
             Refusal::NotASeed => Line::Fixed(s.spend_backup_not_a_seedqr),
             Refusal::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
             Refusal::KeyNotTaken => Line::Fixed(s.seeds_not_taken),
+            Refusal::Cosigner(why) => Line::Fixed(crate::several_card::not_taken(*why, s)),
+            Refusal::Lacks(lacks) => Line::Filled(crate::several_card::lacks_line(lacks, s)),
             Refusal::NoStick(medium) => Line::Filled(Text::fill(
                 s.spend_backup_plug_medium,
                 &[show.medium(*medium).noun()],
@@ -40,7 +42,7 @@ impl faraday_kernel::Worded for Refusal {
 
 impl Refused for Refusal {}
 
-type Pressed = FlowPress<Step, Press>;
+pub(crate) type Pressed = FlowPress<Step, Press>;
 
 /// The bit of a card's More about this.
 fn more_bit(page: Page) -> u8 {
@@ -48,7 +50,7 @@ fn more_bit(page: Page) -> u8 {
 }
 
 /// A button whose press the flow's own refusals gate.
-fn button<'s>(
+pub(crate) fn button<'s>(
     flow: &SpendBackup,
     view: &View<'_>,
     label: &'static str,
@@ -571,8 +573,7 @@ impl SpendBackup {
                     ),
                 ]));
             }
-            // The shape of several seeds is the seeds piece's own form: not drawn here.
-            Question::Shape => {}
+            Question::Shape => blocks.extend(self.shape_blocks(view, s)),
         }
         let _ = starting;
         if !self.came().is_empty() || self.route().is_some() {

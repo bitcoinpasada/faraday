@@ -5,9 +5,10 @@ use faraday_kernel::{
 };
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{GuessWay, Step};
+use crate::{Form, GuessWay, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -34,6 +35,20 @@ pub enum Own {
     Everything,
     /// I can't find one: the seeds' wallet is shaped by hand.
     NoDescription,
+    /// A press on the form that shapes the seeds' wallet by hand.
+    Form(Form),
+    /// A key or a press on the form's field.
+    Field(faraday_text_field::Msg),
+    /// The scanner read a cosigner's account key for the form.
+    KeyScanned(Text),
+    /// The session's answer to a key file's bytes asked for.
+    #[withheld]
+    KeyRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes.
+        got: Option<Bytes>,
+    },
     /// Add its passphrase, for a seed that is none of the described wallet's keys.
     StrayPass(Fingerprint),
     /// No money shows: the next kind of wallet the seeds may be.
@@ -244,6 +259,12 @@ pub enum Press {
     Everything,
     /// No description can be found: the wallet is shaped by hand.
     NoDescription,
+    /// A press on the form that shapes the wallet.
+    Form(Form),
+    /// A key typed while the form's field is focused, by the route from the root.
+    FieldKey(faraday_port::event::Typed),
+    /// A press on the form's field.
+    FieldAt(faraday_text_field::Press),
     /// Add a passphrase to this seed.
     StrayPass(Fingerprint),
     /// No money shows: try the next kind of wallet.
@@ -290,6 +311,9 @@ impl core::convert::From<Press> for Own {
             Press::Unsure => Own::Unsure,
             Press::Everything => Own::Everything,
             Press::NoDescription => Own::NoDescription,
+            Press::Form(press) => Own::Form(press),
+            Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
+            Press::FieldAt(p) => Own::Field(faraday_text_field::Msg::Press(p)),
             Press::StrayPass(fp) => Own::StrayPass(fp),
             Press::NoMoney => Own::NoMoney,
             Press::Passphrase(yes) => Own::Passphrase(yes),

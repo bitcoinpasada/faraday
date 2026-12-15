@@ -10,6 +10,8 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::shared::{self, AnyChange};
 use faraday_kernel::{Carried, Feature, FileId, FlowMsg, ScanFor, StepFlow, WalletId, route};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
@@ -164,13 +166,61 @@ impl Desk {
     }
 
     /// The wallet confirmation sheet's two presses, where it is up.
-    fn sheet(&self, flow: &State) -> Option<(crate::Press, crate::Press)> {
+    pub(super) fn sheet(&self, flow: &State) -> Option<(crate::Press, crate::Press)> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         faraday_app_test::with_show(|show| {
             flow.inner()
                 .confirm_line(&cx.view, show)
                 .map(|line| (line.hold, line.cancel))
+        })
+    }
+
+    /// The sheet's hold, with everything it leads to.
+    pub(super) fn hold(&mut self, flow: &mut State) {
+        let Some((hold, _)) = self.sheet(flow) else {
+            panic!("the wallet of several keys waits on its sheet");
+        };
+        let _ = self.send(flow, hold.into());
+    }
+
+    /// Presses the form's plus beside Keys.
+    pub(super) fn more_keys(&mut self, flow: &mut State) {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let plus = faraday_app_test::with_show(|show| {
+            let card = ShowFlow::card(flow.inner(), &cx.view, show).0;
+            card.into_iter().find_map(|block| match block {
+                Block::Stepper(m) if m.label.as_str() == EN.seeds_keys => match m.plus {
+                    Offered::Yes(press) => Some(press),
+                    Offered::Refused(..) | Offered::No => None,
+                },
+                _ => None,
+            })
+        });
+        let press = plus.unwrap_or_else(|| panic!("the form offers one key more"));
+        let fx = seen(route::<SpendBackup>(flow, press.into(), &cx));
+        let _ = self.settle(flow, fx);
+    }
+
+    /// What the card says.
+    pub(super) fn said(&self, flow: &State) -> Vec<String> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        super::said_in(flow.inner(), &cx)
+    }
+
+    /// Whether the card says why the last thing was refused, in these words.
+    pub(super) fn says(&self, flow: &State, words: &str) -> bool {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        faraday_app_test::with_show(|show| {
+            flow.inner()
+                .failure(&cx.view, show)
+                .is_some_and(|line| match line {
+                    faraday_kernel::Line::Fixed(t) => t == words,
+                    faraday_kernel::Line::Filled(t) => t.as_str() == words,
+                })
         })
     }
 

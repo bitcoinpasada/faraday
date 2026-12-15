@@ -2671,10 +2671,12 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

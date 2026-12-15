@@ -73,6 +73,10 @@ pub enum Refusal {
     /// Keys load only with the self-test passed and no stick in the way: Type the words, Add its
     /// passphrase and a part of a key wait.
     KeysMayNotLoad,
+    /// A cosigner's account key was not taken.
+    Cosigner(crate::NotTaken),
+    /// What the form lacks for a wallet.
+    Lacks(crate::Lacks),
     /// No stick is plugged in to copy from; the medium the device boots from.
     NoStick(faraday_port::values::Medium),
     /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in; the medium
@@ -144,6 +148,7 @@ impl SpendBackup {
     fn settle(&mut self, cx: &Ctx<'_>) {
         let a = self.around(&cx.view);
         self.settle_cards(&a);
+        self.shape_follows(cx);
         let wallet = self
             .chosen(&cx.view)
             .map(|w| (w.id, w.policy.clone(), w.network));
@@ -443,6 +448,16 @@ impl StepFlow for SpendBackup {
                 self.no_description_pressed();
                 fx
             }
+            Own::Form(press) => self.form(press, cx),
+            Own::Field(m) => self.form_field(m, cx),
+            Own::KeyScanned(text) => {
+                self.key_scanned(&text, cx);
+                fx
+            }
+            Own::KeyRead { ticket, got } => {
+                self.key_read(ticket, got, cx);
+                fx
+            }
             // A stray seed of the described wallet is asked for (`main` drew nothing else).
             Own::StrayPass(fp) if strays(self, &cx.view).contains(&fp) => {
                 fx.out(Out::Ask(Ask::Passphrase(fp)))
@@ -635,6 +650,10 @@ impl StepFlow for SpendBackup {
             | Own::Everything
             | Own::NoDescription
             | Own::NoMoney
+            | Own::Form(_)
+            | Own::Field(_)
+            | Own::KeyScanned(_)
+            | Own::KeyRead { .. }
             | Own::StrayPass(_)
             | Own::Passphrase(_)
             | Own::Again(_)

@@ -69,6 +69,12 @@ pub struct SpendBackup {
     /// A split sheet's bytes on their way.
     #[lock(session)]
     pub(crate) sheet_asked: Waiting,
+    /// The wallet of several seeds with no description, shaped by hand.
+    #[lock(session)]
+    pub(crate) several: Option<crate::Several>,
+    /// A key file's bytes on their way to the form.
+    #[lock(session)]
+    pub(crate) key_asked: Waiting,
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
@@ -177,6 +183,8 @@ impl SpendBackup {
             confirm: None,
             sheets: crate::Sheets::default(),
             sheet_asked: Waiting::default(),
+            several: None,
+            key_asked: Waiting::default(),
             walkthrough: false,
             start_over_asked: false,
             from_card: false,
@@ -469,6 +477,7 @@ impl SpendBackup {
         }
         self.walkthrough = true;
         self.guess = None;
+        self.several = None;
     }
 
     /// No money shows on the way tried.
@@ -537,6 +546,7 @@ impl SpendBackup {
         self.guess = None;
         self.everything = false;
         self.no_description = false;
+        self.several = None;
         self.closed[Page::Check.code()] = false;
         self.addresses = 0;
         self.open = Some(Open::Page(Page::Holding));
@@ -688,11 +698,23 @@ impl SpendBackup {
         }
     }
 
-    /// The guess's key is the one held back for its sheet.
-    pub fn hold_guess_at(&mut self, before: usize) {
-        if let Some(g) = self.guess.as_mut() {
-            g.hold_at(before);
+    /// The wallet of the way tried is held back for its sheet: the way shown stays the one before,
+    /// whose wallet still stands, until the hold.
+    pub(crate) fn guess_waits(&mut self) {
+        if let Some(g) = self.guess.as_mut().filter(|g| g.multi()) {
+            g.hold_at(g.at().saturating_sub(1));
         }
+    }
+
+    /// The wallet of `way` is in: a guess of several keys stands at it. Says whether there is one.
+    pub(crate) fn guess_goes_to(&mut self, way: GuessWay) -> bool {
+        let Some(g) = self.guess.as_mut() else {
+            return false;
+        };
+        if let Some(at) = (0..g.total()).find(|at| g.way(*at) == way) {
+            g.hold_at(at);
+        }
+        true
     }
 
     /// The page open: the one named, or where the spend's steps stand, Bring; with none open, the

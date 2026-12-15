@@ -52,6 +52,38 @@ pub fn network_of_key(key: &faraday_bip::policy::PolicyKey, current: Network) ->
     network_of_kind(key.xpub().network, current)
 }
 
+/// Why a text is no cosigner's account key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CosignerRefusal {
+    /// The text is no extended public key, or its version names another script than its path.
+    NotAKey,
+    /// The key says neither whose it is nor at what path: its origin would be a guess.
+    NoOrigin,
+}
+
+/// Costs a base58 decode. A cosigner's account key as typed, pasted or
+/// scanned: `[fingerprint/path]xpub` in any of its SLIP-132 forms whose
+/// script type agrees with the purpose in its path, with or without a
+/// `/<0;1>/*` tail (`main`'s `cosigner_key`). A key with no origin is
+/// refused.
+pub fn cosigner_key(text: &str) -> Result<faraday_bip::policy::PolicyKey, CosignerRefusal> {
+    let t: Text = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let t = t.split_once("/<").map_or(t.as_str(), |(a, _)| a);
+    let t = t
+        .strip_suffix("/0/*")
+        .or_else(|| t.strip_suffix("/*"))
+        .unwrap_or(t);
+    let line = slip132::key_line(t)
+        .and_then(Result::ok)
+        .ok_or(CosignerRefusal::NotAKey)?;
+    let key = faraday_bip::policy::PolicyKey::parse(&line.text)
+        .map_err(|_| CosignerRefusal::NotAKey)?;
+    if key.fingerprint().is_none() || key.path().is_none() {
+        return Err(CosignerRefusal::NoOrigin);
+    }
+    Ok(key)
+}
+
 /// Costs a parse of the key expression. The network the key expression
 /// `text` is on, as a session on `current` takes it ([`network_of_kind`]);
 /// `None` for text that is no key expression.
