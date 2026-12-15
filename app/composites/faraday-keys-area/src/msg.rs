@@ -208,6 +208,9 @@ pub enum Out {
     MakeWallet([u8; 4]),
     /// Explore the loaded key at this place.
     Explore(u8),
+    /// The SLIP-39 shares of this key made here are typed back: it waits no more, unless a
+    /// wallet's backup keeps it.
+    Checked(faraday_kernel::KeyId),
     /// Add a key, begun for Restore's open slot, has the slot's seed: its fingerprint.
     Took(faraday_add_key::Added),
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares

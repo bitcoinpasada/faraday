@@ -183,6 +183,8 @@ impl Feature for Wallets {
                 .lift(Msg::Create, create_out)
                 .out(Out::Open(Page::Create))
             }),
+            Msg::Checked(key) => state.checked(key, cx),
+            Msg::Released => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
@@ -432,6 +434,8 @@ impl Feature for Wallets {
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
+            | Msg::Checked(_)
+            | Msg::Released
             | Msg::BackedUp
             | Msg::Press(_)
             | Msg::Key(..)
