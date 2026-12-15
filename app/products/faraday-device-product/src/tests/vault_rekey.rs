@@ -19,7 +19,7 @@ pub(super) fn contents_page() -> (&'static str, u32) {
 }
 
 /// The Unlock page.
-fn unlock_page() -> (&'static str, u32) {
+pub(super) fn unlock_page() -> (&'static str, u32) {
     let a = faraday_vaults::ANCHORS[1];
     (a.scope, a.n)
 }
@@ -48,9 +48,17 @@ pub(super) fn opened_at(size: (u16, u16, u16), random: Option<[u8; 32]>) -> Run 
         size,
         random,
     );
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+    // The small panel's Home tile; a wide window's sidebar.
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
+    )));
+    if super::has(&run, &tile) {
+        run.touch(&tile);
+    } else {
+        run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+            faraday_vaults::Page::Vaults,
+        ))));
+    }
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(unlock());

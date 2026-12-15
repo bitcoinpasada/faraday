@@ -7,6 +7,7 @@ use faraday_kernel::{
 use faraday_key_making::Way;
 use faraday_present::vault_first::Taken;
 
+use crate::cards::Opening;
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
@@ -139,6 +140,9 @@ impl MakeWallet {
             Press::SlotVault(k, fp) => self
                 .on(Step::Keys)
                 .or_else(|| self.vault_key_refusal(*k, *fp, view)),
+            Press::MakingKeep | Press::MakingDiscard => self
+                .card_on_keys()
+                .or_else(|| self.asked.is_none().then_some(Refusal::NotOffered)),
             Press::SlotPick(k) | Press::SlotClear(k) => self
                 .on(Step::Keys)
                 .or_else(|| (!self.slot_in(*k)).then_some(Refusal::NotOffered)),
@@ -353,6 +357,7 @@ impl MakeWallet {
                 self.close_card_of(k);
             }
             Press::SlotVault(k, fp) => return self.load_vault_key(k, fp, &cx.view),
+            Press::SlotPick(k) if self.asks_over_making(Opening::Pick(k)) => {}
             Press::SlotPick(k) => {
                 self.close_card_of_other(k);
                 self.close_xpub();
@@ -389,8 +394,16 @@ impl MakeWallet {
                 self.close_card();
                 return FlowFx::<MakeWallet>::none().out(Out::Codex32);
             }
+            Press::KeyOnCard(k) if self.asks_over_making(Opening::Card(k)) => {}
             Press::KeyOnCard(k) => self.open_card(k),
             Press::CardAway => self.close_card(),
+            Press::MakingKeep => self.asked = None,
+            Press::MakingDiscard => {
+                if let Some(opening) = self.asked.take() {
+                    self.close_card();
+                    return self.press(opening.press(), cx);
+                }
+            }
             Press::Lock => return self.card_lock(cx),
             Press::MakeAgain => self.make_again(),
             Press::SlotPassAdd => return self.slot_pass_add(),
@@ -707,7 +720,8 @@ impl StepFlow for MakeWallet {
     /// wiped with it), so Back or a row of Your choices asks first, naming what goes (F351 point
     /// 8).
     fn loses(&self, to: Step) -> Option<Loss> {
-        if self.at != Step::Keys || to == Step::Keys {
+        // Back over "Discard this key?" only puts the question away (`back`): nothing goes.
+        if self.at != Step::Keys || to == Step::Keys || self.asked.is_some() {
             return None;
         }
         let card = self.card.as_ref().filter(|c| !c.adding)?;
@@ -725,6 +739,10 @@ impl StepFlow for MakeWallet {
     }
 
     fn back(&mut self) -> Back {
+        // Back over "Discard this key?" puts the question away and keeps the making and the step.
+        if self.asked.take().is_some() {
+            return Back::Stepped;
+        }
         // A step change takes the card's words, and the words so far and their page, off the
         // screen.
         self.reveal.hide();
