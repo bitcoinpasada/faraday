@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), but its disk calls are the adapter's, which answer "not carried" until the adapter has a stick writer, an installer and a boot entry (so Update, Uninstall and Remove entry cannot show on a real computer yet); Make a stick's flow is built as a feature but the composite does not yet host it, so Home's Make a stick row opens nothing, and nothing routes the write's progress to it or takes its Start; its Let through, How and Guide sheets and the Guide icon on a task page's bar are not built, and the Restart sheet lacks its hold for BitLocker on (Home refuses the restart while BitLocker holds it), its phone code and its boot entry link; the text of §3.1d (navigation, the top app bar, the close) is checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows those asks still answer "not carried" (the Windows disk, install, BitLocker, boot-block and elevated-writer code is not ported), so Update, Uninstall, Remove entry and a written stick cannot show on a Windows computer yet; Make a stick's flow is built as a feature but the composite does not yet host it, so Home's Make a stick row opens nothing, and nothing routes the write's progress to it or takes its Start; its Let through, How and Guide sheets and the Guide icon on a task page's bar are not built, and the Restart sheet lacks its hold for BitLocker on (Home refuses the restart while BitLocker holds it), its phone code and its boot entry link; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2's Linux column and §7.1's Linux column are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -1452,7 +1452,7 @@ partition (F128).
   the Faraday stick's data partition or another stick. No system file
   dialog is opened.
 - **What is checked**, when it is tapped and again by the writer
-  (`faraday/shells/starter/src/signed.rs`): its Authenticode image hash
+  (`adapters/faraday-os-adapter/src/signed.rs`): its Authenticode image hash
   (`faraday_sb::pe::image_hash`, which leaves the signature, its
   directory entry and the checksum out) equals the image hash of the
   release's own `EFI/BOOT/BOOTX64.EFI`, read from the boot partition of
@@ -1547,7 +1547,7 @@ for it until it is installed. Faraday Demo's own window is named
 The first build starts with the saved text size and the computer's dark scheme: the shell reads the settings file and the scheme itself and hands them to the product (`faraday_settings::start_look`); only a computer that says dark gives Dark, and the colour stays Cobalt.
 
 The settings file holds one line, `text=standard`, `text=large` or
-`text=larger` (`faraday/shells/starter/src/settings.rs`). It is written
+`text=larger` (`faraday-settings`, read by the adapter's `places.rs`). It is written
 only while a Starter is installed: when a size is chosen on About, and
 at install when the size chosen in that run is not the one kept. The
 Starter reads it at start, whether or not the copy running is the
@@ -1600,7 +1600,7 @@ across starts. Text size is one choice in the same way: the Demo opens
 at the Starter's, and a size chosen in the Demo is the Starter's, kept
 as About's choice is (§3.7, §5.2). At each start the Starter is in Cobalt at Standard
 contrast, Light or Dark as this computer's own setting asks apps
-(`faraday/shells/starter/src/scheme.rs`): on Linux the XDG desktop
+(`adapters/faraday-os-adapter/src/scheme.rs`): on Linux the XDG desktop
 portal's `org.freedesktop.appearance` `color-scheme`, read once over
 the session bus within 0.7 seconds, and where no portal answers
 GNOME's `color-scheme` or a GTK theme named dark; on Windows
@@ -2300,7 +2300,7 @@ required, and nothing in the app that nudges or warns:
   worker thread, so the start stays instant, and the data partition is
   never mounted or read. A stick whose partition differs is read once
   more in a thread of its own and judged as §4.5 writes it
-  (`faraday/shells/starter/src/signed.rs`, `is_release_signed`): a
+  (`adapters/faraday-os-adapter/src/signed.rs`, `is_release_signed`): a
   partition that is the release's with only a boot file signed for this
   release in its place reads "matches, except the boot file you signed"; any other difference, an interrupted keep-data write
   included (§4.4), is the mismatch line. The decision takes the listed

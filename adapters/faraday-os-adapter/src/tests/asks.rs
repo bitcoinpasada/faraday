@@ -12,7 +12,9 @@ use faraday_port::system::{
 };
 use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Event, Request, Text, Waker};
 
-use crate::System;
+use super::scratch::Scratch;
+use crate::work::Env;
+use crate::{System, os};
 
 struct Quiet;
 
@@ -41,6 +43,39 @@ fn taken<R: Request>(system: &mut System, n: u32, request: R) -> bool {
     R::take(until_answer(system, n, request.into()).1).is_ok()
 }
 
+/// The host of a test: installs go under `home`, and no boot tool is trusted, so nothing of
+/// this computer's home folder or firmware is touched.
+#[cfg(not(windows))]
+fn host(home: &std::path::Path) -> os::Host {
+    os::Host {
+        dirs: Some(crate::linux::install::Dirs::new(
+            home.to_path_buf(),
+            Some(home.join(".cache")),
+        )),
+        trusted: Some(crate::linux::boot::Trusted {
+            dirs: Vec::new(),
+            uid: 0,
+        }),
+    }
+}
+
+#[cfg(windows)]
+fn host(_home: &std::path::Path) -> os::Host {
+    os::Host
+}
+
+/// An adapter whose home folder is `home`.
+fn system_in(home: &std::path::Path) -> System {
+    System::made(
+        Arc::new(Quiet),
+        Env {
+            downloads: home.join("Downloads"),
+            image: None,
+            host: host(home),
+        },
+    )
+}
+
 fn image() -> Source {
     Source::Image {
         path: Text::of("faraday.img"),
@@ -53,7 +88,8 @@ fn image() -> Source {
 /// Owner: adapter
 #[test]
 fn every_system_ask_comes_back_as_its_own_answer() {
-    let mut system = System::new(Arc::new(Quiet));
+    let home = Scratch::new("every-ask");
+    let mut system = system_in(&home);
     let order = WriteOrder {
         source: image(),
         disk: Text::of("disk"),
@@ -100,8 +136,8 @@ fn every_system_ask_comes_back_as_its_own_answer() {
     assert!(taken(&mut system, 12, find));
     assert!(taken(&mut system, 13, CheckAgain));
     assert!(taken(&mut system, 14, PrepareDemoSticks));
-    // Off Windows a restart from the stick is not carried yet, so asking it restarts nothing; on
-    // Windows it would restart the computer, and is not asked here.
+    // With no boot tool trusted a restart from the stick restarts nothing; on Windows it would
+    // restart the computer, and is not asked here.
     #[cfg(not(windows))]
     {
         let restart = faraday_port::system::RestartFromStick {
@@ -111,12 +147,13 @@ fn every_system_ask_comes_back_as_its_own_answer() {
     }
 }
 
-/// Invariant: The Starter hears this computer's facts at the adapter's start and again before Check again is answered, and hears that this build cannot write a stick, so Make a stick says so instead of offering a write.
-/// Regression: Check again was answered before the facts it read, so Home showed the old checklist as checked; or no writer was told and the app offered a write the adapter cannot do.
+/// Invariant: The Starter hears this computer's facts at the adapter's start and, with what is of concern, again before Check again is answered, so Home's checklist is the one just read.
+/// Regression: Check again was answered before the facts it read, so Home showed the old checklist as checked; or the check read the computer and left what is of concern as it was.
 /// Owner: adapter
 #[test]
 fn check_again_is_answered_after_the_facts_it_read() {
-    let mut system = System::new(Arc::new(Quiet));
+    let home = Scratch::new("check-again");
+    let mut system = system_in(&home);
     let (before, answer) = until_answer(&mut system, 1, CheckAgain.into());
     assert!(CheckAgain::take(answer).is_ok());
     let computers = before
@@ -127,6 +164,7 @@ fn check_again_is_answered_after_the_facts_it_read() {
     assert!(
         before
             .iter()
-            .any(|e| matches!(e, Event::System(SystemFact::NoWriter)))
+            .any(|e| matches!(e, Event::System(SystemFact::Concerns(_)))),
+        "what is of concern is read again for the check"
     );
 }

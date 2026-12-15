@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 2
 codex32 113
-common 239
+common 238
 compact 64
 compare 0
 create 3
@@ -42,7 +42,7 @@ seeds 18
 silent 14
 sources 32
 spend_backup 118
-starter 96
+starter 95
 stick 4
 stick_files 17
 sweep 47
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 133
-vm_names 61
+vm_names 59
 wallet 18

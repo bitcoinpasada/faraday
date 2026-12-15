@@ -1087,7 +1087,7 @@ of the app's.
 | `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
 | `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
 | `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, paper, storage (its locks and the screen's EDID), v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
-| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text, windows-sys (Windows); build: payload | sb | `shells/starter/src/` but `main.rs` |
+| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, paper, payload, sb, strings, text, rustbus (Linux), windows-sys (Windows), the sha2 and getrandom of the workspace; build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
 | `faraday-v4l2` | | V4L2 capture, and the two ioctls the stick adapter calls (`wait_vblank`, `grab_input`) | camera | none | `shells/v4l2` |
 | `faraday-mediafoundation` | `online` | Media Foundation capture (one C file, `src/camera.c`) | camera; build: cc (Windows) | none | `shells/mediafoundation` |
@@ -1120,13 +1120,22 @@ lists its cameras at `Start`. What it does with an answer is tested on Linux; th
 were written from Microsoft's headers and have run nowhere yet. Off Windows the crate builds without
 the C file and a capture ends at once with `NotFound`.
 
-**Open:** `faraday-os-adapter` answers every `SystemAsk`, tells the computer's facts (maker, model,
-UEFI, ARM, Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and
-restarts into the firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows);
-the root reads the settings and the colour scheme through `System::settings`, `System::settings_file`
-and `System::scheme`. It writes no stick yet (it tells `NoWriter`), and answers `Reason::NotCarried`
-to installing, BitLocker's steps and key, a stick's version and its boot file's check, finds no image
-and no boot file, and reads no BitLocker; its Windows module has run nowhere yet.
+**Open:** `faraday-os-adapter` answers every `SystemAsk` on its own threads (`work.rs`: the asks one at a
+time, the disks, what is of concern, the start's facts), tells the computer's facts (maker, model, UEFI, ARM,
+Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and restarts into the
+firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows); the root reads the
+settings and the colour scheme through `System::settings`, `System::settings_file` and `System::scheme` and
+hands `--image` and `--downloads` over as `Setup`. On Linux it is main's Starter: it lists the disks through
+udisks2 (`rustbus`, a system bus call and the desktop portal's colour scheme on the session bus), writes a
+stick or a card whole or keeping data, with a boot file the person signed (`writer.rs`, `stick.rs`, `gpt.rs`,
+`ids.rs`, `image.rs`, `signed.rs`, `fat.rs`), finds the release's images in the downloads folder and among
+dropped files, installs and uninstalls, restarts from the stick and removes the boot entry through
+`efibootmgr` and `pkexec`, and tells what is of concern; its writer and finder take no `Compute`. Not built:
+on Windows every one of those asks answers `Reason::NotCarried` (the Windows disk, install, BitLocker,
+boot-block, registry and elevated-writer code of main's Starter is not ported), and a stick's version is
+read by the disk listing on Linux, so `ReadVersion` answers `Unsupported` there. The concern rules (the
+`faraday-devices` `rules.rs` against `concern.rs`) and the `--version` rule (`faraday-settings` against
+`version.rs`) are kept twice; moving them to a core crate is not done.
 
 The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not

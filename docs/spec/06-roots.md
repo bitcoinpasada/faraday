@@ -557,6 +557,7 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   adapter (`SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme at start), the capture and
   scanning adapters as Faraday Demo.
 - **Built:** Faraday Demo's `Start` (P17) is sent by the window adapter as the first event its `poll` returns, once: the display, the Demo's abilities, `Medium::Desktop`, and no carry, settings or scheme.
+- **Built:** the root gives the operating-system adapter `--image` and `--downloads` as `Setup` (`System::with`); a `--image` file that cannot be opened ends the process with status 2 before a window opens, and one that opens is hashed by the adapter at its start and told as `SystemFact::DevImage`.
 - **Carries alone:** `Ask::System` and `SystemFact`, `Ask::Settings`, the templates' printing, the
   lock scope beside its composite.
 - **Options:** `--uninstall` (the Installed page with Uninstall asked) and `--image` (an image
