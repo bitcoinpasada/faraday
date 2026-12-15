@@ -146,16 +146,40 @@ pub(crate) fn demo_screen<'s>(
         _ => false,
     };
     let sheet_up = !over.is_empty();
+    // Settings' and the vaults' pages below their top page give their own way back: the owner
+    // knows which of its pages is shown, and the navigation does not.
+    let owned = match shown {
+        P::Settings(_) => {
+            faraday_settings::way_back(settings, show).map(|b| b.map(Press::Settings))
+        }
+        P::Vaults(_) => vaults
+            .and_then(|vaults| faraday_vaults::way_back(vaults, view, show))
+            .map(|b| b.map(Press::Vaults)),
+        _ => None,
+    };
+    // Settings' open card names the bar on a compact window, where it stands alone.
+    let owner_title = match shown {
+        P::Settings(_) => {
+            faraday_settings::bar_title(settings, show, faraday_present::compact_window(view))
+        }
+        _ => None,
+    };
     Some(ScreenModel {
         page,
         frame: faraday_online::frame_model(
             app,
             menu.then_some(&find),
+            (owned, owner_title),
             sheet_up,
             vaults.map_or(0, faraday_vaults::flows_in_progress),
             view,
             show,
             Press::App,
+            |i| {
+                Press::Settings(faraday_settings::Press::ModeAsk(
+                    faraday_settings::ModeAsked::of_index(i),
+                ))
+            },
         ),
         body,
         over,
