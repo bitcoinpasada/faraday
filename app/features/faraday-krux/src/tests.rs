@@ -2310,6 +2310,10 @@ fn showing_the_opened_note_works_nothing_out() {
 /// Regression: The size shown did not match the code made for some versions and id lengths, so a person chose a sheet the code did not fit (main 2d753ce8b).
 /// Owner: app
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test seals each code itself, with no seed, to measure the picture it makes"
+)]
 fn the_size_shown_is_the_size_of_the_code_made() {
     use crate::rules::{IdChoice, Options, side};
     let v = view();
