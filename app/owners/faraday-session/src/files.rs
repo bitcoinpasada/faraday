@@ -79,24 +79,33 @@ pub(crate) struct Placed {
     pub changed: bool,
 }
 
-/// Costs a second classification when the bytes are not UTF-8. Whether bytes read as a secret:
-/// `faraday-secrets` classified them as a kind anyone who has the file can use (`main`'s
-/// `put_item`). Bytes that are not UTF-8 are read again with each stray byte made a space, so
-/// that one stray byte in otherwise ASCII text does not hide a seed. Text in another encoding
-/// (Latin-1 accents, UTF-16) loses its letters in that read and passes as public, as on `main`,
-/// which refuses and marks no non-UTF-8 text.
-fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> bool {
+/// Costs a classification of each of the bytes' other readings (`faraday_codec::readings`: at
+/// most four, each linear in the file's length), and for bytes that read as no text and are
+/// not `vouched`, what [`as_said`] costs for an enrolment file, an EFI image and a picture. Whether bytes
+/// read as a secret (`main`'s `put_item`, widened by SECURITY-MODEL, "What counts as secret
+/// text"): `faraday-secrets` classifies them, or any other reading of them (without a byte-order
+/// mark, as UTF-16 of either order, as Latin-1, with stray bytes as spaces, in lower case), as a
+/// kind anyone who has the file can use; or they are of no kind a reader names and read as no
+/// text in any of these forms, so nothing can be said of them, unless a whole read vouches for
+/// them: `vouched`, a put's own read of what the file is said to be ([`as_said`]), or else a
+/// Secure Boot enrolment file, an EFI image signed by a certificate it carries, or a picture
+/// whose every code is a public one.
+fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouched: bool) -> bool {
     if exposure(kind) == Exposure::Secret {
         return true;
     }
-    core::str::from_utf8(bytes).is_err() && {
-        let lossy = faraday_text::Text::replaced(
-            &faraday_text::Text::from_utf8_lossy(bytes),
-            "\u{FFFD}",
-            " ",
-        );
-        exposure(classify(c, name, lossy.as_bytes())) == Exposure::Secret
+    if kind == FileKind::Other
+        && !vouched
+        && !faraday_codec::readings::reads_as_text(bytes)
+        && ![PublicFile::Enrolment, PublicFile::EfiImage, PublicFile::Picture]
+            .into_iter()
+            .any(|what| as_said(c, what, bytes, kind))
+    {
+        return true;
     }
+    faraday_codec::readings::readings(bytes)
+        .iter()
+        .any(|t| exposure(classify(c, name, t.as_bytes())) == Exposure::Secret)
 }
 
 /// The SHA-256 of each Outbox file the person held to save as it is (F129), carried beside the
@@ -181,7 +190,7 @@ fn admitted(
         Admit::Held(consent) if consent.covers(&sha256(bytes.expose())) => Ok(true),
         Admit::Public(what)
             if as_said(c, *what, bytes.expose(), kind)
-                && !reads_as_secret(c, name, bytes.expose(), kind) =>
+                && !reads_as_secret(c, name, bytes.expose(), kind, true) =>
         {
             Ok(false)
         }
@@ -336,7 +345,7 @@ impl Files {
             // A file the person held for these bytes keeps its mark; one that reads as a secret
             // without a hold has no consent and is dropped here (`bytes` wipes as it drops).
             let secret = marks.0.contains(&sha256(bytes.expose()));
-            if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
+            if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind, false) {
                 continue;
             }
             let id = files.add(FileBox::Outbox, name, bytes, kind);
@@ -387,7 +396,7 @@ impl Files {
         if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
             kind = FileKind::Other;
         }
-        let secret = reads_as_secret(c, name.as_str(), bytes.expose(), kind);
+        let secret = reads_as_secret(c, name.as_str(), bytes.expose(), kind, false);
         let taken = self.inbox.named(name.as_str()).is_some();
         let file = self.add(FileBox::Inbox, name.clone(), bytes, kind);
         let Some(at) = self.inbox.place(file) else {
