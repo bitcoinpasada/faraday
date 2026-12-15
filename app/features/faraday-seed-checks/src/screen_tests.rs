@@ -77,6 +77,15 @@ pub(crate) fn drawn(state: &State, view: &TestView) -> Drawn {
                 Block::Fact { label, value, .. } => d
                     .facts
                     .push((label.as_str().to_owned(), value.as_str().to_owned())),
+                // An address that opens its code is a fact and a control.
+                Block::Address(m, offered) => {
+                    d.facts
+                        .push((m.label.as_str().to_owned(), m.address.as_str().to_owned()));
+                    if !m.label.as_str().is_empty() {
+                        d.controls
+                            .push((m.label.as_str().to_owned(), offered.clone()));
+                    }
+                }
                 Block::Words(WordGridModel::Listed(words)) => d.cells.extend(
                     words
                         .iter()

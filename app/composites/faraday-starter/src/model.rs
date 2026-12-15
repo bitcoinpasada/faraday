@@ -18,6 +18,8 @@ pub enum Body<'s> {
     Start(faraday_starter_start::Model<'s>),
     /// The tools page's model.
     Tools(Box<Model<'s>>),
+    /// The Make destination's model: its two cards.
+    Cards(Box<Model<'s>>),
     /// The templates page's model.
     Templates(faraday_print_templates::Model<'s>),
     /// The guide page's model.

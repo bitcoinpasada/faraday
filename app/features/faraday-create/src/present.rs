@@ -891,6 +891,7 @@ impl ShowFlow for MakeWallet {
             sheet: &standing.sheet,
             hold: Press::Confirm,
             cancel: Press::Decline,
+            ticks: None,
         })
     }
 
