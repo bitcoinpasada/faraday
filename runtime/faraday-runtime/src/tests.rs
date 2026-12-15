@@ -657,7 +657,7 @@ macro_rules! test_root {
                 Some(Addr::Vaults(Msg::ScanGot(text.as_str().to_owned())))
             }
 
-            fn close_asked(&self) -> Option<Addr<Self>> {
+            fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
                 self.next.borrow_mut().take()
             }
 

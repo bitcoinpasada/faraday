@@ -6,7 +6,7 @@ use std::sync::Arc;
 use faraday_kernel::{FactsChanged, shared};
 use faraday_port as port;
 
-use crate::root::{Addr, Root, has_outside};
+use crate::root::{Addr, Root, Tops, has_outside};
 use crate::runtime::Runtime;
 
 /// One event's cascade is bounded (R8).
@@ -242,7 +242,8 @@ impl<R: Root> Runtime<R> {
             }
             Event::Answer(id, answer) => self.answered(id, answer),
             Event::CloseAsked => {
-                if let Some(addr) = self.root.close_asked() {
+                let addr = Tops::lend(&self.tops).and_then(|tops| self.root.close_asked(&tops));
+                if let Some(addr) = addr {
                     self.queue.push(Item::Msg(addr));
                 }
             }
