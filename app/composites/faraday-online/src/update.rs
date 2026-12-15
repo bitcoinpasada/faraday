@@ -116,6 +116,17 @@ impl Feature for Online {
                     faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
                 )))
             }
+            // The last stick went with Files still shown: the vault sealed for the visit opens.
+            Msg::Pulled(Some((file, name)))
+                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
+            {
+                Effects::none().out(Top::VaultFile(
+                    file,
+                    name,
+                    faraday_kernel::feature::VaultAsk::Unlock,
+                ))
+            }
+            Msg::Pulled(_) => Effects::none(),
             Msg::Press(Press::Back) => back(state, cx),
             Msg::Press(Press::Forward) => {
                 let left = state.parts().2.nav_mut().forward();
@@ -424,10 +435,10 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     use faraday_device::Out as D;
     match out {
         D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
-        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it.
+        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it
+        // there, unlocking the vault sealed for the visit.
         D::Visit => Route::To(Msg::Open(Page::Device(faraday_device::Page::FILES))),
-        // quiet: no press: Demo keeps no page across a stick's visit.
-        D::Pulled => Route::Drop,
+        D::Pulled(unlock) => Route::To(Msg::Pulled(unlock)),
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),

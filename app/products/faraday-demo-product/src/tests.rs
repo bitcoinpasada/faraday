@@ -50,6 +50,7 @@ mod nav_flows;
 #[cfg(test)]
 mod new_key_result;
 mod samples_picks;
+mod pull_unlock;
 mod scan_button;
 mod scan_camera;
 mod scan_stick;
