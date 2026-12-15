@@ -136,7 +136,7 @@ impl Canvas {
     ) {
         let stride = self.pixmap.width() as usize * 4;
         let count: usize = runs.iter().map(|&(a, b)| b.saturating_sub(a)).sum();
-        if count == 0 {
+        if count == 0 || self.unpainted {
             return;
         }
         let pixels = count * self.pixmap.width() as usize;
