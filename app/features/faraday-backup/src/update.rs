@@ -75,8 +75,6 @@ pub enum Refusal {
     NoVaultOpen,
     /// A vault item's Save into stopped: the vault's name and why.
     VaultNotSaved(faraday_kernel::vaults::BackupRefused),
-    /// Make the code, or Check my code's Check, with a stick or card in.
-    KefStick,
     /// Make the code with the two passphrases typed differently.
     KefPassphrasesDiffer,
     /// Make the code with a passphrase Faraday does not write a code under (none, or not 1 to 200

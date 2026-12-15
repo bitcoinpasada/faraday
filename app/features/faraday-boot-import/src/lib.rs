@@ -5,6 +5,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod kept;
 mod kind;
 mod model;
 mod msg;
@@ -18,6 +19,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use kept::{LOOKED, Looked};
 pub use model::{Model, Step};
 pub use msg::{Brought, Declined, Found, Msg, Out, Press, Reading, Short, Unlock};
 pub use present::short_words;
@@ -30,7 +32,7 @@ pub struct BootImport;
 /// The background jobs this feature runs: none.
 pub const JOBS: &[JobKind] = &[];
 /// The names this feature carries across a lock: none.
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[LOOKED];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {

@@ -68,7 +68,10 @@ boundary is.
   and a public one is the only kind a feature may declare without saying so. A feature does not
   ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself: the
   frame's one notice, "Remove the stick to keep working", stands on a device page that declares
-  itself `Private` whenever a stick is in (`faraday_device::notices`). **Open:** features still
+  itself `Private` whenever a stick is in (`faraday_device::notices`). A stick's arrival empties
+  every secret text field once, whichever page holds it (`faraday-text-field`'s
+  `AtLock::stick_arrived`); a vault entry's other fields, which hold what the vault keeps, stay
+  as edited. **Open:** features still
   ask for themselves where a press that would load a key is refused before its work, a job's
   answer is dropped or what was typed is let go at a stick's arrival, and the vault owners each
   keep their own gate (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,

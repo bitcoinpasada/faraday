@@ -137,6 +137,20 @@ impl State {
         }
     }
 
+    /// Whether `msg`, pressed with a stick in, is one of Back up's that waits under the Pull sheet
+    /// (`faraday_backup::waits_for_the_stick`).
+    #[must_use]
+    pub fn waits_for_the_stick(&self, msg: &crate::Msg) -> bool {
+        match msg {
+            crate::Msg::Backup(m) => faraday_backup::waits_for_the_stick(&self.backup, m),
+            crate::Msg::Press(crate::Press::Backup(p)) => faraday_backup::waits_for_the_stick(
+                &self.backup,
+                &faraday_backup::Msg::from(p.clone()),
+            ),
+            _ => false,
+        }
+    }
+
     /// Whether the Sweep sheet is up, over whatever page is shown.
     #[must_use]
     pub fn sweep_open(&self) -> bool {

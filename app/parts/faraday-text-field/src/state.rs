@@ -134,8 +134,13 @@ impl fmt::Debug for State {
 }
 
 impl AtLock for State {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
+    /// What was typed in a secret field goes when a stick arrives, as a passphrase field's does,
+    /// whatever page or part holds it; a public field keeps its text.
+    fn stick_arrived(&mut self) {
+        if self.rules.secret {
+            self.clear();
+        }
+    }
 
     fn holds(&self) -> Holds {
         Holds {

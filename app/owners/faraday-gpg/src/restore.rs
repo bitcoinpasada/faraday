@@ -3,7 +3,7 @@
 //! set from the moment it is checked; the line being typed is transient input, wiped when it is
 //! handed in and at a lock.
 
-use faraday_kernel::Ctx;
+use faraday_kernel::{AtLock, Ctx, Holds};
 use faraday_keys::gpg::{Restore, Restored};
 use faraday_pgp::{Certificate, fingerprint_text};
 use faraday_port::Text;
@@ -47,6 +47,24 @@ pub(crate) struct Live {
     pub(crate) scanning: bool,
     /// The signatures by other keys the key made set aside, said once it is kept.
     pub(crate) set_aside: usize,
+}
+
+/// The lines typed and checked are a secret.
+impl AtLock for Live {
+    /// The line being typed goes, as any secret field's text; the lines checked stay.
+    fn stick_arrived(&mut self) {
+        self.typed.stick_arrived();
+    }
+
+    fn holds(&self) -> Holds {
+        Holds::secret(self.checked() > 0 || !self.typed.is_empty())
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.wipe();
+    }
 }
 
 impl Live {

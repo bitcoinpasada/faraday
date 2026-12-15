@@ -203,6 +203,8 @@ pub enum Out {
     /// fields. Withheld: it may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// A Krux code that held something public was opened: a note carried is forgotten.
+    Forget,
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

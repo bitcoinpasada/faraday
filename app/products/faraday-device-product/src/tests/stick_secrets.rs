@@ -553,7 +553,7 @@ fn a_secret_page_opened_with_a_stick_in_stands_under_the_one_notice() {
     }
 }
 
-/// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: its "n words" count stays; once the stick is pulled a typed word moves it, at a wide display and on the Pi's panel.
+/// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: the line is emptied as the stick arrives and stays so; once the stick is pulled a typed word counts as its first, at a wide display and on the Pi's panel.
 /// Regression: SLIP-39 shares were typed in with the stick in.
 /// Owner: app
 #[test]
@@ -591,14 +591,14 @@ fn the_slip39_line_takes_no_word_with_a_stick_in() {
         plug_in_and_stay(&mut run);
         keyboard(&mut run, "acne ");
         assert!(
-            !shows(&run, "3"),
+            !shows(&run, "3") && !shows(&run, "1"),
             "{size:?}: no word is taken: {:?}",
             run.texts()
         );
         plug(&mut run, false);
         keyboard(&mut run, "acne ");
         assert!(
-            shows(&run, "3"),
+            shows(&run, "1"),
             "{size:?}: a word goes in once it is out: {:?}",
             run.texts()
         );
