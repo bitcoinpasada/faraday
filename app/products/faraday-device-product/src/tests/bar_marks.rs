@@ -125,3 +125,28 @@ fn start_opens_a_menu_of_the_first_actions() {
     assert_eq!(run.sheets(), 0, "a row puts the menu away");
     assert_ne!(run.page(), page, "and begins the flow");
 }
+
+/// Invariant: On a one-column rail window the bar's search keeps the room the bar's actions leave, so where the three pills do not fit beside it the one Start button stands there instead, and its menu begins a way; where they fit the pills stand and no Start does.
+/// Regression: The bar's search group was placed in a room that ended at no edge, so the pills ran under the bar's actions and off a 640 dp window while the Start button was never drawn (the commit that fixed it).
+/// Owner: app
+#[test]
+fn the_bar_draws_start_where_the_pills_do_not_fit_beside_the_search() {
+    use faraday_home::Press as H;
+    let start = Press::App(AppPress::StartMenu);
+    for size in [(620, 800, 160), (700, 800, 160)] {
+        let mut run = Run::start_at(size.0, size.1, size.2);
+        assert!(has(&run, &start), "Start is drawn at {size:?}");
+        assert!(!has(&run, &home_way(H::Make)), "no pill beside it at {size:?}");
+        let page = run.page();
+        run.touch(&start);
+        assert_eq!(run.sheets(), 1, "its menu stands at {size:?}");
+        run.touch(&home_way(H::Restore));
+        assert_eq!(run.sheets(), 0, "a row puts the menu away");
+        assert_ne!(run.page(), page, "and begins the flow at {size:?}");
+    }
+    for size in [(1000, 800, 160), (1024, 600, 170)] {
+        let run = Run::start_at(size.0, size.1, size.2);
+        assert!(has(&run, &home_way(H::Make)), "the pills stand at {size:?}");
+        assert!(!has(&run, &start), "no Start at {size:?}");
+    }
+}

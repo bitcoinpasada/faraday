@@ -40,6 +40,7 @@ mod backup_lock_write;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
+mod stick_pills;
 mod bar_menus;
 mod boot_landing;
 mod codes;

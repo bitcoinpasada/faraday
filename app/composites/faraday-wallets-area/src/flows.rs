@@ -41,3 +41,17 @@ impl State {
         }
     }
 }
+
+impl State {
+    /// The sticks the backup flow in progress waits for, for the stick pills.
+    #[must_use]
+    pub fn backup_sticks(&self) -> Option<faraday_backup_flow::SticksWanted> {
+        self.backup_flow.inner().sticks_wanted()
+    }
+
+    /// The numbers of the backup flow's sticks that are in, for the stick pills.
+    #[must_use]
+    pub fn backup_sticks_in(&self, listed: &[faraday_port::storage::StickInfo]) -> Vec<usize> {
+        self.backup_flow.inner().sticks_in(listed)
+    }
+}

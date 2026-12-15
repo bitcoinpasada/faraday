@@ -7,6 +7,7 @@
 mod pills;
 mod selftest;
 
+pub use faraday_molecules::stick_pill::StickState;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
@@ -686,7 +687,7 @@ pub fn draw<'s, R: Pressed, O>(
     // they stand there.
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
-    if let (false, Some(head)) = (held, &frame.head) {
+    let actions = if let (false, Some(head)) = (held, &frame.head) {
         nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
         // Where the bar's actions share the bar with the head, the name ends before them.
         let head_w = if head.bar {
@@ -695,14 +696,19 @@ pub fn draw<'s, R: Pressed, O>(
             area_w
         };
         nav::draw_head(head, ui, (nav::HEAD_Y, head_w));
+        None
     } else if !held {
-        nav::draw_top_less(bar, ui, area_w, taken);
-    }
-    if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
+        Some(nav::draw_top_less(bar, ui, area_w, taken).1)
+    } else {
+        None
+    };
+    if let (false, false, Some(search), Some(ends)) = (held, ui.compact, &frame.search, actions) {
         let back = if bar.back.is_some() { 48.0 } else { 0.0 };
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
-        let from = MARGIN_COMPACT + back + name + nav::pill_room(bar, ui) + MENU_GAP;
-        let to = bar.right - taken - GAP_SMALL;
+        // The group stands between the name and the mode pill, which ends the title's line before
+        // the actions.
+        let from = MARGIN_COMPACT + back + name + MENU_GAP;
+        let to = ends - nav::pill_room(bar, ui) - taken - GAP_SMALL;
         // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
         // holds the search alone; on one column they stand beside it.
         let pair = crate::panes::fixed(area_w, ui.session_pane_xl(), false).is_some();
