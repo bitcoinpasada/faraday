@@ -1,7 +1,7 @@
 # Make a Faraday stick and a Pi card
 
 **Kind:** Reference
-**Starter page:** `Which`, `Disks`, `Mode`, `Confirm`, `Writing`, `Done`
+**Starter page:** `Make`, `Which`, `Disks`, `Mode`, `Confirm`, `Writing`, `Done`
 **Key:** starter-stick
 
 Make a Faraday stick writes Faraday onto a USB stick, and Make a Pi card writes it onto an SD card or USB stick for a Raspberry Pi. Both go through the same pages, from the choice of computer to the result.

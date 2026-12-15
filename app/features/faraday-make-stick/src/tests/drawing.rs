@@ -48,7 +48,7 @@ fn the_name_is_drawn_on_confirm_for_a_new_stick_only() {
 }
 
 /// Invariant: Confirm's Write is a hold where it erases a Faraday stick's data partition, writes over a disk that looks unlike a stick (fixed, over 128 GB, or holding a file system a stick does not use, the hold then naming its size), or puts an older release over a newer one; a new stick's plain write is a press.
-/// Regression: One tap erases a stick's data partition or a disk that is likely not a stick, or the older-release write goes through without the hold that marks it.
+/// Regression: One tap erases a stick's data partition or a disk that is likely not a stick, or the older-release write goes through without the hold that marks it. (main eca68fbed)
 /// Owner: app
 #[test]
 fn confirm_holds_the_write_that_erases_data_or_an_unlike_disk() {

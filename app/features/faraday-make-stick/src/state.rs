@@ -32,13 +32,15 @@ pub struct Seen {
     pub(crate) computer: Option<Computer>,
 }
 
-faraday_kernel::plain_at_lock!(Seen, Images, Signed, Ended);
+faraday_kernel::plain_at_lock!(Seen, Images, Signed, Ended, Versions, Unread);
 
 impl Seen {
     /// The facts as the view holds them now.
-    pub(crate) fn of(system: &SystemFacts) -> Seen {
+    pub(crate) fn of(system: &SystemFacts, versions: &Versions) -> Seen {
+        let mut disks = system.disks.clone();
+        versions.apply(&mut disks);
         Seen {
-            disks: system.disks.clone(),
+            disks,
             no_writer: system.no_writer,
             given: system.dev_image.clone(),
             wanted: system.images_wanted.clone(),
@@ -46,6 +48,36 @@ impl Seen {
         }
     }
 }
+
+/// The versions read of sticks whose own listing did not carry one (Windows, where the read
+/// is the elevated copy's), by the disk's identifier, serial and size: the release on the boot
+/// partition and that partition's SHA-256. Kept across makings, for the session.
+pub struct Versions(pub(crate) Vec<(DiskKey, Read)>);
+
+/// A disk as the adapter names it: its identifier, serial and size.
+pub(crate) type DiskKey = (Text, Text, u64);
+/// The release on a boot partition (none for a stick made before Faraday put one there) and that
+/// partition's SHA-256.
+pub(crate) type Read = (Option<Text>, Option<Text>);
+
+impl Versions {
+    /// The disks with each unread Faraday stick's version put in place where one was read.
+    pub(crate) fn apply(&self, disks: &mut [Disk]) {
+        for d in disks {
+            let key = (d.id.duplicate(), d.serial.duplicate(), d.size);
+            if let Some(f) = d.faraday.as_mut().filter(|f| !f.read)
+                && let Some((_, (release, sum))) = self.0.iter().find(|(k, _)| *k == key)
+            {
+                f.release = release.as_ref().map(Text::duplicate);
+                f.boot_sha256 = sum.as_ref().map(Text::duplicate);
+                f.read = true;
+            }
+        }
+    }
+}
+
+/// Why the last read of a stick's version failed, said where Keep data was ticked.
+pub struct Unread(pub(crate) Option<Reason>);
 
 /// What the finder answered.
 pub struct Images {
@@ -227,6 +259,18 @@ pub struct MakeStick {
     /// How the last write ended.
     #[lock(shown)]
     pub(crate) ended: Ended,
+    /// The versions the elevated copy read this session.
+    #[lock(shown)]
+    pub(crate) versions: Versions,
+    /// The disk whose version is being read: the read asked and not answered.
+    #[lock(public)]
+    pub(crate) reading: Option<Text>,
+    /// Why the last read failed.
+    #[lock(shown)]
+    pub(crate) unread: Unread,
+    /// The window was asked to close while the write ran: it closes when the write ends.
+    #[lock(public)]
+    pub(crate) closing: bool,
 }
 
 impl MakeStick {
@@ -250,6 +294,10 @@ impl MakeStick {
             naming: false,
             writing: None,
             ended: Ended(None),
+            versions: Versions(Vec::new()),
+            reading: None,
+            unread: Unread(None),
+            closing: false,
         }
     }
 }
