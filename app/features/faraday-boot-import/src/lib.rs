@@ -31,7 +31,7 @@ pub struct BootImport;
 
 /// The background jobs this feature runs: none.
 pub const JOBS: &[JobKind] = &[];
-/// The names this feature carries across a lock: none.
+/// The names this feature carries across a lock: that the boot stick was looked at.
 pub const CARRY: &[CarryName] = &[LOOKED];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

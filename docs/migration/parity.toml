@@ -767,3 +767,8 @@ held = "gone: the pane container places the wallet card and a pane side by side 
 [[fix]]
 commit = "a141eebb6"
 held = "gone: next's Spend keeps no place of a wallet: it reads its wallet from the PSBT again on each shared notice (`held.wallet_for`, app/features/faraday-spend/src/held.rs), so with its own wallet gone it stays open on the PSBT and Check lists none, never another wallet's (`checks_addresses_follow_the_spends_wallet`)"
+
+# The Starter's Windows build did not compile (a match arm against a two-field variant).
+[[fix]]
+commit = "4bac34f9b"
+held = "gone: the window's loop over the elevated copy's messages (faraday-os-adapter's windows/win.rs, `write`) ignores `Message::Release(..)` whatever its fields"
