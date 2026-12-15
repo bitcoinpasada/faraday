@@ -23,10 +23,7 @@ impl Waker for NoWake {
 }
 
 fn options() -> StarterOptions {
-    StarterOptions {
-        uninstall: false,
-        image: None,
-    }
+    StarterOptions::plain()
 }
 
 /// The Starter's runtime on a 1280 by 800 window at 160 dpi, with the fixture adapters.

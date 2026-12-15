@@ -12,6 +12,7 @@ use faraday_pass_field as pass;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::confirm::WalletConfirm;
 use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
@@ -308,12 +309,15 @@ impl CoreImport {
         )
     }
 
-    /// The wallet was added or refused. A wallet of several keys comes in only through the sheet
-    /// that shows its keys: it waits there for its hold.
+    /// Costs what `WalletConfirm::of` costs. The wallet was added or refused. A wallet of several
+    /// keys comes in only through the wallet confirmation sheet, its rows worked out now, once: it
+    /// waits there for its hold. Core's pair gives no checksum of the wallet (each half carries
+    /// its own), so the sheet's is the wallet's own, worked out (`docs/WALLETS.md` §3.5).
     fn added(
         &mut self,
         ticket: Ticket,
         done: Result<faraday_kernel::WalletId, Box<AddRefusal>>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<CoreImport> {
         if !self.adding.take(ticket) {
             return FlowFx::<CoreImport>::none();
@@ -321,7 +325,7 @@ impl CoreImport {
         match done.map_err(|boxed| *boxed) {
             Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.confirm = Some(Sheet(confirm));
+                self.confirm = Some(Sheet(WalletConfirm::of(cx, confirm)));
                 FlowFx::<CoreImport>::none()
             }
             Err(why) => {
@@ -332,10 +336,11 @@ impl CoreImport {
 
     /// The sheet's hold: the session checks the wallet again and adds it.
     fn confirm_sheet(&mut self) -> FlowFx<CoreImport> {
-        let Some(Sheet(confirm)) = self.confirm.take() else {
+        let Some(Sheet(sheet)) = self.confirm.take() else {
             return FlowFx::<CoreImport>::none();
         };
         let ticket = self.adding.begin();
+        let confirm = sheet.into_confirm();
         FlowFx::<CoreImport>::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
             FlowMsg::Own(Own::Confirmed { ticket, done })
         })
@@ -512,7 +517,7 @@ impl StepFlow for CoreImport {
             Own::Key(key) => self.key(key, cx),
             Own::Taken { ticket, got } => self.taken(ticket, got, cx),
             Own::Read { ticket, done } => self.read_done(ticket, done),
-            Own::Added { ticket, done } => self.added(ticket, done),
+            Own::Added { ticket, done } => self.added(ticket, done, cx),
             Own::Confirmed { ticket, done } => self.confirmed(ticket, done),
         }
     }

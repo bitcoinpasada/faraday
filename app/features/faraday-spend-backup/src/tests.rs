@@ -29,6 +29,8 @@ use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
+mod pick;
+
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 
@@ -987,6 +989,30 @@ fn rows_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
     })
 }
 
+/// The rows of the open step's pick in Your choices: head, line and press where offered.
+fn picked(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
+    with_show(|show| {
+        let Some(pick) = faraday_present::pick_of(flow, flow.at(), &cx.view, show) else {
+            return Vec::new();
+        };
+        pick.groups()
+            .iter()
+            .flat_map(|g| g.rows())
+            .map(|r| {
+                let press = match r.offered() {
+                    Offered::Yes(p) => Some(p.clone()),
+                    Offered::Refused(..) | Offered::No => None,
+                };
+                (
+                    r.head().as_str().to_owned(),
+                    r.line().as_str().to_owned(),
+                    press,
+                )
+            })
+            .collect()
+    })
+}
+
 fn press(flow: &mut State, tv: &TestView, label: &str) -> Seen<Msg, Out> {
     press_in(flow, &tv.ctx(), label)
 }
@@ -1587,8 +1613,8 @@ fn no_money_takes_the_address_list_back_to_three() {
     assert_eq!(facts(&s), 6);
 }
 
-/// Invariant: What do you have? lists the wallets the session holds, each with how many of its keys are here, and a press on one chooses it and opens Check the money.
-/// Regression: The wallets of the session were not drawn on the card, or choosing one left the person on What do you have?.
+/// Invariant: What do you have? asks for the wallet in Your choices: the wallets the session holds stand under its question, each with how many of its keys are here, and a press on one chooses it and opens Check the money.
+/// Regression: The wallets of the session were not offered, or choosing one left the person on What do you have?.
 /// Owner: app
 #[test]
 fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
@@ -1599,7 +1625,7 @@ fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
     cx.view.session = &held;
     let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0;
     let _ = press_in(&mut flow, &cx, "Start");
-    let rows = rows_in(flow.inner(), &cx);
+    let rows = picked(flow.inner(), &cx);
     let [(_, supporting, Some(press))] = rows.as_slice() else {
         panic!("one wallet, offered");
     };

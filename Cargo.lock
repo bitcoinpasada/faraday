@@ -2768,6 +2768,7 @@ dependencies = [
  "faraday-storage",
  "faraday-testkit",
  "faraday-window",
+ "png",
 ]
 
 [[package]]

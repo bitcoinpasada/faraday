@@ -10,7 +10,9 @@ use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
 use crate::follow::{Kept, WALLET};
-use crate::tests::{DESCRIPTION, noted, row_heads, say, scanned, started};
+use crate::tests::{
+    DESCRIPTION, described_slots, noted, row_heads, say, scanned, slot_asked, started,
+};
 use crate::{Msg, Out, Own, State, Step};
 
 /// ORDINARY's Testnet account key at m/84'/1'/0', as Python's reference reads it: a whole
@@ -111,7 +113,13 @@ fn a_carried_description_reopens_restore_on_its_slots() {
     assert_eq!(flow.inner().at, Step::Seeds);
     let d = flow.inner().described.as_ref().expect("the description");
     assert_eq!(d.name.as_ref().map(Text::as_str), Some("Spending"));
-    assert_eq!(row_heads(&flow, &tv), ["Key 1 of the wallet | Empty"]);
+    assert_eq!(described_slots(&flow), Some(1));
+    assert!(row_heads(&flow, &tv).is_empty(), "its one slot is empty");
+    assert!(
+        slot_asked(&flow, &tv).is_some_and(|k| k.starts_with("Key 1 of the wallet ")),
+        "{:?}",
+        slot_asked(&flow, &tv)
+    );
     // A torn entry: the descriptor could not be written, so nothing comes back.
     let mut torn = Carried::empty();
     torn.put(
@@ -123,7 +131,11 @@ fn a_carried_description_reopens_restore_on_its_slots() {
     );
     let (flow, fx) = <crate::Restore as Feature>::start(&mut torn, &tv.ctx());
     assert!(seen(fx).outs.is_empty());
-    assert_eq!(flow.inner().at, Step::Kind);
+    assert_eq!(
+        flow.inner().at,
+        Step::Vault,
+        "a new flow asks the vault first"
+    );
     assert!(flow.inner().described.is_none());
 }
 
@@ -138,7 +150,10 @@ fn load_the_wallet_reads_the_files_description() {
     let id = FileId::minted(100);
     let mut first = say(&mut flow, &tv, Own::File(id));
     assert_eq!(flow.inner().at, Step::Kind, "the flow begins again");
-    assert!(!flow.inner().done.iter().any(|d| *d));
+    assert!(
+        !flow.inner().done[Step::Kind.index()..].iter().any(|d| *d),
+        "nothing past the Vault question stands"
+    );
     let mut second = say(&mut flow, &tv, Own::File(id));
     let bytes = || Bytes::new(DESCRIPTION.as_bytes().to_vec());
     let (_, late) = answer(&mut flow, &tv, &mut first, Done::ReadFile(Ok(bytes())));
@@ -155,7 +170,7 @@ fn load_the_wallet_reads_the_files_description() {
     ));
     assert!(read.notes.is_empty(), "{:?}", noted(&tv, &read));
     assert_eq!(flow.inner().at, Step::Seeds);
-    assert_eq!(row_heads(&flow, &tv).len(), 3);
+    assert_eq!(described_slots(&flow), Some(3));
     // The file went before its bytes came.
     let mut asked = say(&mut flow, &tv, Own::File(id));
     let (_, gone) = answer(

@@ -9,6 +9,7 @@ use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_port::event::{Key, Typed};
 use faraday_port::values::Medium;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
 use faraday_word_grid as grid;
@@ -198,6 +199,7 @@ impl StepFlow for Flow {
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
             Own::Compared { ticket, done } => compare::compared(self, ticket, done, cx),
             Own::CompareTaken(ticket, done) => compare::taken(self, ticket, done, cx),
+            Own::SetupTaken(ticket, done) => crate::setup_pick::taken(self, ticket, done, cx),
             Own::WalletAdded { ticket, done } => wallet_added(self, ticket, done, cx),
             Own::WalletConfirmed { ticket, done } => wallet_confirmed(self, ticket, done),
         }
@@ -276,6 +278,7 @@ impl StepFlow for Flow {
             | Own::Kept { .. }
             | Own::Compared { .. }
             | Own::CompareTaken(..)
+            | Own::SetupTaken(..)
             | Own::WalletAdded { .. }
             | Own::WalletConfirmed { .. } => None,
         }
@@ -381,6 +384,8 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
         f.seed_answer = None;
         f.adding_wallet.forget();
         f.sheet = None;
+        f.setup_taking.forget();
+        f.setup_name = None;
     }
     if from <= step::SEED {
         f.scanning = false;
@@ -526,7 +531,7 @@ fn scanned(
     }
     // The Setup card's scan: the text read is the setup.
     if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
-        setup_text(f, words.as_str(), cx);
+        setup_text(f, words.as_str(), multisig_check::scanned(), cx);
         return FlowFx::<Flow>::none();
     }
     // An answer nothing waits for (after a Back, a stop or a lock) is dropped.
@@ -693,7 +698,9 @@ fn wallet_added(
         Ok(_) => f.problem = None,
         Err(AddRefusal::Unconfirmed(confirm)) => {
             f.problem = None;
-            f.sheet = Some(faraday_present::confirm::WalletConfirm::of(cx, confirm));
+            let given = f.setup.as_ref().and_then(|s| s.given.clone());
+            f.sheet =
+                Some(faraday_present::confirm::WalletConfirm::of(cx, confirm).with_given(given));
         }
         Err(AddRefusal::Refused(why)) => f.problem = Some(Problem::Keys(why)),
     }
@@ -927,6 +934,13 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             );
         }
         Press::Decline => f.sheet = None,
+        Press::SetupFile(id) if f.for_check && f.open == step::SETUP => {
+            return crate::setup_pick::take_file(f, id, cx);
+        }
+        Press::SetupWallet(id) if f.for_check && f.open == step::SETUP => {
+            crate::setup_pick::take_wallet(f, id, cx);
+        }
+        Press::SetupFile(_) | Press::SetupWallet(_) => {}
     }
     if restart {
         restart_flow(f, cx);
@@ -947,7 +961,7 @@ fn add_wallet(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     let add = AddWallet {
         policy: setup.policy.clone(),
         name: None,
-        source: WalletSource::Named(multisig_check::scanned()),
+        source: WalletSource::Named(setup.source.clone()),
     };
     let ticket = f.adding_wallet.begin();
     FlowFx::<Flow>::none().change(add, ticket, |ticket, done| {
@@ -1034,15 +1048,23 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
 
 /// Costs what [`multisig_check::check_text`] and [`multisig_check::Worked::of`] cost. The setup
 /// `text` read on the Setup card: a setup of several keys has its Result worked out once and the
-/// Result opens; any other is refused with its line, and nothing of it is kept.
-fn setup_text(f: &mut Flow, text: &str, cx: &Ctx<'_>) {
+/// Result opens; any other is refused with its line, and nothing of it is kept. `source` names
+/// where it came from.
+pub(crate) fn setup_text(f: &mut Flow, text: &str, source: Text, cx: &Ctx<'_>) {
     match multisig_check::check_text(cx.compute, text, network(&cx.view)) {
         Ok(read) => {
             reset_cards(f, step::SETUP, true);
             let worked = multisig_check::Worked::of(cx, &read, network(&cx.view));
+            let given = if read.given {
+                read.checksum.clone()
+            } else {
+                None
+            };
             f.setup = Some(Setup {
                 policy: read.policy,
                 worked,
+                source,
+                given,
             });
             f.open = step::RESULT;
         }

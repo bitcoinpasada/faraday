@@ -18,6 +18,8 @@ use faraday_strings::EN;
 
 use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict, WhyNotWhole};
 
+mod sheet_checksum;
+
 const PLAIN: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/plain.dat");
 const ENCRYPTED: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/encrypted.dat");
 const MULTISIG: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/activemultisig.dat");
@@ -444,16 +446,30 @@ fn waiting_for_the_sheet(cx: &Ctx<'_>) -> State {
     state
 }
 
-/// The labels the sheet draws, the hold's included.
+/// The labels the wallet confirmation sheet draws, the hold's included, and each fact as its
+/// label and value: the sheet the flow declares, as the step-flow fill places it. None while no
+/// sheet stands.
 fn sheet_drawn(state: &State, view: &TestView) -> Vec<String> {
     view.showing(|v, show| {
+        let Some(line) = ShowFlow::confirm_line(state.inner(), v, show) else {
+            return Vec::new();
+        };
+        let dialog = faraday_present::confirm::dialog(
+            line.sheet,
+            show.strings(),
+            Offered::Yes(line.hold),
+            line.cancel,
+        );
         let mut out = Vec::new();
-        for block in ShowFlow::card(state.inner(), v, show).0 {
+        for block in dialog.sheet.body.0 {
             match block {
                 Block::Rows(rows) => {
                     out.extend(rows.iter().map(|r| r.headline.as_str().to_owned()))
                 }
                 Block::Hold(h) => out.push(h.label.as_str().to_owned()),
+                Block::Fact { label, value, .. } => {
+                    out.push(format!("{}: {}", label.as_str(), value.as_str()))
+                }
                 _ => {}
             }
         }

@@ -22,6 +22,7 @@ fn card_opened(run: &mut Run) {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
     ] {
@@ -275,27 +276,20 @@ fn the_power_sheet_put_away_keeps_the_passphrase_typed_on_the_new_wallets_card()
     );
 }
 
-/// Invariant: On the small panel, Make a new wallet's switch for a vault already on a stick, drawn dimmed before any key, takes a press anywhere in its target grown to the touch floor, outside the switch as drawn too, and says it is not yet built.
-/// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the switch, to be reachable, is drawn as if it were live.
+/// Invariant: On the small panel, Make a new wallet's Open a vault on a stick, drawn dimmed on the Vault question with nothing loaded, takes a press anywhere in its target grown to the touch floor, outside the button as drawn too, and says it is not yet built.
+/// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the control, to be reachable, is drawn as if it were live.
 /// Owner: app
 #[test]
-fn the_dimmed_vault_switch_answers_from_the_edge_of_its_touch_target() {
+fn the_dimmed_vault_on_a_stick_answers_from_the_edge_of_its_touch_target() {
     use faraday_fixture_adapters::Scripted;
     let not_yet = faraday_strings::EN.keygen_not_yet;
     let mut run = Run::start_at(480, 640, 286);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
-    for press in [
-        C::Kind(NewKind::NativeSegwit.index()),
-        C::Backup(faraday_forms::Form::Words.code()),
-    ] {
-        run.rest();
-        run.touch(&create_press(press));
-    }
     run.rest();
-    let switch = create_press(C::ExistingVault(true));
-    run.scroll_to(&switch);
+    let stick = create_press(C::Vault(faraday_present::vault_first::VaultPress::Stick));
+    run.scroll_to(&stick);
     run.watch_text();
     assert!(
         !drawn(&run).contains(not_yet),
@@ -305,10 +299,10 @@ fn the_dimmed_vault_switch_answers_from_the_edge_of_its_touch_target() {
         .runtime
         .hits()
         .iter()
-        .find(|h| h.press == switch)
+        .find(|h| h.press == stick)
         .map(|h| (h.rect, h.target))
-        .expect("the dimmed switch takes a press");
-    // A point of the target outside the switch as drawn: above or below it, else beside it.
+        .expect("the dimmed button takes a press");
+    // A point of the target outside the button as drawn: above or below it, else beside it.
     let (cx, cy) = (rect.x + rect.w / 2, rect.y + rect.h / 2);
     let at = if target.y < rect.y {
         (cx, target.y)
@@ -319,7 +313,7 @@ fn the_dimmed_vault_switch_answers_from_the_edge_of_its_touch_target() {
     } else {
         assert!(
             target.x + target.w > rect.x + rect.w,
-            "the target is grown past the switch as drawn: {rect:?} {target:?}"
+            "the target is grown past the button as drawn: {rect:?} {target:?}"
         );
         (target.x + target.w - 1, cy)
     };
@@ -404,6 +398,10 @@ fn a_multisigs_key_2_makes_its_key_through_new_words() {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
+    run.rest();
+    run.touch(&create_press(C::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    )));
     run.rest();
     run.touch(&create_press(C::Kind(NewKind::Multi.index())));
     run.rest();

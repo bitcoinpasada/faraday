@@ -3660,7 +3660,7 @@ feature = ["starter-app"]
 [[module]]
 main = "faraday/shells/starter/src/settings.rs"
 fate = "port"
-next = ["adapters/faraday-os-adapter/src/settings.rs"]
+next = ["adapters/faraday-os-adapter/src/places.rs"]
 feature = ["starter-app"]
 
 [[module]]

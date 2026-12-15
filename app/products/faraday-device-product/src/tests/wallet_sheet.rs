@@ -25,6 +25,10 @@ fn held_for_its_sheet(w: u16, h: u16, dpi: u16) -> Run {
         faraday_home::Press::Make,
     ))));
     run.rest();
+    run.touch(&create_press(C::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    )));
+    run.rest();
     run.touch(&create_press(C::Kind(NewKind::Multi.index())));
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-present.Forward");

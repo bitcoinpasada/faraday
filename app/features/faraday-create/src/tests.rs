@@ -25,6 +25,7 @@ use faraday_forms::Form;
 
 mod card_making;
 mod in_place;
+mod vault_first;
 
 /// The session a test reads: seeds added as keys, wallets given, and the keys it holds until
 /// their backup is written (made here).
@@ -276,7 +277,7 @@ fn a_kept_kinds_number_reads_back_as_the_same_kind() {
 fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     assert!(matches!(
         StepFlow::answer(&f, Step::Quorum),
@@ -300,12 +301,18 @@ fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
     }
     assert_eq!((f.draft.m, f.draft.n, f.draft.slots.len()), (2, 15, 15));
     // A single key has one slot and no quorum; the steps are its own.
-    let mut one = MakeWallet::new();
+    let mut one = MakeWallet::past_vault();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
     assert_eq!(one.draft.slots.len(), 1);
     assert_eq!(
         StepFlow::steps(&one).list,
-        vec![Step::Kind, Step::BackupForm, Step::Keys, Step::Check]
+        vec![
+            Step::Vault,
+            Step::Kind,
+            Step::BackupForm,
+            Step::Keys,
+            Step::Check
+        ]
     );
     assert!(matches!(
         refused(&one, &c, Press::M(1)),
@@ -325,7 +332,7 @@ fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
 fn musig_signs_with_every_key() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::MuSig.index()));
     assert_eq!((f.draft.m, f.draft.n), (3, 3));
     assert!(
@@ -357,7 +364,7 @@ fn a_bare_xpub_without_its_origin_is_refused() {
     );
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let fx = seen(StepFlow::own(&mut f, Own::Offered(bare), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
@@ -377,7 +384,7 @@ fn a_bare_xpub_without_its_origin_is_refused() {
 fn a_slot_takes_a_held_key_once_and_the_make_needs_every_slot() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let stranger = Session::of(&[2]).fp(0);
     assert!(matches!(
@@ -401,7 +408,7 @@ fn a_slot_takes_a_held_key_once_and_the_make_needs_every_slot() {
 fn the_make_adds_the_wallet_and_check_marks_it() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     here(&mut f, &c, 1, s.fp(1));
@@ -455,7 +462,7 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
 fn a_codex32_single_key_asks_for_the_worksheet() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut one = MakeWallet::new();
+    let mut one = MakeWallet::past_vault();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut one, &c, Press::Backup(Form::Codex32.code()));
     assert_eq!(one.at, Step::Keys);
@@ -463,7 +470,7 @@ fn a_codex32_single_key_asks_for_the_worksheet() {
     let asked = press(&mut one, &c, Press::KeyOnCard(0));
     assert!(matches!(asked.outs.as_slice(), [Out::Codex32]));
     assert!(one.card.is_none(), "no words are made on the card");
-    let mut words = MakeWallet::new();
+    let mut words = MakeWallet::past_vault();
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut words, &c, Press::Backup(Form::Words.code()));
     assert!(words.card.as_ref().is_some_and(|k| k.slot == 0));
@@ -481,7 +488,7 @@ fn the_backup_card_offers_the_registrys_forms_made_here_and_refuses_others() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
     assert_eq!(crate::backup_forms(), vec![Form::Words, Form::Codex32]);
-    let mut one = MakeWallet::new();
+    let mut one = MakeWallet::past_vault();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
     assert_eq!(one.at, Step::BackupForm);
     for code in [
@@ -537,6 +544,14 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
     let c = cx(&tv, &s);
     // The flow as the runner holds it: every press, the drawn Continue's too, goes through it.
     let mut flow = <MakeWallet as Feature>::start(&mut Carried::empty(), &c).0;
+    // The flow opens on the Vault question: No answers it and moves on to Kind.
+    let _ = route::<MakeWallet>(
+        &mut flow,
+        FlowMsg::Own(Own::from(Press::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+        &c,
+    );
     let tap = |flow: &mut faraday_kernel::Flow<MakeWallet>, p: Press| {
         assert!(
             StepFlow::refuses(flow.inner(), &Own::from(p.clone()), &c.view).is_none(),
@@ -606,7 +621,7 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
 fn keys_continue_is_refused_until_the_slots_are_ready() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     let make = faraday_strings::EN.create_make_the_wallet;
@@ -620,14 +635,14 @@ fn keys_continue_is_refused_until_the_slots_are_ready() {
     assert!(matches!(f.onward(&c.view), Onward::Ready));
 }
 
-/// Invariant: Continue needs a kind, then goes Kind, Quorum, Keys, Check for a multisig and Kind, Backup form, Keys, Check for a single key; Back walks the same list in reverse and leaves from Kind.
-/// Regression: A kind is skipped, or Continue moves on from an unchosen kind, or Back from Kind stays in the flow.
+/// Invariant: Continue needs a kind, then goes Kind, Quorum, Keys, Check for a multisig and Kind, Backup form, Keys, Check for a single key; Back walks the same list in reverse, from Kind to the Vault question, and leaves from there.
+/// Regression: A kind is skipped, or Continue moves on from an unchosen kind, or Back from the first step stays in the flow.
 /// Owner: app
 #[test]
 fn the_steps_go_forward_and_back_in_the_kinds_order() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     assert!(matches!(forward(&mut f, &c), Err(Refusal::NoKind)));
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     assert_eq!(f.at, Step::Quorum);
@@ -642,9 +657,14 @@ fn the_steps_go_forward_and_back_in_the_kinds_order() {
     assert_eq!(f.at, Step::Kind);
     assert!(matches!(
         StepFlow::back(&mut f),
+        faraday_kernel::Back::Stepped
+    ));
+    assert_eq!(f.at, Step::Vault);
+    assert!(matches!(
+        StepFlow::back(&mut f),
         faraday_kernel::Back::Leave
     ));
-    let mut one = MakeWallet::new();
+    let mut one = MakeWallet::past_vault();
     let _ = press(&mut one, &c, Press::Kind(NewKind::Taproot.index()));
     assert_eq!(one.at, Step::BackupForm);
     assert!(matches!(
@@ -662,7 +682,7 @@ fn the_steps_go_forward_and_back_in_the_kinds_order() {
 fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
     // A count, then a roll on the dice pad: an entry.
@@ -682,7 +702,7 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     assert!(f.card.is_none());
     assert!(!AtLock::holds(&f).typed);
     assert!(!StepFlow::begun(&f));
-    assert_eq!(f.at, Step::Kind);
+    assert_eq!(f.at, Step::Vault);
     assert_eq!(f.draft.filled(), 0);
 
     trait NotClone<A> {
@@ -707,7 +727,7 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
 fn a_page_left_keeps_the_key_on_the_card_and_a_discard_empties_it() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
     let _ = press(
@@ -747,7 +767,7 @@ fn a_page_left_keeps_the_key_on_the_card_and_a_discard_empties_it() {
 /// A flow with the two keys in their slots, made as wallet 0 against a session with no wallet.
 fn made_two(tv: &TestView, s: &Session) -> MakeWallet {
     let c = cx(tv, s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     here(&mut f, &c, 1, s.fp(1));
@@ -822,7 +842,7 @@ fn a_wallet_made_from_a_held_one_takes_the_next_free_account() {
     let held = Session::of(&[0, 1]);
     let s = s.with_wallets(vec![held.wallet(7, NewKind::Multi, &[0, 1], 2, 0)]);
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = seen(StepFlow::own(&mut f, Own::From(WalletId::minted(7)), &c));
     assert_eq!(f.at, Step::Keys);
     assert_eq!(f.draft.kind, NewKind::Multi);
@@ -840,7 +860,7 @@ fn a_wallet_made_from_a_held_key_opens_on_keys_with_the_key_in_its_slot() {
     let held = s.wallet(7, NewKind::NativeSegwit, &[0], 1, 0);
     let s = s.with_wallets(vec![held]);
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let gone = Session::of(&[2]).fp(0);
     assert!(matches!(
         StepFlow::refuses(&f, &Own::FromKey(gone), &c.view),
@@ -871,7 +891,7 @@ fn a_cosigner_of_another_network_leaves_the_slot_empty_and_is_carried() {
     let text = other.text(0, NewKind::Multi, 0);
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let mut plain = Carried::empty();
     StepFlow::carry(&mut f, &mut plain);
@@ -926,7 +946,7 @@ fn a_carried_cosigner_reopens_the_flow_and_fills_its_slot() {
     let text = Session::of(&[2]).text(0, NewKind::Multi, 0);
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let _ = press(&mut f, &c, Press::SlotLater(1));
     let kept = crate::kept::Offered::of(&f.draft, f.at, 0, text.clone());
@@ -957,7 +977,7 @@ fn a_carried_cosigner_reopens_the_flow_and_fills_its_slot() {
     carried.put(crate::kept::COSIGNER, &Torn(torn.to_vec()));
     let (h, fx) = <MakeWallet as StepFlow>::start(&mut carried, &c);
     assert!(seen(fx).outs.is_empty());
-    assert_eq!(h.at, Step::Kind);
+    assert_eq!(h.at, Step::Vault);
 }
 
 /// Bytes put under the cosigner's name as they were cut off.
@@ -981,7 +1001,7 @@ impl faraday_kernel::CarryValue for Torn {
 fn the_same_key_twice_stops_the_make() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     let _ = press(&mut f, &c, Press::SlotLater(1));
@@ -992,6 +1012,89 @@ fn the_same_key_twice_stops_the_make() {
         Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
     ));
     assert!(!f.running());
+}
+
+/// Invariant: The same key given for two slots under another origin (another fingerprint in its brackets) is still one signer twice: the make stops and nothing is sent to the session.
+/// Regression: A wallet using one key twice (the same key and chain code under another origin) is made, so a quorum of two is signed by one key (main 39896fa44).
+/// Owner: app
+#[test]
+fn the_same_key_under_another_origin_stops_the_make() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let first = s.text(0, NewKind::Multi, 0);
+    let (_, after_origin) = first.split_once(']').expect("an origin");
+    let (_, path) = first.split_once('/').expect("a path");
+    let (path, _) = path.split_once(']').expect("an origin");
+    let again = Text::of(&format!("[aaaaaaaa/{path}]{after_origin}"));
+    assert_ne!(first, again);
+    cosigner(&mut f, &c, &first);
+    cosigner(&mut f, &c, &again);
+    assert_eq!(f.draft.filled(), 2);
+    assert!(matches!(
+        forward(&mut f, &c),
+        Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
+    ));
+    assert!(!f.running());
+}
+
+/// Invariant: A key or a wallet description offered for a waiting slot fills it only when its origin is at the kind's derivation and, for a description, it names exactly one key: a key at another kind's path and a description of two keys are refused with their reasons and the slot stays empty.
+/// Regression: A scanned descriptor went into any open slot while Make a new wallet waited for a cosigner's key, or a key filled a slot without its origin at the kind's derivation (main 26c383b64).
+/// Owner: app
+#[test]
+fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let off_path = s.text(0, NewKind::Legacy, 0);
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(off_path), &c));
+    assert!(fx.changes.is_empty(), "no key is followed or taken");
+    assert!(matches!(
+        f.failed,
+        Some(Refusal::Cosigner(CosignerRefusal::OtherPath { .. }))
+    ));
+    assert_eq!(f.draft.filled(), 0);
+    let keys = [s.text(0, NewKind::Multi, 0), s.text(1, NewKind::Multi, 0)];
+    let two = NewKind::Multi.descriptor(2, &keys);
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(Text::of(&two)), &c));
+    assert!(fx.changes.is_empty(), "no key is followed or taken");
+    assert!(matches!(
+        f.failed,
+        Some(Refusal::Cosigner(CosignerRefusal::NotOneKey { holds: 2 }))
+    ));
+    assert_eq!(f.draft.filled(), 0);
+    let one = NewKind::Multi.descriptor(1, &keys[..1]);
+    cosigner(&mut f, &c, &Text::of(&one));
+    assert_eq!(
+        f.draft.filled(),
+        1,
+        "a description of one key at the path is taken"
+    );
+}
+
+/// Invariant: A kind change empties the slot of a cosigner's key that is not at the new kind's path; going back to the first kind does not bring the emptied key back.
+/// Regression: Changing a multisig wallet's kind kept a cosigner's key at the old path, so the wallet was made with a key at another script's derivation (main 64075b4e2).
+/// Owner: app
+#[test]
+fn a_kind_change_empties_a_cosigners_key_not_at_the_new_path() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let key = s.text(0, NewKind::Multi, 0);
+    cosigner(&mut f, &c, &key);
+    assert_eq!(f.draft.filled(), 1);
+    // Back to Kind, as the person goes back to change the kind.
+    f.at = Step::Kind;
+    let _ = press(&mut f, &c, Press::MoreKinds);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::MultiNested.index()));
+    assert_eq!(f.draft.filled(), 0, "the key is at the old kind's path");
+    // A kind moves on by itself: back to Kind again for the first kind.
+    f.at = Step::Kind;
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(f.draft.filled(), 0, "it does not come back");
 }
 
 /// The held-key rows the Keys step's pick draws: the press each takes (none for a row the pick
@@ -1021,7 +1124,7 @@ fn drawn_keys(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<(Option<Press>,
 fn the_keys_card_draws_held_keys_and_a_drawn_row_fills_the_slot() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let rows = drawn_keys(&f, &tv, &s);
     assert_eq!(rows.len(), 2);
@@ -1139,7 +1242,7 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
 fn every_slot_is_reached_from_what_the_keys_card_draws() {
     let (tv, s) = (view(), Session::of(&[0, 1, 2]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     here(&mut f, &c, 0, s.fp(0));
@@ -1171,7 +1274,7 @@ fn every_way_and_the_typed_xpub_are_drawn_live_on_the_card() {
     use faraday_key_making::{Press as P, WAYS};
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::XpubOpen(0)));
@@ -1205,7 +1308,7 @@ fn a_typed_xpub_fills_the_cosigners_slot() {
     use faraday_port::event::Key;
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     let _ = press(&mut f, &c, Press::XpubOpen(1));
@@ -1230,7 +1333,7 @@ fn a_typed_xpub_fills_the_cosigners_slot() {
 
 /// A single key's card with its words made from the generator's answer `byte` repeated.
 fn card_with_words(c: &Ctx<'_>, byte: u8) -> MakeWallet {
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, c, Press::Backup(Form::Words.code()));
     make_words(&mut f, c, byte);
@@ -1415,6 +1518,12 @@ fn a_lock_takes_the_focus_off_the_passphrase_pair() {
     );
     assert_eq!(focused(&f), 1, "the pressed field is focused");
     AtLock::at_lock(&mut f);
+    // A lock asks the Vault question again.
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Vault(faraday_present::vault_first::VaultPress::No),
+    );
     let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, &c, Press::Backup(Form::Words.code()));
     make_words(&mut f, &c, 7);
@@ -1441,7 +1550,7 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
     // Nothing answered past Kind: Cancel is at once.
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     assert!(!asks(&f));
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     assert!(!asks(&f));
@@ -1449,7 +1558,7 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     let _ = press(&mut f, &c, Press::N(-1));
     assert!(asks(&f));
     // A key chosen.
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     assert!(f.card.is_some(), "the making stands on Key 1");
     assert_eq!(
@@ -1467,10 +1576,10 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     let _ = StepFlow::cancelled(&mut f);
     assert!(!StepFlow::begun(&f));
     assert!(AtLock::holds(&f).asks_first.is_empty());
-    assert_eq!(f.at, Step::Kind);
+    assert_eq!(f.at, Step::Vault);
     assert_eq!(f.draft.filled(), 0);
     // Entries made on the card.
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let _ = press(
         &mut f,
@@ -1556,7 +1665,7 @@ fn the_key_card_opens_on_the_dice_that_name_the_words() {
     use faraday_key_making::{Press as P, Way};
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     assert_eq!(
@@ -1640,7 +1749,7 @@ fn checks_descriptor_row_opens_the_made_wallets_code() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
     assert!(matches!(
-        refused(&MakeWallet::new(), &c, Press::Descriptor),
+        refused(&MakeWallet::past_vault(), &c, Press::Descriptor),
         Some(Refusal::NotOffered)
     ));
     let mut f = made_two(&tv, &s);
@@ -1742,7 +1851,7 @@ fn drawn_path(f: &MakeWallet, tv: &TestView, s: &Session) -> DrawnPath {
 fn the_path_choice_is_one_segmented_row_with_the_path_in_use_chosen() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let closed = drawn_path(&f, &tv, &s);
     assert!(closed.row.is_none(), "closed: no segmented row");
@@ -1818,7 +1927,7 @@ fn tips_drawn(
 fn shares_and_the_path_row_declare_their_rich_tips() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
     assert_eq!(f.at, Step::BackupForm);
     assert!(
@@ -1830,7 +1939,7 @@ fn shares_and_the_path_row_declare_their_rich_tips() {
                 "row"
             )]
     );
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let tip = |on| {
         vec![(
@@ -1847,7 +1956,7 @@ fn shares_and_the_path_row_declare_their_rich_tips() {
 
 /// A single native SegWit wallet over the session's key `fp`, made and answered as added.
 fn single_made(c: &Ctx<'_>, fp: Fingerprint) -> MakeWallet {
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, c, Press::Backup(Form::Words.code()));
     here(&mut f, c, 0, fp);
@@ -1952,7 +2061,7 @@ fn a_single_key_made_on_the_card_is_checked_as_it_is_made() {
         "Check opens on Back up now"
     );
     // A multisig whose Key 1 is made on the card: the wallet waits for It matches.
-    let mut multi = MakeWallet::new();
+    let mut multi = MakeWallet::past_vault();
     multi_keys(&mut multi, &c);
     make_words(&mut multi, &c, 7);
     assert!(!lock_in(&mut multi), "a multisig waits for its other keys");
@@ -1963,67 +2072,6 @@ fn a_single_key_made_on_the_card_is_checked_as_it_is_made() {
         drawn_continue(&multi, &tv, &ses).map(|(l, _)| l),
         Some(s.create_it_matches.to_string())
     );
-}
-
-/// Invariant: The Keys card draws the switch Use a vault I already have on a stick dimmed, refused with the not-yet words, before any key exists, since bringing in its stick in this flow is not built (BACKUP-FLOW §10.2 step 1), and refused for good once a slot holds a key, since a stick is never read with a key open; it is the flow's only question about vaults, and the card draws no refusal line of its own beside it.
-/// Regression: The switch is drawn live (or looks live and only answers when pressed) and switching it on only blocks Make the wallet with nothing in the flow that brings the vault in, or it stays live with a key open, so a stick is read while a key is in memory, or the card repeats the template's refusal in a line of its own.
-/// Owner: app
-#[test]
-fn the_keys_card_draws_a_vault_on_a_stick_refused_until_its_bring_in_is_built() {
-    let s = &faraday_strings::EN;
-    let (tv, ses) = (view(), Session::of(&[0]));
-    let c = cx(&tv, &ses);
-    // What the card draws: the switch's state, its refusal's words, and refusal lines of its own.
-    let drawn = |f: &MakeWallet| {
-        faraday_app_test::with_show(|show| {
-            let card = f.card(&c.view, show).0;
-            let switch = card.iter().find_map(|b| match b {
-                Block::Switch(m) => Some(match &m.offered {
-                    faraday_organisms::Offered::Yes(_) => "live",
-                    faraday_organisms::Offered::Refused(_, faraday_organisms::Drawn::Dimmed) => {
-                        "refused, dimmed"
-                    }
-                    faraday_organisms::Offered::Refused(_, faraday_organisms::Drawn::AsUsual) => {
-                        "refused, as usual"
-                    }
-                    faraday_organisms::Offered::No => "not offered",
-                }),
-                _ => None,
-            });
-            let why = refused(f, &c, Press::ExistingVault(true)).map(|r| {
-                match faraday_kernel::Worded::words(&r, show) {
-                    faraday_kernel::Line::Fixed(t) => t.to_string(),
-                    faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
-                }
-            });
-            let lines = card
-                .iter()
-                .filter(|b| matches!(b, Block::Refused(_)))
-                .count();
-            (switch, why, lines)
-        })
-    };
-    let mut f = MakeWallet::new();
-    multi_keys(&mut f, &c);
-    assert_eq!(
-        drawn(&f),
-        (
-            Some("refused, dimmed"),
-            Some(s.keygen_not_yet.to_string()),
-            0
-        ),
-        "dimmed, not yet, before any key, with no line of the card's own"
-    );
-    here(&mut f, &c, 0, ses.fp(0));
-    assert_eq!(
-        drawn(&f).0,
-        Some("refused, dimmed"),
-        "refused with a key held"
-    );
-    assert!(matches!(
-        refused(&f, &c, Press::ExistingVault(true)),
-        Some(Refusal::VaultFixed)
-    ));
 }
 
 mod vault_key {
@@ -2146,7 +2194,7 @@ mod vault_key {
         let tv = view().with_vaults(Box::new(shelf()));
         let ses = Session::of(&[0]);
         let c = cx(&tv, &ses);
-        let mut f = MakeWallet::new();
+        let mut f = MakeWallet::past_vault();
         multi_keys(&mut f, &c);
         let (rows, heads) = drawn(&f, &tv, &ses);
         let vault = Press::SlotVault(0, about());
@@ -2183,7 +2231,7 @@ mod vault_key {
         let c = cx(&tv, &ses);
         let vault = Press::SlotVault(0, about());
         for cleared in [false, true] {
-            let mut f = MakeWallet::new();
+            let mut f = MakeWallet::past_vault();
             multi_keys(&mut f, &c);
             assert!(drawn(&f, &tv, &ses).0.iter().any(|(p, _)| *p == vault));
             let mut fx = press(&mut f, &c, vault.clone());
@@ -2214,6 +2262,15 @@ mod vault_key {
         let ses = Session::of(&[0, 1]);
         let c = cx(&tv, &ses);
         let to_keys = |f: &mut Run| {
+            // A Make a new wallet begun after Cancel asks its Vault question again.
+            if f.inner().at == Step::Vault {
+                let _ = card(
+                    f,
+                    &tv,
+                    &ses,
+                    Press::Vault(faraday_present::vault_first::VaultPress::No),
+                );
+            }
             let _ = card(f, &tv, &ses, Press::Kind(NewKind::Multi.index()));
             let _ = onward(f, &tv, &ses);
             assert_eq!(f.inner().at, Step::Keys);
@@ -2363,9 +2420,17 @@ mod run {
     pub(super) type Run = Flow<MakeWallet>;
     pub(super) type Pressing = FlowPress<Step, Press>;
 
-    /// Make a new wallet as the composite starts it.
+    /// Make a new wallet as the composite starts it, its first question, the Vault, answered No
+    /// as a person would: on Kind.
     pub(super) fn begun(c: &Ctx<'_>) -> Run {
-        <MakeWallet as Feature>::start(&mut Carried::empty(), c).0
+        let mut run = <MakeWallet as Feature>::start(&mut Carried::empty(), c).0;
+        let _ = send(
+            &mut run,
+            c,
+            FlowPress::Own(Press::Vault(faraday_present::vault_first::VaultPress::No)),
+        );
+        assert_eq!(run.inner().at, Step::Kind);
+        run
     }
 
     /// A drawn press sent through the runner, which refuses nothing of it.
@@ -2611,7 +2676,7 @@ fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
 }
 
 /// Invariant: A slot that changes while the wallet confirmation sheet stands (a key of the wallet leaves the session) takes the sheet down, and nothing is added; Cancel takes it down too and adds nothing.
-/// Regression: The sheet stays up after its wallet's keys changed, so Hold to add this wallet adds the wallet the slots no longer show.
+/// Regression: The sheet stays up after its wallet's keys changed, so Hold to add this wallet adds the wallet the slots no longer show, or a key removed from the session still fills a slot (main 083d29bc5).
 /// Owner: app
 #[test]
 fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
@@ -2631,6 +2696,11 @@ fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
         &fc,
     ));
     assert!(dialog(&f, &tv, &fewer).is_none(), "the sheet is gone");
+    assert_eq!(
+        f.inner().draft.filled(),
+        2,
+        "the removed key's slot is empty"
+    );
     let hold = seen(faraday_kernel::route::<MakeWallet>(
         &mut f,
         FlowPress::<Step, Press>::Own(Press::Confirm).into(),
@@ -2652,7 +2722,7 @@ fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
 /// A flow on a multisig's first slot, its Keys card open with 12 words chosen.
 fn on_the_card(tv: &TestView, s: &Session) -> MakeWallet {
     let c = cx(tv, s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     let _ = press(

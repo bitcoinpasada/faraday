@@ -171,7 +171,7 @@ fn the_passphrase_checked_is_the_passphrase_used() {
 }
 
 /// Invariant: an empty key file is refused naming it, after the passphrase and before the memory, and nothing the press read stays.
-/// Regression: a key file refused left the passphrase's copy or the vault's bytes held.
+/// Regression: a key file refused left the passphrase's copy or the vault's bytes held, or the unlock ended with no word when the key file could not be read (main c5bcd5b03).
 /// Owner: app
 #[test]
 fn a_refused_key_file_names_it_and_holds_nothing() {

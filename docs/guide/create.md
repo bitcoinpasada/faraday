@@ -5,7 +5,15 @@
 **Key:** create
 **Words:** key, multisig, quorum, descriptor, xpub, vault, share
 
-Make a new wallet is one card per step: Kind, Keys, Check and then Back up. The wallet is made when you press **Make the wallet** on the Keys card, and its end card then shows **Back up now**, which opens its backup; new vaults are added on the backup plan.
+Make a new wallet is one card per step: Vault, Kind, Keys, Check and then Back up. The wallet is made when you press **Make the wallet** on the Keys card, and its end card then shows **Back up now**, which opens its backup; new vaults are added on the backup plan.
+
+## Vault
+
+**Key:** create.vault
+
+Asked first, keys loaded or not: **Use a vault you already have on a stick?** A vault that backs the wallet up has to be in Faraday before keys are loaded, because a vault on a stick cannot be opened while keys are loaded.
+
+Each vault already open in Faraday is an answer, by its name; pressing one makes it the vault the wallet's backup is saved into. **No** goes on with no vault: one can be added on the backup plan. **Open a vault on a stick** is not built yet in this card. With keys loaded it shows that a vault on a stick cannot be opened now, with **Continue without it** and **Lock and start again** (not built yet); **Back** returns to the question. The answer stands in Your choices as **Vault**.
 
 ## Kind
 
@@ -36,8 +44,6 @@ For a kind with several keys. A quorum of m keys out of n must sign to spend; **
 **Key:** create.keys
 
 Your choices lists the keys held here; press one to take it, and it stands under **Keys** as **Key 1**. Press that row to choose again. **Make the wallet** waits for every key. Going back over words being made asks first: **Keep going** stays, **Go back** drops them.
-
-A vault on a stick is asked about first.
 
 For **New words**, pick **12 words** or **24 words**, enter rolls (**Typed** or **Buttons**, **Undo**, **Clear**), then **Make the words**; the generator's show after **Show words**. **Make again** drops them, **Add a passphrase** adds one, **Lock in** waits for the eye and takes the key. **Other ways** opens the key's cards.
 

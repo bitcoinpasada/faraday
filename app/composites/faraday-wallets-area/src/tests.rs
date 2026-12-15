@@ -150,8 +150,8 @@ fn a_lock_wipes_a_backup_the_wallets_area_holds() {
     assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
 }
 
-/// Invariant: A message for Restore reaches it: a kind pressed moves the flow to its next step.
-/// Regression: The composite leaves Restore marked as not built, so a press on its page is dropped and the page stays on Kind.
+/// Invariant: A message for Restore reaches it: No to its Vault question opens Kind, and a kind pressed moves the flow to its next step.
+/// Regression: The composite leaves Restore marked as not built, so a press on its page is dropped and the page stays on its first question.
 /// Owner: app
 #[test]
 fn a_message_reaches_restore() {
@@ -159,6 +159,14 @@ fn a_message_reaches_restore() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Vault);
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+        &cx,
+    );
     assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
     let _ = Wallets::update(
         &mut state,
@@ -171,7 +179,7 @@ fn a_message_reaches_restore() {
     );
 }
 
-/// Invariant: A lock wipes what Restore has in hand: the kind chosen and the step it is on.
+/// Invariant: A lock wipes what Restore has in hand: the Vault answer, the kind chosen and the step it is on, so it opens again on its Vault question.
 /// Regression: The composite's lock does not reach Restore, so the next person finds the last wallet's kind and seeds taken on its page.
 /// Owner: app
 #[test]
@@ -182,13 +190,20 @@ fn a_lock_wipes_restore() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(
         &mut state,
+        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+        &cx,
+    );
+    let _ = Wallets::update(
+        &mut state,
         Msg::Restore(FlowMsg::Own(faraday_restore::Own::Kind(0))),
         &cx,
     );
     assert!(state.restore.inner().begun());
     state.at_lock();
     assert!(!state.restore.inner().begun());
-    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
+    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Vault);
 }
 
 /// Invariant: A message for the backup flow reaches it: Continue on the Where card moves it to Bring in the sticks.
@@ -390,6 +405,13 @@ fn create(press: faraday_create::Press) -> Msg {
     Msg::Create(FlowMsg::Own(faraday_create::Own::from(press)))
 }
 
+/// The answer to the Vault question the flow opens on: no vault, on to Kind.
+fn vault_no() -> Msg {
+    create(faraday_create::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    ))
+}
+
 fn kind_press() -> Msg {
     create(faraday_create::Press::Kind(
         faraday_create::NewKind::Multi.index(),
@@ -406,6 +428,7 @@ fn a_message_for_make_a_new_wallet_reaches_it_and_changes_what_is_offered() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let quorum = || create(faraday_create::Press::N(1));
     assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_some());
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_none());
 }
@@ -419,6 +442,7 @@ fn a_lock_wipes_the_wallet_being_made() {
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let quorum = create(faraday_create::Press::N(1));
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     assert!(Wallets::refuses(&state, &quorum, &cx.view).is_none());
     state.at_lock();
@@ -452,6 +476,7 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     let step = create(faraday_create::Press::N(1));
     assert!(Wallets::refuses(&state, &step, &cx.view).is_none());
@@ -1028,6 +1053,13 @@ fn a_scan_restore_asked_for_reaches_restore() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+        &cx,
+    );
     let scan_it = Msg::Restore(FlowMsg::Own(faraday_restore::Own::Scan));
     assert!(matches!(
         settle(&mut state, scan_it, &cx).as_slice(),

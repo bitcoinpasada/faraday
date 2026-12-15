@@ -198,15 +198,6 @@ impl Krux {
             if self.handed {
                 blocks.push(lost(s.krux_handed));
             }
-            if Krux::files(view).is_empty() {
-                blocks.push(Block::List {
-                    rows: Vec::new(),
-                    empty: EmptyModel {
-                        line: Shown::plain(s.kef_no_file_in_files),
-                        ways: Vec::new(),
-                    },
-                });
-            }
             if load {
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -638,9 +629,6 @@ impl Krux {
                 Press::Source(Source::Typed),
                 self.source == Source::Typed,
             )]));
-            if !crate::state::any_key_offered(view) {
-                blocks.push(lost(s.kef_tool_no_key));
-            }
         }
         match self.source {
             Source::Typed => {
@@ -668,21 +656,22 @@ impl ShowFlow for Krux {
         let s = show.strings();
         match at {
             Step::Read if self.read.is_none() => {
-                let files = Krux::files(view);
-                if files.is_empty() {
-                    return None;
-                }
                 let stick = (!view.facts.may_load_keys()).then(|| said(Refusal::Stick.words(show)));
-                Some(PickDecl::new(s.kef_read_files).files(move |f| {
-                    let i = files.iter().position(|id| *id == f.id)?;
-                    let take = PickTake::of(false, Press::File(u8::try_from(i).ok()?))
-                        .opens()
-                        .line(Text::of(s.kef_open_as));
-                    Some(match stick.as_ref() {
-                        Some(why) => take.refused(why.duplicate()),
-                        None => take,
-                    })
-                }))
+                Some(
+                    PickDecl::new(s.kef_read_files)
+                        .none(s.kef_no_file_in_files)
+                        .files(move |f| {
+                            let take = crate::state::may_be_code(f.kind).then(|| {
+                                PickTake::of(false, Press::File(f.id))
+                                    .opens()
+                                    .line(Text::of(s.kef_open_as))
+                            })?;
+                            Some(match stick.as_ref() {
+                                Some(why) => take.refused(why.duplicate()),
+                                None => take,
+                            })
+                        }),
+                )
             }
             Step::Contents if crate::state::any_key(view) => {
                 let session = view.session;

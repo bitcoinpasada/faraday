@@ -77,9 +77,9 @@ fn open(t: &mut Tour) -> Result<(), String> {
     }
     go(t, Go::Check)?;
     t.step("check")?;
-    // The Check page's third row is Decode a transaction; nothing is held, so its empty state's
-    // first way in is Scan.
+    // The Check page's third row is Decode a transaction; nothing is held, so the card keeps its
+    // three ways in under the pick's line: Type it, Scan, Open Files.
     t.press_nth("faraday-checks-area.Check", 2)?;
     t.step("decode")?;
-    t.press_nth("faraday-present.Own", 0)
+    t.press_nth("faraday-present.Own", 1)
 }

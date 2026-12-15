@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 2
 codex32 116
-common 241
+common 240
 compact 64
 compare 0
 create 3
@@ -31,7 +31,7 @@ screens_entry 26
 screens_files 86
 screens_home 27
 screens_parts 12
-screens_restore 24
+screens_restore 23
 screens_settings 6
 screens_sheets 44
 screens_sidebar 21
@@ -45,7 +45,7 @@ spend_backup 118
 starter 99
 stick 4
 stick_files 17
-sweep 53
+sweep 48
 tools 3
 transfer 13
 vanity 3

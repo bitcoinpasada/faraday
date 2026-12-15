@@ -86,6 +86,10 @@ pub enum Own {
     /// bytes are the file's, so it is withheld.
     #[withheld]
     CompareTaken(Ticket, Result<Bytes, KeysRefusal>),
+    /// The session's answer to the file the Setup card's pick asked for, with the ticket of the
+    /// ask. The bytes are the file's, so it is withheld.
+    #[withheld]
+    SetupTaken(Ticket, Result<Bytes, KeysRefusal>),
     /// The session's answer to Check a multisig setup's Add this wallet, with its ticket: added,
     /// or held back for its confirmation sheet, or refused.
     WalletAdded {
@@ -208,4 +212,10 @@ pub enum Press {
     Confirm,
     /// The confirmation sheet's Cancel, a press beside it and Escape: nothing is added.
     Decline,
+    /// Check a multisig setup's Setup card: a file of Files read as a wallet, from the step's
+    /// pick; its text is the setup.
+    SetupFile(FileId),
+    /// Check a multisig setup's Setup card: a wallet of several keys loaded here, from the step's
+    /// pick, checked again by its own descriptor.
+    SetupWallet(WalletId),
 }

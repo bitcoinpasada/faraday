@@ -482,3 +482,43 @@ held = "compiler: the const assertion in faraday-stick-adapter camera.rs, which 
 [[fix]]
 commit = "7cf4bfa99"
 held = "gone: the scan part tells a secret first (faraday-scan-part state.rs `secret_of`, a seed's kind) and files a Krux code only as a public kind after it, so a code that is a seed is a seed on every scan but a Krux scan, which names a seed as not a Krux code"
+
+# A stick put in during Restore gave no account of what holds a secret and no Lock.
+[[fix]]
+commit = "66737c616"
+held = "gone: Restore holds no secret of its own (its seeds are the keys area's, the fingerprints it keeps are public, `AtLock::holds` reports only the field's typed text), and the stick visit's account of what holds a secret and its Lock are the kernel's, asked of every flow's `holds` alike (faraday-device's and faraday-files-area's visit tests), so no Restore screen words a stick"
+
+# Restore from a vault loaded a seed with a stick attached or before the self-test passed.
+[[fix]]
+commit = "8d1fbefa3"
+held = "gone: Restore opens no vault in the flow (the Vault step's Open a vault on a stick is drawn dimmed, tests/vault_first.rs), and a seed reaches Restore only as a key the session holds, loaded by Add a key or the vault's Load sheet, which refuse with a stick in the way and before the self-test"
+
+# Restore could tick more keys than free slots.
+[[fix]]
+commit = "c813939cc"
+held = "gone: Keys has no ticks: its pick asks one slot at a time and a press fills that slot, a key already filling a slot is drawn dimmed and not offered (tests/pick.rs keys_asks_where_each_key_comes_from_over_the_keys_held), so no tick can pass the free slots"
+
+# Files' Restore from shares merged every share file that ended on Wallets, or toasted.
+[[fix]]
+commit = "f863cb34f"
+held = "gone: Files offers no Restore from shares on next and no merge of every share file exists; the Description card's pool of shares to tick is not built (Restore's Open line in spec 09-manifest.md names it), so nothing ends on Wallets or a toast, and the row returns when the pool is built"
+
+# A fingerprint with a leading plus was accepted by some paths.
+[[fix]]
+commit = "32b90e7c5"
+held = "gone: a fingerprint is a four-byte type everywhere next takes one (Create and the slots' checks hold `Fingerprint`, never its text); the one parse of fingerprint text, faraday-vault-contents `parse_fp`, reads text the page worked out itself and now takes exactly eight hex digits"
+
+# The Krux tool and a vault's wallet item could emit a silent record whose address was held or mismatched (the Krux half).
+[[fix]]
+commit = "97d73414f"
+held = "gone: the Krux half: Krux's Contents seals typed text or a held key's seed and its pick lists keys and files, never a wallet, so it has no wallet whose silent record it could emit; the vault item's half is held by the test naming this commit in faraday-vault-contents"
+
+# A Check a multisig setup Result said "Open the wallet" / "loaded" for a wallet taken out since, pointing at whatever sat at that place.
+[[fix]]
+commit = "92cf271c2"
+held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; Flow::loaded (app/features/faraday-seed-checks/src/flow.rs) looks the wallet up among the session's wallets by its policy, or its keys in the same template, each time the Result is drawn or Open the wallet pressed, and Open the wallet sends that wallet's WalletId, so a wallet taken out is not found and Add this wallet is offered"
+
+# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order; a tick after a removal could act on the wrong wallet.
+[[fix]]
+commit = "f1129cc72"
+held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"

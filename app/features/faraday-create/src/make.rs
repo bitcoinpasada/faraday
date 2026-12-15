@@ -65,16 +65,17 @@ impl MakeWallet {
     }
 
     /// Every check of the make that costs nothing, in one place: Keys' Continue is drawn from it
-    /// and `make` runs it first. The backup form, the vault stick, a slot left empty or for later,
-    /// a chosen key no longer in the session, and the same key twice where the slots show it
-    /// without a derivation (one key chosen twice, one cosigner key pasted twice).
+    /// and `make` runs it first. The Vault question unanswered (its vault closed), the backup
+    /// form, a slot left empty or for later, a chosen key no longer in the session, and the same
+    /// key twice where the slots show it without a derivation (one key chosen twice, one cosigner
+    /// key pasted twice).
     pub(crate) fn cheap_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         let d = &self.draft;
+        if d.vault.answer().is_none() {
+            return Some(Refusal::VaultUnanswered);
+        }
         if !d.kind.multi() && d.backup.is_none() {
             return Some(Refusal::BackupFormUnanswered);
-        }
-        if d.vault == Some(true) && view.vaults.current().is_none() {
-            return Some(Refusal::VaultStickPending);
         }
         let refused = d.slots.iter().enumerate().find_map(|(i, s)| {
             let slot = u8::try_from(i).unwrap_or(u8::MAX);
