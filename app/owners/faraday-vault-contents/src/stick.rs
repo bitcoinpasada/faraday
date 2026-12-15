@@ -222,7 +222,7 @@ fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic) -> Option<Zer
 }
 
 /// Costs a parse of the record shown and, for a silent payments record, two key derivations per
-/// loaded key (`faraday_silent::record_check`). Why Save to a stick writes nothing for the record
+/// loaded key (`faraday_kernel::shared::silent::record_check`). Why Save to a stick writes nothing for the record
 /// shown: a silent payments record whose key waits for its backup, or that a loaded key
 /// contradicts, goes out by no vault item (`main`'s `silent_record_held`, `silent_record_differs`),
 /// as its own page gives no address for it. `None` for any other record.
@@ -238,8 +238,8 @@ pub(crate) fn withheld(state: &State, cx: &Ctx<'_>) -> Option<Said> {
     if faraday_kernel::session::held_fingerprints(cx.view.session).contains(&w.fingerprint) {
         return Some(Said::SilentWithheld(None));
     }
-    (faraday_silent::record_check(cx.compute, cx.view.session.keys(), w)
-        == faraday_silent::RecordCheck::Differs)
+    (faraday_kernel::shared::silent::record_check(cx.compute, cx.view.session.keys(), w)
+        == faraday_kernel::shared::silent::RecordCheck::Differs)
         .then_some(Said::SilentWithheld(Some(w.fingerprint)))
 }
 

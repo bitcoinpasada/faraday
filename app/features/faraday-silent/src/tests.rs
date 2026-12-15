@@ -20,7 +20,8 @@ use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
 use faraday_vault::records::{field, kind};
 
-use crate::check::{RecordCheck, check_record, stepped};
+use crate::label::stepped;
+use faraday_kernel::shared::silent::{RecordCheck, check_record};
 use crate::{Own, Press, Refusal, Silent, Step};
 
 fn keys_of(n: usize) -> Keys {

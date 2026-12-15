@@ -8,7 +8,7 @@ use faraday_port::bytes::Bytes;
 use faraday_text_field::{Rules, State as Field};
 
 use crate::Step;
-use crate::check::RecordCheck;
+use faraday_kernel::shared::silent::RecordCheck;
 use crate::payment::Verdict;
 
 /// What the page's work was done for: the cache's key. A change of any of it works the page out

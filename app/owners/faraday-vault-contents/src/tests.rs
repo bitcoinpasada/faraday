@@ -1904,34 +1904,10 @@ fn the_seeds_sheet_drops_a_key_pages_passphrase() {
 /// A vault file a later Faraday made (`faraday.format` 2), sealed under "abc": it opens to be
 /// read only.
 fn read_only_file() -> Vec<u8> {
-    use faraday_vault::kdbx;
-    let mut doc = kdbx::xml::Document::new([0x5a; 16], "Newer");
-    let Ok(()) = doc.custom_mut().set("faraday.format", "2") else {
-        panic!("the format is set")
-    };
-    let random = [9u8; kdbx::RANDOM_LEN];
-    let xml = doc.write(kdbx::inner_key_of(&random));
-    let contents = kdbx::Contents {
-        document: &xml,
-        binaries: kdbx::Binaries::all(&[]),
-        public_custom_data: None,
-    };
-    let cost = Cost {
-        memory_kib: 64 * 1024,
-        passes: 3,
-        lanes: faraday_vault::file::LANES,
-    };
-    let Ok(sealed) = kdbx::seal(
-        test_compute(),
-        "abc",
-        cost,
-        &random,
-        &contents,
-        2 * faraday_vault::file::STEP,
-    ) else {
+    let Ok(file) = faraday_testkit::newer_format_vault("abc") else {
         panic!("the file seals")
     };
-    sealed
+    file
 }
 
 /// Whether the page offers an Add of any kind: a button whose press is `Add` or `AddKind`.

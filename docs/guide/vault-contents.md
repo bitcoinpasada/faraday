@@ -19,9 +19,9 @@ Each item shows its **Fingerprint**, its **Words** behind an eye, the **SeedQR**
 
 **Key:** vault-contents.wallets
 
-Each wallet shows its chart, with where each seed is kept, and its **Descriptor**. **Backup checklist** opens the wallet's backup checklist. The **Wallet** add row under the kinds adds a wallet loaded in this session. **Search wallets** filters the list by title.
+Each wallet shows its chart, with where each seed is kept, and its **Descriptor**. **Backup checklist** opens the wallet's backup checklist. The **Wallet** add row adds a wallet loaded in this session. **Search wallets** filters the list by title.
 
-**Open in Wallets** loads it. On a wide screen each key and wallet in the list also ends in **Load**, which loads just that one (a wallet without its seeds), and reads **Loaded** once the session holds it. **Load at unlock** and **Don't load at unlock** set whether it loads when the vault opens, as for a key; a wallet whose seed is in the same vault loads with it. **Show as QR** shows the descriptor as a code, and **Save to a stick** offers its files to write, except for a silent payments wallet whose key waits for its backup or that a loaded key contradicts: it writes nothing and says why.
+**Open in Wallets** loads it. On a wide screen each key and wallet in the list also ends in **Load**, which loads just that one (a wallet without its seeds) and reads **Loaded** once the session holds it. **Load at unlock** and **Don't load at unlock** set whether it loads when the vault opens, as for a key; a wallet whose seed is in the same vault loads with it. **Show as QR** shows the descriptor as a code. **Save to a stick** offers its files to write, but writes none for a silent payments wallet whose key waits for its backup or that a loaded key contradicts, and says why.
 
 ## Entries
 

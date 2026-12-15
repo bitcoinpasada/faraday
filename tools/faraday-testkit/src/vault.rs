@@ -81,6 +81,37 @@ fn kdbx_vault(
         .map_err(|e| text!("{e:?}"))
 }
 
+/// A vault file under `passphrase` whose `faraday.format` is 2, newer than this build writes: one
+/// this build opens read only. At the test cost.
+pub(crate) fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, Text> {
+    use faraday_vault::kdbx;
+    let mut doc = kdbx::xml::Document::new([0x5a; 16], "Newer");
+    doc.custom_mut()
+        .set("faraday.format", "2")
+        .map_err(|e| text!("{e:?}"))?;
+    let random = [9u8; kdbx::RANDOM_LEN];
+    let xml = doc.write(kdbx::inner_key_of(&random));
+    let contents = kdbx::Contents {
+        document: &xml,
+        binaries: kdbx::Binaries::all(&[]),
+        public_custom_data: None,
+    };
+    let cost = faraday_vault::Cost {
+        memory_kib: *kdbx::MEMORY_KIB.start(),
+        passes: 1,
+        lanes: 1,
+    };
+    kdbx::seal(
+        &compute(),
+        passphrase,
+        cost,
+        &random,
+        &contents,
+        2 * faraday_vault::file::STEP,
+    )
+    .map_err(|e| text!("{e:?}"))
+}
+
 /// An open vault under the test passphrase holding `records`, as the vault owner holds one.
 pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text> {
     let c = compute();

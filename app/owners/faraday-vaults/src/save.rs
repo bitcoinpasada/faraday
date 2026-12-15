@@ -121,7 +121,7 @@ pub(crate) fn key_record(
 }
 
 /// Costs a parse of each wallet record of the open vault, and for a silent payments wallet two
-/// key derivations per loaded key (`faraday_silent::record_check`). Vaults' Save under a wallet's row "Not
+/// key derivations per loaded key (`faraday_kernel::shared::silent::record_check`). Vaults' Save under a wallet's row "Not
 /// saved": session wallet `wallet` saved as a wallet record into the one open vault with the
 /// checks of every put (`main`'s `vault_save_wallet`): its descriptor with its checksum (a silent
 /// payments wallet's record, which no descriptor reads back as) and its name. A vault that holds
@@ -178,8 +178,8 @@ pub(crate) fn wallet_record(
         return Ok(None);
     }
     if let Some(silent) = w.policy.silent()
-        && faraday_silent::record_check(cx.compute, cx.view.session.keys(), silent)
-            == faraday_silent::RecordCheck::Differs
+        && faraday_kernel::shared::silent::record_check(cx.compute, cx.view.session.keys(), silent)
+            == faraday_kernel::shared::silent::RecordCheck::Differs
     {
         return Err(Unsaved::SilentDiffers(silent.fingerprint.0));
     }

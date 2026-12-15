@@ -374,6 +374,12 @@ pub fn inheritance_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::inheritance_vault()?)
 }
 
+/// A vault file under `passphrase` whose format is newer than this build writes, which it opens
+/// read only.
+pub fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::newer_format_vault(passphrase)?)
+}
+
 /// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.
 pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)
