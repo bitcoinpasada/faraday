@@ -911,9 +911,11 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             wallet,
             from,
             ticks,
-        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::ticked(
-            wallet, from, ticks,
-        ))),
+        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        })),
     }
 }
 

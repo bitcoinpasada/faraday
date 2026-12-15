@@ -1,4 +1,5 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -37,6 +38,8 @@ pub enum Own {
     PutOff,
     /// Check it later's dialog closed unanswered: the figure still waits.
     LaterCancel,
+    /// A checked stick's sheet closed: **Close**, a press beside it, Back or Escape.
+    SheetClose,
     /// **Change the plan** under a card: the Where card opens.
     ChangePlan,
     /// A way in to a flow of this kind (the Secure Boot keys tile): the flow of that kind is
@@ -47,6 +50,14 @@ pub enum Own {
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
+    /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
+    /// go back to Back up (`Out::MarksKept`).
+    BackUpBegun {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The wallet's descriptor checksum.
+        checksum: Text,
+    },
     /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
     /// written any more, here and beside.
     Deleted {
@@ -69,6 +80,113 @@ pub enum Own {
         /// The stick's FAT volume serial, if it has one.
         serial: Option<u32>,
     },
+    /// What the stick read at Write said of its room.
+    Room {
+        /// The stick's id.
+        stick: Text,
+        /// Its free bytes, or why it has none to give.
+        room: RoomRead,
+    },
+    /// A file's bytes taken from the Outbox for its write; `None` where the session no longer
+    /// holds it.
+    #[withheld]
+    Took {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its bytes.
+        bytes: Option<Bytes>,
+    },
+    /// The write job's answer: the bytes taken, with their SHA-256.
+    #[withheld]
+    Hashed {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its bytes.
+        bytes: Bytes,
+        /// Their SHA-256.
+        sha: [u8; 32],
+    },
+    /// The stick's answer to a file's write.
+    Wrote {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name, as sent.
+        name: Text,
+        /// What the stick did.
+        how: Wrote,
+    },
+    /// A file read back off the stick after its write; `None` where it did not read.
+    #[withheld]
+    ReadBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes.
+        bytes: Option<Bytes>,
+    },
+    /// The read back job's answer: whether the file read back is the one written.
+    BackChecked {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// It is.
+        same: bool,
+    },
+    /// **Save as {name}** on a vault's name taken by a file nothing proves (F203).
+    SaveBeside,
+    /// The Sticks and vaults card's Vaults stepper: one more vault, or one fewer.
+    Vaults(bool),
+    /// The Sticks and vaults card's Sticks stepper: one more stick, or one fewer.
+    Sticks(bool),
+    /// A vault chip pressed: chosen to place, or let go where it was chosen. The stick it was
+    /// pressed on, or none on the list of vaults on no stick.
+    Chip(usize, Option<usize>),
+    /// The chip chosen goes on stick `p`: put there from the list, or copied there and kept
+    /// where it is (`true`), or moved there (`false`).
+    PutOn(usize, bool),
+    /// Vault `v` taken off stick `p`, back to the list: `(p, v)`.
+    TakeOff(usize, usize),
+    /// **Use the boot stick** on the waiting figure of slot `s`.
+    UseBoot(usize),
+    /// The session released a key held for this backup, once every stick was written.
+    Released,
+}
+
+/// What a stick did with a file's write.
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
+pub enum Wrote {
+    /// Written, under this name.
+    As(Text),
+    /// Not written: its name is taken by a file nothing proves is the vault's.
+    Taken {
+        /// The name of the file on the stick.
+        on_stick: Text,
+        /// That file's SHA-256.
+        sha: [u8; 32],
+    },
+    /// Not written: the stick cannot be written.
+    ReadOnly,
+    /// Not written.
+    Failed,
+}
+
+/// What a stick said of its room when it was read at Write.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum RoomRead {
+    /// Its free bytes.
+    Free(u64),
+    /// It is not FAT32.
+    NotFat,
+    /// It cannot be written.
+    ReadOnly,
+    /// It could not be read.
+    Unreadable,
 }
 
 /// What the flow tells its parent.
@@ -87,6 +205,15 @@ pub enum Out {
     /// Vaults no place keeps any more, by salt: the session closes each open one that holds only
     /// this flow's key.
     Dropped(Vec<[u8; 32]>),
+    /// The answer to `Own::BackUpBegun`: the wallet's flow is past its lock, and this is what the
+    /// person marked done on its checklist before the lock (`docs/BACKUP-FLOW.md` §10.2).
+    /// Boxed: the marks are many lists.
+    MarksKept {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The marks the flow carried.
+        marks: Box<crate::Marked>,
+    },
 }
 
 impl core::convert::From<Ending> for Out {
@@ -96,7 +223,7 @@ impl core::convert::From<Ending> for Out {
 }
 
 /// What a press on one of the flow's own controls sends: only the controls a card draws.
-#[derive(Clone, PartialEq, Pressed)]
+#[derive(Clone, Debug, PartialEq, Pressed)]
 pub enum Press {
     /// **Add a place**.
     AddPlace,
@@ -122,8 +249,26 @@ pub enum Press {
     PutOff,
     /// **Cancel** in Check it later's dialog, or the dialog closed.
     LaterCancel,
+    /// **Close** on a checked stick's sheet, or the sheet closed.
+    SheetClose,
     /// **Change the plan** under a card.
     ChangePlan,
+    /// **Use another {stick}** on the stick refused at Write.
+    UseAnother,
+    /// **Save as {name}** on a vault's name taken (F203).
+    SaveBeside,
+    /// The Vaults stepper's + (`true`) or − (`false`).
+    Vaults(bool),
+    /// The Sticks stepper's + (`true`) or − (`false`).
+    Sticks(bool),
+    /// A vault chip: vault `v` on stick `p`, or on the list (`None`).
+    Chip(usize, Option<usize>),
+    /// **Put on**, **Copy to** (`true`) or **Move to** (`false`) stick `p`.
+    PutOn(usize, bool),
+    /// **Take off** vault `v` on stick `p`: `(p, v)`.
+    TakeOff(usize, usize),
+    /// **Use the boot stick** on slot `s`'s figure.
+    UseBoot(usize),
 }
 
 impl core::convert::From<Press> for Own {
@@ -141,7 +286,16 @@ impl core::convert::From<Press> for Own {
             Press::AskLater(s) => Own::AskLater(s),
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
+            Press::SheetClose => Own::SheetClose,
             Press::ChangePlan => Own::ChangePlan,
+            Press::UseAnother => Own::UseAnother,
+            Press::SaveBeside => Own::SaveBeside,
+            Press::Vaults(more) => Own::Vaults(more),
+            Press::Sticks(more) => Own::Sticks(more),
+            Press::Chip(v, p) => Own::Chip(v, p),
+            Press::PutOn(p, copy) => Own::PutOn(p, copy),
+            Press::TakeOff(p, v) => Own::TakeOff(p, v),
+            Press::UseBoot(s) => Own::UseBoot(s),
         }
     }
 }

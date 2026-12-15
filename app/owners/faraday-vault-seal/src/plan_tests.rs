@@ -143,7 +143,7 @@ fn a_saved_plan_replaces_the_one_the_wallet_kept() {
 }
 
 /// Invariant: A plan kept for the same keys in another order, whose shares the wallet does not read, is neither written over nor forgotten.
-/// Regression: The save replaced any record of the wallet, so the shares of the other order were lost with the record.
+/// Regression: The save replaced any record of the wallet, so the shares of the other order were lost with the record (main d43313d75).
 /// Owner: app
 #[test]
 fn a_plan_for_the_other_key_order_is_not_written_over() {

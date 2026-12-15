@@ -1,5 +1,5 @@
 //! What the Wallets feature holds: the key checks of each wallet the session holds (public data:
-//! a policy and what each key is known by), the new name being typed and the chart's open field. The one secret is the passphrase typed into the
+//! a policy and what each key is known by) and its backup as an open vault's plan keeps it, the new name being typed and the chart's open field. The one secret is the passphrase typed into the
 //! chart's field, held in `faraday-pass-field` alone and wiped at the comparison and at a lock.
 //!
 //! Every wallet is named by its `WalletId`, never by its place in a list, so a press made on a
@@ -13,6 +13,7 @@ use faraday_keys::Keys;
 use faraday_plan::waits::Waits;
 use faraday_text::Text;
 
+use crate::backup_row::Backup;
 use crate::chart::{Chart, Field};
 use crate::keycheck::{Count, KeyChecks, KeyRow};
 
@@ -26,6 +27,9 @@ struct Held {
     checks: KeyChecks,
     /// Its spend paths and their waits, read once as it came (`docs/BACKUP-FLOW.md` §18.4).
     waits: Waits,
+    /// Its backup as an open vault's plan keeps it, read as the vaults or the keys changed: the
+    /// chart's backup row (`docs/BACKUP-FLOW.md` §18.3). No secret.
+    backup: Option<Backup>,
 }
 
 /// A new name being typed for a wallet: lost at a lock, no secret.
@@ -117,8 +121,27 @@ impl State {
             policy: policy.clone(),
             checks: KeyChecks::of(keys, c, policy),
             waits: Waits::of(policy),
+            backup: None,
         });
         true
+    }
+
+    /// Each wallet held takes the backup `read` gives for it: the plans the open vaults keep,
+    /// read again as the vaults or the keys held here changed.
+    pub(crate) fn backups_read(&mut self, read: impl Fn(&WalletPolicy) -> Option<Backup>) {
+        for h in &mut self.cards.held {
+            h.backup = read(&h.policy);
+        }
+    }
+
+    /// Wallet `id`'s backup as an open vault's plan keeps it; `None` where none does or the
+    /// wallet is not held.
+    pub(crate) fn backup(&self, id: WalletId) -> Option<&Backup> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .and_then(|h| h.backup.as_ref())
     }
 
     /// A wallet left: its key states, a name being typed for it and a move from or to it go too.
