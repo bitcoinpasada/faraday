@@ -9,7 +9,7 @@ use faraday_plan::Item;
 
 use crate::{
     Built, Inputs, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Ready, State, Then,
-    Toast, account_key_files, answer_kept, inputs_of, made, offers, parts, parts_made, pngs,
+    Toast, account_key_files, address_waits, answer_kept, inputs_of, made, offers, parts, parts_made, pngs,
 };
 
 /// The job that makes a wallet's files of one kind.
@@ -221,7 +221,7 @@ fn make(state: &mut State, what: PublicFile, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     let Some(w) = state.open().and_then(|id| cx.view.session.wallet(id)) else {
         return Effects::none();
     };
-    if state.making().is_some() || !offers(&w.policy, what) {
+    if state.making().is_some() || !offers(&w.policy, address_waits(w, &cx.view), what) {
         return Effects::none();
     }
     let work = Work {

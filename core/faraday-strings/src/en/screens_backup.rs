@@ -355,6 +355,8 @@ macro_rules! words_screens_backup {
     // ----- public_files (faraday-core/src/screens/backup.rs) -----
     /// Text in `public_files`.
     public_files_descriptor: "Descriptor",
+    /// Text in `public_files`: the row of the descriptor's labelled code as a picture.
+    public_files_descriptor_qr: "Descriptor QR picture",
     /// Text in `public_files`.
     public_files_any_wallet: "Any wallet software",
     /// Text in `public_files`.
@@ -397,6 +399,8 @@ macro_rules! words_screens_backup {
     public_files_wasabi_wallet: "Wasabi Wallet",
     /// Text in `public_files`: the row of Specter DIY's `addwallet` command.
     public_files_specter_diy: "Specter DIY wallet",
+    /// Text in `public_files`: the row of the `addwallet` command's labelled codes as pictures.
+    public_files_specter_diy_qr: "Specter DIY QR picture",
     /// Text in `public_files`: who reads Specter DIY's `addwallet` command.
     public_files_specter_diy_reads: "Specter DIY, addwallet",
     /// Text in `public_files`: a silent payments wallet's BIP-392 descriptor row.

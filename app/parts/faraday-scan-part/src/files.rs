@@ -220,6 +220,13 @@ fn slip39_across<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
     false
 }
 
+/// Costs a `lines_hold_secret` over the text's lines. Whether a text written beside something else
+/// (a remark in a picture's file) holds a secret anywhere: a seed's words, a key, a share of a
+/// seed, on a line or across lines, other text around it.
+pub fn text_holds_secret(c: &Compute, text: &str) -> bool {
+    lines_hold_secret(c, &text.lines().collect::<Vec<_>>())
+}
+
 /// Costs a `lines_hold_secret` over the sheet's lines, and over a share field's own skipped
 /// lines. Whether a printed sheet's text (`faraday-sheet 1` and its `key: value` lines) holds a
 /// secret anywhere: a seed's words, a key, a share of a seed, on a line or across lines. A
