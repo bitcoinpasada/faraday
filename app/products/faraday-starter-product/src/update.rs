@@ -17,6 +17,7 @@ fn starter_out(out: faraday_starter::Out) -> Route<Msg, Top> {
         S::Leave(_) => Route::To(Msg::Leave),
         S::Camera(on) => Route::To(Msg::Camera(on)),
         S::Front(sheet) => Route::To(Msg::Front(sheet)),
+        S::TakeOut(sheet) => Route::To(Msg::TakeOut(sheet)),
         S::Top(top) => Route::Up(top),
     }
 }
@@ -70,6 +71,10 @@ impl Feature for Outside {
             Msg::Sticks(Err(_)) => Effects::none(),
             Msg::Front(sheet) => {
                 state.frame.front(sheet);
+                Effects::none()
+            }
+            Msg::TakeOut(sheet) => {
+                state.frame.take_out(sheet);
                 Effects::none()
             }
             Msg::Camera(on) => {

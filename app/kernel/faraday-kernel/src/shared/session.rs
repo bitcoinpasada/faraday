@@ -1424,6 +1424,9 @@ pub enum PublicFile {
     /// A wallet's public files: its descriptor, its record, its wallet file for another app, its
     /// share: a file the reader reads as a wallet or a share and nothing else.
     Wallet,
+    /// An account key of a wallet (`[fingerprint/path]xpub`), or its signed BIP 129 key record: a
+    /// file the reader reads as a public key and nothing else.
+    AccountKey,
     /// The text of a wallet's printed sheet (`faraday-sheet 1`: its backup sheet or a share's);
     /// the session checks the text for a secret and puts the sheet's PDF it makes from it, so a
     /// PDF goes out only as one made from text found clean.
@@ -1535,6 +1538,16 @@ pub struct PutOutboxPairBeside {
     pub file: (Text, Bytes),
     /// What lets the file in.
     pub admit: Admit,
+}
+
+/// The pictures of one public text too long for one code, a part of the text on each (`main`'s
+/// labelled parts of a wallet's descriptor), put in the Outbox together, a namesake of each
+/// replaced as [`PutOutbox`] does. One part says nothing of the text, so the parts are read
+/// together: the joined text is let in as a single picture's code is ([`PublicFile::Picture`]),
+/// and every picture is put or none is.
+pub struct PutOutboxParts {
+    /// Each picture's name and bytes, in the order of the parts.
+    pub files: Vec<(Text, Bytes)>,
 }
 
 /// Where a pair put beside placed its files.
@@ -1871,6 +1884,8 @@ pub enum Change {
     PutOutboxOver(PutOutboxOver),
     /// Puts a pair of files in the Outbox beside another.
     PutOutboxPairBeside(PutOutboxPairBeside),
+    /// Puts the pictures of one public text's parts in the Outbox, all or none.
+    PutOutboxParts(PutOutboxParts),
     /// Puts a file in the Inbox.
     PutInbox(PutInbox),
     /// Takes a file's bytes and removes it.
@@ -1983,6 +1998,8 @@ pub enum Done {
     PutOutboxOver(Result<Placed, Refusal>),
     /// The pair was placed or refused.
     PutOutboxPairBeside(Result<PlacedPair, Refusal>),
+    /// The answer to [`PutOutboxParts`]: the files, in the order of the parts.
+    PutOutboxParts(Result<Vec<FileId>, Refusal>),
     /// The file arrived or was refused.
     PutInbox(Result<Arrived, Refusal>),
     /// The file's bytes, or why not.
@@ -2058,6 +2075,7 @@ change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutOutboxOver => Result<Placed, Refusal>, Err(Refusal::Unfinished));
+change!(Session, PutOutboxParts => Result<Vec<FileId>, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutOutboxPairBeside => Result<PlacedPair, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::Unfinished));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::Unfinished));

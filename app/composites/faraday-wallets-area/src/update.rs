@@ -1109,6 +1109,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
             item,
             split,
             software,
+            form,
             omit,
         } => Route::To(Msg::PublicFiles(faraday_public_files::Msg::Checklist(
             faraday_public_files::Order {
@@ -1116,6 +1117,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
                 item,
                 split,
                 software,
+                form,
                 omit,
             },
         ))),

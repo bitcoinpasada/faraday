@@ -151,6 +151,7 @@ fn the_checklist_makes_the_files_the_plans_software_reads() {
         item,
         split,
         software,
+        form: [false, true],
         omit: 1,
     };
     let all = [true, true, true, true, false];

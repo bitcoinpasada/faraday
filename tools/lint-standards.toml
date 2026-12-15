@@ -417,6 +417,18 @@ case = "Restart with files waiting or a vault unsaved: the person's own destruct
 
 [[hold]]
 where = "app"
+hold = "faraday-starter-start Press::LetThrough"
+decision = "F136"
+case = "Continue with a TV or a KVM switch attached, which can see or record the screen: the person's own screen or switch, in front of them"
+
+[[hold]]
+where = "app"
+hold = "faraday-starter-start Press::RestartNow"
+decision = "F136"
+case = "Restart on Windows with BitLocker on or not read, which may then ask for the recovery key: the person's own computer"
+
+[[hold]]
+where = "app"
 hold = "faraday-power Press::RemoveKeys"
 decision = "F136"
 case = "Remove every key while a key is kept nowhere else: the person's own destructive act"

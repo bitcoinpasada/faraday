@@ -25,12 +25,16 @@ pub struct ChoiceRow {
 /// The Qr sheet: the title, what the codes are, the code on show now and the choices.
 pub struct QrSheet<'s> {
     pub(crate) title: Text,
+    /// The title with the frame count when there are several, as a small panel draws it.
+    pub(crate) counted: Text,
     /// What the codes are, with the frame count when there are several.
     pub(crate) subtitle: Text,
     pub(crate) caution: Option<&'s Text>,
     /// Whether scanning it is safe, said beside the code itself.
     pub(crate) tag: &'static str,
     pub(crate) code: Option<&'s faraday_codec::qr::QrMatrix>,
+    /// When the next of several codes goes up.
+    pub(crate) next_at: Option<u64>,
     pub(crate) whole: Option<&'s Text>,
     /// Format, part size and speed, each a row, none where there is no choice.
     pub(crate) rows: Vec<ChoiceRow>,

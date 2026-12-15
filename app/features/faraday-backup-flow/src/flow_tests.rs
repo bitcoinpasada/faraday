@@ -632,3 +632,49 @@ fn a_copy_gone_from_its_stick_undoes_its_slot_here_and_beside() {
     assert_eq!(gone(&mut f, deleted("other", "A", Some(7), "copy.asc")), 1);
     assert!(f.slots[0].written.is_some() && f.slots[1].written.is_none());
 }
+
+fn listed(label: &str, serial: Option<u32>) -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(t(label)),
+        label: t(label),
+        boot: false,
+        serial,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+/// Invariant: The stick pills read the flow on screen: it uses as many sticks as it has places, asks for the first one not yet brought in at Bring in the sticks, lights a pill once a stick in reads as the one brought in for it, and asks for none once it is done.
+/// Regression: Nothing told the pills which sticks the flow waits for, so a device drew none.
+/// Owner: app
+#[test]
+fn the_flow_tells_the_pills_which_sticks_it_waits_for_and_which_are_in() {
+    use crate::pills::SticksWanted;
+    let mut f = places(2);
+    f.step = Step::Sticks;
+    assert_eq!(
+        f.sticks_wanted(),
+        Some(SticksWanted {
+            count: 2,
+            now: Some(2)
+        })
+    );
+    assert!(
+        f.sticks_in(&[listed("ONE", Some(7))]).is_empty(),
+        "nothing brought in"
+    );
+    f.slots[0].bound = Some(bound("ONE"));
+    assert_eq!(f.sticks_in(&[listed("ONE", Some(7))]), vec![2]);
+    assert!(
+        f.sticks_in(&[listed("ONE", Some(8))]).is_empty(),
+        "another stick of that name"
+    );
+    assert_eq!(
+        f.sticks_wanted().and_then(|w| w.now),
+        Some(3),
+        "the next waits"
+    );
+    f.step = Step::Done;
+    assert_eq!(f.sticks_wanted(), None);
+}

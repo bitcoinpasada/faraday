@@ -14,6 +14,8 @@ pub enum Msg {
     Open(faraday_starter::Page),
     /// A frame sheet comes up, or with `None` the top one is put away (06 §4.4).
     Front(Option<FrameSheet>),
+    /// A frame sheet is taken out of the stack, whatever is over it.
+    TakeOut(FrameSheet),
     /// A child turned the camera on or off (06 §6.2).
     Camera(bool),
     /// Back: the top sheet is put away, else the page behind is shown.

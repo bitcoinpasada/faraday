@@ -226,7 +226,9 @@ fn head<'s>(
             ));
             actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
         }
-        blocks.push(Block::Buttons(actions));
+        // Each as wide as its label, wrapping, as a share of the row is narrower than "Change
+        // passphrase" on the small panel (`main`'s `wrap_buttons`).
+        blocks.push(Block::Wrapped(actions));
     }
     // A memory step taken says when it takes effect.
     if matches!(state.rekey.said, Some(crate::rekey::Rekeyed::Stepped(true)))
