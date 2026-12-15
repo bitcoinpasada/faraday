@@ -77,6 +77,9 @@ pub struct Fixtures {
     usb: Vec<UsbDevice>,
     /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
     randomness: Option<[u8; 32]>,
+    /// `Ask::Memory` is answered with no figure, as a computer that does not say what it has
+    /// free; else 1 GiB.
+    memory_unknown: bool,
     /// The text `Ask::Clipboard` is answered with where the product has a clipboard; `None`: it
     /// is empty.
     clipboard: Option<String>,
@@ -172,6 +175,7 @@ impl Fixtures {
             watching: false,
             usb: Vec::new(),
             randomness: None,
+            memory_unknown: false,
             clipboard: None,
             unreadable: false,
             cameras: Vec::new(),
@@ -207,6 +211,12 @@ impl Fixtures {
     /// without it there is none. Fixed randomness, for a test.
     pub fn randomness(&mut self, bytes: [u8; 32]) {
         self.randomness = Some(bytes);
+    }
+
+    /// Every `Ask::Memory` is answered with no figure: the computer does not say what it has
+    /// free.
+    pub fn memory_unknown(&mut self) {
+        self.memory_unknown = true;
     }
 
     /// `text` is on the clipboard: every `Ask::Clipboard` of a product that has one is answered
@@ -736,7 +746,7 @@ impl Fixtures {
                 }),
                 None => Err(Failure::Unavailable),
             }),
-            Ask::Memory => Answer::Memory(Some(1024)),
+            Ask::Memory => Answer::Memory((!self.memory_unknown).then_some(1024)),
             Ask::Settings(text) => {
                 if self.product == Product::Starter {
                     self.settings = Some(text);

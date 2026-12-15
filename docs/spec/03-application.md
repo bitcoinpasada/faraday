@@ -1217,7 +1217,14 @@ file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`,
 which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
 is used for both; the picture is a public code's (`PublicFile::Picture`) and the file is let in
 as its `admit` says; a refused one refuses both, and the answer is `PlacedPair`.
-**Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
+`PutOutboxOver` is for a file that replaces its own earlier copy and nothing else (a vault's seal
+over the file it was opened from, `main`'s ca8d2fddb): the file of its name is replaced only when
+its whole SHA-256 is one of the `copies` named, in the same change that puts the new one, and is
+said gone; any other file keeps its name and the put takes the first of `name`, `stem-2.ext`, ...
+free in the Outbox and the Inbox, or held there by one of `copies`. A refused put takes nothing out.
+The answer is `Placed`.
+**Built:** `PutOutboxBeside`, `PutOutboxOver` and `PutOutboxPairBeside` in `faraday-session`
+(`Files::put_outbox_over` too; the vault seal sends `PutOutboxOver` with the SHA-256 of the copy opened)
 (`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); Spend's part files and signed copies
 send the first, and the Krux code tool's and a seed's backup Krux code item's picture and `.kef` file the
 second, both built by `faraday_present::kef_code::pair` with no hold (a code reads as sealed, not as a
@@ -1344,6 +1351,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `ReadFile` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes, the file stays listed; the asker keeps only what it shows (size and SHA-256) and lets the bytes drop |
 | `HeldIsDigest` | the file's handle, the hash (`HeldHash`: SHA-256, SHA-1 or RIPEMD-160) and the digest (`Vec<u8>`, of that hash's length or the answer is `Neither`) | `HeldDigest`: `Whole` (the whole file's hash under that kind is it, checked first as `main` did), `Text` (SHA-256 only, as `main` read text: the file's text is it in 64 hex digits of either case with white space around), `Neither`, or `Gone` (not held); read in place, no byte comes out, so a file held as a secret (a key line) is compared without being read by the asker. A file over 3 MiB is hashed as the session's job (`session.held_hash`, a copy of the bytes for the job's time only, answered when it ends, or as `Gone` by a lock that comes first), as `main` hashed it in the background. **Built.** |
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `admit` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
+| `PutOutboxOver` | as `PutOutboxBeside`, and `copies`: the SHA-256 of each earlier copy it may replace | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
 | `Hold`, `Release` | key and copy written | `()` |
 

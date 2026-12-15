@@ -13,6 +13,7 @@ mod need;
 mod page;
 mod present;
 mod problem;
+mod sheet;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -24,9 +25,10 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Import, Msg, Open, Opened, Out, Press};
-pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib};
+pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib, step_refusal};
 pub use problem::Problem;
-pub use state::{KeyFile, MadeParts, Pick, Stage, State};
+pub use sheet::{OLDER_SHEET, sheet};
+pub use state::{KeyFile, MadeParts, Older, Pick, Stage, State};
 pub use update::Refusal;
 pub use words::problem_line;
 
@@ -41,7 +43,7 @@ pub const JOBS: &[JobKind] = &[UNLOCK];
 /// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where each page and sheet remembers its scroll.
-pub const ANCHORS: &[Anchor] = &[SCROLL];
+pub const ANCHORS: &[Anchor] = &[SCROLL, OLDER_SHEET, sheet::SCROLL];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault_unlock.Unlock",

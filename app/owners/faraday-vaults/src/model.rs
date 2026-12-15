@@ -24,6 +24,8 @@ pub enum SheetModel<'s> {
     Contents(DialogModel<'s, faraday_vault_contents::Press>),
     /// **Restore a GPG key**: Files' public keys a restore begins from.
     Gpg(DialogModel<'s, faraday_gpg::Press>),
+    /// **Open this copy?**, over Unlock: an older copy held unread.
+    Unlock(DialogModel<'s, faraday_vault_unlock::Press>),
 }
 
 impl<'s> Model<'s> {

@@ -63,6 +63,11 @@ pub const KEY_HOLD: Anchor = Anchor {
     scope: "vault-contents.KeyHold",
     n: 10,
 };
+/// Change passphrase's and Memory's dialogs.
+pub const REKEY_SHEET: Anchor = Anchor {
+    scope: "vault-contents.Rekey",
+    n: 11,
+};
 /// Where the sheets' scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -126,6 +131,9 @@ pub fn sheet<'s>(
     show: &Show<'s>,
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s = show.strings();
+    if state.rekey.up.is_some() {
+        return Some((REKEY_SHEET, rekey_sheet(state, view, s)));
+    }
     if state.stick.save.is_some() {
         return Some((SAVE_SHEET, save_sheet(state, view, s)));
     }
@@ -778,6 +786,113 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 Block::Rows(rows),
             ];
             dialog(body, vec![cancel()], Press::KeyCancel, true)
+        }
+    }
+}
+
+/// Change passphrase (the new passphrase and the same again, Save and Cancel) or Memory (the
+/// file's five steps, the next seal's marked, and Cancel) (`main`'s `rekey_screen.rs`).
+fn rekey_sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+) -> DialogModel<'s, Press> {
+    use crate::rekey::{Dialog, Rekeyed};
+    use faraday_organisms::{CautionModel, CautionSize};
+    use faraday_pass_field::Which;
+    let cancel = button(
+        state,
+        view,
+        s.vault_cancel,
+        Style::Tonal,
+        Press::RekeyCancel,
+        true,
+    );
+    let caution = |text: Shown<'s>| {
+        Block::Caution(CautionModel {
+            text,
+            size: CautionSize::Body,
+        })
+    };
+    let Some(crate::rekey::Up {
+        vault: id,
+        dialog: up,
+    }) = state.rekey.up.as_ref()
+    else {
+        return dialog(Vec::new(), Vec::new(), Press::RekeyCancel, false);
+    };
+    match up {
+        Dialog::Pass(pass) => {
+            let typing = crate::loading::takes_typing(view);
+            let mut body = vec![Block::Headline(Shown::plain(s.vault_change_passphrase))];
+            for (which, label) in [
+                (Which::First, s.vault_new_passphrase),
+                (Which::Again, s.vault_passphrase_again),
+            ] {
+                body.push(Block::Heading(Shown::plain(label)));
+                body.push(Block::Pass(faraday_present::pass_model_keyed(
+                    pass.read(which, typing, view),
+                    Press::RekeyPass,
+                    faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Private,
+                        Press::RekeyKey,
+                    ),
+                )));
+            }
+            if pass.differs_now() {
+                body.push(caution(Shown::plain(s.pass_pair_differ)));
+            }
+            let save = button(
+                state,
+                view,
+                s.vault_save,
+                Style::Filled,
+                Press::RekeySave,
+                typing,
+            );
+            dialog(body, vec![cancel, save], Press::RekeyCancel, true)
+        }
+        Dialog::Memory(_) => {
+            let store = view.vaults.open();
+            let next = store.next_cost(*id);
+            let mut rows = Vec::new();
+            for (k, kib) in faraday_vault::file::STEPS_KIB.iter().copied().enumerate() {
+                let on = next.is_some_and(|c| c.memory_kib == kib);
+                let passes = next.map_or(faraday_vault::file::PASSES, |c| c.passes);
+                let mib = kib / 1024;
+                let bits = (f64::from(mib) * 1024.0 * f64::from(passes)).log2();
+                let mut detail = Text::fill(
+                    s.vault_passes_bits,
+                    &[
+                        &Text::num(u64::from(passes)),
+                        &Text::formatted(format_args!("{bits:.1}")),
+                    ],
+                );
+                if on {
+                    detail = Text::formatted(format_args!(
+                        "{} \u{b7} {}",
+                        s.vault_next_seal,
+                        detail.as_str()
+                    ));
+                }
+                rows.push(row(
+                    Shown::made(faraday_present::mib(mib, s)),
+                    detail,
+                    None,
+                    gate(state, view, Press::MemoryStep(k)),
+                    on,
+                ));
+            }
+            // Why a step was refused stands above the steps, where it is seen without a scroll.
+            let mut body = vec![Block::Headline(Shown::plain(s.vault_memory))];
+            if let Some(Rekeyed::Memory(why)) = state.rekey.said.as_ref() {
+                let noun = faraday_kernel::medium::Words::of(s, view.facts.medium).noun();
+                body.push(caution(Shown::made(faraday_present::unlock_why(
+                    why, noun, s,
+                ))));
+            }
+            body.push(Block::Rows(rows));
+            dialog(body, vec![cancel], Press::RekeyCancel, true)
         }
     }
 }

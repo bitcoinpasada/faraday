@@ -30,6 +30,7 @@ mod on_stick;
 mod page;
 mod present;
 mod put_every;
+mod rekey;
 mod save;
 #[cfg(test)]
 mod save_tests;

@@ -41,6 +41,8 @@ pub enum Where {
     Unlock,
     /// Create a vault's passphrases, each with its repeat.
     VaultCreate,
+    /// An open vault's Change passphrase: the new passphrase and its repeat.
+    VaultChange,
     /// A secret field of a vault's entry or note.
     VaultItem,
     /// The vault contents' prompt for a key's passphrase.

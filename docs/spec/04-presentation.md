@@ -1728,7 +1728,8 @@ A key goes, in order:
   page's foot, the view ends at the keyboard's top (`FrameOut::keyboard_top`) and a region
   whose view runs under it scrolls that much further; a scroll the person makes after is not
   undone (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
-  its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
+  its own; under a dialog with a field of its own (on the small panel too, where it takes the foot)
+  the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
   product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
   to the tools on the wide layout while typing goes somewhere, and a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
   keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that

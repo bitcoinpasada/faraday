@@ -398,10 +398,23 @@ impl<'f, A: Pressed> Ui<'f, A> {
     }
 
     /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
-    /// is drawn: a region whose view runs under it scrolls that much further, and the runtime
-    /// keeps the field it types into above it. The screen template's only, on the wide layout.
+    /// is drawn on the wide layout (a region whose view runs under it scrolls that much further),
+    /// and before the sheets on the small panel, where it takes the foot: the runtime keeps the
+    /// field it types into above it, and a dialog with a field stands above it
+    /// ([`Ui::above_keyboard`]). The
+    /// screen template's only.
     pub fn keyboard_stands_at(&mut self, y: f32) {
         self.keyboard_top = Some(self.rect(0.0, y, 0.0, 0.0).y);
+    }
+
+    /// The height, in units from the origin's top, of a frame `h` tall that stops at the on-screen
+    /// keyboard's top where one stands: what a dialog stands in so its field and its actions are
+    /// not under the keys (04 §12.6.7).
+    pub fn above_keyboard(&self, h: f32) -> f32 {
+        self.keyboard_top.map_or(h, |top| {
+            let units = (top - self.oy_px) as f32 / self.f - self.oy;
+            h.min(units.max(0.0))
+        })
     }
 
     /// A grid of cells that is a typed field of its own marks itself the field typing goes to:

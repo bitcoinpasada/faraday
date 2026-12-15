@@ -8313,6 +8313,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-backup-flow",
   "faraday-session",
+  "faraday-vault-seal",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::open",
@@ -8669,12 +8670,14 @@ screens = [
   "faraday-backup-flow",
   "faraday-vault-seal",
   "faraday-vaults",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::seal",
   "core/faraday-vault/src/file.rs::Opened::used",
   "core/faraday-keys/src/vault/seal.rs::OpenVaults::seal_job",
   "app/owners/faraday-vault-seal/src/run.rs::sealed",
+  "app/owners/faraday-session/src/files.rs::Files::put_outbox_over",
 ]
 code = ["core/faraday-vault/src/file.rs::seal"]
 

@@ -27,6 +27,17 @@ pub struct KeyFile {
     pub name: Text,
 }
 
+/// A copy opened that is older than one seen since power-on, or of the same count with other
+/// changes (VAULT §11): the vault area holds it unread until the person answers **Open this
+/// copy?**. Counts only, public.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Older {
+    /// The count of the copy opened.
+    pub mine: u64,
+    /// The highest count seen of the vault since power-on.
+    pub seen: u64,
+}
+
 /// Where an unlock stands between the press and the job's answer.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Stage {
@@ -95,6 +106,9 @@ pub struct State {
     /// Why the last press stopped.
     #[lock(public)]
     pub(crate) problem: Option<Problem>,
+    /// The copy opened is held at **Open this copy?**, until the person answers.
+    #[lock(public)]
+    pub(crate) older: Option<Older>,
 }
 
 impl State {
@@ -116,6 +130,7 @@ impl State {
             imported: false,
             tried: false,
             problem: None,
+            older: None,
         }
     }
 
@@ -156,6 +171,7 @@ impl State {
         self.used_made = false;
         self.imported = false;
         self.problem = None;
+        self.older = None;
     }
 
     /// The page is left or Back is pressed: as `drop_all`, and a job still running is abandoned at

@@ -505,6 +505,53 @@ impl Files {
         })
     }
 
+    /// Costs a classification and a SHA-256 of each file of the name tried. A file waiting to go
+    /// to a stick that replaces its own earlier copy and nothing else (`main`'s seal, ca8d2fddb):
+    /// the Outbox's file of `name` (in letters of either case) is replaced when its SHA-256 is
+    /// among `copies`; any other file keeps its name and this one takes the first of `name`,
+    /// `stem-2.ext`, `stem-3.ext` that is free in the Outbox and in the Inbox, or held in the
+    /// Outbox by one of `copies`, which it replaces. The replaced file is answered as gone; the
+    /// put is refused as in [`Files::put_outbox`] before anything is taken out.
+    pub(crate) fn put_outbox_over(
+        &mut self,
+        c: &Compute,
+        name: &Text,
+        bytes: Bytes,
+        admit: &Admit,
+        copies: &[[u8; 32]],
+    ) -> Result<Put, Refusal> {
+        let bytes = sheet_pdf(c, bytes, admit)?;
+        let kind = classify(c, name.as_str(), bytes.expose());
+        let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
+        let copy =
+            |this: &Files, at: usize| copies.contains(&sha256(this.outbox.bytes[at].expose()));
+        let mut n = 1;
+        let (taken, replaced) = loop {
+            let taken = suffixed(name.as_str(), n);
+            match self.outbox.named(taken.as_str()) {
+                Some(at) if copy(self, at) => break (taken, Some(at)),
+                Some(_) => {}
+                None if self.inbox.named(taken.as_str()).is_none() => break (taken, None),
+                None => {}
+            }
+            n += 1;
+        };
+        let replaced = replaced.map(|at| {
+            let id = self.outbox.views[at].id;
+            self.outbox.remove(at);
+            id
+        });
+        let file = self.add(FileBox::Outbox, taken, bytes, kind);
+        if secret && let Some(at) = self.outbox.place(file) {
+            self.outbox.views[at].secret = true;
+        }
+        Ok(Put {
+            file,
+            replaced,
+            changed: true,
+        })
+    }
+
     /// Costs a classification of each file. A pair of files that share a stem goes beside the
     /// Outbox's and Files' (`main`'s `put_outbox_pair_beside_files`): the first suffix (none,
     /// `-2`, `-3`, ...) at which each name is free in the Outbox and in the Inbox, in letters of
