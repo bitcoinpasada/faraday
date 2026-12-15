@@ -82,3 +82,38 @@ fn the_secure_boot_keys_tile_opens_the_flow_in_the_demo() {
         "no refusal at the tile: {texts:?}"
     );
 }
+
+/// Invariant: In Faraday Demo, Back from a GPG key's flow a lock brought back, with nothing before it in the new process, leaves for Tools, where these flows begin.
+/// Regression: After the lock, the flow opened over the Home the restart starts on, so its Back led to Home, not Tools (main aedbdbd62).
+/// Owner: app
+#[test]
+fn back_from_a_flow_brought_back_by_a_lock_lands_on_tools_in_the_demo() {
+    let mut run = Run::start_carrying(Some(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: Vec::new(),
+        kept: vec![faraday_backup_flow::test_support::kept_gpg_at_vaults(2)],
+    }));
+    let flow = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::BackupFlow,
+    ));
+    assert_eq!(run.page(), (flow.scope, flow.n), "the kept flow opens");
+    for _ in 0..8 {
+        if run.page() != (flow.scope, flow.n) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Back);
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    let on_tools = run.runtime.hits().iter().any(|h| {
+        matches!(
+            h.press,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+                faraday_tools_area::Press::Catalog(_)
+            )))
+        )
+    });
+    assert!(on_tools, "Back leaves to Tools");
+}
