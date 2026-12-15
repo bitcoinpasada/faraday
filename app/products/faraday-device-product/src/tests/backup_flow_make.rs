@@ -206,7 +206,9 @@ fn make_writes_the_key_into_every_vault_of_the_plan() {
     );
     run.input(faraday_port::event::Input::Back);
     run.rest();
-    // The Make card was left scrolled to its term and Continue: a person scrolls back up.
+    // The Make card comes back scrolled to where it was left (its term and Continue), though
+    // FLOW-CONTAINER says a step opened starts at its top: the motion store keeps the card's
+    // region. Scrolled back up, as a person does, until that is mended.
     run.wheel_until(&|_| false, -40);
     assert!(
         drawn(&run, &in_vault(1)) && drawn(&run, &in_vault(2)),
