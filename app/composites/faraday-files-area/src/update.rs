@@ -9,7 +9,6 @@ use faraday_kernel::{
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
-use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_zeroing::Zeroing;
 
@@ -328,7 +327,7 @@ impl Feature for Files {
             Msg::Described(text) => state.loader.described(&text, cx),
             Msg::TakeScanned(bytes) => Effects::none().change(
                 PutInbox {
-                    name: Text::of(EN.scan_psbt_file),
+                    name: rename::scanned_psbt_name(),
                     bytes,
                 },
                 (),
@@ -341,7 +340,7 @@ impl Feature for Files {
             Msg::ScannedPut(Ok(arrived)) => {
                 let fx = Effects::none().out(Out::Landed(Landed::File(arrived.file)));
                 if arrived.how == Arrival::Renamed {
-                    fx.note(Refusal::KeptAs(Text::of(EN.scan_psbt_file), arrived.name))
+                    fx.note(Refusal::KeptAs(rename::scanned_psbt_name(), arrived.name))
                 } else {
                     fx
                 }
