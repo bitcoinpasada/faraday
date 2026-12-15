@@ -118,6 +118,12 @@ fn row<'s>(
 impl ShowFlow for BackUp {
     type Press = Press;
 
+    /// The quick paper backup's screens each a face of their own, the board another: Make a backup
+    /// plan opens the board at its top, as a new plan opens it (`docs/BACKUP-FLOW.md` §19.3).
+    fn face(&self, _at: Step) -> u16 {
+        self.quick_face()
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         if let Some(label) = self.quick_label(at) {
             return label;

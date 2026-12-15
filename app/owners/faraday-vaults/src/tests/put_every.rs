@@ -87,18 +87,24 @@ fn a_vault_with_no_room_leaves_the_key_in_none() {
     let mut state = start(&view);
     let a = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
-    // Vault b holds a large note; the ceiling of both is lowered past b and far above a with the
-    // key, so a takes it and b does not.
-    let big = vec![b'x'; 1024 * 1024];
-    assert!(
-        state
-            .open
-            .store
-            .insert(b, Record::new(kind::NOTE).with(field::NOTE, &big))
-            .is_some()
-    );
-    let held = state.open.store.held(a).map_or(0, |h| h.0 + h.1);
-    state.open.store.lower_limit(held + 64 * 1024);
+    // Vault b holds forty notes; the ceiling of both is lowered to just above what b holds, far
+    // above a with the key, so b as it is can still be written, a takes the key and b has no room
+    // for it.
+    for _ in 0..40 {
+        let note = vec![b'x'; 1024];
+        assert!(
+            state
+                .open
+                .store
+                .insert(b, Record::new(kind::NOTE).with(field::NOTE, &note))
+                .is_some()
+        );
+    }
+    // Under a ceiling below its bound, b is counted exactly (the bound errs high).
+    state.open.store.lower_limit(1);
+    let held = state.open.store.records(b).counted(cx.compute);
+    assert!(held.is_some_and(|n| n != usize::MAX), "b can be written as it is");
+    state.open.store.lower_limit(held.unwrap_or_default() + 16);
     let before = state.open.store.records(a).len();
     let (answer, fx) = put_every(&mut state, &cx, 1, vec![a, b]);
     assert_eq!(
@@ -185,3 +191,4 @@ fn a_make_during_a_lock_leaves_the_key_in_none() {
     ));
     assert_eq!((keys_in(&state, a), keys_in(&state, b)), (0, 0));
 }
+

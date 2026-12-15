@@ -3037,6 +3037,8 @@ fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
         run.touch(&forward);
         run.rest();
     }
+    // The text of the frames the board opens in is kept, for a test that reads it.
+    run.watch_text();
     make_a_backup_plan(&mut run);
     assert!(
         has(&run, &back_up(FlowPress::ChoicesOpen)),

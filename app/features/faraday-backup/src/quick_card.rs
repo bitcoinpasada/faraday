@@ -50,6 +50,17 @@ impl BackUp {
         self.quick().map(|q| q.at)
     }
 
+    /// The card's face: 0 for the board and the checklist, and one for each quick screen.
+    pub(crate) fn quick_face(&self) -> u16 {
+        match self.quick_at() {
+            None => 0,
+            Some(QuickAt::Copy) => 1,
+            Some(QuickAt::Check) => 2,
+            Some(QuickAt::Kef) => 3,
+            Some(QuickAt::End) => 4,
+        }
+    }
+
     /// The quick paper backup's titles: Make a copy, Check my copy, the Krux code's item title,
     /// and the end card's **Backup done · {wallet}**.
     pub(crate) fn quick_title(&self, s: Step) -> Option<Line> {
