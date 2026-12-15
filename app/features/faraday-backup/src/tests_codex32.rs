@@ -2,19 +2,21 @@
 //! are BIP 93's published vector 2 (the share set `NAME`, 2 of n, of the seed
 //! `d1808e096b35b209ca12132b264662a5`).
 //!
-//! Add a share, Replace and Rotate the set are drawn refused until their input has a sender (the
-//! typed strings, the draw); the tests of what they do below drive the item's update by `own`,
-//! beneath that gate, as the sender will.
+//! Add a share, Replace and Rotate the set are offered with a vault open, which keeps the plan
+//! they change (`vault_view`); the tests of what they do below drive the item's update by `own`.
+//! Their presses from the card's own controls are in `tests/codex32_set.rs`.
 
-use faraday_app_test::{TestView, seen, test_compute, with_show};
+use faraday_app_test::{TestView, changed, seen, test_compute, with_show};
 use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{Read, WalletSource, WalletView};
-use faraday_kernel::{AtLock, Ctx, FlowMsg, Gate, ScanFor, StepFlow, WalletId};
+use faraday_kernel::session::{Change, Done, NoRandomness, Read, WalletSource, WalletView};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::{AtLock, Ctx, Done as Answer, FlowMsg, Gate, ScanFor, StepFlow, WalletId};
 use faraday_keys::Keys;
 use faraday_organisms::content::{Block, Organism};
 use faraday_plan::{Item, KeyForm, Medium, Piece, What, Writing, Written};
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::FlowPress;
 use faraday_present::ShowFlow;
@@ -24,19 +26,19 @@ use faraday_text::secret::SecretText;
 use faraday_vault::codex32::{SetFacts, State};
 
 use crate::codex32::set::{Note, SetStep};
-use crate::tests::{Held, Pressing, Run, checklist, checklist_run, drawn, on, press_drawn};
+use crate::tests::{Held, Pressing, Run, Seen, checklist, checklist_run, drawn, on, press_drawn};
 use crate::{BackUp, Mark, Out, Own, Press, stick_name};
 
-const SEED: [u8; 16] = [
+pub(crate) const SEED: [u8; 16] = [
     0xd1, 0x80, 0x8e, 0x09, 0x6b, 0x35, 0xb2, 0x09, 0xca, 0x12, 0x13, 0x2b, 0x26, 0x46, 0x62, 0xa5,
 ];
-const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
-const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+pub(crate) const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+pub(crate) const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
 /// Another set's share (BIP 93's vector 4's identifier is `cash`): the header is not this set's.
 const OF_ANOTHER_SET: &str = "ms13cashsllhdmn9m42vcsamx24zrxgs3qqjzqud4m0d6nln";
 
 /// The key of vector 2's seed, with its 2 of n set of shares `a` and `c`, and its wallet.
-fn held(key_seed: [u8; 16]) -> Held {
+pub(crate) fn held(key_seed: [u8; 16]) -> Held {
     held_with(
         key_seed,
         SetFacts {
@@ -50,7 +52,7 @@ fn held(key_seed: [u8; 16]) -> Held {
 }
 
 /// The key of `key_seed` with the set `facts`, and its wallet.
-fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
+pub(crate) fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
     let c = test_compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &key_seed, "Vector").expect("a key");
@@ -74,13 +76,40 @@ fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
 }
 
 /// The checklist open on the codex32 item, the templates done before it.
-fn on_codex(cx: &Ctx<'_>) -> BackUp {
+pub(crate) fn on_codex(cx: &Ctx<'_>) -> BackUp {
     let mut flow = checklist(cx);
     assert_eq!(flow.rows()[0].item, Item::Templates);
     let _ = flow.own(Own::Open(Item::Templates), cx);
     let _ = flow.own(Own::Next(Item::Templates), cx);
     assert_eq!(flow.open_codex(), Some(0));
     flow
+}
+
+/// A device with one vault open, which keeps no plan yet: where the set's actions keep what they
+/// make.
+pub(crate) fn vault_view() -> TestView {
+    TestView::device().with_vaults(Box::new(crate::tests_plan::empty_shelf()))
+}
+
+/// The one change `fx` asks, a draw, with how many bytes it asks and the answer to it as the
+/// flow's own message.
+pub(crate) fn draw_asked(
+    mut fx: Seen,
+) -> (
+    usize,
+    impl FnOnce(Result<Bytes, NoRandomness>) -> Own + use<>,
+) {
+    assert_eq!(fx.changes.len(), 1, "one change asked");
+    let (any, reply) = changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::Draw(draw)) = any else {
+        panic!("a draw asked")
+    };
+    (draw.n, move |got| {
+        match reply(Answer::Session(Done::Draw(got))).0 {
+            FlowMsg::Own(m) => m,
+            _ => panic!("the flow's own message"),
+        }
+    })
 }
 
 fn type_in(flow: &mut BackUp, cx: &Ctx<'_>, whole: &str) {
@@ -115,8 +144,8 @@ fn done(flow: &BackUp) -> bool {
 }
 
 /// Index values of the strings placed: `a` and `c`.
-const A: usize = 29;
-const C: usize = 24;
+pub(crate) const A: usize = 29;
+pub(crate) const C: usize = 24;
 
 /// Invariant: The vector's strings are valid codex32 strings of one set, the seed's own.
 /// Regression: A mistyped constant would make every test below pass for the wrong reason.
@@ -353,7 +382,7 @@ fn a_page_left_keeps_the_strings_the_item_holds_until_a_lock() {
     assert!(ended.codex().item(0).is_none());
 }
 
-fn set_of(flow: &BackUp) -> &SetStep {
+pub(crate) fn set_of(flow: &BackUp) -> &SetStep {
     flow.codex().item(0).expect("the item").set()
 }
 
@@ -394,11 +423,11 @@ fn show_answered(flow: &mut BackUp, cx: &Ctx<'_>, j: usize) {
 /// Owner: app
 #[test]
 fn rotating_is_not_enough_once_the_threshold_of_strings_may_be_out() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
-    assert!(drawn_refused(&flow, &cx, EN.c32_rotate));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_rotate));
     let _ = flow.own(Own::SetRotate, &cx);
     let _ = flow.own(
         Own::SetMark {
@@ -442,18 +471,18 @@ fn rotating_is_not_enough_once_the_threshold_of_strings_may_be_out() {
 /// Owner: app
 #[test]
 fn a_share_added_takes_the_next_index_the_set_has_not_used() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
-    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     let d = faraday_plan::codex32::index_of(b'd').expect("an index");
     assert_eq!(*set_of(&flow), SetStep::Typing(d));
     let _ = flow.own(Own::SetLeave, &cx);
     assert_eq!(*set_of(&flow), SetStep::None);
     let _ = flow.own(Own::OpenString(C), &cx);
-    assert!(drawn_refused(
+    assert!(!drawn_refused(
         &flow,
         &cx,
         EN.c32_replace.split('{').next().unwrap_or("")
@@ -578,7 +607,7 @@ fn type_set(flow: &mut BackUp, cx: &Ctx<'_>, strings: &[&str]) {
     }
 }
 
-fn made_at(flow: &BackUp, j: usize) -> Option<String> {
+pub(crate) fn made_at(flow: &BackUp, j: usize) -> Option<String> {
     flow.codex()
         .item(0)
         .and_then(|s| s.made(j))
@@ -590,12 +619,12 @@ fn made_at(flow: &BackUp, j: usize) -> Option<String> {
 /// Owner: app
 #[test]
 fn a_share_is_made_at_the_index_asked_from_the_strings_typed_in() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
     let d = faraday_plan::codex32::index_of(b'd').expect("an index");
-    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::SetMake, &cx);
@@ -620,13 +649,13 @@ fn a_share_is_made_at_the_index_asked_from_the_strings_typed_in() {
 /// Owner: app
 #[test]
 fn strings_of_another_key_make_no_share() {
-    let view = TestView::device();
+    let view = vault_view();
     let mut other = SEED;
     other[0] ^= 1;
     let held = held(other);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
-    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::SetMake, &cx);
@@ -647,11 +676,11 @@ fn strings_of_another_key_make_no_share() {
 /// Owner: app
 #[test]
 fn past_a_flows_lock_no_string_is_made() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
-    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::PastLock(true), &cx);
@@ -678,11 +707,11 @@ fn past_a_flows_lock_no_string_is_made() {
 /// Owner: app
 #[test]
 fn a_rotated_set_is_made_under_a_new_identifier_from_a_full_draw() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
-    assert!(drawn_refused(&flow, &cx, EN.c32_rotate));
+    assert!(!drawn_refused(&flow, &cx, EN.c32_rotate));
     let _ = flow.own(Own::SetRotate, &cx);
     let _ = flow.own(Own::SetCounted, &cx);
     for j in [A, C] {
@@ -705,20 +734,20 @@ fn a_rotated_set_is_made_under_a_new_identifier_from_a_full_draw() {
     for ch in "cash".chars() {
         let _ = flow.own(Own::StringKey(Key::Char(ch)), &cx);
     }
-    let _ = flow.own(Own::SetMake, &cx);
+    let (n, answer) = draw_asked(seen(flow.own(Own::SetMake, &cx)));
     let asked = faraday_keys::codex32_random_len(2);
+    assert_eq!(n, asked);
     assert_eq!(flow.codex().item(0).and_then(|s| s.asked()), Some(asked));
     // A draw too short makes nothing.
-    let short = faraday_crypto::Secret::new(vec![7u8; asked - 1]);
-    let _ = flow.own(Own::SetDrawn(short), &cx);
+    let _ = flow.own(answer(Ok(Bytes::new(vec![7u8; asked - 1]))), &cx);
     assert!(matches!(set_of(&flow), SetStep::Scheme(2, 2)));
     assert_eq!(
         flow.codex().item(0).and_then(|s| s.note().cloned()),
         Some(Note::NoRandomness)
     );
-    let _ = flow.own(Own::SetMake, &cx);
-    let full = faraday_crypto::Secret::new((0..asked).map(|b| b as u8 ^ 0x5a).collect::<Vec<u8>>());
-    let _ = flow.own(Own::SetDrawn(full), &cx);
+    let (_, answer) = draw_asked(seen(flow.own(Own::SetMake, &cx)));
+    let full = Bytes::new((0..asked).map(|b| b as u8 ^ 0x5a).collect::<Vec<u8>>());
+    let _ = flow.own(answer(Ok(full)), &cx);
     assert_eq!(*set_of(&flow), SetStep::None);
     let form = flow.c32_form(0).expect("the new set");
     assert_eq!(
@@ -837,38 +866,12 @@ fn drawn_refused(flow: &BackUp, cx: &Ctx<'_>, label: &str) -> bool {
         .any(|(l, refused)| l.starts_with(label) && *refused)
 }
 
-/// Invariant: Add a share, Replace and Rotate the set are drawn refused, with the one reason, while nothing can type the strings in or send the draw; no press on them starts a walk to destroying a paper string.
-/// Regression: The three were drawn live, and Rotate led the person to destroy their paper strings, to a new set that could never be made.
-/// Owner: app
-#[test]
-fn the_set_actions_are_refused_until_their_input_has_a_sender() {
-    let view = TestView::device();
-    let held = held(SEED);
-    let cx = on(&view, &held);
-    let mut flow = on_codex(&cx);
-    let drawn = buttons(&flow, &cx);
-    for label in [EN.c32_add_a_share, EN.c32_rotate] {
-        assert!(drawn.iter().any(|(l, refused)| l == label && *refused));
-    }
-    let _ = flow.own(Own::OpenString(C), &cx);
-    let replace = buttons(&flow, &cx)
-        .into_iter()
-        .find(|(l, _)| l.starts_with(EN.c32_replace.split('{').next().unwrap_or("")));
-    assert!(replace.is_some_and(|(_, refused)| refused));
-    for press in [Own::SetAdd, Own::SetRotate, Own::SetReplace(C)] {
-        assert!(matches!(
-            flow.refuses(&press, &cx.view),
-            Some(crate::Refusal::SetNeedsInput)
-        ));
-    }
-}
-
 /// Invariant: A Make press makes a secret, so Practice refuses it; any other mode does not.
 /// Regression: Make the new set was not refused in Practice, so a sample key's set was split there.
 /// Owner: app
 #[test]
 fn practice_refuses_the_press_that_makes_a_string() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let mut cx = on(&view, &held);
     let flow = on_codex(&cx);
@@ -1077,7 +1080,7 @@ fn a_rebuild_that_drops_the_item_leaves_no_string_shown() {
 /// Owner: app
 #[test]
 fn make_share_is_drawn_refused_over_a_plan_of_the_other_key_order() {
-    let view = TestView::device();
+    let view = vault_view();
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);

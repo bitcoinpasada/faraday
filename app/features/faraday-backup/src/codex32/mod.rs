@@ -12,8 +12,11 @@
 //! draws it and `update.rs` reaches the keys and the plan. The strings are secret: they are held
 //! here in `SecretText`, wiped at a lock, and go with the backup.
 //!
-//! **Open:** who sends the strings made (the plan's split job), who sends the draw a new set
-//! waits for, and the session's record of a set made.
+//! The set's actions (§9.7) take the strings typed in on the item's own field, ask the draw a new
+//! set waits for under a ticket, and keep what they make in the plan a vault keeps.
+//!
+//! **Open:** who sends the strings made (the plan's split job), and the session's record of a
+//! set made or a share added.
 
 pub(crate) mod card;
 mod copy;
@@ -22,7 +25,7 @@ pub(crate) mod rules;
 pub(crate) mod set;
 
 use faraday_kernel::reveal::{Answer, Reveal};
-use faraday_kernel::{AtLock, Gate, Holds};
+use faraday_kernel::{AtLock, Gate, Holds, Ticket, Waiting};
 use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
@@ -164,8 +167,9 @@ impl Strings {
     /// A key of the codex32 keyboard while string `at` of `form` is open: the character goes
     /// in, or the last comes out. A string is checked only once typed at its full length
     /// (`form.length` less the three of `ms1`); a shorter one is never checked. Returns the
-    /// string typed whole once it holds, to be counted towards the rebuild.
-    pub(crate) fn key(&mut self, form: &C32, key: Key) -> Option<SecretText> {
+    /// string typed whole once it holds, to be counted towards the rebuild; a string at an index
+    /// the set's facts mark `destroyed` is not taken.
+    pub(crate) fn key(&mut self, form: &C32, destroyed: &[usize], key: Key) -> Option<SecretText> {
         let room = usize::from(form.length).saturating_sub(3);
         match key {
             Key::Char(ch) => {
@@ -189,7 +193,10 @@ impl Strings {
         let j = self.at?;
         let mut whole = SecretText::of("ms1");
         whole.push_str(self.typed.as_str());
-        let found = rules::check(form, j, whole.as_str(), self.made(j));
+        let found = rules::not_destroyed(
+            rules::check(form, j, whole.as_str(), self.made(j)),
+            destroyed,
+        );
         self.found = Some(found);
         matches!(found, Found::Holds(_)).then_some(whole)
     }
@@ -197,8 +204,13 @@ impl Strings {
     /// What a camera read off the drawn Codex32QR of the string open: read as that string typed
     /// back whole, either case, and checked as [`Strings::key`] checks it. Returns the string
     /// once it holds, and whether it equals a string made here, which is the only scan that
-    /// counts as checked.
-    pub(crate) fn scanned(&mut self, form: &C32, text: &str) -> Option<(SecretText, bool)> {
+    /// counts as checked. A string at an index the set's facts mark `destroyed` is not taken.
+    pub(crate) fn scanned(
+        &mut self,
+        form: &C32,
+        destroyed: &[usize],
+        text: &str,
+    ) -> Option<(SecretText, bool)> {
         let j = self.at?;
         let mut whole = SecretText::new();
         for c in text.trim().chars() {
@@ -212,7 +224,10 @@ impl Strings {
         }
         self.typed.set(whole.get(3..).unwrap_or(""));
         self.skip_ask = false;
-        let found = rules::check(form, j, whole.as_str(), self.made(j));
+        let found = rules::not_destroyed(
+            rules::check(form, j, whole.as_str(), self.made(j)),
+            destroyed,
+        );
         self.found = Some(found);
         let equals_made = self.made(j).is_some();
         matches!(found, Found::Holds(_)).then_some((whole, equals_made))
@@ -363,6 +378,9 @@ pub(crate) struct Codex {
     items: Vec<Strings>,
     #[lock(shown)]
     reveal: Reveal<(usize, usize)>,
+    /// The draw a new set waits for: an answer to an earlier ask, or after the lock, is dropped.
+    #[lock(session)]
+    draw: Waiting,
 }
 
 impl Default for Codex {
@@ -371,11 +389,23 @@ impl Default for Codex {
             items: Vec::new(),
             // Slot 1: the copy item's reveal part is slot 0, and both take the flow's answers.
             reveal: Reveal::new(1),
+            draw: Waiting::default(),
         }
     }
 }
 
 impl Codex {
+    /// A new set's draw is asked: the ticket its answer must carry. A draw asked before is no
+    /// longer waited for.
+    pub(crate) fn draw_begin(&mut self) -> Ticket {
+        self.draw.begin()
+    }
+
+    /// Whether `ticket` is the draw last asked and still waited for; it is waited for no more.
+    pub(crate) fn draw_take(&mut self, ticket: Ticket) -> bool {
+        self.draw.take(ticket)
+    }
+
     /// The reveal part, which the drawing reads.
     pub(crate) fn reveal(&self) -> &Reveal<(usize, usize)> {
         &self.reveal
@@ -422,6 +452,7 @@ impl Codex {
     /// asked for goes with them.
     pub(crate) fn start_over(&mut self, seed: usize) {
         self.reveal.forget();
+        self.draw.forget();
         *self.item_mut(seed) = Strings::new(seed);
         self.settle();
     }
@@ -430,7 +461,7 @@ impl Codex {
     /// opened, the list) or no longer made closes, and the Codex32QR of an item with nothing on
     /// show goes.
     pub(crate) fn settle(&mut self) {
-        let Codex { items, reveal } = self;
+        let Codex { items, reveal, .. } = self;
         for st in items.iter_mut() {
             for j in 0..CHARSET.len() {
                 let gone = st.at != Some(j) || st.made(j).is_none();
@@ -468,11 +499,14 @@ impl Codex {
     }
 
     /// Every item's shown string put away: a string shown comes back only through the device
-    /// check, never by opening the item again.
+    /// check, never by opening the item again. A draw asked is dropped, so a late answer makes no
+    /// set.
     pub(crate) fn put_away(&mut self) {
         self.reveal.forget();
+        self.draw.forget();
         for s in &mut self.items {
             s.drop_qr();
+            s.stop_asking();
         }
     }
 

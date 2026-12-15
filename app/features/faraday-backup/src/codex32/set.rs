@@ -90,12 +90,13 @@ impl Strings {
     }
 
     /// **Add a share**, or **Replace** string `replace`: the share is made at the index named,
-    /// or at the next the set has not used. A set with every index has no share to add.
-    pub(crate) fn set_add(&mut self, form: &C32, replace: Option<usize>) {
+    /// or at the next the set has not used, an index whose string was `destroyed` among the used.
+    /// A set with every index has no share to add.
+    pub(crate) fn set_add(&mut self, form: &C32, replace: Option<usize>, destroyed: &[usize]) {
         let index = match replace {
             Some(j) if form.indices.contains(&j) => Some(j),
             Some(_) => None,
-            None => rules::next_index(form),
+            None => rules::next_index(form, destroyed),
         };
         self.list();
         match index {
@@ -181,9 +182,15 @@ impl Strings {
     }
 
     /// A key while a set action takes strings or the new identifier. In the typing step a
-    /// string typed whole, its checksum and header holding, is returned to be held; in the
-    /// scheme step the four characters of the identifier are collected.
-    pub(crate) fn type_in(&mut self, form: &C32, key: Key) -> Option<SecretText> {
+    /// string typed whole, its checksum and header holding, is returned to be held, unless its
+    /// index is one the set's facts mark `destroyed`; in the scheme step the four characters of
+    /// the identifier are collected.
+    pub(crate) fn type_in(
+        &mut self,
+        form: &C32,
+        destroyed: &[usize],
+        key: Key,
+    ) -> Option<SecretText> {
         let room = match self.set {
             SetStep::Typing(_) => usize::from(form.length).saturating_sub(3),
             SetStep::Scheme(..) => 4,
@@ -213,7 +220,7 @@ impl Strings {
             .ok()
             .and_then(|s| index_of(s.share_index()));
         let found = match index {
-            Some(j) => rules::check(form, j, whole.as_str(), None),
+            Some(j) => rules::not_destroyed(rules::check(form, j, whole.as_str(), None), destroyed),
             None => Found::Differs(rules::Differs::Checksum),
         };
         self.found = Some(found);

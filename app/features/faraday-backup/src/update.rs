@@ -58,8 +58,10 @@ pub enum Refusal {
     FilesAfterLock,
     /// Practice makes no string of a set and no Seed XOR parts: it is an online computer.
     Practice,
-    /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
-    SetNeedsInput,
+    /// Add a share, Replace, Rotate the set and their Make with no vault open: the set's new
+    /// strings are kept only in the plan a vault keeps (the session does not record a set made
+    /// yet), so none is made that a lock would forget.
+    SetNeedsVault,
     /// A vault keeps the wallet's plan for the other key order, which the wallet does not read: a
     /// Make would be lost with the plan, so none is made.
     OtherKeyOrder,
@@ -196,7 +198,7 @@ impl StepFlow for BackUp {
                 let item = self.rows().get(n).map(|r| r.item);
                 if let Some(Item::Codex32(i)) = item {
                     match self.c32_onward(i) {
-                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
+                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted, cx)),
                         C32Onward::Typed => {
                             self.c32_next(cx);
                             return Ok(FlowFx::<BackUp>::none());
@@ -417,6 +419,7 @@ impl StepFlow for BackUp {
             | Own::StringsMade { .. }
             | Own::OpenString(_)
             | Own::StringKey(_)
+            | Own::StringField
             | Own::StringScanned(_)
             | Own::StringNext
             | Own::StringSkip
@@ -429,7 +432,7 @@ impl StepFlow for BackUp {
             | Own::ScanCopy
             | Own::SetK(_)
             | Own::SetN(_)
-            | Own::SetDrawn(_)
+            | Own::SetDrawn { .. }
             | Own::Qr
             | Own::BlockAt(_)
             | Own::Rows(_)
@@ -643,9 +646,11 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::StringKey(key) => {
-                self.c32_key(key);
+                self.c32_key(key, cx);
                 FlowFx::<BackUp>::none()
             }
+            // The field is focused by being drawn so; the press has nothing more to do.
+            Own::StringField => FlowFx::<BackUp>::none(),
             // The scan's text comes back by one message: the open Krux code item's drawn copy,
             // or a codex32 string.
             Own::StringScanned(text) if self.open_kef().is_some() => {
@@ -666,7 +671,7 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::StringScanned(text) => {
-                self.c32_scanned(&text);
+                self.c32_scanned(&text, cx);
                 FlowFx::<BackUp>::none()
             }
             Own::StringNext => {
@@ -681,13 +686,13 @@ impl BackUp {
                 self.c32_list();
                 FlowFx::<BackUp>::none()
             }
-            Own::SetAdd => self.set_action(SetAction::Add),
-            Own::SetReplace(j) => self.set_action(SetAction::Replace(j)),
-            Own::SetRotate => self.set_action(SetAction::Rotate),
-            Own::SetMark { j, mark } => self.set_action(SetAction::Mark(j, mark)),
-            Own::SetCounted => self.set_action(SetAction::Counted),
-            Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j)),
-            Own::SetLeave => self.set_action(SetAction::Leave),
+            Own::SetAdd => self.set_action(SetAction::Add, cx),
+            Own::SetReplace(j) => self.set_action(SetAction::Replace(j), cx),
+            Own::SetRotate => self.set_action(SetAction::Rotate, cx),
+            Own::SetMark { j, mark } => self.set_action(SetAction::Mark(j, mark), cx),
+            Own::SetCounted => self.set_action(SetAction::Counted, cx),
+            Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j), cx),
+            Own::SetLeave => self.set_action(SetAction::Leave, cx),
             // The string shows only once the device check has answered the press's own ask; a
             // press while it shows hides it.
             Own::ShowString(j) => match self.c32_show(j) {
@@ -777,16 +782,10 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
-            Own::SetK(d) => self.set_action(SetAction::K(d)),
-            Own::SetN(d) => self.set_action(SetAction::N(d)),
-            Own::SetMake => {
-                self.c32_make(cx);
-                FlowFx::<BackUp>::none()
-            }
-            Own::SetDrawn(random) => {
-                self.c32_drawn(random.expose(), cx);
-                FlowFx::<BackUp>::none()
-            }
+            Own::SetK(d) => self.set_action(SetAction::K(d), cx),
+            Own::SetN(d) => self.set_action(SetAction::N(d), cx),
+            Own::SetMake => self.c32_make(cx),
+            Own::SetDrawn { ticket, got } => self.c32_drawn(ticket, got, cx),
             Own::Qr => {
                 self.c32_qr(cx);
                 FlowFx::<BackUp>::none()
@@ -819,8 +818,8 @@ impl BackUp {
         }
     }
 
-    fn set_action(&mut self, action: SetAction) -> FlowFx<BackUp> {
-        self.c32_set(action);
+    fn set_action(&mut self, action: SetAction, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        self.c32_set(action, cx);
         FlowFx::<BackUp>::none()
     }
 

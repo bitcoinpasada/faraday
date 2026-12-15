@@ -107,9 +107,13 @@ pub enum Own {
     NameField(faraday_text_field::Msg),
     /// String `j` of the open codex32 item is to be typed back.
     OpenString(usize),
-    /// A key of the codex32 keyboard on the open string.
+    /// A key of the codex32 keyboard on the open string, a set action's string or the new
+    /// identifier.
     #[withheld]
     StringKey(Key),
+    /// A press on the field the open string, a set action's string or the new identifier is typed
+    /// into, which a hardware key then types into.
+    StringField,
     /// What the camera read off the Codex32QR drawn of the open string.
     #[withheld]
     StringScanned(SecretText),
@@ -149,9 +153,14 @@ pub enum Own {
     SetN(i8),
     /// **Make share E** or **Make the new set**.
     SetMake,
-    /// The draw the new set waited for.
+    /// The draw Make the new set asked for: the new set's randomness, so withheld.
     #[withheld]
-    SetDrawn(faraday_crypto::Secret<Vec<u8>>),
+    SetDrawn {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<Bytes, NoRandomness>,
+    },
     /// **Codex32 string** · **Codex32QR**: the string shown as a code to copy by hand, or back.
     Qr,
     /// A block (or, marked by rows, a row) of the Codex32QR marked.
@@ -326,6 +335,11 @@ pub enum Press {
     NameKey(Typed),
     /// String `j` of the codex32 item is to be typed back.
     OpenString(usize),
+    /// A key typed into the open string's field, a set action's string's or the new
+    /// identifier's, from the route the runtime sends keys through (04 §12.6.7).
+    StringKey(Typed),
+    /// A press on that field.
+    StringField,
     /// Continue on the open string.
     StringNext,
     /// Skip the open string.
@@ -429,6 +443,9 @@ impl core::convert::From<Press> for Own {
             Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
             Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),
             Press::OpenString(j) => Own::OpenString(j),
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::StringKey(t) => Own::StringKey(t.key),
+            Press::StringField => Own::StringField,
             Press::StringNext => Own::StringNext,
             Press::StringSkip => Own::StringSkip,
             Press::StringList => Own::StringList,

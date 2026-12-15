@@ -41,8 +41,8 @@ use faraday_port::values::Anchor;
 
 pub use checklist::{Kind, Title};
 pub use codex32::rules::{
-    Differs, Found, Mark, Proof, Rotation, check, next_index, prove, rotation, stick_name,
-    stick_name_is, stick_names,
+    Differs, Found, Mark, Proof, Rotation, check, next_index, not_destroyed, prove, rotation,
+    stick_name, stick_name_is, stick_names,
 };
 pub use lock::{Handover, Returned};
 pub use model::Model;

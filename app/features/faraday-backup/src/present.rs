@@ -62,7 +62,7 @@ impl Worded for Refusal {
             Refusal::NoMoreOldParts => Line::Fixed(EN.paper_old_too_many),
             Refusal::FilesAfterLock => Line::Fixed(EN.backup_flow_files_after_lock),
             Refusal::Practice => Line::Fixed(EN.practice_refused),
-            Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
+            Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),

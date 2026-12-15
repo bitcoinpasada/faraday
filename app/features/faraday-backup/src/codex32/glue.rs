@@ -3,8 +3,10 @@
 
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{Ctx, Gate, View};
+use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, Ticket, View};
 use faraday_plan::codex32::C32;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
@@ -87,17 +89,41 @@ impl BackUp {
         self.codex_mut().revealed(a);
     }
 
-    /// Why a press of the set's actions is refused: Add a share, Replace and Rotate the set start
-    /// a walk whose input nothing sends yet (the typed strings, the draw), so they are refused
-    /// until something does, and no walk to destroying a paper string can start; a Make makes a
-    /// secret, which Practice does not (`docs/spec/03-application.md`, Rule A32).
+    /// Why a press of the set's actions is refused. A Make makes a secret, which Practice does
+    /// not (`docs/spec/03-application.md`, Rule A32). Add a share, Replace, Rotate the set and
+    /// their Make need a vault open: the new strings' index and identifier are kept only in the
+    /// plan the vault keeps, as the session records no codex32 set made yet, so a share made
+    /// with none open would be forgotten at the lock and could outlive a later rotation. A Make
+    /// over a plan of the other key order would be lost with that plan.
     pub(crate) fn c32_refusal(press: &Own, view: &View<'_>, other_order: bool) -> Option<Refusal> {
+        let set_action = matches!(
+            press,
+            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake
+        );
         match press {
-            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate => Some(Refusal::SetNeedsInput),
             Own::SetMake if view.mode.practice => Some(Refusal::Practice),
+            _ if set_action && !crate::state::vault_open(view) => Some(Refusal::SetNeedsVault),
             Own::SetMake if other_order => Some(Refusal::OtherKeyOrder),
             _ => None,
         }
+    }
+
+    /// The indices of seed `i`'s set that its key's facts mark destroyed, where the facts are of
+    /// the set `form` is: a string typed or scanned at one is not taken, and no share is added at
+    /// one (`main`'s fix of the destroyed index).
+    pub(crate) fn c32_destroyed(&self, i: usize, form: &C32, view: &View<'_>) -> Vec<usize> {
+        let sets = self.c32_sets(view);
+        let Some(Some(set)) = sets.get(i) else {
+            return Vec::new();
+        };
+        if set.identifier != form.identifier || set.threshold != form.k {
+            return Vec::new();
+        }
+        set.strings
+            .iter()
+            .filter(|(_, st)| matches!(st, faraday_vault::codex32::State::Destroyed))
+            .filter_map(|&(c, _)| faraday_plan::codex32::index_of(c))
+            .collect()
     }
 
     /// Whether the open string is one made here that has a drawn copy to scan: the Codex32QR is
@@ -140,13 +166,22 @@ impl BackUp {
     }
 
     /// A press of the set's actions on the open codex32 item (`docs/CODEX32.md` §9.7).
-    pub(crate) fn c32_set(&mut self, action: SetAction) {
+    pub(crate) fn c32_set(&mut self, action: SetAction, cx: &Ctx<'_>) {
         let Some(i) = self.open_codex() else {
             return;
         };
         let Some(form) = self.c32_form(i) else {
             return;
         };
+        // What the gate refuses (no vault to keep the new strings in) starts no walk here either.
+        if matches!(
+            action,
+            SetAction::Add | SetAction::Replace(_) | SetAction::Rotate
+        ) && !crate::state::vault_open(&cx.view)
+        {
+            return;
+        }
+        let destroyed = self.c32_destroyed(i, &form, &cx.view);
         let past_lock = self.past_lock();
         let st = self.codex_mut().item_mut(i);
         // Past a flow's lock the set's actions are refused at their start, before a string is
@@ -164,8 +199,8 @@ impl BackUp {
             SetAction::Leave => st.set_leave(),
             SetAction::K(d) => st.step_scheme(true, d),
             SetAction::N(d) => st.step_scheme(false, d),
-            SetAction::Add => st.set_add(&form, None),
-            SetAction::Replace(j) => st.set_add(&form, Some(j)),
+            SetAction::Add => st.set_add(&form, None, &destroyed),
+            SetAction::Replace(j) => st.set_add(&form, Some(j), &destroyed),
             SetAction::Rotate => st.set_rotate(&form),
             SetAction::Mark(j, m) => st.set_mark(j, m),
             SetAction::Counted => st.set_counted(&form),
@@ -183,39 +218,43 @@ impl BackUp {
         }
     }
 
-    /// A key typed on the open string. A string that holds is kept towards the rebuild.
-    pub(crate) fn c32_key(&mut self, key: Key) {
+    /// A key typed on the open string. A string that holds is kept towards the rebuild; one at
+    /// an index the set's facts mark destroyed is not.
+    pub(crate) fn c32_key(&mut self, key: Key, cx: &Ctx<'_>) {
         let Some(i) = self.open_codex() else {
             return;
         };
         let Some(form) = self.c32_form(i) else {
             return;
         };
+        let destroyed = self.c32_destroyed(i, &form, &cx.view);
         let Some(st) = self.codex_mut().existing_mut(i) else {
             return;
         };
         if st.at().is_none() {
             // A set action's own typing: the strings of the set, or the new identifier.
             if matches!(st.set(), SetStep::Typing(_) | SetStep::Scheme(..))
-                && let Some(whole) = st.type_in(&form, key)
+                && let Some(whole) = st.type_in(&form, &destroyed, key)
             {
                 st.hold(whole);
             }
             return;
         }
-        if let Some(whole) = st.key(&form, key) {
+        if let Some(whole) = st.key(&form, &destroyed, key) {
             st.hold(whole);
         }
     }
 
     /// The text a camera read off the Codex32QR drawn of the open string. A string made here
-    /// that it equals is checked; any other waits for the strings that prove it.
-    pub(crate) fn c32_scanned(&mut self, text: &SecretText) -> Option<Found> {
+    /// that it equals is checked; any other waits for the strings that prove it. One at an index
+    /// the set's facts mark destroyed is not taken.
+    pub(crate) fn c32_scanned(&mut self, text: &SecretText, cx: &Ctx<'_>) -> Option<Found> {
         let i = self.open_codex()?;
         let form = self.c32_form(i)?;
+        let destroyed = self.c32_destroyed(i, &form, &cx.view);
         let st = self.codex_mut().existing_mut(i)?;
         let j = st.at()?;
-        if let Some((whole, made_here)) = st.scanned(&form, text.as_str()) {
+        if let Some((whole, made_here)) = st.scanned(&form, &destroyed, text.as_str()) {
             st.hold(whole);
             if made_here {
                 st.prove_index(j);
@@ -436,32 +475,37 @@ impl BackUp {
     }
 
     /// **Make share E** (a share added or replaced, from the strings typed in) or **Make the new
-    /// set** (a rotation, whose draw is asked for): the step stays where it is when refused.
-    pub(crate) fn c32_make(&mut self, cx: &Ctx<'_>) {
+    /// set** (a rotation, whose draw is asked for under a ticket): the step stays where it is
+    /// when refused. Practice makes no secret, and with no vault open nothing would keep the new
+    /// strings' place: what the gate refuses is refused here too, for a Make that reaches the
+    /// flow another way.
+    pub(crate) fn c32_make(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        if cx.view.mode.practice || !crate::state::vault_open(&cx.view) {
+            return none;
+        }
         let Some(i) = self.open_codex() else {
-            return;
+            return none;
         };
         let Some(form) = self.c32_form(i) else {
-            return;
+            return none;
         };
         let Some(key) = self.c32_key_of(i, cx) else {
-            return;
+            return none;
         };
         // A backup past its lock keeps its plan until its writes are done: a set made or a
         // share added changes it, so neither is made then.
         if self.past_lock() {
-            if let Some(st) = self.codex_mut().existing_mut(i) {
-                st.say(Note::PastLock);
-            }
-            return;
+            self.say(i, Note::PastLock);
+            return none;
         }
         let Some(st) = self.codex().item(i) else {
-            return;
+            return none;
         };
         let making = match st.set() {
             SetStep::Typing(j) => Making::Share(*j),
             SetStep::Scheme(k, _) => Making::Set(*k),
-            SetStep::None | SetStep::Marking(_) | SetStep::Destroying { .. } => return,
+            SetStep::None | SetStep::Marking(_) | SetStep::Destroying { .. } => return none,
         };
         match making {
             Making::Share(j) => {
@@ -469,7 +513,7 @@ impl BackUp {
                 if held.len() < form.need() {
                     let need = form.need();
                     self.say(i, Note::TypeMore(need));
-                    return;
+                    return none;
                 }
                 // Sized once, each share wiped as it drops.
                 let mut parts = Vec::<Codex32>::with_capacity(held.len());
@@ -489,20 +533,32 @@ impl BackUp {
                 match made {
                     Ok(text) => {
                         let s = SecretText::of(&text);
-                        self.c32_added(i, j, s, cx);
+                        self.c32_added(i, j, s, cx)
                     }
-                    Err(_) => self.say(i, Note::NotThisSeed),
+                    Err(_) => {
+                        self.say(i, Note::NotThisSeed);
+                        none
+                    }
                 }
             }
             Making::Set(k) => {
                 if let Err(note) = self.c32_rotation_refusal(i, &form, st.typed()) {
                     self.say(i, note);
-                    return;
+                    return none;
                 }
                 let len = faraday_keys::codex32_random_len(k);
+                let ticket = self.codex_mut().draw_begin();
                 if let Some(st) = self.codex_mut().existing_mut(i) {
                     st.ask_draw(len);
                 }
+                none.change(
+                    Draw {
+                        what: "codex32 set",
+                        n: len,
+                    },
+                    ticket,
+                    |ticket, got| FlowMsg::Own(Own::SetDrawn { ticket, got }),
+                )
             }
         }
     }
@@ -514,10 +570,11 @@ impl BackUp {
     }
 
     /// The share made at index `j` joins the set: its form takes the index, the string is kept
-    /// and opened to be written down, and what was checked of it is no longer so.
-    fn c32_added(&mut self, i: usize, j: usize, s: SecretText, cx: &Ctx<'_>) {
+    /// and opened to be written down, and what was checked of it is no longer so. The plan
+    /// changed is kept in the vault (`c32_keep`).
+    fn c32_added(&mut self, i: usize, j: usize, s: SecretText, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let Some(mut form) = self.c32_form(i) else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         if !form.indices.contains(&j) {
             form.indices.push(j);
@@ -530,37 +587,72 @@ impl BackUp {
         }
         self.c32_made(i, vec![(j, s)]);
         self.c32_open(j);
+        self.c32_keep(cx)
     }
 
-    /// What the new set waits for arrived: `random` is the draw, at least as long as asked.
-    /// The set is split from the key's seed under the identifier typed, becomes the plan's set
-    /// for the seed and replaces every string the item held.
-    pub(crate) fn c32_drawn(&mut self, random: &[u8], cx: &Ctx<'_>) {
+    /// The plan a share or a set made changed is saved to the vault, the one place the set's new
+    /// strings are kept. A plan saved before is saved again by the flow (`own`); here the plan
+    /// whose first save has not been answered yet, which is then saved once that answer comes,
+    /// or which was never saved.
+    fn c32_keep(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        if self.saved() {
+            FlowFx::<BackUp>::none()
+        } else {
+            self.plan_fx(cx)
+        }
+    }
+
+    /// What the new set waits for arrived: the draw asked under `ticket`, which must be the
+    /// draw last asked and still waited for, at least as long as asked. The set is split from
+    /// the key's seed under the identifier typed, becomes the plan's set for the seed (kept in
+    /// the vault, `c32_keep`) and replaces every string the item held; on anything else
+    /// the old set stays whole. Practice, and no vault open, make nothing here either.
+    pub(crate) fn c32_drawn(
+        &mut self,
+        ticket: Ticket,
+        got: Result<Bytes, NoRandomness>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        if !self.codex_mut().draw_take(ticket) {
+            return none;
+        }
         let Some(i) = self.open_codex() else {
-            return;
+            return none;
         };
+        if cx.view.mode.practice || !crate::state::vault_open(&cx.view) {
+            if let Some(st) = self.codex_mut().existing_mut(i) {
+                st.stop_asking();
+            }
+            return none;
+        }
         let Some(form) = self.c32_form(i) else {
-            return;
+            return none;
         };
         let Some(key) = self.c32_key_of(i, cx) else {
-            return;
+            return none;
         };
         let Some(st) = self.codex().item(i) else {
-            return;
+            return none;
         };
         let (SetStep::Scheme(k, n), Some(asked)) = (st.set(), st.asked()) else {
-            return;
+            return none;
         };
         let (k, n) = (*k, *n);
+        let Ok(bytes) = got else {
+            self.say(i, Note::NoRandomness);
+            return none;
+        };
+        let random = bytes.expose();
         if random.len() < asked {
             self.say(i, Note::NoRandomness);
-            return;
+            return none;
         }
         let id = match self.c32_rotation_refusal(i, &form, st.typed()) {
             Ok(id) => id,
             Err(note) => {
                 self.say(i, note);
-                return;
+                return none;
             }
         };
         let made = cx.view.session.keys().codex32_new_set(
@@ -584,13 +676,13 @@ impl BackUp {
             Err(faraday_keys::Paper::Refused(e)) => {
                 let line = faraday_text::Text::fill(EN.paper_codex32, &[e.as_str()]);
                 self.say(i, Note::Said(line));
-                return;
+                return none;
             }
             Err(_) => {
                 if let Some(st) = self.codex_mut().existing_mut(i) {
                     st.stop_asking();
                 }
-                return;
+                return none;
             }
         };
         let fixed = C32 {
@@ -613,5 +705,6 @@ impl BackUp {
         if let Some(&j) = self.paper_of(i).first() {
             self.c32_open(j);
         }
+        self.c32_keep(cx)
     }
 }

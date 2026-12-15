@@ -485,7 +485,6 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         Page::CheckAddress => Msg::Check(FlowMsg::Own(faraday_addresses::CheckOwn::Field(
             faraday_text_field::Msg::Key(key),
         ))),
-        Page::Backup => Msg::Backup(FlowMsg::Own(faraday_backup::Own::StringKey(key))),
         // The flow's own key route: the xpub field, the card's passphrase pair or its pad.
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Key(key))),
         Page::Explore => match state.addresses.explore_tab() {
@@ -497,8 +496,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             )),
             faraday_addresses::Tab::Addresses => return Effects::none(),
         },
-        // The DNS boxes take their keys by their own route, not by page.
+        // The DNS boxes, and the backup's codex32 fields, take their keys by their own route,
+        // not by page.
         Page::WalletsStart
+        | Page::Backup
         | Page::Restore
         | Page::Silent
         | Page::BackupFlow

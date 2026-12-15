@@ -17,6 +17,9 @@ pub enum Differs {
     NotOfSet(usize),
     /// What a camera read is no codex32 string of this set's length.
     NotAString,
+    /// A string of the set at this index, which the set's facts mark destroyed: it neither
+    /// proves, disproves nor is kept.
+    Destroyed(usize),
 }
 
 /// What a string typed back was found to be.
@@ -58,6 +61,15 @@ pub fn check(form: &C32, j: usize, typed: &str, made: Option<&str>) -> Found {
     match header.iter().find(|(ok, _)| !ok) {
         Some(&(_, b)) => Found::Differs(Differs::NotOfSet(b)),
         None => Found::Holds(j),
+    }
+}
+
+/// `found`, unless it is a string of the set at an index of `destroyed`: a string whose paper the
+/// person destroyed counts for nothing, so it is not taken.
+pub fn not_destroyed(found: Found, destroyed: &[usize]) -> Found {
+    match found {
+        Found::Holds(j) if destroyed.contains(&j) => Found::Differs(Differs::Destroyed(j)),
+        other => other,
     }
 }
 
@@ -186,12 +198,14 @@ pub fn rotation(form: &C32, marks: &[(usize, Mark)]) -> Rotation {
     Rotation::Destroy { held, out }
 }
 
-/// The next share index a set has not used: BIP 93's order, past every index the set has.
-pub fn next_index(form: &C32) -> Option<usize> {
+/// The next share index a set has not used: BIP 93's order, past every index the set has and
+/// every index of `destroyed`, whose string was made once and is gone (a share made there again
+/// would be that very string).
+pub fn next_index(form: &C32, destroyed: &[usize]) -> Option<usize> {
     faraday_bip::codex32::INDEX_ORDER
         .iter()
         .filter_map(|&c| index_of(c))
-        .find(|j| !form.indices.contains(j))
+        .find(|j| !form.indices.contains(j) && !destroyed.contains(j))
 }
 
 /// The name codex32 string `j` of the seed with fingerprint `fp` is written as on a stick

@@ -73,11 +73,27 @@ pub(crate) fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> S
 }
 
 /// The same, with the places' names the record kept.
+fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[&str]) -> Shelf {
+    let Shelf(mut store, id) = empty_shelf();
+    let mut record = Record::new(kind::PLAN)
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
+        .with(field::PLAN_ANSWERS, answers.to_text().as_bytes());
+    for name in names {
+        record.push(field::PLAN_PLACE, name.as_bytes());
+    }
+    assert!(store.insert(id, record).is_some());
+    Shelf(store, id)
+}
+
+/// One vault open, the current one, that keeps no plan yet.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test makes and opens a vault file, which in the app only the vault owners do"
 )]
-fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[&str]) -> Shelf {
+pub(crate) fn empty_shelf() -> Shelf {
     let mut store = OpenVaults::default();
     let file = StretchJob::make(
         [1; 16],
@@ -98,16 +114,6 @@ fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[
     let Ok((id, _)) = store.adopt(stretched) else {
         panic!("the vault file opens")
     };
-    let mut record = Record::new(kind::PLAN)
-        .with(
-            field::PLAN_WALLET,
-            policy.to_descriptor_checksummed().as_bytes(),
-        )
-        .with(field::PLAN_ANSWERS, answers.to_text().as_bytes());
-    for name in names {
-        record.push(field::PLAN_PLACE, name.as_bytes());
-    }
-    assert!(store.insert(id, record).is_some());
     Shelf(store, id)
 }
 
@@ -234,7 +240,7 @@ fn a_refused_plan_save_is_said_and_keeps_the_boards_edits() {
 }
 
 /// The saves a step sent to the vault owner, in order.
-fn saves<M: faraday_kernel::Message>(
+pub(crate) fn saves<M: faraday_kernel::Message>(
     changes: Vec<faraday_kernel::ChangeFor<M>>,
 ) -> Vec<vaults::PlanSave> {
     use faraday_kernel::shared::AnyChange;
