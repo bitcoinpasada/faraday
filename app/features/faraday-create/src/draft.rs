@@ -197,9 +197,9 @@ pub(crate) struct Draft {
     pub(crate) moving: Option<WalletId>,
     /// The codex32 set a single key's slot was made as.
     pub(crate) shares: Option<SharesSet>,
-    /// Keys' row, a vault already on a stick: yes brings in that stick and unlocks its vault
-    /// before any key exists.
-    pub(crate) vault: Option<bool>,
+    /// The Vault question, asked first (F351 point 10): none, or a vault open in Faraday that the
+    /// backup plan saves into.
+    pub(crate) vault: faraday_present::vault_first::VaultFirst,
     /// The wallet, once made.
     pub(crate) made: Option<Made>,
 }
@@ -224,7 +224,7 @@ impl Draft {
             from: None,
             moving: None,
             shares: None,
-            vault: None,
+            vault: faraday_present::vault_first::VaultFirst::new(),
             made: None,
         }
     }

@@ -1,7 +1,7 @@
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, KeyId, Public, Waiting};
+use faraday_kernel::{AtLock, Flow, KeyId, Public, Waiting};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass, Where};
 use faraday_text_field::{Rules, State as TextField};
@@ -54,12 +54,10 @@ pub(crate) fn key_offered(
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
 }
 
-/// Some loaded key can be a code's contents (12 or 24 English words).
-pub(crate) fn any_key_offered(view: &View<'_>) -> bool {
-    view.session
-        .key_ids()
-        .into_iter()
-        .any(|id| key_offer(view, id).is_some())
+/// A held file of a kind that may be a Krux code, which the Read step offers: `main`'s kinds
+/// Text, Other and KruxCode.
+pub(crate) fn may_be_code(kind: FileKind) -> bool {
+    matches!(kind, FileKind::KruxCode | FileKind::Text | FileKind::Other)
 }
 
 /// A key is loaded.
@@ -352,21 +350,5 @@ impl Krux {
                 crate::read::Stage::Note | crate::read::Stage::Bytes
             )
         }) && self.reveal.is_open(())
-    }
-
-    /// The files on offer to read: held files that may be a Krux code (`main`'s kinds Text, Other
-    /// and KruxCode), by their place among them.
-    pub(crate) fn files(view: &View<'_>) -> Vec<FileId> {
-        view.session
-            .inbox()
-            .iter()
-            .filter(|f| {
-                matches!(
-                    f.kind,
-                    FileKind::KruxCode | FileKind::Text | FileKind::Other
-                )
-            })
-            .map(|f| f.id)
-            .collect()
     }
 }

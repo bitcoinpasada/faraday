@@ -200,8 +200,8 @@ pub enum Press {
     /// A key typed into the rolls' or flips' box of the key made on the card, from the same
     /// route: taken as a key typed on the page.
     EntryKey(faraday_port::event::Typed),
-    /// Keys' row, a vault already on a stick.
-    ExistingVault(bool),
+    /// A press on the Vault question, asked first (F351 point 10): the shared part's own.
+    Vault(faraday_present::vault_first::VaultPress),
     /// Check's Path Change: the made wallet taken back.
     TakeBack,
     /// Check's Move the money: Spend from a backup, over the old wallet.

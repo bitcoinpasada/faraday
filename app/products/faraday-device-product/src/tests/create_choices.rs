@@ -35,6 +35,7 @@ fn at_keys(mut run: Run) -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
     ] {
@@ -138,7 +139,7 @@ fn back(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: At Make a new wallet's Keys step Your choices stays drawn, the earlier answers (Kind, Backup form) still rows that can be pressed, and the pick stands inside it under them; the key pressed becomes one row under Keys and the pick goes, a press on that row brings the pick back, and the heading reads Step 3 of 4 throughout.
+/// Invariant: At Make a new wallet's Keys step Your choices stays drawn, the earlier answers (Vault, Kind, Backup form) still rows that can be pressed, and the pick stands inside it under them; the key pressed becomes one row under Keys and the pick goes, a press on that row brings the pick back, and the heading reads Step 4 of 5 throughout.
 /// Regression: Your choices replaced by the pick at the Keys step (the owner's "two flows mashed together"), the key taken left as a fact in the card with Change and Clear, or the count changing with the nested question.
 /// Owner: app
 #[test]
@@ -146,7 +147,7 @@ fn your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row
     for size in [WIDE, NARROW] {
         let mut run = with_two_keys(size);
         assert!(
-            heading_reads(&mut run, "Step 3 of 4"),
+            heading_reads(&mut run, "Step 4 of 5"),
             "{size:?}: the heading at Keys: {:?}",
             run.texts()
         );
@@ -161,6 +162,10 @@ fn your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row
         }
         choices_shown(size, &mut run);
         assert!(
+            has(&run, &create(F::Open(Step::Vault))),
+            "{size:?}: Vault row"
+        );
+        assert!(
             has(&run, &create(F::Open(Step::Kind))),
             "{size:?}: Kind row"
         );
@@ -173,7 +178,7 @@ fn your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row
         run.touch_where(key_row);
         run.rest();
         assert!(
-            heading_reads(&mut run, "Step 3 of 4"),
+            heading_reads(&mut run, "Step 4 of 5"),
             "{size:?}: the heading after"
         );
         assert_eq!(count(&run, key_row), 0, "{size:?}: the pick is gone");
@@ -204,7 +209,7 @@ fn your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row
             "{size:?}: the row brings the pick back"
         );
         assert!(
-            heading_reads(&mut run, "Step 3 of 4"),
+            heading_reads(&mut run, "Step 4 of 5"),
             "{size:?}: the heading again"
         );
     }
@@ -248,14 +253,14 @@ fn back_over_a_key_being_made_asks_first_and_names_it() {
         run.touch(&create(F::ClearSure));
         run.rest();
         assert!(
-            heading_reads(&mut run, "Step 2 of 4"),
+            heading_reads(&mut run, "Step 3 of 5"),
             "{size:?}: Go back went back: {:?}",
             run.texts()
         );
         run.touch(&create_press(C::Backup(faraday_forms::Form::Words.code())));
         run.rest();
         assert!(
-            heading_reads(&mut run, "Step 3 of 4"),
+            heading_reads(&mut run, "Step 4 of 5"),
             "{size:?}: on Keys again"
         );
         assert!(!rolls_held(&run), "{size:?}: the making begins afresh");
@@ -280,7 +285,7 @@ fn a_row_of_your_choices_over_a_key_being_made_asks_first() {
         run.touch(&create(F::ClearSure));
         run.rest();
         assert!(
-            heading_reads(&mut run, "Step 1 of 4"),
+            heading_reads(&mut run, "Step 2 of 5"),
             "{size:?}: Kind is open: {:?}",
             run.texts()
         );

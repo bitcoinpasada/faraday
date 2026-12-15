@@ -10,7 +10,9 @@ use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::fee_bump;
 use faraday_present::key_block::{KeyEntry, KeyState};
-use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take};
+use faraday_present::{
+    AddressLine, ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take,
+};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
@@ -181,6 +183,20 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
 }
 
 impl Spend {
+    /// Whether the flow has reached `step`: it stands at or before the open step, or it or a step
+    /// after it is done (a row pressed to go back leaves what was reached reached).
+    fn reached(&self, step: Step) -> bool {
+        let Some(o) = self.open.as_ref() else {
+            return false;
+        };
+        let w = &o.work;
+        let Some(from) = w.steps.iter().position(|&k| k == step) else {
+            return false;
+        };
+        let open = w.steps.iter().position(|&k| k == self.at());
+        open.is_some_and(|at| from <= at) || w.steps.iter().skip(from).any(|k| w.done[k.index()])
+    }
+
     /// A press as the card offers it: refused where the one gate refuses it.
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<P> {
         match StepFlow::refuses(self, &Own::from(press.clone()), view) {
@@ -967,53 +983,75 @@ impl ShowFlow for Spend {
         }
     }
 
-    /// The keys that take part, under Signers, or under Sign where there is no Signers step and
-    /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
-    /// sign here and "Signed" once it has.
-    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
+    /// The wallet's keys (else the keys that take part), under Signers once it is reached, or
+    /// under Sign once reached where there is no Signers step: each by fingerprint and name,
+    /// marked "Signs here" while it is still to sign here and "Signed" while a verified signature
+    /// of it is in the file. A name that could read as a mark is left out. Each opens its step,
+    /// which the runner refuses once a key here has signed, as the steps before Sign.
+    fn rows_under(&self, step: Step, _view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
         };
         let w = &o.work;
-        let place = |of: Step| w.steps.iter().position(|&k| k == of);
         let home = if w.steps.contains(&Step::Signers) {
-            step == Step::Signers
+            Step::Signers
         } else {
-            step == Step::Sign && place(Step::Sign) <= place(self.at())
+            Step::Sign
         };
-        if !home {
+        if step != home || !self.reached(step) {
             return Vec::new();
         }
         let s = show.strings();
-        let signed = w.signed_keys();
-        let names: Vec<(Fingerprint, Text)> = view
-            .session
-            .key_ids()
-            .into_iter()
-            .filter_map(|id| view.session.key(id))
-            .map(|k| (k.fingerprint, k.name.clone()))
-            .collect();
-        w.inspection
-            .participating_keys
+        w.listed_keys
             .iter()
             .map(|fp| {
-                let mark = if signed.contains(fp) {
-                    Some(Line::Fixed(s.step_choice_signed))
-                } else if w.held_keys.contains(fp) && w.to_sign.contains(fp) {
-                    Some(Line::Fixed(s.step_signs_here))
+                let mark = if w.signed_in_file(*fp) {
+                    Some(s.step_choice_signed)
+                } else if w.signs_here(*fp, &w.backup_owed) {
+                    Some(s.step_signs_here)
                 } else {
                     None
                 };
-                let name = names
+                let name = w
+                    .key_names
                     .iter()
                     .find(|(f, _)| f == fp)
-                    .map_or_else(|| Text::of(""), |(_, n)| n.clone());
+                    .map(|(_, n)| n.clone())
+                    .filter(|n| {
+                        let n = n.as_str().trim();
+                        !n.eq_ignore_ascii_case(s.step_choice_signed)
+                            && !n.eq_ignore_ascii_case(s.step_signs_here)
+                    })
+                    .unwrap_or_default();
                 KeyLine {
                     fingerprint: Line::Filled(fp_text(fp.0)),
                     name: Line::Filled(name),
-                    mark,
+                    mark: mark.map(Line::Fixed),
                     press: None,
                 }
+            })
+            .collect()
+    }
+
+    /// Each output verified as change of the wallet spent, under Transaction once it is reached,
+    /// in output order: its path on the change chain over its whole address. None where the
+    /// transaction has no verified change.
+    fn addresses_under(&self, step: Step, _view: &View<'_>, show: &Show<'_>) -> Vec<AddressLine> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        if step != Step::Transaction || !self.reached(step) {
+            return Vec::new();
+        }
+        let s = show.strings();
+        o.work
+            .verified_change()
+            .map(|(index, address)| AddressLine {
+                label: Line::Filled(Text::fill(
+                    s.step_change_path,
+                    &[Text::num(u64::from(index)).as_str()],
+                )),
+                address: Line::Filled(Text::of(address)),
             })
             .collect()
     }

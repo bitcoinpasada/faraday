@@ -2,7 +2,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
 use faraday_port::system::{Install as InstallAsk, RemoveBootEntry, Uninstall};
 
 use crate::state::{Doing, Said};
-use crate::{Install, Msg, Out, Press, State};
+use crate::{ASKED, Asked, Install, Msg, Out, Page, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -17,16 +17,21 @@ impl Feature for Install {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (
-            State {
-                doing: None,
-                asking: false,
-                done: None,
-                line: None,
-            },
-            Effects::none(),
-        )
+    /// The page shows at once, Uninstall asked, where `--uninstall` was given.
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let asked = carried.take::<Asked>(ASKED).is_some();
+        let state = State {
+            doing: None,
+            asking: asked,
+            done: None,
+            line: None,
+        };
+        let fx = if asked {
+            Effects::none().out(Out::Open(Page::Install))
+        } else {
+            Effects::none()
+        };
+        (state, fx)
     }
 
     fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {

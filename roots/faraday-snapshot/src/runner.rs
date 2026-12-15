@@ -392,10 +392,7 @@ fn build(
         )),
         // The Starter as its shell starts it with no option: Home shown, the Demo not built.
         Product::Starter => Ok(Box::new(Played::new(
-            Starter::new(StarterOptions {
-                uninstall: false,
-                image: None,
-            }),
+            Starter::new(StarterOptions::plain()),
             Fixtures::starter(kit),
             size,
             dpi,

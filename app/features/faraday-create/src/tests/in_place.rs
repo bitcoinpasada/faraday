@@ -91,7 +91,7 @@ fn entered(f: &MakeWallet) -> bool {
 /// and live, then moved on by the flow's own `forward`: `run::onward` sends through the runner,
 /// which owns its flow, and these tests hold the bare flow.
 fn multi_on_keys(tv: &TestView, s: &Session) -> MakeWallet {
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = tap(&mut f, tv, s, Press::Kind(NewKind::Multi.index()));
     let _ = tap(&mut f, tv, s, Press::N(-1));
     assert!(
@@ -137,7 +137,7 @@ fn lock_in_key_1(f: &mut MakeWallet, tv: &TestView, s: &Session) {
 fn a_single_keys_slot_holds_the_making_when_keys_opens() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = tap(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
     assert_eq!(f.at, Step::Keys);
@@ -456,7 +456,7 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
 #[test]
 fn a_page_left_keeps_the_making_in_place_and_a_discard_leaves_it_fresh() {
     let (tv, s) = (view(), Session::of(&[]));
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = tap(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));

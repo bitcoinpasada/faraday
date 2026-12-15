@@ -25,6 +25,7 @@ pub(super) fn card_way(size: (u16, u16, u16), way: Way) -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::Making(M::Words(12)),
