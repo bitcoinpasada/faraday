@@ -8,6 +8,7 @@
 //! as the flow's dialog, and a page that is no flow places [`dialog`] among its sheets, so no
 //! screen builds one of its own.
 
+use crate::key_block::{KeyEntry, KeyState};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::{KeyPath, WalletPolicy};
 use faraday_kernel::session::Confirm;
@@ -18,7 +19,6 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, RowModel,
     Shown, Style,
 };
-use crate::key_block::{KeyEntry, KeyState};
 use faraday_port::values::Anchor;
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -302,10 +302,7 @@ impl ConfirmRows {
         }
         for &(first, later) in &self.repeats {
             let twice = first == later;
-            let (first, later) = (
-                Text::num(first as u64 + 1),
-                Text::num(later as u64 + 1),
-            );
+            let (first, later) = (Text::num(first as u64 + 1), Text::num(later as u64 + 1));
             body.push(lost(if twice {
                 Text::fill(s.tools_key_used_twice, &[later.as_str()])
             } else {
@@ -335,13 +332,17 @@ impl ConfirmRows {
                         match label.as_ref().filter(|l| {
                             !l.as_str().is_empty() && !l.as_str().eq_ignore_ascii_case(fp.as_str())
                         }) {
-                            Some(label) => {
-                                Text::formatted(format_args!("{} · {}", fp.as_str(), label.as_str()))
-                            }
+                            Some(label) => Text::formatted(format_args!(
+                                "{} · {}",
+                                fp.as_str(),
+                                label.as_str()
+                            )),
                             None => fp,
                         }
                     }
-                    Holder::Place(i) => Text::fill(s.wallet_key_n, &[Text::num(*i as u64 + 1).as_str()]),
+                    Holder::Place(i) => {
+                        Text::fill(s.wallet_key_n, &[Text::num(*i as u64 + 1).as_str()])
+                    }
                 };
                 Some(Text::fill(s.wallet_key_path_alone, &[who.as_str()]))
             }

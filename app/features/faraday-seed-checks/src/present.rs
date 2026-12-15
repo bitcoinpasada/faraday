@@ -5,8 +5,8 @@ use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 use faraday_kernel::session::Compared;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    AddressModel, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
-    RowModel, Shown, Style,
+    AddressModel, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered,
+    QrModel, RowModel, Shown, Style,
 };
 use faraday_pass_field as pass;
 use faraday_present::aids::Aids;
@@ -795,13 +795,7 @@ impl ShowFlow for Flow {
             && self.open_card() == step::SETUP
             && view.mode.samples.is_some()
         {
-            let b = button(
-                self,
-                view,
-                s.use_a_sample,
-                Style::Outlined,
-                Press::Sample,
-            );
+            let b = button(self, view, s.use_a_sample, Style::Outlined, Press::Sample);
             aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
         }
         if self.begun && self.open_card() == step::PASSPHRASE && self.adding {

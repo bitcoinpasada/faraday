@@ -137,15 +137,12 @@ pub fn block<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<B
     if keys.len() < 2 {
         return Vec::new();
     }
-    if keys
-        .iter()
-        .all(|k| {
-            matches!(
-                k.state,
-                KeyState::Yours | KeyState::YoursSingle | KeyState::Checked
-            )
-        })
-    {
+    if keys.iter().all(|k| {
+        matches!(
+            k.state,
+            KeyState::Yours | KeyState::YoursSingle | KeyState::Checked
+        )
+    }) {
         return vec![Block::Good(CautionModel {
             text: Shown::plain(s.keycheck_line_all),
             size: CautionSize::Body,
