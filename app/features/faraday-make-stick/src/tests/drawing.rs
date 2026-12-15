@@ -101,7 +101,12 @@ fn confirm_holds_the_write_that_erases_data_or_an_unlike_disk() {
         ] {
             let (held, text) = confirm(id, Write::Whole);
             assert!(held, "{id}");
-            assert!(text.is_some_and(|t| t.contains(size)), "{id}");
+            // A size keeps its unit on its line with a no-break space.
+            let size = size.replace(' ', "\u{a0}");
+            assert!(
+                text.as_ref().is_some_and(|t| t.contains(&size)),
+                "{id} {text:?}"
+            );
         }
     });
 }

@@ -162,8 +162,9 @@ fn caution<'s>(text: Shown<'s>) -> Block<'s, Pressing> {
 
 /// The share of a stage done, 0 to 1, in thousandths.
 fn share(p: &Progress) -> f32 {
-    let per_mille = p.done.min(p.total).saturating_mul(1000) / p.total.max(1);
-    f32::from(u16::try_from(per_mille).unwrap_or(1000)) / 1000.0
+    const WHOLE: u16 = 1000;
+    let per_mille = p.done.min(p.total).saturating_mul(u64::from(WHOLE)) / p.total.max(1);
+    f32::from(u16::try_from(per_mille).unwrap_or(WHOLE)) / f32::from(WHOLE)
 }
 
 impl MakeStick {
