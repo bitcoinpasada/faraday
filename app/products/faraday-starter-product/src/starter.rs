@@ -113,6 +113,10 @@ impl Root for Starter {
                     faraday_power::Msg::RemoveKeys,
                 )))
             }
+            // The compact list's Mode row opens the frame's mode sheet.
+            Press::Settings(faraday_settings::Press::ModeSheet) => {
+                Addr::App(faraday_online::Msg::Press(faraday_online::Press::ModeMenu))
+            }
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(power()),
             // The one search's field and results, drawn on Settings' page, are the frame's.
             Press::Settings(faraday_settings::Press::Session(

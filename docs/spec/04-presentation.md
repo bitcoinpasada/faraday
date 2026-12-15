@@ -1177,7 +1177,7 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - Built: the guide sheet (`kit/faraday-organisms/src/guide.rs`, `draw_sheet`: the tabs, the page's pinned title, the Find field, the page, the contents or the How tab in a scrolled region, Contents and Done at the foot, held or in its box; the target section's place registered with `Ui::anchor`). Open: the pane's own look, Find's matching (the feature's).
 - Built: the How blocks (`kit/faraday-organisms/src/how.rs`, `how::draw`): blocks as list items, the cross-check, constructions with their tables, `PageLook`, all from a model of data; each part's height kept in the motion store, so a part out of view is not measured on the next frame at the same width and text size, and `how::draw_found` says where the target part begins.
 - Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row, the current row's tint, the mono face, the narrow address form and the keys under a step's row (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place (a pick in the step's card, before its blocks, where no pane stands: on a one-column window and the small panel), `under`, the foot pinned at the pane's foot (and the refusal and busy line, held still under Reduce motion, with it), the bar's Your choices button and its sheet on the small panel (`flow/compact.rs`); Back and Cancel recorded for the top app bar (`Ui::flow_way`), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. the dialog over the whole window is the screen frame's to take over.
-- Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack; the way back in the top app bar (`TopBarModel::back`, "Back to" the page behind by name through `faraday_present::way_back`), which Back, Escape and the mouse's back press where no layer is up, filled by the device app on a page below its destination's top page and by the vault and Settings owners for their own pages; a flow's Back, named after the step before, and its Cancel on the bar (the ⋮'s first row on the compact layouts where a ⋮ is drawn; `screen::flow_bar`), Escape and the mouse's back pressing that Back and its forward the step Back left (`FrameOut::forward`). Not built: the way back in Faraday Demo, the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
+- Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack; the way back in the top app bar (`TopBarModel::back`, "Back to" the page behind by name through `faraday_present::way_back`), which Back, Escape and the mouse's back press where no layer is up, filled by the device app on a page below its destination's top page and by the vault and Settings owners for their own pages; a flow's Back, named after the step before, and its Cancel on the bar (the ⋮'s first row on the compact layouts where a ⋮ is drawn; `screen::flow_bar`), Escape and the mouse's back pressing that Back and its forward the step Back left (`FrameOut::forward`). The way back is filled alike in the device app and Faraday Demo (the one fill, §12.6). Not built: the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
 
 ### 12.4 The templates
 
@@ -1309,14 +1309,23 @@ which would put a measure into the frame's state for no decision.
 - Rows are `MenuLine::Item`, with no tick: no row of this menu is a choice that stays chosen. The
   keyboard reaches the rows as it reaches any sheet (Tab and Shift+Tab, Enter or Space to press;
   Escape is the app's Back, which puts the menu away, 06 §4.3).
-- The menu organism as built draws a sheet only where `Ui::compact` (the small panel) and takes
-  its popup's place from `MenuModel::anchor` in pixels. For this menu the template asks for the
-  sheet form whatever `Ui::compact` says; the popup's place is to be an `Anchor` the template looks
-  up in the frame's anchors, as V9 asks.
+- The menu organism draws a sheet where `Ui::compact` (the small panel and the phone) and a popup
+  under what opened it elsewhere, taking the popup's place from `MenuModel::anchor`. The ⋮ menu is
+  the sheet form whatever `Ui::compact` says. The power button's menu (F304) is the popup form
+  under the button: the bar records the button's box under `nav::POWER_BUTTON` as it draws it, and
+  the template asks `Ui::anchored` for it where it draws the open menu, so the popup's place is the
+  anchor's, not a number the page gives.
+- The power button's menu and the mode pill's sheet are drawn as the ⋮'s menu is:
+  the lowest sheets, one at a time (`FrameSheet::Menu`, `PowerMenu`, `ModeMenu`; a press on
+  another bar button puts the standing one away; `FrameSheet::is_menu`), their rows the model's
+  (`TopBarModel::power`, `FrameModel::mode`), Lock only while something is held, Restart only where
+  the computer offers it, the mode sheet's row for each mode the app offers with the one in use
+  ticked and Not now at its foot. Held by product tests (`bar_menus`: the menu opens, its rows
+  press, Back and Escape put it away).
 
 Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the ⋮ drawn by the bar, the count of tools that went in kept in the motion store under `nav::BAR_TOOLS` and read by the screen template, the menu organism's `draw_sheet`, and the open menu drawn as the lowest sheet (`screen::MENU`) with Close at its foot. `More` also carries `close_label`, what Close reads.
 
-**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button and the keyboard button the screen template adds (the ?, the eye, Your choices) are not in any product's model, because the features that draw them are not built.
+**Open:** the eye of Make codex32 shares' sheets is not among the bar's tools in any product's model: it waits on the kernel's reveal part being drawn by that feature's pages; the tooltips (`tooltip::Tips`) are drawn by the template but no product feeds them from the pointer, the keyboard or a touch, so `FrameModel::tip` is `None` everywhere.
 
 ### 12.6 Behaviours many screens share, and their one owner
 

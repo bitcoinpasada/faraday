@@ -805,6 +805,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.anchors.push((id, at));
     }
 
+    /// Where the place `id` was drawn this frame, in pixels as `(x, y, w, h)`, if it was: what a popup standing
+    /// under a control looks up (`MenuModel::anchor`), the control recorded with
+    /// [`Ui::anchor_at`] before the popup is drawn.
+    #[must_use]
+    pub fn anchored(&self, id: Anchor) -> Option<(i32, i32, i32, i32)> {
+        self.anchors
+            .iter()
+            .rev()
+            .find(|(a, _)| *a == id)
+            .map(|(_, r)| (r.x, r.y, r.w, r.h))
+    }
+
     /// A place a later Reveal names, at `rect` as it stands in the page now: not cut by the
     /// clip, so a place scrolled out of sight, above the screen as well as below it, keeps
     /// where it stands and the runtime can work out how far to scroll.
