@@ -510,6 +510,7 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     // The Mode row opens the frame's mode sheet, and Back puts it away.
     run.touch(&sheet);
     assert_eq!(run.sheets(), 1, "the mode sheet stands");
+    run.after_the_slide();
     assert!(has(&run, &ask), "the sheet's rows are the modes");
     run.input(Input::Back);
     assert_eq!(run.sheets(), 0);

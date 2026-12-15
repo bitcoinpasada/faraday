@@ -572,6 +572,7 @@ fn the_demos_small_home_has_the_head_pill() {
     assert!(!run.draws_where(&asks), "the modes are not rows before");
     let home = run.page();
     run.touch(&pill);
+    run.after_the_slide();
     assert!(run.draws_where(&asks), "the pill opens the mode sheet");
     assert_eq!(run.page(), home, "the sheet stands over Home");
 }

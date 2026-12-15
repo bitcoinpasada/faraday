@@ -84,6 +84,9 @@ fn the_power_button_opens_a_menu_with_power_off() {
         );
         run.touch(&power_button());
         assert_eq!(run.sheets(), 1, "the menu stands at {size:?}");
+        // The menu is a sheet on the small panel and comes up over 600 ms: read it as a person
+        // does, once it stands.
+        run.after_the_slide();
         assert!(has(&run, &power_off()), "Power off is a row at {size:?}");
         assert!(!has(&run, &lock()), "nothing is held at {size:?}");
         run.touch(&power_off());
@@ -109,6 +112,7 @@ fn lock_is_in_the_power_menu_while_something_is_held() {
     for size in WINDOWS {
         let mut run = making_a_wallet(size);
         run.touch(&power_button());
+        run.after_the_slide();
         assert!(has(&run, &lock()), "Lock is a row at {size:?}");
         run.touch(&lock());
         assert_eq!(run.sheets(), 1, "the Lock sheet asks at {size:?}");
@@ -190,6 +194,7 @@ fn the_mode_pill_opens_the_mode_sheet() {
         assert!(has(&run, &mode_pill()), "the pill is drawn at {size:?}");
         run.touch(&mode_pill());
         assert_eq!(run.sheets(), 1, "the sheet stands at {size:?}");
+        run.after_the_slide();
         assert!(
             has(&run, &mode(faraday_settings::ModeAsked::Mainnet)),
             "Mainnet is a row at {size:?}"
