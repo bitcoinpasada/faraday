@@ -1,0 +1,49 @@
+//! Back up begun again on a wallet whose backup flow is past its lock: the flow answers with the
+//! marks Back up handed it at Lock and write (`docs/BACKUP-FLOW.md` §10.2, §15.8).
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::{StepFlow, WalletId};
+use faraday_text::Text;
+
+use crate::kept_tests::wallet_made;
+use crate::kind::{Kind, Step};
+use crate::{BackupFlow, Out, Own};
+
+fn begun(f: &mut BackupFlow, checksum: &str) -> Vec<Out> {
+    let view = TestView::device();
+    seen(f.own(
+        Own::BackUpBegun {
+            wallet: WalletId::minted(3),
+            checksum: Text::of(checksum),
+        },
+        &view.ctx(),
+    ))
+    .outs
+}
+
+/// Invariant: Back up begun on a wallet whose flow (shown or beside the one shown) is past its lock gets that flow's marks back, for that wallet; a flow of another wallet, or one written to the end, answers nothing, and the flow's step does not move.
+/// Regression: The marks the flow carried across the lock were read by no one, so Back up begun after the lock asked again for every item done before Lock and write.
+/// Owner: app
+#[test]
+fn the_flow_past_its_lock_gives_back_its_marks() {
+    let mut f = wallet_made();
+    let marks = f.wallet.as_ref().map(|w| w.marks.clone());
+    assert!(matches!(
+        begun(&mut f, "qwer1234").as_slice(),
+        [Out::MarksKept { wallet, marks: m }]
+            if *wallet == WalletId::minted(3) && Some(&**m) == marks.as_ref()
+    ));
+    assert_eq!(f.step, Step::Write);
+    assert!(begun(&mut f, "zxcv5678").is_empty());
+    // Beside a flow of another kind shown, it answers the same.
+    let mut shown = BackupFlow::new(Kind::Gpg);
+    shown.beside = vec![wallet_made()];
+    assert!(matches!(
+        begun(&mut shown, "qwer1234").as_slice(),
+        [Out::MarksKept { .. }]
+    ));
+    // Written to the end, it is past nothing.
+    let mut done = wallet_made();
+    done.step = Step::Done;
+    assert!(begun(&mut done, "qwer1234").is_empty());
+}

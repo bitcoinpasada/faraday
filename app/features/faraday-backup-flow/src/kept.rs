@@ -230,6 +230,10 @@ fn encode_slot(out: &mut Text, k: usize, s: &Slot) {
     for file in &s.files {
         out.push_str(&text!("sfile\t{k}\t{}\n", &*clean(file)));
     }
+    // **Use the boot stick** chosen for a slot not read yet: it is written at the write step.
+    if s.boot && s.bound.is_none() {
+        out.push_str(&text!("bootfor\t{k}\n"));
+    }
     if let Some(b) = &s.bound {
         out.push_str(&text!(
             "bound\t{k}\t{}\t{}\t{}\t{}\t{}\n",
@@ -479,6 +483,14 @@ pub(crate) fn read_line(fl: &mut BackupFlow, f: &[&str]) -> bool {
                 true
             }
             None => false,
+        },
+        ["bootfor", k] => match slot_at(fl, k) {
+            Some(s) if s.bound.is_none() => {
+                s.boot = true;
+                s.later = true;
+                true
+            }
+            _ => false,
         },
         ["bootstick", k] => match bound_at(fl, k) {
             Some(b) => {

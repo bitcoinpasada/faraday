@@ -17,6 +17,8 @@ use faraday_text::Text;
 use crate::chart::{self, Field, NoteChange};
 use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark};
 
+mod backup_row;
+
 /// What each key of `k` is known by.
 fn states_of(k: &KeyChecks) -> Vec<KeyCheck> {
     k.rows().iter().map(|r| r.mark.state()).collect()

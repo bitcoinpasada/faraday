@@ -270,12 +270,12 @@ impl BackupFlow {
         )
     }
 
-    /// Slot `k` is held by the stick the machine started from.
+    /// Slot `k` is held by the stick the machine started from: read from it, or chosen for it
+    /// with **Use the boot stick**.
     pub(crate) fn boot_holds(&self, k: usize) -> bool {
         self.slots
             .get(k)
-            .and_then(|s| s.bound.as_ref())
-            .is_some_and(|b| b.boot)
+            .is_some_and(|s| s.boot || s.bound.as_ref().is_some_and(|b| b.boot))
     }
 
     /// The number of slot `k`'s stick, as its pill and every line naming it read: 1 where the boot
@@ -466,6 +466,23 @@ impl BackupFlow {
         matches!(edit(&mut plan, &rules), Err(Declined::KeyLost))
     }
 
+    /// What a Sticks and vaults edit would answer, tried on a copy of the plan: the card offers a
+    /// press only where its edit is taken.
+    pub(crate) fn layout_answer(
+        &self,
+        edit: impl FnOnce(&mut Plan, &Rules<'_>) -> Result<edit::Edit, Declined>,
+    ) -> Result<(), Declined> {
+        let places = self.place_slots();
+        let rules = Rules {
+            kind: self.kind,
+            made: self.made,
+            made_in: &self.made_in,
+            places: &places,
+        };
+        let mut plan = self.plan.clone();
+        edit(&mut plan, &rules).map(|_| ())
+    }
+
     /// Settles an edit that may have left vaults no place keeps: the plan renumbers, and what
     /// refers to a vault follows it (the vaults the key is in, the sealings, each stick's picks).
     /// What the session closes is told by the return.
@@ -592,13 +609,83 @@ impl BackupFlow {
         Ok(())
     }
 
+    /// A Sticks and vaults edit (`layout.rs`): the plan changes, the slots follow, and a chip
+    /// chosen is let go. Nothing is tidied: a vault on no stick stays on the list. The vault the
+    /// Vaults count took away goes from what refers to it and is told to the session.
+    pub(crate) fn layout_edit(
+        &mut self,
+        edit: impl FnOnce(&mut Plan, &Rules<'_>) -> Result<edit::Edit, Declined>,
+    ) -> Result<Dropped, Declined> {
+        let places = self.place_slots();
+        let rules = Rules {
+            kind: self.kind,
+            made: self.made,
+            made_in: &self.made_in,
+            places: &places,
+        };
+        let before = self.plan.vaults.len();
+        let last = self.plan.vaults.last().cloned();
+        edit(&mut self.plan, &rules)?;
+        self.live.reading = None;
+        self.live.chip = None;
+        let mut dropped = Dropped::default();
+        if self.plan.vaults.len() < before
+            && let Some(vp) = last
+        {
+            let v = before - 1;
+            self.made_in.retain(|&u| u != v);
+            self.sealing.retain(|s| s.vault != v);
+            for s in &mut self.slots {
+                if let Some(b) = s.bound.as_mut() {
+                    b.picks.retain(|(u, _)| *u != v);
+                    b.declined.retain(|&u| u != v);
+                }
+            }
+            dropped.vaults.push((v, vp));
+        }
+        self.sync_slots();
+        Ok(dropped)
+    }
+
+    /// A vault chip pressed on the Sticks and vaults card: chosen to place, or let go where it
+    /// was the one chosen. A vault the plan lacks is not chosen.
+    pub(crate) fn chip(&mut self, v: usize, on: Option<usize>) {
+        self.live.chip = if self.live.chip == Some((v, on)) || v >= self.plan.vaults.len() {
+            None
+        } else {
+            Some((v, on))
+        };
+    }
+
+    /// The chip chosen goes on stick `p`: from the list it is put there; from a stick it is
+    /// copied there (`copy`) or moved there. Nothing with no chip chosen.
+    pub(crate) fn put_chip(&mut self, p: usize, copy: bool) -> Result<Dropped, Declined> {
+        match self.live.chip {
+            Some((v, Some(from))) if !copy => {
+                self.layout_edit(|pl, r| crate::layout::move_to(pl, r, from, p, v))
+            }
+            Some((v, _)) => self.layout_edit(|pl, r| crate::layout::put_on(pl, r, p, v)),
+            None => Err(Declined::NoSuch),
+        }
+    }
+
+    /// The first vault on no stick of a key's plan: Continue waits for it (`docs/STICK-SETUP.md`
+    /// §2.5). A wallet's vaults are its map's.
+    pub(crate) fn on_no_stick(&self) -> Option<usize> {
+        if self.kind.is_wallet() {
+            return None;
+        }
+        let used = self.plan.used_vaults();
+        (0..self.plan.vaults.len()).find(|v| !used.contains(v))
+    }
+
     /// Continue on the card: from Where on to Bring in the sticks; from a later card after a
     /// change, to what the change asks for. Refused (silently, as `main`) below the fewest places.
     ///
     /// A wallet's own change after the key is made (its sealed marks) is the wallet part's.
     pub(crate) fn continue_plan(&mut self) -> bool {
         self.sync_slots();
-        if !edit::can_continue(&self.plan, self.kind) {
+        if !edit::can_continue(&self.plan, self.kind) || self.on_no_stick().is_some() {
             return false;
         }
         if self.step == Step::Where {

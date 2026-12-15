@@ -17,10 +17,16 @@ mod kef;
 mod lock;
 mod model;
 mod msg;
+mod old;
+mod old_card;
 mod plan;
 mod present;
+mod quick;
+mod quick_card;
+mod release;
 mod shape;
 mod state;
+mod sticks_item;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -41,12 +47,13 @@ use faraday_port::values::Anchor;
 
 pub use checklist::{Kind, Title};
 pub use codex32::rules::{
-    Differs, Found, Mark, Proof, Rotation, check, next_index, prove, rotation, stick_name,
-    stick_name_is, stick_names,
+    Differs, Found, Mark, Proof, Rotation, check, next_index, not_destroyed, prove, rotation,
+    stick_name, stick_name_is, stick_names,
 };
-pub use lock::Handover;
+pub use lock::{Handover, Returned};
 pub use model::Model;
-pub use msg::{From, KefMsg, Msg, Out, Own, Press};
+pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress};
+pub use old::Old;
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};

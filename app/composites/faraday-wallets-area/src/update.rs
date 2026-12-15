@@ -122,6 +122,18 @@ impl Feature for Wallets {
                 route::<faraday_spend_backup::SpendBackup>(&mut state.spend_backup, m, cx)
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
+            Msg::Registered {
+                wallet,
+                from,
+                ticks,
+            } => {
+                let ticked = faraday_wallets::Msg::Ticked {
+                    wallet,
+                    from,
+                    ticks,
+                };
+                registered(state, wallet, ticked, cx)
+            }
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
@@ -150,6 +162,14 @@ impl Feature for Wallets {
                     cx,
                 )
                 .lift(Msg::Create, create_out)
+            }),
+            Msg::BackedUp => when(built::CREATE, || {
+                route::<faraday_create::MakeWallet>(
+                    &mut state.create,
+                    faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
+                    cx,
+                )
+                .lift(Msg::Create, create_kept)
             }),
             Msg::SlotTyped(fp) => when(built::CREATE, || {
                 route::<faraday_create::MakeWallet>(
@@ -236,6 +256,7 @@ impl Feature for Wallets {
             <faraday_wallets::Wallets as Feature>::notice(&mut state.wallets, notice, cx)
                 .lift(Msg::Wallets, wallets_out)
         }));
+        fx = fx.and(ticks_waiting(state, notice));
         fx = fx.and(when(built::CREATE, || {
             <faraday_create::MakeWallet as Feature>::notice(&mut state.create, notice, cx)
                 .lift(Msg::Create, create_out)
@@ -400,12 +421,14 @@ impl Feature for Wallets {
             | Msg::BackupFlow(_)
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
+            | Msg::Registered { .. }
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
+            | Msg::BackedUp
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -420,6 +443,47 @@ impl Feature for Wallets {
     }
 }
 
+/// A register sheet's ticks: to the Wallets feature where it holds the wallet, which merges
+/// them key by key or refuses ticks that are not its keys'; held until the wallet comes where it
+/// does not hold it yet (the session adds a wallet before the feature hears of it). With the
+/// Wallets feature not built, they go nowhere.
+fn registered(
+    state: &mut State,
+    wallet: faraday_kernel::WalletId,
+    ticked: faraday_wallets::Msg,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if !built::WALLETS {
+        return Effects::none();
+    }
+    let waits = matches!(
+        faraday_wallets::Wallets::refuses(&state.wallets, &ticked, &cx.view),
+        Some(faraday_wallets::Refusal::Gone)
+    );
+    if waits {
+        state.ticks.hold(wallet, ticked);
+        Effects::none()
+    } else {
+        Effects::none().then(Msg::Wallets(ticked))
+    }
+}
+
+/// After the Wallets feature heard the notice: a wallet that came takes the ticks that waited
+/// for it, a wallet that left drops them.
+fn ticks_waiting(state: &mut State, notice: &Notice<'_>) -> Effects<Msg, Out> {
+    use faraday_kernel::shared::{Changed, session};
+    let mut fx = Effects::none();
+    if let Notice::Shared(Changed::Session(session::Changed::WalletCame(id))) = notice {
+        for ticked in state.ticks.came(*id) {
+            fx = fx.then(Msg::Wallets(ticked));
+        }
+    }
+    if let Notice::Shared(Changed::Session(session::Changed::WalletGone(id))) = notice {
+        state.ticks.gone(*id);
+    }
+    fx
+}
+
 /// A key typed on a page goes to the feature whose field that page holds. Explore's page on
 /// show holds one field, as `main` routed it: the path's on Path, the search's on Find, none on
 /// the address list; no other page has a field.
@@ -430,7 +494,6 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         Page::CheckAddress => Msg::Check(FlowMsg::Own(faraday_addresses::CheckOwn::Field(
             faraday_text_field::Msg::Key(key),
         ))),
-        Page::Backup => Msg::Backup(FlowMsg::Own(faraday_backup::Own::StringKey(key))),
         // The flow's own key route: the xpub field, the card's passphrase pair or its pad.
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Key(key))),
         Page::Explore => match state.addresses.explore_tab() {
@@ -442,8 +505,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             )),
             faraday_addresses::Tab::Addresses => return Effects::none(),
         },
-        // The DNS boxes take their keys by their own route, not by page.
+        // The DNS boxes, and the backup's codex32 fields, take their keys by their own route,
+        // not by page.
         Page::WalletsStart
+        | Page::Backup
         | Page::Restore
         | Page::Silent
         | Page::BackupFlow
@@ -714,6 +779,17 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What Create asks of the composite as the quick paper backup completes: the creation ends
+/// (its keys kept, so the idle lock comes back), and its leaving is dropped, as Back up's end
+/// card is still on the screen.
+fn create_kept(out: faraday_create::Out) -> Route<Msg, Out> {
+    match out {
+        // quiet: the creation ended under Back up's end card, whose Open the wallet leaves.
+        faraday_create::Out::Leave(_) => Route::Drop,
+        other => create_out(other),
+    }
+}
+
 /// What Restore asks of the composite.
 fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
@@ -732,7 +808,7 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
                 wallet,
-                from: faraday_backup::From::Wallet,
+                from: faraday_backup::From::Restore,
             },
         ))),
         R::Another(wallet) => Route::To(Msg::CreateFrom(wallet)),
@@ -829,6 +905,10 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
             faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
         )),
         B::Finished(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        // The quick paper backup complete, begun from Make a new wallet: the creation ends now.
+        B::Complete(faraday_backup::From::Create) if built::CREATE => Route::To(Msg::BackedUp),
+        // quiet: begun elsewhere, nothing waits for the checklist but the end card's Open the wallet.
+        B::Complete(_) => Route::Drop,
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
@@ -844,6 +924,28 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
         ))),
+        // Back up begun on a wallet: the wallet's backup flow answers with the marks it carried
+        // across its lock, where it is past it (`docs/BACKUP-FLOW.md` §10.2).
+        B::Begun { wallet, checksum } => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::BackUpBegun { wallet, checksum },
+        ))),
+    }
+}
+
+/// The marks the backup flow carried across its lock as Back up takes them back: the same values.
+fn returned(m: faraday_backup_flow::Marked) -> faraday_backup::Returned {
+    faraday_backup::Returned {
+        printed: m.printed,
+        shown: m.shown,
+        envelopes: m.envelopes,
+        typed: m.typed,
+        scanned: m.scanned,
+        phrased: m.phrased,
+        kef: m.kef,
+        parts: m.parts,
+        strings: m.strings,
+        skipped: m.skipped,
+        vaults: m.vaults,
     }
 }
 
@@ -873,7 +975,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
 }
 
 /// What The backup flow asks of the composite.
-fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
+pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
     use faraday_backup_flow::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
@@ -888,6 +990,13 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
         // vaults a plan edit dropped stay open until the next lock.
         // quiet: no press: the plan edit's vaults, closed by the vault owner.
         B::Dropped(_) => Route::Drop,
+        // The wallet's flow is past its lock: Back up keeps the marks it carried.
+        B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::MarksKept {
+                wallet,
+                marks: Box::new(returned(*marks)),
+            },
+        ))),
     }
 }
 

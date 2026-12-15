@@ -33,6 +33,18 @@ pub enum Msg {
     BackupsList(faraday_backups_list::Msg),
     /// A message for the spend backup feature.
     SpendBackup(faraday_spend_backup::Msg),
+    /// A register sheet's ticks for wallet `wallet`, which the sheet asked about as `from`: the
+    /// keys the person said they compared on the device, one per key of `from`. The Wallets
+    /// feature merges them key by key (`Msg::Ticked`); while it does not hold the wallet yet,
+    /// they wait for the wallet to come.
+    Registered {
+        /// The wallet registered.
+        wallet: faraday_kernel::WalletId,
+        /// The policy the sheet asked about.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One tick per key of `from`.
+        ticks: Vec<bool>,
+    },
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
@@ -77,6 +89,10 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
+    /// (`docs/BACKUP-FLOW.md` §19.7): the creation ends, so the idle lock comes back, while Back
+    /// up's end card stays on the screen.
+    BackedUp,
 }
 
 impl Msg {

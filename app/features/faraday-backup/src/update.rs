@@ -11,7 +11,7 @@ use crate::checklist::Title;
 use crate::codex32::{C32Onward, SetAction};
 use crate::kef::KefOnward;
 use crate::state::Stage;
-use crate::{BackUp, Out, Own, Page};
+use crate::{BackUp, Out, Own};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -58,11 +58,17 @@ pub enum Refusal {
     FilesAfterLock,
     /// Practice makes no string of a set and no Seed XOR parts: it is an online computer.
     Practice,
-    /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
-    SetNeedsInput,
+    /// Add a share, Replace, Rotate the set and their Make with no vault open: the set's new
+    /// strings are kept only in the plan a vault keeps (the session does not record a set made
+    /// yet), so none is made that a lock would forget.
+    SetNeedsVault,
     /// A vault keeps the wallet's plan for the other key order, which the wallet does not read: a
     /// Make would be lost with the plan, so none is made.
     OtherKeyOrder,
+    /// Lock and write while the open vaults keep different copies of the wallet's plan: the plan
+    /// is kept in each vault that keeps it, and no stick is written from one copy while another
+    /// says otherwise.
+    PlansDiffer,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.
@@ -78,6 +84,11 @@ pub enum Refusal {
     KefPassphrase,
     /// Check my code's Check with no passphrase typed.
     KefCheckEmpty,
+    /// **I wrote them down** on the quick paper backup before the seed was shown.
+    SeedNotShown,
+    /// **Krux code** on the quick paper backup for a seed no Krux code is made of: 12 or 24
+    /// words of the English list (`docs/KEF.md` §6).
+    KefNotOffered,
 }
 
 /// Where an item stands, as its row of Your choices shows it.
@@ -119,6 +130,17 @@ impl StepFlow for BackUp {
     ];
 
     fn steps(&self) -> Steps<Step> {
+        // The quick paper backup's screens: the copy, the Krux code where it was added, the end.
+        if self.quick().is_some() {
+            let kef = self.quick_has_kef().then_some(Step::Item(Item::KefCode(0)));
+            return Steps {
+                list: std::iter::once(Step::Item(Item::Copy(0)))
+                    .chain(kef)
+                    .chain(std::iter::once(Step::Checklist))
+                    .collect(),
+                known: true,
+            };
+        }
         match self.stage() {
             Stage::Plan => Steps {
                 list: vec![Step::Plan],
@@ -146,7 +168,8 @@ impl StepFlow for BackUp {
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
-        if self.stage() != Stage::Checklist {
+        // The quick paper backup's screens answer nothing: its checklist is not shown.
+        if self.stage() != Stage::Checklist || self.quick().is_some() {
             return None;
         }
         match s {
@@ -190,13 +213,16 @@ impl StepFlow for BackUp {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
+        if let Some(went) = self.quick_forward(cx) {
+            return went;
+        }
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
                 let item = self.rows().get(n).map(|r| r.item);
                 if let Some(Item::Codex32(i)) = item {
                     match self.c32_onward(i) {
-                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
+                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted, cx)),
                         C32Onward::Typed => {
                             self.c32_next(cx);
                             return Ok(FlowFx::<BackUp>::none());
@@ -229,10 +255,11 @@ impl StepFlow for BackUp {
                     && !self.rows().get(n).is_some_and(|r| r.done)
                 {
                     self.copy_forward(of, cx);
-                    return Ok(self.dating_fx(cx));
+                    let fx = self.dating_fx(cx).and(self.quick_settle(cx));
+                    return Ok(fx.and(self.release_on_paper(cx)));
                 }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
-                Ok(FlowFx::<BackUp>::none())
+                Ok(self.release_on_paper(cx))
             }
             (Stage::Checklist, None) if self.all_done() => {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
@@ -242,6 +269,10 @@ impl StepFlow for BackUp {
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        // I wrote them down waits for the seed shown; Next and Done go on once the item is.
+        if self.quick_onward() {
+            return Onward::of(self.quick_wrote_refusal());
+        }
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
@@ -277,6 +308,11 @@ impl StepFlow for BackUp {
     }
 
     fn back(&mut self) -> Back {
+        // The quick paper backup's screens are one card each: Back leaves, and Continue the
+        // backup opens the screen left (`docs/BACKUP-FLOW.md` §19.7).
+        if self.quick().is_some() {
+            return Back::Leave;
+        }
         if self.open_row().is_some() {
             self.set_open(None);
             return Back::Stepped;
@@ -285,7 +321,7 @@ impl StepFlow for BackUp {
     }
 
     fn open(&mut self, s: Step) -> bool {
-        if self.stage() != Stage::Checklist {
+        if self.stage() != Stage::Checklist || self.quick().is_some() {
             return false;
         }
         match s {
@@ -313,14 +349,22 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
+        // A save already out when the message came (not one the message itself sent).
+        let waiting = self.save_waiting();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
+        // The quick paper backup follows the copy: its screen, and its match's marks.
+        self.quick_follow();
+        let fx = fx.and(self.quick_settle(cx));
+        // Every item but Write to sticks done: a key kept only on paper is released.
+        let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
-        // the edits that followed.
+        // the edits that followed; so is a change while that first save waits for its answer,
+        // held and sent once the answer comes, so that its edits are not taken as saved with it.
         if self.begun()
-            && self.saved()
+            && (self.saved() || waiting)
             && self.stage() == Stage::Checklist
             && *self.answers() != before
         {
@@ -403,7 +447,14 @@ impl StepFlow for BackUp {
             Own::MakeParts { seed } => self.parts_refusal(*seed),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
-            Own::Board(_) | Own::PastLock(_) | Own::Rename(_) | Own::NameField(_) => None,
+            Own::Board(_)
+            | Own::PastLock(_)
+            | Own::MarksKept { .. }
+            | Own::Released
+            | Own::Rename(_)
+            | Own::OldDestroyed(_)
+            | Own::OldKept(_)
+            | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
                 BackUp::c32_refusal(m, view, self.other_order())
             }
@@ -413,6 +464,7 @@ impl StepFlow for BackUp {
             | Own::StringsMade { .. }
             | Own::OpenString(_)
             | Own::StringKey(_)
+            | Own::StringField
             | Own::StringScanned(_)
             | Own::StringNext
             | Own::StringSkip
@@ -425,7 +477,7 @@ impl StepFlow for BackUp {
             | Own::ScanCopy
             | Own::SetK(_)
             | Own::SetN(_)
-            | Own::SetDrawn(_)
+            | Own::SetDrawn { .. }
             | Own::Qr
             | Own::BlockAt(_)
             | Own::Rows(_)
@@ -455,6 +507,7 @@ impl StepFlow for BackUp {
             | Own::CopyKeepWords
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
+            Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
 
@@ -467,13 +520,7 @@ impl StepFlow for BackUp {
 impl BackUp {
     fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
-            Own::Begin { wallet, from } => {
-                if self.begin(wallet, from, cx) {
-                    FlowFx::<BackUp>::none().out(Out::Open(Page::Backup))
-                } else {
-                    FlowFx::<BackUp>::none()
-                }
-            }
+            Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
             Own::Checklist => match self.make_checklist(cx) {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
@@ -568,6 +615,15 @@ impl BackUp {
                 }
                 FlowFx::<BackUp>::none()
             }
+            // Back up's paper sections: a kept old part or share destroyed, or still kept.
+            Own::OldDestroyed(old) => {
+                self.old_destroyed(old, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::OldKept(old) => {
+                self.old_still_kept(old);
+                FlowFx::<BackUp>::none()
+            }
             Own::PastLock(past) => {
                 if self.begun() {
                     self.set_past_lock(past);
@@ -575,6 +631,12 @@ impl BackUp {
                 }
                 FlowFx::<BackUp>::none()
             }
+            // The flow's answer to `Out::Begun`: taken only for the backup begun on that wallet.
+            Own::MarksKept { wallet, marks } => {
+                self.marks_kept(wallet, &marks, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::Released => FlowFx::<BackUp>::none(),
             // An answer with no backup begun (one that ended) has nothing to mark.
             Own::Shown
             | Own::ShowDescriptor
@@ -640,9 +702,11 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::StringKey(key) => {
-                self.c32_key(key);
+                self.c32_key(key, cx);
                 FlowFx::<BackUp>::none()
             }
+            // The field is focused by being drawn so; the press has nothing more to do.
+            Own::StringField => FlowFx::<BackUp>::none(),
             // The scan's text comes back by one message: the open Krux code item's drawn copy,
             // or a codex32 string.
             Own::StringScanned(text) if self.open_kef().is_some() => {
@@ -656,14 +720,14 @@ impl BackUp {
             // Krux code read as its raw bytes for the open Krux code item.
             Own::CodeScanned(code) => {
                 if self.open_kef().is_some() {
-                    self.kef_scanned(code.expose());
+                    self.kef_scanned(code.expose(), !cx.view.facts.cameras.is_empty());
                 } else if self.open_copy().is_some() {
                     self.copy_scanned(code.expose(), cx);
                 }
                 FlowFx::<BackUp>::none()
             }
             Own::StringScanned(text) => {
-                self.c32_scanned(&text);
+                self.c32_scanned(&text, cx);
                 FlowFx::<BackUp>::none()
             }
             Own::StringNext => {
@@ -678,13 +742,13 @@ impl BackUp {
                 self.c32_list();
                 FlowFx::<BackUp>::none()
             }
-            Own::SetAdd => self.set_action(SetAction::Add),
-            Own::SetReplace(j) => self.set_action(SetAction::Replace(j)),
-            Own::SetRotate => self.set_action(SetAction::Rotate),
-            Own::SetMark { j, mark } => self.set_action(SetAction::Mark(j, mark)),
-            Own::SetCounted => self.set_action(SetAction::Counted),
-            Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j)),
-            Own::SetLeave => self.set_action(SetAction::Leave),
+            Own::SetAdd => self.set_action(SetAction::Add, cx),
+            Own::SetReplace(j) => self.set_action(SetAction::Replace(j), cx),
+            Own::SetRotate => self.set_action(SetAction::Rotate, cx),
+            Own::SetMark { j, mark } => self.set_action(SetAction::Mark(j, mark), cx),
+            Own::SetCounted => self.set_action(SetAction::Counted, cx),
+            Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j), cx),
+            Own::SetLeave => self.set_action(SetAction::Leave, cx),
             // The string shows only once the device check has answered the press's own ask; a
             // press while it shows hides it.
             Own::ShowString(j) => match self.c32_show(j) {
@@ -774,16 +838,10 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
-            Own::SetK(d) => self.set_action(SetAction::K(d)),
-            Own::SetN(d) => self.set_action(SetAction::N(d)),
-            Own::SetMake => {
-                self.c32_make(cx);
-                FlowFx::<BackUp>::none()
-            }
-            Own::SetDrawn(random) => {
-                self.c32_drawn(random.expose(), cx);
-                FlowFx::<BackUp>::none()
-            }
+            Own::SetK(d) => self.set_action(SetAction::K(d), cx),
+            Own::SetN(d) => self.set_action(SetAction::N(d), cx),
+            Own::SetMake => self.c32_make(cx),
+            Own::SetDrawn { ticket, got } => self.c32_drawn(ticket, got, cx),
             Own::Qr => {
                 self.c32_qr(cx);
                 FlowFx::<BackUp>::none()
@@ -797,6 +855,7 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::Kef(m) => self.kef_own(m, cx),
+            Own::Quick(p) => self.quick_press(p, cx),
             // Only a string made here has a drawn copy to scan.
             Own::ScanCopy => {
                 if self.c32_can_scan() {
@@ -816,8 +875,8 @@ impl BackUp {
         }
     }
 
-    fn set_action(&mut self, action: SetAction) -> FlowFx<BackUp> {
-        self.c32_set(action);
+    fn set_action(&mut self, action: SetAction, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        self.c32_set(action, cx);
         FlowFx::<BackUp>::none()
     }
 
@@ -1015,8 +1074,10 @@ impl BackUp {
             });
         }
         sets::sync_placed(&mut answers, self.shape(), &xor, &slip39);
-        // The seed's checked parts were of the set before.
+        // The seed's checked parts were of the set before, and its old parts' answers too.
         self.marks_mut().parts.retain(|&(s, _)| s != seed);
+        self.old_answered_mut()
+            .retain(|o| !matches!(o, crate::Old::Part(s, _) if *s == seed));
         self.set_part_count(seed, new.parts.len());
         self.set_answers(answers, cx);
         FlowFx::<BackUp>::none()
